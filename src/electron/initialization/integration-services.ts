@@ -1,64 +1,82 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Integration Services Initialization
- * Gmail, LinkedIn, Opik, PostHog, Apple Contacts
+ * Gmail, LinkedIn, Apple Contacts (via PluginRegistry), Opik, PostHog
  */
 
 import { logger } from '../../utils/logger';
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+// IDatabaseAccess was removed — callers pass MainDatabaseService but some
+// constructors expect the legacy DatabaseService stub. Use a duck-typed
+// alias so both satisfy the parameter without importing either concrete class.
+
+type IDatabaseAccess = any;
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
 
-import { GmailService } from '../../services/kg/integrations/GmailService';
-import { GmailScanService } from '../../services/kg/integrations/GmailScanService';
-import { LinkedInService } from '../../services/kg/integrations/LinkedInService';
 import { OpikService } from '../../services/kg/integrations/OpikService';
 import { PostHogService } from '../../services/kg/integrations/PostHogService';
-import { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
-import { MacContactsChangeDetector } from '../../services/kg/integrations/MacContactsChangeDetector';
-import { MacContactsChangeService } from '../../services/kg/integrations/MacContactsChangeService';
-import { WriteBackQueueService } from '../../services/kg/integrations/WriteBackQueueService';
-import { ConflictDetectionService } from '../../services/kg/integrations/ConflictDetectionService';
-import { ChangeQueueRepository } from '../../repositories/ChangeQueueRepository';
-import { WriteBackQueueRepository } from '../../repositories/WriteBackQueueRepository';
-import { AppleSyncStateRepository } from '../../repositories/AppleSyncStateRepository';
 import { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import { TransactionManager } from '../../services/kg/TransactionManager';
-import { PlatformChecker } from '../../utils/PlatformChecker';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
-import { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 import { PluginRegistry } from '../../plugins/core/PluginRegistry';
 import { createPluginContext } from '../../plugins/core/PluginContextFactory';
+import { GmailPlugin } from '../../plugins/gmail/index';
+import { LinkedInPlugin } from '../../plugins/linkedin/index';
+import { AppleContactsPlugin } from '../../plugins/apple-contacts/index';
+import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
+import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
+import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
+import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
+import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
+import type { ElectronConnectorContext } from '../../plugins/core/ElectronConnectorContext';
+import keychain from '../../utils/keychain';
+import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
+import { SecureConfigService } from '../../services/kg/SecureConfigService';
+import {
+  getOAuthCallbackPort,
+  registerRouteHandler,
+  unregisterRouteHandler,
+} from '../oauthCallbackServer';
+
+// Lazy reference to ContactWorkflowService — set after workflow init via setContactWorkflowService().
+// LinkedIn plugin's onLoad captures a context with a getter that reads this variable.
+let _lazyContactWorkflowService:
+  | import('../../services/kg/workflows/ContactWorkflowService').ContactWorkflowService
+  | null = null;
+
+/**
+ * Set the ContactWorkflowService reference for plugin contexts.
+ * Called by ElectronAdapter after workflow initialization completes.
+ */
+export function setContactWorkflowService(
+  svc: import('../../services/kg/workflows/ContactWorkflowService').ContactWorkflowService
+): void {
+  _lazyContactWorkflowService = svc;
+}
 
 /**
  * Initialize integration services
  */
 export async function initializeIntegrationServices(
-  db: MainDatabaseService,
+  db: IDatabaseAccess,
   dependencies: {
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
     kgSearchService: SearchService;
     kgSettingsService: SettingsService;
     transactionManager: TransactionManager;
+    suggestionRepository: AISuggestionRepository;
+    activityRegistryService: ActivityRegistryService | null;
   }
 ): Promise<{
-  gmailService: GmailService;
-  gmailScanService: GmailScanService;
-  linkedinService: LinkedInService;
   opikService: OpikService;
   postHogService: PostHogService;
-  appleSyncService: AppleContactsSyncService;
-  macContactsChangeService: MacContactsChangeService;
-  writeBackQueueService: WriteBackQueueService;
-  conflictDetectionService: ConflictDetectionService;
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
-  autoSyncScheduler: AppleContactsAutoSyncScheduler;
   pluginRegistry: PluginRegistry;
 }> {
   const {
@@ -67,78 +85,22 @@ export async function initializeIntegrationServices(
     kgSearchService,
     kgSettingsService,
     transactionManager,
+    suggestionRepository,
+    activityRegistryService,
   } = dependencies;
 
-  // --- Future plugin candidates (Stories 34.2, 35.1) ---
-  // Gmail, LinkedIn, Apple Contacts will migrate to PluginRegistry plugins.
-  // For now they remain directly constructed here.
-  const gmailService = new GmailService(kgEntityService, kgSettingsService);
-  const gmailScanService = new GmailScanService(
-    gmailService as any,
-    kgEntityService
-  );
-  const linkedinService = new LinkedInService(
-    kgEntityService,
-    kgSettingsService
-  );
+  // --- Story 34.2/35.1/36.1: Gmail, LinkedIn, Apple Contacts all via PluginRegistry ---
   const opikService = new OpikService(kgEntityService, kgSettingsService);
   const postHogService = new PostHogService();
-  const appleSyncService = new AppleContactsSyncService(
-    db as any,
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
-    transactionManager,
-    new PlatformChecker()
-  );
-  appleSyncService.setSettingsService(kgSettingsService);
-  // Story 9-2: Change detection services
-  const appleSyncStateRepo = new AppleSyncStateRepository(db as any);
-  const changeQueueRepo = new ChangeQueueRepository(db as any);
-  const changeDetector = new MacContactsChangeDetector(
-    (appleSyncService as any).getMacContactsBridge?.() || {
-      getChanges: async () => ({ contacts: [], deletes: [] }),
-    },
-    appleSyncStateRepo,
-    changeQueueRepo
-  );
-  const macContactsChangeService = new MacContactsChangeService({
-    changeDetector,
-    changeQueueRepo,
-    syncStateRepo: appleSyncStateRepo,
-    entityService: kgEntityService as any,
-    relationshipService: kgRelationshipService as any,
-  });
 
-  // Story 9-5: Auto-sync scheduler
-  const autoSyncScheduler = new AppleContactsAutoSyncScheduler({
-    changeService: macContactsChangeService,
-    settingsService: kgSettingsService as any,
-    syncService: appleSyncService as any,
-  });
-
-  // Story 9-3: Write-back and conflict services
-  const writeBackQueueRepo = new WriteBackQueueRepository(db as any);
-  const writeBackQueueService = new WriteBackQueueService(
-    writeBackQueueRepo,
-    appleSyncStateRepo
-  );
-  const conflictDetectionService = new ConflictDetectionService(
-    kgEntityService as any,
-    appleSyncStateRepo
-  );
-
-  const navigationTrackingService = new NavigationTrackingService(db as any);
+  const navigationTrackingService = new NavigationTrackingService(db);
 
   // --- Core services (NOT plugin candidates — stay here permanently) ---
   const networkStatusService = new NetworkStatusService();
   const offlineQueueService = new OfflineQueueService(networkStatusService);
 
   await Promise.all([
-    gmailService.initialize(),
-    linkedinService.initialize(),
     opikService.initialize(),
-    appleSyncService.initialize(),
     navigationTrackingService.initialize(),
   ]);
 
@@ -146,45 +108,160 @@ export async function initializeIntegrationServices(
   networkStatusService.start();
   offlineQueueService.start();
 
-  // Story 9-5: Start auto-sync scheduler (reads setting + permission internally)
-  await autoSyncScheduler.start();
-
-  // Story 34-1: Plugin registry — plugins register here, loadAll() reads
-  // settings.plugins.{name}.enabled to decide which to activate.
-  // No plugins are registered yet — Gmail/LinkedIn migration is Stories 34.2/35.1.
+  // Story 34-2/35-1/36-1: Plugin registry — Gmail, LinkedIn, and Apple Contacts
+  // are registered plugins. plugin.{name}.enabled (defaults to true) controls loading.
   const pluginRegistry = new PluginRegistry();
+  pluginRegistry.register(new GmailPlugin());
+  pluginRegistry.register(new LinkedInPlugin());
+  pluginRegistry.register(new AppleContactsPlugin());
+
+  let auditLogService:
+    | import('../../services/kg/privacy/AuditLogService').AuditLogService
+    | null = null;
+  try {
+    const getAuditLog = getSharedAuditLogService();
+    auditLogService = getAuditLog();
+  } catch {
+    // Privacy handlers not yet registered or AuditLogService not yet initialized —
+    // plugins will receive null auditLogService. This is expected when
+    // initializeIntegrationServices runs before registerHandlersWithFactory.
+  }
+
   await pluginRegistry.loadAll((pluginName) =>
-    createPluginContext(
-      pluginName,
-      {
-        entityService: kgEntityService,
-        relationshipService: kgRelationshipService,
-        searchService: kgSearchService,
-        settingsService: kgSettingsService,
-        transactionManager,
-      },
-      pluginRegistry
-    )
+    buildElectronContext(pluginName, {
+      kgEntityService,
+      kgRelationshipService,
+      kgSearchService,
+      kgSettingsService,
+      transactionManager,
+      suggestionRepository,
+      activityRegistryService,
+      auditLogService,
+      db,
+      pluginRegistry,
+    })
   );
 
   logger.info(
-    'Integration services initialized (parallel): Gmail, GmailScan, LinkedIn, Opik, PostHog, AppleContacts, AutoSyncScheduler, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {
-    gmailService,
-    gmailScanService,
-    linkedinService,
     opikService,
     postHogService,
-    appleSyncService,
-    macContactsChangeService,
-    writeBackQueueService,
-    conflictDetectionService,
     navigationTrackingService,
     networkStatusService,
     offlineQueueService,
-    autoSyncScheduler,
     pluginRegistry,
+  };
+}
+
+/**
+ * Build an ElectronConnectorContext for a plugin.
+ * Extracted from initializeIntegrationServices for max-lines compliance.
+ */
+function buildElectronContext(
+  pluginName: string,
+  deps: {
+    kgEntityService: EntityService;
+    kgRelationshipService: RelationshipService;
+    kgSearchService: SearchService;
+    kgSettingsService: SettingsService;
+    transactionManager: TransactionManager;
+    suggestionRepository: AISuggestionRepository;
+    activityRegistryService: ActivityRegistryService | null;
+    auditLogService:
+      | import('../../services/kg/privacy/AuditLogService').AuditLogService
+      | null;
+    db: IDatabaseAccess;
+    pluginRegistry: PluginRegistry;
+  }
+): ElectronConnectorContext {
+  const baseContext = createPluginContext(
+    pluginName,
+    {
+      entityService: deps.kgEntityService,
+      relationshipService: deps.kgRelationshipService,
+      searchService: deps.kgSearchService,
+      settingsService: deps.kgSettingsService,
+      transactionManager: deps.transactionManager,
+    },
+    deps.pluginRegistry
+  );
+  const oauthHandler = OAuthRedirectHandler.getInstance();
+  const secureConfigService = new SecureConfigService(deps.db);
+  return {
+    ...baseContext,
+    ipcFactory: ipcHandlerFactory,
+    settingsService: deps.kgSettingsService,
+    suggestionRepository: deps.suggestionRepository,
+    auditLogService: deps.auditLogService,
+    activityRegistryService: deps.activityRegistryService,
+    db: deps.db as any,
+    connectorRegistry,
+    secureStorage: keychain,
+    get contactWorkflowService() {
+      if (!_lazyContactWorkflowService) {
+        throw new Error(
+          'ContactWorkflowService not yet initialized — plugins must not call this during onLoad. ' +
+            'It is available only after ElectronAdapter completes workflow init.'
+        );
+      }
+      return _lazyContactWorkflowService;
+    },
+    oauth: {
+      startLoopbackServer: (config) =>
+        oauthHandler.startLoopbackServer({
+          ...config,
+          host: config.host as '127.0.0.1' | '[::1]',
+        }),
+      registerCallback: (state, handler) =>
+        oauthHandler.registerCallback(state, handler),
+      unregisterCallback: (state) => oauthHandler.unregisterCallback(state),
+      registerLinkedinImportHandler: (handler) =>
+        oauthHandler.registerLinkedinImportHandler(handler),
+      clearLinkedinImportHandler: () =>
+        oauthHandler.clearLinkedinImportHandler(),
+    },
+    httpServer: {
+      getPort: () => getOAuthCallbackPort(),
+      registerRoutes: (prefix, handler) =>
+        registerRouteHandler(prefix, handler),
+      unregisterRoutes: (prefix) => unregisterRouteHandler(prefix),
+    },
+    electron: {
+      openExternalUrl: async (url) => {
+        const { shell } = await import('electron');
+        await shell.openExternal(url);
+      },
+      openPath: async (path) => {
+        const { shell } = await import('electron');
+        return shell.openPath(path);
+      },
+      getResourcePath: async (...segments) => {
+        const { app } = await import('electron');
+        const pathMod = await import('path');
+        const basePath = app.isPackaged
+          ? process.resourcesPath
+          : app.getAppPath();
+        return pathMod.join(basePath, ...segments);
+      },
+      sendToRenderer: async (channel, data) => {
+        const { BrowserWindow: BW } = await import('electron');
+        const win = BW.getAllWindows()[0];
+        if (win && !win.isDestroyed()) {
+          win.webContents.send(channel, data);
+        }
+      },
+    },
+    secureConfig: {
+      getOAuthCredential: async (provider, key) => {
+        const result = await secureConfigService.getOAuthCredential(
+          provider,
+          key as 'client_id' | 'client_secret' | 'api_key' | 'endpoint' | 'host'
+        );
+        return result ?? undefined;
+      },
+    },
   };
 }

@@ -71,11 +71,19 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Validate file path is within home directory (defence-in-depth)
@@ -186,7 +194,11 @@ export function registerBulkImportHandlers(
       const safe_preview_path = assertPathWithinHome(params.file_path);
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.csvParserService.generatePreview(
@@ -222,7 +234,11 @@ export function registerBulkImportHandlers(
       );
 
       if (!services.columnMappingService) {
-        throw new Error('Column Mapping service not available');
+        return {
+          success: false,
+          error: 'Column Mapping service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.columnMappingService.autoDetectMappings(
@@ -251,11 +267,19 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.columnMappingService) {
-        throw new Error('Column Mapping service not available');
+        return {
+          success: false,
+          error: 'Column Mapping service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Validate mappings
@@ -313,19 +337,35 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.validationService) {
-        throw new Error('Validation service not available');
+        return {
+          success: false,
+          error: 'Validation service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // 1. Get session to retrieve CSV content
@@ -415,7 +455,11 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.validationService) {
-        throw new Error('Validation service not available');
+        return {
+          success: false,
+          error: 'Validation service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Validate output_path is within home directory (defence-in-depth)
@@ -454,15 +498,27 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.csvParserService) {
-        throw new Error('CSV Parser service not available');
+        return {
+          success: false,
+          error: 'CSV Parser service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // 1. Retrieve session entity to get stored CSV content
@@ -578,7 +634,11 @@ export function registerBulkImportHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async (params) => {
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.entityService.getEntity(params.session_id);
@@ -650,7 +710,11 @@ export function registerBulkImportHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       if (!services.bulkImportService) {
-        throw new Error('Bulk Import service not available');
+        return {
+          success: false,
+          error: 'Bulk Import service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.bulkImportService.getImportHistory(params);
@@ -672,7 +736,11 @@ export function registerBulkImportHandlers(
     rateLimit: { maxRequests: 20, windowMs: 60000 },
     handler: async (params) => {
       if (!services.entityService) {
-        throw new Error('Entity service not available');
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result = await services.entityService.getEntity(params.session_id);
@@ -702,7 +770,11 @@ export function registerBulkImportHandlers(
       });
 
       if (!services.duplicateDetectionService) {
-        throw new Error('Duplicate Detection service not available');
+        return {
+          success: false,
+          error: 'Duplicate Detection service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const result =

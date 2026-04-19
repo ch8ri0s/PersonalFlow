@@ -69,6 +69,8 @@ export class CoreServiceRegistry {
   private _kgCore: KGCoreServices | null = null;
   private _workflows: WorkflowServices | null = null;
   private _userSettings: UserSettingsServices | null = null;
+  /** Whether we own the DB instance (and should close it on shutdown). */
+  private _dbOwned = true;
 
   // ---------------------------------------------------------------------------
   // Public API
@@ -170,7 +172,7 @@ export class CoreServiceRegistry {
    */
   async shutdown(): Promise<void> {
     logger.info('CoreServiceRegistry: shutting down…');
-    if (this._infrastructure) {
+    if (this._infrastructure && this._dbOwned) {
       try {
         await this._infrastructure.db.close();
       } catch (error) {
@@ -199,8 +201,17 @@ export class CoreServiceRegistry {
   private async initInfrastructure(
     options: CoreBootstrapOptions
   ): Promise<InfrastructureServices> {
-    const db = new MainDatabaseService(options.dbPath);
-    await db.initialize();
+    let db: MainDatabaseService;
+    if (options.db) {
+      // Reuse pre-initialized DB from caller (e.g. InitializationManager)
+      db = options.db;
+      this._dbOwned = false;
+      logger.info('CoreServiceRegistry: reusing existing DB instance');
+    } else {
+      db = new MainDatabaseService(options.dbPath);
+      await db.initialize();
+      this._dbOwned = true;
+    }
 
     // Optional busy_timeout for concurrent access (e.g. MCP alongside Electron)
     // Validated and floored already in bootstrap() before DB is opened.
@@ -209,9 +220,9 @@ export class CoreServiceRegistry {
       db.setPragma(`busy_timeout = ${timeout}`);
     }
 
-    const transactionManager = new TransactionManager(db as any);
+    const transactionManager = new TransactionManager(db);
     const validationService = new ValidationService();
-    const repositoryManager = new RepositoryManager(db as any);
+    const repositoryManager = new RepositoryManager(db);
     await repositoryManager.initialize();
 
     // HTMLParser and StructuredOutputValidator have no cross-deps — init in parallel
@@ -256,14 +267,14 @@ export class CoreServiceRegistry {
     kgCore: KGCoreServices
   ): Promise<UserSettingsServices> {
     const settingsService = new SettingsService(
-      infra.db as any,
+      infra.db,
       kgCore.entityService,
       infra.transactionManager
     );
     await settingsService.initialize();
 
     const userService = new UserService(
-      infra.db as any,
+      infra.db,
       kgCore.entityService,
       settingsService
     );
@@ -283,15 +294,15 @@ export class CoreServiceRegistry {
     const { entityService, relationshipService, searchService } = kgCore;
 
     // Repositories
-    const mergeHistoryRepo = new MergeHistoryRepository(db as any);
-    const snapshotRepo = new ContactSnapshotRepository(db as any);
+    const mergeHistoryRepo = new MergeHistoryRepository(db);
+    const snapshotRepo = new ContactSnapshotRepository(db);
 
     // Duplicate management
-    const deduplicationService = new DeduplicationService(db as any);
+    const deduplicationService = new DeduplicationService(db);
     await deduplicationService.initialize();
 
     // EntityMergeService
-    const entityMergeService = new EntityMergeService(db as any, {
+    const entityMergeService = new EntityMergeService(db, {
       entityService,
       relationshipService,
       transactionManager,
@@ -303,7 +314,7 @@ export class CoreServiceRegistry {
 
     // ContactRelationService
     const contactRelationService = new ContactRelationService(
-      db as any,
+      db,
       entityService,
       relationshipService,
       searchService
@@ -312,7 +323,7 @@ export class CoreServiceRegistry {
 
     // ContactWorkflowService
     const contactWorkflowService = new ContactWorkflowService(
-      db as any,
+      db,
       entityService,
       relationshipService,
       searchService,
@@ -322,9 +333,9 @@ export class CoreServiceRegistry {
     );
     await contactWorkflowService.initialize();
 
-    const duplicateGroupRepo = new DuplicateGroupRepository(db as any);
+    const duplicateGroupRepo = new DuplicateGroupRepository(db);
 
-    const contactHydrationService = new ContactHydrationService(db as any);
+    const contactHydrationService = new ContactHydrationService(db);
     await contactHydrationService.initialize();
 
     const duplicateReviewService = new DuplicateReviewService(

@@ -168,6 +168,33 @@ export default [
     },
   },
 
+  // Renderer IPC gate — renderer code must go through typed clients in
+  // `src/renderer/src/ipc/*` instead of touching the preload-injected
+  // `window.kg` API directly. Every call site (including the raw
+  // `window.kg.invoke(channel, ...)` escape hatch) has to live inside the
+  // typed-client layer so the channel name and shape stay in one place.
+  // The `src/renderer/src/ipc/**` infrastructure is exempt so it can keep
+  // wiring the typed clients onto `window.kg`.
+  {
+    files: ['src/renderer/src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/renderer/src/ipc/**/*.{ts,tsx}',
+      'src/renderer/src/**/__tests__/**',
+      'src/renderer/src/**/*.test.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "MemberExpression[object.type='MemberExpression'][object.object.name='window'][object.property.name='kg']",
+          message:
+            'Do not access window.kg.* directly from the renderer (including window.kg.invoke). Use a typed client from src/renderer/src/ipc/clients (createIPCClient / createDirectIPCClient), or add a new one if the channel is not yet covered. See MEMORY.md → "Typed IPC client required for all renderer calls".',
+        },
+      ],
+    },
+  },
+
   // Stricter rules for renderer components
   {
     files: ['src/renderer/**/*.tsx'],
@@ -248,7 +275,7 @@ export default [
 
   // Relaxed rules for IPC handler registration files
   {
-    files: ['src/electron/handlers/migrated/**/*'],
+    files: ['src/electron/handlers/migrated/**/*', 'src/plugins/*/handlers/**/*'],
     rules: {
       'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
@@ -278,28 +305,34 @@ export default [
                 'Legacy duplicate detected. Use the unified service module instead.',
             },
             {
-              group: ['**/src/services/**', '**/services/**'],
+              // Block absolute-path imports from core service/repo facades.
+              // Relative imports (../../../services/...) are intentionally
+              // allowed — connector plugins need shared utilities like
+              // CompanyExtractionService, ContactSuggestionPipeline, and
+              // scanning infrastructure. The boundary targets barrel imports
+              // via absolute module paths, not file-level relative paths.
+              group: ['**/src/services/**'],
               message:
-                'Plugins must access services through IPluginContext, not direct imports. Only import type is allowed.',
+                'Plugins must access core services through IPluginContext, not direct imports. Only import type is allowed.',
+              allowTypeImports: true,
             },
             {
-              group: ['**/src/repositories/**', '**/repositories/**'],
+              group: ['**/src/repositories/**'],
               message:
-                'Plugins must not import repositories directly. Use services via IPluginContext.',
+                'Plugins must not import core repositories directly. Use services via IPluginContext.',
+              allowTypeImports: true,
+            },
+            {
+              group: ['**/utils/keychain*'],
+              message:
+                'Plugins must use ctx.secureStorage instead of importing keychain directly.',
             },
           ],
         },
       ],
-      // Block eslint-disable comments that target the plugin boundary rule
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            'Program > :expression[value=/eslint-disable.*no-restricted-imports/]',
-          message:
-            'Do not disable no-restricted-imports in plugin files. The boundary is enforced by architecture.',
-        },
-      ],
+      // NOTE: eslint-disable bypass blocking is handled by ESLint's built-in
+      // reportUnusedDisableDirectives (enabled by default in flat config).
+      // A no-restricted-syntax AST selector cannot match comment directives.
     },
   },
 

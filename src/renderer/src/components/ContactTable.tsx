@@ -38,8 +38,8 @@ import { ContactTableRow } from './ContactTable/components/ContactTableRow';
 // Define table columns - will be translated in component
 const getTableColumns = (t: any) => [
   { id: 'person', label: t('contacts.person'), sortable: false },
-  { id: 'last_name', label: t('contacts.nameLast'), sortable: true },
-  { id: 'first_name', label: t('contacts.nameFirst'), sortable: true },
+  { id: 'lastName', label: t('contacts.nameLast'), sortable: true },
+  { id: 'firstName', label: t('contacts.nameFirst'), sortable: true },
   { id: 'email', label: t('contacts.email'), sortable: true },
   { id: 'phone', label: t('contacts.phone'), sortable: true },
   { id: 'company', label: t('contacts.company'), sortable: true },
@@ -78,7 +78,7 @@ const ContactTable: React.FC<ContactTableProps> = ({
   // Table state management
   const tableState = useContactTableState({
     contacts,
-    defaultSortField: settings?.sortField || 'last_name',
+    defaultSortField: settings?.sortField || 'lastName',
     defaultSortDirection: settings?.sortDirection || 'asc',
     defaultItemsPerPage: settings?.contactsPerPage || 20,
   });

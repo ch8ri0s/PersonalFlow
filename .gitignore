@@ -29,6 +29,7 @@ jspm_packages/
 
 # Build outputs
 dist/
+dist-cli/
 dist-mcp/
 build/
 out/
@@ -128,6 +129,9 @@ release/1.0.5/latest-mac.yml
 
 # Electron test data (E2E tests set ELECTRON_USER_DATA to these paths)
 electron-data-*/
+
+# Dev-only auto-updater config (must not ship in prod builds)
+dev-app-update.yml
 
 # Test artifacts
 test-data/
@@ -253,4 +257,7 @@ native/mac/ContactsHelper/.build/
 tests/e2e-reports/html/
 tests/e2e-reports/junit.xml
 tests/e2e-reports/results.json
+
+# Chrome-extension e2e build output
+tests/e2e-extension/.build/
 .scratch/

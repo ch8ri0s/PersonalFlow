@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { DatabaseService, OpikService } from './services';
+import { OpikService } from './services';
 import type { DuplicateDetectionServiceInterface } from './services';
+import type { IDatabaseAccess } from './IDatabaseAccess';
 import type { NavigationTrackingService } from '../services/kg/NavigationTrackingService';
-import type { GmailScanService } from '../services/kg/integrations/GmailScanService';
+// GmailScanService type previously imported from plugin — removed to avoid
+// core→plugin reverse dependency. Field typed as `any` since the legacy
+// Services bag maps gmailScanService to null (Story 34.2).
 import type { AISuggestionRepository } from '../repositories/AISuggestionRepository';
 import type { NetworkStatusService } from '../services/NetworkStatusService';
 import type { OfflineQueueService } from '../services/OfflineQueueService';
 import type { ActivityRegistryService } from '../services/kg/orchestration/ActivityRegistryService';
 import type { NoteFileService } from '../services/kg/NoteFileService';
 import type { EntityProjectionService } from '../services/kg/EntityProjectionService';
+import type { PluginRegistry } from '../plugins/core/PluginRegistry';
 
 /**
  * @deprecated Use typed domain containers from src/core/composition/types.ts instead.
@@ -17,11 +21,13 @@ import type { EntityProjectionService } from '../services/kg/EntityProjectionSer
  */
 export interface Services {
   // Core Infrastructure
-  db: DatabaseService | null;
+  db: IDatabaseAccess | null;
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT
   aiProcessManager: any | null; // AIProcessManager - isolated AI worker process
+  llmRegistry: any | null; // LLMProviderRegistry - multi-tier LLM provider abstraction (Story 29.1)
+  aiProviderManager: any | null; // AIProviderManager - multi-provider routing (Transformers/Ollama)
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD
@@ -54,8 +60,8 @@ export interface Services {
   conflictDetectionService: any | null; // ConflictDetectionService - Apple Contacts conflict resolution (Story 9.3)
   postHogAnalyticsService: any | null; // PostHog analytics integration
   gmailService: any | null; // Gmail integration
-  gmailScanService: GmailScanService | null; // GmailScanService - Gmail contact discovery scanning (Story 5.2)
-  linkedInService: any | null; // LinkedIn integration
+  gmailScanService: any | null; // GmailScanService - managed by GmailPlugin (Story 34.2)
+  linkedInService: any | null; // LinkedIn - managed by LinkedInPlugin (Story 35.1)
   analyticsService: any | null; // Analytics service (general)
   connectorAnalytics: any | null; // ConnectorAnalyticsService - connector-specific analytics
   suggestionRepository: AISuggestionRepository | null; // AISuggestionRepository - AI suggestion CRUD
@@ -66,6 +72,9 @@ export interface Services {
   // NETWORK STATUS AND OFFLINE QUEUE SERVICES (Story 6-8)
   networkStatusService: NetworkStatusService | null; // NetworkStatusService - network connectivity detection
   offlineQueueService: OfflineQueueService | null; // OfflineQueueService - queues operations when offline
+
+  // PLUGIN REGISTRY (Story 34.1)
+  pluginRegistry: PluginRegistry | null; // PluginRegistry - architectural plugin isolation
 
   // ACTIVITY REGISTRY SERVICE (Story 15.1)
   activityRegistryService: ActivityRegistryService | null; // ActivityRegistryService - workflow activity tracking

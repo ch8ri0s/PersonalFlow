@@ -273,9 +273,12 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:search');
 
-      await expect(
-        handlerConfig.handler({ query: 'Tech', limit: 10 })
-      ).rejects.toThrow('Search service is not available');
+      const result = await handlerConfig.handler({ query: 'Tech', limit: 10 });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Search service is not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should use default limit if not provided', async () => {
@@ -638,12 +641,15 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:autoTagContacts');
 
-      await expect(
-        handlerConfig.handler({
-          company_id: 'company-123',
-          tag_name: 'Test',
-        })
-      ).rejects.toThrow('Required services not available');
+      const result = await handlerConfig.handler({
+        company_id: 'company-123',
+        tag_name: 'Test',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Required services not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -993,9 +999,14 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:bulkEnrichment');
 
-      await expect(
-        handlerConfig.handler({ company_ids: ['company-1'] })
-      ).rejects.toThrow('Required services not available');
+      const result = await handlerConfig.handler({
+        company_ids: ['company-1'],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Required services not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle exception during enrichment', async () => {
@@ -1262,9 +1273,12 @@ describe('Company IPC Handlers', () => {
 
       const handlerConfig = registeredHandlers.get('company:getContacts');
 
-      await expect(
-        handlerConfig.handler({ company_id: 'company-123' })
-      ).rejects.toThrow('Required services not available');
+      const result = await handlerConfig.handler({ company_id: 'company-123' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Required services not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

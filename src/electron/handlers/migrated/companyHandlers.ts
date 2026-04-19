@@ -113,7 +113,11 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgSearchService) {
-        throw new Error('Search service is not available');
+        return {
+          success: false,
+          error: 'Search service is not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const { query, limit = 10 } = params;
@@ -189,7 +193,11 @@ export function registerCompanyHandlers(
         !services.kgEntityService ||
         !services.kgSearchService
       ) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const {
@@ -372,7 +380,11 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgEntityService || !services.kgIntelligenceService) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const companyIds =
@@ -458,7 +470,11 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgEntityService || !services.kgRelationshipService) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       const { company_id: companyId, include_former: includeFormer = true } =
@@ -592,7 +608,11 @@ export function registerCompanyHandlers(
       });
 
       if (!services.kgRelationshipService || !services.kgEntityService) {
-        throw new Error('Required services not available');
+        return {
+          success: false,
+          error: 'Required services not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Find orphaned Company entities (no active relationships)

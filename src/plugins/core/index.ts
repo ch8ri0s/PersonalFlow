@@ -11,3 +11,4 @@ export {
   createPluginContext,
   type PluginContextDependencies,
 } from './PluginContextFactory';
+export type { ElectronConnectorContext } from './ElectronConnectorContext';

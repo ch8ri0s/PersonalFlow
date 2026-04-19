@@ -4,7 +4,7 @@
  * Provides centralized access to all repositories with dependency injection
  */
 
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { EntityRepository } from './EntityRepository';
 import { RelationRepository } from './RelationRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
@@ -13,13 +13,13 @@ import { IVectorRepository } from './interfaces/IVectorRepository';
 import { logger } from '../utils/logger';
 
 export class RepositoryManager {
-  private db: DatabaseService;
+  private db: IDatabaseAccess;
   private entityRepository?: IEntityRepository;
   private relationRepository?: IRelationRepository;
   private vectorRepository?: IVectorRepository;
   private initialized = false;
 
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     this.db = db;
   }
 

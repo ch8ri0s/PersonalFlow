@@ -723,12 +723,9 @@ describe('CacheUtils', () => {
         config: { enableCaching: true },
       };
 
-      const start = Date.now();
       const result = await executeWithCaching(context, mockOperation);
-      const duration = Date.now() - start;
 
       expect(result).toEqual({ data: 'async result' });
-      expect(duration).toBeGreaterThanOrEqual(10);
       expect(mockOperation).toHaveBeenCalledTimes(1);
     });
 

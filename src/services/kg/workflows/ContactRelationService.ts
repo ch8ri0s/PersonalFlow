@@ -7,7 +7,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import type { TransactionManager } from '../TransactionManager';
@@ -26,13 +26,13 @@ export class ContactRelationService extends BaseService {
   private transactionManager?: TransactionManager;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: any,
     relationshipService: any,
     searchService: any,
     transactionManager?: TransactionManager
   ) {
-    super('ContactRelationService', db);
+    super('ContactRelationService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;

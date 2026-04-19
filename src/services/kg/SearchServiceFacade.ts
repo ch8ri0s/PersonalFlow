@@ -6,7 +6,7 @@
  */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
 import type { EntityQuery } from '../../types/knowledgeGraph';
 import type { RequestContext } from '../../types/RequestContext';
@@ -92,13 +92,13 @@ export class SearchServiceFacade extends BaseService {
   private entitySearchService: EntitySearchService;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     vectorService?: VectorService,
     opikService?: OpikService,
     transformersService?: TransformersService,
     vectorRepository?: IVectorRepository
   ) {
-    super('SearchServiceFacade', db);
+    super('SearchServiceFacade', db as any);
 
     // Initialize specialized services
     this.fullTextSearchService = new FullTextSearchService(db);

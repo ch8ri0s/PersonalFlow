@@ -51,6 +51,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         error as Record<string, any>
       );
       if (updateInfo?.version) {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         window.kg.system(
           'openExternal',
           `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`

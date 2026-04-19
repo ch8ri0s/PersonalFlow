@@ -154,6 +154,7 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
     if (scanInProgressRef.current) return;
     scanInProgressRef.current = true;
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('gmail:refresh', { force: true });
       if (!result.success) {
         // eslint-disable-next-line no-console -- Diagnostic logging for DevTools visibility
@@ -165,6 +166,7 @@ function useGmailScanTrigger(refreshSuggestions: () => void) {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       pollIntervalRef.current = setInterval(async () => {
         try {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           const pr = await window.kg.invoke('gmail:scan:progress', {});
           const s = pr?.data?.status;
           if (

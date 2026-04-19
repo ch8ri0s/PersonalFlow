@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   MacContactsChangeService,
   ChangeServiceDependencies,
-} from '../../../../src/services/kg/integrations/MacContactsChangeService';
+} from '../../../../src/plugins/apple-contacts/services/MacContactsChangeService';
 import type { DetectedChange } from '../../../../src/types/sync';
 
 const mockLogger = vi.hoisted(() => ({

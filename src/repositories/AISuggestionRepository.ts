@@ -9,7 +9,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from './BaseRepository';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 
 /**
@@ -125,7 +125,7 @@ export class AISuggestionRepository extends BaseRepository<
   CreateSuggestionInput,
   Partial<AISuggestionRow>
 > {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'ai_suggestions');
   }
 
@@ -193,7 +193,7 @@ export class AISuggestionRepository extends BaseRepository<
   ): Promise<AISuggestionRow[]> {
     const results: AISuggestionRow[] = [];
 
-    const db = (this.db as any).db;
+    const db = this.db.db;
     const transaction = db.transaction(() => {
       for (const input of inputs) {
         // Inline create logic to stay within the synchronous transaction

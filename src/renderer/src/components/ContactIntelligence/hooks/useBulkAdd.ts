@@ -122,7 +122,7 @@ export const useBulkAdd = (suggestions: ContactSuggestion[]) => {
 
       return {
         success: false,
-        error: `${suggestion.name}: ${(result as any).error || 'Failed to create contact'}`,
+        error: `${suggestion.name}: ${result.error || 'Failed to create contact'}`,
       };
     } catch (error) {
       logger.error('Error creating contact:', { error: error as Error });

@@ -4,7 +4,7 @@
  * Wraps TransformersService to implement AIProvider interface
  */
 
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { TransformersService } from '../kg/TransformersService';
 import type { Entity } from '../kg/EntityService.types';
 import type {
@@ -26,7 +26,7 @@ export class TransformersProvider implements AIProvider {
   private transformersService: TransformersService;
   private isInitialized = false;
 
-  constructor(db: DatabaseService, config?: ProviderConfig) {
+  constructor(db: IDatabaseAccess, config?: ProviderConfig) {
     this.transformersService = new TransformersService(db, {
       useLocalModels: true,
       embeddingModel: config?.embeddingModel || 'Xenova/all-MiniLM-L6-v2',
@@ -165,6 +165,26 @@ export class TransformersProvider implements AIProvider {
     throw new Error(
       'Chat interface not supported by Transformers.js provider. Please use Ollama provider for chat features.'
     );
+  }
+
+  /**
+   * Trigger (or verify) download of the text-generation model with progress
+   * callbacks. No-op when already cached locally.
+   */
+  async downloadTextModel(
+    onProgress?: (event: {
+      status: string;
+      file?: string;
+      progress?: number;
+      loaded?: number;
+      total?: number;
+    }) => void
+  ): Promise<{ modelId: string }> {
+    const result = await this.transformersService.downloadTextModel(onProgress);
+    if (!result.success || !result.data) {
+      throw new Error(result.error || 'Failed to download local text model');
+    }
+    return result.data;
   }
 
   /**

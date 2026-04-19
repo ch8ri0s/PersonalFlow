@@ -31,6 +31,7 @@ export class LinkedInEnhancementService {
    */
   static async areCredentialsSet(): Promise<boolean> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const status = await window.kg.invoke('linkedin:getCredentialStatus');
       return status.hasCredentials;
     } catch (error) {
@@ -46,6 +47,7 @@ export class LinkedInEnhancementService {
     credentials: LinkedInCredentials
   ): Promise<boolean> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke(
         'linkedin:saveCredentials',
         credentials
@@ -101,6 +103,7 @@ export class LinkedInEnhancementService {
       }
 
       // Call the LinkedIn scraper service using the invoke method
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('linkedin:scrapeProfile', query);
 
       if (!result) {
@@ -131,6 +134,7 @@ export class LinkedInEnhancementService {
    */
   private static async initializeLinkedInService(): Promise<void> {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const status = await window.kg.invoke('linkedin:getCredentialStatus');
 
       if (!status.hasCredentials) {
@@ -138,6 +142,7 @@ export class LinkedInEnhancementService {
       }
 
       if (!status.isLoggedIn) {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const loginResult = await window.kg.invoke('linkedin:testLogin');
         if (!loginResult.success) {
           throw new Error(

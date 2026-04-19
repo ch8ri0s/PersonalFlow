@@ -19,12 +19,12 @@ vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
-import { AppleContactsSyncService } from '../../src/services/kg/integrations/AppleContactsSyncService';
-import { WriteBackQueueService } from '../../src/services/kg/integrations/WriteBackQueueService';
-import { WriteBackQueueRepository } from '../../src/repositories/WriteBackQueueRepository';
-import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
+import { AppleContactsSyncService } from '../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import { WriteBackQueueService } from '../../src/plugins/apple-contacts/services/WriteBackQueueService';
+import { WriteBackQueueRepository } from '../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
+import { AppleSyncStateRepository } from '../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
-import type { AppleContact } from '../../src/services/kg/integrations/AppleContactsSyncService';
+import type { AppleContact } from '../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
@@ -43,7 +43,7 @@ vi.mock('../../src/utils/logger', () => ({
   },
 }));
 
-vi.mock('../../src/electron/services/MacContactsBridge', () => ({
+vi.mock('../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   MacContactsBridge: {
     getInstance: () => ({
       getStatus: vi.fn().mockResolvedValue({ authorized: true }),
@@ -53,7 +53,7 @@ vi.mock('../../src/electron/services/MacContactsBridge', () => ({
   },
 }));
 
-vi.mock('../../src/electron/native/MacContactsBridge', () => ({
+vi.mock('../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript', () => ({
   getMacContactsBridge: vi.fn(),
 }));
 

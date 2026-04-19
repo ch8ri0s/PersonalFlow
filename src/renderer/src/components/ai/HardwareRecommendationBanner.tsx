@@ -8,6 +8,7 @@
 
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
+import { ExternalLink } from 'lucide-react';
 import { useHardwareRecommendation } from '../../hooks/ai/useHardwareRecommendation';
 import { cn } from '../../lib/utils';
 
@@ -41,6 +42,7 @@ export const HardwareRecommendationBanner: React.FC<
   }
 
   const handleDownloadOllama = () => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     void window.kg
       .invoke('system:openExternal', {
         url: 'https://ollama.com/download',
@@ -94,6 +96,24 @@ export const HardwareRecommendationBanner: React.FC<
             data-testid="hardware-recommendation-learn-more"
           >
             {expanded ? t('hardware.showLess') : t('hardware.learnMore')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+              void window.kg
+                .invoke('system:openExternal', {
+                  url: 'https://www.canirun.ai/model/gemma3-1b',
+                })
+                .catch(() => {});
+            }}
+            className="flex items-center gap-1 text-xs underline hover:no-underline px-2 py-1 rounded transition-colors"
+            title={t('hardware.canirunTooltip')}
+            aria-label={t('hardware.canirunTooltip') + ' (opens in browser)'}
+            data-testid="hardware-recommendation-canirun"
+          >
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            {t('hardware.canirunLink')}
           </button>
           <button
             type="button"

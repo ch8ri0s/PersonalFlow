@@ -262,7 +262,15 @@ export function useActivityCenter(): UseActivityCenterReturn {
             const item = transformSummary(
               raw as unknown as BackendActivitySummary
             );
-            if (!seen.has(item.id)) {
+            // Skip completed/failed silent-tier activities from recent history —
+            // they are background scans (e.g. gmail suggestions) that should not
+            // re-surface in the sidebar after the user has dismissed them.
+            const isTerminalSilent =
+              item.notificationTier === 'silent' &&
+              (item.status === 'completed' ||
+                item.status === 'failed' ||
+                item.status === 'cancelled');
+            if (!seen.has(item.id) && !isTerminalSilent) {
               seen.add(item.id);
               items.push(item);
             }
@@ -283,6 +291,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
       });
 
     // Subscribe to progress events
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const unsub = window.kg.activity.onProgress((event) => {
       if (!mounted) return;
 

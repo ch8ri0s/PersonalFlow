@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
+import { AppleSyncStateRepository } from '../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import type { DatabaseService } from '../../src/types/services';
 
 /**

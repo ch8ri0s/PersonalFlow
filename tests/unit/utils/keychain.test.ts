@@ -68,7 +68,17 @@ describe('KeychainService safeStorage Tests', () => {
     it('should store password in encrypted store', async () => {
       await keychain.setPassword(testService, testAccount, testPassword);
 
-      expect(safeStorage.encryptString).toHaveBeenCalled();
+      // safeStorage encrypts the whole store JSON, which contains the password
+      // base64-encoded under the `{service}:{account}` key.
+      expect(safeStorage.encryptString).toHaveBeenCalledTimes(1);
+      const encryptArg = (safeStorage.encryptString as ReturnType<typeof vi.fn>)
+        .mock.calls[0][0] as string;
+      expect(typeof encryptArg).toBe('string');
+      const parsed = JSON.parse(encryptArg);
+      const entry = parsed[`${testService}:${testAccount}`];
+      expect(entry).toBeDefined();
+      expect(Buffer.from(entry.data, 'base64').toString('utf-8')).toBe(testPassword);
+
       // Verify the store file was written
       const storeFile = Object.values(mockFs)[0];
       expect(storeFile).toBeDefined();
@@ -87,8 +97,12 @@ describe('KeychainService safeStorage Tests', () => {
     it('should handle empty password', async () => {
       await keychain.setPassword(testService, testAccount, '');
 
-      // Should still write the store
-      expect(safeStorage.encryptString).toHaveBeenCalled();
+      // Should still write the store, and the written blob must include the
+      // account name key even though the password value is empty.
+      expect(safeStorage.encryptString).toHaveBeenCalledTimes(1);
+      const encryptArg = (safeStorage.encryptString as ReturnType<typeof vi.fn>)
+        .mock.calls[0][0] as string;
+      expect(encryptArg).toContain(testAccount);
     });
 
     it('should handle special characters in password', async () => {
@@ -212,12 +226,35 @@ describe('KeychainService safeStorage Tests', () => {
 
   describe('Data Sanitization in Logs', () => {
     it('should not expose full account names (first 3 chars + ***)', async () => {
-      // This test verifies the implementation works; log sanitization is internal
       const longAccount = 'user@example.com';
-      await keychain.setPassword(testService, longAccount, testPassword);
+      // Spy on logger.info calls made during getPassword/setPassword.
+      const { logger } = await import('../../../src/utils/logger');
+      const infoSpy = vi.spyOn(logger, 'info').mockImplementation(() => {});
+      const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => {});
 
-      // Implementation sanitizes to "use***" in logs - verified via code review
-      expect(true).toBe(true);
+      await keychain.setPassword(testService, longAccount, testPassword);
+      await keychain.getPassword(testService, longAccount);
+
+      // Collect every logged `account` value from both spies. The sanitizer
+      // produces `use***` (first 3 chars + '***') and must never log the raw
+      // account. '[REDACTED]' is also acceptable for not-found paths.
+      const calls = [...infoSpy.mock.calls, ...debugSpy.mock.calls];
+      const accountValues = calls
+        .map((args) => args[1])
+        .filter((ctx): ctx is { account?: string } => ctx != null && typeof ctx === 'object')
+        .map((ctx) => ctx.account)
+        .filter((v): v is string => typeof v === 'string');
+
+      expect(accountValues.length).toBeGreaterThan(0);
+      for (const value of accountValues) {
+        expect(value).not.toBe(longAccount);
+        expect(value).not.toContain('@example.com');
+        // Either the standard sanitized form, or explicit REDACTED token.
+        expect(value === '[REDACTED]' || value === 'use***').toBe(true);
+      }
+
+      infoSpy.mockRestore();
+      debugSpy.mockRestore();
     });
   });
 
@@ -227,7 +264,7 @@ describe('KeychainService safeStorage Tests', () => {
       Object.defineProperty(process, 'platform', { value: 'darwin' });
 
       await keychain.setPassword(testService, testAccount, testPassword);
-      expect(safeStorage.encryptString).toHaveBeenCalled();
+      expect(safeStorage.encryptString).toHaveBeenCalledTimes(1);
 
       Object.defineProperty(process, 'platform', { value: originalPlatform });
     });
@@ -237,7 +274,7 @@ describe('KeychainService safeStorage Tests', () => {
       Object.defineProperty(process, 'platform', { value: 'win32' });
 
       await keychain.setPassword(testService, testAccount, testPassword);
-      expect(safeStorage.encryptString).toHaveBeenCalled();
+      expect(safeStorage.encryptString).toHaveBeenCalledTimes(1);
 
       Object.defineProperty(process, 'platform', { value: originalPlatform });
     });
@@ -247,7 +284,7 @@ describe('KeychainService safeStorage Tests', () => {
       Object.defineProperty(process, 'platform', { value: 'linux' });
 
       await keychain.setPassword(testService, testAccount, testPassword);
-      expect(safeStorage.encryptString).toHaveBeenCalled();
+      expect(safeStorage.encryptString).toHaveBeenCalledTimes(1);
 
       Object.defineProperty(process, 'platform', { value: originalPlatform });
     });

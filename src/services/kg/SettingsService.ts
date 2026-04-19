@@ -2,7 +2,7 @@
 /* eslint-disable max-lines -- Settings service requires comprehensive settings, preferences, and consent management */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
@@ -98,11 +98,11 @@ export class SettingsService extends BaseService {
   private transactionManager?: any;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     transactionManager?: any // Optional for now to maintain backward compatibility
   ) {
-    super('SettingsService', db);
+    super('SettingsService', db as any);
     this.transactionManager = transactionManager;
   }
 
@@ -1022,6 +1022,30 @@ export class SettingsService extends BaseService {
         value: 'embedded',
         category: 'ai',
         description: 'AI model to use (embedded or openai)',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.mode',
+        value: 'local',
+        category: 'ai',
+        description:
+          'User-selected AI mode: local (in-app SLM), cloud (Anthropic/OpenAI/Mistral), or ollama. Embeddings, entity extraction, and duplicate detection always run locally regardless of this setting.',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.cloudProvider',
+        value: 'anthropic',
+        category: 'ai',
+        description:
+          'Active cloud LLM provider when ai.mode=cloud (anthropic, openai, or mistral). Exactly one provider is active at a time.',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.modeBannerDismissed',
+        value: false,
+        category: 'ai',
+        description:
+          'One-time dismissal flag for the AI mode migration banner shown to users with saved cloud keys.',
         is_user_configurable: true,
       },
       {

@@ -48,7 +48,9 @@ const config = {
     'package.json',
     // Exclude problematic native binaries
     '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*',
-    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+    '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    // Exclude dev-only auto-updater config (must not ship in prod builds)
+    '!dev-app-update.yml'
   ],
 
   // Directories configuration

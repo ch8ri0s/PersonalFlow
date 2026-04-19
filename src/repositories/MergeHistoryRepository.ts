@@ -15,7 +15,7 @@
  * @module MergeHistoryRepository
  */
 
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { truncateId } from '../utils/formatId';
 import { BaseRepository } from './BaseRepository';
@@ -104,7 +104,7 @@ export class MergeHistoryRepository extends BaseRepository<
   CreateMergeHistoryData,
   UpdateMergeHistoryData
 > {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'merge_history');
   }
 

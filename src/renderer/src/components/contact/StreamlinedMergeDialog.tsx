@@ -11,154 +11,23 @@ import { Button, Checkbox } from '../../ui';
 import { cn } from '../../lib/utils';
 import { logger } from '../../utils/logger';
 import type { StreamlinedContactData } from '../../types/streamlinedContact';
+import type {
+  FieldSelections,
+  MergeField,
+  StreamlinedMergeDialogProps,
+} from './StreamlinedMergeDialog.types';
+import {
+  areFieldsIdentical,
+  formatDisplayName,
+  getValueCellClass,
+  isValueEmpty,
+} from './StreamlinedMergeDialog.helpers';
+import { FieldValueDisplay } from './StreamlinedMergeDialogFieldValue';
 
-// Local database format interface for duplicate contacts with database snake_case fields
-interface DatabaseContact {
-  id: string;
-  name: string;
-  confidence: number;
-  first_name?: string;
-  last_name?: string;
-  job_title?: string;
-  company?: string;
-  notes?: string;
-  email?: string;
-  phone?: string;
-  linkedin?: string;
-  emails?: Array<{ email: string; is_primary?: boolean }>;
-  phones?: Array<{ phone: string; is_primary?: boolean; type?: string }>;
-}
-
-interface StreamlinedMergeDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  duplicate: DatabaseContact;
-  newContactData: StreamlinedContactData;
-  onMergeComplete: (mergedData: StreamlinedContactData) => void;
-  onSkip: () => void;
-}
-
-interface FieldSelections {
-  [key: string]: 'primary' | 'secondary';
-}
-
-interface MergeField {
-  fieldName: string;
-  label: string;
-  primaryValue: any;
-  secondaryValue: any;
-  type: 'text' | 'array';
-}
-
-/** Format an array value for display, matching FieldValue patterns */
-const formatArrayDisplay = (value: any): string => {
-  if (!value || (Array.isArray(value) && value.length === 0)) {
-    return '';
-  }
-  if (Array.isArray(value)) {
-    return value
-      .map((item) => {
-        if (typeof item === 'object') {
-          const displayValue = item.value || item.email || item.phone || '';
-          const isPrimary = item.isPrimary || item.is_primary;
-          return isPrimary ? `${displayValue} (primary)` : displayValue;
-        }
-        return String(item);
-      })
-      .filter(Boolean)
-      .join(', ');
-  }
-  return String(value || '');
-};
-
-const areFieldsIdentical = (
-  primaryValue: any,
-  secondaryValue: any,
-  type: string
-): boolean => {
-  if (type === 'array') {
-    return (
-      formatArrayDisplay(primaryValue) === formatArrayDisplay(secondaryValue)
-    );
-  }
-  return primaryValue === secondaryValue;
-};
-
-const formatDisplayName = (firstName: string, lastName: string): string => {
-  return `${firstName} ${lastName}`.trim();
-};
-
-const isValueEmpty = (value: any): boolean => {
-  if (value === null || value === undefined || value === '') return true;
-  if (typeof value === 'string' && value.trim() === '') return true;
-  if (Array.isArray(value) && value.length === 0) return true;
-  return false;
-};
-
-const getValueCellClass = (
-  isSelected: boolean,
-  side: 'left' | 'right'
-): string => {
-  if (isSelected) {
-    return side === 'left'
-      ? 'bg-info-50 dark:bg-info-700/20 ring-2 ring-inset ring-info-600 dark:ring-info-400'
-      : 'bg-warning-50 dark:bg-warning-800/30 ring-2 ring-inset ring-warning-600 dark:ring-warning-400';
-  }
-  return 'hover:bg-muted';
-};
-
-/** Render a field value inline, matching FieldValue component patterns */
-const FieldValueDisplay: React.FC<{
-  value: any;
-  type: 'text' | 'array';
-  fieldName: string;
-  isSelected: boolean;
-  isDifferent: boolean;
-}> = ({ value, type, fieldName, isSelected, isDifferent }) => {
-  const displayStr =
-    type === 'array' ? formatArrayDisplay(value) : String(value || '');
-  const empty = isValueEmpty(value) || displayStr.trim() === '';
-
-  if (empty) {
-    return (
-      <span
-        className={cn(
-          'italic text-sm',
-          isSelected ? 'text-muted-foreground/70' : 'text-muted-foreground'
-        )}
-      >
-        (empty)
-      </span>
-    );
-  }
-
-  // Experience field can have newlines (job title + company)
-  if (type === 'text' && fieldName === 'experience') {
-    return (
-      <span
-        className={cn(
-          'text-sm whitespace-pre-line',
-          isDifferent && 'font-medium',
-          isSelected && 'text-primary font-semibold'
-        )}
-      >
-        {displayStr}
-      </span>
-    );
-  }
-
-  return (
-    <span
-      className={cn(
-        'text-sm',
-        isDifferent && 'font-medium',
-        isSelected && 'text-primary font-semibold'
-      )}
-    >
-      {displayStr}
-    </span>
-  );
-};
+export type {
+  DatabaseContact,
+  StreamlinedMergeDialogProps,
+} from './StreamlinedMergeDialog.types';
 
 export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
   open,
@@ -189,7 +58,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
         if (emailObj.email && !emails.find((e) => e.value === emailObj.email)) {
           emails.push({
             value: emailObj.email,
-            isPrimary: emailObj.is_primary || false,
+            isPrimary: emailObj.isPrimary || false,
             type: 'work',
           });
         }
@@ -211,7 +80,7 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
         if (phoneObj.phone && !phones.find((p) => p.value === phoneObj.phone)) {
           phones.push({
             value: phoneObj.phone,
-            isPrimary: phoneObj.is_primary || false,
+            isPrimary: phoneObj.isPrimary || false,
             type: phoneObj.type || 'work',
           });
         }
@@ -219,9 +88,9 @@ export const StreamlinedMergeDialog: React.FC<StreamlinedMergeDialogProps> = ({
     }
 
     return {
-      firstName: duplicate.first_name || '',
-      lastName: duplicate.last_name || '',
-      jobTitle: duplicate.job_title || '',
+      firstName: duplicate.firstName || '',
+      lastName: duplicate.lastName || '',
+      jobTitle: duplicate.jobTitle || '',
       companyName: duplicate.company || '',
       notes: duplicate.notes || '',
       emails,

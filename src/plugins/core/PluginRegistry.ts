@@ -20,10 +20,17 @@ interface PluginEntry {
  * - Error isolation — one plugin's failure never blocks another
  * - Cross-plugin discovery via getConnector()
  */
+const VALID_PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
+
 export class PluginRegistry {
   private plugins = new Map<string, PluginEntry>();
 
   register(plugin: IConnectorPlugin): void {
+    if (!VALID_PLUGIN_NAME.test(plugin.name)) {
+      throw new Error(
+        `Invalid plugin name "${plugin.name}". Names must be lowercase alphanumeric with hyphens (e.g. "gmail", "apple-contacts").`
+      );
+    }
     this.plugins.set(plugin.name, { plugin, status: 'registered' });
   }
 
@@ -40,11 +47,13 @@ export class PluginRegistry {
       try {
         const context = contextFactory(name);
 
-        // Check enabled setting — null/false/"false" means disabled.
-        // If settings.get() throws (DB error), the outer catch marks the
-        // plugin as 'error' instead of silently disabling it.
+        // Check enabled setting — defaults to ENABLED when no setting exists.
+        // Only explicitly false/"false" disables a plugin. Null/undefined
+        // (no setting configured) means the plugin loads by default.
+        // If settings.get() throws (DB error), the outer catch marks
+        // the plugin as 'error'.
         const enabled = await context.settings.get('enabled');
-        if (!enabled || enabled === 'false') {
+        if (enabled === false || enabled === 'false' || enabled === '0') {
           entry.status = 'disabled';
           logger.info(`Plugin "${name}" is disabled — skipping`);
           continue;
@@ -105,7 +114,8 @@ export class PluginRegistry {
     }
   }
 
-  clear(): void {
+  async clear(): Promise<void> {
+    await this.unloadAll();
     this.plugins.clear();
   }
 }

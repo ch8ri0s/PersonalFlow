@@ -9,7 +9,7 @@
  * Architecture Correction Plan — Step 3.
  */
 
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity } from '../../types/database';
 import { transformEntityToContact } from '../transformers/entityToContact';
 import { transformEntityToCompany } from '../transformers/entityToCompany';
@@ -35,7 +35,7 @@ export class EntityProjectionService {
   private relationRepo: RelationRepository;
 
   constructor(
-    private db: DatabaseService,
+    private db: IDatabaseAccess,
     private contactHydration: ContactHydrationDep | null
   ) {
     this.relationRepo = new RelationRepository(db);
@@ -52,8 +52,10 @@ export class EntityProjectionService {
     const companyIds = entities
       .filter((e) => e.type === 'Company')
       .map((e) => e.id);
-    const companyCountsMap =
-      await this.relationRepo.batchCountRelatedEntities(companyIds, 'Contact');
+    const companyCountsMap = await this.relationRepo.batchCountRelatedEntities(
+      companyIds,
+      'Contact'
+    );
 
     return Promise.all(
       entities.map(async (entity) => {
@@ -108,8 +110,10 @@ export class EntityProjectionService {
    */
   async projectCompanies(entities: Entity[]): Promise<any[]> {
     const companyIds = entities.map((e) => e.id);
-    const companyCountsMap =
-      await this.relationRepo.batchCountRelatedEntities(companyIds, 'Contact');
+    const companyCountsMap = await this.relationRepo.batchCountRelatedEntities(
+      companyIds,
+      'Contact'
+    );
 
     return Promise.all(
       entities.map(async (entity) =>

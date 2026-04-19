@@ -40,7 +40,7 @@ import {
   RelationSearchOptions,
   EntityWithRelations,
 } from './interfaces/IRelationRepository';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { validateRelationData } from './helpers/RelationValidationHelper';
 import { validateBothEntitiesExist } from './helpers/RelationEntityHelper';
@@ -51,6 +51,10 @@ import {
 } from './helpers/RelationQueryHelper';
 import { mapRowToRelation as mapRowToRelationHelper } from './helpers/RelationMapperHelper';
 import * as SearchHelper from './helpers/RelationSearchHelper';
+import {
+  filterCurrentRows,
+  isCurrentRow,
+} from './helpers/CurrentStateFilterHelper';
 
 /**
  * Repository for managing Knowledge Graph relations with optimized graph queries
@@ -59,7 +63,7 @@ export class RelationRepository
   extends BaseRepository<Relation, RelationCreateData, RelationUpdateData>
   implements IRelationRepository
 {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'relations');
   }
 
@@ -857,11 +861,10 @@ export class RelationRepository
 
     const rows = this.executeQuery<any>(sql, params);
 
-    // Application-level filtering for is_current
-    const targetIsCurrent =
-      options.is_current !== undefined ? options.is_current : true;
-    const filtered = rows.filter(
-      (row) => row.is_current === (targetIsCurrent ? 1 : 0)
+    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+    const filtered = filterCurrentRows(
+      rows,
+      options.is_current !== undefined ? options.is_current : true
     );
 
     return filtered.map((row) => this.mapRowToRelation(row));
@@ -894,8 +897,8 @@ export class RelationRepository
 
     const rows = this.executeQuery<any>(sql, params);
 
-    // Application-level filtering for is_current
-    const filtered = rows.filter((row) => row.is_current === 1);
+    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+    const filtered = filterCurrentRows(rows);
     return filtered.map((row) => this.mapRowToRelation(row));
   }
 
@@ -916,7 +919,8 @@ export class RelationRepository
       to,
       type,
     ]);
-    return row !== null && row.is_current === 1;
+    // WORKAROUND: better-sqlite3 bug — check is_current via helper in application code.
+    return isCurrentRow(row);
   }
 
   /**
@@ -945,8 +949,8 @@ export class RelationRepository
 
     const rows = this.executeQuery<any>(sql, params);
 
-    // Application-level filtering for is_current
-    const filteredRows = rows.filter((row) => row.is_current === 1);
+    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+    const filteredRows = filterCurrentRows(rows);
 
     // Group results by entity ID
     const grouped: Record<string, Relation[]> = {};
@@ -1036,8 +1040,8 @@ export class RelationRepository
 
       const rows = this.executeQuery<any>(sql, [...chunk, ...chunk]);
 
-      // Application-level filtering for is_current
-      const filtered = rows.filter((row) => row.is_current === 1);
+      // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+      const filtered = filterCurrentRows(rows);
 
       for (const row of filtered) {
         const relation = this.mapRowToRelation(row);

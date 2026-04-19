@@ -26,6 +26,8 @@ export function toLegacyServices(electron: ElectronServices): Services {
 
     // AI Process Management
     aiProcessManager: electron.intelligence.aiProcessManager as any,
+    llmRegistry: electron.intelligence.llmRegistry as any,
+    aiProviderManager: electron.intelligence.aiProviderManager as any,
 
     // KG Services
     kgEntityService: electron.kgCore.entityService,
@@ -56,17 +58,20 @@ export function toLegacyServices(electron: ElectronServices): Services {
     entityService: electron.kgCore.entityService as any, // backward compat alias
 
     // Integration
-    appleSyncService: electron.integrations.appleSyncService as any,
-    macContactsChangeService: electron.integrations
-      .macContactsChangeService as any,
-    autoSyncScheduler: electron.integrations.autoSyncScheduler as any,
-    writeBackQueueService: electron.integrations.writeBackQueueService as any,
-    conflictDetectionService: electron.integrations
-      .conflictDetectionService as any,
+    // Apple Contacts services are now managed by AppleContactsPlugin (Story 36.1).
+    // Handlers that previously read services.appleSyncService will get null,
+    // which they already handle gracefully with null-checks.
+    appleSyncService: null,
+    macContactsChangeService: null,
+    autoSyncScheduler: null,
+    writeBackQueueService: null,
+    conflictDetectionService: null,
     postHogAnalyticsService: electron.integrations.postHogService as any,
-    gmailService: electron.integrations.gmailService as any,
-    gmailScanService: electron.integrations.gmailScanService as any,
-    linkedInService: electron.integrations.linkedinService as any,
+    // Gmail services are now managed by GmailPlugin (Story 34.2).
+    gmailService: null,
+    gmailScanService: null,
+    // LinkedIn services are now managed by LinkedInPlugin (Story 35.1).
+    linkedInService: null,
     analyticsService: null, // deprecated
     connectorAnalytics: electron.connectorAnalytics as any,
     suggestionRepository: electron.suggestionRepository as any,
@@ -76,6 +81,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
       .navigationTrackingService as any,
     networkStatusService: electron.integrations.networkStatusService as any,
     offlineQueueService: electron.integrations.offlineQueueService as any,
+    pluginRegistry: electron.integrations.pluginRegistry,
 
     // Activity & Notes
     activityRegistryService: electron.activityRegistryService as any,

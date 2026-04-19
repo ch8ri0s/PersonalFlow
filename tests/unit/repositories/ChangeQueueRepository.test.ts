@@ -5,7 +5,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { ChangeQueueRepository } from '../../../src/repositories/ChangeQueueRepository';
+import { ChangeQueueRepository } from '../../../src/plugins/apple-contacts/repositories/ChangeQueueRepository';
 import type { DetectedChange } from '../../../src/types/sync';
 
 vi.mock('../../../src/utils/logger', () => ({

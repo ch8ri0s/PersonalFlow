@@ -5,7 +5,7 @@ import {
   handleContactImport,
   handleBatchImport,
   handleDuplicateCheck,
-} from '../../src/electron/linkedinApiServer';
+} from '../../src/plugins/linkedin/server/linkedinApiServer';
 
 describe('LinkedIn API Integration', () => {
   const mockCreateContact = async (options: any) => ({

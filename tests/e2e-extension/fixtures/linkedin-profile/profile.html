@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ada Lovelace | LinkedIn</title>
+  </head>
+  <body>
+    <!--
+      Minimal fixture mimicking the LinkedIn profile DOM structure the
+      extractor falls back to when Voyager data is missing. The classes
+      match the ones the extractor looks for in extensions/linkedin/content/extractor.js.
+    -->
+    <div class="scaffold-layout__main">
+      <section data-view-name="profile-top-card">
+        <h1>Ada Lovelace</h1>
+        <p>Principal Software Engineer at Analytical Engines Inc.</p>
+        <span>San Francisco Bay Area</span>
+        <span>500+ connections</span>
+      </section>
+    </div>
+
+    <script>
+      // Fire the Voyager request the extension's MAIN-world interceptor
+      // listens for. Playwright fulfils this with the fixture JSON.
+      window.addEventListener('DOMContentLoaded', () => {
+        fetch('/voyager/api/identity/dash/profiles?q=memberIdentity&memberIdentity=ada')
+          .then((r) => r.json())
+          .then(() => {
+            window.__pf_fixture_voyager_fired = true;
+          })
+          .catch(() => {
+            window.__pf_fixture_voyager_fired = false;
+          });
+      });
+    </script>
+  </body>
+</html>

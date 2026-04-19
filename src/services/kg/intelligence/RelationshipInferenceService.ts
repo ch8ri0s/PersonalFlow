@@ -13,7 +13,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type {
   RelationshipInferenceOptions,
   InferredRelation,
@@ -22,11 +22,11 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 
 export class RelationshipInferenceService extends BaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private searchService: any // Will be injected
   ) {
-    super('RelationshipInferenceService', db);
+    super('RelationshipInferenceService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

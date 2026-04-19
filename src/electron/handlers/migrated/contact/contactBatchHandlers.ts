@@ -9,6 +9,12 @@ import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 
 /**
+ * Concurrency limit for batch contact creation.
+ * Matches the limit used in contactBulkOperationsHandlers to avoid hammering SQLite.
+ */
+const BATCH_CONCURRENCY = 10;
+
+/**
  * Helper function to batch create contacts
  * Reduces code duplication between batch:create and import handlers
  */
@@ -24,17 +30,23 @@ async function batchCreateContacts(
     results: any[];
   };
 }> {
-  // Create contacts in batch using Promise.all
-  const results = await Promise.all(
-    (contacts || []).map((contactData: any) =>
-      kgContactWorkflowService.createContact({
-        contact_data: contactData,
-        create_relations: true,
-      })
-    )
-  );
+  const allContacts = contacts || [];
+  const results: any[] = [];
 
-  // Return summary
+  // Process in parallel batches with concurrency limit to avoid lock contention
+  for (let i = 0; i < allContacts.length; i += BATCH_CONCURRENCY) {
+    const batch = allContacts.slice(i, i + BATCH_CONCURRENCY);
+    const batchResults = await Promise.all(
+      batch.map((contactData: any) =>
+        kgContactWorkflowService.createContact({
+          contact_data: contactData,
+          create_relations: true,
+        })
+      )
+    );
+    results.push(...batchResults);
+  }
+
   return {
     success: true,
     data: {
@@ -228,57 +240,72 @@ export function registerContactBatchHandlers(
       const contact = contactResult.data;
       let relationResult;
 
-      // Create the appropriate entity and relation based on method type
+      // Create the appropriate entity and relation based on method type.
+      // The two operations (entity + relation) are not yet wrapped in a single
+      // DB transaction at the service layer. To prevent orphaned entities, we
+      // delete the newly created method entity if the relation creation fails.
+      const createMethodAndRelation = async (
+        entityPromise: Promise<{ id: string } | null>,
+        relationType: string
+      ): Promise<void> => {
+        const methodEntity = await entityPromise;
+        if (!methodEntity) {
+          throw new Error(`Failed to create ${relationType} entity`);
+        }
+        relationResult = methodEntity;
+        try {
+          await services.kgContactRelationService!.createContactRelation(
+            contactId,
+            methodEntity.id,
+            relationType,
+            { is_primary: methodData.is_primary || false },
+            params.user_id
+          );
+        } catch (relError) {
+          // Roll back orphaned method entity
+          if (services.kgEntityService) {
+            await services.kgEntityService
+              .deleteEntity(methodEntity.id)
+              .catch((delErr) =>
+                logger.warn('Failed to clean up orphaned method entity', {
+                  entityId: methodEntity.id,
+                  error: delErr,
+                })
+              );
+          }
+          throw relError;
+        }
+      };
+
       switch (methodType) {
         case 'email':
-          relationResult =
-            await services.kgContactRelationService.createEmailEntity(
+          await createMethodAndRelation(
+            services.kgContactRelationService.createEmailEntity(
               methodData,
               params.user_id
-            );
-          if (relationResult) {
-            await services.kgContactRelationService.createContactRelation(
-              contactId,
-              relationResult.id,
-              'has_email',
-              { is_primary: methodData.is_primary || false },
-              params.user_id
-            );
-          }
+            ),
+            'has_email'
+          );
           break;
 
         case 'phone':
-          relationResult =
-            await services.kgContactRelationService.createPhoneEntity(
+          await createMethodAndRelation(
+            services.kgContactRelationService.createPhoneEntity(
               methodData,
               params.user_id
-            );
-          if (relationResult) {
-            await services.kgContactRelationService.createContactRelation(
-              contactId,
-              relationResult.id,
-              'has_phone',
-              { is_primary: methodData.is_primary || false },
-              params.user_id
-            );
-          }
+            ),
+            'has_phone'
+          );
           break;
 
         case 'video':
-          relationResult =
-            await services.kgContactRelationService.createVideoAccountEntity(
+          await createMethodAndRelation(
+            services.kgContactRelationService.createVideoAccountEntity(
               methodData,
               params.user_id
-            );
-          if (relationResult) {
-            await services.kgContactRelationService.createContactRelation(
-              contactId,
-              relationResult.id,
-              'has_video_account',
-              { is_primary: methodData.is_primary || false },
-              params.user_id
-            );
-          }
+            ),
+            'has_video_account'
+          );
           break;
 
         default:

@@ -53,9 +53,9 @@ export const PortalSuggestedTab: React.FC<PortalSuggestedTabProps> = ({
         </div>
       ) : (
         <div>
-          {enhancementResults.map((result, index) => (
+          {enhancementResults.map((result) => (
             <div
-              key={index}
+              key={result.field}
               style={{
                 padding: '16px',
                 border: `1px solid ${colors.border}`,

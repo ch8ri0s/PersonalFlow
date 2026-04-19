@@ -87,6 +87,7 @@ const VALID_EVENT_CHANNELS = new Set<string>([
   'app:networkStatusChanged',
   'activity:progress',
   'ai:hardware-recommendation',
+  'ai:localModelDownloadProgress',
   'company:bulkEnrichmentProgress',
 ]);
 
@@ -201,10 +202,11 @@ const relationAPI = {
       entity_id: entityId,
       ...options,
     }),
-  network: (entityId: string, degrees?: number) =>
+  network: (entityId: string, degrees?: number, relationTypes?: string[]) =>
     ipcRenderer.invoke('kg:relation:network', {
       entity_id: entityId,
       depth: degrees,
+      relation_types: relationTypes,
     }),
   query: (params: {
     from_entity_id?: string | string[];
@@ -390,6 +392,8 @@ const intelligenceAPI = {
   embeddingResult: (params: { request_id: string }) =>
     ipcRenderer.invoke('kg:intelligence:embedding:result', params),
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
+  nlQuery: (query: string) =>
+    ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
 };
 
 const settingsAPI = {

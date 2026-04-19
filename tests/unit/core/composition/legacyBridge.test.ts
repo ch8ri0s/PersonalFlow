@@ -28,12 +28,11 @@ const mockContactHydrationService = {
 
 const mockIntelligenceService = { __mock: 'intelligenceService' } as any;
 const mockAiProcessManager = { __mock: 'aiProcessManager' } as any;
+const mockLlmRegistry = { __mock: 'llmRegistry' } as any;
 
 const mockSettingsService = { __mock: 'settingsService' } as any;
 const mockUserService = { __mock: 'userService' } as any;
 
-const mockGmailService = { __mock: 'gmailService' } as any;
-const mockGmailScanService = { __mock: 'gmailScanService' } as any;
 const mockLinkedinService = { __mock: 'linkedinService' } as any;
 const mockOpikService = { __mock: 'opikService' } as any;
 const mockPostHogService = { __mock: 'postHogService' } as any;
@@ -51,6 +50,7 @@ const mockNavigationTrackingService = {
 const mockNetworkStatusService = { __mock: 'networkStatusService' } as any;
 const mockOfflineQueueService = { __mock: 'offlineQueueService' } as any;
 const mockAutoSyncScheduler = { __mock: 'autoSyncScheduler' } as any;
+const mockPluginRegistry = { __mock: 'pluginRegistry' } as any;
 
 const mockCsvParserService = { __mock: 'csvParserService' } as any;
 const mockColumnMappingService = { __mock: 'columnMappingService' } as any;
@@ -99,10 +99,9 @@ const mockElectronServices: ElectronServices = {
     aiProviderManager: { __mock: 'aiProviderManager' } as any,
     aiProcessManager: mockAiProcessManager,
     entityEmbeddingService: { __mock: 'entityEmbeddingService' } as any,
+    llmRegistry: mockLlmRegistry,
   },
   integrations: {
-    gmailService: mockGmailService,
-    gmailScanService: mockGmailScanService,
     linkedinService: mockLinkedinService,
     opikService: mockOpikService,
     postHogService: mockPostHogService,
@@ -114,6 +113,7 @@ const mockElectronServices: ElectronServices = {
     networkStatusService: mockNetworkStatusService,
     offlineQueueService: mockOfflineQueueService,
     autoSyncScheduler: mockAutoSyncScheduler,
+    pluginRegistry: mockPluginRegistry,
   },
   csvImport: {
     csvParserService: mockCsvParserService,
@@ -195,19 +195,23 @@ describe('toLegacyServices', () => {
     it('maps aiProcessManager', () => {
       expect(legacy.aiProcessManager).toBe(mockAiProcessManager);
     });
+
+    it('maps llmRegistry', () => {
+      expect(legacy.llmRegistry).toBe(mockLlmRegistry);
+    });
   });
 
   describe('maps integration services', () => {
-    it('maps gmailService', () => {
-      expect(legacy.gmailService).toBe(mockGmailService);
+    it('maps gmailService to null (managed by GmailPlugin)', () => {
+      expect(legacy.gmailService).toBeNull();
     });
 
-    it('maps gmailScanService', () => {
-      expect(legacy.gmailScanService).toBe(mockGmailScanService);
+    it('maps gmailScanService to null (managed by GmailPlugin)', () => {
+      expect(legacy.gmailScanService).toBeNull();
     });
 
-    it('maps linkedInService', () => {
-      expect(legacy.linkedInService).toBe(mockLinkedinService);
+    it('maps linkedInService to null (plugin-managed, Story 35.1)', () => {
+      expect(legacy.linkedInService).toBeNull();
     });
 
     it('maps opikService', () => {
@@ -218,24 +222,20 @@ describe('toLegacyServices', () => {
       expect(legacy.postHogAnalyticsService).toBe(mockPostHogService);
     });
 
-    it('maps appleSyncService', () => {
-      expect(legacy.appleSyncService).toBe(mockAppleSyncService);
+    it('maps appleSyncService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.appleSyncService).toBeNull();
     });
 
-    it('maps macContactsChangeService', () => {
-      expect(legacy.macContactsChangeService).toBe(
-        mockMacContactsChangeService
-      );
+    it('maps macContactsChangeService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.macContactsChangeService).toBeNull();
     });
 
-    it('maps writeBackQueueService', () => {
-      expect(legacy.writeBackQueueService).toBe(mockWriteBackQueueService);
+    it('maps writeBackQueueService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.writeBackQueueService).toBeNull();
     });
 
-    it('maps conflictDetectionService', () => {
-      expect(legacy.conflictDetectionService).toBe(
-        mockConflictDetectionService
-      );
+    it('maps conflictDetectionService to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.conflictDetectionService).toBeNull();
     });
 
     it('maps navigationTrackingService', () => {
@@ -252,8 +252,12 @@ describe('toLegacyServices', () => {
       expect(legacy.offlineQueueService).toBe(mockOfflineQueueService);
     });
 
-    it('maps autoSyncScheduler', () => {
-      expect(legacy.autoSyncScheduler).toBe(mockAutoSyncScheduler);
+    it('maps autoSyncScheduler to null (managed by AppleContactsPlugin)', () => {
+      expect(legacy.autoSyncScheduler).toBeNull();
+    });
+
+    it('maps pluginRegistry', () => {
+      expect(legacy.pluginRegistry).toBe(mockPluginRegistry);
     });
 
     it('maps connectorAnalytics', () => {
@@ -344,6 +348,7 @@ describe('toLegacyServices', () => {
         'db',
         'opikService',
         'aiProcessManager',
+        'llmRegistry',
         'kgEntityService',
         'kgRelationshipService',
         'kgSearchService',
@@ -378,11 +383,13 @@ describe('toLegacyServices', () => {
         'navigationTrackingService',
         'networkStatusService',
         'offlineQueueService',
+        'pluginRegistry',
         'activityRegistryService',
         'noteFileService',
         'contactService',
         'settingsService',
         'userService',
+        'pluginRegistry',
       ];
       for (const key of expectedKeys) {
         expect(legacy).toHaveProperty(key);

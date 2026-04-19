@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseLinkedinImportUrl } from '../../../src/electron/linkedinDeepLinkHandler';
+import { parseLinkedinImportUrl } from '../../../src/plugins/linkedin/linkedinDeepLinkHandler';
 
 describe('LinkedIn deep link handler', () => {
   it('parses valid linkedin/import deep link URL', () => {

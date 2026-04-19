@@ -17,7 +17,7 @@
 
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity } from './EntityService.types';
 import type { HTMLParserService } from './HTMLParserService';
 import type { StructuredOutputValidator } from './StructuredOutputValidator';
@@ -33,6 +33,8 @@ import type {
   InsightGeneration,
 } from './IntelligenceService.types';
 import type { AIStatus } from '../ai/types';
+import type { LLMProviderRegistry } from '../ai/LLMProviderRegistry';
+import type { SettingsService } from './SettingsService';
 import type {
   QueueStatus,
   ProgressListener,
@@ -65,7 +67,7 @@ export class IntelligenceServiceFacade extends BaseService {
 
   // eslint-disable-next-line max-params
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     private relationshipService: any, // Will be injected
     private searchService: any, // Will be injected
@@ -74,9 +76,13 @@ export class IntelligenceServiceFacade extends BaseService {
     private validatorService?: StructuredOutputValidator, // Optional validator service
     private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
     private auditLogService?: AuditLogService,
-    private entityRepository?: IEntityRepository
+    private entityRepository?: IEntityRepository,
+    llmDeps?: {
+      llmRegistry?: LLMProviderRegistry;
+      settingsService?: SettingsService;
+    }
   ) {
-    super('IntelligenceService', db);
+    super('IntelligenceService', db as any);
 
     // Initialize specialized services with AI provider
     this.embeddingService = new EmbeddingService(
@@ -93,6 +99,8 @@ export class IntelligenceServiceFacade extends BaseService {
       htmlParserService,
       validatorService,
       suggestionService,
+      llmRegistry: llmDeps?.llmRegistry,
+      settingsService: llmDeps?.settingsService,
     });
 
     this.relationshipInferenceService = new RelationshipInferenceService(
@@ -105,7 +113,11 @@ export class IntelligenceServiceFacade extends BaseService {
       db,
       entityService,
       searchService,
-      aiProvider
+      aiProvider,
+      {
+        llmRegistry: llmDeps?.llmRegistry,
+        settingsService: llmDeps?.settingsService,
+      }
     );
 
     this.insightsService = new InsightsService(

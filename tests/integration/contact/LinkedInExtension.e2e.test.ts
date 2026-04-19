@@ -48,7 +48,7 @@ import {
   handleDuplicateCheck,
   handleNameLookup,
   handleContactUpdate,
-} from '../../../src/electron/linkedinApiHandlers';
+} from '../../../src/plugins/linkedin/server/linkedinApiHandlers';
 
 describe('LinkedIn Extension E2E: Contact Creation & Updates', () => {
   let db: Database.Database;

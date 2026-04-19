@@ -23,6 +23,7 @@ export const useContactModalState = (): UseContactModalStateReturn => {
    */
   const safeTrackEvent = useCallback((eventName: string, data: any) => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       window.kg?.invoke('analytics:track', {
         event: eventName,
         properties: data,

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
-import { settingsClient } from '../../ipc/clients';
+import { appleSyncClient, settingsClient } from '../../ipc/clients';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -36,6 +36,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const loadGmailStatus = useCallback(async () => {
     try {
       logger.debug('Loading Gmail status');
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('gmail:getStatus', {});
 
       if (result.success) {
@@ -58,13 +59,16 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         logger.warn('Gmail status check failed:', result);
       }
     } catch (error) {
-      logger.error('Gmail status not available:', error as any);
+      logger.error('Gmail status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, [toast, t]);
 
   const loadLinkedinStatus = useCallback(async () => {
     try {
       logger.debug('Loading LinkedIn status');
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('linkedin:getStatus', {});
 
       if (result.success) {
@@ -81,12 +85,15 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         logger.warn('LinkedIn status check failed:', result);
       }
     } catch (error) {
-      logger.error('LinkedIn status not available:', error as any);
+      logger.error('LinkedIn status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, []);
 
   const loadMacContactsStatus = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
         // Load import stats from settings
@@ -102,10 +109,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         try {
           const [importAtResult, statsResult] = await Promise.all([
-            settingsClient.get( {
+            settingsClient.get({
               key: 'macContacts.lastImportAt',
             }),
-            settingsClient.get( {
+            settingsClient.get({
               key: 'macContacts.lastImportStats',
             }),
           ]);
@@ -117,10 +124,12 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
           }
         } catch (settingsErr) {
-          logger.debug(
-            'Mac Contacts import settings not available:',
-            settingsErr as any
-          );
+          logger.debug('Mac Contacts import settings not available:', {
+            error:
+              settingsErr instanceof Error
+                ? settingsErr.message
+                : String(settingsErr),
+          });
         }
 
         setMacContactsStatus({
@@ -134,7 +143,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         });
       }
     } catch (error) {
-      logger.debug('Mac Contacts status not available:', error as any);
+      logger.debug('Mac Contacts status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, []);
 
@@ -155,20 +166,24 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         if (serviceId === 'gmail') {
           logger.debug('Starting Gmail OAuth flow');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('gmail:startOAuth', {});
           if (!result.success) {
             logger.error('Gmail OAuth failed:', result);
           }
         } else if (serviceId === 'linkedin') {
           logger.debug('Starting LinkedIn OAuth flow');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('linkedin:startOAuth', {});
           if (!result.success) {
             logger.error('LinkedIn OAuth failed:', result);
           }
         } else if (serviceId === 'macContacts') {
           logger.debug('Requesting Apple Contacts permission');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('macContacts:requestPermission', {});
         } else {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:connect`, {});
         }
 
@@ -193,7 +208,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
       } catch (error) {
-        logger.error(`Failed to connect ${serviceId}:`, error as any);
+        logger.error(`Failed to connect ${serviceId}:`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
         toast.error(t('companies.failedToConnect', { service: serviceId }), {
           description:
             error instanceof Error
@@ -212,36 +229,43 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         let result;
 
         if (serviceId === 'macContacts') {
-          // Mac Contacts uses TCC permissions — no OAuth to revoke.
-          // Clear all sync states to reset the integration.
-          const syncStates = await window.kg.invoke(
-            'macContacts:getSyncStates',
-            {}
-          );
+          // Mac Contacts uses TCC permissions — macOS doesn't let us revoke
+          // those programmatically, so we disconnect at the app level:
+          // clear the connection flag + sync states + import settings.
+          // The user can fully revoke via System Settings → Privacy & Security.
+          const disconnectResult = await appleSyncClient.disconnect();
+          if (!disconnectResult.success) {
+            throw new Error(
+              disconnectResult.error ||
+                t('companies.integrationDisconnectionFailed')
+            );
+          }
+
+          const syncStates = await appleSyncClient.getSyncStates();
           if (syncStates.success && syncStates.data?.length) {
             for (const state of syncStates.data) {
-              await window.kg.invoke('macContacts:deleteSyncState', {
+              await appleSyncClient.deleteSyncState({
                 syncStateId: state.id,
               });
             }
           }
-          // Clear import-related settings
           await Promise.all([
-            settingsClient.update( {
+            settingsClient.update({
               key: 'macContacts.lastImportAt',
               value: null,
             }),
-            settingsClient.update( {
+            settingsClient.update({
               key: 'macContacts.lastImportStats',
               value: null,
             }),
-            settingsClient.update( {
+            settingsClient.update({
               key: 'macContacts.importDismissed',
               value: false,
             }),
           ]);
           result = { success: true };
         } else {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:disconnect`, {});
         }
 
@@ -266,7 +290,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
       } catch (error) {
-        logger.error(`Failed to disconnect ${serviceId}:`, error as any);
+        logger.error(`Failed to disconnect ${serviceId}:`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
         toast.error(t('companies.failedToDisconnect', { service: serviceId }), {
           description:
             error instanceof Error
@@ -286,11 +312,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         if (serviceId === 'gmail') {
           logger.debug('Forcing Gmail credential reload');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('gmail:forceReloadCredentials', {});
         } else if (serviceId === 'macContacts') {
           logger.debug('Refreshing Mac Contacts status');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('macContacts:getStatus', {});
         } else {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:refresh`);
         }
 
@@ -318,6 +347,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           toast.info(t('companies.gmailReauthRequired'), {
             description: t('companies.gmailReauthDescription'),
           });
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           const oauthResult = await window.kg.invoke('gmail:startOAuth', {});
           if (oauthResult.success) {
             await loadGmailStatus();
@@ -338,7 +368,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
       } catch (error) {
-        logger.error(`Failed to refresh ${serviceId}:`, error as any);
+        logger.error(`Failed to refresh ${serviceId}:`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
         toast.error(t('companies.failedToRefresh', { service: serviceId }), {
           description:
             error instanceof Error

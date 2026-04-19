@@ -8,7 +8,8 @@
  * Story 6-4: Manage Consent Per Integration
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
@@ -17,7 +18,13 @@ import type { AuditLogService } from './AuditLogService';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
 
 /** Known integration types */
-export type IntegrationType = 'gmail' | 'mac_contacts' | 'linkedin';
+export type IntegrationType =
+  | 'gmail'
+  | 'mac_contacts'
+  | 'linkedin'
+  | 'ai_cloud_anthropic'
+  | 'ai_cloud_openai'
+  | 'ai_cloud_mistral';
 
 /** Consent state for a single integration */
 export interface IntegrationConsent {
@@ -42,15 +49,18 @@ const DEFAULT_SCOPES: Record<IntegrationType, string[]> = {
   gmail: ['read_emails', 'read_contacts', 'read_calendar'],
   mac_contacts: ['read_contacts', 'write_contacts'],
   linkedin: ['read_profile', 'read_connections'],
+  ai_cloud_anthropic: ['text_generation'],
+  ai_cloud_openai: ['text_generation'],
+  ai_cloud_mistral: ['text_generation'],
 };
 
 export class ConsentService extends BaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: EntityServiceFacade,
     private auditLogService?: AuditLogService
   ) {
-    super('ConsentService', db);
+    super('ConsentService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

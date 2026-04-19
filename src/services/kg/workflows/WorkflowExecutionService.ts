@@ -6,7 +6,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
@@ -88,13 +88,13 @@ export class WorkflowExecutionService extends BaseService {
   private workflowExecutionRepository: WorkflowExecutionRepository;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: any,
     relationshipService: any,
     searchService: any,
     transactionManager: TransactionManager
   ) {
-    super('WorkflowExecutionService', db);
+    super('WorkflowExecutionService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;

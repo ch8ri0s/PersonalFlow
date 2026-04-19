@@ -8,10 +8,10 @@ import React from 'react';
 import { Edit2, Check } from 'lucide-react';
 
 interface ColumnMapping {
-  csv_column_name: string;
-  mapped_to_field: string | null;
+  csvColumnName: string;
+  mappedToField: string | null;
   confidence: number;
-  sample_values: string[];
+  sampleValues: string[];
 }
 
 interface PersonalFlowField {
@@ -46,19 +46,19 @@ export const MappingTableRow: React.FC<MappingTableRowProps> = ({
   return (
     <tr className="bg-background hover:bg-muted/50">
       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
-        {mapping.csv_column_name}
+        {mapping.csvColumnName}
       </td>
       <td className="px-6 py-4 text-sm text-muted-foreground">
         <div className="max-w-xs truncate">
-          {mapping.sample_values.length > 0
-            ? mapping.sample_values.join(', ')
+          {mapping.sampleValues.length > 0
+            ? mapping.sampleValues.join(', ')
             : '-'}
         </div>
       </td>
       <td className="px-6 py-4 whitespace-nowrap text-sm">
         {isEditing ? (
           <select
-            value={mapping.mapped_to_field || ''}
+            value={mapping.mappedToField || ''}
             onChange={(e) => onChange(e.target.value || null)}
             className="block w-full px-3 py-2 border border-transparent rounded-lg bg-transparent text-foreground focus:bg-[var(--surface-subtle)] focus:outline-none"
             autoFocus
@@ -73,7 +73,7 @@ export const MappingTableRow: React.FC<MappingTableRowProps> = ({
           </select>
         ) : (
           <span className="text-foreground">
-            {getFieldLabel(mapping.mapped_to_field)}
+            {getFieldLabel(mapping.mappedToField)}
           </span>
         )}
       </td>

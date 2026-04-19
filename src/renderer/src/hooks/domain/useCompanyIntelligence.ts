@@ -153,6 +153,7 @@ export const useCompanyIntelligence = () => {
         };
 
         // Listen for progress updates
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const progressCleanup = window.kg?.on?.(
           'company-intelligence-progress',
           progressHandler
@@ -397,7 +398,7 @@ export const useCompanyIntelligence = () => {
         if (groupsResponse.success && groupsResponse.data) {
           setDuplicates(groupsResponse.data.groups || []);
         } else {
-          setDuplicates(response.data.duplicate_groups || []);
+          setDuplicates(response.data.duplicateGroups || []);
         }
       } else {
         setDuplicateError(response.error || 'Failed to scan for duplicates');

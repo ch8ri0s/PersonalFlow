@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 
@@ -15,8 +15,8 @@ import type { RelationType } from '../RelationshipService.types';
 export class RelationshipQueryService extends BaseService {
   private relationRepo: RelationRepository;
 
-  constructor(db: DatabaseService) {
-    super('RelationshipQueryService', db);
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipQueryService', db as any);
     this.relationRepo = new RelationRepository(db);
   }
 

@@ -25,7 +25,11 @@ function registerCoreSearchHandlers(
         params.limit
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -43,7 +47,11 @@ function registerCoreSearchHandlers(
         params.include_related
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -61,7 +69,11 @@ function registerCoreSearchHandlers(
         params.include_related
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -86,7 +98,11 @@ function registerAdvancedSearchHandlers(
         params.threshold
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -104,7 +120,11 @@ function registerAdvancedSearchHandlers(
         params.entity_types as any
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -123,7 +143,11 @@ function registerAdvancedSearchHandlers(
         params.threshold
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },
@@ -141,7 +165,11 @@ function registerAdvancedSearchHandlers(
         params.limit
       );
       if (!result) {
-        throw new Error('Search service not available');
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
       return result;
     },

@@ -192,15 +192,18 @@ describe('Contact Intelligence IPC Handlers', () => {
       });
     });
 
-    it('should throw error when services not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when services not available', async () => {
       const servicesWithoutIntelligence = {} as Services;
       registerContactIntelligenceHandlers(factory, servicesWithoutIntelligence);
 
       const handler = registeredHandlers.get('contact:autoTag');
 
-      await expect(
-        handler.handler({ contact_id: 'contact-123' })
-      ).rejects.toThrow('Intelligence or Entity service not available');
+      const result = await handler.handler({ contact_id: 'contact-123' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence or Entity service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should limit suggested tags to 10', async () => {
@@ -343,15 +346,18 @@ describe('Contact Intelligence IPC Handlers', () => {
       });
     });
 
-    it('should throw error when intelligence service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when intelligence service not available', async () => {
       const servicesWithoutIntelligence = { kgEntityService: {} } as Services;
       registerContactIntelligenceHandlers(factory, servicesWithoutIntelligence);
 
       const handler = registeredHandlers.get('contact:enhance');
 
-      await expect(
-        handler.handler({ contact: { id: 'contact-123' } })
-      ).rejects.toThrow('Intelligence service not available');
+      const result = await handler.handler({ contact: { id: 'contact-123' } });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle enrichment failure', async () => {

@@ -8,20 +8,20 @@ import type {
   Relation,
   RelationSearchOptions,
 } from '../interfaces/IRelationRepository';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 
 /**
- * Get the raw SQLite database from a DatabaseService wrapper
+ * Get the raw SQLite database from an IDatabaseAccess instance
  */
-function getRawDb(db: DatabaseService): any {
-  return (db as any).db;
+function getRawDb(db: IDatabaseAccess): IDatabaseAccess['db'] {
+  return db.db;
 }
 
 /**
  * Search execution options
  */
 export interface SearchExecutionOptions {
-  db: DatabaseService;
+  db: IDatabaseAccess;
   baseConditions: string[];
   baseParams: any[];
   options: RelationSearchOptions;
@@ -105,7 +105,7 @@ export function executeSearch(
  * Find relations between two entities
  */
 export function findBetweenEntities(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   entityId1: string,
   entityId2: string,
   bidirectional: boolean,
@@ -139,7 +139,7 @@ export function findBetweenEntities(
  * Check if relation exists between entities
  */
 export function existsBetween(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   fromEntityId: string,
   toEntityId: string,
   relationType?: string
@@ -170,7 +170,7 @@ export function existsBetween(
 /**
  * Get distinct relation types
  */
-export function getRelationTypes(db: DatabaseService): string[] {
+export function getRelationTypes(db: IDatabaseAccess): string[] {
   const sql = `
     SELECT DISTINCT relation_type FROM relations
     WHERE is_current = 1
@@ -185,7 +185,7 @@ export function getRelationTypes(db: DatabaseService): string[] {
 /**
  * Count relations by entity ID
  */
-export function countByEntity(db: DatabaseService, entityId: string): number {
+export function countByEntity(db: IDatabaseAccess, entityId: string): number {
   const sql = `
     SELECT COUNT(*) as count FROM relations
     WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
@@ -202,7 +202,7 @@ export function countByEntity(db: DatabaseService, entityId: string): number {
  * Delete all relations for an entity
  */
 export function deleteAllForEntity(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   entityId: string
 ): number {
   const sql = `
@@ -222,7 +222,7 @@ export function deleteAllForEntity(
  * Find deleted relations
  */
 export function findDeleted(
-  db: DatabaseService,
+  db: IDatabaseAccess,
   entityId: string | undefined,
   mapRowToRelation: (row: any) => Relation
 ): Relation[] {

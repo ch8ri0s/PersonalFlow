@@ -1,0 +1,31 @@
+{
+  "data": {
+    "firstName": "Ada",
+    "lastName": "Lovelace",
+    "headline": "Principal Software Engineer at Analytical Engines Inc.",
+    "positionView": {
+      "elements": [
+        {
+          "title": "Principal Software Engineer",
+          "companyName": "Analytical Engines Inc.",
+          "timePeriod": {},
+          "company": {
+            "name": "Analytical Engines Inc.",
+            "logo": {
+              "vectorImage": {
+                "rootUrl": "https://media.example.com/image/",
+                "artifacts": [
+                  {
+                    "width": 200,
+                    "height": 200,
+                    "fileIdentifyingUrlPathSegment": "analytical-engines-200x200.png"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

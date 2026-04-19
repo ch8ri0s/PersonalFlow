@@ -132,6 +132,7 @@ export function useServiceReadiness() {
         setState((prev) => ({ ...prev, loading: true, error: null }));
       }
 
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.isServicesReady();
       const statusData = unwrapServiceResult(result);
 
@@ -155,7 +156,9 @@ export function useServiceReadiness() {
           'Services not ready yet (IPC handlers initializing), will retry...'
         );
       } else {
-        logger.error('Failed to check service readiness:', error as any);
+        logger.error('Failed to check service readiness:', {
+          error: error instanceof Error ? error.message : String(error),
+        });
       }
 
       setState((prev) => ({
@@ -187,6 +190,7 @@ export function useServiceReadiness() {
 
       while (Date.now() - startTime < timeoutMs) {
         // Check current status
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const result = await window.kg.isServicesReady();
         const statusData = unwrapServiceResult(result);
 
@@ -231,6 +235,7 @@ export function useServiceReadiness() {
       if (!isMounted) return;
 
       try {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const result = await window.kg.isServicesReady();
         if (result?.success && result.data?.ready) {
           // Services are ready, update state
@@ -299,6 +304,7 @@ async function checkCoreServicesAndExecute<T>(
   blocking: boolean,
   hasWarnedRef: { current: boolean }
 ): Promise<T | null> {
+  // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
   const result = await window.kg.isServicesReady();
   const statusData = unwrapServiceResult(result);
 

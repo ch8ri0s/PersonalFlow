@@ -197,8 +197,13 @@ describe('AIProviderManager Fallback Chain', () => {
     });
   });
 
-  describe('Fallback Execution', () => {
-    it('should execute with primary provider when available', async () => {
+  describe('Embedding invariant (always local Transformers.js)', () => {
+    // Layer 2: embeddings, entity extraction, and duplicate detection are
+    // hard-pinned to the Transformers.js provider regardless of the active
+    // provider name or mode. This is a privacy guarantee — vectors never
+    // leave the device.
+
+    it('generateEmbedding always uses transformers even when Ollama is active', async () => {
       manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
 
       const ollamaProvider = createMockProvider('ollama', true);
@@ -211,48 +216,23 @@ describe('AIProviderManager Fallback Chain', () => {
 
       await manager.generateEmbedding('test text');
 
-      expect(ollamaProvider.generateEmbedding).toHaveBeenCalledWith(
+      expect(transformersProvider.generateEmbedding).toHaveBeenCalledWith(
         'test text'
       );
-      expect(transformersProvider.generateEmbedding).not.toHaveBeenCalled();
+      expect(ollamaProvider.generateEmbedding).not.toHaveBeenCalled();
     });
 
-    it('should fall back to transformers when primary fails', async () => {
+    it('generateEmbedding propagates transformers errors (no cross-provider fallback)', async () => {
       manager = new AIProviderManager(mockDb, {
         preferredProvider: 'auto',
         enableFallback: true,
       });
 
       const ollamaProvider = createMockProvider('ollama', true);
-      (ollamaProvider.generateEmbedding as Mock).mockRejectedValueOnce(
-        new Error('Ollama failed')
-      );
-
       const transformersProvider = createMockProvider('transformers', true);
-
-      (manager as any).providers.set('ollama', ollamaProvider);
-      (manager as any).providers.set('transformers', transformersProvider);
-      (manager as any).activeProviderName = 'ollama';
-      (manager as any).isInitialized = true;
-
-      await manager.generateEmbedding('test text');
-
-      expect(ollamaProvider.generateEmbedding).toHaveBeenCalled();
-      expect(transformersProvider.generateEmbedding).toHaveBeenCalled();
-    });
-
-    it('should not fall back when fallback is disabled', async () => {
-      manager = new AIProviderManager(mockDb, {
-        preferredProvider: 'auto',
-        enableFallback: false,
-      });
-
-      const ollamaProvider = createMockProvider('ollama', true);
-      (ollamaProvider.generateEmbedding as Mock).mockRejectedValueOnce(
-        new Error('Ollama failed')
+      (transformersProvider.generateEmbedding as Mock).mockRejectedValueOnce(
+        new Error('Transformers failed')
       );
-
-      const transformersProvider = createMockProvider('transformers', true);
 
       (manager as any).providers.set('ollama', ollamaProvider);
       (manager as any).providers.set('transformers', transformersProvider);
@@ -260,9 +240,26 @@ describe('AIProviderManager Fallback Chain', () => {
       (manager as any).isInitialized = true;
 
       await expect(manager.generateEmbedding('test text')).rejects.toThrow(
-        'Ollama failed'
+        'Transformers failed'
       );
-      expect(transformersProvider.generateEmbedding).not.toHaveBeenCalled();
+      expect(ollamaProvider.generateEmbedding).not.toHaveBeenCalled();
+    });
+
+    it('extractEntities always uses transformers regardless of active provider', async () => {
+      manager = new AIProviderManager(mockDb, { preferredProvider: 'auto' });
+
+      const ollamaProvider = createMockProvider('ollama', true);
+      const transformersProvider = createMockProvider('transformers', true);
+
+      (manager as any).providers.set('ollama', ollamaProvider);
+      (manager as any).providers.set('transformers', transformersProvider);
+      (manager as any).activeProviderName = 'ollama';
+      (manager as any).isInitialized = true;
+
+      await manager.extractEntities('test text', ['Contact']);
+
+      expect(transformersProvider.extractEntities).toHaveBeenCalled();
+      expect(ollamaProvider.extractEntities).not.toHaveBeenCalled();
     });
   });
 

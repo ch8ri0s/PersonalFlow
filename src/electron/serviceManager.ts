@@ -21,6 +21,7 @@ import { initializeAIConfig } from '../config/ai.config';
 import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { ElectronAdapter } from '../core/composition/adapters/ElectronAdapter';
 import { toLegacyServices } from '../core/composition/legacyBridge';
+import InitializationManager from '../main/initialization/InitializationManager';
 
 import type { AIProviderManager } from '../services/ai/AIProviderManager';
 import type { HardwareProfile } from '../services/ai/HardwareCompatibilityService';
@@ -241,10 +242,14 @@ async function initializeAllServices(): Promise<Services> {
   // Phase 2-4: Shared services via CoreServiceRegistry
   // skipSharedWorkflows=true: ElectronAdapter builds its own workflow instances
   // with AI dependencies wired in — building shared ones would be wasted work.
+  // Reuse InitializationManager's DB to avoid double initialization.
+  const initManager = InitializationManager.getInstance();
+  const existingDb = initManager.getDatabase();
   const registry = new CoreServiceRegistry();
   activeRegistry = registry;
   const shared = await registry.bootstrap({
     dbPath: paths.dbPath,
+    db: existingDb ?? undefined,
     skipSharedWorkflows: true,
   });
 
@@ -267,9 +272,7 @@ async function initializeAllServices(): Promise<Services> {
   );
 
   // Phase 7.7: Wire activity registry into workflow services (Story 15.3)
-  (electron.integrations.gmailScanService as any).setActivityRegistry(
-    electron.activityRegistryService
-  );
+  // Note: gmailScanService wired inside GmailPlugin.onLoad() (Story 34.2)
   (electron.csvImport.bulkImportService as any).setActivityRegistry(
     electron.activityRegistryService
   );
@@ -374,6 +377,9 @@ async function shutdownIntegrationServices(services: Services): Promise<void> {
   ) {
     await services.opikService.flush();
   }
+  if (services.pluginRegistry) {
+    await services.pluginRegistry.unloadAll();
+  }
 }
 
 /**
@@ -440,14 +446,7 @@ export async function shutdownServices(): Promise<void> {
     // Phase 0: Shutdown AI Process Manager first (independent worker process)
     await shutdownAIProcessManager(services);
 
-    // Phase 0.5: Shutdown MacContactsBridge helper process
-    try {
-      const { MacContactsBridge } =
-        await import('./services/MacContactsBridge');
-      await MacContactsBridge.getInstance().disable();
-    } catch {
-      // Ignore - bridge may not have been initialized
-    }
+    // Phase 0.5: MacContactsBridge shutdown is handled by AppleContactsPlugin.onUnload() (Story 36.1)
 
     // Phase 1: Shutdown integration services (depend on KG services)
     await shutdownIntegrationServices(services);

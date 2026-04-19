@@ -300,7 +300,7 @@ function useDataFetchEffects(config: DataFetchEffectsConfig) {
 
   // Real-time subscriptions with optimized change detection
   useEffect(() => {
-    if (!realtime || skip) return;
+    if (!realtime || skip || !servicesReady) return;
 
     const subscriptionHandler = (changes: Change[]) => {
       startTransition(() => {
@@ -309,7 +309,7 @@ function useDataFetchEffects(config: DataFetchEffectsConfig) {
     };
 
     return dataService.subscribe(query.entityType, subscriptionHandler);
-  }, [query, realtime, skip, fetchData]);
+  }, [query, realtime, skip, fetchData, servicesReady]);
 
   // Refetch interval with cleanup
   useEffect(() => {

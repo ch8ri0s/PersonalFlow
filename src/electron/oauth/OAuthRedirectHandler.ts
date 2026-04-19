@@ -15,7 +15,7 @@ import { app, dialog } from 'electron';
 import * as http from 'http';
 import { AddressInfo } from 'net';
 import { logger } from '../../utils/logger';
-import { parseLinkedinImportUrl } from '../linkedinDeepLinkHandler';
+import { parseLinkedinImportUrl } from '../../plugins/linkedin/linkedinDeepLinkHandler';
 
 export interface OAuthCallbackData {
   code: string;
@@ -399,6 +399,16 @@ export class OAuthRedirectHandler {
       res.writeHead(500, { 'Content-Type': 'text/html' });
       res.end('<html><body><h1>Internal Server Error</h1></body></html>');
     }
+  }
+
+  /**
+   * Clear the LinkedIn import handler slot without draining pending imports.
+   * Called by LinkedInPlugin.onUnload() to avoid the no-op pattern that would
+   * silently discard any queued imports.
+   */
+  clearLinkedinImportHandler(): void {
+    this.linkedinImportHandler = null;
+    logger.info('LinkedIn import handler cleared');
   }
 
   /**

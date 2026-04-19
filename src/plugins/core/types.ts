@@ -69,6 +69,18 @@ export interface IPluginContext {
 }
 
 // ---------------------------------------------------------------------------
+// Plugin capability interfaces
+// ---------------------------------------------------------------------------
+
+/**
+ * Plugin that exposes a scan service for workflow retry (reinvokeWorkflow).
+ * Cast `connector` to this when the plugin is known to support scanning.
+ */
+export interface IScanCapablePlugin extends IConnectorPlugin {
+  readonly scanService: { startScan(): Promise<unknown> } | null;
+}
+
+// ---------------------------------------------------------------------------
 // Cross-plugin discovery
 // ---------------------------------------------------------------------------
 

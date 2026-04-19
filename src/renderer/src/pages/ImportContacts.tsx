@@ -52,10 +52,10 @@ interface ImportSession {
 }
 
 interface ColumnMapping {
-  csv_column_name: string;
-  mapped_to_field: string | null;
+  csvColumnName: string;
+  mappedToField: string | null;
   confidence: number;
-  sample_values: string[];
+  sampleValues: string[];
 }
 
 interface ValidationError {

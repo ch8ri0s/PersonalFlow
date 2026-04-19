@@ -6,18 +6,19 @@
 
 import type { EntityRepository } from '../../../../repositories/EntityRepository';
 import type { DatabaseService } from '../../../../types/services';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 
 /**
  * Batch fetches entities by IDs (prevents N+1 queries).
  * Delegates to EntityRepository.batchGetByIds.
  *
- * @param dbOrRepo - DatabaseService (legacy) or EntityRepository
+ * @param dbOrRepo - DatabaseService, IDatabaseAccess, or EntityRepository
  * @param ids - Array of entity IDs to fetch
  * @param rowToEntity - Function to convert database row to entity (legacy, ignored when repo is used)
  * @returns Array of entities (only is_current=1 rows)
  */
 export async function batchGetEntities(
-  dbOrRepo: DatabaseService | EntityRepository,
+  dbOrRepo: DatabaseService | IDatabaseAccess | EntityRepository,
   ids: string[],
   rowToEntity: (row: any) => any
 ): Promise<any[]> {

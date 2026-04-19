@@ -12,11 +12,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GmailService } from '../../../src/services/kg/integrations/GmailService';
+import { GmailService } from '../../../src/plugins/gmail/services/GmailService';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
-import keychain from '../../../src/utils/keychain';
-import { safeStorage, shell } from 'electron';
+import type { SecureStorage } from '../../../src/plugins/core/ElectronConnectorContext';
+import { shell } from 'electron';
 
 // Mock dependencies
 vi.mock('electron', () => ({
@@ -30,18 +30,12 @@ vi.mock('electron', () => ({
   },
 }));
 
-vi.mock('../../../src/utils/keychain', () => ({
-  default: {
-    setPassword: vi.fn().mockResolvedValue(undefined),
-    getPassword: vi.fn().mockResolvedValue(null),
-    deletePassword: vi.fn().mockResolvedValue(undefined),
-  },
-}));
-
 vi.mock('../../../src/electron/oauth/OAuthRedirectHandler', () => ({
   OAuthRedirectHandler: {
     getInstance: vi.fn().mockReturnValue({
-      startLoopbackServer: vi.fn().mockResolvedValue('http://127.0.0.1:54321/callback'),
+      startLoopbackServer: vi
+        .fn()
+        .mockResolvedValue('http://127.0.0.1:54321/callback'),
       registerCallback: vi.fn(),
       unregisterCallback: vi.fn(),
       stopLoopbackServer: vi.fn(),
@@ -56,6 +50,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
   let gmailService: GmailService;
   let mockEntityService: EntityService;
   let mockSettingsService: SettingsService;
+  let mockSecureStorage: SecureStorage;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -79,7 +74,17 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       deleteSetting: vi.fn().mockResolvedValue({ success: true }),
     } as unknown as SettingsService;
 
-    gmailService = new GmailService(mockEntityService, mockSettingsService);
+    mockSecureStorage = {
+      setPassword: vi.fn().mockResolvedValue(undefined),
+      getPassword: vi.fn().mockResolvedValue(null),
+      deletePassword: vi.fn().mockResolvedValue(true),
+    };
+
+    gmailService = new GmailService(
+      mockEntityService,
+      mockSettingsService,
+      mockSecureStorage
+    );
   });
 
   afterEach(() => {
@@ -88,8 +93,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
   describe('PKCE (Proof Key for Code Exchange)', () => {
     it('should generate cryptographically secure code_verifier', async () => {
-      await gmailService.initialize();
-
       // Access private method via casting
       const verifier1 = (gmailService as any).generateCodeVerifier();
       const verifier2 = (gmailService as any).generateCodeVerifier();
@@ -105,10 +108,10 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should generate S256 code_challenge from code_verifier', async () => {
-      await gmailService.initialize();
-
       const verifier = 'test-verifier-string';
-      const challenge = await (gmailService as any).generateCodeChallenge(verifier);
+      const challenge = await (gmailService as any).generateCodeChallenge(
+        verifier
+      );
 
       // Should be base64url encoded SHA-256 hash
       expect(challenge).toBeTruthy();
@@ -116,13 +119,13 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       expect(challenge).toMatch(/^[A-Za-z0-9_-]+$/);
 
       // Same verifier should produce same challenge
-      const challenge2 = await (gmailService as any).generateCodeChallenge(verifier);
+      const challenge2 = await (gmailService as any).generateCodeChallenge(
+        verifier
+      );
       expect(challenge).toBe(challenge2);
     });
 
     it('should store code_verifier in keychain (not settings)', async () => {
-      await gmailService.initialize();
-
       const state = 'test-state';
       const codeVerifier = 'secret-code-verifier';
 
@@ -134,7 +137,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Code verifier stored in keychain
-      expect(keychain.setPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
         state,
         codeVerifier
@@ -148,13 +151,12 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
           // code_verifier should NOT be in settings
         }),
       });
-      const settingsCall = (mockSettingsService.setSetting as any).mock.calls[0][0];
+      const settingsCall = (mockSettingsService.setSetting as any).mock
+        .calls[0][0];
       expect(settingsCall.value.code_verifier).toBeUndefined();
     });
 
     it('should retrieve code_verifier from keychain', async () => {
-      await gmailService.initialize();
-
       const state = 'test-state';
       const codeVerifier = 'secret-verifier';
 
@@ -169,11 +171,13 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Keychain contains code_verifier
-      (keychain.getPassword as any).mockResolvedValueOnce(codeVerifier);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        codeVerifier
+      );
 
       const stateData = await (gmailService as any).retrieveOAuthState(state);
 
-      expect(keychain.getPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
         state
       );
@@ -181,10 +185,10 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should handle keychain storage failure gracefully', async () => {
-      await gmailService.initialize();
-
       // Simulate keychain failure
-      (keychain.setPassword as any).mockRejectedValueOnce(new Error('Keychain access denied'));
+      (mockSecureStorage.setPassword as any).mockRejectedValueOnce(
+        new Error('Keychain access denied')
+      );
 
       await expect(
         (gmailService as any).storeOAuthState('state', {
@@ -248,15 +252,17 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       };
 
       await expect(
-        (gmailService as any).exchangeCodeForTokens('auth_code', config, undefined)
+        (gmailService as any).exchangeCodeForTokens(
+          'auth_code',
+          config,
+          undefined
+        )
       ).rejects.toThrow('PKCE code_verifier is required');
     });
   });
 
   describe('Loopback Interface Redirect URI', () => {
     it('should use loopback interface (127.0.0.1) not localhost', async () => {
-      await gmailService.initialize();
-
       const config = (gmailService as any).getOAuthConfig();
 
       // Should not have localhost
@@ -264,11 +270,10 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should start loopback server with dynamic port', async () => {
-      await gmailService.initialize();
-
       const result = await gmailService.startOAuthFlow();
 
-      const { OAuthRedirectHandler } = await import('../../../src/electron/oauth/OAuthRedirectHandler');
+      const { OAuthRedirectHandler } =
+        await import('../../../src/electron/oauth/OAuthRedirectHandler');
       const handler = OAuthRedirectHandler.getInstance();
 
       expect((handler as any).startLoopbackServer).toHaveBeenCalledWith({
@@ -280,19 +285,16 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should register callback handler for loopback', async () => {
-      await gmailService.initialize();
-
       await gmailService.startOAuthFlow();
 
-      const { OAuthRedirectHandler } = await import('../../../src/electron/oauth/OAuthRedirectHandler');
+      const { OAuthRedirectHandler } =
+        await import('../../../src/electron/oauth/OAuthRedirectHandler');
       const handler = OAuthRedirectHandler.getInstance();
 
       expect((handler as any).registerCallback).toHaveBeenCalled();
     });
 
     it('should build authorization URL with loopback redirect_uri', async () => {
-      await gmailService.initialize();
-
       const config = {
         provider: 'gmail' as const,
         client_id: 'test-client-id',
@@ -308,7 +310,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         'challenge123'
       );
 
-      expect(authUrl).toContain('redirect_uri=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback');
+      expect(authUrl).toContain(
+        'redirect_uri=http%3A%2F%2F127.0.0.1%3A54321%2Fcallback'
+      );
       expect(authUrl).toContain('code_challenge=challenge123');
       expect(authUrl).toContain('code_challenge_method=S256');
     });
@@ -325,8 +329,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should validate state expiration (10 minute timeout)', async () => {
-      await gmailService.initialize();
-
       const state = 'expired-state';
       const expiredTime = new Date(Date.now() - 11 * 60 * 1000); // 11 minutes ago
 
@@ -346,8 +348,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should accept valid state within timeout', async () => {
-      await gmailService.initialize();
-
       const state = 'valid-state';
       const futureTime = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes from now
 
@@ -368,8 +368,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should delete state after successful callback', async () => {
-      await gmailService.initialize();
-
       const state = 'callback-state';
 
       // Mock settings containing state metadata
@@ -383,7 +381,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Mock keychain containing code_verifier
-      (keychain.getPassword as any).mockResolvedValueOnce('verifier');
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce('verifier');
 
       // Mock token exchange
       (global.fetch as any)
@@ -408,17 +406,17 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       await gmailService.handleCallback('auth_code', state);
 
       // Should delete from settings
-      expect(mockSettingsService.deleteSetting).toHaveBeenCalledWith(`oauth_state_${state}`);
+      expect(mockSettingsService.deleteSetting).toHaveBeenCalledWith(
+        `oauth_state_${state}`
+      );
       // Should delete from keychain
-      expect(keychain.deletePassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.deletePassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
         state
       );
     });
 
     it('should reject callback with invalid state', async () => {
-      await gmailService.initialize();
-
       (mockSettingsService.getSetting as any).mockResolvedValueOnce({
         success: false,
       });
@@ -442,7 +440,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
       await (gmailService as any).storeTokens(integrationId, tokens);
 
-      expect(keychain.setPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
         integrationId,
         expect.stringContaining('access_token')
@@ -458,11 +456,15 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_in: 3600,
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(JSON.stringify(tokens));
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify(tokens)
+      );
 
-      const retrieved = await (gmailService as any).getTokensFromKeychain(integrationId);
+      const retrieved = await (gmailService as any).getTokensFromKeychain(
+        integrationId
+      );
 
-      expect(keychain.getPassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
         integrationId
       );
@@ -470,17 +472,23 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should handle missing tokens in keychain', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce(null);
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
-      const tokens = await (gmailService as any).getTokensFromKeychain('int-123');
+      const tokens = await (gmailService as any).getTokensFromKeychain(
+        'int-123'
+      );
 
       expect(tokens).toBeNull();
     });
 
     it('should handle corrupted token data gracefully', async () => {
-      (keychain.getPassword as any).mockResolvedValueOnce('invalid-json{');
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        'invalid-json{'
+      );
 
-      const tokens = await (gmailService as any).getTokensFromKeychain('int-123');
+      const tokens = await (gmailService as any).getTokensFromKeychain(
+        'int-123'
+      );
 
       expect(tokens).toBeNull();
     });
@@ -490,7 +498,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
       await gmailService.disconnect(integrationId);
 
-      expect(keychain.deletePassword).toHaveBeenCalledWith(
+      expect(mockSecureStorage.deletePassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
         integrationId
       );
@@ -501,7 +509,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     it('should refresh tokens without client_secret', async () => {
       const integrationId = 'int-123';
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify({
           access_token: 'old_access',
           refresh_token: 'refresh_token',
@@ -542,7 +550,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       });
 
       // Mock keychain returning tokens
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify({
           access_token: 'old',
           refresh_token: 'refresh',
@@ -565,7 +573,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     it('should handle missing refresh_token', async () => {
       const integrationId = 'int-123';
 
-      (keychain.getPassword as any).mockResolvedValueOnce(
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
         JSON.stringify({
           access_token: 'access',
           token_type: 'Bearer',
@@ -582,17 +590,15 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
   describe('Edge Cases and Security', () => {
     it('should open browser with external user-agent (RFC 8252 Section 8.12)', async () => {
-      await gmailService.initialize();
-
       await gmailService.startOAuthFlow();
 
-      expect(shell.openExternal).toHaveBeenCalledWith(expect.stringContaining('https://accounts.google.com'));
+      expect(shell.openExternal).toHaveBeenCalledWith(
+        expect.stringContaining('https://accounts.google.com')
+      );
     });
 
     it('should handle network failures gracefully', async () => {
       (global.fetch as any).mockRejectedValueOnce(new Error('Network error'));
-
-      await gmailService.initialize();
 
       const state = 'network-fail-state';
 
@@ -643,7 +649,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_at: new Date(Date.now() - 10000), // Expired 10 seconds ago
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(JSON.stringify(expiredToken));
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify(expiredToken)
+      );
 
       const isAuth = await gmailService.isAuthenticated(integrationId);
 
@@ -659,7 +667,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_at: new Date(Date.now() + 10 * 60 * 1000), // Expires in 10 minutes
       };
 
-      (keychain.getPassword as any).mockResolvedValueOnce(JSON.stringify(validToken));
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify(validToken)
+      );
 
       const isAuth = await gmailService.isAuthenticated(integrationId);
 
@@ -667,8 +677,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should handle concurrent OAuth flows', async () => {
-      await gmailService.initialize();
-
       const flow1 = gmailService.startOAuthFlow();
       const flow2 = gmailService.startOAuthFlow();
 
@@ -682,8 +690,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     });
 
     it('should clean up on service destruction', async () => {
-      await gmailService.initialize();
-
       await gmailService.startOAuthFlow();
 
       // Cleanup should not throw

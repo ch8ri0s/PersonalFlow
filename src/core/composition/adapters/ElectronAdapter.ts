@@ -27,12 +27,18 @@
  */
 
 import { initializeIntelligenceServices } from '../../../electron/initialization/intelligence-services';
-import { initializeIntegrationServices } from '../../../electron/initialization/integration-services';
+import {
+  initializeIntegrationServices,
+  setContactWorkflowService,
+} from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
 import { NoteFileService } from '../../../services/kg/NoteFileService';
 import { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
+import { SecureConfigService } from '../../../services/kg/SecureConfigService';
+import { ConsentService } from '../../../services/kg/privacy/ConsentService';
+import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 
 import type {
   SharedServices,
@@ -58,6 +64,15 @@ export class ElectronAdapter {
     const { entityService, relationshipService, searchService } = kgCore;
     const { settingsService } = userSettings;
 
+    // Shared security/consent services — created once, reused across phases
+    const secureConfigService = new SecureConfigService(db);
+    await secureConfigService.initialize();
+    const consentService = new ConsentService(
+      db,
+      entityService as unknown as EntityServiceFacade
+    );
+    await consentService.initialize();
+
     // Phase 5: Intelligence (AI)
     const intelligenceResult = await initializeIntelligenceServices(db, {
       kgEntityService: entityService,
@@ -65,6 +80,9 @@ export class ElectronAdapter {
       kgSearchService: searchService,
       htmlParserService,
       structuredOutputValidator,
+      kgSettingsService: settingsService,
+      secureConfigService,
+      consentService,
     });
 
     const intelligence: IntelligenceServices = {
@@ -73,7 +91,15 @@ export class ElectronAdapter {
       aiProviderManager: intelligenceResult.aiProviderManager,
       aiProcessManager: intelligenceResult.aiProcessManager,
       entityEmbeddingService: intelligenceResult.entityEmbeddingService,
+      llmRegistry: intelligenceResult.llmRegistry,
     };
+
+    // Standalone services (created before integrations — Gmail plugin needs them)
+    const activityRegistryService = new ActivityRegistryService(
+      (db as any).db ? { db: (db as any).db } : null
+    );
+    const noteFileService = new NoteFileService(options.notesPath);
+    const suggestionRepository = new AISuggestionRepository(db as any);
 
     // Phase 6: Integrations
     const integrations = await initializeIntegrationServices(db, {
@@ -82,6 +108,8 @@ export class ElectronAdapter {
       kgSearchService: searchService,
       kgSettingsService: settingsService,
       transactionManager,
+      suggestionRepository,
+      activityRegistryService,
     });
 
     // Phase 3 (extended): Workflows with AI dependencies
@@ -105,6 +133,10 @@ export class ElectronAdapter {
       deduplicationService: workflowResult.deduplicationService,
     };
 
+    // Story 35.1: Wire the ContactWorkflowService into the LinkedIn plugin context.
+    // Plugins captured a lazy getter during loadAll(); this fills it.
+    setContactWorkflowService(workflowResult.kgContactWorkflowService);
+
     // Phase 7: CSV Import
     const csvImport = await initializeCSVImportServices(db, {
       repositoryManager,
@@ -118,13 +150,6 @@ export class ElectronAdapter {
       // Story 10.1 C2 fix.
       kgContactRelationService: workflowResult.kgContactRelationService,
     });
-
-    // Standalone services
-    const activityRegistryService = new ActivityRegistryService(
-      (db as any).db ? { db: (db as any).db } : null
-    );
-    const noteFileService = new NoteFileService(options.notesPath);
-    const suggestionRepository = new AISuggestionRepository(db as any);
 
     return {
       infrastructure,

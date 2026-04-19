@@ -20,6 +20,7 @@ const {
     aiProcessManager: { id: 'aiProcessManager' },
     entityEmbeddingService: { id: 'entityEmbeddingService' },
     repositoryManager: { id: 'repoManager' },
+    llmRegistry: null,
   };
 
   const mockIntegrationResult = {
@@ -81,6 +82,7 @@ vi.mock(
   '../../../../../src/electron/initialization/integration-services',
   () => ({
     initializeIntegrationServices: mockInitIntegrations,
+    setContactWorkflowService: vi.fn(),
   })
 );
 
@@ -90,6 +92,22 @@ vi.mock('../../../../../src/electron/initialization/workflow-services', () => ({
 
 vi.mock('../../../../../src/electron/serviceInitialization', () => ({
   initializeCSVImportServices: mockInitCSV,
+}));
+
+// Mock SecureConfigService and ConsentService (used by ElectronAdapter for LLM registry DI)
+vi.mock('../../../../../src/services/kg/SecureConfigService', () => ({
+  SecureConfigService: class MockSecureConfigService {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    isEncryptionAvailable = vi.fn().mockReturnValue(true);
+    getIntegrationCredentials = vi.fn().mockResolvedValue(null);
+  },
+}));
+
+vi.mock('../../../../../src/services/kg/privacy/ConsentService', () => ({
+  ConsentService: class MockConsentService {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    hasConsent = vi.fn().mockResolvedValue({ success: true, data: false });
+  },
 }));
 
 // Mock NoteFileService, ActivityRegistryService, AISuggestionRepository, logger
@@ -159,7 +177,7 @@ describe('ElectronAdapter', () => {
   it('returns ElectronServices with all domains populated', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {
-      notesPath: '/tmp/notes',
+      notesPath: '/mock/test-notes',
     });
 
     expect(result.infrastructure).toBe(fakeShared.infrastructure);
@@ -222,7 +240,7 @@ describe('ElectronAdapter', () => {
   it('creates extended workflows with WorkflowService', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {
-      notesPath: '/tmp/notes',
+      notesPath: '/mock/test-notes',
     });
 
     expect(result.workflows.workflowService).toBeDefined();
@@ -233,7 +251,7 @@ describe('ElectronAdapter', () => {
 
   it('delegates to existing init modules', async () => {
     const adapter = new ElectronAdapter();
-    await adapter.bootstrap(fakeShared, { notesPath: '/tmp/notes' });
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
 
     expect(mockInitIntelligence).toHaveBeenCalledOnce();
     expect(mockInitIntegrations).toHaveBeenCalledOnce();

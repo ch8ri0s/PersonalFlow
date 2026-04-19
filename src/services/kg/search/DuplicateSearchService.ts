@@ -6,7 +6,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import type { RequestContext } from '../../../types/RequestContext';
@@ -49,12 +49,12 @@ export class DuplicateSearchService extends BaseService {
   private relationRepository: RelationRepository;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     transformersService?: TransformersService,
     vectorRepository?: IVectorRepository,
     opikService?: OpikService
   ) {
-    super('DuplicateSearchService', db);
+    super('DuplicateSearchService', db as any);
     this.transformersService = transformersService;
     this.vectorRepository = vectorRepository;
     this.opikService = opikService;

@@ -346,12 +346,15 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.csvParserService = undefined;
 
       const config = registeredHandlers.get('bulk-import:upload-csv')!;
-      await expect(
-        config.handler({
-          file_content: sampleCSVContent,
-          file_name: 'contacts.csv',
-        })
-      ).rejects.toThrow('CSV Parser service not available');
+      const result = await config.handler({
+        file_content: sampleCSVContent,
+        file_name: 'contacts.csv',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'CSV Parser service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should throw error when bulk import service not available', async () => {
@@ -365,12 +368,15 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.bulkImportService = undefined;
 
       const config = registeredHandlers.get('bulk-import:upload-csv')!;
-      await expect(
-        config.handler({
-          file_content: sampleCSVContent,
-          file_name: 'contacts.csv',
-        })
-      ).rejects.toThrow('Bulk Import service not available');
+      const result = await config.handler({
+        file_content: sampleCSVContent,
+        file_name: 'contacts.csv',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Bulk Import service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should use default max_preview_rows when not provided', async () => {
@@ -512,11 +518,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.csvParserService = undefined;
 
       const config = registeredHandlers.get('bulk-import:get-preview')!;
-      await expect(
-        config.handler({
-          file_path: '/home/testuser/Documents/contacts.csv',
-        })
-      ).rejects.toThrow('CSV Parser service not available');
+      const result = await config.handler({
+        file_path: '/home/testuser/Documents/contacts.csv',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'CSV Parser service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -670,11 +679,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get(
         'bulk-import:auto-detect-mappings'
       )!;
-      await expect(
-        config.handler({
-          csv_columns: ['first_name'],
-        })
-      ).rejects.toThrow('Column Mapping service not available');
+      const result = await config.handler({
+        csv_columns: ['first_name'],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Column Mapping service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -758,7 +770,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:configure-mapping')!;
       await expect(
         config.handler({
-          session_id: 'session-123',
           mappings: [
             {
               csv_column_name: 'email1',
@@ -786,7 +797,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:configure-mapping')!;
       await expect(
         config.handler({
-          session_id: 'session-123',
           mappings: sampleColumnMappings,
         })
       ).rejects.toThrow('Validation error');
@@ -796,24 +806,30 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.bulkImportService = undefined;
 
       const config = registeredHandlers.get('bulk-import:configure-mapping')!;
-      await expect(
-        config.handler({
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-        })
-      ).rejects.toThrow('Bulk Import service not available');
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Bulk Import service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should throw error when column mapping service not available', async () => {
       mockServices.columnMappingService = undefined;
 
       const config = registeredHandlers.get('bulk-import:configure-mapping')!;
-      await expect(
-        config.handler({
-          session_id: 'session-123',
-          mappings: sampleColumnMappings,
-        })
-      ).rejects.toThrow('Column Mapping service not available');
+      const result = await config.handler({
+        session_id: 'session-123',
+        mappings: sampleColumnMappings,
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Column Mapping service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -959,7 +975,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:validate')!;
       await expect(
         config.handler({
-          session_id: 'nonexistent',
           mappings: sampleColumnMappings,
         })
       ).rejects.toThrow('Session not found');
@@ -981,7 +996,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:validate')!;
       await expect(
         config.handler({
-          session_id: 'session-123',
           mappings: sampleColumnMappings,
         })
       ).rejects.toThrow('CSV content not found');
@@ -1184,12 +1198,15 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get(
         'bulk-import:generate-error-report'
       )!;
-      await expect(
-        config.handler({
-          validation_result: { errors: [] },
-          output_path: '/home/testuser/report.csv',
-        })
-      ).rejects.toThrow('Validation service not available');
+      const result = await config.handler({
+        validation_result: { errors: [] },
+        output_path: '/home/testuser/report.csv',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Validation service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -1333,7 +1350,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:execute')!;
       await expect(
         config.handler({
-          session_id: 'nonexistent',
           mappings: sampleColumnMappings,
           import_options: {},
         })
@@ -1356,7 +1372,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
       const config = registeredHandlers.get('bulk-import:execute')!;
       await expect(
         config.handler({
-          session_id: 'session-123',
           mappings: sampleColumnMappings,
           import_options: {},
         })
@@ -1583,11 +1598,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.entityService = undefined;
 
       const config = registeredHandlers.get('bulk-import:get-progress')!;
-      await expect(
-        config.handler({
-          session_id: 'session-123',
-        })
-      ).rejects.toThrow('Entity service not available');
+      const result = await config.handler({
+        session_id: 'session-123',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Entity service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -1701,13 +1719,16 @@ Alice,Williams,alice@example.com,,Widget Co`;
       await expect(config.handler({})).rejects.toThrow('Database error');
     });
 
-    it('should throw error when bulk import service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when bulk import service not available', async () => {
       mockServices.bulkImportService = undefined;
 
       const config = registeredHandlers.get('bulk-import:get-history')!;
-      await expect(config.handler({})).rejects.toThrow(
-        'Bulk Import service not available'
-      );
+      const result = await config.handler({});
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Bulk Import service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -1768,11 +1789,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.entityService = undefined;
 
       const config = registeredHandlers.get('bulk-import:get-session')!;
-      await expect(
-        config.handler({
-          session_id: 'session-123',
-        })
-      ).rejects.toThrow('Entity service not available');
+      const result = await config.handler({
+        session_id: 'session-123',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Entity service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -1865,11 +1889,14 @@ Alice,Williams,alice@example.com,,Widget Co`;
       mockServices.duplicateDetectionService = undefined;
 
       const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      await expect(
-        config.handler({
-          rows: [],
-        })
-      ).rejects.toThrow('Duplicate Detection service not available');
+      const result = await config.handler({
+        rows: [],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Duplicate Detection service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle large batches of rows', async () => {

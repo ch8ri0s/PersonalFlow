@@ -5,7 +5,8 @@
  */
 
 import { BaseService } from '../BaseService';
-import type { ServiceResult, DatabaseService } from '../../types/services';
+import type { ServiceResult } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
@@ -64,12 +65,12 @@ export class EntityEmbeddingService
   private readonly MAX_WORKER_CRASHES = 5;
   private readonly MAX_WORKERS: number;
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     transformersService?: TransformersService,
     vectorRepository?: IVectorRepository,
     entityRepository?: IEntityRepository
   ) {
-    super('EntityEmbeddingService', db);
+    super('EntityEmbeddingService', db as any);
     this.transformersService = transformersService;
     this.vectorRepository = vectorRepository;
     this.entityRepository = entityRepository;

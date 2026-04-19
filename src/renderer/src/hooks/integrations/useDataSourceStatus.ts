@@ -4,7 +4,8 @@
  * Story 5.10 Task 3.2: Provides scan status polling for any data source.
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
+import { createDatasourceClient } from '../../ipc/clients';
 import type { DataSourceScanProgress } from './useDataSourceScan';
 
 export interface UseDataSourceStatusReturn {
@@ -40,15 +41,16 @@ export function useDataSourceStatus(
   const [status, setStatus] = useState<DataSourceScanProgress | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const datasource = useMemo(
+    () => createDatasourceClient(sourceId),
+    [sourceId]
+  );
 
   const fetchStatus = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke(
-        `datasource:${sourceId}:scan:status`,
-        {}
-      );
+      const result = await datasource['scan:status']();
       if (result.success && result.data) {
         setStatus(transformStatus(result.data as Record<string, unknown>));
       } else {
@@ -59,7 +61,7 @@ export function useDataSourceStatus(
     } finally {
       setLoading(false);
     }
-  }, [sourceId]);
+  }, [datasource]);
 
   return { status, loading, error, fetchStatus };
 }

@@ -24,7 +24,11 @@ export function registerContactIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService || !services.kgEntityService) {
-        throw new Error('Intelligence or Entity service not available');
+        return {
+          success: false,
+          error: 'Intelligence or Entity service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Get contact entity
@@ -91,7 +95,11 @@ export function registerContactIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Map to enrichEntity

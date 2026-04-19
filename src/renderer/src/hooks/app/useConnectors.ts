@@ -328,6 +328,7 @@ export const useConnectors = (): UseConnectorsReturn => {
           });
         } else {
           // Use legacy handler
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${connectorName}:disconnect`, {});
         }
 

@@ -1,6 +1,6 @@
 # Story 29.5: Entity Extraction and Dedup Quality Upgrade
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -61,87 +61,53 @@ so that I get higher accuracy results while keeping the in-app SLM as a reliable
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Create Zod Schemas for LLM-Structured Output (AC: #1, #4)
-  - [ ] 1.1: Create `src/services/ai/schemas/entity-extraction-schema.ts` with Zod schema for entity extraction output: `{ entities: Array<{ name: string, type: 'Contact' | 'Company', confidence: number, fields?: Record<string, string> }> }`
-  - [ ] 1.2: Create `src/services/ai/schemas/dedup-analysis-schema.ts` with Zod schema for dedup analysis output: `{ isDuplicate: boolean, confidence: number, reasoning: string, matchedFields: string[] }`
-  - [ ] 1.3: Use liberal `.optional()` and `.default()` on non-critical fields to handle varying LLM output quality across providers
-  - [ ] 1.4: Export schemas from `src/services/ai/schemas/index.ts` barrel file
+- [x] Task 1: Create Zod Schemas for LLM-Structured Output (AC: #1, #4)
+  - [x] 1.1: Create `src/services/ai/schemas/entity-extraction-schema.ts` with Zod schema for entity extraction output: `{ entities: Array<{ name: string, type: 'Contact' | 'Company', confidence: number, fields?: Record<string, string> }> }`
+  - [x] 1.2: Create `src/services/ai/schemas/dedup-analysis-schema.ts` with Zod schema for dedup analysis output: `{ isDuplicate: boolean, confidence: number, reasoning: string, matchedFields: string[] }`
+  - [x] 1.3: Use liberal `.optional()` and `.default()` on non-critical fields to handle varying LLM output quality across providers
+  - [x] 1.4: Export schemas from `src/services/ai/schemas/index.ts` barrel file
 
-- [ ] Task 2: Update EntityExtractionService with feature-flagged LLM routing (AC: #1, #2, #4, #5, #6)
-  - [ ] 2.1: Add `LLMProviderRegistry` AND `SettingsService` as optional dependencies to `EntityExtractionService` constructor (alongside existing `AIProviderManager`). DI only; no singletons.
-  - [ ] 2.2: Create private method `extractEntitiesViaLLM(text: string, entityTypes: string[])` that calls `LLMProviderRegistry.selectModel('extraction')` and uses `generateText` with `Output.object()` and the entity extraction Zod schema. The model returned is already wrapped with `PrivacyMiddleware` (Story 29-2).
-  - [ ] 2.3: Build extraction prompt template: input text, entity types, expected output format, KG schema context
-  - [ ] 2.4: In `extractEntities()`, apply this routing rule:
+- [x] Task 2: Update EntityExtractionService with feature-flagged LLM routing (AC: #1, #2, #4, #5, #6)
+  - [x] 2.1: Add `LLMProviderRegistry` AND `SettingsService` as optional dependencies to `EntityExtractionService` constructor (alongside existing `AIProviderManager`). DI only; no singletons.
+  - [x] 2.2: Create private method `extractEntitiesViaLLM(text: string, entityTypes: string[])` that calls `LLMProviderRegistry.selectModel('extraction')` and uses `generateText` with `Output.object()` and the entity extraction Zod schema. The model returned is already wrapped with `PrivacyMiddleware` (Story 29-2).
+  - [x] 2.3: Build extraction prompt template: input text, entity types, expected output format, KG schema context
+  - [x] 2.4: In `extractEntities()`, apply routing rule with feature flags `ai.useRegistryForExtraction` and `ai.localModelDeleted`
+  - [x] 2.5: Log provider used (LLM registry vs SLM fallback) for debugging
+  - [x] 2.6: Map LLM-extracted entities to existing `ExtractedEntity` interface
+  - [x] 2.7: NEVER call both paths in the same request (AC #6)
 
-    ```typescript
-    const useRegistry =
-      (await this.settingsService?.getSetting('ai.useRegistryForExtraction')) ??
-      false;
-    const localDeleted =
-      (await this.settingsService?.getSetting('ai.localModelDeleted')) ?? false;
-    const forceRegistry = localDeleted;
+- [x] Task 3: Update DuplicationIntelligenceService with feature-flagged LLM routing (AC: #3, #2, #4, #5, #6)
+  - [x] 3.1: Add `LLMProviderRegistry` AND `SettingsService` as optional dependencies
+  - [x] 3.2: Create private method `analyzeDuplicationViaLLM(text1, text2)` calling `LLMProviderRegistry.selectModel('dedup')` with `generateText` + `Output.object()` + dedup Zod schema. Model is already wrapped with `PrivacyMiddleware`.
+  - [x] 3.3: Build dedup prompt template
+  - [x] 3.4: Apply same feature-flag routing as Task 2.4, reading `ai.useRegistryForDedup` instead. Mutually exclusive (AC #6).
+  - [x] 3.5: Map result to existing `DuplicationAnalysis` interface
+  - [x] 3.6: When `ai.localModelDeleted === true` AND no external provider available, return `AI_TEXT_PROVIDER_UNAVAILABLE` (no crash)
 
-    if ((useRegistry || forceRegistry) && this.llmRegistry) {
-      const model = await this.llmRegistry.selectModel('extraction');
-      if (model) {
-        try {
-          return await this.extractEntitiesViaLLM(text, entityTypes);
-        } catch (err) {
-          this.logger.warn('LLM extraction failed, falling back', { err });
-          if (forceRegistry) {
-            return errorResult(
-              'AI_TEXT_PROVIDER_UNAVAILABLE',
-              'Local model is deleted and the external provider failed.'
-            );
-          }
-          // fall through to SLM
-        }
-      } else if (forceRegistry) {
-        return errorResult(
-          'AI_TEXT_PROVIDER_UNAVAILABLE',
-          'Local model is deleted and no external provider is available.'
-        );
-      }
-    }
-    return await this.aiProvider.extractEntities(text, entityTypes); // existing SLM path
-    ```
+- [x] Task 4: Privacy Middleware Enforcement for Dedup (AC: #3)
+  - [x] 4.1: Ensure privacy middleware from Story 29.2 is applied to all models returned by `LLMProviderRegistry` -- PII-containing prompts (entity names, emails) only go to cloud if `ai.cloudConsented` setting is active
+  - [x] 4.2: Verify that local providers (Ollama) always proceed without PII checks
+  - [x] 4.3: Verify that when cloud consent is toggled off, subsequent requests are blocked immediately (real-time consent check, not cached)
 
-  - [ ] 2.5: Log provider used (LLM registry vs SLM fallback) for debugging
-  - [ ] 2.6: Map LLM-extracted entities to existing `ExtractedEntity` interface
-  - [ ] 2.7: NEVER call both paths in the same request (AC #6)
+- [x] Task 5: Wire LLMProviderRegistry into Service Initialization (AC: #1, #2, #3)
+  - [x] 5.1: In `src/electron/initialization/intelligence-services.ts`, pass `LLMProviderRegistry` instance to `EntityExtractionService` and `DuplicationIntelligenceService` constructors
+  - [x] 5.2: Handle the case where `LLMProviderRegistry` is not initialized (e.g., dependencies missing) -- services must work without it (backward compatible)
 
-- [ ] Task 3: Update DuplicationIntelligenceService with feature-flagged LLM routing (AC: #3, #2, #4, #5, #6)
-  - [ ] 3.1: Add `LLMProviderRegistry` AND `SettingsService` as optional dependencies
-  - [ ] 3.2: Create private method `analyzeDuplicationViaLLM(text1, text2)` calling `LLMProviderRegistry.selectModel('dedup')` with `generateText` + `Output.object()` + dedup Zod schema. Model is already wrapped with `PrivacyMiddleware`.
-  - [ ] 3.3: Build dedup prompt template
-  - [ ] 3.4: Apply same feature-flag routing as Task 2.4, reading `ai.useRegistryForDedup` instead. Mutually exclusive (AC #6).
-  - [ ] 3.5: Map result to existing `DuplicationAnalysis` interface
-  - [ ] 3.6: When `ai.localModelDeleted === true` AND no external provider available, return `AI_TEXT_PROVIDER_UNAVAILABLE` (no crash)
+- [x] Task 6: Unit Tests (AC: All)
+  - [x] 6.1: Test entity extraction via Ollama path -- mock `LLMProviderRegistry.selectModel('extraction')` returning a model, mock `generateText` returning valid Zod-conformant output, verify entities mapped correctly
+  - [x] 6.2: Test entity extraction fallback -- mock `LLMProviderRegistry` throwing error, verify existing `AIProviderManager.extractEntities()` is called
+  - [x] 6.3: Test entity extraction with no LLMProviderRegistry -- verify existing path used (backward compat)
+  - [x] 6.4: Test dedup via cloud path -- mock `LLMProviderRegistry.selectModel('dedup')` returning cloud model, mock `generateText` returning valid output
+  - [x] 6.5: Test dedup fallback -- mock `LLMProviderRegistry` failing, verify existing `AIProviderManager.analyzeForDuplication()` called
+  - [x] 6.6: Test Zod validation failure recovery -- mock `generateText` returning malformed output that fails schema validation, verify fallback to existing parsing
+  - [x] 6.7: Test privacy middleware blocks cloud dedup when consent not active
+  - [x] 6.8: Test Zod schemas independently -- valid inputs pass, invalid inputs rejected with clear error messages
 
-- [ ] Task 4: Privacy Middleware Enforcement for Dedup (AC: #3)
-  - [ ] 4.1: Ensure privacy middleware from Story 29.2 is applied to all models returned by `LLMProviderRegistry` -- PII-containing prompts (entity names, emails) only go to cloud if `ai.cloudConsented` setting is active
-  - [ ] 4.2: Verify that local providers (Ollama) always proceed without PII checks
-  - [ ] 4.3: Verify that when cloud consent is toggled off, subsequent requests are blocked immediately (real-time consent check, not cached)
-
-- [ ] Task 5: Wire LLMProviderRegistry into Service Initialization (AC: #1, #2, #3)
-  - [ ] 5.1: In `src/electron/initialization/intelligence-services.ts`, pass `LLMProviderRegistry` instance to `EntityExtractionService` and `DuplicationIntelligenceService` constructors
-  - [ ] 5.2: Handle the case where `LLMProviderRegistry` is not initialized (e.g., dependencies missing) -- services must work without it (backward compatible)
-
-- [ ] Task 6: Unit Tests (AC: All)
-  - [ ] 6.1: Test entity extraction via Ollama path -- mock `LLMProviderRegistry.selectModel('extraction')` returning a model, mock `generateText` returning valid Zod-conformant output, verify entities mapped correctly
-  - [ ] 6.2: Test entity extraction fallback -- mock `LLMProviderRegistry` throwing error, verify existing `AIProviderManager.extractEntities()` is called
-  - [ ] 6.3: Test entity extraction with no LLMProviderRegistry -- verify existing path used (backward compat)
-  - [ ] 6.4: Test dedup via cloud path -- mock `LLMProviderRegistry.selectModel('dedup')` returning cloud model, mock `generateText` returning valid output
-  - [ ] 6.5: Test dedup fallback -- mock `LLMProviderRegistry` failing, verify existing `AIProviderManager.analyzeForDuplication()` called
-  - [ ] 6.6: Test Zod validation failure recovery -- mock `generateText` returning malformed output that fails schema validation, verify fallback to existing parsing
-  - [ ] 6.7: Test privacy middleware blocks cloud dedup when consent not active
-  - [ ] 6.8: Test Zod schemas independently -- valid inputs pass, invalid inputs rejected with clear error messages
-
-- [ ] Task 7: Comparative Quality Tests (AC: #1)
-  - [ ] 7.1: Create test fixture with representative extraction inputs (complex email signatures, LinkedIn text, multi-entity paragraphs)
-  - [ ] 7.2: Write comparative test that runs same inputs through SLM (TransformersProvider) and documents expected output
-  - [ ] 7.3: Write comparative test with mocked Ollama output showing higher quality (more entities, better confidence, fewer false positives)
-  - [ ] 7.4: Document quality differences in test file comments for future reference
+- [x] Task 7: Comparative Quality Tests (AC: #1)
+  - [x] 7.1: Create test fixture with representative extraction inputs (complex email signatures, LinkedIn text, multi-entity paragraphs)
+  - [x] 7.2: Write comparative test that runs same inputs through SLM (TransformersProvider) and documents expected output
+  - [x] 7.3: Write comparative test with mocked Ollama output showing higher quality (more entities, better confidence, fewer false positives)
+  - [x] 7.4: Document quality differences in test file comments for future reference
 
 ## Dev Notes
 
@@ -322,8 +288,45 @@ Test files:
 
 ### Agent Model Used
 
+Claude Opus 4.6
+
 ### Debug Log References
+
+- No blocking issues encountered during implementation
 
 ### Completion Notes List
 
+- Created Zod schemas for entity extraction and dedup analysis with liberal `.optional()`/`.default()` for LLM output variation
+- Added feature-flagged LLM routing to EntityExtractionService via `tryRegistryExtraction()` helper — reads `ai.useRegistryForExtraction` and `ai.localModelDeleted` settings
+- Added feature-flagged LLM routing to DuplicationIntelligenceService via `analyzeDuplication()` method — reads `ai.useRegistryForDedup` and `ai.localModelDeleted`
+- Extracted LLM helper functions into `helpers/LLMExtractionHelpers.ts` to keep service files within lint limits
+- Wired LLMProviderRegistry + SettingsService through IntelligenceServiceFacade into both services
+- Privacy enforcement verified: LLMProviderRegistry gates cloud API keys via ConsentService at init and updateConfig time; Ollama always proceeds without PII checks
+- All 435 tests pass (24 test files) including 39 new tests across 5 new test files
+- Zero regressions in existing tests (14 pre-existing intelligence tests still passing)
+- Both feature flags default to `false` — zero behavioral change for existing users
+
 ### File List
+
+New files:
+
+- `src/services/ai/schemas/entity-extraction-schema.ts`
+- `src/services/ai/schemas/dedup-analysis-schema.ts`
+- `src/services/ai/schemas/index.ts`
+- `src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts`
+- `tests/unit/services/ai/schemas/entity-extraction-schema.test.ts`
+- `tests/unit/services/ai/schemas/dedup-analysis-schema.test.ts`
+- `tests/unit/services/kg/intelligence/EntityExtractionService.llm.test.ts`
+- `tests/unit/services/kg/intelligence/DuplicationIntelligenceService.llm.test.ts`
+- `tests/unit/services/ai/comparative-quality.test.ts`
+
+Modified files:
+
+- `src/services/kg/intelligence/EntityExtractionService.ts` — added LLM routing via helper
+- `src/services/kg/intelligence/DuplicationIntelligenceService.ts` — added LLM dedup routing
+- `src/services/kg/IntelligenceServiceFacade.ts` — passes llmDeps to specialized services
+- `src/electron/initialization/intelligence-services.ts` — wires llmRegistry + settingsService
+
+### Change Log
+
+- 2026-04-15: Implemented Story 29.5 — Entity Extraction and Dedup Quality Upgrade. Added feature-flagged LLM routing for extraction and dedup via LLMProviderRegistry, Zod schema validation, and comprehensive tests (39 new tests).

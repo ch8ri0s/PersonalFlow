@@ -70,7 +70,7 @@ describe('useSettings', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', []);
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', {});
       expect(result.current.settings).toMatchObject({
         language: 'en',
         theme: 'system',
@@ -264,7 +264,6 @@ describe('useSettings', () => {
         });
       });
     });
-
   });
 
   describe('saveSettingsImmediate Function', () => {
@@ -311,7 +310,7 @@ describe('useSettings', () => {
         await result.current.loadSettings();
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', []);
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', {});
 
       await waitFor(() => {
         expect(result.current.settings.language).toBe('fr');
@@ -468,7 +467,10 @@ describe('useSettings', () => {
       });
 
       await act(async () => {
-        await result.current.saveSettings({ language: 'fr', contactsPerPage: 50 });
+        await result.current.saveSettings({
+          language: 'fr',
+          contactsPerPage: 50,
+        });
       });
 
       // Verify the call was made

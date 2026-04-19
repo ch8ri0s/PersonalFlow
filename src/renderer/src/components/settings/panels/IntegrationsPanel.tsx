@@ -32,7 +32,11 @@ import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtens
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
 import MCPSettingsSection from './MCPSettingsSection';
 import { formatRelativeTime } from '../../../utils/dateFormatters';
-import { settingsClient } from '../../../ipc/clients';
+import {
+  appleSyncClient,
+  linkedinClient,
+  settingsClient,
+} from '../../../ipc/clients';
 
 /** LinkedIn extension card — sideloading UI with help link */
 const LinkedInExtensionCard: FC<{
@@ -44,7 +48,7 @@ const LinkedInExtensionCard: FC<{
 
   const handleOpenExtensionFolder = useCallback(async () => {
     try {
-      await window.kg.invoke('linkedin:openExtensionFolder', {});
+      await linkedinClient.openExtensionFolder();
     } catch {
       // Best-effort — user can navigate manually
     }
@@ -360,8 +364,8 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
 
   const handleMacContactsImport = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('macContacts:getStatus', {});
-      if (result.success) {
+      const result = await appleSyncClient.getStatus();
+      if (result.success && result.data) {
         setWelcomeModalData({
           sampleNames: result.data.sampleNames || [],
           contactCount: result.data.contactCount || 0,
@@ -403,11 +407,8 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
 
           if (!hasImported && !wasDismissed) {
             // Load status for sample names and count
-            const statusResult = await window.kg.invoke(
-              'macContacts:getStatus',
-              {}
-            );
-            if (statusResult.success) {
+            const statusResult = await appleSyncClient.getStatus();
+            if (statusResult.success && statusResult.data) {
               setWelcomeModalData({
                 sampleNames: statusResult.data.sampleNames || [],
                 contactCount: statusResult.data.contactCount || 0,
@@ -482,13 +483,13 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   const handleResetConfirm = async () => {
     setResetting(true);
     try {
-      const result = await window.kg.invoke('macContacts:resetAllImports', {});
-      if (result.success) {
+      const result = await appleSyncClient.resetAllImports();
+      if (result.success && result.data) {
         onShowMessage(
           'success',
           t('settings.integrations.macContacts.resetComplete', {
-            contacts: result.data.deleted_contacts,
-            syncStates: result.data.deleted_sync_states,
+            contacts: result.data.deleted_contacts ?? 0,
+            syncStates: result.data.deleted_sync_states ?? 0,
             companies: result.data.deleted_orphan_companies ?? 0,
           })
         );

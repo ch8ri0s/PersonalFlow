@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../../utils/logger';
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
@@ -31,7 +31,7 @@ import { TransactionManager } from '../../services/kg/TransactionManager';
  * Initialize core KG services (Entity, Relationship, Search)
  */
 export async function initializeCoreKgServices(
-  db: MainDatabaseService,
+  db: IDatabaseAccess,
   transactionManager: TransactionManager
 ): Promise<{
   kgEntityService: EntityService;
@@ -41,9 +41,9 @@ export async function initializeCoreKgServices(
   // Phase 1: Initialize specialized EntityService components in parallel
   logger.info('Initializing refactored EntityService components...');
 
-  const entityQueryBuilder = new EntityQueryBuilder(db as any);
-  const entityValidationService = new EntityValidationService(db as any);
-  const entityCacheService = new EntityCacheService(db as any);
+  const entityQueryBuilder = new EntityQueryBuilder(db);
+  const entityValidationService = new EntityValidationService(db);
+  const entityCacheService = new EntityCacheService(db);
 
   await Promise.all([
     entityQueryBuilder.initialize(),
@@ -56,22 +56,19 @@ export async function initializeCoreKgServices(
 
   // Phase 2: Initialize specialized CRUD services
   const entityCreateService = new EntityCreateService(
-    db as any,
+    db,
     entityValidationService,
     entityCacheService
   );
-  const entityReadService = new EntityReadService(
-    db as any,
-    entityCacheService
-  );
+  const entityReadService = new EntityReadService(db, entityCacheService);
   const entityUpdateService = new EntityUpdateService(
-    db as any,
+    db,
     entityValidationService,
     transactionManager,
     entityCacheService
   );
   const entityLifecycleService = new EntityLifecycleService(
-    db as any,
+    db,
     transactionManager,
     entityCacheService
   );
@@ -88,7 +85,7 @@ export async function initializeCoreKgServices(
 
   // Phase 2b: Initialize CRUD facade
   const entityCRUDService = new EntityCRUDFacade(
-    db as any,
+    db,
     entityCreateService,
     entityReadService,
     entityUpdateService,
@@ -98,20 +95,20 @@ export async function initializeCoreKgServices(
   logger.info('✓ EntityCRUDFacade initialized (backward compatible)');
 
   // Phase 3: Initialize batch service
-  const entityBatchService = new EntityBatchService(db as any);
+  const entityBatchService = new EntityBatchService(db);
   await entityBatchService.initialize();
   logger.info(
     '✓ EntityBatchService initialized (batch operations with chunking)'
   );
 
   // Phase 4: Initialize contact list service
-  const contactListService = new ContactListService(db as any);
+  const contactListService = new ContactListService(db);
   await contactListService.initialize();
   logger.info('✓ ContactListService initialized (materialized view pattern)');
 
   // Phase 5: Initialize EntityServiceFacade with all dependencies
   const kgEntityService = new EntityServiceFacade(
-    db as any,
+    db,
     entityCRUDService,
     entityBatchService,
     entityQueryBuilder,
@@ -129,7 +126,7 @@ export async function initializeCoreKgServices(
 
   // Phase 6: Initialize RelationshipServiceFacade
   const kgRelationshipService = new RelationshipServiceFacade(
-    db as any
+    db
   ) as unknown as RelationshipService;
   await kgRelationshipService.initialize();
   logger.info(
@@ -141,7 +138,7 @@ export async function initializeCoreKgServices(
 
   // Phase 7: Initialize SearchServiceFacade
   const kgSearchService = new SearchServiceFacade(
-    db as any
+    db
   ) as unknown as SearchService;
   await kgSearchService.initialize();
   logger.info(

@@ -35,6 +35,7 @@ export const ServiceStatusDebug: React.FC<ServiceStatusDebugProps> = ({
 
   const checkStatus = async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.isServicesReady();
       const statusData = result?.success ? result.data : result;
       if (statusData) {

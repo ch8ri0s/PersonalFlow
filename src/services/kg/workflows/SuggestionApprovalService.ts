@@ -9,7 +9,8 @@
 
 import { randomUUID } from 'crypto';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import {
@@ -83,8 +84,8 @@ export class SuggestionApprovalService extends BaseService {
   private readonly entityService: ServiceDependencies['entityService'];
   private readonly relationshipService?: ServiceDependencies['relationshipService'];
 
-  constructor(db: DatabaseService, dependencies: ServiceDependencies) {
-    super('SuggestionApprovalService', db);
+  constructor(db: IDatabaseAccess, dependencies: ServiceDependencies) {
+    super('SuggestionApprovalService', db as any);
     this.suggestionRepo = new AISuggestionRepository(db);
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;

@@ -149,6 +149,7 @@ const prepareIPCArguments = (
     ? args.map((arg) => deepTransformKeysToSnake(arg))
     : args;
 
+  if (transformedArgs.length === 0) return {};
   return transformedArgs.length === 1 ? transformedArgs[0] : transformedArgs;
 };
 
@@ -265,11 +266,17 @@ export function createIPCClient<TOperations extends object>(
           return transformIPCResponse(response, transformToCamelCase);
         } catch (error) {
           const message = extractErrorMessage(error);
-          logger.error(`IPC call failed: ${channel}`, { error: message });
+          // "No handler registered" is expected during startup while IPC handlers initialize
+          const isHandlerNotReady = message.includes('No handler registered');
+          if (isHandlerNotReady) {
+            logger.debug(`IPC call deferred (handler not ready): ${channel}`);
+          } else {
+            logger.error(`IPC call failed: ${channel}`, { error: message });
+          }
           return {
             success: false,
             error: message,
-            code: 'IPC_ERROR',
+            code: isHandlerNotReady ? 'API_UNAVAILABLE' : 'IPC_ERROR',
           };
         }
       };

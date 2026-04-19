@@ -43,8 +43,8 @@ export const MappingAlerts: React.FC<MappingAlertsProps> = ({
               Mapping Issues
             </p>
             <ul className="text-sm text-muted-foreground mt-1 list-disc list-inside">
-              {validationWarnings.map((warning, i) => (
-                <li key={i}>{warning}</li>
+              {validationWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
               ))}
             </ul>
           </div>

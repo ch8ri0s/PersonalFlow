@@ -50,20 +50,15 @@ import type { TransformersService } from '../../services/kg/TransformersService'
 import type { AIProviderManager } from '../../services/ai/AIProviderManager';
 import type { AIProcessManager } from '../../services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
+import type { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 
-import type { GmailService } from '../../services/kg/integrations/GmailService';
-import type { GmailScanService } from '../../services/kg/integrations/GmailScanService';
-import type { LinkedInService } from '../../services/kg/integrations/LinkedInService';
+// LinkedInService removed — now managed by LinkedInPlugin (Story 35.1)
+// Apple Contacts services removed — now managed by AppleContactsPlugin (Story 36.1)
 import type { OpikService } from '../../services/kg/integrations/OpikService';
 import type { PostHogService } from '../../services/kg/integrations/PostHogService';
-import type { AppleContactsSyncService } from '../../services/kg/integrations/AppleContactsSyncService';
-import type { MacContactsChangeService } from '../../services/kg/integrations/MacContactsChangeService';
-import type { WriteBackQueueService } from '../../services/kg/integrations/WriteBackQueueService';
-import type { ConflictDetectionService } from '../../services/kg/integrations/ConflictDetectionService';
 import type { NavigationTrackingService } from '../../services/kg/NavigationTrackingService';
 import type { NetworkStatusService } from '../../services/NetworkStatusService';
 import type { OfflineQueueService } from '../../services/OfflineQueueService';
-import type { AppleContactsAutoSyncScheduler } from '../../services/kg/integrations/AppleContactsAutoSyncScheduler';
 
 import type { CSVParserService } from '../../services/kg/workflows/CSVParserService';
 import type { ColumnMappingService } from '../../services/kg/workflows/ColumnMappingService';
@@ -150,6 +145,8 @@ export interface IntelligenceServices {
   aiProviderManager: AIProviderManager;
   aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
+  /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
+  llmRegistry: LLMProviderRegistry | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,19 +155,14 @@ export interface IntelligenceServices {
 
 /** Phase 6: Integrations — Electron-only, depends on KG core + settings. */
 export interface IntegrationServices {
-  gmailService: GmailService;
-  gmailScanService: GmailScanService;
-  linkedinService: LinkedInService;
+  // Gmail is managed by GmailPlugin via PluginRegistry (Story 34.2)
+  // LinkedIn is managed by LinkedInPlugin via PluginRegistry (Story 35.1)
+  // Apple Contacts is managed by AppleContactsPlugin via PluginRegistry (Story 36.1)
   opikService: OpikService;
   postHogService: PostHogService;
-  appleSyncService: AppleContactsSyncService;
-  macContactsChangeService: MacContactsChangeService;
-  writeBackQueueService: WriteBackQueueService;
-  conflictDetectionService: ConflictDetectionService;
   navigationTrackingService: NavigationTrackingService;
   networkStatusService: NetworkStatusService;
   offlineQueueService: OfflineQueueService;
-  autoSyncScheduler: AppleContactsAutoSyncScheduler;
   pluginRegistry: PluginRegistry;
 }
 
@@ -223,6 +215,12 @@ export interface McpServices extends SharedServices {
 export interface CoreBootstrapOptions {
   dbPath: string;
   busyTimeout?: number;
+  /**
+   * Pre-initialized database instance to reuse instead of creating a new one.
+   * When provided, CoreServiceRegistry will NOT close the DB on shutdown
+   * (the caller retains ownership).
+   */
+  db?: MainDatabaseService;
   /**
    * Skip building shared workflow services during bootstrap.
    * Use this when the caller's adapter (e.g. ElectronAdapter) will construct

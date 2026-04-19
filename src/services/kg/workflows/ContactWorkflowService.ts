@@ -7,7 +7,7 @@
 
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { TransactionManager } from '../TransactionManager';
@@ -186,7 +186,7 @@ export class ContactWorkflowService extends BaseService {
   private noteFileService: NoteFileService | null = null;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     entityService: EntityServiceDep,
     relationshipService: RelationshipServiceDep,
     searchService: SearchServiceDep,
@@ -197,7 +197,7 @@ export class ContactWorkflowService extends BaseService {
     dedupeKeyService?: DedupeKeyService,
     duplicateDetectionService?: DuplicateDetectionServiceInterface // Story 4.1: Background duplicate detection
   ) {
-    super('ContactWorkflowService', db);
+    super('ContactWorkflowService', db as any);
     this.entityService = entityService;
     this.relationshipService = relationshipService;
     this.searchService = searchService;

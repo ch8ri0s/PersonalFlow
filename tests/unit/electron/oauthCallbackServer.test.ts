@@ -1,4 +1,5 @@
 // tests/unit/electron/oauthCallbackServer.test.ts
+// @vitest-environment node
 import {
   describe,
   it,
@@ -20,7 +21,7 @@ vi.mock('electron', () => ({
 }));
 
 // Mock linkedinApiServer — LinkedIn routes are not under test here
-vi.mock('../../../src/electron/linkedinApiServer', () => ({
+vi.mock('../../../src/plugins/linkedin/server/linkedinApiServer', () => ({
   routeLinkedinApi: vi.fn().mockReturnValue(false),
 }));
 
@@ -29,7 +30,6 @@ import {
   startOAuthCallbackServer,
   stopOAuthCallbackServer,
   getOAuthCallbackPort,
-  setLinkedinServices,
 } from '../../../src/electron/oauthCallbackServer';
 
 // ---------------------------------------------------------------------------
@@ -110,24 +110,56 @@ function httpRequest(
   });
 }
 
+/**
+ * Issue an HTTP GET with a custom Host header. Used for exercising the
+ * DNS-rebinding guard (CWE-350) which validates req.headers.host.
+ */
+function httpGetWithHost(
+  port: number,
+  path: string,
+  hostHeader: string
+): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path,
+        method: 'GET',
+        headers: { Host: hostHeader },
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        res.on('end', () => {
+          resolve({ status: res.statusCode ?? 0, body });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Test suite
 // ---------------------------------------------------------------------------
 
 describe('oauthCallbackServer', () => {
   let port: number;
+  let previousOAuthPort: string | undefined;
 
   beforeAll(async () => {
+    // Use port 0 so the OS assigns a random free ephemeral port — avoids
+    // conflicts with any locally-running process (e.g. npm run dev on :8080).
+    // Restore the env var in afterAll so shared module state isn't polluted.
+    previousOAuthPort = process.env.OAUTH_CALLBACK_PORT;
+    process.env.OAUTH_CALLBACK_PORT = '0';
+
     // Ensure any stale server state from module cache is cleared before starting
     stopOAuthCallbackServer();
-
-    // Stub LinkedIn services so the server can initialise without crashing
-    setLinkedinServices({
-      createContact: vi.fn(),
-      searchByLinkedinUrl: vi.fn(),
-      searchByName: vi.fn(),
-      updateContact: vi.fn(),
-    });
 
     resetWindowMock();
     port = await startOAuthCallbackServer(windowMock);
@@ -135,6 +167,13 @@ describe('oauthCallbackServer', () => {
 
   afterAll(() => {
     stopOAuthCallbackServer();
+    // Restore env var so other test files in the shared module context
+    // aren't affected by the port 0 override.
+    if (previousOAuthPort === undefined) {
+      delete process.env.OAUTH_CALLBACK_PORT;
+    } else {
+      process.env.OAUTH_CALLBACK_PORT = previousOAuthPort;
+    }
   });
 
   beforeEach(() => {
@@ -182,6 +221,73 @@ describe('oauthCallbackServer', () => {
   describe('unknown routes', () => {
     it('returns 404 for an unrecognised path', async () => {
       const { status } = await httpGet(port, '/unknown/path');
+      expect(status).toBe(404);
+    });
+  });
+
+  // ── DNS-rebinding guard (CWE-350) ─────────────────────────────────────────
+  //
+  // The server validates req.headers.host against an allowlist of loopback
+  // identifiers for the assigned port. Without this check, a malicious site
+  // that rebinds a DNS name to 127.0.0.1 in the user's browser could be
+  // treated as same-origin by the browser and reach this local server.
+  // This path is production-only — the contract e2e harness bypasses it.
+  describe('DNS-rebinding guard (Host header)', () => {
+    it('rejects a request with an attacker-controlled Host header', async () => {
+      const { status, body } = await httpGetWithHost(
+        port,
+        '/unknown',
+        'evil.example.com'
+      );
+      expect(status).toBe(421);
+      expect(body).toContain('Misdirected request');
+    });
+
+    it('rejects a request with the correct IP but wrong port', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `127.0.0.1:${port + 1}`
+      );
+      expect(status).toBe(421);
+    });
+
+    it('accepts a request with Host 127.0.0.1:<port>', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `127.0.0.1:${port}`
+      );
+      // Path is unknown → 404, but the Host guard passes (not 421).
+      expect(status).toBe(404);
+    });
+
+    it('accepts a request with Host localhost:<port>', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `localhost:${port}`
+      );
+      expect(status).toBe(404);
+    });
+
+    it('accepts a request with Host [::1]:<port>', async () => {
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `[::1]:${port}`
+      );
+      expect(status).toBe(404);
+    });
+
+    it('is case-insensitive for the hostname portion', async () => {
+      // The server lowercases the Host header before comparison, so mixed
+      // case must still pass.
+      const { status } = await httpGetWithHost(
+        port,
+        '/unknown',
+        `LocalHost:${port}`
+      );
       expect(status).toBe(404);
     });
   });
@@ -235,20 +341,12 @@ describe('oauthCallbackServer', () => {
       // Capture real Date.now so we can restore it
       const realDateNow = Date.now.bind(Date);
 
-      // Advance time past the 10-minute TTL BEFORE registering,
-      // so that both the registerOAuthState call and the server-side
-      // verifyOAuthState call see the same future timestamp.
-      const futureMs = realDateNow() + 10 * 60 * 1000 + 1000;
-      Date.now = vi.fn().mockReturnValue(futureMs);
-
       try {
-        // Register with the future timestamp — expiry = futureMs + TTL (already past)
-        // We need the state to be registered as expired.
-        // Strategy: register at real time, then advance clock for the HTTP request.
-        Date.now = vi.fn().mockReturnValue(realDateNow()); // real time for register
+        // Register at real time
+        Date.now = vi.fn().mockReturnValue(realDateNow());
         registerOAuthState(expiredState);
 
-        // Now advance clock past the expiry so verifyOAuthState sees it as expired
+        // Advance clock past the 10-minute TTL so verifyOAuthState sees it as expired
         Date.now = vi
           .fn()
           .mockReturnValue(realDateNow() + 10 * 60 * 1000 + 1000);
@@ -447,8 +545,9 @@ describe('oauthCallbackServer', () => {
     it('resets the assigned port to 0 after stopping', async () => {
       stopOAuthCallbackServer();
       expect(getOAuthCallbackPort()).toBe(0);
-      // Restart so afterAll cleanup succeeds cleanly
-      await startOAuthCallbackServer(windowMock);
+      // Restart so afterAll cleanup succeeds cleanly; update port so later
+      // tests in this file still reference the correct assigned port.
+      port = await startOAuthCallbackServer(windowMock);
     });
   });
 });

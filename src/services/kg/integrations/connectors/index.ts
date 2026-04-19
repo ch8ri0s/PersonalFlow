@@ -8,9 +8,12 @@
 export * from './types';
 export * from './BaseDataConnector';
 export * from './ConnectorRegistry';
-export * from './GmailConnector';
-export * from './LinkedInConnector';
-export * from './AppleContactsConnector';
+// GmailConnector moved to src/plugins/gmail/GmailConnector.ts (Story 34.2)
+export { GmailConnector } from '../../../../plugins/gmail/GmailConnector';
+// LinkedInConnector moved to src/plugins/linkedin/LinkedInConnector.ts (Story 35.1)
+export { LinkedInConnector } from '../../../../plugins/linkedin/LinkedInConnector';
+// AppleContactsConnector moved to src/plugins/apple-contacts/connector/AppleContactsConnector.ts (Story 36.1)
+export { AppleContactsConnector } from '../../../../plugins/apple-contacts/connector/AppleContactsConnector';
 export * from './ConnectorAnalyticsService';
 
 // Re-export singleton instance

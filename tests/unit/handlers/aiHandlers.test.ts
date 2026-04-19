@@ -277,15 +277,18 @@ describe('AI IPC Handlers', () => {
       });
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:generateEmbedding');
 
-      await expect(handler.handler({ text: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handler.handler({ text: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should handle special characters in text', async () => {
@@ -456,15 +459,18 @@ describe('AI IPC Handlers', () => {
       expect(result.data).toHaveLength(0);
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:extractEntities');
 
-      await expect(handler.handler({ text: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handler.handler({ text: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have stricter rate limits (20 per minute)', () => {
@@ -553,15 +559,18 @@ describe('AI IPC Handlers', () => {
       });
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:generateText');
 
-      await expect(handler.handler({ prompt: 'test' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handler.handler({ prompt: 'test' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have moderate rate limits (30 per minute)', () => {
@@ -653,15 +662,18 @@ describe('AI IPC Handlers', () => {
       ).toHaveBeenCalledWith(entity1, entity2, undefined);
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:analyzeDuplicates');
 
-      await expect(
-        handler.handler({ entity1: {}, entity2: {} })
-      ).rejects.toThrow('Intelligence service not available');
+      const result = await handler.handler({ entity1: {}, entity2: {} });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have strict rate limits (20 per minute)', () => {
@@ -741,15 +753,18 @@ describe('AI IPC Handlers', () => {
       expect(result.error).toBe('Entity not found');
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:enrichEntity');
 
-      await expect(
-        handler.handler({ entity_id: 'entity-123' })
-      ).rejects.toThrow('Intelligence service not available');
+      const result = await handler.handler({ entity_id: 'entity-123' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have strict rate limits (20 per minute)', () => {
@@ -866,15 +881,18 @@ describe('AI IPC Handlers', () => {
       expect(result.success).toBe(true);
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:parseHtml');
 
-      await expect(handler.handler({ html: '<html></html>' })).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handler.handler({ html: '<html></html>' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should have moderate rate limits (50 per minute)', () => {
@@ -933,15 +951,18 @@ describe('AI IPC Handlers', () => {
       expect(result.data.embeddings_generated).toBe(0);
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       mockServices.kgIntelligenceService = undefined;
       registerAiHandlers(factory, mockServices);
 
       const handler = registeredHandlers.get('ai:getStats');
 
-      await expect(handler.handler({})).rejects.toThrow(
-        'Intelligence service not available'
-      );
+      const result = await handler.handler({});
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Intelligence service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should not require any parameters', async () => {

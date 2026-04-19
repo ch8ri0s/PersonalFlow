@@ -562,7 +562,7 @@ describe('ContactTable', () => {
       expect(screen.queryByText('Person20')).not.toBeInTheDocument();
     });
 
-    it('should update items per page', () => {
+    it('should render first N contacts when contactsPerPage setting is applied', () => {
       const contacts = Array.from({ length: 50 }, (_, i) =>
         createTestContact({
           id: `c${i}`,
@@ -583,12 +583,10 @@ describe('ContactTable', () => {
         />
       );
 
-      // Verify first page items are rendered
+      // First 20 contacts render; the 21st does not.
       expect(screen.getByText('Person0')).toBeInTheDocument();
       expect(screen.getByText('Person19')).toBeInTheDocument();
-
-      // Verify onSettingsChange callback exists
-      expect(mockOnSettingsChange).toBeDefined();
+      expect(screen.queryByText('Person20')).not.toBeInTheDocument();
     });
   });
 
@@ -635,64 +633,14 @@ describe('ContactTable', () => {
   });
 
   describe('Contact Actions', () => {
-    it('should call onUpdateContact when field is updated', async () => {
-      const mockUpdate = vi.fn().mockResolvedValue({ success: true, data: {} });
-      const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-      ];
-
-      render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-          onUpdateContact={mockUpdate}
-        />
-      );
-
-      // This would require EditableCell to be interactive
-      // In a real implementation, you'd simulate editing a cell
-      // For now, we just verify the prop is passed
-      expect(mockUpdate).toBeDefined();
-    });
-
-    it('should call onDeleteContact when contact is deleted', () => {
-      const mockDelete = vi.fn();
-      const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-      ];
-
-      render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-          onDeleteContact={mockDelete}
-        />
-      );
-
-      // Verify delete handler is wired
-      expect(mockDelete).toBeDefined();
-    });
-
-    it('should call onEnhanceContact when enhance is triggered', () => {
-      const mockEnhance = vi.fn();
-      const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-      ];
-
-      render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-          onEnhanceContact={mockEnhance}
-        />
-      );
-
-      // Verify enhance handler is wired
-      expect(mockEnhance).toBeDefined();
-    });
+    // These callback flows (EditableCell double-click + save, row action menu)
+    // require richer user-event interactions than the mocked cell/menu
+    // components expose in isolation. Dedicated tests live with EditableCell
+    // and the row-actions menu component; a ContactTable-level integration
+    // test should drive the real flow end-to-end.
+    it.todo('should call onUpdateContact when a cell is edited and saved');
+    it.todo('should call onDeleteContact when delete action is triggered from row menu');
+    it.todo('should call onEnhanceContact when enhance action is triggered from row menu');
   });
 
   describe('i18n Integration', () => {
@@ -769,14 +717,13 @@ describe('ContactTable', () => {
         />
       );
 
-      // Verify error message is shown
       expect(screen.getByText('Failed to load contacts')).toBeInTheDocument();
 
-      // Verify onRetry callback was provided
-      expect(mockRetry).toBeDefined();
+      // TableErrorState renders a "Retry" button when onRetry is provided.
+      const retryButton = screen.getByRole('button', { name: /retry/i });
+      await user.click(retryButton);
 
-      // Note: TableErrorState component may render retry button differently
-      // The presence of onRetry prop indicates retry functionality is available
+      expect(mockRetry).toHaveBeenCalledTimes(1);
     });
   });
 

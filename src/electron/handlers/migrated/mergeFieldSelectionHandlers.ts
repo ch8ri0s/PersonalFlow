@@ -10,7 +10,7 @@
  */
 
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/services';
+import type { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
 import { MergeFieldSelectionService } from '../../../services/kg/workflows/merge/MergeFieldSelectionService';
 import type { DuplicateGroupRepository } from '../../../repositories/DuplicateGroupRepository';

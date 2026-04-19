@@ -281,55 +281,60 @@ export function registerContactQueryHandlers(
       if (!services.kgSearchService) {
         return {
           success: false,
-          error: 'Search service is not available',
+          error: 'SERVICE_UNAVAILABLE' as const,
         };
       }
 
       const data = params.contact_data || params;
-      const duplicates: any[] = [];
+      const allDuplicates: any[] = [];
+      let highestConfidence = 0;
 
-      // Search by email if provided
-      if (data.email) {
-        const emailResult = await services.kgSearchService.findByEmail(
-          data.email
-        );
-        if (emailResult.success && emailResult.data) {
-          duplicates.push(...emailResult.data);
+      // Search by email using shared helper
+      const emailDupes = await findDuplicatesByEmail(
+        services.kgSearchService,
+        data.email ? [data.email] : []
+      );
+      allDuplicates.push(...emailDupes);
+      highestConfidence = Math.max(
+        highestConfidence,
+        ...emailDupes.map((d) => d.confidence)
+      );
+
+      // Search by phone using shared helper (deduplicating by id)
+      const phoneDupes = await findDuplicatesByPhone(
+        services.kgSearchService,
+        data.phone ? [data.phone] : [],
+        highestConfidence
+      );
+      for (const dup of phoneDupes) {
+        if (!allDuplicates.find((d) => d.id === dup.id)) {
+          allDuplicates.push(dup);
+          highestConfidence = Math.max(highestConfidence, dup.confidence);
         }
       }
 
-      // Search by phone if provided
-      if (data.phone && duplicates.length === 0) {
-        const phoneResult = await services.kgSearchService.findByPhone(
-          data.phone
-        );
-        if (phoneResult.success && phoneResult.data) {
-          duplicates.push(...phoneResult.data);
+      // Search by name using shared helper (deduplicating by id)
+      const nameDupes = await findDuplicatesByName(
+        services.kgSearchService,
+        data.first_name || '',
+        data.last_name || '',
+        highestConfidence
+      );
+      for (const dup of nameDupes) {
+        if (!allDuplicates.find((d) => d.id === dup.id)) {
+          allDuplicates.push(dup);
         }
       }
 
-      // Search by name if no duplicates found yet
-      if ((data.first_name || data.last_name) && duplicates.length === 0) {
-        const nameQuery =
-          `${data.first_name || ''} ${data.last_name || ''}`.trim();
-        if (nameQuery) {
-          const nameResult =
-            await services.kgSearchService.searchByName(nameQuery);
-          if (nameResult.success && nameResult.data) {
-            // Filter to high-confidence matches only
-            duplicates.push(
-              ...nameResult.data.filter((c: any) => c.score && c.score > 0.8)
-            );
-          }
-        }
-      }
+      // Sort by confidence descending
+      allDuplicates.sort((a, b) => b.confidence - a.confidence);
 
       return {
         success: true,
         data: {
-          has_duplicates: duplicates.length > 0,
-          duplicates: duplicates.slice(0, 5), // Return max 5 duplicates
-          count: duplicates.length,
+          has_duplicates: allDuplicates.length > 0,
+          duplicates: allDuplicates.slice(0, 5),
+          count: allDuplicates.length,
         },
       };
     },

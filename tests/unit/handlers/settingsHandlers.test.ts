@@ -166,15 +166,18 @@ describe('Settings IPC Handlers', () => {
       expect(result).toEqual(mockResult);
     });
 
-    it('should throw error when service not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
       const servicesWithoutSettings = {} as Services;
       registerSettingsHandlers(factory, servicesWithoutSettings);
 
       const handler = registeredHandlers.get('kg:settings:get');
 
-      await expect(handler.handler({ key: 'theme' })).rejects.toThrow(
-        'Settings service not available'
-      );
+      const result = await handler.handler({ key: 'theme' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Settings service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

@@ -7,15 +7,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock the deprecated bridge so it doesn't interfere
-vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
-  getMacContactsBridge: vi.fn(() => ({
-    getPermissionStatus: vi
-      .fn()
-      .mockResolvedValue({ status: 'authorized', canRequest: false }),
-    requestPermission: vi.fn().mockResolvedValue(true),
-    getAllContacts: vi.fn().mockResolvedValue([]),
-  })),
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
+  () => ({
+    getMacContactsBridge: vi.fn(() => ({
+      getPermissionStatus: vi
+        .fn()
+        .mockResolvedValue({ status: 'authorized', canRequest: false }),
+      requestPermission: vi.fn().mockResolvedValue(true),
+      getAllContacts: vi.fn().mockResolvedValue([]),
+    })),
+  })
+);
 
 // Mock the Swift bridge
 const mockSwiftBridge = {
@@ -34,11 +37,14 @@ const mockSwiftBridge = {
   list: vi.fn().mockResolvedValue([]),
 };
 
-vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
-  MacContactsBridge: {
-    getInstance: vi.fn(() => mockSwiftBridge),
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: vi.fn(() => mockSwiftBridge),
+    },
+  })
+);
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: {
@@ -49,8 +55,8 @@ vi.mock('../../../../src/utils/logger', () => ({
   },
 }));
 
-import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
-import type { MacContactRecord } from '../../../../src/electron/services/MacContactsBridge';
+import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import type { MacContactRecord } from '../../../../src/plugins/apple-contacts/native/MacContactsBridge';
 
 // Helper: create mock services
 function createMockServices() {
@@ -1076,6 +1082,47 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       await initPromise;
 
       expect(mockSwiftBridge.enable).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sync options — direction and contact_ids', () => {
+    it('should always fetch ALL contacts regardless of contact_ids option', async () => {
+      // SyncOptions.contact_ids is defined but currently NOT used by syncFromApple.
+      // This test documents the current behavior: full import regardless of options.
+      const allContacts: MacContactRecord[] = [
+        { id: 'apple-1', first_name: 'Alice', last_name: 'A', methods: [] },
+        { id: 'apple-2', first_name: 'Bob', last_name: 'B', methods: [] },
+        { id: 'apple-3', first_name: 'Carol', last_name: 'C', methods: [] },
+      ];
+      mockSwiftBridge.list.mockResolvedValueOnce(allContacts);
+
+      const result = await service.importContacts({
+        direction: 'from_apple',
+        contact_ids: ['apple-1'], // attempt to limit — currently ignored
+        create_missing: true,
+      });
+
+      expect(result.success).toBe(true);
+      // All 3 contacts processed, not just the one in contact_ids
+      expect(result.data?.total_processed).toBe(3);
+      expect(mockSwiftBridge.list).toHaveBeenCalledTimes(1);
+    });
+
+    it('should always import from Apple regardless of direction option', async () => {
+      const contacts: MacContactRecord[] = [
+        { id: 'apple-1', first_name: 'Alice', last_name: 'A', methods: [] },
+      ];
+      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
+
+      // Pass direction: 'to_apple' — but importContacts always fetches from Apple
+      const result = await service.importContacts({
+        direction: 'to_apple',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.total_processed).toBe(1);
+      // bridge.list() was called = contacts were read FROM Apple
+      expect(mockSwiftBridge.list).toHaveBeenCalled();
     });
   });
 });

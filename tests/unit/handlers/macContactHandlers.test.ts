@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerMacContactHandlers } from '../../../src/electron/handlers/migrated/macContactHandlers';
+import { registerMacContactHandlers } from '../../../src/plugins/apple-contacts/handlers/macContactHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 
@@ -54,8 +54,8 @@ describe('macOS Contacts IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 23 macContacts handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(23);
+    it('should register all 24 macContacts handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(24);
     });
 
     it('should register macContacts:getStatus handler', () => {

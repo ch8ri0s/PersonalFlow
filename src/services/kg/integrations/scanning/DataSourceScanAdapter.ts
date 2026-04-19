@@ -9,7 +9,7 @@
  *
  * All backend types use snake_case per PersonalFlow conventions.
  */
-import type { DiscoveredContact } from '../GmailScanService.types';
+import type { DiscoveredContact } from './types';
 
 // ── Error Classification ────────────────────────────────────────────────
 

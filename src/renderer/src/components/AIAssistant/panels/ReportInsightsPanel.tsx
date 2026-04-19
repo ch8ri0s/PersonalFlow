@@ -35,7 +35,7 @@ const LoadingSkeleton: React.FC = () => (
     </div>
     <div className="space-y-3">
       {[1, 2, 3].map((i) => (
-        <div key={i} className="animate-pulse">
+        <div key={`skeleton-${i}`} className="animate-pulse">
           <div className="h-20 bg-muted rounded-lg"></div>
         </div>
       ))}

@@ -8,13 +8,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
-import { AppleContactsSyncService } from '../../src/services/kg/integrations/AppleContactsSyncService';
+import { AppleContactsSyncService } from '../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import type { EntityServiceFacade as EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import type { SearchServiceFacade as SearchService } from '../../src/services/kg/SearchServiceFacade';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
-import { AppleContactsSyncAgentOrchestrator } from '../../src/services/kg/agents/AppleContactsSyncAgent';
-import type { AppleContact } from '../../src/services/kg/integrations/AppleContactsSyncService';
+import { AppleContactsSyncAgentOrchestrator } from '../../src/plugins/apple-contacts/agent/AppleContactsSyncAgent';
+import type { AppleContact } from '../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,

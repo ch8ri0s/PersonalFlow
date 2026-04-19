@@ -9,7 +9,8 @@
  */
 
 import { BaseService } from '../BaseService';
-import type { DatabaseService, ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type {
   Entity,
   EntityType,
@@ -55,7 +56,7 @@ export class EntityServiceFacade extends BaseService {
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityCRUD: EntityCRUDFacade,
     private entityBatch: EntityBatchService,
     private entityQuery: EntityQueryBuilder,
@@ -63,7 +64,7 @@ export class EntityServiceFacade extends BaseService {
     private contactList: ContactListService,
     private entityValidation: EntityValidationService
   ) {
-    super('EntityServiceFacade', db);
+    super('EntityServiceFacade', db as any);
     this.entityRepository = new EntityRepository(db);
   }
 

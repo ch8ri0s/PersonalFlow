@@ -9,14 +9,14 @@ vi.mock('../../../../../src/utils/logger', () => ({
   logError: vi.fn(),
 }));
 
-vi.mock('../../../../../src/services/kg/integrations/gmailApiClient', () => ({
+vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
   fetchMessageList: vi.fn(),
   fetchBatchMetadata: vi.fn(),
   isRateLimitError: vi.fn().mockReturnValue(false),
   isAuthError: vi.fn().mockReturnValue(false),
 }));
 
-vi.mock('../../../../../src/services/kg/integrations/emailParser', () => ({
+vi.mock('../../../../../src/plugins/gmail/services/emailParser', () => ({
   parseEmailHeader: vi.fn((value: string) => {
     // Minimal RFC 2822 parser for tests
     const parts = value.split(',').map((p) => p.trim());
@@ -24,28 +24,36 @@ vi.mock('../../../../../src/services/kg/integrations/emailParser', () => ({
       // "Name" <email> or Name <email>
       const angleMatch = part.match(/"?([^"<]*)"?\s*<([^>]+)>/);
       if (angleMatch) {
-        return { email: angleMatch[2].trim(), name: angleMatch[1]?.trim() || undefined };
+        return {
+          email: angleMatch[2].trim(),
+          name: angleMatch[1]?.trim() || undefined,
+        };
       }
       // Bare email address
       return { email: part.trim(), name: undefined };
     });
   }),
   isHumanEmail: vi.fn((email: string) => {
-    const systemPrefixes = ['noreply', 'no-reply', 'mailer-daemon', 'postmaster'];
+    const systemPrefixes = [
+      'noreply',
+      'no-reply',
+      'mailer-daemon',
+      'postmaster',
+    ];
     const lower = email.toLowerCase();
     return !systemPrefixes.some((p) => lower.startsWith(p));
   }),
   normalizeEmail: vi.fn((e: string) => e.toLowerCase()),
 }));
 
-import { GmailScanAdapter } from '../../../../../src/services/kg/integrations/scanning/adapters/GmailScanAdapter';
+import { GmailScanAdapter } from '../../../../../src/plugins/gmail/scanning/GmailScanAdapter';
 import {
   fetchMessageList,
   fetchBatchMetadata,
   isRateLimitError,
   isAuthError,
-} from '../../../../../src/services/kg/integrations/gmailApiClient';
-import type { GmailMessageMetadata } from '../../../../../src/services/kg/integrations/GmailScanService.types';
+} from '../../../../../src/plugins/gmail/services/gmailApiClient';
+import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
@@ -81,14 +89,16 @@ function createMockEntityService() {
         ],
       },
     }),
-    createEntity: vi.fn().mockResolvedValue({ success: true, data: { id: 'new-id' } }),
+    createEntity: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { id: 'new-id' } }),
     updateEntity: vi.fn().mockResolvedValue({ success: true }),
   };
 }
 
 function buildMetadata(
   id: string,
-  headers: Array<{ name: string; value: string }>,
+  headers: Array<{ name: string; value: string }>
 ): GmailMessageMetadata {
   return {
     id,
@@ -107,7 +117,10 @@ describe('GmailScanAdapter', () => {
     vi.clearAllMocks();
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
-    adapter = new GmailScanAdapter(mockGmailService as any, mockEntityService as any);
+    adapter = new GmailScanAdapter(
+      mockGmailService as any,
+      mockEntityService as any
+    );
   });
 
   describe('source_id and source_context', () => {
@@ -157,8 +170,12 @@ describe('GmailScanAdapter', () => {
         resultSizeEstimate: 100,
       });
 
-      const meta1 = buildMetadata('msg1', [{ name: 'From', value: 'alice@test.com' }]);
-      const meta2 = buildMetadata('msg2', [{ name: 'From', value: 'bob@test.com' }]);
+      const meta1 = buildMetadata('msg1', [
+        { name: 'From', value: 'alice@test.com' },
+      ]);
+      const meta2 = buildMetadata('msg2', [
+        { name: 'From', value: 'bob@test.com' },
+      ]);
       mockFetchBatchMetadata.mockResolvedValue([meta1, meta2]);
 
       const page = await adapter.fetchPage(undefined, undefined);
@@ -208,7 +225,9 @@ describe('GmailScanAdapter', () => {
       ];
 
       const contacts = adapter.extractContacts(items);
-      const aliceContacts = contacts.filter((c) => c.email === 'alice@corp.com');
+      const aliceContacts = contacts.filter(
+        (c) => c.email === 'alice@corp.com'
+      );
       expect(aliceContacts).toHaveLength(1);
       expect(aliceContacts[0].occurrence_count).toBe(2);
     });
@@ -255,7 +274,9 @@ describe('GmailScanAdapter', () => {
       await adapter.isReady();
       const result = await adapter.refreshAuth();
       expect(result).toBe(true);
-      expect(mockGmailService.refreshTokens).toHaveBeenCalledWith('integration-123');
+      expect(mockGmailService.refreshTokens).toHaveBeenCalledWith(
+        'integration-123'
+      );
     });
 
     it('returns false if not ready', async () => {
@@ -277,11 +298,16 @@ describe('GmailScanAdapter', () => {
       mockEntityService.queryEntities.mockResolvedValue({
         success: true,
         data: {
-          entities: [{
-            id: 'setting-1',
-            type: 'Setting',
-            properties: { key: 'gmail_last_scan_at', value: '2026-01-15T00:00:00Z' },
-          }],
+          entities: [
+            {
+              id: 'setting-1',
+              type: 'Setting',
+              properties: {
+                key: 'gmail_last_scan_at',
+                value: '2026-01-15T00:00:00Z',
+              },
+            },
+          ],
         },
       });
       const ts = await adapter.getLastScanTimestamp();

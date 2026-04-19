@@ -5,6 +5,7 @@
  */
 
 import type BetterSqlite3 from 'better-sqlite3';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getDatabaseConstructor } from '../../database/sqliteLoader';
@@ -113,7 +114,7 @@ class LRUCache<K, V> {
   }
 }
 
-export class MainDatabaseService {
+export class MainDatabaseService implements IDatabaseAccess {
   private _db: BetterSqlite3.Database | null = null;
   private dbPath: string;
   private transactionDepth = 0;

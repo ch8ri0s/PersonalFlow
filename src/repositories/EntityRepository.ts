@@ -14,7 +14,7 @@ import {
   EntityUpdateData,
   EntitySearchOptions,
 } from './interfaces/IEntityRepository';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { SecurityValidator } from '../utils/securityValidation';
 import { ValidationError } from '../utils/errors';
@@ -22,12 +22,13 @@ import * as EmbeddingHelper from './helpers/EntityEmbeddingHelper';
 import * as ValidationHelper from './helpers/EntityValidationHelper';
 import { mapRowToEntity } from './helpers/EntityMapperHelper';
 import * as SearchHelper from './helpers/EntitySearchHelper';
+import { filterCurrentRows } from './helpers/CurrentStateFilterHelper';
 
 export class EntityRepository
   extends BaseRepository<Entity, EntityCreateData, EntityUpdateData>
   implements IEntityRepository
 {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'entities');
   }
 
@@ -536,8 +537,8 @@ export class EntityRepository
         chunk
       );
 
-      // Application-level filtering for is_current (bug workaround)
-      const activeRows = rows.filter((row) => row.is_current === 1);
+      // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+      const activeRows = filterCurrentRows(rows);
       allEntities.push(...activeRows.map((row) => mapRowToEntity(row)));
     }
 

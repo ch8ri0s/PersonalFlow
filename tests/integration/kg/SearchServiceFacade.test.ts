@@ -124,8 +124,7 @@ describe('SearchServiceFacade Integration Tests', () => {
       expect(typeof result.data![0].score).toBe('number');
     });
 
-    it.skip('should include relations when requested', async () => {
-      // Skipped: search with include_relations not supported by current facade implementation
+    it('should include relations when requested', async () => {
       // Create a relation first
       const relationStmt = db.instance.prepare(`
         INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, confidence)

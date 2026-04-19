@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../../types/RequestContext';
@@ -43,8 +43,8 @@ export class RelationshipCRUDService extends BaseService {
   private relationRepo: RelationRepository;
   private entityRepo: EntityRepository;
 
-  constructor(db: DatabaseService) {
-    super('RelationshipCRUDService', db);
+  constructor(db: IDatabaseAccess) {
+    super('RelationshipCRUDService', db as any);
     this.validator = new RelationshipValidator(db);
     this.eventEmitter = new RelationshipEventEmitter();
     this.validationHelper = new RelationValidationHelper(
@@ -279,6 +279,14 @@ export class RelationshipCRUDService extends BaseService {
         if (result.changes === 0) {
           throw new Error(`Relation ${id} not found or delete failed`);
         }
+
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterDelete', {
+            relation: this.dbHelper.rowToRelation(existingRow),
+            userId,
+            timestamp: new Date(),
+          });
+        }
       },
       'deleteRelation',
       reqContext
@@ -323,6 +331,15 @@ export class RelationshipCRUDService extends BaseService {
         if (!updatedResult.data) {
           throw new Error('Failed to retrieve updated relation');
         }
+
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterUpdate', {
+            relation: updatedResult.data,
+            userId,
+            timestamp: new Date(),
+          });
+        }
+
         return updatedResult.data;
       },
       {

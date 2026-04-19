@@ -49,8 +49,17 @@ import {
   storeTokensInKeychain,
   getTokensFromKeychain,
   getValidAccessToken,
-} from '../../../../../src/services/kg/integrations/LinkedInApiHelpers';
-import type { OAuthTokens } from '../../../../../src/services/kg/integrations/LinkedInService';
+} from '../../../../../src/plugins/linkedin/services/LinkedInApiHelpers';
+import type { OAuthTokens } from '../../../../../src/plugins/linkedin/services/LinkedInService';
+
+// ---------------------------------------------------------------------------
+// Mock SecureStorage (replaces direct keychain usage after plugin extraction)
+// ---------------------------------------------------------------------------
+const mockSecureStorage = {
+  getPassword: mockGetPassword,
+  setPassword: mockSetPassword,
+  deletePassword: vi.fn(),
+};
 
 // ---------------------------------------------------------------------------
 // Test data helpers
@@ -328,7 +337,7 @@ describe('storeTokensInKeychain', () => {
 
   it('calls keychain.setPassword with the correct service name', async () => {
     const tokens = makeTokens();
-    await storeTokensInKeychain('integration-abc', tokens);
+    await storeTokensInKeychain('integration-abc', tokens, mockSecureStorage);
 
     expect(mockSetPassword).toHaveBeenCalledWith(
       'personalflow-linkedin-oauth',
@@ -339,7 +348,7 @@ describe('storeTokensInKeychain', () => {
 
   it('serialises the tokens object to JSON', async () => {
     const tokens = makeTokens({ access_token: 'special-token' });
-    await storeTokensInKeychain('integration-abc', tokens);
+    await storeTokensInKeychain('integration-abc', tokens, mockSecureStorage);
 
     const storedJson = mockSetPassword.mock.calls[0][2] as string;
     const parsed = JSON.parse(storedJson);
@@ -348,7 +357,7 @@ describe('storeTokensInKeychain', () => {
 
   it('logs an info message after successful storage', async () => {
     const tokens = makeTokens();
-    await storeTokensInKeychain('integration-abc', tokens);
+    await storeTokensInKeychain('integration-abc', tokens, mockSecureStorage);
 
     expect(mockLoggerInfo).toHaveBeenCalledWith(
       expect.stringContaining('stored'),
@@ -358,7 +367,11 @@ describe('storeTokensInKeychain', () => {
 
   it('truncates the integration_id in the log to avoid leaking it fully', async () => {
     const tokens = makeTokens();
-    await storeTokensInKeychain('integration-longid-xyz', tokens);
+    await storeTokensInKeychain(
+      'integration-longid-xyz',
+      tokens,
+      mockSecureStorage
+    );
 
     const logArgs = mockLoggerInfo.mock.calls[0][1] as {
       integration_id: string;
@@ -381,7 +394,10 @@ describe('getTokensFromKeychain', () => {
     const tokens = makeTokens();
     mockGetPassword.mockResolvedValue(JSON.stringify(tokens));
 
-    const result = await getTokensFromKeychain('integration-abc');
+    const result = await getTokensFromKeychain(
+      'integration-abc',
+      mockSecureStorage
+    );
 
     expect(result).toEqual(tokens);
   });
@@ -389,7 +405,10 @@ describe('getTokensFromKeychain', () => {
   it('returns null when no token data exists in keychain', async () => {
     mockGetPassword.mockResolvedValue(null);
 
-    const result = await getTokensFromKeychain('integration-abc');
+    const result = await getTokensFromKeychain(
+      'integration-abc',
+      mockSecureStorage
+    );
 
     expect(result).toBeNull();
   });
@@ -397,7 +416,10 @@ describe('getTokensFromKeychain', () => {
   it('returns null and logs error when stored data is invalid JSON', async () => {
     mockGetPassword.mockResolvedValue('not-valid-json{{{');
 
-    const result = await getTokensFromKeychain('integration-abc');
+    const result = await getTokensFromKeychain(
+      'integration-abc',
+      mockSecureStorage
+    );
 
     expect(result).toBeNull();
     expect(mockLoggerError).toHaveBeenCalledWith(
@@ -409,7 +431,7 @@ describe('getTokensFromKeychain', () => {
   it('calls keychain.getPassword with the correct service and account', async () => {
     mockGetPassword.mockResolvedValue(null);
 
-    await getTokensFromKeychain('my-integration');
+    await getTokensFromKeychain('my-integration', mockSecureStorage);
 
     expect(mockGetPassword).toHaveBeenCalledWith(
       'personalflow-linkedin-oauth',
@@ -438,7 +460,11 @@ describe('getValidAccessToken', () => {
     const tokens = makeTokens({ access_token: 'valid-access-token' });
     mockGetPassword.mockResolvedValue(JSON.stringify(tokens));
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(true);
     expect(result.data).toBe('valid-access-token');
@@ -447,7 +473,11 @@ describe('getValidAccessToken', () => {
   it('returns an error when the integration entity is not found', async () => {
     mockGetEntity.mockResolvedValue({ success: false, data: null });
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('Integration not found');
@@ -456,7 +486,11 @@ describe('getValidAccessToken', () => {
   it('returns an error when no tokens are stored in keychain', async () => {
     mockGetPassword.mockResolvedValue(null);
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('No tokens found');
@@ -468,7 +502,11 @@ describe('getValidAccessToken', () => {
     });
     mockGetPassword.mockResolvedValue(JSON.stringify(expiredTokens));
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('expired');
@@ -480,7 +518,11 @@ describe('getValidAccessToken', () => {
     });
     mockGetPassword.mockResolvedValue(JSON.stringify(freshTokens));
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(true);
   });
@@ -489,7 +531,11 @@ describe('getValidAccessToken', () => {
     const tokensWithoutExpiry = makeTokens({ expires_at: undefined });
     mockGetPassword.mockResolvedValue(JSON.stringify(tokensWithoutExpiry));
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(true);
   });
@@ -497,7 +543,11 @@ describe('getValidAccessToken', () => {
   it('returns an error result (not a throw) when getEntity throws', async () => {
     mockGetEntity.mockRejectedValue(new Error('DB connection failed'));
 
-    const result = await getValidAccessToken(integrationId, mockGetEntity);
+    const result = await getValidAccessToken(
+      integrationId,
+      mockGetEntity,
+      mockSecureStorage
+    );
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('DB connection failed');
@@ -506,7 +556,7 @@ describe('getValidAccessToken', () => {
   it('logs the error before returning the failure result', async () => {
     mockGetPassword.mockResolvedValue(null);
 
-    await getValidAccessToken(integrationId, mockGetEntity);
+    await getValidAccessToken(integrationId, mockGetEntity, mockSecureStorage);
 
     expect(mockLoggerError).toHaveBeenCalled();
   });

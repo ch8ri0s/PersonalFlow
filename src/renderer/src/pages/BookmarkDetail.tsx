@@ -156,17 +156,17 @@ const BookmarkDetail: React.FC = () => {
                   ? relResult.data
                   : [];
                 const matchingRel = relArray.find(
-                  (r: { from_entity_id: string; to_entity_id: string }) =>
-                    (r.from_entity_id === fromId && r.to_entity_id === toId) ||
-                    (r.from_entity_id === toId && r.to_entity_id === fromId)
+                  (r: any) =>
+                    (r.fromEntityId === fromId && r.toEntityId === toId) ||
+                    (r.fromEntityId === toId && r.toEntityId === fromId)
                 );
 
                 if (matchingRel) {
                   return {
                     id: matchingRel.id,
-                    fromEntityId: matchingRel.from_entity_id,
-                    toEntityId: matchingRel.to_entity_id,
-                    relationType: matchingRel.relation_type,
+                    fromEntityId: matchingRel.fromEntityId,
+                    toEntityId: matchingRel.toEntityId,
+                    relationType: matchingRel.relationType,
                     properties: matchingRel.properties,
                   };
                 }

@@ -15,7 +15,7 @@ import { useNavigationHistory } from '../../hooks/domain/useNavigationHistory';
 import { useUIStore } from '../../stores/uiStore';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { CommandItem } from './CommandPaletteItems';
-import { searchClient } from '../../ipc/clients';
+import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
 
 // Available commands when user types "/"
 export const COMMANDS: CommandItem[] = [
@@ -89,6 +89,39 @@ export function parseSearchQueryToContactData(
   return { firstName: trimmed };
 }
 
+/**
+ * NL query detection heuristic (Story 29.3)
+ *
+ * Returns true when the input looks like a natural language question
+ * rather than a simple keyword search.
+ *
+ * Triggers: starts with question words, or ends with "?"
+ */
+const NL_QUESTION_PREFIXES = [
+  'who',
+  'what',
+  'show',
+  'find',
+  'which',
+  'how many',
+  'list',
+  'get',
+  'search for',
+];
+
+export function isNaturalLanguageQuery(input: string): boolean {
+  const trimmed = input.trim().toLowerCase();
+  if (!trimmed || trimmed.length < 5) return false;
+  if (trimmed.endsWith('?')) return true;
+  // Match on word boundaries — "find alice" triggers but "findlay" does not
+  return NL_QUESTION_PREFIXES.some((prefix) => {
+    if (!trimmed.startsWith(prefix)) return false;
+    if (prefix.includes(' ')) return true;
+    const nextChar = trimmed[prefix.length];
+    return nextChar === undefined || nextChar === ' ';
+  });
+}
+
 /** Format last interaction date for display using i18n */
 export const useFormatLastInteraction = () => {
   const { t } = useTranslation();
@@ -132,6 +165,9 @@ export const useCommandPaletteLogic = (
     ContactSearchResult[]
   >([]);
   const [isSemanticSearching, setIsSemanticSearching] = React.useState(false);
+  const [nlResults, setNlResults] = React.useState<ContactSearchResult[]>([]);
+  const [isNlQuerying, setIsNlQuerying] = React.useState(false);
+  const [nlError, setNlError] = React.useState<string | null>(null);
   const { results, isSearching, setSearchQuery, clearSearch, hasSearched } =
     useContactTextSearch({ debounceMs: 100, limit: 10 });
   const { recentEntries, refresh: refreshRecent } = useNavigationHistory({
@@ -143,6 +179,7 @@ export const useCommandPaletteLogic = (
   const isCommandMode = inputValue.startsWith('/');
   const commandQuery = isCommandMode ? inputValue.slice(1).trim() : '';
   const searchQuery = isCommandMode ? '' : inputValue;
+  const isNlMode = !isCommandMode && isNaturalLanguageQuery(inputValue);
 
   const filteredCommands = React.useMemo(() => {
     if (!isCommandMode) return [];
@@ -210,6 +247,71 @@ export const useCommandPaletteLogic = (
     }
   }, [results.length, inputValue, hasSearched, isSearching, isCommandMode]);
 
+  // NL query effect (Story 29.3): when input matches NL heuristic, call NL query service
+  React.useEffect(() => {
+    if (!isNlMode || inputValue.trim().length < 5) {
+      setNlResults([]);
+      setNlError(null);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setIsNlQuerying(true);
+      setNlError(null);
+      try {
+        const res = await intelligenceDirectClient.nlQuery(inputValue.trim());
+        if (cancelled) return;
+
+        if (res.success && res.data) {
+          const resData = res.data as {
+            results?: Array<{
+              entityId: string;
+              name: string;
+              entityType: string;
+              properties?: Record<string, unknown>;
+              score?: number;
+            }>;
+          };
+          const mapped: ContactSearchResult[] = (resData.results || []).map(
+            (item) => ({
+              entity: {
+                id: item.entityId,
+                name: item.name || 'Unknown',
+                type: item.entityType || 'Contact',
+                properties: (item.properties as Record<string, unknown>) || {},
+              },
+              matchType: 'semantic' as const,
+            })
+          );
+          setNlResults(mapped);
+        } else {
+          const errorCode = (res as { errorCode?: string }).errorCode;
+          if (errorCode === 'NL_QUERY_NO_PROVIDER') {
+            setNlError('noProvider');
+          } else if (errorCode === 'NL_QUERY_PARSE_ERROR') {
+            setNlError('parseError');
+          } else {
+            setNlError('parseError');
+          }
+          setNlResults([]);
+        }
+      } catch {
+        if (!cancelled) {
+          setNlError('parseError');
+          setNlResults([]);
+        }
+      } finally {
+        if (!cancelled) setIsNlQuerying(false);
+      }
+    }, 500); // 500ms debounce for NL queries (heavier than FTS)
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isNlMode, inputValue]);
+
   // Fetch recent entries when palette opens
   React.useEffect(() => {
     if (open) {
@@ -222,6 +324,9 @@ export const useCommandPaletteLogic = (
       setInputValue('');
       clearSearch();
       setSemanticResults([]);
+      setNlResults([]);
+      setNlError(null);
+      setIsNlQuerying(false);
     }
   }, [open, clearSearch]);
 
@@ -309,7 +414,7 @@ export const useCommandPaletteLogic = (
     inputValue,
     setInputValue,
     isCommandMode,
-    isSearching: isSearching || isSemanticSearching,
+    isSearching: isSearching || isSemanticSearching || isNlQuerying,
     results,
     contactResults,
     companyResults,
@@ -319,6 +424,10 @@ export const useCommandPaletteLogic = (
     defaultRecentEntries,
     showRecent,
     showDefaultView,
+    isNlMode,
+    isNlQuerying,
+    nlResults,
+    nlError,
     handleSelectEntity,
     handleSelectCommand,
     handleSelectRecentEntry,

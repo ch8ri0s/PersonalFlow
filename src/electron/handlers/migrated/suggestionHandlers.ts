@@ -18,18 +18,23 @@ let suggestionService: SuggestionApprovalService | null = null;
 /**
  * Initialize suggestion service lazily
  */
-function getSuggestionService(services: Services): SuggestionApprovalService {
+function getSuggestionService(
+  services: Services
+): SuggestionApprovalService | null {
   if (!suggestionService && services.db && services.kgEntityService) {
     suggestionService = new SuggestionApprovalService(services.db, {
       entityService: services.kgEntityService,
       relationshipService: services.kgRelationshipService ?? undefined,
     });
   }
-  if (!suggestionService) {
-    throw new Error('Suggestion service not available');
-  }
   return suggestionService;
 }
+
+const SERVICE_UNAVAILABLE_RESPONSE = {
+  success: false,
+  error: 'Suggestion service not available',
+  code: 'SERVICE_UNAVAILABLE' as const,
+};
 
 export function registerSuggestionHandlers(
   factory: IPCHandlerFactory,
@@ -42,6 +47,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
 
       const options: SuggestionQueryOptions = {
         status: params.status || 'pending',
@@ -71,6 +77,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.getSuggestion(params.id);
     },
   });
@@ -82,6 +89,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params, _event, context) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.approveSuggestion(
         params.id,
         context.userId || 'system'
@@ -96,6 +104,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params, _event, context) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.dismissSuggestion(
         params.id,
         context.userId || 'system'
@@ -110,6 +119,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params, _event, context) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.deferSuggestion(
         params.id,
         context.userId || 'system'
@@ -124,6 +134,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params, _event, context) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.bulkApprove(params.ids, context.userId || 'system');
     },
   });
@@ -135,6 +146,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params, _event, context) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.bulkDismiss(params.ids, context.userId || 'system');
     },
   });
@@ -146,6 +158,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async () => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.getSuggestionCounts();
     },
   });
@@ -157,6 +170,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       return await service.getAuditHistory(params.id);
     },
   });
@@ -168,6 +182,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       const blocked = await service.isEmailBlocked(params.email);
       return { success: true, data: blocked };
     },
@@ -180,6 +195,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async () => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       const emails = await service.getBlockedEmails();
       return { success: true, data: emails };
     },
@@ -192,6 +208,7 @@ export function registerSuggestionHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       const service = getSuggestionService(services);
+      if (!service) return SERVICE_UNAVAILABLE_RESPONSE;
       const removed = await service.removeFromBlocklist(params.email);
       return { success: true, data: removed };
     },

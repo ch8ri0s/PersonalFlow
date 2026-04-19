@@ -48,6 +48,7 @@ export const OAuthCallback: React.FC = () => {
         });
 
         // Complete OAuth flow via IPC
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const result = await window.kg.invoke('gmail:completeOAuth', {
           code,
           state,

@@ -24,7 +24,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.generateText(
@@ -45,7 +49,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.enrichEntity(
@@ -69,7 +77,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Pass the full params object which includes text, html, options, etc.
@@ -91,7 +103,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.generateEmbedding({
@@ -109,7 +125,11 @@ export function registerIntelligenceHandlers(
       logger.debug('Intelligence: Getting extraction queue status');
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.getExtractionQueueStatus();
@@ -128,7 +148,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.enqueueExtraction(
@@ -153,7 +177,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.cancelExtraction(
@@ -173,7 +201,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.getExtractionResult(
@@ -191,7 +223,11 @@ export function registerIntelligenceHandlers(
       logger.debug('Intelligence: Getting embedding queue status');
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return services.kgIntelligenceService.getEmbeddingQueueStatus();
@@ -210,7 +246,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       // Get entity first
@@ -239,7 +279,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return services.kgIntelligenceService.cancelEmbeddingRequest(
@@ -259,7 +303,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.getEmbeddingResult(
@@ -277,7 +325,11 @@ export function registerIntelligenceHandlers(
       logger.debug('Intelligence: Getting AI provider status');
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.getAIStatus();
@@ -295,7 +347,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.getEmbeddingCoverage(
@@ -317,7 +373,11 @@ export function registerIntelligenceHandlers(
       });
 
       if (!services.kgIntelligenceService) {
-        throw new Error('Intelligence service not available');
+        return {
+          success: false,
+          error: 'Intelligence service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
       }
 
       return await services.kgIntelligenceService.backfillEmbeddings({
@@ -326,6 +386,72 @@ export function registerIntelligenceHandlers(
         maxTotal: params?.max_total,
         priority: params?.priority,
       });
+    },
+  });
+
+  // ===== NATURAL LANGUAGE QUERY (Story 29.3) =====
+  // Lazily construct NLQueryService — rebuilt when llmRegistry changes (provider reconfiguration).
+  // Promise-based guard prevents duplicate construction from concurrent requests.
+  let nlQueryService:
+    | import('../../../services/kg/intelligence/NLQueryService').NLQueryService
+    | null = null;
+  let nlQueryServiceRegistry: unknown = null;
+  let nlQueryServiceBuilding: Promise<void> | null = null;
+
+  factory.register({
+    channel: 'kg:intelligence:nlQuery',
+    schema: schemas.intelligence.nlQuery,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Intelligence: NL query', {
+        queryLength: params.query.length,
+      });
+
+      if (!services.llmRegistry) {
+        return {
+          success: false,
+          error_code: 'NL_QUERY_NO_PROVIDER',
+        };
+      }
+
+      const registryChanged = nlQueryServiceRegistry !== services.llmRegistry;
+      if (!nlQueryService || registryChanged) {
+        if (!services.kgSearchService || !services.kgRelationshipService) {
+          return {
+            success: false,
+            error: 'Search or Relationship service not available',
+            code: 'SERVICE_UNAVAILABLE' as const,
+          };
+        }
+        if (!nlQueryServiceBuilding || registryChanged) {
+          nlQueryServiceBuilding = (async () => {
+            const { NLQueryExecutor } =
+              await import('../../../services/kg/intelligence/NLQueryExecutor');
+            const { NLQueryService } =
+              await import('../../../services/kg/intelligence/NLQueryService');
+
+            const executor = new NLQueryExecutor(
+              services.kgSearchService,
+              services.kgRelationshipService
+            );
+            nlQueryService = new NLQueryService(services.llmRegistry, executor);
+            nlQueryServiceRegistry = services.llmRegistry;
+          })();
+        }
+        try {
+          await nlQueryServiceBuilding;
+        } catch (err) {
+          nlQueryServiceBuilding = null;
+          return {
+            success: false,
+            error: (err as Error).message,
+            code: 'SERVICE_UNAVAILABLE' as const,
+          };
+        }
+        nlQueryServiceBuilding = null;
+      }
+
+      return await nlQueryService!.query({ query: params.query });
     },
   });
 

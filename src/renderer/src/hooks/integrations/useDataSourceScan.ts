@@ -8,7 +8,10 @@
  */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { createDatasourceEvents } from '../../ipc/clients';
+import {
+  createDatasourceClient,
+  createDatasourceEvents,
+} from '../../ipc/clients';
 
 export interface DataSourceScanProgress {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
@@ -84,6 +87,10 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
     useState<DataSourceScanProgress>(IDLE_PROGRESS);
   const [error, setError] = useState<string | null>(null);
   const events = useMemo(() => createDatasourceEvents(sourceId), [sourceId]);
+  const datasource = useMemo(
+    () => createDatasourceClient(sourceId),
+    [sourceId]
+  );
 
   // Subscribe to progress events on the generic channel
   useEffect(() => {
@@ -103,13 +110,10 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         startedAt: new Date().toISOString(),
       });
 
-      const result = await window.kg.invoke(
-        `datasource:${sourceId}:scan:start`,
-        {
-          incremental: options?.incremental,
-          max_emails: options?.maxEmails,
-        }
-      );
+      const result = await datasource['scan:start']({
+        incremental: options?.incremental,
+        max_emails: options?.maxEmails,
+      });
 
       if (!result.success) {
         setError(result.error || 'Failed to start scan');
@@ -120,18 +124,15 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         }));
       }
     },
-    [sourceId]
+    [datasource]
   );
 
   const cancelScan = useCallback(async () => {
-    const result = await window.kg.invoke(
-      `datasource:${sourceId}:scan:cancel`,
-      {}
-    );
+    const result = await datasource['scan:cancel']();
     if (!result.success) {
       setError(result.error || 'Failed to cancel scan');
     }
-  }, [sourceId]);
+  }, [datasource]);
 
   const refreshScan = useCallback(
     async (options?: { maxEmails?: number; force?: boolean }) => {
@@ -143,13 +144,10 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
       });
 
       try {
-        const result = await window.kg.invoke(
-          `datasource:${sourceId}:refresh`,
-          {
-            max_emails: options?.maxEmails,
-            force: options?.force,
-          }
-        );
+        const result = await datasource.refresh({
+          max_emails: options?.maxEmails,
+          force: options?.force,
+        });
 
         if (!result.success) {
           setError(result.error || 'Failed to start refresh scan');
@@ -168,7 +166,7 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
         }));
       }
     },
-    [sourceId]
+    [datasource]
   );
 
   return {

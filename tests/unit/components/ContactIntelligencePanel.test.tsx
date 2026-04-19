@@ -337,8 +337,8 @@ describe('ContactIntelligencePanel', () => {
 
       expect(
         mockHooks.useDuplicateDetection.scanForDuplicates
-      ).toHaveBeenCalled();
-      expect(mockHooks.useGmailSuggestions.loadSuggestions).toHaveBeenCalled();
+      ).toHaveBeenCalledTimes(1);
+      expect(mockHooks.useGmailSuggestions.loadSuggestions).toHaveBeenCalledTimes(1);
     });
 
     it('should render duplicate contacts panel with correct props', () => {
@@ -474,8 +474,8 @@ describe('ContactIntelligencePanel', () => {
 
       expect(
         mockHooks.useContactModalState.closeStandardContactModal
-      ).toHaveBeenCalled();
-      expect(mockHooks.useGmailSuggestions.refresh).toHaveBeenCalled();
+      ).toHaveBeenCalledTimes(1);
+      expect(mockHooks.useGmailSuggestions.refresh).toHaveBeenCalledTimes(1);
     });
   });
 

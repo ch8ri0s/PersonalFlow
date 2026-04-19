@@ -31,6 +31,25 @@ import type {
 import { getContactDisplayName } from '../../../utils/contactUtils';
 import { useTranslation } from '../../../hooks';
 
+/**
+ * Runtime view of a DuplicateGroup as it arrives in the renderer.
+ *
+ * The IPC client (`duplicateDirectClient`) is configured with
+ * `transformToCamelCase: true`, so snake_case fields from the backend
+ * (entity_type, confidence_score, created_at, match_type, …) arrive as
+ * camelCase. The contract still types them as snake_case (matches the
+ * Zod wire schema), so we narrow at access points via this view type.
+ */
+interface DuplicateGroupView {
+  entityType: 'Contact' | 'Company';
+  confidenceScore: number;
+  createdAt: string;
+  matchType?: DedupeMatchType;
+}
+
+const asView = (group: DuplicateGroup): DuplicateGroupView =>
+  group as unknown as DuplicateGroupView;
+
 interface DuplicateGroupCardProps {
   group: DuplicateGroup;
   onSelect: (group: DuplicateGroup) => void;
@@ -263,9 +282,10 @@ const getMatchTypeBadge = (
  * Generate accessible description for the duplicate group
  */
 const getGroupAriaLabel = (group: DuplicateGroup): string => {
+  const view = asView(group);
   const memberCount = group.members?.length || 0;
-  const confidence = Math.round(group.confidence_score * 100);
-  return `${group.entity_type} duplicate group with ${memberCount} potential duplicates, ${confidence}% match confidence, status: ${group.status}. Press Enter to review.`;
+  const confidence = Math.round(view.confidenceScore * 100);
+  return `${view.entityType} duplicate group with ${memberCount} potential duplicates, ${confidence}% match confidence, status: ${group.status}. Press Enter to review.`;
 };
 
 /**
@@ -292,16 +312,17 @@ export const DuplicateGroupCard: React.FC<DuplicateGroupCardProps> = ({
     }
   };
 
+  const view = asView(group);
   const memberCount = group.members?.length || 0;
   const headingId = `group-heading-${group.id}`;
-  const confidencePercentage = Math.round(group.confidence_score * 100);
+  const confidencePercentage = Math.round(view.confidenceScore * 100);
   const representativeName = getRepresentativeName(
     group.members,
-    group.entity_type
+    view.entityType
   );
   const showVariationIndicator = hasNameVariations(
     group.members,
-    group.entity_type
+    view.entityType
   );
 
   return (
@@ -338,17 +359,17 @@ export const DuplicateGroupCard: React.FC<DuplicateGroupCardProps> = ({
       <div className="flex items-center justify-between text-xs mb-2">
         <div className="flex items-center gap-2">
           <span
-            className={`font-medium ${getConfidenceTextColor(group.confidence_score)}`}
+            className={`font-medium ${getConfidenceTextColor(view.confidenceScore)}`}
             data-testid="duplicate-card-confidence"
             aria-label={`${confidencePercentage}% match confidence`}
           >
             {confidencePercentage}%{' '}
             {tDuplicates('card.matchConfidence').toLowerCase()}
           </span>
-          {getMatchTypeBadge(group.match_type, tDuplicates)}
+          {getMatchTypeBadge(view.matchType, tDuplicates)}
         </div>
         <span className="text-muted-foreground">
-          {tDuplicates('card.detected')} {formatDate(group.created_at)}
+          {tDuplicates('card.detected')} {formatDate(view.createdAt)}
         </span>
       </div>
 

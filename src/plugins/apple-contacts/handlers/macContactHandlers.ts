@@ -104,6 +104,26 @@ function registerPermissionHandlers(
   services: Services
 ): void {
   factory.register({
+    channel: 'macContacts:disconnect',
+    schema: schemas.macContacts.disconnect,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async () => {
+      try {
+        if (!services || !services.appleSyncService) {
+          return {
+            success: false,
+            error: 'AppleContactsSyncService not initialized',
+          };
+        }
+        return await services.appleSyncService.disconnect();
+      } catch (error: any) {
+        logger.error('[IPC Handler] macContacts:disconnect error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+
+  factory.register({
     channel: 'macContacts:requestPermission',
     schema: schemas.macContacts.requestPermission,
     rateLimit: { maxRequests: 5, windowMs: 60000 },

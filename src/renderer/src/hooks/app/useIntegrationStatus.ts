@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
-import { settingsClient } from '../../ipc/clients';
+import { appleSyncClient, settingsClient } from '../../ipc/clients';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -229,22 +229,26 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         let result;
 
         if (serviceId === 'macContacts') {
-          // Mac Contacts uses TCC permissions — no OAuth to revoke.
-          // Clear all sync states to reset the integration.
-          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-          const syncStates = await window.kg.invoke(
-            'macContacts:getSyncStates',
-            {}
-          );
+          // Mac Contacts uses TCC permissions — macOS doesn't let us revoke
+          // those programmatically, so we disconnect at the app level:
+          // clear the connection flag + sync states + import settings.
+          // The user can fully revoke via System Settings → Privacy & Security.
+          const disconnectResult = await appleSyncClient.disconnect();
+          if (!disconnectResult.success) {
+            throw new Error(
+              disconnectResult.error ||
+                t('companies.integrationDisconnectionFailed')
+            );
+          }
+
+          const syncStates = await appleSyncClient.getSyncStates();
           if (syncStates.success && syncStates.data?.length) {
             for (const state of syncStates.data) {
-              // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-              await window.kg.invoke('macContacts:deleteSyncState', {
+              await appleSyncClient.deleteSyncState({
                 syncStateId: state.id,
               });
             }
           }
-          // Clear import-related settings
           await Promise.all([
             settingsClient.update({
               key: 'macContacts.lastImportAt',

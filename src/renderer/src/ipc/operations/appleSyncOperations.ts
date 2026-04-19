@@ -156,6 +156,7 @@ export interface AppleSyncOperations {
     ServiceResult<{ permission: ApplePermission }>
   >;
   requestPermission: () => Promise<ServiceResult<{ granted: boolean }>>;
+  disconnect: () => Promise<ServiceResult<void>>;
 
   import: (
     params?: AppleImportParams

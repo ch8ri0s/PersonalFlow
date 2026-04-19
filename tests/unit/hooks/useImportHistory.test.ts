@@ -16,27 +16,29 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 import { useImportHistory } from '../../../src/renderer/src/components/BulkImport/hooks/useImportHistory';
 
 describe('useImportHistory', () => {
+  // Mock what the typed IPC client yields AFTER transformToCamelCase is applied
+  // to the raw response — the hook only ever sees camelCase fields.
   const mockSessions = [
     {
       id: 'session-1',
       filename: 'contacts.csv',
       status: 'completed',
-      total_rows: 100,
-      processed_rows: 100,
-      successful_rows: 95,
-      failed_rows: 5,
-      created_at: '2026-01-01T00:00:00Z',
-      completed_at: '2026-01-01T00:01:00Z',
+      totalRows: 100,
+      processedRows: 100,
+      successfulRows: 95,
+      failedRows: 5,
+      createdAt: '2026-01-01T00:00:00Z',
+      completedAt: '2026-01-01T00:01:00Z',
     },
     {
       id: 'session-2',
       filename: 'leads.csv',
       status: 'failed',
-      total_rows: 50,
-      processed_rows: 20,
-      successful_rows: 18,
-      failed_rows: 2,
-      created_at: '2026-01-02T00:00:00Z',
+      totalRows: 50,
+      processedRows: 20,
+      successfulRows: 18,
+      failedRows: 2,
+      createdAt: '2026-01-02T00:00:00Z',
     },
   ];
 
@@ -60,6 +62,16 @@ describe('useImportHistory', () => {
       limit: 50,
     });
     expect(result.current.sessions).toHaveLength(2);
+
+    // Verify row-count fields are mapped correctly from the camelCase response
+    // (regression guard: an earlier mapper read snake_case here, making every
+    // session show 0 rows in production).
+    expect(result.current.sessions[0].totalRows).toBe(100);
+    expect(result.current.sessions[0].processedRows).toBe(100);
+    expect(result.current.sessions[0].successfulRows).toBe(95);
+    expect(result.current.sessions[0].failedRows).toBe(5);
+    expect(result.current.sessions[0].createdAt).toBe('2026-01-01T00:00:00Z');
+    expect(result.current.sessions[0].completedAt).toBe('2026-01-01T00:01:00Z');
   });
 
   it('starts with "all" filter', () => {

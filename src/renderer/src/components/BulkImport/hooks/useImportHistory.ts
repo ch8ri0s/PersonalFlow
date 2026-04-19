@@ -17,8 +17,9 @@ export interface ImportSession {
 
 /**
  * Map a raw Entity (from IPC get-history response) to camelCase ImportSession.
- * The backend returns Entity objects whose custom data lives in `.properties`
- * (snake_case) while the top-level `created_at` is also snake_case.
+ * `bulkImportClient` is created with `transformToCamelCase: true`, which calls
+ * `deepTransformKeysToCamel` on the response data — so every nested key in
+ * `.properties` is already camelCase by the time this mapper runs.
  */
 function toImportSession(raw: any): ImportSession {
   const props = raw.properties ?? raw;
@@ -26,12 +27,12 @@ function toImportSession(raw: any): ImportSession {
     id: raw.id ?? props.id,
     filename: props.filename ?? '',
     status: props.status ?? 'pending',
-    totalRows: props.total_rows ?? 0,
-    processedRows: props.processed_rows ?? 0,
-    successfulRows: props.successful_rows ?? 0,
-    failedRows: props.failed_rows ?? 0,
-    createdAt: raw.created_at ?? props.created_at ?? new Date().toISOString(),
-    completedAt: props.completed_at ?? undefined,
+    totalRows: props.totalRows ?? 0,
+    processedRows: props.processedRows ?? 0,
+    successfulRows: props.successfulRows ?? 0,
+    failedRows: props.failedRows ?? 0,
+    createdAt: raw.createdAt ?? props.createdAt ?? new Date().toISOString(),
+    completedAt: props.completedAt ?? undefined,
   };
 }
 

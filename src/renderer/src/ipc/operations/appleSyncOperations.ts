@@ -24,6 +24,16 @@ export type ApplePermission =
   | 'denied'
   | 'authorized';
 
+export type AppleSyncStatusValue = 'pending' | 'synced' | 'conflict' | 'error';
+
+export type AppleSyncDirection = 'to_apple' | 'from_apple' | 'bidirectional';
+
+export type AppleConflictResolution =
+  | 'prefer_local'
+  | 'prefer_apple'
+  | 'manual'
+  | 'newest';
+
 export interface AppleSyncStatus {
   connected: boolean;
   available: boolean;
@@ -60,10 +70,10 @@ export interface AppleSyncStateRaw {
   appleIdentifier?: string;
   last_synced?: string;
   lastSynced?: string;
-  sync_status?: 'pending' | 'synced' | 'conflict' | 'error';
-  syncStatus?: 'pending' | 'synced' | 'conflict' | 'error';
-  sync_direction?: 'to_apple' | 'from_apple' | 'bidirectional';
-  syncDirection?: 'to_apple' | 'from_apple' | 'bidirectional';
+  sync_status?: AppleSyncStatusValue;
+  syncStatus?: AppleSyncStatusValue;
+  sync_direction?: AppleSyncDirection;
+  syncDirection?: AppleSyncDirection;
   metadata?: Record<string, unknown>;
 }
 
@@ -107,20 +117,20 @@ export interface AppleChangeStats {
  * Import / sync params — snake_case to match backend strict schema.
  */
 export interface AppleImportParams {
-  direction?: 'from_apple' | 'to_apple' | 'bidirectional';
+  direction?: AppleSyncDirection;
   auto_deduplicate?: boolean;
   merge_duplicates?: boolean;
   batch_size?: number;
-  conflict_resolution?: 'prefer_local' | 'prefer_apple' | 'manual' | 'newest';
+  conflict_resolution?: AppleConflictResolution;
   create_missing?: boolean;
   selected_contacts?: string[];
 }
 
 export interface AppleSyncParams {
-  direction?: 'from_apple' | 'to_apple' | 'bidirectional';
+  direction?: AppleSyncDirection;
   auto_deduplicate?: boolean;
   batch_size?: number;
-  conflict_resolution?: 'prefer_local' | 'prefer_apple' | 'manual' | 'newest';
+  conflict_resolution?: AppleConflictResolution;
   create_missing?: boolean;
 }
 
@@ -153,8 +163,8 @@ export interface AppleSyncOperations {
   sync: (params?: AppleSyncParams) => Promise<ServiceResult<AppleImportResult>>;
 
   getSyncStates: (params?: {
-    status?: 'pending' | 'synced' | 'conflict' | 'error';
-    direction?: 'to_apple' | 'from_apple' | 'bidirectional';
+    status?: AppleSyncStatusValue;
+    direction?: AppleSyncDirection;
   }) => Promise<ServiceResult<AppleSyncStateRaw[]>>;
   resetAllImports: () => Promise<
     ServiceResult<{

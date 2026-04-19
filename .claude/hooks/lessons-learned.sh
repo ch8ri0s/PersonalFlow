@@ -23,7 +23,7 @@ OUTPUT=$(printf '%s' "$INPUT" | jq -r '
 # Extract the first GitHub PR URL. If none, exit silently — not every `gh pr create`
 # succeeds, and we only want to log lessons for actual PR creations.
 PR_URL=$(printf '%s' "$OUTPUT" | grep -oE 'https://github\.com/[^/[:space:]]+/[^/[:space:]]+/pull/[0-9]+' | head -1 || true)
-[ -z "$PR_URL" ] && exit 0
+[[ -z "$PR_URL" ]] && exit 0
 
 # Run the analysis in the background so the hook returns immediately and never
 # blocks the user's shell. Failures are swallowed — a flaky memory write must

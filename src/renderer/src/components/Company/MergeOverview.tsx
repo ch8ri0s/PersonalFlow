@@ -82,8 +82,8 @@ export const MergeOverview: React.FC<MergeOverviewProps> = ({
               Similarity based on:
             </div>
             <div className="flex flex-wrap gap-1">
-              {reasons.map((reason, index) => (
-                <Badge key={index} variant="outline" className="text-xs">
+              {reasons.map((reason) => (
+                <Badge key={reason} variant="outline" className="text-xs">
                   {reason}
                 </Badge>
               ))}

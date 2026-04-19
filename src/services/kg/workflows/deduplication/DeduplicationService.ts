@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * DeduplicationService - Production-ready deduplication API
+ * DeduplicationService — Canonical duplicate detection API.
  *
- * High-level service that wraps the DeduplicationOrchestrator to provide
- * a clean, easy-to-use API for the rest of the application.
+ * This is the production-ready 5-stage pipeline for finding duplicate entities.
+ * All new code should use this service. DuplicateSearchService and
+ * DuplicateDetectionService are deprecated.
  *
  * Features:
  * - Simple findDuplicates() API
@@ -27,6 +28,8 @@
  *   console.log('Found duplicate clusters:', result.data.clusters);
  * }
  * ```
+ *
+ * @see Epic A3.1 — Domain Ownership Decision D1
  */
 
 import { BaseService } from '../../../BaseService';
@@ -355,6 +358,51 @@ export class DeduplicationService extends BaseService {
         ? `Found ${entityCluster.size} duplicates in cluster`
         : 'No duplicates found',
     };
+  }
+
+  /**
+   * Find duplicates and return a flat list of candidate entities.
+   * Convenience wrapper for callers that need Entity[] instead of clustered results.
+   * @see findDuplicates for the full pipeline result
+   */
+  async findDuplicatesFlat(
+    entity: Entity,
+    options?: {
+      threshold?: number;
+      entityType?: string;
+      maxCandidates?: number;
+      candidates?: Entity[];
+    }
+  ): Promise<ServiceResult<Entity[]>> {
+    const result = await this.findDuplicates({
+      entity,
+      entityType: (options?.entityType || entity.type) as EntityType,
+      threshold: options?.threshold,
+      maxCandidates: options?.maxCandidates,
+      candidates: options?.candidates,
+    });
+
+    if (!result.success || !result.data?.hasDuplicates) {
+      return { success: true, data: [] };
+    }
+
+    // Flatten all clusters, extract original entities, exclude the input entity
+    const duplicates = result.data.clusters
+      .flatMap((cluster) => cluster.entities)
+      .filter((ne) => ne.id !== entity.id)
+      .map(
+        (ne) =>
+          ne.originalEntity ||
+          ({
+            id: ne.id,
+            type: ne.type,
+            name: ne.normalizedFields?.name || '',
+            properties: ne.normalizedFields,
+          } as Entity)
+      )
+      .filter((e): e is Entity => e != null);
+
+    return { success: true, data: duplicates };
   }
 
   /**

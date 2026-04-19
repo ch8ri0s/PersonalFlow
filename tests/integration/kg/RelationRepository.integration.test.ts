@@ -99,7 +99,7 @@ describe('RelationRepository Integration Tests', () => {
       expect(count).toBe(100);
     });
 
-    it.skip('should handle complex graph queries efficiently', async () => {
+    it('should handle complex graph queries efficiently', async () => {
       // Create a 3-level hierarchy:
       // Person -> Company -> Industry -> Sector
       const person = await entityRepository.create({
@@ -290,9 +290,7 @@ describe('RelationRepository Integration Tests', () => {
     });
   });
 
-  describe.skip('Graph Traversal Scenarios', () => {
-    // Skipped: traverseFromEntity uses recursive CTE (UNION ALL) which has
-    // incomplete SQL generation in the current buildRecursiveCTEQuery implementation
+  describe('Graph Traversal Scenarios', () => {
     it('should handle cyclic graphs without infinite loops', async () => {
       // Create a cycle: A -> B -> C -> A
       const entityA = await entityRepository.create({
@@ -602,8 +600,7 @@ describe('RelationRepository Integration Tests', () => {
       expect(primaryEmail).toBeDefined();
     });
 
-    it.skip('should handle organization hierarchy', async () => {
-      // Skipped: traverseFromEntity uses recursive CTE with incomplete SQL generation
+    it('should handle organization hierarchy', async () => {
       // Company -> Department -> Team -> Person
       const company = await entityRepository.create({
         type: 'Company',

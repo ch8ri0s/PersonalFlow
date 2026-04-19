@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MacContactsChangeDetector } from '../../../../src/services/kg/integrations/MacContactsChangeDetector';
+import { MacContactsChangeDetector } from '../../../../src/plugins/apple-contacts/services/MacContactsChangeDetector';
 import type { ContactSnapshot } from '../../../../src/types/sync';
-import type { MacContactRecord } from '../../../../src/electron/services/MacContactsBridge';
+import type { MacContactRecord } from '../../../../src/plugins/apple-contacts/native/MacContactsBridge';
 
 // Mock dependencies
 const mockBridge = {

@@ -113,16 +113,28 @@ export interface CompanyOperations {
    * Search companies by text query
    * Channel: company:search
    */
-  search: (params: {
-    query: string;
-    limit?: number;
-  }) => Promise<ServiceResult<Company[]>>;
+  search: (params: { query: string; limit?: number }) => Promise<
+    ServiceResult<{
+      companies: Company[];
+      hasMore: boolean;
+      totalCount: number;
+    }>
+  >;
 
   /**
    * Get contacts associated with a company
    * Channel: company:getContacts
    */
-  getContacts: (companyId: string) => Promise<ServiceResult<Contact[]>>;
+  getContacts: (params: {
+    companyId: string;
+    includeFormer?: boolean;
+  }) => Promise<
+    ServiceResult<{
+      contacts: Contact[];
+      totalCurrent: number;
+      totalFormer: number;
+    }>
+  >;
 
   /**
    * Get notes associated with a company
@@ -151,7 +163,12 @@ export interface CompanyOperations {
    * Channel: company:processAllContacts
    */
   processAllContacts: () => Promise<
-    ServiceResult<{ processed: number; updated: number }>
+    ServiceResult<{
+      processed: number;
+      updated: number;
+      companiesCreated: number;
+      employmentsCreated: number;
+    }>
   >;
 
   /**
@@ -178,6 +195,96 @@ export interface CompanyOperations {
   createFromSuggestions: (
     suggestions: Array<{ name: string; domain?: string }>
   ) => Promise<ServiceResult<{ created: number; skipped: number }>>;
+
+  /**
+   * Delete orphan companies (no active relationships)
+   * Channel: company:deleteOrphans
+   */
+  deleteOrphans: (params: { dryRun: boolean }) => Promise<
+    ServiceResult<{
+      count: number;
+      deleted?: number;
+      companies?: Array<{ id: string; name: string }>;
+    }>
+  >;
+
+  /**
+   * Start bulk company enrichment
+   * Channel: company:bulkEnrichment
+   */
+  bulkEnrichment: (
+    selectedCompanyIds: string[]
+  ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Extract companies for review
+   * Channel: company:extractCompaniesForReview
+   */
+  extractCompaniesForReview: () => Promise<
+    ServiceResult<{
+      extractedCompanies: Array<{ id: string; name: string; domain?: string }>;
+      summary: Record<string, unknown>;
+    }>
+  >;
+
+  /**
+   * Batch create companies from extraction results
+   * Channel: company:batchCreateCompanies
+   */
+  batchCreateCompanies: (
+    companies: Array<{ id: string; name: string; domain?: string }>
+  ) => Promise<
+    ServiceResult<{
+      created: number;
+      errors: string[];
+      createdCompanies: unknown[];
+    }>
+  >;
+
+  /**
+   * Get progress of an async company job
+   * Channel: company:getJobProgress
+   */
+  getJobProgress: (params: { jobId: string }) => Promise<
+    ServiceResult<{
+      jobId: string;
+      status: string;
+      percentage?: number;
+      errors?: string[];
+    }>
+  >;
+
+  /**
+   * Enqueue bulk enrichment job
+   * Channel: company:enqueueBulkEnrichment
+   */
+  enqueueBulkEnrichment: (params: {
+    companyIds: string[];
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<string>>;
+
+  /**
+   * Enhance a single company with AI
+   * Channel: company:enhanceWithAI
+   */
+  enhanceWithAI: (companyId: string) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Enqueue deduplication scan
+   * Channel: company:enqueueDeduplicationScan
+   */
+  enqueueDeduplicationScan: (params: {
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<string>>;
+
+  /**
+   * Enqueue company extraction from contacts
+   * Channel: company:enqueueCompanyExtraction
+   */
+  enqueueCompanyExtraction: (params: {
+    contactIds: string[];
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<string>>;
 }
 
 /**

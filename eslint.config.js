@@ -8,6 +8,10 @@ import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
 
 export default [
+  // Global ignores — directories outside the main TypeScript project
+  {
+    ignores: ['apps/**'],
+  },
   // Base configuration for all files
   {
     files: ['**/*.{ts,tsx,js,jsx}'],
@@ -89,7 +93,7 @@ export default [
       // React rules
       'react/prop-types': 'off',
       'react/jsx-max-depth': ['error', { max: 6 }],
-      'react/jsx-max-props-per-line': ['warn', { maximum: 3 }],
+      'react/jsx-max-props-per-line': 'off', // Prettier controls prop formatting
       'react/function-component-definition': [
         'error',
         {
@@ -190,6 +194,7 @@ export default [
       'src/electron/**/*.ts',
       'src/services/**/*.ts',
       'src/repositories/**/*.ts',
+      'src/plugins/**/*.ts',
       'src/utils/**/*.ts',
       'src/database/**/*.ts',
       'src/scripts/**/*.ts',
@@ -243,12 +248,64 @@ export default [
 
   // Relaxed rules for IPC handler registration files
   {
-    files: ['src/electron/handlers/migrated/**/*'],
+    files: ['src/electron/handlers/migrated/**/*', 'src/plugins/*/handlers/**/*'],
     rules: {
       'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 40 }],
       'sonarjs/cognitive-complexity': ['error', 40],
+    },
+  },
+
+  // Plugin boundary enforcement — plugins must not import core services directly
+  // src/plugins/core/** is exempt (it defines the plugin infrastructure)
+  {
+    files: ['src/plugins/**/*.{ts,tsx}'],
+    ignores: ['src/plugins/core/**/*.{ts,tsx}'],
+    rules: {
+      // Merge base no-restricted-imports patterns with plugin boundary patterns
+      // (flat config replaces — not merges — same rule key, so we must include both)
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
+            },
+            {
+              // Block absolute-path imports from core service/repo facades.
+              // Relative imports (../../../services/...) are intentionally
+              // allowed — connector plugins need shared utilities like
+              // CompanyExtractionService, ContactSuggestionPipeline, and
+              // scanning infrastructure. The boundary targets barrel imports
+              // via absolute module paths, not file-level relative paths.
+              group: ['**/src/services/**'],
+              message:
+                'Plugins must access core services through IPluginContext, not direct imports. Only import type is allowed.',
+              allowTypeImports: true,
+            },
+            {
+              group: ['**/src/repositories/**'],
+              message:
+                'Plugins must not import core repositories directly. Use services via IPluginContext.',
+              allowTypeImports: true,
+            },
+            {
+              group: ['**/utils/keychain*'],
+              message:
+                'Plugins must use ctx.secureStorage instead of importing keychain directly.',
+            },
+          ],
+        },
+      ],
+      // NOTE: eslint-disable bypass blocking is handled by ESLint's built-in
+      // reportUnusedDisableDirectives (enabled by default in flat config).
+      // A no-restricted-syntax AST selector cannot match comment directives.
     },
   },
 
@@ -280,7 +337,6 @@ export default [
       'src/renderer/src/components/Drawer/**/*',
       'src/renderer/src/components/EngagementMetrics.tsx',
       'src/renderer/src/components/FeedbackWidget.tsx',
-      'src/renderer/src/components/MergeContactDialog.tsx',
       'src/renderer/src/components/RelationshipGraph/**/*',
       'src/renderer/src/components/ServiceStatusDebug.tsx',
       'src/renderer/src/components/SidePanel/**/*',
@@ -310,6 +366,8 @@ export default [
   // Global ignores (replaces .eslintignore)
   {
     ignores: [
+      '.worktrees/',
+      '.worktrees/**/*',
       'figma_export/',
       'figma_export/**/*',
       'figma_make/',

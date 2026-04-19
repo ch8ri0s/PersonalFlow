@@ -67,16 +67,16 @@ interface DatabaseContact {
   id: string;
   name: string;
   confidence: number;
-  first_name?: string;
-  last_name?: string;
-  job_title?: string;
+  firstName?: string;
+  lastName?: string;
+  jobTitle?: string;
   company?: string;
   notes?: string;
   email?: string;
   phone?: string;
   linkedin?: string;
-  emails?: Array<{ email: string; is_primary?: boolean }>;
-  phones?: Array<{ phone: string; is_primary?: boolean; type?: string }>;
+  emails?: Array<{ email: string; isPrimary?: boolean }>;
+  phones?: Array<{ phone: string; isPrimary?: boolean; type?: string }>;
 }
 
 interface StreamlinedContactData {
@@ -100,12 +100,12 @@ describe('StreamlinedMergeDialog', () => {
     id: 'duplicate-1',
     name: 'John Doe',
     confidence: 95,
-    first_name: 'John',
-    last_name: 'Doe',
+    firstName: 'John',
+    lastName: 'Doe',
     email: 'john.doe@company.com',
     phone: '+1-555-1234',
     company: 'ACME Corp',
-    job_title: 'Software Engineer',
+    jobTitle: 'Software Engineer',
   };
 
   const mockNewContactData: StreamlinedContactData = {
@@ -217,8 +217,8 @@ describe('StreamlinedMergeDialog', () => {
         id: 'empty-1',
         name: 'Empty Contact',
         confidence: 80,
-        first_name: 'Empty',
-        last_name: 'Contact',
+        firstName: 'Empty',
+        lastName: 'Contact',
       };
 
       renderComponent({ duplicate: emptyDuplicate });

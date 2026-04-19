@@ -378,10 +378,16 @@ describe('VirtualizedContactTable', () => {
   });
 
   it('should make tag badges clickable', async () => {
-    // Mock tag search to return a tag entity
-    mockKg.search.fullText.mockResolvedValue({
-      success: true,
-      data: [{ id: 'tag-entity-1', name: 'developer', type: 'Tag' }],
+    // Mock tag search via typed IPC client (TagService now delegates to tagClient
+    // which internally calls window.kg.invoke('tag:search', ...))
+    mockKg.invoke.mockImplementation((channel: string, ...args: any[]) => {
+      if (channel === 'tag:search') {
+        return Promise.resolve({
+          success: true,
+          data: [{ id: 'tag-entity-1', name: 'developer', type: 'Tag' }],
+        });
+      }
+      return Promise.resolve({ success: true, data: null });
     });
 
     render(
@@ -396,9 +402,12 @@ describe('VirtualizedContactTable', () => {
     // Click the tag badge
     fireEvent.click(tagBadge);
 
-    // Should trigger tag search to resolve entity ID
+    // Should trigger tag search via typed IPC client
     await waitFor(() => {
-      expect(mockKg.search.fullText).toHaveBeenCalledWith('developer', ['Tag']);
+      expect(mockKg.invoke).toHaveBeenCalledWith('tag:search', {
+        query: 'developer',
+        limit: undefined,
+      });
     });
   });
 

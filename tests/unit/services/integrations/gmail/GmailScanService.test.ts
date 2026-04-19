@@ -4,11 +4,11 @@
  * Story 5.3: Extract Companies from Gmail Data (company extraction integration)
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GmailScanService } from '../../../../../src/services/kg/integrations/GmailScanService';
-import type { GmailMessageMetadata } from '../../../../../src/services/kg/integrations/GmailScanService.types';
+import { GmailScanService } from '../../../../../src/plugins/gmail/services/GmailScanService';
+import type { GmailMessageMetadata } from '../../../../../src/plugins/gmail/services/GmailScanService.types';
 
 // Mock the gmailApiClient module
-vi.mock('../../../../../src/services/kg/integrations/gmailApiClient', () => ({
+vi.mock('../../../../../src/plugins/gmail/services/gmailApiClient', () => ({
   fetchMessageList: vi.fn(),
   fetchBatchMetadata: vi.fn(),
   isRateLimitError: vi.fn().mockReturnValue(false),
@@ -17,7 +17,7 @@ vi.mock('../../../../../src/services/kg/integrations/gmailApiClient', () => ({
 import {
   fetchMessageList,
   fetchBatchMetadata,
-} from '../../../../../src/services/kg/integrations/gmailApiClient';
+} from '../../../../../src/plugins/gmail/services/gmailApiClient';
 
 const mockFetchMessageList = vi.mocked(fetchMessageList);
 const mockFetchBatchMetadata = vi.mocked(fetchBatchMetadata);
@@ -117,7 +117,10 @@ describe('GmailScanService', () => {
     it('returns error if a scan is already in progress', async () => {
       // Make fetchMessageList hang so the first scan stays in progress
       mockFetchMessageList.mockImplementation(
-        () => new Promise(() => {/* never resolves */})
+        () =>
+          new Promise(() => {
+            /* never resolves */
+          })
       );
 
       const firstResult = await service.startScan();
@@ -348,9 +351,7 @@ describe('GmailScanService', () => {
         });
 
       mockFetchBatchMetadata.mockResolvedValueOnce([
-        buildMetadata('msg-1', [
-          { name: 'From', value: 'alice@example.com' },
-        ]),
+        buildMetadata('msg-1', [{ name: 'From', value: 'alice@example.com' }]),
       ]);
 
       await service.startScan();
@@ -389,9 +390,7 @@ describe('GmailScanService', () => {
         });
 
       mockFetchBatchMetadata.mockResolvedValueOnce([
-        buildMetadata('msg-1', [
-          { name: 'From', value: 'alice@example.com' },
-        ]),
+        buildMetadata('msg-1', [{ name: 'From', value: 'alice@example.com' }]),
       ]);
 
       await service.startScan();

@@ -27,10 +27,12 @@ vi.mock('../../src/utils/logger', () => ({
 
 // ── Phase 8: Electron Mocks ──────────────────────────────────────────────────
 const mockApp = {
+  isPackaged: false,
   getPath: vi.fn((name) => {
     if (name === 'userData') return '/tmp/test-userdata';
     return `/mock-path/${name}`;
   }),
+  getAppPath: vi.fn(() => '/mock-app'),
   getVersion: vi.fn(() => '1.0.0'),
   getName: vi.fn(() => 'PersonalFlow'),
   isReady: vi.fn(() => true),
@@ -133,11 +135,6 @@ const mockAutoUpdater = {
 vi.mock('electron-updater', () => ({
   default: { autoUpdater: mockAutoUpdater },
   autoUpdater: mockAutoUpdater,
-}));
-
-vi.mock('../../src/electron/handlers/simpleUpdateHandlers', () => ({
-  registerSimpleUpdateHandlers: vi.fn().mockResolvedValue(undefined),
-  cleanupUpdateHandlers: vi.fn(),
 }));
 
 // ── Phase 9: Service Mocks ────────────────────────────────────────────────────

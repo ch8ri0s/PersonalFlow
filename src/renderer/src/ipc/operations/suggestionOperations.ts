@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Suggestion IPC Operations
+ *
+ * Type definitions for all AI suggestion-related IPC operations.
+ * These types ensure compile-time safety for IPC calls.
+ *
+ * Architecture Correction Step 4.4
+ *
+ * Usage with IPC Client Factory:
+ *   import { createIPCClient } from '../createIPCClient';
+ *   import type { SuggestionOperations } from './suggestionOperations';
+ *
+ *   const suggestionClient = createIPCClient<SuggestionOperations>('suggestion');
+ *   const result = await suggestionClient.list({ status: 'pending', limit: 10 });
+ */
+
+import type { ServiceResult } from '../createIPCClient';
+
+/**
+ * Suggestion operations available through IPC.
+ * Each method corresponds to an IPC channel: suggestion:${methodName}
+ *
+ * These provide management of AI-generated suggestions including
+ * listing, approval, dismissal, deferral, and bulk actions.
+ */
+export interface SuggestionOperations {
+  /**
+   * List suggestions with optional filtering
+   * Channel: suggestion:list
+   */
+  list: (params?: {
+    status?: string;
+    source?: string;
+    limit?: number;
+    offset?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Get suggestion counts by status
+   * Channel: suggestion:counts
+   */
+  counts: (params?: Record<string, unknown>) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Approve a suggestion
+   * Channel: suggestion:approve
+   */
+  approve: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Dismiss a suggestion
+   * Channel: suggestion:dismiss
+   */
+  dismiss: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Defer a suggestion for later review
+   * Channel: suggestion:defer
+   */
+  defer: (params: { id: string }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Bulk approve multiple suggestions
+   * Channel: suggestion:bulkApprove
+   */
+  bulkApprove: (params: { ids: string[] }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Bulk dismiss multiple suggestions
+   * Channel: suggestion:bulkDismiss
+   */
+  bulkDismiss: (params: { ids: string[] }) => Promise<ServiceResult<unknown>>;
+}

@@ -561,6 +561,10 @@ describe('IPC Handler Error Scenarios', () => {
       let callCount = 0;
 
       services.kgEntityService = {
+        getEntity: vi.fn().mockResolvedValue({
+          success: true,
+          data: { id: TEST_ENTITY_ID, type: 'Contact', name: 'Test' },
+        }),
         updateEntity: vi.fn().mockImplementation(async () => {
           callCount++;
           if (callCount === 1) {
@@ -626,7 +630,7 @@ describe('IPC Handler Error Scenarios', () => {
       await registerHandlersWithFactory(services, mainWindowStub);
 
       const result = await invoke('kg:workflow:updateContact', {
-        contactId: TEST_CONTACT_ID,
+        contact_id: TEST_CONTACT_ID,
         contact_data: { first_name: 'Updated' },
       });
 

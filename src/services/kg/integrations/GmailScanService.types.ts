@@ -47,25 +47,9 @@ export interface ScanState {
   updated_at: string;
 }
 
-/** A contact discovered from email headers */
-export interface DiscoveredContact {
-  email: string;
-  name?: string;
-  first_seen_at: string;
-  last_seen_at: string;
-  occurrence_count: number;
-  /** Company extracted from email domain (Story 5.3) */
-  company?: DiscoveredCompany;
-}
-
-/** A company extracted from email domain (Story 5.3) */
-export interface DiscoveredCompany {
-  domain: string;
-  company_name: string;
-  confidence: number;
-  /** ID of existing company entity in KG, if matched */
-  matched_company_id?: string;
-}
+// DiscoveredContact and DiscoveredCompany are shared scan types — re-exported
+// from the canonical location so existing Gmail internal imports still compile.
+export type { DiscoveredContact, DiscoveredCompany } from './scanning/types';
 
 /** Options for starting a scan */
 export interface ScanOptions {

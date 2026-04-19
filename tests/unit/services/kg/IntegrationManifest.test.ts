@@ -15,11 +15,12 @@ import {
 
 describe('IntegrationManifest', () => {
   describe('Registry completeness', () => {
-    it('should have manifests for all 3 integration types', () => {
-      expect(Object.keys(INTEGRATION_MANIFESTS)).toHaveLength(3);
+    it('should have manifests for all 4 integration types', () => {
+      expect(Object.keys(INTEGRATION_MANIFESTS)).toHaveLength(4);
       expect(INTEGRATION_MANIFESTS).toHaveProperty('gmail');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('mac_contacts');
       expect(INTEGRATION_MANIFESTS).toHaveProperty('linkedin');
+      expect(INTEGRATION_MANIFESTS).toHaveProperty('mcp');
     });
   });
 
@@ -75,24 +76,24 @@ describe('IntegrationManifest', () => {
     });
 
     it('should include email headers in accessed data', () => {
-      const headerField = gmail.accessed_data.find(
-        (f) => f.label_key.includes('emailHeaders')
+      const headerField = gmail.accessed_data.find((f) =>
+        f.label_key.includes('emailHeaders')
       );
       expect(headerField).toBeDefined();
       expect(headerField!.label_key).toContain('emailHeaders');
     });
 
     it('should include email body in NOT accessed data', () => {
-      const bodyField = gmail.not_accessed_data.find(
-        (f) => f.label_key.includes('emailBody')
+      const bodyField = gmail.not_accessed_data.find((f) =>
+        f.label_key.includes('emailBody')
       );
       expect(bodyField).toBeDefined();
       expect(bodyField!.label_key).toContain('emailBody');
     });
 
     it('should include attachments in NOT accessed data', () => {
-      const attachField = gmail.not_accessed_data.find(
-        (f) => f.label_key.includes('attachments')
+      const attachField = gmail.not_accessed_data.find((f) =>
+        f.label_key.includes('attachments')
       );
       expect(attachField).toBeDefined();
     });
@@ -110,22 +111,22 @@ describe('IntegrationManifest', () => {
     });
 
     it('should include contact names in accessed data', () => {
-      const nameField = macContacts.accessed_data.find(
-        (f) => f.label_key.includes('contactNames')
+      const nameField = macContacts.accessed_data.find((f) =>
+        f.label_key.includes('contactNames')
       );
       expect(nameField).toBeDefined();
     });
 
     it('should include email addresses in accessed data', () => {
-      const emailField = macContacts.accessed_data.find(
-        (f) => f.label_key.includes('emailAddresses')
+      const emailField = macContacts.accessed_data.find((f) =>
+        f.label_key.includes('emailAddresses')
       );
       expect(emailField).toBeDefined();
     });
 
     it('should include phone numbers in accessed data', () => {
-      const phoneField = macContacts.accessed_data.find(
-        (f) => f.label_key.includes('phoneNumbers')
+      const phoneField = macContacts.accessed_data.find((f) =>
+        f.label_key.includes('phoneNumbers')
       );
       expect(phoneField).toBeDefined();
     });
@@ -143,15 +144,15 @@ describe('IntegrationManifest', () => {
     });
 
     it('should include public profile in accessed data', () => {
-      const profileField = linkedin.accessed_data.find(
-        (f) => f.label_key.includes('publicProfile')
+      const profileField = linkedin.accessed_data.find((f) =>
+        f.label_key.includes('publicProfile')
       );
       expect(profileField).toBeDefined();
     });
 
     it('should include messages in NOT accessed data', () => {
-      const messagesField = linkedin.not_accessed_data.find(
-        (f) => f.label_key.includes('messages')
+      const messagesField = linkedin.not_accessed_data.find((f) =>
+        f.label_key.includes('messages')
       );
       expect(messagesField).toBeDefined();
     });
@@ -171,9 +172,9 @@ describe('IntegrationManifest', () => {
   });
 
   describe('getAllIntegrationManifests()', () => {
-    it('should return array of all 3 manifests', () => {
+    it('should return array of all 4 manifests', () => {
       const result = getAllIntegrationManifests();
-      expect(result).toHaveLength(3);
+      expect(result).toHaveLength(4);
     });
 
     it('should include all integration types', () => {

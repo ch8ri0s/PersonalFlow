@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { AppleContactsSyncService } from '../../../../src/services/kg/integrations/AppleContactsSyncService';
+import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 import type {
   WriteBackQueueRepository,
   WriteBackEntry,
-} from '../../../../src/repositories/WriteBackQueueRepository';
+} from '../../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({
@@ -23,16 +23,22 @@ const mockBridge = {
   getStatus: vi.fn().mockResolvedValue({ authorized: true }),
 };
 
-vi.mock('../../../../src/electron/services/MacContactsBridge', () => ({
-  MacContactsBridge: {
-    getInstance: () => mockBridge,
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: () => mockBridge,
+    },
+  })
+);
 
 // Mock legacy bridge
-vi.mock('../../../../src/electron/native/MacContactsBridge', () => ({
-  getMacContactsBridge: vi.fn(),
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
+  () => ({
+    getMacContactsBridge: vi.fn(),
+  })
+);
 
 // Mock PlatformChecker
 vi.mock('../../../../src/utils/PlatformChecker', () => ({
@@ -57,20 +63,23 @@ const mockSyncStateRepo = {
   getStats: vi.fn(),
 };
 
-vi.mock('../../../../src/repositories/AppleSyncStateRepository', () => ({
-  AppleSyncStateRepository: class {
-    findByContactId = mockSyncStateRepo.findByContactId;
-    findByAppleId = mockSyncStateRepo.findByAppleId;
-    findById = mockSyncStateRepo.findById;
-    findAll = mockSyncStateRepo.findAll;
-    findPendingConflicts = mockSyncStateRepo.findPendingConflicts;
-    save = mockSyncStateRepo.save;
-    updateStatus = mockSyncStateRepo.updateStatus;
-    delete = mockSyncStateRepo.delete;
-    deleteByContactId = mockSyncStateRepo.deleteByContactId;
-    getStats = mockSyncStateRepo.getStats;
-  },
-}));
+vi.mock(
+  '../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository',
+  () => ({
+    AppleSyncStateRepository: class {
+      findByContactId = mockSyncStateRepo.findByContactId;
+      findByAppleId = mockSyncStateRepo.findByAppleId;
+      findById = mockSyncStateRepo.findById;
+      findAll = mockSyncStateRepo.findAll;
+      findPendingConflicts = mockSyncStateRepo.findPendingConflicts;
+      save = mockSyncStateRepo.save;
+      updateStatus = mockSyncStateRepo.updateStatus;
+      delete = mockSyncStateRepo.delete;
+      deleteByContactId = mockSyncStateRepo.deleteByContactId;
+      getStats = mockSyncStateRepo.getStats;
+    },
+  })
+);
 
 function createMockDb(): any {
   return {

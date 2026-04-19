@@ -1,236 +1,165 @@
-# PersonalFlow CRM - End-to-End (E2E) Tests
+# E2E Test Suite — PersonalFLOW
 
-## Overview
+Playwright + Electron. 159 tests, 38 files, organized by feature area and tagged for tier selection.
 
-This directory contains comprehensive end-to-end tests for PersonalFlow CRM using Playwright. The tests are specifically designed for the Electron desktop application and cover complete user workflows.
+## Quick start
 
-## Test Structure
-
-### Core Test Files
-
-1. **`basic-functionality.electron.spec.ts`**
-   - Application startup and window management
-   - Basic navigation between pages
-   - Performance testing (startup time)
-
-2. **`contact-crud.electron.spec.ts`** 
-   - Comprehensive Contact CRUD operations
-   - Contact creation with full form validation
-   - Contact editing through modals and inline editing
-   - Contact deletion with confirmation dialogs
-   - Bulk operations (selection, deletion, export)
-   - Search and filtering functionality
-   - Data validation and error handling
-
-3. **`contact-workflows.electron.spec.ts`**
-   - Streamlined workflow tests using helper functions
-   - Complete contact lifecycle testing
-   - Data persistence across app restarts
-   - UI responsiveness and error handling
-   - Performance testing with multiple contacts
-
-### Helper Utilities
-
-- **`helpers/contact-helpers.ts`**
-  - Reusable functions for contact operations
-  - Test data generation and cleanup
-  - Common UI interaction patterns
-  - Error handling and validation utilities
-
-## Contact E2E Test Coverage
-
-### ✅ **Contact Creation**
-- Create contact with all fields (name, email, phone, organization, job title)
-- Create contact with minimal required fields
-- Form validation (required fields, email format, phone format)
-- Modal opening and closing
-- Success verification in contact list
-
-### ✅ **Contact Modification** 
-- Edit contact through edit modal
-- Inline editing in contact table
-- Update verification
-- Cancel editing operations
-- Form validation during editing
-
-### ✅ **Contact Deletion**
-- Single contact deletion with confirmation
-- Cancel deletion operations
-- Bulk contact deletion
-- Verification of removal from list
-- Error handling for failed deletions
-
-### ✅ **Contact Search & Filtering**
-- Search by contact name
-- Search by email domain
-- Search by organization
-- Filter by organization
-- Clear search results
-
-### ✅ **Additional Workflows**
-- Contact data persistence across app restarts
-- Bulk operations (selection, delete, export)
-- UI responsiveness testing
-- Error handling and validation
-- Performance testing with multiple contacts
-
-## Test Configuration
-
-### Playwright Configuration (`playwright.config.ts`)
-- Electron-specific test execution
-- Single worker mode (required for Electron)
-- Screenshot and video capture on failure
-- HTML and JUnit reporting
-- Global setup and teardown
-
-### Global Setup (`global-setup.ts`)
-- Test database initialization
-- Electron app building (if needed)
-- Browser warmup for faster execution
-
-### Global Teardown (`global-teardown.ts`)
-- Test database cleanup
-- Temporary file removal
-
-## Running E2E Tests
-
-### Prerequisites
 ```bash
-# Install Playwright browsers (one-time setup)
-npx playwright install
-
-# Build Electron app for testing
-npm run build:electron
+npm run test:e2e:smoke                                   # ~15s, 8 tests
+npm run test:e2e:regression                              # all areas, excludes @slow
+npm run test:e2e:contact                                 # single area
+npx playwright test tests/e2e/contacts/contact-create.spec.ts  # single file
+npm run test:e2e:headed                                  # watch the Electron window
+npm run test:e2e:debug                                   # step through with the inspector
+npm run test:e2e:ui                                      # Playwright UI mode
 ```
 
-### Test Execution
+## Tier model
+
+| Tier           | Tag           | Count | Runs              | Target runtime |
+| -------------- | ------------- | ----- | ----------------- | -------------- |
+| **Smoke**      | `@smoke`      | 8     | Every PR          | < 1 min        |
+| **Regression** | `@regression` | 151   | Daily / pre-merge | < 30 min       |
+| **Critical**   | `@critical`   | —     | TBD               | —              |
+
+The `@critical` tier is deferred until the regression suite has a measured baseline runtime. If regression runs in under ~10 min, `@critical` is unnecessary. If it runs longer, the highest-value tests (contact CRUD, search basics, duplicate detection, settings persistence, contact lifecycle) get re-tagged. See `docs/superpowers/specs/2026-04-07-e2e-test-suite-design.md` pass 3.
+
+The `@slow` tag is defined (see `test:e2e:regression` script uses `--grep-invert @slow`) but currently unused — reserved for tests that exceed a reasonable per-test budget.
+
+## Area layout
+
+Every regression spec carries a tier tag plus an area tag:
+
+```
+tests/e2e/
+  smoke/          @smoke                 (app launch, navigation, contact CRUD smoke)
+  accessibility/  @regression @a11y      (axe audit, focus management, screen reader)
+  contacts/       @regression @contact   (CRUD, search, validation)
+  companies/      @regression @company   (CRUD, list, detail)
+  duplicates/     @regression @duplicates (detection, merge workflow)
+  i18n/           @regression @i18n      (locale switch, translation coverage)
+  navigation/     @regression @navigation (routing, sidebar, keyboard)
+  search/         @regression @search    (global search, filter, sort)
+  settings/       @regression @settings  (tabs, persistence)
+  visual/         @regression @visual    (screenshots, responsive layouts)
+  workflows/      @regression @workflows (lifecycle, bulk ops, import, onboarding)
+```
+
+Specs combine tier + area tags, so `npx playwright test --grep @contact` runs every contact spec regardless of tier, and `--grep "@smoke" --grep "@contact"` intersects them.
+
+## Fixture isolation & seeding contract
+
+Each test launches Electron with a **fresh temp `userData` directory** (see `tests/e2e/fixtures/electron-app.fixture.ts`). That means:
+
+- Every test starts with an **empty database**. No shared state, no ordering dependencies, no pollution between files.
+- Onboarding is bypassed via a real IPC call to `window.kg.user.updateOnboarding` followed by a hard `window.reload()` (the reload is not optional — `useOnboarding` caches its status at module level).
+- Encryption is disabled for tests (`DATABASE_ENCRYPTION=false`).
+- `kg:test:reset` does **not** exist. Per-test fixture isolation is the only reset mechanism. This is a deliberate trade-off — a single fixture launch is ~3s and the added complexity of a test-only IPC reset channel is not justified at the current suite size.
+
+### When a test needs pre-loaded data
+
+Import from `tests/e2e/helpers/seeders.ts` (under construction — see `docs/superpowers/specs/2026-04-07-e2e-test-suite-design.md` "Seeding Gap" section for the design). The helpers seed via **real IPC only** — no raw SQL, no backdoors. Deterministic data shapes live in `tests/e2e/helpers/seed-data.ts` (10 contacts, 3 companies, 2 duplicate pairs, boundary values).
+
+Relation types are **lowercase** — `works_at`, `has_email`, `has_phone`. Uppercase silently breaks queries.
+
+Backend is **snake_case** — `first_name`, `last_name`, `job_title`.
+
+## Page Object Model
+
+All selectors live in page objects, never in spec files. Every page object extends `BasePage` from `tests/e2e/pages/BasePage.ts`.
+
+### `BasePage` methods
+
+- `clickNavLink(route)` — sidebar navigation (handles collapsed and expanded states via `[data-testid="sidebar-{expanded|collapsed}-content-nav-link-{route}"]`)
+- `getCurrentRoute()` — parses the hash router URL
+- `dismissModals()` — presses Escape and waits for any `[role="dialog"]` to hide
+- `waitForLoaded(testId)` — waits for the container to exist and any `{testId}-loading` indicator to disappear
+- `assertNoI18nViolations()` — scans the current page for raw translation keys via `helpers/i18n-scanner`
+- `screenshot(name)` — saves to `tests/e2e-reports/screenshots/`
+
+### Available page objects (`tests/e2e/pages/`)
+
+`BasePage`, `ContactsListPage`, `ContactDetailPage`, `ContactModal`, `CompaniesListPage`, `CompanyDetailPage`, `DuplicatesPage`, `SettingsPage`, `SidebarPage`.
+
+New page objects **must extend `BasePage`** — do not introduce parallel hierarchies.
+
+## Failure triage
+
+When a test fails, classify the failure into one of four buckets before touching code:
+
+| Bucket              | Symptom                                        | Action                                                                                                            |
+| ------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Pass**            | Green                                          | Move on                                                                                                           |
+| **Seeding gap**     | Empty list, "0 contacts found", missing record | Add a `seeders.ts` call; do NOT insert data via raw SQL                                                           |
+| **Stale selector**  | Element not found, testid changed              | Update the selector in the **page object**, not in the spec                                                       |
+| **Stale assertion** | UI behavior changed, assertion outdated        | Update the assertion **only if the new behavior is correct**. Otherwise file a bug — the test caught a regression |
+
+**Never patch a test blindly to make it pass.** A red test catching a real regression is worth more than a green test asserting nothing.
+
+## Debugging
+
 ```bash
-# Run all e2e tests
-npm run test:e2e
-
-# Run specific test file
-npm run test:e2e tests/e2e/contact-workflows.electron.spec.ts
-
-# Run with UI mode for debugging
-npm run test:e2e:ui
-
-# Run specific test by name
-npm run test:e2e -- --grep "Contact Creation"
-
-# Run in headed mode (visible browser)
+PWDEBUG=1 npx playwright test tests/e2e/smoke/app-launch.smoke.ts
 npm run test:e2e:headed
+npm run test:e2e:ui
+npx playwright show-trace tests/e2e-results/trace.zip
 ```
 
-### Debugging
+Failure artifacts:
+
+- Screenshots → `tests/e2e-reports/screenshots/`
+- HTML report → `tests/e2e-reports/html/`
+- JSON results → `tests/e2e-reports/results.json`
+- JUnit XML → `tests/e2e-reports/junit.xml`
+- Trace on first retry → `tests/e2e-results/trace.zip`
+
+Common issues:
+
+- **Native binding error (`NODE_MODULE_VERSION` mismatch)** → `node scripts/native-cache-manager.cjs ensure electron` to rebuild native modules for the Electron ABI.
+- **Stuck on welcome screen** → `bypassOnboarding` needs a hard reload after the IPC call; verify the fixture still does this.
+- **All screens blank** → `isDev` gating in `windowManager.ts` must treat `TESTING=true` as non-dev so Electron loads `dist/index.html` instead of the Vite dev server.
+
+## Visual regression baselines
+
+The `visual/` area asserts against PNG baselines in
+`tests/e2e/visual-baselines/`. These files are **not committed** to
+the repository because they are machine-sensitive — macOS version,
+font rendering, and the exact Electron build all affect the output at
+the pixel level, and a baseline taken on one machine can fail on
+another without any real UI regression.
+
+**First run on a new machine:**
+
 ```bash
-# Debug mode with step-by-step execution
-npm run test:e2e:debug
-
-# View HTML test report
-npx playwright show-report
+npx playwright test tests/e2e/visual/ --update-snapshots
 ```
 
-## Test Data Management
+This generates the baselines. Re-run without `--update-snapshots` to
+verify the assertions pass a second time (they should). Commit the
+baselines only if the whole team runs the suite on the same OS +
+Electron version; otherwise regenerate locally when needed.
 
-### Unique Test Contacts
-Tests use the `generateUniqueTestContact()` helper to create unique test data:
-```typescript
-const testContact = generateUniqueTestContact('TestPrefix');
-// Creates: TestPrefix1234567890.User123@example.com
-```
+**When the UI intentionally changes:** re-run with
+`--update-snapshots`, review the diff in the HTML report, and if the
+new baselines are correct, decide whether to commit based on the same
+stability caveat.
 
-### Cleanup Strategy
-- Tests use `afterEach` hooks to clean up created test data
-- `cleanupTestContacts()` helper removes test contacts
-- Global teardown cleans up test database
+## Playwright config highlights
 
-## Best Practices
+From `playwright.config.ts`:
 
-### 1. **Test Isolation**
-- Each test creates its own unique test data
-- Cleanup after each test to prevent interference
-- Use descriptive test contact names with prefixes
+- Per-test timeout: 60s. Per-expect timeout: 10s.
+- **Single worker, sequential execution** — Electron cannot be parallelized.
+- 2x retry on CI only.
+- Visual regression: 10% pixel tolerance, 1% max diff. Baselines in `tests/e2e/visual-baselines/`.
+- Test match: `**/*.spec.ts` and `**/*.smoke.ts`. Ignore: `_legacy/**`.
+- Reporters: HTML, JSON, JUnit, console.
 
-### 2. **Robust Selectors**
-- Multiple selector strategies for UI elements
-- Fallback selectors for different UI states
-- Data-testid attributes where available
+## References
 
-### 3. **Error Handling**
-- Graceful handling of missing UI elements
-- Timeout configurations for slow operations
-- Conditional testing based on feature availability
-
-### 4. **Maintainability**
-- Helper functions for common operations
-- Centralized test configuration
-- Clear test descriptions and documentation
-
-## Test Environment
-
-### Environment Variables
-- `NODE_ENV=test` - Enables test mode
-- `TESTING=true` - Additional test flags
-- `TEST_DATABASE_PATH` - Isolated test database
-
-### Database Isolation
-- Tests use a separate test database
-- Automatic cleanup between test runs
-- No interference with development data
-
-## Troubleshooting
-
-### Common Issues
-
-1. **Electron App Not Launching**
-   ```bash
-   # Rebuild and ensure Electron app is built
-   npm run build:electron
-   ```
-
-2. **Test Timeouts**
-   - Check if app is starting properly
-   - Increase timeout values in test configuration
-   - Verify no blocking dialogs or modals
-
-3. **Element Not Found**
-   - Check if UI has changed
-   - Update selectors in helper functions
-   - Add data-testid attributes to UI components
-
-4. **Database Issues**
-   - Ensure test database cleanup
-   - Check database permissions
-   - Verify migration state
-
-### Debug Tools
-- Screenshots captured on test failure
-- Video recordings of test execution
-- Playwright trace viewer for detailed debugging
-- HTML reports with execution details
-
-## Future Enhancements
-
-### Planned Additions
-- Contact import/export workflow tests
-- Contact relationship testing (organizations)
-- Advanced search and filtering scenarios
-- Performance benchmarking tests
-- Accessibility testing integration
-
-### Integration Opportunities
-- API testing alongside UI testing
-- Cross-platform testing (macOS, Windows, Linux)
-- CI/CD pipeline integration
-- Test data seeding for complex scenarios
-
-## Contributing
-
-When adding new e2e tests:
-
-1. Use the existing helper functions when possible
-2. Follow the naming convention: `*.electron.spec.ts`
-3. Include proper cleanup in `afterEach` hooks
-4. Add descriptive test names and documentation
-5. Test both happy path and error scenarios
-6. Ensure tests work in both headed and headless modes
+- Design spec: `docs/superpowers/specs/2026-04-07-e2e-test-suite-design.md`
+- Fixture: `tests/e2e/fixtures/electron-app.fixture.ts`
+- Seed constants: `tests/e2e/helpers/seed-data.ts`
+- Base POM: `tests/e2e/pages/BasePage.ts`
+- Playwright config: `playwright.config.ts`
+- Scripts: `package.json` (`test:e2e*`)

@@ -14,7 +14,7 @@ import type {
   ScanPage,
   ScanErrorCategory,
 } from '../DataSourceScanAdapter';
-import type { DiscoveredContact } from '../../GmailScanService.types';
+import type { DiscoveredContact } from '../types';
 import type { CompanyExtractionService } from '../../CompanyExtractionService';
 
 /** A single row of pre-parsed CSV data. */
@@ -67,6 +67,8 @@ export class CsvScanAdapter implements DataSourceScanAdapter<CsvRow> {
           first_seen_at: now,
           last_seen_at: now,
           occurrence_count: 1,
+          from_count: 0,
+          to_count: 0,
           company: extraction
             ? {
                 domain: extraction.domain,

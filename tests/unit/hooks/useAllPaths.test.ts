@@ -6,20 +6,24 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { useAllPaths } from '../../../src/renderer/src/hooks/domain/useAllPaths';
 
-// Mock the window.kg API
+// Mock IPC clients
 const mockFindAllPaths = vi.fn();
 const mockGetBatch = vi.fn();
 
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  searchClient: {
+    findAllPaths: (...args: unknown[]) => mockFindAllPaths(...args),
+  },
+  entityDirectClient: {
+    getBatch: (...args: unknown[]) => mockGetBatch(...args),
+  },
+}));
+
+import { useAllPaths } from '../../../src/renderer/src/hooks/domain/useAllPaths';
+
 beforeEach(() => {
   vi.clearAllMocks();
-
-  // Override specific window.kg methods on the existing mock from vitest.setup.ts
-  if (typeof window !== 'undefined' && window.kg) {
-    window.kg.search.findAllPaths = mockFindAllPaths;
-    window.kg.entity.getBatch = mockGetBatch;
-  }
 
   // Default mock responses
   mockGetBatch.mockResolvedValue({
@@ -100,7 +104,12 @@ describe('useAllPaths', () => {
       expect(result.current.totalPathsFound).toBe(1);
       expect(result.current.allPaths).toHaveLength(1);
       expect(result.current.degreeOfSeparation).toBe(2);
-      expect(mockFindAllPaths).toHaveBeenCalledWith('contact-1', 'contact-2', 6, 5);
+      expect(mockFindAllPaths).toHaveBeenCalledWith({
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 6,
+        max_paths: 5,
+      });
     });
 
     it('should find multiple paths and resolve entities', async () => {
@@ -112,14 +121,29 @@ describe('useAllPaths', () => {
             {
               path: ['contact-1', 'company-1', 'contact-2'],
               relations: [
-                { id: 'rel-1', from_entity_id: 'contact-1', to_entity_id: 'company-1', relation_type: 'works_at' },
-                { id: 'rel-2', from_entity_id: 'contact-2', to_entity_id: 'company-1', relation_type: 'works_at' },
+                {
+                  id: 'rel-1',
+                  from_entity_id: 'contact-1',
+                  to_entity_id: 'company-1',
+                  relation_type: 'works_at',
+                },
+                {
+                  id: 'rel-2',
+                  from_entity_id: 'contact-2',
+                  to_entity_id: 'company-1',
+                  relation_type: 'works_at',
+                },
               ],
             },
             {
               path: ['contact-1', 'contact-2'],
               relations: [
-                { id: 'rel-3', from_entity_id: 'contact-1', to_entity_id: 'contact-2', relation_type: 'knows' },
+                {
+                  id: 'rel-3',
+                  from_entity_id: 'contact-1',
+                  to_entity_id: 'contact-2',
+                  relation_type: 'knows',
+                },
               ],
             },
           ],
@@ -161,7 +185,12 @@ describe('useAllPaths', () => {
         await result.current.searchPaths('contact-1', 'contact-2');
       });
 
-      expect(mockFindAllPaths).toHaveBeenCalledWith('contact-1', 'contact-2', 4, 3);
+      expect(mockFindAllPaths).toHaveBeenCalledWith({
+        from_entity_id: 'contact-1',
+        to_entity_id: 'contact-2',
+        max_depth: 4,
+        max_paths: 3,
+      });
     });
 
     it('should handle no paths found', async () => {
@@ -199,7 +228,9 @@ describe('useAllPaths', () => {
         await result.current.searchPaths('contact-1', 'contact-1');
       });
 
-      expect(result.current.error).toBe('Source and target entities must be different');
+      expect(result.current.error).toBe(
+        'Source and target entities must be different'
+      );
       expect(mockFindAllPaths).not.toHaveBeenCalled();
     });
 
@@ -273,14 +304,29 @@ describe('useAllPaths', () => {
             {
               path: ['contact-1', 'company-1', 'contact-2'],
               relations: [
-                { id: 'rel-1', from_entity_id: 'contact-1', to_entity_id: 'company-1', relation_type: 'works_at' },
-                { id: 'rel-2', from_entity_id: 'contact-2', to_entity_id: 'company-1', relation_type: 'works_at' },
+                {
+                  id: 'rel-1',
+                  from_entity_id: 'contact-1',
+                  to_entity_id: 'company-1',
+                  relation_type: 'works_at',
+                },
+                {
+                  id: 'rel-2',
+                  from_entity_id: 'contact-2',
+                  to_entity_id: 'company-1',
+                  relation_type: 'works_at',
+                },
               ],
             },
             {
               path: ['contact-1', 'contact-2'],
               relations: [
-                { id: 'rel-3', from_entity_id: 'contact-1', to_entity_id: 'contact-2', relation_type: 'knows' },
+                {
+                  id: 'rel-3',
+                  from_entity_id: 'contact-1',
+                  to_entity_id: 'contact-2',
+                  relation_type: 'knows',
+                },
               ],
             },
           ],
@@ -292,16 +338,36 @@ describe('useAllPaths', () => {
         .mockResolvedValueOnce({
           success: true,
           data: [
-            { id: 'contact-1', entity_type: 'Contact', properties: { first_name: 'John', last_name: 'Doe' } },
-            { id: 'company-1', entity_type: 'Company', properties: { name: 'Acme Corp' } },
-            { id: 'contact-2', entity_type: 'Contact', properties: { first_name: 'Jane', last_name: 'Smith' } },
+            {
+              id: 'contact-1',
+              entity_type: 'Contact',
+              properties: { first_name: 'John', last_name: 'Doe' },
+            },
+            {
+              id: 'company-1',
+              entity_type: 'Company',
+              properties: { name: 'Acme Corp' },
+            },
+            {
+              id: 'contact-2',
+              entity_type: 'Contact',
+              properties: { first_name: 'Jane', last_name: 'Smith' },
+            },
           ],
         })
         .mockResolvedValueOnce({
           success: true,
           data: [
-            { id: 'contact-1', entity_type: 'Contact', properties: { first_name: 'John', last_name: 'Doe' } },
-            { id: 'contact-2', entity_type: 'Contact', properties: { first_name: 'Jane', last_name: 'Smith' } },
+            {
+              id: 'contact-1',
+              entity_type: 'Contact',
+              properties: { first_name: 'John', last_name: 'Doe' },
+            },
+            {
+              id: 'contact-2',
+              entity_type: 'Contact',
+              properties: { first_name: 'Jane', last_name: 'Smith' },
+            },
           ],
         });
 
@@ -331,7 +397,14 @@ describe('useAllPaths', () => {
           paths: [
             {
               path: ['contact-1', 'contact-2'],
-              relations: [{ id: 'rel-1', from_entity_id: 'contact-1', to_entity_id: 'contact-2', relation_type: 'knows' }],
+              relations: [
+                {
+                  id: 'rel-1',
+                  from_entity_id: 'contact-1',
+                  to_entity_id: 'contact-2',
+                  relation_type: 'knows',
+                },
+              ],
             },
           ],
           totalPathsFound: 1,
@@ -361,7 +434,14 @@ describe('useAllPaths', () => {
           paths: [
             {
               path: ['contact-1', 'contact-2'],
-              relations: [{ id: 'rel-1', from_entity_id: 'contact-1', to_entity_id: 'contact-2', relation_type: 'knows' }],
+              relations: [
+                {
+                  id: 'rel-1',
+                  from_entity_id: 'contact-1',
+                  to_entity_id: 'contact-2',
+                  relation_type: 'knows',
+                },
+              ],
             },
           ],
           totalPathsFound: 1,

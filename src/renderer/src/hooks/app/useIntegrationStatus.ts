@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
 import type { IntegrationStatus } from '../../components/settings/types';
+import { settingsClient } from '../../ipc/clients';
 
 interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
@@ -57,7 +58,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         logger.warn('Gmail status check failed:', result);
       }
     } catch (error) {
-      logger.error('Gmail status not available:', error as any);
+      logger.error('Gmail status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, [toast, t]);
 
@@ -80,7 +83,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         logger.warn('LinkedIn status check failed:', result);
       }
     } catch (error) {
-      logger.error('LinkedIn status not available:', error as any);
+      logger.error('LinkedIn status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, []);
 
@@ -101,10 +106,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         try {
           const [importAtResult, statsResult] = await Promise.all([
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get({
               key: 'macContacts.lastImportAt',
             }),
-            window.kg.invoke('kg:settings:get', {
+            settingsClient.get({
               key: 'macContacts.lastImportStats',
             }),
           ]);
@@ -116,10 +121,12 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
           }
         } catch (settingsErr) {
-          logger.debug(
-            'Mac Contacts import settings not available:',
-            settingsErr as any
-          );
+          logger.debug('Mac Contacts import settings not available:', {
+            error:
+              settingsErr instanceof Error
+                ? settingsErr.message
+                : String(settingsErr),
+          });
         }
 
         setMacContactsStatus({
@@ -133,7 +140,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         });
       }
     } catch (error) {
-      logger.debug('Mac Contacts status not available:', error as any);
+      logger.debug('Mac Contacts status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }, []);
 
@@ -192,7 +201,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
       } catch (error) {
-        logger.error(`Failed to connect ${serviceId}:`, error as any);
+        logger.error(`Failed to connect ${serviceId}:`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
         toast.error(t('companies.failedToConnect', { service: serviceId }), {
           description:
             error instanceof Error
@@ -226,15 +237,15 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           }
           // Clear import-related settings
           await Promise.all([
-            window.kg.invoke('kg:settings:update', {
+            settingsClient.update({
               key: 'macContacts.lastImportAt',
               value: null,
             }),
-            window.kg.invoke('kg:settings:update', {
+            settingsClient.update({
               key: 'macContacts.lastImportStats',
               value: null,
             }),
-            window.kg.invoke('kg:settings:update', {
+            settingsClient.update({
               key: 'macContacts.importDismissed',
               value: false,
             }),
@@ -265,7 +276,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
       } catch (error) {
-        logger.error(`Failed to disconnect ${serviceId}:`, error as any);
+        logger.error(`Failed to disconnect ${serviceId}:`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
         toast.error(t('companies.failedToDisconnect', { service: serviceId }), {
           description:
             error instanceof Error
@@ -337,7 +350,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
       } catch (error) {
-        logger.error(`Failed to refresh ${serviceId}:`, error as any);
+        logger.error(`Failed to refresh ${serviceId}:`, {
+          error: error instanceof Error ? error.message : String(error),
+        });
         toast.error(t('companies.failedToRefresh', { service: serviceId }), {
           description:
             error instanceof Error

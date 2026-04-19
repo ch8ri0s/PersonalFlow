@@ -11,6 +11,7 @@ import {
   Settings,
   GitMerge,
 } from 'lucide-react';
+import HardwareProfileCard from './HardwareProfileCard';
 import {
   Button,
   Input,
@@ -29,6 +30,7 @@ import {
   Separator,
 } from '../../../ui';
 import { DEFAULT_DEDUP_CONFIG } from '../../../../../types/deduplicationConfig';
+import { aiClient } from '../../../ipc/clients';
 
 export interface AISettings {
   aiModel: 'embedded' | 'openai';
@@ -309,15 +311,14 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 
   // Local model information (display exact installed model)
   const [localModelId, setLocalModelId] = useState<string>(
-    'Xenova/LaMini-Flan-T5-248M'
+    'onnx-community/gemma-3-1b-it-ONNX'
   );
 
   useEffect(() => {
     // Attempt to fetch local model info if handler exists; ignore failures
     (async () => {
       try {
-        // @ts-ignore - safe invoke wrapper exists in preload
-        const info = await window.kg.invoke('ai:getLocalModelInfo');
+        const info = (await aiClient.getLocalModelInfo()) as any;
         if (info && info.success && info.data?.modelId) {
           setLocalModelId(info.data.modelId);
         }
@@ -354,6 +355,9 @@ const AISettingsPanel: FC<AISettingsPanelProps> = ({
 
   return (
     <div className="space-y-6" data-testid={dataTestId || 'ai-settings-panel'}>
+      {/* AI Hardware Profile (Story 23.0) */}
+      <HardwareProfileCard dataTestId={dataTestId} />
+
       <Card
         data-testid={
           dataTestId

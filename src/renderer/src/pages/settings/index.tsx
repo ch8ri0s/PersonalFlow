@@ -44,7 +44,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
     setActiveTab,
     setShowPromptModal,
     setSelectedPromptCategory,
-    updateSetting,
+    updateSettings,
     showMessage,
     searchQuery,
     handleSearch,
@@ -75,7 +75,7 @@ export const SettingsPage: FC<SettingsPageProps> = ({
         onTabChange={setActiveTab}
         settings={settings}
         themeMode={themeMode}
-        updateSetting={updateSetting}
+        updateSettings={updateSettings}
         setThemeMode={setThemeMode}
         showMessage={showMessage}
         setShowPromptModal={setShowPromptModal}

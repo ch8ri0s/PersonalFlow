@@ -76,6 +76,7 @@ describe('contactCompanyHandlers', () => {
       } as any,
       kgContactRelationService: {
         createWorksAtRelation: vi.fn(),
+        findOrCreateCompany: vi.fn(),
       } as any,
     };
 
@@ -128,9 +129,9 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
-        jobTitle: 'Senior Engineer',
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
+        job_title: 'Senior Engineer',
       });
 
       expect(result.success).toBe(true);
@@ -151,9 +152,9 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
-        jobTitle: 'Senior Engineer',
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
+        job_title: 'Senior Engineer',
       });
 
       expect(
@@ -177,8 +178,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(true);
@@ -200,8 +201,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValueOnce({ success: false, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: 'non-existent-id',
+        contact_id: CONTACT_ID,
+        company_id: 'non-existent-id',
       });
 
       expect(result.success).toBe(false);
@@ -217,8 +218,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValueOnce({ success: true, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -231,7 +232,7 @@ describe('contactCompanyHandlers', () => {
   // ---------------------------------------------------------------------------
 
   describe('contact:changeCompany — company by name', () => {
-    it('creates a new Company entity when companyName is provided', async () => {
+    it('finds or creates a Company entity when companyName is provided', async () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       const newCompany: Entity = {
@@ -245,9 +246,9 @@ describe('contactCompanyHandlers', () => {
         .fn()
         .mockResolvedValueOnce({ success: true, data: mockContactEntity });
 
-      mockServices.kgEntityService!.createEntity = vi
+      mockServices.kgContactRelationService!.findOrCreateCompany = vi
         .fn()
-        .mockResolvedValue({ success: true, data: newCompany });
+        .mockResolvedValue(newCompany);
 
       mockServices.kgContactRelationService!.createWorksAtRelation = vi
         .fn()
@@ -257,16 +258,16 @@ describe('contactCompanyHandlers', () => {
         });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'New Ventures Ltd',
-        jobTitle: 'Founder',
+        contact_id: CONTACT_ID,
+        company_name: 'New Ventures Ltd',
+        job_title: 'Founder',
       });
 
       expect(result.success).toBe(true);
       expect(result.data.companyId).toBe('new-company-id');
     });
 
-    it('calls createEntity with type Company and the supplied name', async () => {
+    it('calls findOrCreateCompany with the supplied name', async () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       const newCompany: Entity = {
@@ -279,9 +280,9 @@ describe('contactCompanyHandlers', () => {
         .fn()
         .mockResolvedValueOnce({ success: true, data: mockContactEntity });
 
-      mockServices.kgEntityService!.createEntity = vi
+      mockServices.kgContactRelationService!.findOrCreateCompany = vi
         .fn()
-        .mockResolvedValue({ success: true, data: newCompany });
+        .mockResolvedValue(newCompany);
 
       mockServices.kgContactRelationService!.createWorksAtRelation = vi
         .fn()
@@ -292,58 +293,53 @@ describe('contactCompanyHandlers', () => {
         });
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Startup Inc',
+        contact_id: CONTACT_ID,
+        company_name: 'Startup Inc',
       });
 
-      expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledWith(
-        'Company',
-        { name: 'Startup Inc' }
-      );
+      expect(
+        mockServices.kgContactRelationService!.findOrCreateCompany
+      ).toHaveBeenCalledWith('Startup Inc');
     });
 
-    it('returns error when createEntity fails', async () => {
+    it('returns error when findOrCreateCompany fails', async () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       mockServices.kgEntityService!.getEntity = vi
         .fn()
         .mockResolvedValueOnce({ success: true, data: mockContactEntity });
 
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'DB write failed',
-        data: null,
-      });
+      mockServices.kgContactRelationService!.findOrCreateCompany = vi
+        .fn()
+        .mockResolvedValue(null);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Failing Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Failing Corp',
       });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('DB write failed');
+      expect(result.error).toBe('Failed to find or create company');
     });
 
-    it('returns generic error when createEntity fails without an error message', async () => {
+    it('returns error when findOrCreateCompany returns null', async () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       mockServices.kgEntityService!.getEntity = vi
         .fn()
         .mockResolvedValueOnce({ success: true, data: mockContactEntity });
 
-      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
-        success: false,
-        error: undefined,
-        data: null,
-      });
+      mockServices.kgContactRelationService!.findOrCreateCompany = vi
+        .fn()
+        .mockResolvedValue(null);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Silent Fail Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Silent Fail Corp',
       });
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to create company');
+      expect(result.error).toBe('Failed to find or create company');
     });
 
     it('returns error when createEntity succeeds but data is null', async () => {
@@ -359,8 +355,8 @@ describe('contactCompanyHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Ghost Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Ghost Corp',
       });
 
       expect(result.success).toBe(false);
@@ -380,8 +376,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue({ success: false, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -396,8 +392,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue({ success: true, data: null });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Acme Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Acme Corp',
       });
 
       expect(result.success).toBe(false);
@@ -413,8 +409,8 @@ describe('contactCompanyHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -430,8 +426,8 @@ describe('contactCompanyHandlers', () => {
       });
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Acme Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Acme Corp',
       });
 
       expect(result.success).toBe(false);
@@ -446,8 +442,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue({ success: false, data: null });
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(
@@ -473,8 +469,8 @@ describe('contactCompanyHandlers', () => {
       // Zod schema refine() should catch this upstream, but the handler also
       // guards itself defensively.
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        // intentionally omit companyId and companyName
+        contact_id: CONTACT_ID,
+        // intentionally omit company_id and company_name
       } as any);
 
       expect(result.success).toBe(false);
@@ -500,8 +496,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(null);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -521,8 +517,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(undefined);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -541,8 +537,8 @@ describe('contactCompanyHandlers', () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -557,8 +553,8 @@ describe('contactCompanyHandlers', () => {
       const handler = registeredHandlers.get('contact:changeCompany');
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(false);
@@ -572,8 +568,8 @@ describe('contactCompanyHandlers', () => {
       const freshHandler = registeredHandlers.get('contact:changeCompany');
 
       const result = await freshHandler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Whatever Corp',
+        contact_id: CONTACT_ID,
+        company_name: 'Whatever Corp',
       });
 
       expect(result.success).toBe(false);
@@ -599,8 +595,8 @@ describe('contactCompanyHandlers', () => {
         .mockResolvedValue(mockWorksAtRelation);
 
       const result = await handler.handler({
-        contactId: CONTACT_ID,
-        companyId: COMPANY_ID,
+        contact_id: CONTACT_ID,
+        company_id: COMPANY_ID,
       });
 
       expect(result.success).toBe(true);
@@ -640,7 +636,7 @@ describe('contactCompanyHandlers', () => {
           return mockWorksAtRelation;
         });
 
-      await handler.handler({ contactId: CONTACT_ID, companyId: COMPANY_ID });
+      await handler.handler({ contact_id: CONTACT_ID, company_id: COMPANY_ID });
 
       expect(callOrder).toEqual(['contact', 'company', 'createWorksAt']);
     });
@@ -657,9 +653,9 @@ describe('contactCompanyHandlers', () => {
         id: 'nc-2',
         name: 'Brand New Co',
       };
-      mockServices.kgEntityService!.createEntity = vi
+      mockServices.kgContactRelationService!.findOrCreateCompany = vi
         .fn()
-        .mockResolvedValue({ success: true, data: newCompany });
+        .mockResolvedValue(newCompany);
 
       mockServices.kgContactRelationService!.createWorksAtRelation = vi
         .fn()
@@ -670,15 +666,15 @@ describe('contactCompanyHandlers', () => {
         });
 
       await handler.handler({
-        contactId: CONTACT_ID,
-        companyName: 'Brand New Co',
+        contact_id: CONTACT_ID,
+        company_name: 'Brand New Co',
       });
 
-      // getEntity called only once (for the contact), createEntity called for company
+      // getEntity called only once (for the contact), findOrCreateCompany handles company
       expect(mockServices.kgEntityService!.getEntity).toHaveBeenCalledTimes(1);
-      expect(mockServices.kgEntityService!.createEntity).toHaveBeenCalledTimes(
-        1
-      );
+      expect(
+        mockServices.kgContactRelationService!.findOrCreateCompany
+      ).toHaveBeenCalledTimes(1);
     });
   });
 });

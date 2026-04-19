@@ -11,7 +11,13 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 import { ContactConnectionsSection } from '../../../../src/renderer/src/components/Connections/ContactConnectionsSection';
 
 // Mock useConnectionDegrees hook
@@ -55,9 +61,7 @@ describe('ContactConnectionsSection', () => {
 
   describe('Initial Collapsed State', () => {
     it('should render collapsed by default', () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       // Section header should be visible
       expect(screen.getByText('Connection Network')).toBeInTheDocument();
@@ -77,9 +81,7 @@ describe('ContactConnectionsSection', () => {
     });
 
     it('should not fetch stats when collapsed', () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       expect(mockFetchStats).not.toHaveBeenCalled();
     });
@@ -87,9 +89,7 @@ describe('ContactConnectionsSection', () => {
 
   describe('Expanding Section', () => {
     it('should expand when header is clicked', async () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       // Click to expand
       fireEvent.click(screen.getByTestId('connections-section-toggle'));
@@ -101,9 +101,7 @@ describe('ContactConnectionsSection', () => {
     });
 
     it('should fetch stats on first expand (lazy loading)', async () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       // Click to expand
       fireEvent.click(screen.getByTestId('connections-section-toggle'));
@@ -114,9 +112,7 @@ describe('ContactConnectionsSection', () => {
     });
 
     it('should not fetch stats again on second expand', async () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       // First expand
       fireEvent.click(screen.getByTestId('connections-section-toggle'));
@@ -137,9 +133,7 @@ describe('ContactConnectionsSection', () => {
 
   describe('Degree Badge Click', () => {
     it('should fetch connections when degree badge is clicked', async () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       // Expand section
       fireEvent.click(screen.getByTestId('connections-section-toggle'));
@@ -165,9 +159,7 @@ describe('ContactConnectionsSection', () => {
       );
 
       // Change contactId
-      rerender(
-        <ContactConnectionsSection contactId="contact-2" t={mockT} />
-      );
+      rerender(<ContactConnectionsSection contactId="contact-2" t={mockT} />);
 
       expect(mockClearConnections).toHaveBeenCalled();
     });
@@ -175,9 +167,7 @@ describe('ContactConnectionsSection', () => {
 
   describe('Data Test IDs', () => {
     it('should have proper test IDs for automation', () => {
-      render(
-        <ContactConnectionsSection contactId="contact-1" t={mockT} />
-      );
+      render(<ContactConnectionsSection contactId="contact-1" t={mockT} />);
 
       expect(
         screen.getByTestId('contact-connections-section')
@@ -209,31 +199,10 @@ describe('ContactConnectionsSection Error States', () => {
     vi.clearAllMocks();
   });
 
-  it('should display stats error when present', async () => {
-    // Override the mock for this test
-    vi.doMock(
-      '../../../../src/renderer/src/hooks/domain/useConnectionDegrees',
-      () => ({
-        useConnectionDegrees: () => ({
-          stats: null,
-          isLoadingStats: false,
-          statsError: 'Failed to load connection stats',
-          fetchStats: vi.fn(),
-          connections: [],
-          totalConnections: 0,
-          hasMore: false,
-          isLoadingConnections: false,
-          connectionsError: null,
-          fetchConnections: vi.fn(),
-          loadMore: vi.fn(),
-          clearConnections: vi.fn(),
-          currentDegree: null,
-        }),
-      })
-    );
-
-    // Note: This test would require dynamic import to work with doMock
-    // For now, the component handles errors through the statsError prop
-    // which is tested through integration tests
-  });
+  // vi.doMock does not reset module graph inside a describe block, so this
+  // scenario requires a dynamic import setup we haven't wired up here. The
+  // error-display branch is covered by integration tests instead.
+  it.todo(
+    'should display stats error when present (blocked on doMock/dynamic-import setup)'
+  );
 });

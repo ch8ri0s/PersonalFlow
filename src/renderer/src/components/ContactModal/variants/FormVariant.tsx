@@ -129,12 +129,13 @@ const FormVariantContent: React.FC<FormVariantContentProps> = ({
   onDialogError,
 }) => {
   const handleConfirmationProceed = useCallback(async () => {
-    const result = await workflowHook.handleConfirmationProceed(
+    // handleConfirmationProceed throws on failure, so onSubmit is only reached
+    // on success. The hook manages error state internally via setIsSubmitting.
+    await workflowHook.handleConfirmationProceed(
       formHook.formData,
       formHook.workflowOptions
     );
     onSubmit(formHook.formData, formHook.workflowOptions);
-    return result;
   }, [workflowHook, formHook, onSubmit]);
 
   useConfirmationAutoProceeed(

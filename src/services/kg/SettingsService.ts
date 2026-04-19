@@ -2,7 +2,7 @@
 /* eslint-disable max-lines -- Settings service requires comprehensive settings, preferences, and consent management */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';
@@ -16,6 +16,7 @@ export interface DatabaseInfo {
   database_path: string;
   file_size_bytes: number;
   last_modified: string;
+  mcp_server_path?: string;
 }
 
 export interface EncryptionStatus {
@@ -97,11 +98,11 @@ export class SettingsService extends BaseService {
   private transactionManager?: any;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: any, // Will be injected
     transactionManager?: any // Optional for now to maintain backward compatibility
   ) {
-    super('SettingsService', db);
+    super('SettingsService', db as any);
     this.transactionManager = transactionManager;
   }
 
@@ -1062,6 +1063,14 @@ export class SettingsService extends BaseService {
         is_user_configurable: false,
       },
       {
+        key: 'mcp_enabled',
+        value: false,
+        category: 'integrations',
+        description:
+          'Enable AI agent access via MCP (Model Context Protocol) server',
+        is_user_configurable: true,
+      },
+      {
         key: 'app.autoUpdate',
         value: true,
         category: 'ui',
@@ -1177,7 +1186,10 @@ export class SettingsService extends BaseService {
   /**
    * Get database file path and size information
    */
-  async getDatabaseInfo(dbPath: string): Promise<ServiceResult<DatabaseInfo>> {
+  async getDatabaseInfo(
+    dbPath: string,
+    mcpServerPath?: string
+  ): Promise<ServiceResult<DatabaseInfo>> {
     return safeExecute(
       async () => {
         // Validate path to prevent path traversal
@@ -1195,6 +1207,7 @@ export class SettingsService extends BaseService {
           database_path: resolvedPath,
           file_size_bytes: stats.size,
           last_modified: stats.mtime.toISOString(),
+          ...(mcpServerPath ? { mcp_server_path: mcpServerPath } : {}),
         };
       },
       { service: this.serviceName, operation: 'getDatabaseInfo' }

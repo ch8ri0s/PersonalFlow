@@ -4,54 +4,26 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { GmailConnector } from '../../../src/services/kg/integrations/connectors/GmailConnector';
-import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
-import type { SettingsService } from '../../../src/services/kg/SettingsService';
+import { GmailConnector } from '../../../src/plugins/gmail/GmailConnector';
+import type { GmailService } from '../../../src/plugins/gmail/services/GmailService';
 
-// Use vi.hoisted so the mock instance is available in the hoisted vi.mock factory
-const { mockGmailServiceInstance } = vi.hoisted(() => {
-  const instance = {
-    initialize: vi.fn().mockResolvedValue(undefined),
-    startOAuthFlow: vi.fn(),
-    handleOAuthCallback: vi.fn(),
-    isAuthenticated: vi.fn(),
-    isConnected: vi.fn(),
-    getMessages: vi.fn(),
-    getContacts: vi.fn(),
-    disconnect: vi.fn(),
-  };
-  return { mockGmailServiceInstance: instance };
-});
-
-vi.mock('../../../src/services/kg/integrations/GmailService', () => {
-  return {
-    GmailService: class MockGmailService {
-      constructor() {
-        return mockGmailServiceInstance;
-      }
-    },
-  };
-});
-
-// Mock services
-const mockEntityService = {
-  createEntity: vi.fn(),
-  getEntity: vi.fn(),
-} as unknown as EntityService;
-
-const mockSettingsService = {
-  getSetting: vi.fn(),
-  updateSetting: vi.fn(),
-} as unknown as SettingsService;
+// Mock GmailService instance — passed directly to GmailConnector constructor
+const mockGmailServiceInstance = {
+  startOAuthFlow: vi.fn(),
+  handleOAuthCallback: vi.fn(),
+  isAuthenticated: vi.fn(),
+  isConnected: vi.fn(),
+  getMessages: vi.fn(),
+  getContacts: vi.fn(),
+  disconnect: vi.fn(),
+} as unknown as GmailService;
 
 describe('GmailConnector', () => {
   let connector: GmailConnector;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    // Re-set default mock return values after clearAllMocks
-    mockGmailServiceInstance.initialize.mockResolvedValue(undefined);
-    connector = new GmailConnector(mockEntityService, mockSettingsService);
+    connector = new GmailConnector(mockGmailServiceInstance);
   });
 
   describe('metadata', () => {
@@ -156,7 +128,6 @@ describe('GmailConnector', () => {
         state: 'random-state-token',
         integration_id: 'integration-123',
       });
-      expect(mockGmailServiceInstance.initialize).toHaveBeenCalled();
       expect(mockGmailServiceInstance.startOAuthFlow).toHaveBeenCalledWith({
         client_id: 'test-client-id',
         client_secret: 'test-client-secret',
@@ -204,7 +175,7 @@ describe('GmailConnector', () => {
         redirect_uri: 'http://localhost:3000/callback',
       };
 
-      mockGmailServiceInstance.initialize.mockRejectedValue(
+      mockGmailServiceInstance.startOAuthFlow.mockRejectedValue(
         new Error('Service initialization failed')
       );
 

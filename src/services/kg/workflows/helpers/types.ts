@@ -22,4 +22,15 @@ export interface BulkImportOptions {
   fail_on_error?: boolean;
   user_id?: string;
   source?: string;
+  /**
+   * Optional AbortSignal — when the signal fires, the import stops
+   * gracefully BETWEEN batches. Work already committed in prior
+   * batches stays, the batch currently in-flight completes its
+   * transaction (batches are atomic at the DB layer), but no
+   * further batches start. The result gains a warning marking
+   * partial completion.
+   *
+   * Story 10.1 post-review W3 fix.
+   */
+  abort_signal?: AbortSignal;
 }

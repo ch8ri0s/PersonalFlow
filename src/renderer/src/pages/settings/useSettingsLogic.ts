@@ -23,6 +23,7 @@ import type {
 import type { PromptCategory } from '../../components/settings/modals/PromptManagementModal';
 import type { Settings } from '../../hooks/app/useSettings';
 import { updatePromptInCategory } from './helpers/promptHelpers';
+import { settingsClient } from '../../ipc/clients';
 
 export interface SettingsTab {
   id: string;
@@ -147,6 +148,13 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['mac', 'contacts', 'sync', 'import'],
       tabId: 'integrations',
     },
+    {
+      id: 'mcp-server',
+      title: tSettings('items.mcpServer.title'),
+      description: tSettings('items.mcpServer.description'),
+      keywords: ['mcp', 'agent', 'ai', 'access', 'protocol'],
+      tabId: 'integrations',
+    },
     // AI tab
     {
       id: 'ai-model',
@@ -175,6 +183,23 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       description: tSettings('items.deduplication.description'),
       keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
       tabId: 'ai',
+    },
+    // AI Providers tab
+    {
+      id: 'ai-providers',
+      title: tSettings('tabs.aiProviders'),
+      description: tSettings('items.aiProviders.description'),
+      keywords: [
+        'anthropic',
+        'openai',
+        'mistral',
+        'ollama',
+        'api key',
+        'cloud',
+        'local model',
+        'llm',
+      ],
+      tabId: 'aiProviders',
     },
   ];
 }
@@ -291,6 +316,7 @@ export interface UseSettingsLogicReturn {
   setShowPromptModal: (show: boolean) => void;
   setSelectedPromptCategory: (category: string | null) => void;
   updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
+  updateSettings: (changes: Partial<Settings>) => void;
   connectIntegration: (service: string) => Promise<void>;
   disconnectIntegration: (service: string) => Promise<void>;
   showMessage: (type: 'success' | 'error' | 'info', message: string) => void;
@@ -328,6 +354,7 @@ export function useSettingsLogic(
     isSaving,
     saveMessage,
     updateSetting,
+    updateSettings,
     showMessage,
   } = useSettings();
   const { tSettings } = useTranslation();
@@ -429,7 +456,7 @@ export function useSettingsLogic(
       try {
         // Save to settings via IPC
         const settingsKey = `ai_prompts_${category}_${key}`;
-        const result = await window.kg.invoke('kg:settings:update', {
+        const result = await settingsClient.update({
           [settingsKey]: template,
         });
 
@@ -454,7 +481,7 @@ export function useSettingsLogic(
   const handleResetPrompts = useCallback(async () => {
     try {
       // Reset to defaults via IPC (delete custom prompt settings)
-      const result = await window.kg.invoke('kg:settings:update', {
+      const result = await settingsClient.update({
         ai_prompts_reset: true,
       });
 
@@ -495,6 +522,7 @@ export function useSettingsLogic(
     setShowPromptModal,
     setSelectedPromptCategory,
     updateSetting: handleUpdateSetting,
+    updateSettings,
     connectIntegration,
     disconnectIntegration,
     showMessage,

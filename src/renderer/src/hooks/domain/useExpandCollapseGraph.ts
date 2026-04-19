@@ -32,6 +32,7 @@ import {
   resetCommunityFingerprint,
   resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
+import { kgRelationClient, relationDirectClient } from '../../ipc/clients';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -39,6 +40,11 @@ import {
 const UUID_RE =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
 
+/**
+ * Wire-format row returned by kg:relation:* IPC channels. Fields are
+ * snake_case because they mirror SQL columns. Consumers must transform
+ * to camelCase (e.g., `isCurrent`) before writing to the graphology graph.
+ */
 type RelationRow = {
   from_entity_id: string;
   to_entity_id: string;
@@ -56,7 +62,7 @@ async function fetchSeedRelations(
   for (let i = 0; i < seedIds.length; i += BATCH_CHUNK) {
     if (isCancelledFn()) return mergedMap;
     const chunk = seedIds.slice(i, i + BATCH_CHUNK);
-    const batchResult = await window.kg.relation.getBatch({
+    const batchResult = await kgRelationClient.getBatch({
       entity_ids: chunk,
     });
     if (!batchResult.success || !batchResult.data) {
@@ -588,7 +594,7 @@ export function useExpandCollapseGraph({
       syncMirror();
 
       try {
-        const result = await window.kg.relation.network(nodeId, 1);
+        const result = await relationDirectClient.network(nodeId, 1);
         if (!mountedRef.current) return;
 
         if (!result.success || !result.data) {

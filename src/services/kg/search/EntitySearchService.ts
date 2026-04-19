@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityQuery } from '../../../types/knowledgeGraph';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
@@ -52,8 +52,8 @@ export class EntitySearchService extends BaseService {
   ]);
   private allowedOrderDirections: Set<string> = new Set(['ASC', 'DESC']);
 
-  constructor(db: DatabaseService) {
-    super('EntitySearchService', db);
+  constructor(db: IDatabaseAccess) {
+    super('EntitySearchService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

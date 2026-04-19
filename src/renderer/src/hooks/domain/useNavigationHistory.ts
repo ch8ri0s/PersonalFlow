@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '../useToast';
 import { useTranslation } from 'react-i18next';
+import { navigationDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 /**
@@ -61,7 +62,7 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.navigation.getRecent({
+      const result = await navigationDirectClient.getRecent({
         limit,
         entityType,
       });
@@ -89,7 +90,7 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.navigation.getFrequent({
+      const result = await navigationDirectClient.getFrequent({
         limit,
         entityType,
       });
@@ -118,8 +119,8 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
     setError(null);
     try {
       const [recentResult, frequentResult] = await Promise.all([
-        window.kg.navigation.getRecent({ limit, entityType }),
-        window.kg.navigation.getFrequent({ limit, entityType }),
+        navigationDirectClient.getRecent({ limit, entityType }),
+        navigationDirectClient.getFrequent({ limit, entityType }),
       ]);
 
       if (recentResult.success && recentResult.data) {
@@ -153,7 +154,7 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
       entityName?: string
     ) => {
       try {
-        const result = await window.kg.navigation.trackVisit({
+        const result = await navigationDirectClient.trackVisit({
           entityId,
           entityType,
           entityName,
@@ -180,7 +181,7 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
    */
   const clearHistory = useCallback(async () => {
     try {
-      const result = await window.kg.navigation.clearHistory();
+      const result = await navigationDirectClient.clearHistory();
 
       if (result.success) {
         setRecentEntries([]);
@@ -199,7 +200,7 @@ export function useNavigationHistory(options: NavigationHistoryOptions = {}) {
    */
   const removeEntry = useCallback(async (entityId: string) => {
     try {
-      const result = await window.kg.navigation.removeEntry({ entityId });
+      const result = await navigationDirectClient.removeEntry({ entityId });
 
       if (result.success) {
         // Update local state
@@ -265,7 +266,7 @@ export function useTrackNavigation() {
       entityName?: string
     ) => {
       try {
-        await window.kg.navigation.trackVisit({
+        await navigationDirectClient.trackVisit({
           entityId,
           entityType,
           entityName,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback } from 'react';
+import { settingsClient } from '../ipc/clients';
 
 export interface EncryptionInfo {
   isEncrypted: boolean;
@@ -40,11 +41,9 @@ export function useEncryption(): UseEncryptionReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke(
-        'kg:settings:get-encryption-status'
-      );
+      const result = await settingsClient['get-encryption-status']();
       if (result?.success && result.data) {
-        setEncryptionInfo(formatCamelCase(result.data));
+        setEncryptionInfo(formatCamelCase(result.data as any));
       } else {
         setError(result?.error || 'Failed to get encryption status');
       }

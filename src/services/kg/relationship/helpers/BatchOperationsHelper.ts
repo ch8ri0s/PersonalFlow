@@ -1,61 +1,26 @@
 // SPDX-License-Identifier: EUPL-1.2
+import type { RelationRepository } from '../../../../repositories/RelationRepository';
 import type { Relation } from '../../RelationshipService.types';
 
 /**
- * Helper class for batch relationship operations
- * Extracted from RelationshipCRUDService to reduce file size
+ * Helper class for batch relationship operations.
+ * Delegates to RelationRepository for all database access.
  */
 export class BatchOperationsHelper {
   /**
-   * Fetch a chunk of relationships (internal helper)
+   * Fetch a chunk of relationships (internal helper).
+   * Delegates to RelationRepository.fetchRelationChunk.
    */
   async fetchRelationChunk(
-    db: any,
+    relationRepo: RelationRepository,
     entityIds: string[],
     relationTypes: string[] | undefined,
-    rowToRelation: (row: any) => Relation
+    _rowToRelation: (row: any) => Relation
   ): Promise<Record<string, Relation[]>> {
-    // WORKAROUND: better-sqlite3 bug - SELECT queries ignore is_current in WHERE clause
-    // Solution: Query without is_current filter, then filter in application code
-    const placeholders = entityIds.map(() => '?').join(',');
-    let query = `
-      SELECT * FROM relations
-      WHERE from_entity_id IN (${placeholders})
-    `;
-
-    const params: any[] = [...entityIds];
-
-    // Add relation type filter if provided
-    if (relationTypes && relationTypes.length > 0) {
-      const typePlaceholders = relationTypes.map(() => '?').join(',');
-      query += ` AND relation_type IN (${typePlaceholders})`;
-      params.push(...relationTypes);
-    }
-
-    query += ' ORDER BY from_entity_id, created_at DESC';
-
-    const stmt = db.prepare(query);
-    const rows = stmt.all(...params) as any[];
-
-    // Application-level filtering for is_current
-    const filteredRows = rows.filter((row) => row.is_current === 1);
-
-    // Group results by entity ID
-    const grouped: Record<string, Relation[]> = {};
-
-    for (const entityId of entityIds) {
-      grouped[entityId] = [];
-    }
-
-    for (const row of filteredRows) {
-      const relation = rowToRelation(row);
-      if (!grouped[relation.from_entity_id]) {
-        grouped[relation.from_entity_id] = [];
-      }
-      grouped[relation.from_entity_id].push(relation);
-    }
-
-    return grouped;
+    return relationRepo.fetchRelationChunk(
+      entityIds,
+      relationTypes
+    ) as unknown as Record<string, Relation[]>;
   }
 
   /**

@@ -5,18 +5,31 @@ stepsCompleted:
     2,
     3,
     4,
+    30,
     'epic24-stories',
     'epic24-validated',
     'epic25-27-graph-intelligence',
     'epic28-posthog-design',
     'epic28-stories',
     'epic28-validated',
+    'epic34-37-plugin-architecture',
   ]
 workflowType: 'epics'
 inputDocuments:
   - _bmad-output/planning-artifacts/prd.md
   - _bmad-output/planning-artifacts/architecture.md
   - _bmad-output/planning-artifacts/ux-design-specification.md
+  - docs/architecture-decisions/plugin-architecture-analysis.md
+epic30AddedAt: '2026-03-17'
+epic30Summary: 'MCP Server with Plugin Architecture — AI agent access to PersonalFLOW via stdio, 10 tools, 3 prompts, 3 MVP plugins'
+epic34AddedAt: '2026-03-29'
+epic34Summary: 'Plugin Core Infrastructure & Gmail Plugin Extraction — IPluginContext, IConnectorPlugin, PluginRegistry, ESLint boundary, Gmail as first proof'
+epic35AddedAt: '2026-03-29'
+epic35Summary: 'LinkedIn Plugin Extraction — Electron-side service + HTTP server isolated as connector plugin'
+epic36AddedAt: '2026-03-29'
+epic36Summary: 'Apple Contacts Plugin Extraction — DEFERRED to Phase 2, deepest coupling'
+epic37AddedAt: '2026-03-29'
+epic37Summary: 'Outlook 365 Integration Plugin — new plugin from day one, Microsoft Graph API'
 ---
 
 # PersonalFlow - Epic Breakdown
@@ -419,11 +432,36 @@ Users can explore a rich knowledge graph with Contact, Company, and Tag nodes, c
 **FRs covered:** FR54, FR62, FR66, FR7 (extends Epic 3, Epic 7, Epic 11, Epic 14 coverage)
 **Stories:** 4
 
+### Epics 19-22: Network Effect Track
+
+These epics are defined in the companion document `_bmad-output/planning-artifacts/epics-network-effect.md`.
+
+- **Epic 19:** Network Identity & Registration
+- **Epic 20:** Contact Discovery
+- **Epic 21:** N+2 Introductions & Permissions
+- **Epic 22:** Introduction Inbox & Network Management
+
 ### Epic 23: Upgrade Local LLM — Gemma 3 1B IT
 
 Replace the underperforming flan-t5-base text generation model with Gemma 3 1B IT to achieve the PRD's AI accuracy targets (>90% entity extraction, >85% dedup precision) while maintaining local-first privacy guarantees.
 **FRs covered:** FR29, FR30, FR32, FR33 (improves existing Epic 2 capabilities)
 **Stories:** 4
+
+### Epic 24: Premium Feature Licensing
+
+Define the premium feature entitlement model, enforcement points, and packaging rules so open-core and paid capabilities can coexist without implementation drift.
+
+### Epic 25: Expressive Graph Queries
+
+Add richer query composition for graph exploration so users can express deeper relationship questions without dropping to raw technical constructs.
+
+### Epic 26: Instant Graph Navigation
+
+Reduce navigation latency and interaction friction in graph exploration so users can move through the graph fluidly during discovery workflows.
+
+### Epic 27: Smart Graph Visualization
+
+Improve visual graph rendering and contextual signal density so relationship structure becomes easier to interpret at a glance.
 
 ### Epic 28: PostHog Telemetry Integration
 
@@ -443,6 +481,39 @@ Evolve PersonalFLOW's AI infrastructure from a 2-tier fallback (Transformers.js 
 **FRs covered:** FR75, FR76, FR77, FR78
 **Depends on:** Epic 2 (AI infrastructure), Epic 6 (SecureConfigService for API key storage), Epic 7 (Settings UI patterns)
 **Stories:** 5
+
+### Epic 32: MCP Server — AI Agent Access to PersonalFLOW
+
+AI agents can query and update the user's PersonalFLOW contact graph via a standalone MCP server with curated tools, prompts, and plugin-style internal modularity.
+
+### Epic 34: Connector Runtime Foundation and Gmail Extraction
+
+Gmail integration is the first extraction target for the connector-runtime architecture and establishes the governance boundaries for future connectors.
+
+### Epic 35: LinkedIn Connector Extraction
+
+LinkedIn validates host-owned route contribution and OAuth orchestration on top of the connector runtime.
+
+### Epic 36: Apple Contacts Connector Extraction _(Deferred)_
+
+Apple Contacts remains deferred until the narrow connector capability model is proven by Gmail and LinkedIn.
+
+### Epic 37: Outlook 365 Integration Connector
+
+Outlook is the first net-new connector intended to be built directly against the governed connector runtime.
+
+### Epic 38: AI Chat — Conversational Knowledge Graph Assistant
+
+This epic is defined in the companion document `_bmad-output/planning-artifacts/epics-ai-chat.md`.
+
+**User Outcome:** Users can rapidly capture contact encounters via natural language in the right sidebar chat, review a preview card, and confirm changes into the Knowledge Graph.
+
+### Numbering Notes
+
+- Epics 17-18 are currently unassigned.
+- Epics 30-31 are currently unassigned.
+- Epic 33 is currently unassigned.
+- Architecture remediation uses a separate supplemental track in `_bmad-output/planning-artifacts/architecture-remediation-epics.md` and does not reuse the main product epic number series.
 
 ---
 
@@ -4609,3 +4680,904 @@ So that I get higher accuracy results while keeping the in-app SLM as a reliable
 - [ ] 5.4: Ensure privacy middleware is applied — PII-containing prompts only go to cloud if consented
 - [ ] 5.5: Write unit tests: Ollama path, cloud path, fallback path, Zod validation failure recovery
 - [ ] 5.6: Write comparative tests: run same inputs through SLM vs. Ollama, document quality difference
+
+---
+
+## Epic 32: MCP Server — AI Agent Access to PersonalFLOW
+
+AI agents (Claude Code, Cursor, Codex, etc.) can query and update the user's PersonalFLOW contact graph via natural language — through a standalone headless MCP server with a curated plugin architecture. No Electron required. The user's relationship data becomes an AI-native resource.
+
+**FRs covered:** FR60, FR60a–FR60g (new), FR37 (MCP consent), also exercises FR1, FR2, FR4, FR6, FR8, FR12, FR17, FR20, FR21, FR31, FR66, FR68
+**NFRs covered:** NFR-I6, NFR-D6, NFR-S7, NFR-D1, NFR-D3, NFR-R1, NFR-S10
+
+### FR Coverage Map (Epic 32)
+
+```
+FR60:  Epic 32 — MCP server interface for external LLM clients (primary)
+FR60a: Epic 32 (Story 32.1) — Standalone headless Node.js process, no Electron dependency
+FR60b: Epic 32 (Story 32.1) — Plugin architecture with declared service dependencies
+FR60c: Epic 32 (Story 32.1) — Graceful plugin degradation when service deps unavailable
+FR60d: Epic 32 (Story 32.1) — Bootstrap DB creation + pending migrations if DB doesn't exist
+FR60e: Epic 32 (Story 32.5) — 3 MCP prompts: just-met-someone, who-is-this, weekly-review
+FR60f: Epic 32 (Story 32.2) — add-contact compound workflow (dedup + company + note in one call)
+FR60g: Epic 32 (Story 32.2) — Direct markdown note file R/W via NoteFileService
+FR37:  Epic 32 (Story 32.6) — MCP consent management in Electron settings (also covered Epic 6)
+FR66:  Epic 32 (Story 32.4) — crm-summary tool surfaces graph statistics (also covered Epic 1)
+FR68:  Epic 32 (Story 32.6) — Plain-language description of MCP data access before enabling (also covered Epic 6)
+```
+
+---
+
+### Story 32.1: MCP Server Foundation — Headless Boot & Plugin Loader
+
+As a developer,
+I want a standalone headless MCP server that boots without Electron, initializes core services, and loads plugins dynamically,
+So that AI agents can connect via stdio and discover available tools.
+
+**Acceptance Criteria:**
+
+**Given** I run `node dist-mcp/server.js`
+**When** the server starts
+**Then** it connects to `~/.personalflow/data/personalflow.db` (or path from `PERSONALFLOW_DB_PATH` env var)
+**And** WAL mode and `busy_timeout: 5000` are configured on the DB connection
+**And** it logs "PersonalFLOW MCP Server ready — N plugins loaded, M tools registered, P prompts registered"
+**And** the process exits cleanly on SIGTERM or stdin close
+
+**Given** the database file does not exist
+**When** the server starts for the first time
+**Then** it creates the database file at the configured path
+**And** runs all pending migrations to bring the schema to current
+**And** logs "Database created and initialized at [path]"
+**And** the server proceeds normally — user can use PersonalFLOW entirely from Claude Code without launching Electron
+
+**Given** the server boots successfully
+**When** an MCP client calls `tools/list`
+**Then** it receives a list of all tools from all loaded plugins
+**And** each tool has a name, description, and inputSchema
+**And** response time is under 200ms
+
+**Given** a plugin's required services are unavailable (e.g., service init failure)
+**When** the plugin loader attempts to initialize that plugin
+**Then** the plugin is skipped with a warning log
+**And** other plugins continue loading and registering normally
+**And** `tools/list` returns tools from successfully loaded plugins only
+
+**Given** the Electron app is running simultaneously
+**When** the MCP server encounters SQLITE_BUSY on any read or write operation
+**Then** it retries automatically via SQLite `busy_timeout: 5000` (both reads and writes)
+**And** if still locked after 5s, returns a structured error: `"Database is busy — Electron app may be performing a large operation. Try again in a moment."`
+**And** the MCP server process does not crash
+
+**Given** `npm run build:mcp` is executed
+**When** the build completes
+**Then** `dist-mcp/server.js` exists and is executable
+**And** `tsconfig.mcp.json` targets Node.js (no Electron globals)
+**And** `npm run typecheck` passes with zero errors
+**And** `npm run lint` passes with zero warnings
+
+**Tasks:**
+
+- [ ] 1.1: Create `tsconfig.mcp.json` extending base config, targeting Node.js, output to `dist-mcp/`
+- [ ] 1.2: Add `build:mcp` script to `package.json`
+- [ ] 1.3: Create `src/mcp/types.ts` — `MCPPlugin` interface, `ServiceContainer` type, `MCPToolDefinition`, `MCPPromptDefinition`
+- [ ] 1.4: Create `src/mcp/headlessInit.ts` — init DB (WAL + busy_timeout), RepositoryManager, EntityServiceFacade, RelationshipServiceFacade, SearchServiceFacade, DuplicateDetectionService, EntityMergeService + sub-services, SettingsService, NoteFileService; skip all Electron/AI/OAuth services
+- [ ] 1.5: Create `src/mcp/plugins/base.plugin.ts` — abstract base class implementing `MCPPlugin` interface
+- [ ] 1.6: Create `src/mcp/server.ts` — entry point: run headlessInit, read `mcp_enabled` setting via SettingsService (exit with clear message if disabled), scan plugins dir, load plugins, register tools + prompts via `@modelcontextprotocol/sdk`, start stdio transport
+- [ ] 1.7: Write unit tests for `headlessInit.ts` (real SQLite, `vi.unmock()` pattern)
+- [ ] 1.8: Write integration tests for plugin loader (mock plugins, verify registration + graceful skip)
+- [ ] 1.9: Write E2E test: server boots, `tools/list` returns expected count, server shuts down cleanly
+
+---
+
+### Story 32.2: Contacts Plugin — Core Contact Management Tools
+
+As an AI agent user,
+I want to add, find, view, update contacts and add notes through natural language commands,
+So that I can manage my PersonalFLOW contact graph from Claude Code without opening the desktop app.
+
+**Acceptance Criteria:**
+
+**Given** the MCP server is running
+**When** I call `add-contact` with `first_name: "Marie"`, `last_name: "Dupont"`, `company: "Acme"`, `how_we_met: "Paris conference 2025"`, `note: "Interested in our product"`
+**Then** a contact entity is created in the Knowledge Graph
+**And** an Acme company entity is created if it doesn't exist
+**And** a `works_at` relation is created between Marie and Acme
+**And** a markdown note file is created at the notes path with the content including `how_we_met` and `note`
+**And** the response includes `contact.id`, `company_created: true`, `note_created: true`
+**And** operation completes in under 2s (NFR-I6 — compound workflow: dedup check + entity creation + relation + file write)
+
+**Given** I call `add-contact` with `duplicate_handling: "check"` and a contact similar to an existing one
+**When** the tool executes
+**Then** the response includes `duplicates_found` array with similarity scores
+**And** the contact is NOT created automatically — the agent must decide how to proceed
+**And** if `duplicate_handling: "create_anyway"` is passed, the contact is created without checking
+
+**Given** I call `find-contacts` with `query: "Marie"`
+**When** the search executes
+**Then** it searches name, email, company, tags, and note content
+**And** returns a list with `id`, `first_name`, `last_name`, `company`, `job_title`, `tags`, `emails`
+**And** response time is under 200ms (NFR-P2)
+**And** defaults to 20 results maximum
+
+**Given** I call `get-contact` with a valid `id`
+**When** the tool executes
+**Then** it returns full profile: all fields, all relationships with context, full markdown note content, and stats
+**And** `notes` field contains the raw markdown from the contact's `.md` file (or empty string if no note file)
+
+**Given** I call `update-contact` with `id` and changed fields
+**When** the tool executes
+**Then** only the specified fields are updated (partial update)
+**And** unspecified fields are unchanged
+**And** the response includes the updated contact
+
+**Given** I call `add-note` with `contact_id`, `content: "# Follow-up\nCall scheduled for next week"`, `heading: "2026-03-17"`
+**When** the tool executes
+**Then** the content is appended to the contact's `.md` note file with a timestamp header
+**And** if the note file doesn't exist, it is created
+**And** the response confirms success with the contact's name
+
+**Given** any tool receives invalid input (missing required field, invalid ID)
+**When** the tool executes
+**Then** it returns a structured error with a clear human-readable message
+**And** the MCP server does not crash
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/mcp/plugins/contacts/tools/addContact.ts` — Zod input schema + handler calling ContactWorkflow + EntityServiceFacade + NoteFileService
+- [ ] 2.2: Create `src/mcp/plugins/contacts/tools/findContacts.ts` — Zod input schema + handler calling SearchServiceFacade
+- [ ] 2.3: Create `src/mcp/plugins/contacts/tools/getContact.ts` — Zod input schema + handler calling EntityServiceFacade + RelationshipServiceFacade + NoteFileService
+- [ ] 2.4: Create `src/mcp/plugins/contacts/tools/updateContact.ts` — Zod input schema + handler calling EntityServiceFacade
+- [ ] 2.5: Create `src/mcp/plugins/contacts/tools/addNote.ts` — Zod input schema + handler calling NoteFileService
+- [ ] 2.6: Create `src/mcp/plugins/contacts/contacts.plugin.ts` — declares `requiredServices`, registers 5 tools
+- [ ] 2.7: Write unit tests for each tool handler (mocked services)
+- [ ] 2.8: Write E2E test: `add-contact` → `find-contacts` → `get-contact` round trip with real DB
+
+---
+
+### Story 32.3: Relationships Plugin — Link Contacts & Explore Network
+
+As an AI agent user,
+I want to link two contacts with typed relationship context and explore a contact's network,
+So that the "who knows who and how" core of PersonalFLOW is accessible from Claude Code.
+
+**Acceptance Criteria:**
+
+**Given** the MCP server is running
+**When** I call `link-contacts` with `from_id`, `to_id`, `type: "met_at"`, `context: "Web Summit 2025"`
+**Then** a typed relation is created between the two contacts in the Knowledge Graph
+**And** the response includes `relation.id`, `type`, `from.name`, `to.name`, and `context`
+**And** if either ID does not exist, a structured error is returned (not a crash)
+
+**Given** I call `link-contacts` with `type: "colleague"` and no context
+**When** the tool executes
+**Then** the relation is created with `context: null`
+**And** the response confirms the link
+
+**Given** I call `get-network` with a valid `contact_id` and `depth: 1`
+**When** the tool executes
+**Then** it returns all direct connections (degree 1) with relationship type and context
+**And** each connection includes `contact.id`, `contact.first_name`, `contact.last_name`, `contact.company`
+**And** response time is under 1s for contacts with up to 100 connections
+
+**Given** I call `get-network` with `depth: 2`
+**When** the tool executes
+**Then** it returns both direct connections (degree 1) and their connections (degree 2)
+**And** each result includes `degree: 1` or `degree: 2`
+**And** the center contact is not included in the results
+**And** response time is under 3s for graphs with up to 10K entities (NFR-P4 — depth-2 traversal is a graph-heavy operation; NFR-I6's <2s target applies to simple tool calls; depth-2 is explicitly exempted and governed by NFR-P4)
+
+**Given** I call `link-contacts` with a `type` not in the allowed enum
+**When** the tool executes
+**Then** Zod validation returns a clear error listing the allowed values
+**And** no relation is created
+
+**Tasks:**
+
+- [ ] 3.1: Create `src/mcp/plugins/relationships/tools/linkContacts.ts` — Zod input schema with `type` enum + handler calling RelationshipServiceFacade
+- [ ] 3.2: Create `src/mcp/plugins/relationships/tools/getNetwork.ts` — Zod input schema + handler calling RelationshipServiceFacade network traversal
+- [ ] 3.3: Create `src/mcp/plugins/relationships/relationships.plugin.ts` — declares `requiredServices`, registers 2 tools
+- [ ] 3.4: Write unit tests for both tool handlers (mocked services)
+- [ ] 3.5: Write E2E test: `add-contact` (x2) → `link-contacts` → `get-network` round trip with real DB
+
+---
+
+### Story 32.4: Maintenance Plugin — Duplicates, Merge & CRM Summary
+
+As an AI agent user,
+I want to detect duplicates, merge contacts, and get a summary of my CRM health,
+So that I can keep my PersonalFLOW contact graph clean from Claude Code.
+
+**Acceptance Criteria:**
+
+**Given** the MCP server is running
+**When** I call `find-duplicates` with no arguments
+**Then** it scans the full contact base for potential duplicates
+**And** returns groups of likely duplicates with `similarity_score` per contact
+**And** each group includes a `suggested_winner` (ID of most complete record)
+**And** response time is under 30s for 1K entities (NFR-P9)
+
+**Given** I call `find-duplicates` with a specific `contact_id`
+**When** the tool executes
+**Then** it finds contacts similar to that specific contact only
+**And** returns matching groups with scores above the configured `threshold` (default 0.7)
+
+**Given** I call `merge-contacts` with `winner_id`, `loser_id`, and `preview: true`
+**When** the tool executes
+**Then** it returns what the merged contact would look like without actually merging
+**And** shows `relationships_transferred` count and `notes_merged: true/false`
+**And** no data is modified
+
+**Given** I call `merge-contacts` with `winner_id` and `loser_id` (no preview)
+**When** the tool executes
+**Then** the merge is atomic — either completes fully or rolls back (NFR-D3)
+**And** all relationships from `loser_id` are transferred to `winner_id`
+**And** note files are merged (loser's content appended to winner's file)
+**And** `loser_id` entity is soft-deleted (`is_current: 0`)
+**And** the response includes the merged contact and `undo_available: true` (snake_case — consistent with all other tool response fields)
+**And** operation completes atomically within a single transaction
+
+**Given** I call `crm-summary` with no arguments
+**When** the tool executes
+**Then** it returns `total_contacts`, `total_companies`, `total_relationships`
+**And** `recent_contacts` — last 5 contacts added (with `created_at`)
+**And** `top_tags` — top 5 tags by frequency
+**And** `orphan_contacts` — count of contacts with zero relationships
+**And** `contacts_missing_info` — count with no email AND no phone
+**And** response time is under 500ms (product decision — aggregate queries, within NFR-I6 <2s envelope)
+
+**Tasks:**
+
+- [ ] 4.1: Create `src/mcp/plugins/maintenance/tools/findDuplicates.ts` — Zod input schema + handler calling DuplicateDetectionService
+- [ ] 4.2: Create `src/mcp/plugins/maintenance/tools/mergeContacts.ts` — Zod input schema + handler calling EntityMergeService (with preview mode)
+- [ ] 4.3: Create `src/mcp/plugins/maintenance/tools/crmSummary.ts` — Zod input schema + handler calling EntityServiceFacade + RelationshipServiceFacade aggregate queries
+- [ ] 4.4: Create `src/mcp/plugins/maintenance/maintenance.plugin.ts` — declares `requiredServices`, registers 3 tools
+- [ ] 4.5: Write unit tests for each tool handler (mocked services)
+- [ ] 4.6: Write E2E test: `add-contact` (x2 duplicates) → `find-duplicates` → `merge-contacts` round trip with real DB
+- [ ] 4.7: Write unit test for `crm-summary` response shape and field accuracy
+
+---
+
+### Story 32.5: MCP Prompts — AI Agent Workflow Playbooks
+
+As an AI agent user,
+I want structured workflow prompts that guide me through common PersonalFLOW tasks,
+So that I can accomplish multi-step contact management workflows with a single natural language command.
+
+**Acceptance Criteria:**
+
+**Given** the MCP server is running
+**When** an MCP client calls `prompts/list`
+**Then** it receives 3 prompts: `just-met-someone`, `who-is-this`, `weekly-review`
+**And** each prompt has a `name`, `description`, and `arguments` array
+**And** `just-met-someone` requires `person_name` (string) and `context` (string), with optional `details`
+**And** `who-is-this` requires `person_name` (string)
+**And** `weekly-review` has no required arguments
+
+**Given** the client calls `prompts/get` with `name: "just-met-someone"` and arguments `person_name: "Sophie Martin"`, `context: "Paris AI meetup"`
+**When** the prompt is rendered
+**Then** the generated prompt instructs the AI to: check if Sophie exists (`find-contacts`), create her with `how_we_met` context if not found (`add-contact`), link to any people mentioned (`link-contacts`), add a note (`add-note`), and show the final profile (`get-contact`)
+**And** the prompt references specific tool names by their MCP identifiers
+
+**Given** the client calls `prompts/get` with `name: "who-is-this"` and `person_name: "Thomas Leroy"`
+**When** the prompt is rendered
+**Then** the generated prompt instructs the AI to: search for Thomas (`find-contacts`), fetch full profile (`get-contact`), explore his network (`get-network`), then summarize who he is, how you know him, key notes, and shared connections
+**And** the prompt includes fallback instructions if multiple matches are found
+
+**Given** the client calls `prompts/get` with `name: "weekly-review"`
+**When** the prompt is rendered
+**Then** the generated prompt instructs the AI to: get CRM summary (`crm-summary`), scan for duplicates (`find-duplicates`), surface orphan contacts and contacts missing info, and produce a prioritized action list
+**And** the prompt produces a structured review report
+
+**Given** `prompts/list` is called
+**When** the contacts, relationships, and maintenance plugins are all loaded
+**Then** all 3 prompts are available
+**And** if any plugin fails to load, its associated prompts are omitted from the list
+
+**Given** `prompts/get` is called with a required argument missing (e.g., `just-met-someone` without `person_name`)
+**When** the prompt is evaluated
+**Then** a structured MCP error is returned clearly stating which argument is required
+**And** no partial prompt is rendered
+
+**Tasks:**
+
+- [ ] 5.1: Create `src/mcp/plugins/contacts/prompts/justMetSomeone.ts` — prompt definition with argument schema (`person_name` required, `context` required, `details` optional) and template string
+- [ ] 5.2: Create `src/mcp/plugins/contacts/prompts/whoIsThis.ts` — prompt definition with argument schema and template string
+- [ ] 5.3: Create `src/mcp/plugins/maintenance/prompts/weeklyReview.ts` — prompt definition (no args) and template string; registered from `maintenance.plugin.ts` since it depends on `crm-summary` and `find-duplicates`
+- [ ] 5.4: Register prompts in respective plugin `getPrompts()` methods
+- [ ] 5.5: Write unit tests: `prompts/list` returns 3 prompts with correct metadata; `prompts/get` renders correct template with argument substitution
+- [ ] 5.6: Verify prompt template tool references match actual registered tool names (integration test)
+
+---
+
+### Story 32.6: Settings & Consent — MCP Integration Control in Electron UI
+
+As a PersonalFLOW user,
+I want to view and manage the MCP server integration from the Electron settings panel,
+So that I understand what data AI agents can access and can revoke access if needed.
+
+**Acceptance Criteria:**
+
+**Given** I open Settings → Integrations
+**When** the page loads
+**Then** I see an "AI Agent Access (MCP)" section with a toggle (enabled/disabled)
+**And** the toggle shows the current state of MCP server availability
+**And** a plain-language description explains what data AI agents can access via MCP (FR68)
+
+**Given** the MCP section is visible
+**When** I view the configuration details
+**Then** I see the MCP server binary path (`dist-mcp/server.js`)
+**And** I see the `mcp.json` snippet I need to add to Claude Code (copyable)
+**And** I see the `PERSONALFLOW_DB_PATH` env var value pre-filled with my actual DB path
+
+**Given** I enable MCP in settings
+**When** the toggle is turned on
+**Then** the consent is recorded (per FR37 — independent per integration)
+**And** an audit log entry is created: "MCP server access enabled by user" (NFR-S9)
+**And** a confirmation message explains that AI agents can now read and write contact data
+
+**Given** I disable MCP in settings
+**When** the toggle is turned off
+**Then** the consent is revoked (FR37)
+**And** an audit log entry is created: "MCP server access disabled by user"
+**And** the UI shows a note that any running MCP server process must be restarted for changes to take effect
+
+**Given** MCP is disabled in settings and the MCP server binary is started
+**When** `headlessInit.ts` reads the `mcp_enabled` setting
+**Then** the server exits immediately with a clear message: "PersonalFLOW MCP server is disabled. Enable it in Settings → Integrations → AI Agent Access."
+**And** the exit code is non-zero so Claude Code shows an error rather than hanging
+
+**Given** I view the MCP settings section
+**When** the page renders
+**Then** all text uses translation keys (i18n — no hardcoded strings)
+**And** the section is keyboard-navigable (NFR-A1)
+**And** the toggle has an accessible label (NFR-A2)
+
+**Tasks:**
+
+- [ ] 6.1: Add `mcp_enabled` field to settings schema and `SettingsService` — default value is `true` (MCP is opt-in by awareness, not opt-in by install; users who never touch settings get a working MCP server). Document default in settings migration and `SettingsService` so server never encounters an absent key.
+- [ ] 6.2: Add i18n keys to `en.json` and `fr.json` for all MCP settings UI strings
+- [ ] 6.3: Create `MCPSettingsSection` React component in the Integrations settings panel
+- [ ] 6.4: Add `mcp.json` snippet generator (pre-filled with user's actual DB path)
+- [ ] 6.5: Wire MCP toggle to `SettingsService` via IPC (`kg:settings:update`)
+- [ ] 6.6: Add audit log entries on MCP enable/disable
+- [ ] 6.7: Write unit tests for `MCPSettingsSection` component (toggle state, i18n keys, aria labels)
+- [ ] 6.8: Verify `npm run typecheck`, `npm run lint`, `npm run test:unit` all pass
+
+---
+
+## Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction
+
+Users see no functional change, but Gmail integration now runs through a plugin system — enabling independent licensing (EUPL core / commercial plugins), enable/disable toggle, and foundation for future agentic workflows (IWorkflowPlugin deferred). This is the architectural foundation for the EUPL open-source release.
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P2 (PluginRegistry), FR-P3 (IPluginContext), FR-P4 (dynamic IPC registration), FR-P5 (Gmail extraction), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (zero test regression), NFR-P2 (typecheck + lint pass), NFR-P3 (no direct core imports), NFR-P5 (EUPL-defensible boundary)
+
+### Architecture Decisions (from elicitation sessions)
+
+| Decision                | Resolution                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Plugin types            | `IConnectorPlugin` (data in/out) now; `IWorkflowPlugin` (agentic orchestration) deferred — only `getConnector(name)` on IPluginContext |
+| Plugin boundary         | Interface-only dependency + ESLint rule (`src/plugins/**` cannot import `src/services/**`) + CI enforcement                            |
+| No PluginAPI wrapper    | IPluginContext injects service interfaces directly — no second API to maintain                                                         |
+| `getConnector()` return | `ConnectorResult` with typed availability reasons (`not_installed`, `disabled`, `not_ready`, `error`)                                  |
+| Error isolation         | Try/catch in PluginRegistry lifecycle — plugins can't crash app                                                                        |
+| Plugin settings         | Namespaced via auto-prefixed keys in existing SettingsService (`plugin.{name}.{key}`)                                                  |
+| Enable/disable          | Settings flag checked at boot; hot-toggle deferred to Phase 2                                                                          |
+| Core exclusions         | NetworkStatusService, OfflineQueueService, PostHogService stay in core — not plugins                                                   |
+| MCP Server              | Already a plugin system — used as reference pattern, not in scope                                                                      |
+| `types.ts` purity       | Must export interfaces only, zero implementation imports — CI check enforced                                                           |
+
+### FR Coverage Map (Epic 34)
+
+```
+FR-P1: Epic 34 (Story 34.1) — IConnectorPlugin interface with lifecycle hooks
+FR-P2: Epic 34 (Story 34.1) — PluginRegistry with discovery, error isolation, enable/disable
+FR-P3: Epic 34 (Story 34.1) — IPluginContext with service injection, getConnector(), namespaced settings
+FR-P4: Epic 34 (Story 34.2) — Gmail registers IPC handlers through plugin, not hardcoded imports
+FR-P5: Epic 34 (Story 34.2) — Gmail services, handlers, scan adapters moved to src/plugins/gmail/
+FR-P9: Epic 34 (Story 34.2, 34.3) — EUPL headers on core, commercial headers on plugin files
+```
+
+---
+
+### Story 34.1: Plugin Core Infrastructure
+
+As a developer,
+I want a plugin system with typed interfaces, a registry, and ESLint enforcement,
+So that integrations can be architecturally isolated with defensible licensing boundaries.
+
+**Acceptance Criteria:**
+
+**Given** the plugin core is implemented
+**When** I inspect `src/plugins/core/types.ts`
+**Then** it exports `IConnectorPlugin` interface with `onLoad(context)`, `onUnload()`, `healthCheck()` lifecycle hooks
+**And** it exports `IPluginContext` with typed service interfaces (EntityService, RelationshipService, SearchService, SettingsService, TransactionManager)
+**And** `IPluginContext` includes `getConnector(name): ConnectorResult` for future cross-plugin access
+**And** `IPluginContext` includes `settings.get(key)` / `settings.set(key, value)` with auto-prefixed namespacing
+**And** `ConnectorResult` is typed: `{ available: true, connector } | { available: false, reason: 'not_installed' | 'disabled' | 'not_ready' | 'error' }`
+**And** `types.ts` exports ONLY interfaces — zero implementation imports (verified by CI check)
+
+**Given** the PluginRegistry is implemented
+**When** the app starts
+**Then** it reads `settings.plugins.{name}.enabled` for each registered plugin
+**And** it calls `onLoad(context)` only for enabled plugins
+**And** if a plugin's `onLoad()` throws, the error is caught, logged, the plugin is marked `status: 'error'`, and other plugins continue loading
+**And** disabled plugins are skipped entirely (no `onLoad()` call)
+
+**Given** the ESLint rule is implemented
+**When** any file in `src/plugins/**` (except `src/plugins/core/**`) imports from `src/services/**` or `src/repositories/**`
+**Then** ESLint reports an error
+**And** the `eslint-disable` comment for this specific rule is also flagged as an error
+**And** CI fails on violation
+
+**Given** the initialization is refactored
+**When** `integration-services.ts` loads
+**Then** NetworkStatusService, OfflineQueueService, and PostHogService are constructed directly (not via PluginRegistry — they are core services)
+**And** Gmail, LinkedIn, Apple Contacts are loaded via PluginRegistry (when their epics are complete)
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/plugins/core/types.ts` — `IConnectorPlugin`, `IPluginContext`, `ConnectorResult`, `PluginStatus` interfaces
+- [ ] 1.2: Create `src/plugins/core/PluginRegistry.ts` — register, unregister, lifecycle management with try/catch isolation, enable/disable via settings
+- [ ] 1.3: Add ESLint rule: `no-restricted-imports` for `src/plugins/**` → `src/services/**` and `src/repositories/**`
+- [ ] 1.4: Add ESLint rule: forbid `eslint-disable` on the plugin boundary rule
+- [ ] 1.5: Refactor `src/electron/initialization/integration-services.ts` — separate core services from plugin-loaded services
+- [ ] 1.6: Add CI check: `src/plugins/core/types.ts` has zero implementation imports
+- [ ] 1.7: Write unit tests for PluginRegistry (load, unload, error isolation, disabled plugin skip, getConnector)
+- [ ] 1.8: Write unit tests for IPluginContext namespaced settings
+- [ ] 1.9: Verify `npm run typecheck`, `npm run lint` pass
+
+---
+
+### Story 34.2: Gmail Plugin Extraction
+
+As a developer,
+I want Gmail integration code moved to `src/plugins/gmail/` and loaded via PluginRegistry,
+So that Gmail is the first proven connector plugin with a commercial license boundary.
+
+**Acceptance Criteria:**
+
+**Given** Gmail extraction is complete
+**When** I inspect `src/plugins/gmail/`
+**Then** it contains: `index.ts` (implements `IConnectorPlugin`), services (`GmailService.ts`, `GmailScanService.ts`, `GmailContactExtractor.ts`, `GmailScanHelpers.ts`, `GmailScanSkipCache.ts`, `emailParser.ts`, `gmailApiClient.ts`), scanning adapters (`GmailScanAdapter.ts`), and handlers (`gmailHandlers.ts`, `gmailDataHandlers.ts`, `gmailScanSuggestions.ts`)
+**And** all files have commercial license headers (not EUPL)
+
+**Given** Gmail plugin is loaded
+**When** the app starts with `settings.plugins.gmail.enabled = true`
+**Then** PluginRegistry calls Gmail's `onLoad(context)`
+**And** Gmail registers its IPC handlers (`kg:gmail:*`) via `factory.register()`
+**And** Gmail OAuth flow works end-to-end (connect, scan, disconnect)
+
+**Given** Gmail plugin is disabled
+**When** the app starts with `settings.plugins.gmail.enabled = false`
+**Then** no Gmail IPC handlers are registered
+**And** the renderer receives an error if it tries to call `kg:gmail:*` channels
+**And** the rest of the app functions normally
+
+**Given** Gmail plugin files exist
+**When** ESLint runs
+**Then** zero violations — no direct imports from `src/services/**` or `src/repositories/**`
+**And** all dependencies come through `IPluginContext`
+
+**Given** Gmail extraction is complete
+**When** `npm test` runs
+**Then** all 13,400+ existing tests pass (zero regression)
+**And** Gmail-specific tests pass from their new location
+
+**Tasks:**
+
+- [ ] 2.1: Create `src/plugins/gmail/index.ts` — implements `IConnectorPlugin`, `onLoad()` initializes GmailService + GmailScanService, registers IPC handlers
+- [ ] 2.2: Move `src/services/kg/integrations/Gmail*.ts` (8 files) → `src/plugins/gmail/services/`
+- [ ] 2.3: Move `src/services/kg/integrations/emailParser.ts` → `src/plugins/gmail/services/`
+- [ ] 2.4: Move `src/services/kg/integrations/gmailApiClient.ts` → `src/plugins/gmail/services/`
+- [ ] 2.5: Move `src/services/kg/integrations/scanning/adapters/GmailScanAdapter.ts` → `src/plugins/gmail/scanning/`
+- [ ] 2.6: Move `src/electron/handlers/migrated/gmailHandlers.ts`, `gmailDataHandlers.ts`, `gmailScanSuggestions.ts` → `src/plugins/gmail/handlers/`
+- [ ] 2.7: Update all internal imports within moved files to use relative paths
+- [ ] 2.8: Replace direct service imports with IPluginContext interface references
+- [ ] 2.9: Update `integration-services.ts` to load Gmail via PluginRegistry
+- [ ] 2.10: Update license headers — EUPL on core, commercial on plugin files
+- [ ] 2.11: Update test imports to reference new file locations
+- [ ] 2.12: Verify `npm run typecheck`, `npm run lint`, `npm test` all pass
+
+---
+
+### Story 34.3: End-to-End Validation
+
+As a developer,
+I want comprehensive validation that the plugin system and Gmail extraction work correctly,
+So that I have confidence before extracting more integrations.
+
+**Acceptance Criteria:**
+
+**Given** the plugin system is implemented and Gmail is extracted
+**When** validation runs
+**Then** all 13,400+ tests pass
+**And** `npm run typecheck` passes with zero errors
+**And** `npm run lint` passes with zero warnings
+**And** the app boots successfully and all integration pages load
+
+**Given** Gmail plugin is enabled
+**When** I test the full OAuth flow
+**Then** Connect Gmail → OAuth consent → token stored → scan emails → discover contacts → review suggestions → disconnect — all work
+
+**Given** Gmail plugin is disabled in settings
+**When** the app boots
+**Then** Gmail-related UI shows a disabled state
+**And** no Gmail IPC handlers respond
+**And** the rest of the app is fully functional
+
+**Given** Gmail plugin's `onLoad()` is artificially made to throw
+**When** the app boots
+**Then** the error is logged
+**And** Gmail is marked as `status: 'error'` in PluginRegistry
+**And** all other services and plugins load normally
+**And** the app is fully functional minus Gmail
+
+**Given** the ESLint boundary is tested
+**When** I inspect all files in `src/plugins/gmail/`
+**Then** zero imports from `src/services/**` or `src/repositories/**`
+**And** `src/plugins/core/types.ts` has zero implementation imports
+
+**Tasks:**
+
+- [ ] 3.1: Run full test suite — verify zero regressions
+- [ ] 3.2: Manual test: Gmail OAuth connect/scan/disconnect flow
+- [ ] 3.3: Manual test: disable Gmail plugin in settings, verify app boots without Gmail
+- [ ] 3.4: Test error isolation: mock Gmail onLoad to throw, verify app survives
+- [ ] 3.5: Verify ESLint boundary: no direct core imports in plugin files
+- [ ] 3.6: Verify license headers on all moved files
+
+---
+
+### Story 34.4: IPluginContext Validation Against LinkedIn Requirements
+
+As a developer,
+I want to validate that IPluginContext supports LinkedIn's needs before starting Epic 35,
+So that LinkedIn extraction doesn't require API redesign.
+
+**Acceptance Criteria:**
+
+**Given** IPluginContext is implemented and Gmail is extracted
+**When** I analyze LinkedIn integration code
+**Then** I produce a gap analysis documenting:
+
+- Can LinkedIn's HTTP server (`linkedinApiServer.ts`) be started from `onLoad()`?
+- Does IPluginContext expose enough for LinkedIn's OAuth flow (keychain, OAuthRedirectHandler)?
+- Can LinkedIn register HTTP routes in addition to IPC handlers?
+- Any new IPluginContext methods needed?
+
+**Given** gaps are identified
+**When** the analysis is complete
+**Then** a brief ADR is written to `docs/architecture-decisions/` documenting required IPluginContext changes for LinkedIn
+**And** the ADR is approved before Epic 35 begins
+
+**Tasks:**
+
+- [ ] 4.1: Read LinkedIn integration code: `LinkedInService.ts`, `LinkedInApiHelpers.ts`, `linkedinApiServer.ts`, `linkedinApiHandlers.ts`, `linkedinHandlers.ts`
+- [ ] 4.2: Map each dependency against IPluginContext capabilities
+- [ ] 4.3: Document gaps and propose IPluginContext extensions if needed
+- [ ] 4.4: Write ADR to `docs/architecture-decisions/plugin-api-linkedin-gaps.md`
+
+---
+
+## Epic 35: LinkedIn Plugin Extraction
+
+LinkedIn integration (OAuth, local HTTP server for Chrome extension, enrichment handlers) runs as a connector plugin with clear commercial boundary. Chrome extension files stay in `extensions/linkedin/` — they're already a separate Chrome Web Store artifact. Only Electron-side code moves.
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P4 (dynamic IPC + HTTP registration), FR-P6 (LinkedIn extraction), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (zero test regression), NFR-P2 (typecheck + lint pass), NFR-P3 (no direct core imports), NFR-P5 (EUPL-defensible boundary)
+
+**Dependency:** Epic 34 (Plugin Core Infrastructure + IPluginContext validated against LinkedIn in Story 34.4)
+
+---
+
+### Story 35.1: LinkedIn Plugin Extraction
+
+As a developer,
+I want LinkedIn Electron-side integration code moved to `src/plugins/linkedin/` and loaded via PluginRegistry,
+So that LinkedIn is the second proven connector plugin with commercial licensing.
+
+**Acceptance Criteria:**
+
+**Given** LinkedIn extraction is complete
+**When** I inspect `src/plugins/linkedin/`
+**Then** it contains: `index.ts` (implements `IConnectorPlugin`), services (`LinkedInService.ts`, `LinkedInApiHelpers.ts`), server (`linkedinApiServer.ts`, `linkedinApiHandlers.ts`), and handlers (`linkedinHandlers.ts`)
+**And** all files have commercial license headers
+**And** `extensions/linkedin/` is NOT moved — it stays as-is
+
+**Given** LinkedIn plugin is loaded
+**When** the app starts with `settings.plugins.linkedin.enabled = true`
+**Then** PluginRegistry calls LinkedIn's `onLoad(context)`
+**And** LinkedIn registers its IPC handlers (`kg:linkedin:*`)
+**And** LinkedIn starts its local HTTP server for Chrome extension communication
+**And** LinkedIn OAuth flow works end-to-end
+
+**Given** LinkedIn plugin is disabled
+**When** the app starts
+**Then** no LinkedIn IPC handlers are registered
+**And** no HTTP server is started
+**And** Chrome extension health checks fail gracefully (connection refused)
+
+**Given** LinkedIn plugin files exist
+**When** ESLint runs
+**Then** zero violations — all dependencies come through IPluginContext (plus any extensions identified in Story 34.4)
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/plugins/linkedin/index.ts` — implements `IConnectorPlugin`, `onLoad()` initializes LinkedInService + starts HTTP server, registers IPC handlers
+- [ ] 1.2: Move `src/services/kg/integrations/LinkedInService.ts` → `src/plugins/linkedin/services/`
+- [ ] 1.3: Move `src/services/kg/integrations/LinkedInApiHelpers.ts` → `src/plugins/linkedin/services/`
+- [ ] 1.4: Move `src/electron/linkedinApiServer.ts` → `src/plugins/linkedin/server/`
+- [ ] 1.5: Move `src/electron/linkedinApiHandlers.ts` → `src/plugins/linkedin/server/`
+- [ ] 1.6: Move `src/electron/handlers/migrated/linkedinHandlers.ts` → `src/plugins/linkedin/handlers/`
+- [ ] 1.7: Apply IPluginContext extensions from Story 34.4 ADR if needed
+- [ ] 1.8: Update all internal imports, replace direct service imports with IPluginContext
+- [ ] 1.9: Update `integration-services.ts` to load LinkedIn via PluginRegistry
+- [ ] 1.10: Update license headers
+- [ ] 1.11: Update test imports to reference new file locations
+- [ ] 1.12: Verify `npm run typecheck`, `npm run lint`, `npm test` all pass
+
+---
+
+### Story 35.2: LinkedIn Plugin End-to-End Validation
+
+As a developer,
+I want comprehensive validation that LinkedIn plugin extraction works correctly,
+So that I have confidence the plugin pattern scales beyond Gmail.
+
+**Acceptance Criteria:**
+
+**Given** LinkedIn plugin is extracted
+**When** validation runs
+**Then** all tests pass, typecheck passes, lint passes
+
+**Given** LinkedIn plugin is enabled
+**When** I test the full flow
+**Then** OAuth connect → Chrome extension communication via HTTP → contact enrichment → disconnect — all work
+
+**Given** LinkedIn plugin is disabled
+**When** the app boots
+**Then** LinkedIn UI shows disabled state, HTTP server is not started, Chrome extension health check returns connection refused
+
+**Given** both Gmail and LinkedIn plugins are loaded
+**When** the app boots
+**Then** both plugins coexist without conflicts
+**And** each has its own namespaced settings
+**And** disabling one doesn't affect the other
+
+**Tasks:**
+
+- [ ] 2.1: Run full test suite — verify zero regressions
+- [ ] 2.2: Manual test: LinkedIn OAuth + enrichment flow
+- [ ] 2.3: Manual test: Chrome extension communicates with HTTP server
+- [ ] 2.4: Manual test: disable LinkedIn, verify app boots without it
+- [ ] 2.5: Test coexistence: both Gmail and LinkedIn plugins enabled simultaneously
+- [ ] 2.6: Verify ESLint boundary and license headers
+
+---
+
+## Epic 36: Apple Contacts Plugin Extraction
+
+Apple Contacts bidirectional sync (16 services + 3 repositories + native bridge + sync agent + connector + IPC handler + 4 renderer components) isolated as a platform-specific connector plugin, cleanly excludable on non-macOS platforms.
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P4 (dynamic IPC registration), FR-P7 (Apple Contacts extraction), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (zero test regression), NFR-P2 (typecheck + lint), NFR-P3 (no direct core imports), NFR-P5 (EUPL boundary)
+
+**Dependency:** Epics 34 + 35 (proven plugin pattern + mature ElectronConnectorContext)
+
+**Key challenges:**
+
+- 3 repositories (`AppleSyncStateRepository`, `ChangeQueueRepository`, `WriteBackQueueRepository`) need direct DB access — `ElectronConnectorContext.db` already supports this
+- Native bridge (`MacContactsBridge`, `AppleScriptTemplates`) is platform-specific — must stay accessible from plugin but may remain in `src/electron/native/` or move to plugin
+- Bidirectional sync agent (`AppleContactsSyncAgent`) orchestrates multiple services
+- 30+ IPC channels on `macContacts:*` prefix — largest handler set of any plugin
+- 4 renderer components are tightly coupled to Apple-specific IPC channels
+
+---
+
+### Story 36.1: Apple Contacts Plugin Extraction
+
+As a developer,
+I want Apple Contacts integration code moved to `src/plugins/apple-contacts/` and loaded via PluginRegistry,
+So that Apple Contacts is the third proven connector plugin with a commercial license boundary and can be excluded on non-macOS platforms.
+
+**Acceptance Criteria:**
+
+**Given** Apple Contacts extraction is complete
+**When** I inspect `src/plugins/apple-contacts/`
+**Then** it contains:
+
+- `index.ts` (implements `IConnectorPlugin`)
+- `services/` — `AppleContactsSyncService.ts`, `AppleContactsWriteBack.ts`, `AppleContactsContactMethodSync.ts`, `AppleContactsFormatConversion.ts`, `AppleContactsCompanyHandler.ts`, `AppleContactsImportSync.ts`, `AppleContactsPerformance.ts`, `AppleContactsAutoSyncScheduler.ts`, `MacContactsChangeDetector.ts`, `MacContactsChangeService.ts`, `ConflictDetectionService.ts`, `WriteBackQueueService.ts`
+- `repositories/` — `AppleSyncStateRepository.ts`, `ChangeQueueRepository.ts`, `WriteBackQueueRepository.ts`
+- `types/` — `AppleContactsSyncService.types.ts`
+- `native/` — `MacContactsBridge.ts`, `AppleScriptTemplates.ts`
+- `agent/` — `AppleContactsSyncAgent.ts`
+- `connector/` — `AppleContactsConnector.ts`
+- `handlers/` — `macContactHandlers.ts`
+  **And** all files have commercial license headers (not EUPL)
+
+**Given** Apple Contacts plugin is loaded
+**When** the app starts on macOS with `settings.plugins.appleContacts.enabled = true`
+**Then** PluginRegistry calls Apple Contacts' `onLoad(context)`
+**And** Apple Contacts registers its IPC handlers (`macContacts:*`)
+**And** bidirectional sync works end-to-end (import, change detection, write-back, auto-sync)
+
+**Given** Apple Contacts plugin is disabled
+**When** the app starts with `settings.plugins.appleContacts.enabled = false`
+**Then** no `macContacts:*` IPC handlers are registered
+**And** no auto-sync scheduler is started
+**And** the renderer receives an error if it tries to call `macContacts:*` channels
+**And** the rest of the app functions normally
+
+**Given** the app runs on a non-macOS platform (Windows/Linux)
+**When** the plugin attempts to load
+**Then** the plugin detects the platform and skips initialization gracefully
+**And** the plugin reports `status: 'disabled'` with reason `'platform-unsupported'`
+
+**Given** Apple Contacts plugin files exist
+**When** ESLint runs
+**Then** zero violations — all dependencies come through `IPluginContext` / `ElectronConnectorContext`
+**And** no direct imports from `src/services/**` or `src/repositories/**`
+
+**Given** Apple Contacts extraction is complete
+**When** `npm test` runs
+**Then** all existing tests pass (zero regression)
+**And** Apple Contacts tests pass from their new location
+
+**Tasks:**
+
+- [ ] 1.1: Create `src/plugins/apple-contacts/index.ts` — implements `IConnectorPlugin`, `onLoad()` initializes `AppleContactsSyncService` + repositories + sync agent, registers all `macContacts:*` IPC handlers. Detect non-macOS and skip.
+- [ ] 1.2: Move `src/services/kg/integrations/AppleContacts*.ts` (8 service files) → `src/plugins/apple-contacts/services/`
+- [ ] 1.3: Move `src/services/kg/integrations/MacContacts*.ts` (2 files) → `src/plugins/apple-contacts/services/`
+- [ ] 1.4: Move `src/services/kg/integrations/ConflictDetectionService.ts` → `src/plugins/apple-contacts/services/`
+- [ ] 1.5: Move `src/services/kg/integrations/WriteBackQueueService.ts` → `src/plugins/apple-contacts/services/`
+- [ ] 1.6: Move `src/repositories/AppleSyncStateRepository.ts`, `ChangeQueueRepository.ts`, `WriteBackQueueRepository.ts` → `src/plugins/apple-contacts/repositories/`
+- [ ] 1.7: Move `src/services/kg/integrations/AppleContactsSyncService.types.ts` → `src/plugins/apple-contacts/types/`
+- [ ] 1.8: Move `src/electron/native/MacContactsBridge.ts`, `AppleScriptTemplates.ts` → `src/plugins/apple-contacts/native/`
+- [ ] 1.9: Move `src/services/kg/agents/AppleContactsSyncAgent.ts` → `src/plugins/apple-contacts/agent/`
+- [ ] 1.10: Move `src/services/kg/integrations/connectors/AppleContactsConnector.ts` → `src/plugins/apple-contacts/connector/`
+- [ ] 1.11: Move `src/electron/handlers/migrated/macContactHandlers.ts` → `src/plugins/apple-contacts/handlers/`
+- [ ] 1.12: Update all internal imports within moved files to use relative paths
+- [ ] 1.13: Replace direct service/repository imports with `ElectronConnectorContext` interface references — repositories use `context.db` for database access
+- [ ] 1.14: Update `integration-services.ts` to load Apple Contacts via PluginRegistry instead of direct initialization
+- [ ] 1.15: Update license headers — EUPL on core, commercial on plugin files
+- [ ] 1.16: Update test imports to reference new file locations
+- [ ] 1.17: Verify `npm run typecheck`, `npm run lint`, `npm test` all pass
+
+---
+
+### Story 36.2: Apple Contacts Plugin End-to-End Validation
+
+As a developer,
+I want comprehensive validation that Apple Contacts plugin extraction works correctly,
+So that I have confidence the plugin pattern handles complex bidirectional sync with repositories.
+
+**Acceptance Criteria:**
+
+**Given** Apple Contacts plugin is extracted
+**When** validation runs
+**Then** all tests pass, `npm run typecheck` passes, `npm run lint` passes with zero warnings
+
+**Given** Apple Contacts plugin is enabled on macOS
+**When** I test the full sync flow
+**Then** import from Mac Contacts → change detection → conflict resolution → write-back to Mac Contacts → auto-sync scheduling — all work
+
+**Given** Apple Contacts plugin is disabled
+**When** the app boots
+**Then** Apple Contacts UI shows a disabled state
+**And** no auto-sync scheduler runs
+**And** the rest of the app is fully functional
+
+**Given** all three connector plugins are loaded (Gmail + LinkedIn + Apple Contacts)
+**When** the app boots
+**Then** all three plugins coexist without conflicts
+**And** each has its own namespaced settings
+**And** disabling one doesn't affect the others
+
+**Given** Apple Contacts plugin's `onLoad()` is artificially made to throw
+**When** the app boots
+**Then** the error is logged
+**And** Apple Contacts is marked as `status: 'error'` in PluginRegistry
+**And** all other services and plugins load normally
+
+**Given** the app runs on a non-macOS platform
+**When** the app boots
+**Then** the Apple Contacts plugin is not loaded
+**And** no macOS-specific code is executed
+**And** no errors appear in logs
+
+**Tasks:**
+
+- [ ] 2.1: Run full test suite — verify zero regressions
+- [ ] 2.2: Manual test on macOS: full import → change detection → write-back cycle
+- [ ] 2.3: Manual test: auto-sync triggers correctly on schedule
+- [ ] 2.4: Manual test: conflict resolution dialog works for bidirectional conflicts
+- [ ] 2.5: Manual test: disable Apple Contacts plugin, verify app boots without it
+- [ ] 2.6: Test coexistence: Gmail + LinkedIn + Apple Contacts all enabled simultaneously
+- [ ] 2.7: Test error isolation: mock `onLoad()` to throw, verify app survives
+- [ ] 2.8: Verify ESLint boundary: no direct core imports in plugin files
+- [ ] 2.9: Verify license headers on all moved files
+
+---
+
+## Epic 37: Outlook 365 Integration Plugin _(NEW)_
+
+Users can connect their Microsoft Outlook 365 account to discover and sync contacts — built as a connector plugin from day one using the established IPluginContext and IConnectorPlugin interfaces. This is the first integration built natively as a plugin, validating that the architecture works for new integrations (not just extractions).
+
+**FRs covered:** FR-P1 (IPlugin interface), FR-P8 (Outlook 365 new plugin), FR-P9 (license headers)
+**NFRs covered:** NFR-P1 (tests pass), NFR-P2 (typecheck + lint), NFR-P3 (no direct core imports), NFR-P5 (EUPL boundary)
+
+**Dependency:** Epic 34 (Plugin Core Infrastructure)
+
+---
+
+### Story 37.1: Microsoft OAuth Validation
+
+As a developer,
+I want to validate that the existing OAuthRedirectHandler works with Microsoft Identity Platform,
+So that Outlook 365 can authenticate using proven infrastructure.
+
+**Acceptance Criteria:**
+
+**Given** the existing `OAuthRedirectHandler` in `src/electron/oauth/`
+**When** I configure it for Microsoft Identity Platform (MSAL authorization code + PKCE)
+**Then** the OAuth flow completes: redirect → authorization code → token exchange → access token stored in keychain
+**And** the token can be used to call Microsoft Graph API (`/me` endpoint)
+
+**Given** OAuthRedirectHandler needs modifications for Microsoft
+**When** changes are needed
+**Then** they are made in a backward-compatible way (Gmail flow unaffected)
+**And** changes are documented in an ADR
+
+**Given** the OAuth flow completes
+**When** tokens are stored
+**Then** access token and refresh token are in the OS keychain under a Microsoft-specific service name
+**And** token refresh works when access token expires
+
+**Tasks:**
+
+- [ ] 1.1: Register a Microsoft Azure AD app for development (client ID, redirect URI)
+- [ ] 1.2: Test OAuthRedirectHandler with Microsoft OAuth2 endpoints
+- [ ] 1.3: If modifications needed, update OAuthRedirectHandler with backward compatibility
+- [ ] 1.4: Write integration test: Microsoft OAuth token exchange + /me API call
+- [ ] 1.5: Document findings in `docs/architecture-decisions/outlook-oauth-validation.md`
+
+---
+
+### Story 37.2: Outlook Architecture Spike — People API vs Mail API
+
+As a product owner,
+I want to understand whether Outlook 365 should sync contacts directly via People API or discover them from email like Gmail,
+So that we choose the right architecture before building.
+
+**Acceptance Criteria:**
+
+**Given** Microsoft Graph API access is available (from Story 37.1)
+**When** I evaluate the two approaches
+**Then** I produce an ADR comparing:
+
+- **People API**: Direct contact sync (like Apple Contacts) — `GET /me/contacts`, `GET /me/people`
+- **Mail API**: Email-based discovery (like Gmail) — `GET /me/messages`, extract contacts from headers
+- Hybrid: People API for known contacts + Mail for discovering new ones
+
+**Given** the ADR is complete
+**When** the decision is documented
+**Then** it includes: API capabilities, rate limits, data quality, user experience implications, and a recommendation
+**And** Stories 37.3+ can be scoped based on the chosen approach
+
+**Tasks:**
+
+- [ ] 2.1: Explore Microsoft Graph People API — endpoints, data fields, pagination, rate limits
+- [ ] 2.2: Explore Microsoft Graph Mail API — message headers, contact extraction feasibility
+- [ ] 2.3: Compare data quality: People API contacts vs email-extracted contacts
+- [ ] 2.4: Write ADR to `docs/architecture-decisions/outlook-contact-source.md`
+- [ ] 2.5: Scope Stories 37.3+ based on ADR decision
+
+---
+
+### Stories 37.3+: To Be Detailed After Architecture Spike
+
+Stories for Outlook 365 contact sync, company extraction, review flow, and disconnect will be scoped after Story 37.2 resolves the People API vs Mail API decision. The architecture spike determines whether Outlook follows Gmail's scan-discover-suggest pipeline or Apple Contacts' direct sync model.
+
+---

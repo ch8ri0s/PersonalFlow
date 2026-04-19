@@ -3,6 +3,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../app/useToast';
 import { logger } from '../../utils/logger';
+import {
+  entityDirectClient,
+  companyClient,
+  relationDirectClient,
+} from '../../ipc/clients';
 import type { Company } from '../../types/domain/company';
 import type { Note } from '../../types/entities';
 
@@ -73,7 +78,7 @@ export function useCompanyDetail(
       setError(null);
 
       // Load company details using typed API
-      const companyResult = await window.kg.entity.get({ id: companyId });
+      const companyResult = await entityDirectClient.get({ id: companyId });
 
       if (!companyResult.success) {
         throw new Error(
@@ -89,17 +94,18 @@ export function useCompanyDetail(
       setCompany(companyData);
 
       // Load contacts with employment data using dedicated handler
-      const contactsResult = await window.kg.invoke('company:getContacts', {
+      const contactsResult = await companyClient.getContacts({
         companyId,
         includeFormer: true,
       });
 
       if (contactsResult.success && contactsResult.data) {
+        const contactData = contactsResult.data as any;
         const {
           contacts: contactList,
           totalCurrent: current,
           totalFormer: former,
-        } = contactsResult.data;
+        } = contactData;
         setContacts(contactList || []);
         setTotalCurrent(current || 0);
         setTotalFormer(former || 0);
@@ -134,7 +140,7 @@ export function useCompanyDetail(
       setIsLoadingNotes(true);
 
       // Load notes using relationship traversal
-      const relationResult = await window.kg.relation.traverse(companyId, {
+      const relationResult = await relationDirectClient.traverse(companyId, {
         depth: 1,
         relation_type: 'has_note',
         direction: 'outgoing', // Company points to Note
@@ -177,9 +183,24 @@ export function useCompanyDetail(
   }, [t, toast]);
 
   const handleDelete = useCallback(async () => {
-    // TODO: Implement delete functionality with confirmation
-    toast.error(t('companies.deleteFunctionalityComingSoon'));
-  }, [t, toast]);
+    if (!companyId) return;
+    try {
+      const result = await entityDirectClient.delete({ id: companyId });
+      if (!result.success) {
+        throw new Error(result.error || t('companies.deleteError'));
+      }
+      toast.success(t('companies.companyDeleted'));
+      // Navigate back to companies list
+      window.location.hash = '#/companies';
+    } catch (err) {
+      const errorObj = err instanceof Error ? err : new Error(String(err));
+      logger.error('Error deleting company', {
+        companyId,
+        error: errorObj.message,
+      });
+      toast.error(errorObj.message);
+    }
+  }, [companyId, t, toast]);
 
   const handleAddContact = useCallback(() => {
     setShowAddContactModal(true);

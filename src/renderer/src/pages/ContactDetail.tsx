@@ -62,6 +62,7 @@ import { EntityNotesTab } from '../components/Notes';
 import { NoteEditorDialog } from '../components/CompanyDetail';
 import type { EmploymentData } from '../components/Employment';
 import { logger } from '../utils/logger';
+import { contactClient } from '../ipc/clients';
 import type { Contact } from '../types/contacts';
 import type { Company } from '../types/entities';
 import type { CascadeImpact } from '../hooks/domain/useContactDelete';
@@ -242,7 +243,7 @@ const ContactDetail: React.FC = () => {
   // Story 3-4, Task 5: Used to refresh lastInteraction when note is added
   const refetchContactDetails = useCallback(async () => {
     if (!id) return;
-    const response = await window.kg.contact.getDetail({
+    const response = await contactClient.getDetail({
       id,
       includeEmployment: true,
       includeLastInteraction: true,
@@ -251,7 +252,7 @@ const ContactDetail: React.FC = () => {
       throw new Error('Contact not found');
     }
     const { contact: c, employment: emp, lastInteraction: li } = response.data;
-    setContact(c as Contact);
+    setContact(c);
     if (emp?.length) {
       setEmploymentHistory(emp as EmploymentData[]);
       const primary = emp[0] as EmploymentDataWithCompany;
@@ -263,7 +264,7 @@ const ContactDetail: React.FC = () => {
       setCompany(null);
     }
     // Set last interaction (Story 3-4)
-    setLastInteraction(li || null);
+    setLastInteraction((li as LastInteraction) || null);
   }, [id]);
 
   // Notes management using custom hook

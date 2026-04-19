@@ -278,7 +278,9 @@ describe('usePreSaveDuplicateCheck', () => {
 
       let checkResult: any;
       await act(async () => {
-        checkResult = await result.current.checkDuplicates(sampleContactFormData);
+        checkResult = await result.current.checkDuplicates(
+          sampleContactFormData
+        );
       });
 
       expect(checkResult).toBeNull();
@@ -292,7 +294,9 @@ describe('usePreSaveDuplicateCheck', () => {
 
       let checkResult: any;
       await act(async () => {
-        checkResult = await result.current.checkDuplicates(sampleContactFormData);
+        checkResult = await result.current.checkDuplicates(
+          sampleContactFormData
+        );
       });
 
       expect(checkResult).not.toBeNull();
@@ -339,7 +343,9 @@ describe('usePreSaveDuplicateCheck', () => {
 
       let checkResult: any;
       await act(async () => {
-        checkResult = await result.current.checkDuplicates(sampleContactFormData);
+        checkResult = await result.current.checkDuplicates(
+          sampleContactFormData
+        );
       });
 
       expect(checkResult).toBeNull();
@@ -355,7 +361,9 @@ describe('usePreSaveDuplicateCheck', () => {
 
       let checkResult: any;
       await act(async () => {
-        checkResult = await result.current.checkDuplicates(sampleContactFormData);
+        checkResult = await result.current.checkDuplicates(
+          sampleContactFormData
+        );
       });
 
       expect(checkResult).toBeNull();
@@ -413,7 +421,9 @@ describe('usePreSaveDuplicateCheck', () => {
         await result.current.checkDuplicates(sampleUnifiedFormData);
       });
 
-      expect(mockCheckForDuplicates).toHaveBeenCalledWith(sampleUnifiedFormData);
+      expect(mockCheckForDuplicates).toHaveBeenCalledWith(
+        sampleUnifiedFormData
+      );
     });
 
     it('should clear previous error on new check', async () => {
@@ -462,7 +472,9 @@ describe('usePreSaveDuplicateCheck', () => {
         await result.current.checkDuplicates(sampleContactFormData);
       });
 
-      expect(result.current.duplicateResult?.matches[0].matchType).toBe('exact');
+      expect(result.current.duplicateResult?.matches[0].matchType).toBe(
+        'exact'
+      );
       expect(result.current.duplicateResult?.matches[0].confidence).toBe(0.95);
     });
 
@@ -488,7 +500,9 @@ describe('usePreSaveDuplicateCheck', () => {
         await result.current.checkDuplicates(sampleContactFormData);
       });
 
-      expect(result.current.duplicateResult?.matches[0].matchType).toBe('similar');
+      expect(result.current.duplicateResult?.matches[0].matchType).toBe(
+        'similar'
+      );
       expect(result.current.duplicateResult?.matches[0].confidence).toBe(0.75);
     });
 
@@ -514,7 +528,9 @@ describe('usePreSaveDuplicateCheck', () => {
         await result.current.checkDuplicates(sampleContactFormData);
       });
 
-      expect(result.current.duplicateResult?.matches[0].matchType).toBe('possible');
+      expect(result.current.duplicateResult?.matches[0].matchType).toBe(
+        'possible'
+      );
       expect(result.current.duplicateResult?.matches[0].confidence).toBe(0.55);
     });
   });
@@ -580,7 +596,9 @@ describe('usePreSaveDuplicateCheck', () => {
         await result.current.checkDuplicates(sampleContactFormData);
       });
 
-      expect(result.current.duplicateResult?.suggestedAction).toBe('create_new');
+      expect(result.current.duplicateResult?.suggestedAction).toBe(
+        'create_new'
+      );
     });
   });
 
@@ -619,7 +637,9 @@ describe('usePreSaveDuplicateCheck', () => {
 
       let checkResult: any;
       await act(async () => {
-        checkResult = await result.current.checkDuplicates(sampleContactFormData);
+        checkResult = await result.current.checkDuplicates(
+          sampleContactFormData
+        );
       });
 
       expect(checkResult).toBeNull();
@@ -917,7 +937,9 @@ describe('usePreSaveDuplicateCheck', () => {
         await result.current.checkDuplicates(sampleContactFormData);
       });
 
-      expect(result.current.duplicateResult?.matches[0].company).toBe('Acme Corp');
+      expect(result.current.duplicateResult?.matches[0].company).toBe(
+        'Acme Corp'
+      );
     });
   });
 
@@ -1038,29 +1060,25 @@ describe('usePreSaveDuplicateCheck', () => {
       });
 
       expect(result.current.duplicateResult?.matches).toHaveLength(3);
-      expect(result.current.duplicateResult?.matches[0].matchType).toBe('exact');
-      expect(result.current.duplicateResult?.matches[1].matchType).toBe('similar');
-      expect(result.current.duplicateResult?.matches[2].matchType).toBe('similar');
+      expect(result.current.duplicateResult?.matches[0].matchType).toBe(
+        'exact'
+      );
+      expect(result.current.duplicateResult?.matches[1].matchType).toBe(
+        'similar'
+      );
+      expect(result.current.duplicateResult?.matches[2].matchType).toBe(
+        'similar'
+      );
     });
   });
 
   describe('cleanup', () => {
-    it('should cancel checker on unmount', () => {
-      const mockCancel = vi.fn();
-      const DuplicateChecker = vi.fn().mockImplementation(() => ({
-        cancel: mockCancel,
-      }));
-      vi.doMock('../../../src/renderer/src/utils/duplicateDetection', () => ({
-        checkForDuplicates: mockCheckForDuplicates,
-        DuplicateChecker,
-      }));
-
-      const { unmount } = renderHook(() => usePreSaveDuplicateCheck());
-
-      unmount();
-
-      // The cleanup should have been called
-      // Note: Due to how the hook initializes, this may vary
-    });
+    // vi.doMock after renderHook does not rewire the hook's imports, and the
+    // hook only instantiates DuplicateChecker on check() — not on mount. A
+    // meaningful assertion here needs top-level mock + triggering a check
+    // before unmount. Marked todo rather than asserting nothing.
+    it.todo(
+      'should cancel checker on unmount (needs top-level mock + triggered check)'
+    );
   });
 });

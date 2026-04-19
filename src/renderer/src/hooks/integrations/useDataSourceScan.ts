@@ -7,7 +7,8 @@
  * via generic `datasource:${sourceId}:*` IPC channels.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { createDatasourceEvents } from '../../ipc/clients';
 
 export interface DataSourceScanProgress {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
@@ -82,24 +83,16 @@ export function useDataSourceScan(sourceId: string): UseDataSourceScanReturn {
   const [progress, setProgress] =
     useState<DataSourceScanProgress>(IDLE_PROGRESS);
   const [error, setError] = useState<string | null>(null);
-  const unsubscribeRef = useRef<(() => void) | null>(null);
+  const events = useMemo(() => createDatasourceEvents(sourceId), [sourceId]);
 
   // Subscribe to progress events on the generic channel
   useEffect(() => {
-    unsubscribeRef.current = window.kg.on(
-      `datasource:${sourceId}:scan:progress`,
-      (rawProgress: any) => {
-        setProgress(transformProgress(rawProgress as Record<string, unknown>));
-      }
-    );
-
-    return () => {
-      if (unsubscribeRef.current) {
-        unsubscribeRef.current();
-        unsubscribeRef.current = null;
-      }
-    };
-  }, [sourceId]);
+    return events.on('scan:progress', (rawProgress) => {
+      setProgress(
+        transformProgress(rawProgress as unknown as Record<string, unknown>)
+      );
+    });
+  }, [events]);
 
   const startScan = useCallback(
     async (options?: { incremental?: boolean; maxEmails?: number }) => {

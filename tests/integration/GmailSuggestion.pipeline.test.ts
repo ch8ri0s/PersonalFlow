@@ -22,7 +22,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import { AISuggestionRepository } from '../../src/repositories/AISuggestionRepository';
 import { SuggestionApprovalService } from '../../src/services/kg/workflows/SuggestionApprovalService';
-import { createSuggestionsFromScan } from '../../src/electron/handlers/migrated/gmailScanSuggestions';
+import { createSuggestionsFromScan } from '../../src/plugins/gmail/handlers/gmailScanSuggestions';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -61,6 +61,7 @@ function createTestDatabase(): Database.Database {
     CREATE TABLE dismissed_email_blocklist (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'user_dismissed',
       dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
       dismissed_by TEXT,
       suggestion_id TEXT,
@@ -194,7 +195,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         getDiscoveredContacts: () => ({ success: true, data: contacts }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService,
+        repo
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toMatchObject({
@@ -262,7 +266,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         getDiscoveredContacts: () => ({ success: false }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService,
+        repo
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('No discovered contacts available');
@@ -284,7 +291,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
       await createSuggestionsFromScan(mockGmailScanService, repo);
 
       // Second scan with same contacts
-      const result = await createSuggestionsFromScan(mockGmailScanService, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService,
+        repo
+      );
 
       expect(result.success).toBe(true);
       expect(result.data!.suggestions_created).toBe(0);
@@ -322,7 +332,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService2, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService2,
+        repo
+      );
 
       expect(result.data!.suggestions_created).toBe(1);
       expect(result.data!.duplicates_skipped).toBe(3);
@@ -361,7 +374,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         getDiscoveredContacts: () => ({ success: true, data: contactsLower }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService2, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService2,
+        repo
+      );
 
       expect(result.data!.duplicates_skipped).toBe(1);
       expect(result.data!.suggestions_created).toBe(0);
@@ -417,7 +433,9 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
       // created + approved + entity_created
       expect(audits.length).toBeGreaterThanOrEqual(3);
 
-      const entityCreatedAudit = audits.find((a) => a.action === 'entity_created');
+      const entityCreatedAudit = audits.find(
+        (a) => a.action === 'entity_created'
+      );
       expect(entityCreatedAudit).toBeDefined();
       expect(entityCreatedAudit!.entityId).toBe(result.data!.entity!.id);
       expect(entityCreatedAudit!.userId).toBe('user-1');
@@ -526,7 +544,9 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
     it('should allow unblocking an email', async () => {
       // Get email before dismissal
       const suggestion = await repo.findByIdAsEntity(suggestionIds[0]);
-      const email = ((suggestion?.payload as any)?.email as string).toLowerCase();
+      const email = (
+        (suggestion?.payload as any)?.email as string
+      ).toLowerCase();
 
       await approvalService.dismissSuggestion(suggestionIds[0], 'user-1');
 
@@ -558,7 +578,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
       const firstId = pending[0].id;
 
       // Defer
-      const deferResult = await approvalService.deferSuggestion(firstId, 'user-1');
+      const deferResult = await approvalService.deferSuggestion(
+        firstId,
+        'user-1'
+      );
       expect(deferResult.success).toBe(true);
       expect(deferResult.data!.status).toBe('deferred');
 
@@ -694,10 +717,12 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
       oldDate.setDate(oldDate.getDate() - 45);
       const oldIso = oldDate.toISOString();
 
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO ai_suggestions (id, suggestion_type, payload, confidence, status, source_context, created_at, updated_at)
         VALUES (?, ?, ?, ?, 'pending', 'gmail_scan', ?, ?)
-      `).run(
+      `
+      ).run(
         'old-suggestion-1',
         'contact',
         JSON.stringify({ email: 'old@example.com' }),
@@ -763,7 +788,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         getDiscoveredContacts: () => ({ success: true, data: contacts }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService,
+        repo
+      );
 
       expect(result.success).toBe(true);
       expect(result.data!.suggestions_created).toBe(3); // Only human contacts
@@ -805,7 +833,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         getDiscoveredContacts: () => ({ success: true, data: contacts }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService,
+        repo
+      );
 
       expect(result.data!.suggestions_created).toBe(1); // Only Alice
       expect(result.data!.noise_filtered).toBe(2); // newsletter + marketing
@@ -941,7 +972,10 @@ describe('Gmail Suggestion Pipeline (E2E)', () => {
         getDiscoveredContacts: () => ({ success: true, data: contacts }),
       } as any;
 
-      const result = await createSuggestionsFromScan(mockGmailScanService, repo);
+      const result = await createSuggestionsFromScan(
+        mockGmailScanService,
+        repo
+      );
 
       // total_discovered includes ALL contacts, even filtered ones
       expect(result.data!.total_discovered).toBe(3);

@@ -4,7 +4,7 @@
  * Integrates with local Ollama installation for advanced AI features
  */
 
-import type { DatabaseService } from '../../types/services';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity } from '../kg/EntityService.types';
 import type {
   AIProvider,
@@ -26,7 +26,7 @@ export class OllamaProvider implements AIProvider {
   };
 
   constructor(
-    private db: DatabaseService,
+    private db: IDatabaseAccess,
     config?: ProviderConfig
   ) {
     this.config = {

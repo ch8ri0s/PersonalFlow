@@ -20,6 +20,98 @@ function isNetworkPage() {
 }
 
 /**
+ * Wait until the LinkedIn SPA has rendered profile content.
+ * LinkedIn injects content into #profile-content or .scaffold-layout__main.
+ * We poll document.title and a few container selectors until something appears,
+ * then add a short settle delay for React to finish rendering child nodes.
+ */
+function waitForProfileContent(timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    const start = Date.now();
+    const SETTLE_MS = 800; // extra wait after container appears
+
+    function check() {
+      const elapsed = Date.now() - start;
+      const container =
+        document.querySelector('.scaffold-layout__main') ||
+        document.querySelector('#profile-content') ||
+        document.querySelector('main') ||
+        document.querySelector('[data-view-name="profile-top-card"]');
+
+      if (container) {
+        // Container found — wait for React to finish rendering children
+        setTimeout(resolve, SETTLE_MS);
+      } else if (elapsed >= timeoutMs) {
+        resolve(); // give up, try anyway
+      } else {
+        setTimeout(check, 300);
+      }
+    }
+    check();
+  });
+}
+
+/**
+ * Extract name, headline, and location from the LinkedIn profile top card.
+ *
+ * LinkedIn now uses fully obfuscated, deploy-time-generated class names.
+ * We use structural heuristics instead:
+ *  - The top card is the first <section> inside .scaffold-layout__main
+ *  - Within it, leaf text nodes appear in a consistent order:
+ *    [0] name (H2 or first meaningful text, ~5-40 chars, no digits)
+ *    [1] headline (longest text near top, typically 20-120 chars)
+ *    [2] company/location (short, follows headline)
+ *  - Location is identified by geo keywords or being preceded by company
+ */
+function extractTopCardData() {
+  const result = { name: '', headline: '', location: '' };
+
+  const main = document.querySelector('.scaffold-layout__main') || document.querySelector('main');
+  if (!main) return result;
+
+  // The top card is the first section
+  const topSection = main.querySelector('section');
+  if (!topSection) return result;
+
+  // Collect all leaf text elements (no children, visible text)
+  const leaves = Array.from(topSection.querySelectorAll('h1, h2, h3, p, span'))
+    .filter(el => {
+      if (el.children.length > 0) return false;
+      const text = el.textContent.trim();
+      return text.length > 2 && text.length < 200;
+    });
+
+  // Name: first H2, or fall back to page title parse
+  const nameEl = topSection.querySelector('h1') || topSection.querySelector('h2');
+  if (nameEl) {
+    result.name = nameEl.textContent.trim();
+  }
+
+  // Headline: the first P/SPAN after the name that is longer than 20 chars
+  // and doesn't look like a follower count or location
+  const locationPatterns = /\b(United States|Canada|UK|Australia|France|Germany|India|Remote|Area)\b/i;
+  const followerPattern = /\d[\d,]+ (followers|connections)/i;
+  const shortLinkPattern = /^https?:\/\//;
+
+  let headlineFound = false;
+  for (const el of leaves) {
+    const text = el.textContent.trim();
+    if (!headlineFound && text.length >= 20 && !followerPattern.test(text) && !shortLinkPattern.test(text) && el !== nameEl) {
+      result.headline = text;
+      headlineFound = true;
+      continue;
+    }
+    // Location: short text with geo keywords, or 3rd/4th text block
+    if (headlineFound && !result.location && text.length < 80 && (locationPatterns.test(text) || text.includes(','))) {
+      result.location = text;
+      break;
+    }
+  }
+
+  return result;
+}
+
+/**
  * Extract contact data from an individual LinkedIn profile page
  */
 function extractProfileData() {
@@ -40,73 +132,77 @@ function extractProfileData() {
   // LinkedIn URL (always available)
   data.linkedin_url = cleanLinkedInUrl(window.location.href);
 
-  // Name — multiple selectors for resilience
-  const nameEl =
-    document.querySelector('h1.text-heading-xlarge') ||
-    document.querySelector('h1.inline.t-24') ||
-    document.querySelector('.pv-top-card h1') ||
-    document.querySelector('[data-anonymize="person-name"]');
+  // --- Voyager API data (primary source) ---
+  // voyager-interceptor.js (MAIN world) writes this when it captures a
+  // /voyager/api/identity/dash/profiles response. Provides clean, structured
+  // firstName/lastName/headline/jobTitle/company — no DOM parsing needed.
+  // Verify profileUrl matches current page to avoid stale SPA data.
+  const voyager = window.__pf_voyager_data;
+  const voyagerFresh = voyager && (
+    !voyager.profileUrl ||
+    voyager.profileUrl.includes(window.location.pathname)
+  );
 
-  if (nameEl) {
-    const fullName = nameEl.textContent.trim();
-    const parts = splitName(fullName);
-    data.first_name = parts.first;
-    data.last_name = parts.last;
+  if (voyagerFresh) {
+    delete window.__pf_voyager_data;
+    console.log('[PersonalFLOW] Using Voyager data');
+    data.first_name = voyager.firstName || '';
+    data.last_name = voyager.lastName || '';
+    data.headline = voyager.headline || '';
+    data.job_title = voyager.jobTitle || '';
+    data.company = voyager.company || '';
+    data.company_logo_url = voyager.companyLogoUrl || '';
+  } else {
+    // --- DOM fallback (used when Voyager call was not observed or data is stale) ---
+    if (voyager) delete window.__pf_voyager_data; // clear stale data
+    console.log('[PersonalFLOW] Voyager data absent — using DOM');
+
+    // LinkedIn now uses fully obfuscated class names that change with every deploy.
+    // Strategy: find the top-card container, then extract by position and content heuristics.
+    const topCard = extractTopCardData();
+    if (topCard.name) {
+      const parts = splitName(topCard.name);
+      data.first_name = parts.first;
+      data.last_name = parts.last;
+    }
+    if (topCard.headline) data.headline = topCard.headline;
+    if (topCard.location) data.location = topCard.location;
+
+    // Experience section — primary source for job_title, company, and company logo
+    const experienceData = extractCurrentExperience();
+    if (experienceData.jobTitle) data.job_title = experienceData.jobTitle;
+    if (experienceData.company) data.company = experienceData.company;
+    if (experienceData.companyLogoUrl) data.company_logo_url = experienceData.companyLogoUrl;
+
+    // Fallback: parse headline only if experience section didn't yield results
+    if (!data.job_title && !data.company && data.headline) {
+      const parsed = parseHeadline(data.headline);
+      data.job_title = parsed.jobTitle;
+      data.company = parsed.company;
+    }
   }
 
-  // Headline (stored as-is, NOT used for job_title/company)
-  const headlineEl =
-    document.querySelector('.text-body-medium.break-words') ||
-    document.querySelector('.pv-top-card--list .text-body-medium') ||
-    document.querySelector('[data-anonymize="headline"]');
+  // --- Always from DOM regardless of Voyager ---
 
-  if (headlineEl) {
-    data.headline = headlineEl.textContent.trim();
+  // Location — only extract from DOM if not already set (DOM branch sets it above)
+  if (!data.location) {
+    const topCard = extractTopCardData();
+    if (topCard.location) data.location = topCard.location;
   }
 
-  // Location
-  const locationEl =
-    document.querySelector(
-      '.text-body-small.inline.t-black--light.break-words'
-    ) ||
-    document.querySelector('.pv-top-card--list-bullet .text-body-small') ||
-    document.querySelector('[data-anonymize="location"]');
-
-  if (locationEl) {
-    data.location = locationEl.textContent.trim();
-  }
-
-  // Profile photo — multiple selectors for current and legacy LinkedIn DOM
+  // Profile photo — try known selectors then fall back to first profile img in top section
+  const topSection = (document.querySelector('.scaffold-layout__main') || document.querySelector('main'))?.querySelector('section');
   const photoEl =
     document.querySelector('.pv-top-card-profile-picture__image--show') ||
     document.querySelector('.pv-top-card__photo') ||
     document.querySelector('img.profile-photo-edit__preview') ||
-    document.querySelector('.pv-top-card-profile-picture__container img') ||
-    document.querySelector('img.evi-image.lazy-image[alt*="photo"]') ||
-    document.querySelector('.profile-photo-edit img') ||
-    document.querySelector('img[data-anonymize="headshot-photo"]');
+    document.querySelector('img[data-anonymize="headshot-photo"]') ||
+    (topSection ? Array.from(topSection.querySelectorAll('img')).find(img =>
+      img.src && !img.src.includes('ghost') && (img.width >= 48 || img.height >= 48)
+    ) : null);
 
   if (photoEl && photoEl.src && !photoEl.src.includes('ghost')) {
     data.profile_photo_url = photoEl.src;
-  }
-
-  // Experience section — primary source for job_title, company, and company logo
-  const experienceData = extractCurrentExperience();
-  if (experienceData.jobTitle) {
-    data.job_title = experienceData.jobTitle;
-  }
-  if (experienceData.company) {
-    data.company = experienceData.company;
-  }
-  if (experienceData.companyLogoUrl) {
-    data.company_logo_url = experienceData.companyLogoUrl;
-  }
-
-  // Fallback: parse headline only if experience section didn't yield results
-  if (!data.job_title && !data.company && data.headline) {
-    const parsed = parseHeadline(data.headline);
-    data.job_title = parsed.jobTitle;
-    data.company = parsed.company;
   }
 
   // Contact info (if the section is open/visible)
@@ -182,16 +278,31 @@ function splitName(fullName) {
  * Common patterns: "Software Engineer at Acme Corp", "CEO | Acme Corp"
  */
 function parseHeadline(headline) {
-  // Pattern: "Title at Company"
-  const atMatch = headline.match(/^(.+?)\s+at\s+(.+?)$/i);
+  // Pattern: "Title at Company" or "Title @ Company"
+  const atMatch = headline.match(/^(.+?)\s+(?:at|@)\s+(.+?)$/i);
   if (atMatch) {
     return { jobTitle: atMatch[1].trim(), company: atMatch[2].trim() };
   }
 
   // Pattern: "Title | Company" or "Title - Company"
-  const sepMatch = headline.match(/^(.+?)\s*[|–—-]\s*(.+?)$/);
-  if (sepMatch) {
-    return { jobTitle: sepMatch[1].trim(), company: sepMatch[2].trim() };
+  // Only split if there is exactly one separator — multiple separators (e.g.
+  // "Banking Expert | Technical lead | Project manager") means it's a list of
+  // roles, not a "title | company" pattern. Treat the whole thing as job title.
+  const pipeCount = (headline.match(/[|–—]/g) || []).length;
+  if (pipeCount === 1) {
+    const sepMatch = headline.match(/^(.+?)\s*[|–—]\s*(.+?)$/);
+    if (sepMatch) {
+      return { jobTitle: sepMatch[1].trim(), company: sepMatch[2].trim() };
+    }
+  }
+
+  // Pattern: "Title - Company" (dash only, single occurrence)
+  const dashCount = (headline.match(/ - /g) || []).length;
+  if (dashCount === 1) {
+    const dashMatch = headline.match(/^(.+?)\s*-\s*(.+?)$/);
+    if (dashMatch) {
+      return { jobTitle: dashMatch[1].trim(), company: dashMatch[2].trim() };
+    }
   }
 
   // Pattern: "Title, Company"
@@ -217,14 +328,28 @@ function parseHeadline(headline) {
 function extractCurrentExperience() {
   const empty = { jobTitle: '', company: '', companyLogoUrl: '' };
 
-  // Find the experience section anchor
+  // Find the experience section.
+  // LinkedIn renders a hidden <div id="experience"> anchor inside the section,
+  // but its position in the DOM varies. Walk all sections and find the one whose
+  // heading text contains "Experience".
+  let section = null;
   const expAnchor =
     document.querySelector('#experience') ||
     document.querySelector('section.experience-section');
-  if (!expAnchor) return empty;
-
-  // Navigate to the containing <section>
-  const section = expAnchor.closest('section') || expAnchor.parentElement;
+  if (expAnchor) {
+    section = expAnchor.closest('section') || expAnchor.parentElement;
+  }
+  if (!section) {
+    // Fallback: find section whose accessible heading says "Experience"
+    const allSections = document.querySelectorAll('section');
+    for (const s of allSections) {
+      const heading = s.querySelector('h2, h3');
+      if (heading && /^experience$/i.test(heading.textContent.trim())) {
+        section = s;
+        break;
+      }
+    }
+  }
   if (!section) return empty;
 
   // Get the first experience list item
@@ -350,14 +475,43 @@ function cleanLinkedInUrl(url) {
 // --- Self-executing extraction ---
 // Store result on window so the service worker can read it
 // via a follow-up executeScript({ func }) in the same ISOLATED world.
-try {
-  if (isProfilePage()) {
-    window.__personalflow_extraction_result = { type: 'profile', data: extractProfileData() };
-  } else if (isNetworkPage()) {
-    window.__personalflow_extraction_result = { type: 'network', data: extractNetworkContacts() };
-  } else {
-    window.__personalflow_extraction_result = { type: 'unsupported', data: null };
+// Uses an async IIFE so we can await DOM readiness before extracting.
+(async () => {
+  try {
+    const url = window.location.href;
+    console.log('[PersonalFLOW] Extractor running on:', url);
+
+    if (isProfilePage()) {
+      // Wait for LinkedIn's SPA to render the profile container, then settle.
+      await waitForProfileContent(6000);
+
+      const data = extractProfileData();
+
+      // Last-resort name fallback: parse from page title ("Name | LinkedIn")
+      if (!data.first_name && !data.last_name) {
+        const titleMatch = document.title.match(/^(.+?)\s*[\|–]\s*LinkedIn/);
+        if (titleMatch) {
+          const parts = splitName(titleMatch[1].trim());
+          data.first_name = parts.first;
+          data.last_name = parts.last;
+          console.log('[PersonalFLOW] Name from page title:', data.first_name, data.last_name);
+        }
+      }
+
+      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title);
+      window.__personalflow_extraction_result = { type: 'profile', data };
+
+    } else if (isNetworkPage()) {
+      const data = extractNetworkContacts();
+      console.log('[PersonalFLOW] Extracted network contacts:', data.length);
+      window.__personalflow_extraction_result = { type: 'network', data };
+
+    } else {
+      console.log('[PersonalFLOW] Page not a profile or network page');
+      window.__personalflow_extraction_result = { type: 'unsupported', data: null };
+    }
+  } catch (err) {
+    console.error('[PersonalFLOW] Extractor error:', err.message);
+    window.__personalflow_extraction_result = { type: 'error', data: null, error: err.message };
   }
-} catch (err) {
-  window.__personalflow_extraction_result = { type: 'error', data: null, error: err.message };
-}
+})();

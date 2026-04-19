@@ -9,6 +9,7 @@ import {
   Shield,
   Link,
   Bot,
+  Cpu,
   UserCircle,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
@@ -21,6 +22,7 @@ import AISettingsPanel from '../../components/settings/panels/AISettingsPanel';
 import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettingsPanel';
 import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
 import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
+import AIProvidersPanel from '../../components/settings/panels/AIProvidersPanel';
 
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
@@ -36,7 +38,7 @@ interface SettingsTabsProps {
   onTabChange: (tab: string) => void;
   settings: GeneralSettings & AISettings;
   themeMode: 'light' | 'dark' | 'system';
-  updateSetting: (key: keyof Settings, value: Settings[keyof Settings]) => void;
+  updateSettings: (changes: Partial<Settings>) => void;
   setThemeMode: (mode: 'light' | 'dark' | 'system') => void;
   showMessage: (type: 'info' | 'error' | 'success', message: string) => void;
   setShowPromptModal: (show: boolean) => void;
@@ -49,7 +51,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
   onTabChange,
   settings,
   themeMode,
-  updateSetting,
+  updateSettings,
   setThemeMode,
   showMessage,
   setShowPromptModal,
@@ -66,6 +68,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     { id: 'privacy', label: tSettings('tabs.privacy'), icon: Shield },
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
+    { id: 'aiProviders', label: tSettings('tabs.aiProviders'), icon: Cpu },
   ];
 
   return (
@@ -76,7 +79,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
       data-testid="page-settings-tabs-container"
     >
       <TabsList
-        className="grid w-full grid-cols-5"
+        className="grid w-full grid-cols-6"
         data-testid="page-settings-tabs-list"
       >
         {tabs.map(({ id, label, icon: Icon }) => (
@@ -97,12 +100,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           <GeneralSettingsPanel
             settings={{ ...settings, theme: themeMode }}
             onSettingsChange={(changes) => {
-              Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(
-                  key as keyof Settings,
-                  value as Settings[keyof Settings]
-                );
-              });
+              updateSettings(changes as Partial<Settings>);
             }}
             onLanguageChange={async (language) => {
               // Change the i18n language immediately for UI update
@@ -141,16 +139,18 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           <AISettingsPanel
             settings={settings}
             onSettingsChange={(changes) => {
-              Object.entries(changes).forEach(([key, value]) => {
-                updateSetting(
-                  key as keyof Settings,
-                  value as Settings[keyof Settings]
-                );
-              });
+              updateSettings(changes as Partial<Settings>);
             }}
             onShowMessage={showMessage}
             onManagePrompts={() => setShowPromptModal(true)}
           />
+        </TabsContent>
+
+        <TabsContent
+          value="aiProviders"
+          data-testid="page-settings-ai-providers-panel"
+        >
+          <AIProvidersPanel showMessage={showMessage} />
         </TabsContent>
       </div>
     </Tabs>

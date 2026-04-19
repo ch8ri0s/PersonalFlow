@@ -65,97 +65,123 @@ vi.mock('react-i18next', () => ({
 }));
 
 // Mock custom hooks
-vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableState', () => ({
-  useContactTableState: ({ contacts, defaultSortField, defaultSortDirection, defaultItemsPerPage }: any) => {
-    const [searchValue, setSearchValue] = React.useState('');
-    const [sortField, setSortField] = React.useState(defaultSortField);
-    const [sortDirection, setSortDirection] = React.useState(defaultSortDirection);
-    const [currentPage, setCurrentPage] = React.useState(1);
-    const [itemsPerPage, setItemsPerPage] = React.useState(defaultItemsPerPage);
-    const [selectedContactIds, setSelectedContactIds] = React.useState<string[]>([]);
+vi.mock(
+  '../../../src/renderer/src/components/ContactTable/hooks/useContactTableState',
+  () => ({
+    useContactTableState: ({
+      contacts,
+      defaultSortField,
+      defaultSortDirection,
+      defaultItemsPerPage,
+    }: any) => {
+      const [searchValue, setSearchValue] = React.useState('');
+      const [sortField, setSortField] = React.useState(defaultSortField);
+      const [sortDirection, setSortDirection] =
+        React.useState(defaultSortDirection);
+      const [currentPage, setCurrentPage] = React.useState(1);
+      const [itemsPerPage, setItemsPerPage] =
+        React.useState(defaultItemsPerPage);
+      const [selectedContactIds, setSelectedContactIds] = React.useState<
+        string[]
+      >([]);
 
-    // Filter contacts by search
-    const filteredContacts = React.useMemo(() => {
-      if (!searchValue) return contacts;
-      return contacts.filter((c: Contact) => {
-        const fullName = `${c.first_name || ''} ${c.last_name || ''}`.toLowerCase();
-        return fullName.includes(searchValue.toLowerCase());
-      });
-    }, [contacts, searchValue]);
+      // Filter contacts by search
+      const filteredContacts = React.useMemo(() => {
+        if (!searchValue) return contacts;
+        return contacts.filter((c: Contact) => {
+          const fullName =
+            `${c.first_name || ''} ${c.last_name || ''}`.toLowerCase();
+          return fullName.includes(searchValue.toLowerCase());
+        });
+      }, [contacts, searchValue]);
 
-    // Sort contacts
-    const sortedContacts = React.useMemo(() => {
-      const sorted = [...filteredContacts];
-      sorted.sort((a: any, b: any) => {
-        const aVal = a[sortField] || '';
-        const bVal = b[sortField] || '';
-        return sortDirection === 'asc'
-          ? String(aVal).localeCompare(String(bVal))
-          : String(bVal).localeCompare(String(aVal));
-      });
-      return sorted;
-    }, [filteredContacts, sortField, sortDirection]);
+      // Sort contacts
+      const sortedContacts = React.useMemo(() => {
+        const sorted = [...filteredContacts];
+        sorted.sort((a: any, b: any) => {
+          const aVal = a[sortField] || '';
+          const bVal = b[sortField] || '';
+          return sortDirection === 'asc'
+            ? String(aVal).localeCompare(String(bVal))
+            : String(bVal).localeCompare(String(aVal));
+        });
+        return sorted;
+      }, [filteredContacts, sortField, sortDirection]);
 
-    return {
-      searchValue,
-      setSearchValue,
-      sortField,
-      sortDirection,
-      currentPage,
-      setCurrentPage,
-      itemsPerPage,
-      setItemsPerPage,
-      selectedContactIds,
-      processedContacts: sortedContacts,
-      toggleSort: (field: string) => {
-        if (field === sortField) {
-          setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-        } else {
-          setSortField(field);
-          setSortDirection('asc');
-        }
-      },
-      toggleRowSelection: (id: string) => {
-        setSelectedContactIds(prev =>
-          prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-        );
-      },
-      toggleSelectAll: () => {
-        setSelectedContactIds(prev =>
-          prev.length === contacts.length ? [] : contacts.map((c: Contact) => c.id)
-        );
-      },
-      isAllSelected: selectedContactIds.length === contacts.length && contacts.length > 0,
-      clearSelection: () => setSelectedContactIds([]),
-    };
-  },
-}));
+      return {
+        searchValue,
+        setSearchValue,
+        sortField,
+        sortDirection,
+        currentPage,
+        setCurrentPage,
+        itemsPerPage,
+        setItemsPerPage,
+        selectedContactIds,
+        processedContacts: sortedContacts,
+        toggleSort: (field: string) => {
+          if (field === sortField) {
+            setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+          } else {
+            setSortField(field);
+            setSortDirection('asc');
+          }
+        },
+        toggleRowSelection: (id: string) => {
+          setSelectedContactIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+          );
+        },
+        toggleSelectAll: () => {
+          setSelectedContactIds((prev) =>
+            prev.length === contacts.length
+              ? []
+              : contacts.map((c: Contact) => c.id)
+          );
+        },
+        isAllSelected:
+          selectedContactIds.length === contacts.length && contacts.length > 0,
+        clearSelection: () => setSelectedContactIds([]),
+      };
+    },
+  })
+);
 
-vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableFilters', () => ({
-  useContactTableFilters: ({ contacts }: any) => ({
-    selectedTags: [],
-    selectedCompanies: [],
-    availableTags: [],
-    availableCompanies: [],
-    hasActiveFilters: false,
-    toggleTag: vi.fn(),
-    toggleCompany: vi.fn(),
-    clearFilters: vi.fn(),
-    applyFilters: (filteredContacts: Contact[]) => filteredContacts,
-  }),
-}));
+vi.mock(
+  '../../../src/renderer/src/components/ContactTable/hooks/useContactTableFilters',
+  () => ({
+    useContactTableFilters: ({ contacts }: any) => ({
+      selectedTags: [],
+      selectedCompanies: [],
+      availableTags: [],
+      availableCompanies: [],
+      hasActiveFilters: false,
+      toggleTag: vi.fn(),
+      toggleCompany: vi.fn(),
+      clearFilters: vi.fn(),
+      applyFilters: (filteredContacts: Contact[]) => filteredContacts,
+    }),
+  })
+);
 
-vi.mock('../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions', () => ({
-  useContactTableActions: ({ onUpdateContact, onDeleteContact, onEnhanceContact }: any) => ({
-    updateContactField: onUpdateContact,
-    deleteContact: vi.fn(),
-    enhanceContact: onEnhanceContact,
-    deleteBulkContacts: vi.fn(),
-    deleteModalContact: null,
-    setDeleteModalContact: vi.fn(),
-    confirmDeleteContact: vi.fn(),
-  }),
-}));
+vi.mock(
+  '../../../src/renderer/src/components/ContactTable/hooks/useContactTableActions',
+  () => ({
+    useContactTableActions: ({
+      onUpdateContact,
+      onDeleteContact,
+      onEnhanceContact,
+    }: any) => ({
+      updateContactField: onUpdateContact,
+      deleteContact: vi.fn(),
+      enhanceContact: onEnhanceContact,
+      deleteBulkContacts: vi.fn(),
+      deleteModalContact: null,
+      setDeleteModalContact: vi.fn(),
+      confirmDeleteContact: vi.fn(),
+    }),
+  })
+);
 
 vi.mock('../../../src/renderer/src/components/ContactTable.analytics', () => ({
   useContactTableAnalytics: () => ({
@@ -166,50 +192,57 @@ vi.mock('../../../src/renderer/src/components/ContactTable.analytics', () => ({
 }));
 
 // Mock EditableCell component
-vi.mock('../../../src/renderer/src/components/ContactTable/components/EditableCell', () => ({
-  EditableCell: ({ value }: any) => <span>{value}</span>,
-}));
+vi.mock(
+  '../../../src/renderer/src/components/ContactTable/components/EditableCell',
+  () => ({
+    EditableCell: ({ value }: any) => <span>{value}</span>,
+  })
+);
 
 // Mock ContactTableRow to simplify testing
-vi.mock('../../../src/renderer/src/components/ContactTable/components/ContactTableRow', () => ({
-  ContactTableRow: ({ contact, isSelected, onToggleSelection }: any) => (
-    <tr>
-      <td>
-        <input
-          type="checkbox"
-          checked={isSelected}
-          onChange={() => onToggleSelection(contact.id)}
-          aria-label={`Select ${contact.first_name} ${contact.last_name}`}
-        />
-      </td>
-      <td>
-        <a href={`/contacts/${contact.id}`}>
-          {contact.first_name} {contact.last_name}
-        </a>
-      </td>
-      <td>{contact.last_name}</td>
-      <td>{contact.first_name}</td>
-      <td>{contact.email}</td>
-      <td>{contact.phone}</td>
-      <td>{contact.company}</td>
-      <td>Actions</td>
-    </tr>
-  ),
-}));
+vi.mock(
+  '../../../src/renderer/src/components/ContactTable/components/ContactTableRow',
+  () => ({
+    ContactTableRow: ({ contact, isSelected, onToggleSelection }: any) => (
+      <tr>
+        <td>
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={() => onToggleSelection(contact.id)}
+            aria-label={`Select ${contact.first_name} ${contact.last_name}`}
+          />
+        </td>
+        <td>
+          <a href={`/contacts/${contact.id}`}>
+            {contact.first_name} {contact.last_name}
+          </a>
+        </td>
+        <td>{contact.last_name}</td>
+        <td>{contact.first_name}</td>
+        <td>{contact.email}</td>
+        <td>{contact.phone}</td>
+        <td>{contact.company}</td>
+        <td>Actions</td>
+      </tr>
+    ),
+  })
+);
 
 // Create test contacts with snake_case properties (matching actual implementation)
-const createTestContact = (overrides: Partial<Contact> = {}): Contact => ({
-  id: 'test-id',
-  first_name: 'John',
-  last_name: 'Doe',
-  email: 'john@example.com',
-  phone: '+1-555-1234',
-  company: 'Acme Corp',
-  jobTitle: 'Engineer',
-  createdAt: '2024-01-01',
-  updatedAt: '2024-01-01',
-  ...overrides,
-} as Contact);
+const createTestContact = (overrides: Partial<Contact> = {}): Contact =>
+  ({
+    id: 'test-id',
+    first_name: 'John',
+    last_name: 'Doe',
+    email: 'john@example.com',
+    phone: '+1-555-1234',
+    company: 'Acme Corp',
+    jobTitle: 'Engineer',
+    createdAt: '2024-01-01',
+    updatedAt: '2024-01-01',
+    ...overrides,
+  }) as Contact;
 
 describe('ContactTable', () => {
   beforeEach(() => {
@@ -222,13 +255,7 @@ describe('ContactTable', () => {
 
   describe('Rendering & Data Loading', () => {
     it('should render loading state while fetching contacts', () => {
-      render(
-        <ContactTable
-          contacts={[]}
-          isLoading={true}
-          error={null}
-        />
-      );
+      render(<ContactTable contacts={[]} isLoading={true} error={null} />);
 
       expect(screen.getByText('Loading contacts...')).toBeInTheDocument();
     });
@@ -248,16 +275,12 @@ describe('ContactTable', () => {
     });
 
     it('should render empty state with no contacts', () => {
-      render(
-        <ContactTable
-          contacts={[]}
-          isLoading={false}
-          error={null}
-        />
-      );
+      render(<ContactTable contacts={[]} isLoading={false} error={null} />);
 
       expect(screen.getByText('No contacts yet')).toBeInTheDocument();
-      expect(screen.getByText('Start by adding your first contact')).toBeInTheDocument();
+      expect(
+        screen.getByText('Start by adding your first contact')
+      ).toBeInTheDocument();
       expect(screen.getByText('Add Contact')).toBeInTheDocument();
     });
 
@@ -265,15 +288,15 @@ describe('ContactTable', () => {
       const contacts = [
         createTestContact({ id: '1', first_name: 'Alice', last_name: 'Smith' }),
         createTestContact({ id: '2', first_name: 'Bob', last_name: 'Johnson' }),
-        createTestContact({ id: '3', first_name: 'Charlie', last_name: 'Brown' }),
+        createTestContact({
+          id: '3',
+          first_name: 'Charlie',
+          last_name: 'Brown',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       expect(screen.getByText('Alice')).toBeInTheDocument();
@@ -287,11 +310,7 @@ describe('ContactTable', () => {
       const contacts = [createTestContact()];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Check column headers
@@ -316,11 +335,7 @@ describe('ContactTable', () => {
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       expect(screen.getByText('Alice')).toBeInTheDocument();
@@ -342,11 +357,7 @@ describe('ContactTable', () => {
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       expect(screen.getByText('John')).toBeInTheDocument();
@@ -359,7 +370,11 @@ describe('ContactTable', () => {
     it('should sort by first_name ascending', async () => {
       const user = userEvent.setup();
       const contacts = [
-        createTestContact({ id: '1', first_name: 'Charlie', last_name: 'Brown' }),
+        createTestContact({
+          id: '1',
+          first_name: 'Charlie',
+          last_name: 'Brown',
+        }),
         createTestContact({ id: '2', first_name: 'Alice', last_name: 'Smith' }),
         createTestContact({ id: '3', first_name: 'Bob', last_name: 'Johnson' }),
       ];
@@ -385,7 +400,11 @@ describe('ContactTable', () => {
       const contacts = [
         createTestContact({ id: '1', first_name: 'Alice', last_name: 'Smith' }),
         createTestContact({ id: '2', first_name: 'Bob', last_name: 'Johnson' }),
-        createTestContact({ id: '3', first_name: 'Charlie', last_name: 'Brown' }),
+        createTestContact({
+          id: '3',
+          first_name: 'Charlie',
+          last_name: 'Brown',
+        }),
       ];
 
       render(
@@ -407,15 +426,15 @@ describe('ContactTable', () => {
       const contacts = [
         createTestContact({ id: '1', first_name: 'Alice', last_name: 'Smith' }),
         createTestContact({ id: '2', first_name: 'Bob', last_name: 'Johnson' }),
-        createTestContact({ id: '3', first_name: 'Charlie', last_name: 'Brown' }),
+        createTestContact({
+          id: '3',
+          first_name: 'Charlie',
+          last_name: 'Brown',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Verify search input exists
@@ -432,33 +451,40 @@ describe('ContactTable', () => {
   describe('User Interactions', () => {
     it('should navigate to detail page when contact name is clicked', () => {
       const contacts = [
-        createTestContact({ id: 'contact-123', first_name: 'Alice', last_name: 'Smith' }),
+        createTestContact({
+          id: 'contact-123',
+          first_name: 'Alice',
+          last_name: 'Smith',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       const nameLink = screen.getByText(/Alice Smith/i);
-      expect(nameLink.closest('a')).toHaveAttribute('href', '/contacts/contact-123');
+      expect(nameLink.closest('a')).toHaveAttribute(
+        'href',
+        '/contacts/contact-123'
+      );
     });
 
     it('should select individual contacts via checkbox', () => {
       const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-        createTestContact({ id: 'c2', first_name: 'Bob', last_name: 'Johnson' }),
+        createTestContact({
+          id: 'c1',
+          first_name: 'Alice',
+          last_name: 'Smith',
+        }),
+        createTestContact({
+          id: 'c2',
+          first_name: 'Bob',
+          last_name: 'Johnson',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Verify contacts are displayed with checkboxes
@@ -473,16 +499,20 @@ describe('ContactTable', () => {
 
     it('should select all contacts with select-all checkbox', () => {
       const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-        createTestContact({ id: 'c2', first_name: 'Bob', last_name: 'Johnson' }),
+        createTestContact({
+          id: 'c1',
+          first_name: 'Alice',
+          last_name: 'Smith',
+        }),
+        createTestContact({
+          id: 'c2',
+          first_name: 'Bob',
+          last_name: 'Johnson',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Verify all contacts are rendered
@@ -495,16 +525,12 @@ describe('ContactTable', () => {
     });
 
     it('should display empty state message when no contacts', () => {
-      render(
-        <ContactTable
-          contacts={[]}
-          isLoading={false}
-          error={null}
-        />
-      );
+      render(<ContactTable contacts={[]} isLoading={false} error={null} />);
 
       expect(screen.getByText('No contacts yet')).toBeInTheDocument();
-      expect(screen.getByText('Start by adding your first contact')).toBeInTheDocument();
+      expect(
+        screen.getByText('Start by adding your first contact')
+      ).toBeInTheDocument();
     });
   });
 
@@ -562,7 +588,7 @@ describe('ContactTable', () => {
       expect(screen.queryByText('Person20')).not.toBeInTheDocument();
     });
 
-    it('should update items per page', () => {
+    it('should render first N contacts when contactsPerPage setting is applied', () => {
       const contacts = Array.from({ length: 50 }, (_, i) =>
         createTestContact({
           id: `c${i}`,
@@ -583,28 +609,30 @@ describe('ContactTable', () => {
         />
       );
 
-      // Verify first page items are rendered
+      // First 20 contacts render; the 21st does not.
       expect(screen.getByText('Person0')).toBeInTheDocument();
       expect(screen.getByText('Person19')).toBeInTheDocument();
-
-      // Verify onSettingsChange callback exists
-      expect(mockOnSettingsChange).toBeDefined();
+      expect(screen.queryByText('Person20')).not.toBeInTheDocument();
     });
   });
 
   describe('Bulk Actions', () => {
     it('should show bulk delete button when contacts are selected', () => {
       const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-        createTestContact({ id: 'c2', first_name: 'Bob', last_name: 'Johnson' }),
+        createTestContact({
+          id: 'c1',
+          first_name: 'Alice',
+          last_name: 'Smith',
+        }),
+        createTestContact({
+          id: 'c2',
+          first_name: 'Bob',
+          last_name: 'Johnson',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Verify contacts are rendered with checkboxes
@@ -616,83 +644,40 @@ describe('ContactTable', () => {
 
     it('should clear selection when clear button is clicked', () => {
       const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
+        createTestContact({
+          id: 'c1',
+          first_name: 'Alice',
+          last_name: 'Smith',
+        }),
       ];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Verify contact is rendered with checkbox
       expect(screen.getByText('Alice')).toBeInTheDocument();
       expect(screen.getByLabelText(/Select Alice Smith/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/Select Alice Smith/i)).toHaveAttribute('type', 'checkbox');
+      expect(screen.getByLabelText(/Select Alice Smith/i)).toHaveAttribute(
+        'type',
+        'checkbox'
+      );
     });
   });
 
   describe('Contact Actions', () => {
-    it('should call onUpdateContact when field is updated', async () => {
-      const mockUpdate = vi.fn().mockResolvedValue({ success: true, data: {} });
-      const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-      ];
-
-      render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-          onUpdateContact={mockUpdate}
-        />
-      );
-
-      // This would require EditableCell to be interactive
-      // In a real implementation, you'd simulate editing a cell
-      // For now, we just verify the prop is passed
-      expect(mockUpdate).toBeDefined();
-    });
-
-    it('should call onDeleteContact when contact is deleted', () => {
-      const mockDelete = vi.fn();
-      const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-      ];
-
-      render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-          onDeleteContact={mockDelete}
-        />
-      );
-
-      // Verify delete handler is wired
-      expect(mockDelete).toBeDefined();
-    });
-
-    it('should call onEnhanceContact when enhance is triggered', () => {
-      const mockEnhance = vi.fn();
-      const contacts = [
-        createTestContact({ id: 'c1', first_name: 'Alice', last_name: 'Smith' }),
-      ];
-
-      render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-          onEnhanceContact={mockEnhance}
-        />
-      );
-
-      // Verify enhance handler is wired
-      expect(mockEnhance).toBeDefined();
-    });
+    // These callback flows (EditableCell double-click + save, row action menu)
+    // require richer user-event interactions than the mocked cell/menu
+    // components expose in isolation. Dedicated tests live with EditableCell
+    // and the row-actions menu component; a ContactTable-level integration
+    // test should drive the real flow end-to-end.
+    it.todo('should call onUpdateContact when a cell is edited and saved');
+    it.todo(
+      'should call onDeleteContact when delete action is triggered from row menu'
+    );
+    it.todo(
+      'should call onEnhanceContact when enhance action is triggered from row menu'
+    );
   });
 
   describe('i18n Integration', () => {
@@ -700,11 +685,7 @@ describe('ContactTable', () => {
       const contacts = [createTestContact()];
 
       render(
-        <ContactTable
-          contacts={contacts}
-          isLoading={false}
-          error={null}
-        />
+        <ContactTable contacts={contacts} isLoading={false} error={null} />
       );
 
       // Column headers are hardcoded in tableColumns constant
@@ -718,26 +699,16 @@ describe('ContactTable', () => {
     });
 
     it('should display translated empty state message', () => {
-      render(
-        <ContactTable
-          contacts={[]}
-          isLoading={false}
-          error={null}
-        />
-      );
+      render(<ContactTable contacts={[]} isLoading={false} error={null} />);
 
       expect(screen.getByText('No contacts yet')).toBeInTheDocument();
-      expect(screen.getByText('Start by adding your first contact')).toBeInTheDocument();
+      expect(
+        screen.getByText('Start by adding your first contact')
+      ).toBeInTheDocument();
     });
 
     it('should display translated loading message', () => {
-      render(
-        <ContactTable
-          contacts={[]}
-          isLoading={true}
-          error={null}
-        />
-      );
+      render(<ContactTable contacts={[]} isLoading={true} error={null} />);
 
       expect(screen.getByText('Loading contacts...')).toBeInTheDocument();
     });
@@ -753,7 +724,9 @@ describe('ContactTable', () => {
         />
       );
 
-      expect(screen.getByText('Database connection failed')).toBeInTheDocument();
+      expect(
+        screen.getByText('Database connection failed')
+      ).toBeInTheDocument();
     });
 
     it('should call onRetry when retry button is clicked', async () => {
@@ -769,14 +742,13 @@ describe('ContactTable', () => {
         />
       );
 
-      // Verify error message is shown
       expect(screen.getByText('Failed to load contacts')).toBeInTheDocument();
 
-      // Verify onRetry callback was provided
-      expect(mockRetry).toBeDefined();
+      // TableErrorState renders a "Retry" button when onRetry is provided.
+      const retryButton = screen.getByRole('button', { name: /retry/i });
+      await user.click(retryButton);
 
-      // Note: TableErrorState component may render retry button differently
-      // The presence of onRetry prop indicates retry functionality is available
+      expect(mockRetry).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -813,7 +785,8 @@ describe('ContactTable', () => {
 
       // Verify pagination text exists (use queryByText for more flexibility)
       const hasPaginationText =
-        screen.queryByText(/1-20/) !== null || screen.queryByText(/of 1000/) !== null;
+        screen.queryByText(/1-20/) !== null ||
+        screen.queryByText(/of 1000/) !== null;
       expect(hasPaginationText).toBe(true);
     });
 

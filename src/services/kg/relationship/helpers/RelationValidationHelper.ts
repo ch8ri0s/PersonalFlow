@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
+import type { EntityRepository } from '../../../../repositories/EntityRepository';
 import { RelationshipValidator } from '../../validation/RelationshipValidator';
 import type { CreateRelationOptions } from '../../RelationshipService.types';
 import { logger } from '../../../../utils/logger';
 
 /**
- * Helper class for relationship validation operations
- * Extracted from RelationshipCRUDService to reduce file size
+ * Helper class for relationship validation operations.
+ * Extracted from RelationshipCRUDService to reduce file size.
  */
 export class RelationValidationHelper {
   constructor(
@@ -52,9 +53,33 @@ export class RelationValidationHelper {
   }
 
   /**
-   * Verify that both entities exist in the database
+   * Verify that both entities exist in the database.
+   *
+   * Accepts either a raw db handle (legacy) or an EntityRepository.
    */
-  verifyEntitiesExist(db: any, fromEntityId: string, toEntityId: string): void {
+  verifyEntitiesExist(
+    dbOrRepo: any | EntityRepository,
+    fromEntityId: string,
+    toEntityId: string
+  ): void {
+    // Duck-type check for EntityRepository
+    if (dbOrRepo && typeof dbOrRepo.entityExists === 'function') {
+      const repo = dbOrRepo as EntityRepository;
+      if (!repo.entityExists(fromEntityId)) {
+        throw new Error(
+          `Foreign key constraint failed: from_entity_id ${fromEntityId} does not exist`
+        );
+      }
+      if (!repo.entityExists(toEntityId)) {
+        throw new Error(
+          `Foreign key constraint failed: to_entity_id ${toEntityId} does not exist`
+        );
+      }
+      return;
+    }
+
+    // Legacy path: raw db handle
+    const db = dbOrRepo;
     if (!db) {
       throw new Error('Database not initialized');
     }

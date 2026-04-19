@@ -9,6 +9,7 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { Services } from '../../../../types/serviceManager';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
 import type { Entity } from '../../../../types/kg';
 
 export function registerContactCompanyHandlers(
@@ -22,15 +23,15 @@ export function registerContactCompanyHandlers(
     schema: schemas.contactDetail.changeCompany,
     rateLimit: { maxRequests: 20, windowMs: 60000 }, // 20 per minute
     handler: async (params: {
-      contactId: string;
-      companyId?: string;
-      companyName?: string;
-      jobTitle?: string;
+      contact_id: string;
+      company_id?: string;
+      company_name?: string;
+      job_title?: string;
     }) => {
       logger.debug('Changing company for contact', {
-        contactId: params.contactId,
-        companyId: params.companyId,
-        companyName: params.companyName,
+        contact_id: params.contact_id,
+        company_id: params.company_id,
+        company_name: params.company_name,
       });
 
       // Validate required services
@@ -41,9 +42,16 @@ export function registerContactCompanyHandlers(
         };
       }
 
+      // Sanitize user-supplied string fields before passing to service layer
+      const sanitizedParams = {
+        company_name: params.company_name,
+        job_title: params.job_title,
+      };
+      sanitizeStrings(sanitizedParams);
+
       // 1. Get the contact entity
       const contactResult = await services.kgEntityService.getEntity(
-        params.contactId
+        params.contact_id
       );
       if (!contactResult.success || !contactResult.data) {
         return {
@@ -62,27 +70,34 @@ export function registerContactCompanyHandlers(
       // 2. Resolve company entity
       let companyEntity: Entity | null = null;
 
-      if (params.companyId) {
+      if (params.company_id) {
         const companyResult = await services.kgEntityService.getEntity(
-          params.companyId
+          params.company_id
         );
         if (!companyResult.success || !companyResult.data) {
           return { success: false, error: 'Company not found' };
         }
         companyEntity = companyResult.data;
-      } else if (params.companyName) {
-        // Create new company entity
-        const createResult = await services.kgEntityService.createEntity(
-          'Company',
-          { name: params.companyName }
-        );
-        if (!createResult.success || !createResult.data) {
+
+        if (companyResult.data.type !== 'Company') {
           return {
             success: false,
-            error: createResult.error || 'Failed to create company',
+            error: 'Entity is not a Company',
           };
         }
-        companyEntity = createResult.data;
+      } else if (sanitizedParams.company_name) {
+        // Find or create company with deduplication
+        const foundCompany =
+          await services.kgContactRelationService.findOrCreateCompany(
+            sanitizedParams.company_name
+          );
+        if (!foundCompany) {
+          return {
+            success: false,
+            error: 'Failed to find or create company',
+          };
+        }
+        companyEntity = foundCompany;
       }
 
       if (!companyEntity) {
@@ -99,7 +114,7 @@ export function registerContactCompanyHandlers(
           contactResult.data,
           companyEntity,
           {
-            jobTitle: params.jobTitle,
+            jobTitle: sanitizedParams.job_title,
             isCurrent: true,
           }
         );
@@ -112,9 +127,9 @@ export function registerContactCompanyHandlers(
       }
 
       logger.info('Company changed successfully for contact', {
-        contactId: params.contactId,
-        companyId: companyEntity.id,
-        relationId: relation.id,
+        contact_id: params.contact_id,
+        company_id: companyEntity.id,
+        relation_id: relation.id,
       });
 
       return {

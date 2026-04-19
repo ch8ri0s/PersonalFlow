@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Integration test: KnowledgeGraphView with experimental.sigmaGraph: true
+ * Integration test: KnowledgeGraphView with Sigma WebGL renderer
  * Tests: mounts with seed nodes, expand fires kg:relation:network, collapse hides nodes
  */
 import React from 'react';
@@ -21,34 +21,6 @@ vi.mock('react-router-dom', () => ({
   MemoryRouter: ({ children }: { children: React.ReactNode }) => (
     <>{children}</>
   ),
-}));
-
-// Mock @xyflow/react to avoid ReactFlow rendering
-vi.mock('@xyflow/react', () => ({
-  ReactFlow: ({ children }: { children?: React.ReactNode }) => (
-    <div data-testid="react-flow-mock">{children}</div>
-  ),
-  Background: () => null,
-  Controls: () => null,
-  MiniMap: () => null,
-  Panel: ({
-    children,
-    className,
-  }: {
-    children: React.ReactNode;
-    className?: string;
-  }) => <div className={className}>{children}</div>,
-  Handle: () => null,
-  Position: { Left: 'left', Right: 'right', Top: 'top', Bottom: 'bottom' },
-  ConnectionMode: { Loose: 'loose' },
-  useReactFlow: () => ({
-    fitView: vi.fn(),
-    zoomIn: vi.fn(),
-    zoomOut: vi.fn(),
-    setCenter: vi.fn(),
-  }),
-  useNodesState: (initial: unknown[]) => [initial, vi.fn(), vi.fn()],
-  useEdgesState: (initial: unknown[]) => [initial, vi.fn(), vi.fn()],
 }));
 
 // Mock graphology-layout-force to avoid actual layout computation
@@ -158,14 +130,6 @@ vi.mock(
       edges,
     }),
     removeOrphanedNodes: (nodes: unknown[]) => nodes,
-  })
-);
-
-// Mock knowledgeGraphHelpers
-vi.mock(
-  '../../../src/renderer/src/components/RelationshipGraph/knowledgeGraphHelpers',
-  () => ({
-    getMockGraphData: () => ({ nodes: [], edges: [] }),
   })
 );
 

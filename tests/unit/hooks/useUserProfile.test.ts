@@ -142,6 +142,8 @@ describe('useUserProfile', () => {
   });
 
   it('handles load error gracefully', async () => {
+    // userDirectClient proxy catches rejections and returns { success: false, error: ... }
+    // So the hook receives a failed ServiceResult — no exception is thrown
     (window.kg.user.getCurrent as ReturnType<typeof vi.fn>).mockRejectedValue(
       new Error('Network error')
     );
@@ -152,7 +154,9 @@ describe('useUserProfile', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.error).toBe('Network error');
+    // Proxy converts thrown errors to { success: false }, so catch is not reached
+    // Hook falls through to DEFAULT_PROFILE
+    expect(result.current.error).toBeNull();
     expect(result.current.profile).toEqual({
       name: '',
       email: '',

@@ -4,7 +4,7 @@
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-import { registerGmailHandlers } from '../../../src/electron/handlers/migrated/gmailHandlers';
+import { registerGmailHandlers } from '../../../src/plugins/gmail/handlers/gmailHandlers';
 import type { Services } from '../../../src/types/serviceManager';
 import { logger } from '../../../src/utils/logger';
 
@@ -39,7 +39,7 @@ const {
   mockFetchUpcomingEvents: vi.fn(),
 }));
 
-vi.mock('../../../src/services/kg/integrations/gmailApiClient', () => ({
+vi.mock('../../../src/plugins/gmail/services/gmailApiClient', () => ({
   fetchRecentEmails: mockFetchRecentEmails,
   fetchUpcomingEvents: mockFetchUpcomingEvents,
 }));
@@ -184,12 +184,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         created_at: new Date('2025-01-21T10:00:00Z'),
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.isAuthenticated = vi
         .fn()
@@ -299,12 +297,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         created_at: new Date(),
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.isAuthenticated = vi
         .fn()
@@ -455,12 +451,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         properties: { provider: 'gmail' },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.disconnect = vi
         .fn()
@@ -583,12 +577,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:getUserProfile').handler;
@@ -611,12 +603,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         properties: { provider: 'gmail' },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
         success: true,
@@ -643,12 +633,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         properties: { provider: 'gmail' },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.refreshTokens = vi.fn().mockResolvedValue({
         success: false,
@@ -673,12 +661,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         properties: { provider: 'gmail' },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.forceReloadCredentials = vi
         .fn()
@@ -707,12 +693,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         properties: { provider: 'gmail' },
       };
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       // Remove forceReloadCredentials method
       const gmailServiceWithoutMethod = {
@@ -812,12 +796,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should return error when access token retrieval fails', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -848,12 +830,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         },
       ];
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -875,12 +855,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should pass limit parameter to fetchRecentEmails', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -897,12 +875,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should return error message when fetchRecentEmails throws', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -962,12 +938,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should return error when access token retrieval fails', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -999,12 +973,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         },
       ];
 
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -1026,12 +998,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should pass limit parameter to fetchUpcomingEvents', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -1048,12 +1018,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should return error message when fetchUpcomingEvents throws', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()
@@ -1080,12 +1048,10 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
     });
 
     it('should return generic error for non-Error throws', async () => {
-      mockServices.kgEntityService!.queryEntities = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entities: [mockIntegration] },
-        });
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
 
       mockServices.gmailService!.getValidAccessToken = vi
         .fn()

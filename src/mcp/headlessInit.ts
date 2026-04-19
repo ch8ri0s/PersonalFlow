@@ -1,0 +1,111 @@
+/* eslint-disable no-console, security/detect-non-literal-fs-filename */
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Headless Service Initialization for MCP Server
+ *
+ * Boots a trimmed PersonalFLOW service layer without Electron.
+ * Delegates to CoreServiceRegistry (shared bootstrap) + McpAdapter (MCP extras).
+ *
+ * Story 32.1, refactored in A1.3
+ */
+
+import { join, dirname } from 'path';
+import { homedir } from 'os';
+import { existsSync, mkdirSync } from 'fs';
+import type { ServiceContainer } from './types';
+import type { McpServices } from '../core/composition/types';
+
+import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
+import { McpAdapter } from '../core/composition/adapters/McpAdapter';
+import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
+
+/**
+ * Resolve the database path from multiple sources.
+ * Priority: CLI arg → PERSONALFLOW_DB_PATH env → default location
+ */
+export function resolveDbPath(cliPath?: string): string {
+  if (cliPath) return cliPath;
+  if (process.env.PERSONALFLOW_DB_PATH) return process.env.PERSONALFLOW_DB_PATH;
+
+  const defaultDir = join(homedir(), '.personalflow', 'data');
+  mkdirSync(defaultDir, { recursive: true });
+  return join(defaultDir, 'database.db');
+}
+
+/**
+ * Resolve the notes directory.
+ * Priority: PERSONALFLOW_NOTES_DIR env → default location
+ */
+export function resolveNotesDir(): string {
+  if (process.env.PERSONALFLOW_NOTES_DIR)
+    return process.env.PERSONALFLOW_NOTES_DIR;
+
+  const defaultDir = join(homedir(), '.personalflow', 'notes');
+  mkdirSync(defaultDir, { recursive: true });
+  return defaultDir;
+}
+
+/**
+ * Map McpServices (domain-grouped) to the flat ServiceContainer expected by plugins.
+ * Creates a DuplicateDetectionService instance matching the old headlessInit behavior,
+ * since ServiceContainer.duplicateDetectionService expects this specific class.
+ */
+async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
+  const duplicateDetectionService = new DuplicateDetectionService(
+    mcp.infrastructure.db as any,
+    mcp.infrastructure.repositoryManager,
+    mcp.kgCore.searchService
+  );
+  await duplicateDetectionService.initialize();
+
+  return {
+    db: mcp.infrastructure.db,
+    repositoryManager: mcp.infrastructure.repositoryManager,
+    transactionManager: mcp.infrastructure.transactionManager,
+    entityService: mcp.kgCore.entityService,
+    relationshipService: mcp.kgCore.relationshipService,
+    searchService: mcp.kgCore.searchService,
+    settingsService: mcp.userSettings.settingsService,
+    noteFileService: mcp.noteFileService,
+    duplicateDetectionService,
+    entityMergeService: mcp.workflows.entityMergeService,
+    contactWorkflowService: mcp.workflows.contactWorkflowService,
+  };
+}
+
+/**
+ * Initialize all services needed by MCP plugins — no Electron required.
+ */
+export async function headlessInit(dbPath?: string): Promise<ServiceContainer> {
+  const resolvedDbPath = resolveDbPath(dbPath);
+  const notesDir = resolveNotesDir();
+
+  // Ensure parent directory exists for the database
+  const dbDir = dirname(resolvedDbPath);
+  mkdirSync(dbDir, { recursive: true });
+
+  const isNewDb = !existsSync(resolvedDbPath);
+
+  // Phase 1-4: Shared services via CoreServiceRegistry
+  const registry = new CoreServiceRegistry();
+  const shared = await registry.bootstrap({
+    dbPath: resolvedDbPath,
+    busyTimeout: 5000,
+  });
+
+  if (isNewDb) {
+    console.error(`Database created and initialized at ${resolvedDbPath}`);
+  }
+
+  // Phase 5: MCP-specific services
+  // If anything after bootstrap() fails, shut down the registry so the DB
+  // connection is closed and the WAL is checkpointed before we throw.
+  try {
+    const adapter = new McpAdapter();
+    const mcpServices = await adapter.bootstrap(shared, notesDir);
+    return await toServiceContainer(mcpServices);
+  } catch (error) {
+    await registry.shutdown();
+    throw error;
+  }
+}

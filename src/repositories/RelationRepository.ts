@@ -40,7 +40,7 @@ import {
   RelationSearchOptions,
   EntityWithRelations,
 } from './interfaces/IRelationRepository';
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { validateRelationData } from './helpers/RelationValidationHelper';
 import { validateBothEntitiesExist } from './helpers/RelationEntityHelper';
@@ -51,6 +51,10 @@ import {
 } from './helpers/RelationQueryHelper';
 import { mapRowToRelation as mapRowToRelationHelper } from './helpers/RelationMapperHelper';
 import * as SearchHelper from './helpers/RelationSearchHelper';
+import {
+  filterCurrentRows,
+  isCurrentRow,
+} from './helpers/CurrentStateFilterHelper';
 
 /**
  * Repository for managing Knowledge Graph relations with optimized graph queries
@@ -59,7 +63,7 @@ export class RelationRepository
   extends BaseRepository<Relation, RelationCreateData, RelationUpdateData>
   implements IRelationRepository
 {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'relations');
   }
 
@@ -808,6 +812,251 @@ export class RelationRepository
       toEntityId,
       relationType
     );
+  }
+
+  // ──────────────────────────────────────────────────────────────
+  // Service-helper query methods (migrated from raw DB helpers)
+  // ──────────────────────────────────────────────────────────────
+
+  /**
+   * Query relations with flexible filters.
+   * Migrated from QueryOperationsHelper.queryRelations.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  queryRelations(options: {
+    from_entity_id?: string;
+    to_entity_id?: string;
+    relation_type?: string;
+    is_current?: boolean;
+    limit?: number;
+    offset?: number;
+  }): Relation[] {
+    let sql = 'SELECT * FROM relations WHERE 1=1';
+    const params: any[] = [];
+
+    if (options.from_entity_id) {
+      sql += ' AND from_entity_id = ?';
+      params.push(options.from_entity_id);
+    }
+    if (options.to_entity_id) {
+      sql += ' AND to_entity_id = ?';
+      params.push(options.to_entity_id);
+    }
+    if (options.relation_type) {
+      sql += ' AND relation_type = ?';
+      params.push(options.relation_type);
+    }
+
+    sql += ' ORDER BY created_at DESC';
+
+    if (options.limit) {
+      sql += ' LIMIT ?';
+      params.push(options.limit);
+    }
+    if (options.offset) {
+      sql += ' OFFSET ?';
+      params.push(options.offset);
+    }
+
+    const rows = this.executeQuery<any>(sql, params);
+
+    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+    const filtered = filterCurrentRows(
+      rows,
+      options.is_current !== undefined ? options.is_current : true
+    );
+
+    return filtered.map((row) => this.mapRowToRelation(row));
+  }
+
+  /**
+   * Get all relationships for an entity in a given direction.
+   * Migrated from QueryOperationsHelper.getEntityRelations.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  getEntityRelationsByDirection(
+    entityId: string,
+    direction: 'incoming' | 'outgoing' | 'both'
+  ): Relation[] {
+    let sql: string;
+    const params: any[] = [];
+
+    if (direction === 'outgoing') {
+      sql = 'SELECT * FROM relations WHERE from_entity_id = ?';
+      params.push(entityId);
+    } else if (direction === 'incoming') {
+      sql = 'SELECT * FROM relations WHERE to_entity_id = ?';
+      params.push(entityId);
+    } else {
+      sql =
+        'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?)';
+      params.push(entityId, entityId);
+    }
+
+    const rows = this.executeQuery<any>(sql, params);
+
+    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+    const filtered = filterCurrentRows(rows);
+    return filtered.map((row) => this.mapRowToRelation(row));
+  }
+
+  /**
+   * Check if a specific relationship exists (active).
+   * Migrated from QueryOperationsHelper.relationExists.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  relationExists(from: string, to: string, type: string): boolean {
+    const sql = `
+      SELECT is_current FROM relations
+      WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
+      LIMIT 1
+    `;
+    const row = this.executeQueryOne<{ is_current: number }>(sql, [
+      from,
+      to,
+      type,
+    ]);
+    // WORKAROUND: better-sqlite3 bug — check is_current via helper in application code.
+    return isCurrentRow(row);
+  }
+
+  /**
+   * Fetch relations for a chunk of entity IDs, grouped by from_entity_id.
+   * Migrated from BatchOperationsHelper.fetchRelationChunk.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  fetchRelationChunk(
+    entityIds: string[],
+    relationTypes?: string[]
+  ): Record<string, Relation[]> {
+    if (entityIds.length === 0) return {};
+
+    const placeholders = entityIds.map(() => '?').join(',');
+    let sql = `SELECT * FROM relations WHERE from_entity_id IN (${placeholders})`;
+    const params: any[] = [...entityIds];
+
+    if (relationTypes && relationTypes.length > 0) {
+      const typePlaceholders = relationTypes.map(() => '?').join(',');
+      sql += ` AND relation_type IN (${typePlaceholders})`;
+      params.push(...relationTypes);
+    }
+
+    sql += ' ORDER BY from_entity_id, created_at DESC';
+
+    const rows = this.executeQuery<any>(sql, params);
+
+    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+    const filteredRows = filterCurrentRows(rows);
+
+    // Group results by entity ID
+    const grouped: Record<string, Relation[]> = {};
+    for (const entityId of entityIds) {
+      grouped[entityId] = [];
+    }
+    for (const row of filteredRows) {
+      const relation = this.mapRowToRelation(row);
+      if (!grouped[relation.from_entity_id]) {
+        grouped[relation.from_entity_id] = [];
+      }
+      grouped[relation.from_entity_id].push(relation);
+    }
+
+    return grouped;
+  }
+
+  /**
+   * Get relationship statistics for an entity.
+   * Migrated from RelationshipQueryService.getRelationshipStats.
+   */
+  getRelationshipStats(entityId: string): {
+    total: number;
+    byType: Record<string, number>;
+    incoming: number;
+    outgoing: number;
+  } {
+    // Count outgoing relationships by type
+    const outgoingRows = this.executeQuery<{
+      relation_type: string;
+      count: number;
+    }>(
+      `SELECT relation_type, COUNT(*) as count
+       FROM relations
+       WHERE from_entity_id = ? AND is_current = 1
+       GROUP BY relation_type`,
+      [entityId]
+    );
+
+    // Count incoming relationships
+    const incomingResult = this.executeQueryOne<{ count: number }>(
+      `SELECT COUNT(*) as count
+       FROM relations
+       WHERE to_entity_id = ? AND is_current = 1`,
+      [entityId]
+    );
+
+    const byType: Record<string, number> = {};
+    let outgoingCount = 0;
+    for (const row of outgoingRows) {
+      byType[row.relation_type] = row.count;
+      outgoingCount += row.count;
+    }
+
+    const incomingCount = incomingResult?.count ?? 0;
+
+    return {
+      total: outgoingCount + incomingCount,
+      byType,
+      incoming: incomingCount,
+      outgoing: outgoingCount,
+    };
+  }
+
+  /**
+   * Batch fetch relations for multiple entity IDs (both directions).
+   * Returns a Map keyed by entity ID with an array of relations for each.
+   *
+   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   */
+  batchGetRelationsForEntities(entityIds: string[]): Map<string, Relation[]> {
+    const map = new Map<string, Relation[]>();
+    if (entityIds.length === 0) return map;
+
+    const uniqueIds = Array.from(new Set(entityIds));
+    const chunkSize = 499; // Stay under SQLite's 999-param limit (each id appears twice)
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+
+      const sql = `
+        SELECT * FROM relations
+        WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
+        ORDER BY created_at DESC
+      `;
+
+      const rows = this.executeQuery<any>(sql, [...chunk, ...chunk]);
+
+      // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
+      const filtered = filterCurrentRows(rows);
+
+      for (const row of filtered) {
+        const relation = this.mapRowToRelation(row);
+        for (const id of [
+          row.from_entity_id as string,
+          row.to_entity_id as string,
+        ]) {
+          if (!uniqueIds.includes(id)) continue;
+          if (!map.has(id)) map.set(id, []);
+          map.get(id)!.push(relation);
+        }
+      }
+    }
+
+    return map;
   }
 
   /**

@@ -45,12 +45,8 @@ vi.stubGlobal('crypto', {
   randomUUID: () => mockUUIDs[uuidIndex++ % mockUUIDs.length],
 });
 
-import {
-  ActivityRegistryService,
-} from '../../../../../src/services/kg/orchestration/ActivityRegistryService';
-import type {
-  ActivityProgressEvent,
-} from '../../../../../src/services/kg/orchestration/ActivityRegistry.types';
+import { ActivityRegistryService } from '../../../../../src/services/kg/orchestration/ActivityRegistryService';
+import type { ActivityProgressEvent } from '../../../../../src/services/kg/orchestration/ActivityRegistry.types';
 
 type DatabaseInstance = BetterSqlite3.Database;
 
@@ -181,7 +177,9 @@ describe('Workflow Integrations — Story 15.3', () => {
 
       const retried = service.retryActivity(activity.id);
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(retried!.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(retried!.id) as any;
       expect(row).toBeTruthy();
       expect(row.retry_count).toBe(1);
       expect(row.status).toBe('pending');
@@ -211,7 +209,12 @@ describe('Workflow Integrations — Story 15.3', () => {
 
   describe('notification tier behavior', () => {
     it('toast tier for user-initiated workflows (gmail_scan, bulk_import, deduplication)', () => {
-      const types = ['gmail_scan', 'bulk_import', 'deduplication', 'data_source_scan'] as const;
+      const types = [
+        'gmail_scan',
+        'bulk_import',
+        'deduplication',
+        'data_source_scan',
+      ] as const;
       for (const wt of types) {
         uuidIndex++;
         const a = service.registerActivity({
@@ -244,7 +247,9 @@ describe('Workflow Integrations — Story 15.3', () => {
 
       service.failActivity(silentActivity.id, 'GPU error');
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(silentActivity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(silentActivity.id) as any;
       expect(row.notification_tier).toBe('persistent');
     });
 
@@ -258,7 +263,9 @@ describe('Workflow Integrations — Story 15.3', () => {
 
       service.failActivity(toastActivity.id, 'Auth error');
 
-      const row = db.prepare('SELECT * FROM workflow_activities WHERE id = ?').get(toastActivity.id) as any;
+      const row = db
+        .prepare('SELECT * FROM workflow_activities WHERE id = ?')
+        .get(toastActivity.id) as any;
       expect(row.notification_tier).toBe('persistent');
     });
 
@@ -308,9 +315,20 @@ describe('Workflow Integrations — Story 15.3', () => {
       expect(service.getActiveActivities()).toHaveLength(3);
 
       // Update each independently
-      service.updateActivity(gmail.id, { items_processed: 50, items_total: 100, progress_percent: 50 });
-      service.updateActivity(embedding.id, { items_processed: 10, items_total: 20, progress_percent: 50 });
-      service.updateActivity(dedup.id, { current_stage: 'Compare', completed_stages: 1 });
+      service.updateActivity(gmail.id, {
+        items_processed: 50,
+        items_total: 100,
+        progress_percent: 50,
+      });
+      service.updateActivity(embedding.id, {
+        items_processed: 10,
+        items_total: 20,
+        progress_percent: 50,
+      });
+      service.updateActivity(dedup.id, {
+        current_stage: 'Compare',
+        completed_stages: 1,
+      });
 
       const actives = service.getActiveActivities();
       const gmailActive = actives.find((a) => a.id === gmail.id)!;
@@ -324,11 +342,20 @@ describe('Workflow Integrations — Story 15.3', () => {
 
     it('should complete workflows independently without affecting others', () => {
       uuidIndex = 0;
-      const a1 = service.registerActivity({ workflow_type: 'gmail_scan', title: 'Scan' });
+      const a1 = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+      });
       uuidIndex = 1;
-      const a2 = service.registerActivity({ workflow_type: 'bulk_import', title: 'Import' });
+      const a2 = service.registerActivity({
+        workflow_type: 'bulk_import',
+        title: 'Import',
+      });
       uuidIndex = 2;
-      const a3 = service.registerActivity({ workflow_type: 'embedding_generation', title: 'Embed' });
+      const a3 = service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embed',
+      });
 
       // Complete one
       service.completeActivity(a1.id);
@@ -350,7 +377,10 @@ describe('Workflow Integrations — Story 15.3', () => {
       uuidIndex = 0;
       service.registerActivity({ workflow_type: 'gmail_scan', title: 'Scan' }); // toast
       uuidIndex = 1;
-      service.registerActivity({ workflow_type: 'embedding_generation', title: 'Embed' }); // silent
+      service.registerActivity({
+        workflow_type: 'embedding_generation',
+        title: 'Embed',
+      }); // silent
 
       expect(events[0].notification_tier).toBe('toast');
       expect(events[1].notification_tier).toBe('silent');
@@ -358,9 +388,15 @@ describe('Workflow Integrations — Story 15.3', () => {
 
     it('should handle cancel on one while others continue', () => {
       uuidIndex = 0;
-      const a1 = service.registerActivity({ workflow_type: 'gmail_scan', title: 'Scan' });
+      const a1 = service.registerActivity({
+        workflow_type: 'gmail_scan',
+        title: 'Scan',
+      });
       uuidIndex = 1;
-      const a2 = service.registerActivity({ workflow_type: 'bulk_import', title: 'Import' });
+      const a2 = service.registerActivity({
+        workflow_type: 'bulk_import',
+        title: 'Import',
+      });
 
       service.cancelActivity(a1.id);
 
@@ -388,7 +424,10 @@ describe('Workflow Integrations — Story 15.3', () => {
       expect(activity.id).toBeTruthy();
       expect(noDbService.getActiveActivities()).toHaveLength(1);
 
-      noDbService.updateActivity(activity.id, { items_processed: 5, progress_percent: 50 });
+      noDbService.updateActivity(activity.id, {
+        items_processed: 5,
+        progress_percent: 50,
+      });
       expect(noDbService.getActiveActivities()[0].items_processed).toBe(5);
 
       noDbService.completeActivity(activity.id);
@@ -415,28 +454,29 @@ describe('Workflow Integrations — Story 15.3', () => {
       // Simulate the optional chaining pattern used in all services:
       // this.activityRegistryService?.registerActivity(...)?.id ?? null
       const nullRegistry: ActivityRegistryService | null = null;
-      const activityId = nullRegistry?.registerActivity({
-        workflow_type: 'gmail_scan',
-        title: 'Test',
-      })?.id ?? null;
+      const activityId =
+        nullRegistry?.registerActivity({
+          workflow_type: 'gmail_scan',
+          title: 'Test',
+        })?.id ?? null;
 
       expect(activityId).toBeNull();
 
-      // Update with null registry should be no-op
-      if (activityId) {
-        nullRegistry?.updateActivity(activityId, { progress_percent: 50 });
-      }
-      // Complete with null registry should be no-op
-      if (activityId) {
-        nullRegistry?.completeActivity(activityId);
-      }
-      // Fail with null registry should be no-op
-      if (activityId) {
-        nullRegistry?.failActivity(activityId, 'Error');
-      }
+      // Optional-chained calls on a null registry must be no-ops that return
+      // undefined without throwing — this is the contract the callers rely on.
+      expect(() => {
+        nullRegistry?.updateActivity('id-does-not-exist', {
+          progress_percent: 50,
+        });
+        nullRegistry?.completeActivity('id-does-not-exist');
+        nullRegistry?.failActivity('id-does-not-exist', 'Error');
+      }).not.toThrow();
 
-      // All no-ops — no errors thrown
-      expect(true).toBe(true);
+      expect(
+        nullRegistry?.updateActivity('x', { progress_percent: 0 })
+      ).toBeUndefined();
+      expect(nullRegistry?.completeActivity('x')).toBeUndefined();
+      expect(nullRegistry?.failActivity('x', 'err')).toBeUndefined();
     });
 
     it('setActivityRegistry pattern should accept and store registry', () => {

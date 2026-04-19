@@ -236,10 +236,10 @@ async function setupTestContext(): Promise<TestContext> {
   const entityMergeService = new EntityMergeService(dbWrapper, {
     entityService,
     relationshipService,
-    searchService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    deduplicationService,
   });
   await entityMergeService.initialize();
 

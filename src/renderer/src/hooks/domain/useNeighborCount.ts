@@ -6,6 +6,7 @@
 
 import { useEffect, useRef } from 'react';
 import { logger } from '../../utils/logger';
+import { kgRelationClient } from '../../ipc/clients';
 
 export function useNeighborCount(
   nodeIds: string[],
@@ -26,14 +27,11 @@ export function useNeighborCount(
     const timer = setTimeout(() => {
       const promises = ids.map(async (nodeId) => {
         try {
-          const result = await window.kg.invoke('kg:relation:query', {
+          const result = await kgRelationClient.query({
             from_entity_id: nodeId,
           });
-          const relations = result.success
-            ? Array.isArray(result.data)
-              ? result.data
-              : []
-            : [];
+          const relations =
+            result.success && Array.isArray(result.data) ? result.data : [];
           onUpdateRef.current(nodeId, relations.length);
         } catch (err) {
           logger.error('useNeighborCount: query failed for node', {

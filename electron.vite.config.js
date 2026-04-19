@@ -1,6 +1,12 @@
 import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
-import { resolve } from 'path';
+import { resolve, join } from 'path';
+import { writeFileSync } from 'fs';
+import { config as dotenvConfig } from 'dotenv';
+
+// Load .env and .env.local so build-time defines pick up Google OAuth credentials
+dotenvConfig({ path: resolve(__dirname, '.env') });
+dotenvConfig({ path: resolve(__dirname, '.env.local'), override: true });
 
 /**
  * Custom plugin to inject CJS shims at the very start of files.
@@ -69,7 +75,7 @@ export default defineConfig({
           'ollama',
         ],
         output: {
-          format: 'es',
+          format: 'cjs',
           // Allow code splitting for ai-worker to be separate
           inlineDynamicImports: false,
           entryFileNames: '[name].js',
@@ -77,7 +83,27 @@ export default defineConfig({
         },
       },
     },
-    plugins: [fixCjsShimPlugin()],
+    plugins: [
+      fixCjsShimPlugin(),
+      // Emit a package.json into dist-electron/main/ that declares CommonJS,
+      // overriding the root "type": "module" for the built main-process code.
+      {
+        name: 'emit-cjs-package-json',
+        writeBundle({ dir }) {
+          if (dir) {
+            writeFileSync(
+              join(dir, 'package.json'),
+              '{ "type": "commonjs" }\n'
+            );
+          }
+        },
+      },
+    ],
+    define: {
+      'process.env.GOOGLE_CLIENT_ID': JSON.stringify(process.env.GOOGLE_CLIENT_ID || ''),
+      'process.env.GOOGLE_CLIENT_SECRET': JSON.stringify(process.env.GOOGLE_CLIENT_SECRET || ''),
+      'process.env.GOOGLE_REDIRECT_URI': JSON.stringify(process.env.GOOGLE_REDIRECT_URI || ''),
+    },
     resolve: {
       alias: {
         '@': resolve(__dirname, 'src'),
@@ -252,22 +278,17 @@ export default defineConfig({
         'react-router',
         'react-router-dom',
 
-        // External store sync (needed by zustand, react-i18next, @xyflow/react)
+        // External store sync (needed by zustand, react-i18next)
         // These are CJS modules that MUST be pre-bundled for ESM compatibility
         'use-sync-external-store',
         'use-sync-external-store/shim',
         'use-sync-external-store/shim/with-selector',
 
-        // Zustand modules (dependencies of @xyflow/react)
+        // Zustand modules
         // Must be pre-bundled to fix CJS/ESM compatibility with use-sync-external-store
         'zustand',
         'zustand/vanilla',
         'zustand/traditional',
-
-        // @xyflow/react and dependencies - MUST be pre-bundled for zustand CJS/ESM interop
-        // Cannot be in exclude list when zustand/traditional is used
-        '@xyflow/react',
-        '@xyflow/system',
 
         // i18n (loaded synchronously in App.tsx)
         'i18next',
@@ -298,7 +319,7 @@ export default defineConfig({
         '@tanstack/react-table',
         '@tanstack/react-virtual',
         'lucide-react', // Large icon library - loads with first component using it
-        // NOTE: @xyflow/react and @xyflow/system moved to include for zustand CJS/ESM interop
+        // @xyflow/react removed — Sigma.js is the sole graph renderer
 
         // Development dependencies - never load in dev mode
         'vitest',

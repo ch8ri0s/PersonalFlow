@@ -11,6 +11,7 @@ import {
 } from '../utils/bulkAddHelpers';
 import { logger } from '../../../utils/logger';
 import { useTranslation, usePreSaveDuplicateCheck } from '../../../hooks';
+import { entityDirectClient, relationDirectClient } from '../../../ipc/clients';
 
 /**
  * Pending duplicate info for a contact during bulk add
@@ -121,7 +122,7 @@ export const useBulkAdd = (suggestions: ContactSuggestion[]) => {
 
       return {
         success: false,
-        error: `${suggestion.name}: ${(result as any).error || 'Failed to create contact'}`,
+        error: `${suggestion.name}: ${result.error || 'Failed to create contact'}`,
       };
     } catch (error) {
       logger.error('Error creating contact:', { error: error as Error });
@@ -283,18 +284,18 @@ export const useBulkAdd = (suggestions: ContactSuggestion[]) => {
         if (contactData.notes.trim()) updates.notes = contactData.notes.trim();
 
         if (Object.keys(updates).length > 0) {
-          await window.kg.entity.update({ id: targetContactId, updates });
+          await entityDirectClient.update({ id: targetContactId, updates });
         }
 
         // Add email if provided - create Email entity and link it
         if (contactData.email.trim()) {
           try {
-            const emailResult = await window.kg.entity.create({
+            const emailResult = (await entityDirectClient.create({
               type: 'Email',
               data: { email: contactData.email.trim(), is_primary: false },
-            });
+            })) as any;
             if (emailResult.success && emailResult.data?.id) {
-              await window.kg.relation.create({
+              await relationDirectClient.create({
                 from: targetContactId,
                 to: emailResult.data.id,
                 type: 'has_email',
@@ -309,12 +310,12 @@ export const useBulkAdd = (suggestions: ContactSuggestion[]) => {
         // Add phone if provided - create Phone entity and link it
         if (contactData.phone.trim()) {
           try {
-            const phoneResult = await window.kg.entity.create({
+            const phoneResult = (await entityDirectClient.create({
               type: 'Phone',
               data: { phone: contactData.phone.trim(), is_primary: false },
-            });
+            })) as any;
             if (phoneResult.success && phoneResult.data?.id) {
-              await window.kg.relation.create({
+              await relationDirectClient.create({
                 from: targetContactId,
                 to: phoneResult.data.id,
                 type: 'has_phone',

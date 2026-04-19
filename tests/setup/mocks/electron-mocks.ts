@@ -5,10 +5,12 @@ import { vi } from 'vitest';
  */
 export function createMockElectronApp() {
   return {
+    isPackaged: false,
     getPath: vi.fn((name) => {
       if (name === 'userData') return '/tmp/test-userdata';
       return `/mock-path/${name}`;
     }),
+    getAppPath: vi.fn(() => '/mock-app'),
     getVersion: vi.fn(() => '1.0.0'),
     getName: vi.fn(() => 'PersonalFlow'),
     isReady: vi.fn(() => true),
@@ -104,7 +106,6 @@ export function setupElectronMocks() {
       },
     },
   }));
-
 
   // Make electron app available globally for services that import it directly
   global.mockElectronApp = mockApp;

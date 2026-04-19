@@ -413,12 +413,6 @@ export function setupServiceMocks() {
       updateCompanyEntity: vi.fn().mockResolvedValue(undefined),
     })),
   }));
-
-  // Mock update handlers
-  vi.mock('../../src/electron/handlers/simpleUpdateHandlers', () => ({
-    registerSimpleUpdateHandlers: vi.fn().mockResolvedValue(undefined),
-    cleanupUpdateHandlers: vi.fn(),
-  }));
 }
 
 /**

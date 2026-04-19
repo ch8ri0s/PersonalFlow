@@ -17,7 +17,7 @@ import {
   routeLinkedinApi,
   getLinkedinApiToken,
   resetLinkedinApiToken,
-} from '../../../src/electron/linkedinApiServer';
+} from '../../../src/plugins/linkedin/server/linkedinApiServer';
 
 describe('linkedinApiServer', () => {
   beforeEach(() => {

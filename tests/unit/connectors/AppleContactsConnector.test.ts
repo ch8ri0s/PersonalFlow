@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { AppleContactsConnector } from '../../../src/services/kg/integrations/connectors/AppleContactsConnector';
-import type { AppleContactsSyncService } from '../../../src/services/kg/integrations/AppleContactsSyncService';
+import { AppleContactsConnector } from '../../../src/plugins/apple-contacts/connector/AppleContactsConnector';
+import type { AppleContactsSyncService } from '../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
 
 // Mock AppleContactsSyncService
 const mockAppleSyncService = {
@@ -446,7 +446,12 @@ describe('AppleContactsConnector', () => {
     });
 
     it('should handle different permission states', async () => {
-      const states = ['authorized', 'denied', 'notDetermined', 'restricted'] as const;
+      const states = [
+        'authorized',
+        'denied',
+        'notDetermined',
+        'restricted',
+      ] as const;
 
       for (const state of states) {
         mockAppleSyncService.getPermissionStatus.mockResolvedValue({

@@ -150,11 +150,51 @@ const LINKEDIN_MANIFEST: IntegrationManifestEntry = {
   learn_more_content_key: 'manifest.linkedin.learnMore',
 };
 
+/** MCP (AI Agent Access) integration manifest */
+const MCP_MANIFEST: IntegrationManifestEntry = {
+  integration_type: 'mcp',
+  display_name_key: 'manifest.mcp.displayName',
+  summary_key: 'manifest.mcp.summary',
+  sync_direction: 'read_write',
+  sync_direction_key: 'manifest.syncDirection.readWrite',
+  accessed_data: [
+    {
+      label_key: 'manifest.mcp.accessed.contacts',
+      description_key: 'manifest.mcp.accessed.contactsDesc',
+    },
+    {
+      label_key: 'manifest.mcp.accessed.companies',
+      description_key: 'manifest.mcp.accessed.companiesDesc',
+    },
+    {
+      label_key: 'manifest.mcp.accessed.relationships',
+      description_key: 'manifest.mcp.accessed.relationshipsDesc',
+    },
+    {
+      label_key: 'manifest.mcp.accessed.observations',
+      description_key: 'manifest.mcp.accessed.observationsDesc',
+    },
+  ],
+  not_accessed_data: [
+    {
+      label_key: 'manifest.mcp.notAccessed.credentials',
+      description_key: 'manifest.mcp.notAccessed.credentialsDesc',
+    },
+    {
+      label_key: 'manifest.mcp.notAccessed.settings',
+      description_key: 'manifest.mcp.notAccessed.settingsDesc',
+    },
+  ],
+  data_flow_description_key: 'manifest.mcp.dataFlow',
+  learn_more_content_key: 'manifest.mcp.learnMore',
+};
+
 /** Registry of all integration manifests indexed by integration type */
 export const INTEGRATION_MANIFESTS: Record<string, IntegrationManifestEntry> = {
   gmail: GMAIL_MANIFEST,
   mac_contacts: MAC_CONTACTS_MANIFEST,
   linkedin: LINKEDIN_MANIFEST,
+  mcp: MCP_MANIFEST,
 };
 
 /**

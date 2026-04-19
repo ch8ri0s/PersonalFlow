@@ -7,7 +7,7 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import eslintJs from '@eslint/js';
 
-export default [eslintJs.configs.recommended, {
+export default [eslintJs.configs.recommended, { ignores: ['apps/**'] }, {
   // Limit lint target files to TypeScript only to avoid TS parser on JS files
   files: ['**/*.ts', '**/*.tsx'],
   languageOptions: {
@@ -152,6 +152,14 @@ export default [eslintJs.configs.recommended, {
         selector: 'MemberExpression[property.name="last_contacted"]',
         message: 'Frontend code must use camelCase property "lastContacted" instead of "last_contacted". Backend uses snake_case, frontend uses camelCase.',
       },
+      // IPC boundary enforcement — renderer code must use typed IPC clients
+      // from @/ipc/clients instead of direct window.kg.* access. Exemptions
+      // (clients.ts, window.d.ts, api.ts wrapper, ServiceStatusDebug, tests)
+      // are handled by placing eslint-disable comments in those files.
+      {
+        selector: "MemberExpression[object.name='window'][property.name='kg']",
+        message: "Use typed IPC clients from '@/ipc/clients' instead of window.kg.* — see src/renderer/src/ipc/clients.ts",
+      },
     ],
   },
   settings: {
@@ -159,8 +167,27 @@ export default [eslintJs.configs.recommended, {
       version: 'detect',
     },
   },
-}, {
+},
+// Plugin boundary enforcement — plugins may only access core services through IPluginContext.
+// src/plugins/core/** is exempt (it defines the plugin infrastructure).
+{
+  files: ['src/plugins/**/*.ts', 'src/plugins/**/*.tsx'],
+  ignores: ['src/plugins/core/**'],
+  rules: {
+    'no-restricted-imports': ['error',
+      {
+        patterns: [
+          { group: ['**/src/services/**'], message: 'Plugins must access services through IPluginContext, not direct imports.' },
+          { group: ['**/src/repositories/**'], message: 'Plugins must access repositories through IPluginContext, not direct imports.' },
+          { group: ['**/utils/keychain*'], message: 'Plugins must use ctx.secureStorage instead of importing keychain directly.' },
+        ],
+      },
+    ],
+  },
+},
+ {
   ignores: [
+    '.worktrees/**',
     'dist*/**',
     'dist-electron*/**',
     'node_modules/**',

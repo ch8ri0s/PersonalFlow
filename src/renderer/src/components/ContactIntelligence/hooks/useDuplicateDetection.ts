@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../../utils/logger';
+import {
+  duplicateDirectClient,
+  workflowContactClient,
+  analyticsClient,
+} from '../../../ipc/clients';
 import type {
   UseDuplicateDetectionReturn,
   DuplicateContact,
@@ -25,7 +30,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
   const safeTrackEvent = useCallback(
     (eventName: string, data?: Record<string, any>) => {
       try {
-        window.kg?.invoke('analytics:track', {
+        analyticsClient.track({
           event: eventName,
           properties: data,
         });
@@ -53,10 +58,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       });
 
       // Use new duplicate detection endpoint
-      const result = await window.kg.duplicate.findAll({
+      const result = (await duplicateDirectClient.findAll({
         entityType: 'Contact',
         similarityThreshold: 0.6,
-      });
+      })) as any;
 
       if (result.success && result.data) {
         // Transform duplicate groups to old format for compatibility
@@ -168,7 +173,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           source: 'contact_intelligence_panel',
         });
 
-        const result = await window.kg.invoke('kg:workflow:mergeEntities', {
+        const result = await workflowContactClient.mergeEntities({
           primaryEntityId:
             duplicate.mergePreview?.primaryContact?.id || duplicateId,
           duplicateEntityIds: [duplicateId],

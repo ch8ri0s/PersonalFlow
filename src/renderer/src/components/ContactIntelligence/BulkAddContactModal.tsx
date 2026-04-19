@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-// @ts-nocheck
 import React from 'react';
 import type { ContactSuggestion } from '../../../../types/shared/ContactSuggestion';
 import { useTranslation } from '../../hooks';

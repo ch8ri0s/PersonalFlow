@@ -38,15 +38,23 @@ vi.mock('../../../src/electron/windowManager', () => ({
   })),
 }));
 
-vi.mock('../../../src/services/kg/integrations/ContactSuggestionPipeline', () => {
-  const MockPipeline = vi.fn().mockImplementation(function (this: any) {
-    this.processDiscoveredContacts = vi.fn().mockResolvedValue({
-      success: true,
-      data: { total_discovered: 5, suggestions_created: 3, duplicates_skipped: 1, noise_filtered: 1 },
+vi.mock(
+  '../../../src/services/kg/integrations/ContactSuggestionPipeline',
+  () => {
+    const MockPipeline = vi.fn().mockImplementation(function (this: any) {
+      this.processDiscoveredContacts = vi.fn().mockResolvedValue({
+        success: true,
+        data: {
+          total_discovered: 5,
+          suggestions_created: 3,
+          duplicates_skipped: 1,
+          noise_filtered: 1,
+        },
+      });
     });
-  });
-  return { ContactSuggestionPipeline: MockPipeline };
-});
+    return { ContactSuggestionPipeline: MockPipeline };
+  }
+);
 
 // ── Helpers ────────────────────────────────────────────────────────────
 
@@ -86,8 +94,14 @@ function createMockServices(): Services {
  */
 async function invokeWithValidation(
   config: IPCHandlerConfig<any, any>,
-  params: unknown,
-): Promise<{ success: boolean; error?: string; code?: string; data?: any; details?: string[] }> {
+  params: unknown
+): Promise<{
+  success: boolean;
+  error?: string;
+  code?: string;
+  data?: any;
+  details?: string[];
+}> {
   if (config.schema) {
     const validation = config.schema.safeParse(params);
     if (!validation.success) {
@@ -126,10 +140,18 @@ describe('Generic Data Source IPC Handlers', () => {
       register: vi.fn((config: IPCHandlerConfig<any, any>) => {
         registeredHandlers.set(config.channel, config);
       }),
-      getMetrics: vi.fn(() => ({ totalHandlers: registeredHandlers.size, registeredChannels: [] })),
+      getMetrics: vi.fn(() => ({
+        totalHandlers: registeredHandlers.size,
+        registeredChannels: [],
+      })),
     } as any;
 
-    registerDataSourceHandlers(factory, mockServices, sourceId, mockOrchestrator);
+    registerDataSourceHandlers(
+      factory,
+      mockServices,
+      sourceId,
+      mockOrchestrator
+    );
   });
 
   afterEach(() => {
@@ -142,21 +164,40 @@ describe('Generic Data Source IPC Handlers', () => {
   describe('Handler Registration', () => {
     it('should register all 6 standard channels for the given sourceId', () => {
       expect(registeredHandlers.size).toBe(6);
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:start`)).toBe(true);
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:cancel`)).toBe(true);
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:progress`)).toBe(true);
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:status`)).toBe(true);
-      expect(registeredHandlers.has(`datasource:${sourceId}:refresh`)).toBe(true);
-      expect(registeredHandlers.has(`datasource:${sourceId}:disconnect`)).toBe(true);
+      expect(registeredHandlers.has(`datasource:${sourceId}:scan:start`)).toBe(
+        true
+      );
+      expect(registeredHandlers.has(`datasource:${sourceId}:scan:cancel`)).toBe(
+        true
+      );
+      expect(
+        registeredHandlers.has(`datasource:${sourceId}:scan:progress`)
+      ).toBe(true);
+      expect(registeredHandlers.has(`datasource:${sourceId}:scan:status`)).toBe(
+        true
+      );
+      expect(registeredHandlers.has(`datasource:${sourceId}:refresh`)).toBe(
+        true
+      );
+      expect(registeredHandlers.has(`datasource:${sourceId}:disconnect`)).toBe(
+        true
+      );
     });
 
     it('should register channels for a different sourceId', () => {
       const otherHandlers = new Map<string, any>();
       const otherFactory = {
-        register: vi.fn((config: any) => otherHandlers.set(config.channel, config)),
+        register: vi.fn((config: any) =>
+          otherHandlers.set(config.channel, config)
+        ),
       } as any;
 
-      registerDataSourceHandlers(otherFactory, mockServices, 'outlook', createMockOrchestrator());
+      registerDataSourceHandlers(
+        otherFactory,
+        mockServices,
+        'outlook',
+        createMockOrchestrator()
+      );
 
       expect(otherHandlers.has('datasource:outlook:scan:start')).toBe(true);
       expect(otherHandlers.has('datasource:outlook:disconnect')).toBe(true);
@@ -177,15 +218,21 @@ describe('Generic Data Source IPC Handlers', () => {
     });
 
     it('should use stricter rate limits for scan:start and refresh (2/min)', () => {
-      const startConfig = registeredHandlers.get(`datasource:${sourceId}:scan:start`);
-      const refreshConfig = registeredHandlers.get(`datasource:${sourceId}:refresh`);
+      const startConfig = registeredHandlers.get(
+        `datasource:${sourceId}:scan:start`
+      );
+      const refreshConfig = registeredHandlers.get(
+        `datasource:${sourceId}:refresh`
+      );
 
       expect(startConfig!.rateLimit!.maxRequests).toBe(2);
       expect(refreshConfig!.rateLimit!.maxRequests).toBe(2);
     });
 
     it('should use relaxed rate limits for progress polling (60/min)', () => {
-      const progressConfig = registeredHandlers.get(`datasource:${sourceId}:scan:progress`);
+      const progressConfig = registeredHandlers.get(
+        `datasource:${sourceId}:scan:progress`
+      );
       expect(progressConfig!.rateLimit!.maxRequests).toBe(60);
     });
   });
@@ -195,7 +242,9 @@ describe('Generic Data Source IPC Handlers', () => {
   // =====================================================================
   describe('datasource:${sourceId}:scan:start', () => {
     it('should delegate to orchestrator.startScan', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:start`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:start`
+      )!.handler;
 
       const result = await handler({ incremental: false });
 
@@ -207,7 +256,9 @@ describe('Generic Data Source IPC Handlers', () => {
     });
 
     it('should pass incremental and max_emails options', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:start`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:start`
+      )!.handler;
 
       await handler({ incremental: true, max_emails: 100 });
 
@@ -217,12 +268,16 @@ describe('Generic Data Source IPC Handlers', () => {
       });
     });
 
-    it('should setup progress listener', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:start`)!.handler;
+    it('should setup progress listener with a callback function', async () => {
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:start`
+      )!.handler;
 
       await handler({ incremental: false });
 
-      expect(mockOrchestrator.onProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.onProgress).toHaveBeenCalledWith(
+        expect.any(Function)
+      );
     });
   });
 
@@ -231,11 +286,13 @@ describe('Generic Data Source IPC Handlers', () => {
   // =====================================================================
   describe('datasource:${sourceId}:scan:cancel', () => {
     it('should delegate to orchestrator.cancelScan', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:cancel`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:cancel`
+      )!.handler;
 
       const result = await handler({});
 
-      expect(mockOrchestrator.cancelScan).toHaveBeenCalled();
+      expect(mockOrchestrator.cancelScan).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
     });
 
@@ -245,7 +302,9 @@ describe('Generic Data Source IPC Handlers', () => {
         error: 'No scan is currently in progress',
       });
 
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:cancel`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:cancel`
+      )!.handler;
       const result = await handler({});
 
       expect(result.success).toBe(false);
@@ -258,11 +317,13 @@ describe('Generic Data Source IPC Handlers', () => {
   // =====================================================================
   describe('datasource:${sourceId}:scan:progress', () => {
     it('should delegate to orchestrator.getProgress', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:progress`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:progress`
+      )!.handler;
 
       const result = await handler({});
 
-      expect(mockOrchestrator.getProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.getProgress).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
       expect(result.data.status).toBe('idle');
     });
@@ -273,11 +334,13 @@ describe('Generic Data Source IPC Handlers', () => {
   // =====================================================================
   describe('datasource:${sourceId}:scan:status', () => {
     it('should delegate to orchestrator.getProgress (same as progress)', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:scan:status`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:scan:status`
+      )!.handler;
 
       const result = await handler({});
 
-      expect(mockOrchestrator.getProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.getProgress).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
     });
   });
@@ -287,7 +350,9 @@ describe('Generic Data Source IPC Handlers', () => {
   // =====================================================================
   describe('datasource:${sourceId}:refresh', () => {
     it('should start incremental scan by default', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:refresh`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:refresh`
+      )!.handler;
 
       await handler({});
 
@@ -298,7 +363,9 @@ describe('Generic Data Source IPC Handlers', () => {
     });
 
     it('should start full scan when force=true', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:refresh`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:refresh`
+      )!.handler;
 
       await handler({ force: true });
 
@@ -309,7 +376,9 @@ describe('Generic Data Source IPC Handlers', () => {
     });
 
     it('should use custom max_emails when provided with force', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:refresh`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:refresh`
+      )!.handler;
 
       await handler({ force: true, max_emails: 200 });
 
@@ -319,12 +388,16 @@ describe('Generic Data Source IPC Handlers', () => {
       });
     });
 
-    it('should setup progress listener', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:refresh`)!.handler;
+    it('should setup progress listener with a callback function', async () => {
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:refresh`
+      )!.handler;
 
       await handler({});
 
-      expect(mockOrchestrator.onProgress).toHaveBeenCalled();
+      expect(mockOrchestrator.onProgress).toHaveBeenCalledWith(
+        expect.any(Function)
+      );
     });
   });
 
@@ -333,7 +406,9 @@ describe('Generic Data Source IPC Handlers', () => {
   // =====================================================================
   describe('datasource:${sourceId}:disconnect', () => {
     it('should return success with disconnect info', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:disconnect`
+      )!.handler;
 
       const result = await handler({});
 
@@ -350,38 +425,54 @@ describe('Generic Data Source IPC Handlers', () => {
       });
       (mockOrchestrator.cancelScan as any).mockResolvedValue({ success: true });
 
-      const handler = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:disconnect`
+      )!.handler;
       await handler({});
 
-      expect(mockOrchestrator.cancelScan).toHaveBeenCalled();
+      expect(mockOrchestrator.cancelScan).toHaveBeenCalledTimes(1);
     });
 
     it('should not cancel when no scan is active', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:disconnect`
+      )!.handler;
       await handler({});
 
       expect(mockOrchestrator.cancelScan).not.toHaveBeenCalled();
     });
 
     it('should clear suggestions for this source', async () => {
-      const handler = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:disconnect`
+      )!.handler;
       await handler({});
 
-      expect(mockServices.suggestionRepository!.clearBySource).toHaveBeenCalledWith(
-        `${sourceId}_scan`,
-      );
+      expect(
+        mockServices.suggestionRepository!.clearBySource
+      ).toHaveBeenCalledWith(`${sourceId}_scan`);
     });
 
     it('should handle missing suggestionRepository gracefully', async () => {
-      const servicesWithoutRepo = { ...mockServices, suggestionRepository: undefined };
+      const servicesWithoutRepo = {
+        ...mockServices,
+        suggestionRepository: undefined,
+      };
       const handlers2 = new Map<string, any>();
       const factory2 = {
         register: vi.fn((config: any) => handlers2.set(config.channel, config)),
       } as any;
 
-      registerDataSourceHandlers(factory2, servicesWithoutRepo as Services, sourceId, mockOrchestrator);
+      registerDataSourceHandlers(
+        factory2,
+        servicesWithoutRepo as Services,
+        sourceId,
+        mockOrchestrator
+      );
 
-      const handler = handlers2.get(`datasource:${sourceId}:disconnect`).handler;
+      const handler = handlers2.get(
+        `datasource:${sourceId}:disconnect`
+      ).handler;
       const result = await handler({});
 
       expect(result.success).toBe(true);
@@ -389,11 +480,13 @@ describe('Generic Data Source IPC Handlers', () => {
     });
 
     it('should handle suggestion clearing failure gracefully', async () => {
-      (mockServices.suggestionRepository!.clearBySource as any).mockRejectedValue(
-        new Error('DB connection failed'),
-      );
+      (
+        mockServices.suggestionRepository!.clearBySource as any
+      ).mockRejectedValue(new Error('DB connection failed'));
 
-      const handler = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!.handler;
+      const handler = registeredHandlers.get(
+        `datasource:${sourceId}:disconnect`
+      )!.handler;
       const result = await handler({});
 
       // Should still succeed — suggestion clearing is best-effort
@@ -418,7 +511,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject undefined', () => {
-        expect(dataSourceScanStartSchema.safeParse(undefined).success).toBe(false);
+        expect(dataSourceScanStartSchema.safeParse(undefined).success).toBe(
+          false
+        );
       });
 
       it('should accept valid incremental and max_emails', () => {
@@ -430,12 +525,18 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject non-positive max_emails', () => {
-        expect(dataSourceScanStartSchema.safeParse({ max_emails: 0 }).success).toBe(false);
-        expect(dataSourceScanStartSchema.safeParse({ max_emails: -1 }).success).toBe(false);
+        expect(
+          dataSourceScanStartSchema.safeParse({ max_emails: 0 }).success
+        ).toBe(false);
+        expect(
+          dataSourceScanStartSchema.safeParse({ max_emails: -1 }).success
+        ).toBe(false);
       });
 
       it('should reject non-integer max_emails', () => {
-        expect(dataSourceScanStartSchema.safeParse({ max_emails: 1.5 }).success).toBe(false);
+        expect(
+          dataSourceScanStartSchema.safeParse({ max_emails: 1.5 }).success
+        ).toBe(false);
       });
     });
 
@@ -445,7 +546,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject undefined', () => {
-        expect(dataSourceScanCancelSchema.safeParse(undefined).success).toBe(false);
+        expect(dataSourceScanCancelSchema.safeParse(undefined).success).toBe(
+          false
+        );
       });
     });
 
@@ -455,7 +558,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject undefined', () => {
-        expect(dataSourceScanProgressSchema.safeParse(undefined).success).toBe(false);
+        expect(dataSourceScanProgressSchema.safeParse(undefined).success).toBe(
+          false
+        );
       });
     });
 
@@ -465,7 +570,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject undefined', () => {
-        expect(dataSourceScanStatusSchema.safeParse(undefined).success).toBe(false);
+        expect(dataSourceScanStatusSchema.safeParse(undefined).success).toBe(
+          false
+        );
       });
     });
 
@@ -475,16 +582,23 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject undefined', () => {
-        expect(dataSourceRefreshSchema.safeParse(undefined).success).toBe(false);
+        expect(dataSourceRefreshSchema.safeParse(undefined).success).toBe(
+          false
+        );
       });
 
       it('should accept force and max_emails', () => {
-        const result = dataSourceRefreshSchema.safeParse({ force: true, max_emails: 100 });
+        const result = dataSourceRefreshSchema.safeParse({
+          force: true,
+          max_emails: 100,
+        });
         expect(result.success).toBe(true);
       });
 
       it('should reject non-positive max_emails', () => {
-        expect(dataSourceRefreshSchema.safeParse({ max_emails: 0 }).success).toBe(false);
+        expect(
+          dataSourceRefreshSchema.safeParse({ max_emails: 0 }).success
+        ).toBe(false);
       });
     });
 
@@ -494,13 +608,17 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('should reject undefined', () => {
-        expect(dataSourceDisconnectSchema.safeParse(undefined).success).toBe(false);
+        expect(dataSourceDisconnectSchema.safeParse(undefined).success).toBe(
+          false
+        );
       });
     });
 
     describe('full pipeline validation (Zod → handler)', () => {
       it('scan:start should REJECT undefined params', async () => {
-        const config = registeredHandlers.get(`datasource:${sourceId}:scan:start`)!;
+        const config = registeredHandlers.get(
+          `datasource:${sourceId}:scan:start`
+        )!;
         const result = await invokeWithValidation(config, undefined);
 
         expect(result.success).toBe(false);
@@ -508,14 +626,18 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('scan:start should ACCEPT empty object with defaults', async () => {
-        const config = registeredHandlers.get(`datasource:${sourceId}:scan:start`)!;
+        const config = registeredHandlers.get(
+          `datasource:${sourceId}:scan:start`
+        )!;
         const result = await invokeWithValidation(config, {});
 
         expect(result.success).toBe(true);
       });
 
       it('scan:cancel should REJECT null params', async () => {
-        const config = registeredHandlers.get(`datasource:${sourceId}:scan:cancel`)!;
+        const config = registeredHandlers.get(
+          `datasource:${sourceId}:scan:cancel`
+        )!;
         const result = await invokeWithValidation(config, null);
 
         expect(result.success).toBe(false);
@@ -523,7 +645,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('disconnect should REJECT array params', async () => {
-        const config = registeredHandlers.get(`datasource:${sourceId}:disconnect`)!;
+        const config = registeredHandlers.get(
+          `datasource:${sourceId}:disconnect`
+        )!;
         const result = await invokeWithValidation(config, []);
 
         expect(result.success).toBe(false);
@@ -531,7 +655,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('refresh should REJECT string params', async () => {
-        const config = registeredHandlers.get(`datasource:${sourceId}:refresh`)!;
+        const config = registeredHandlers.get(
+          `datasource:${sourceId}:refresh`
+        )!;
         const result = await invokeWithValidation(config, 'invalid');
 
         expect(result.success).toBe(false);
@@ -539,7 +665,9 @@ describe('Generic Data Source IPC Handlers', () => {
       });
 
       it('refresh should ACCEPT force=true', async () => {
-        const config = registeredHandlers.get(`datasource:${sourceId}:refresh`)!;
+        const config = registeredHandlers.get(
+          `datasource:${sourceId}:refresh`
+        )!;
         const result = await invokeWithValidation(config, { force: true });
 
         expect(result.success).toBe(true);

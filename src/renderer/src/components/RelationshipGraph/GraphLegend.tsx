@@ -8,7 +8,6 @@
  */
 
 import React from 'react';
-import { Panel } from '@xyflow/react';
 import { useTranslation } from '../../hooks';
 import type { GraphFilterOptions } from '../../hooks/domain/useExpandCollapseGraph';
 
@@ -71,7 +70,7 @@ const ANALYTICS_INDICATORS = [
 
 export interface GraphLegendProps {
   className?: string;
-  /** When true, renders as positioned div rather than ReactFlow Panel */
+  /** @deprecated Sigma is now the only renderer; always renders as positioned div */
   standalone?: boolean;
   /** Current active filter options — used to show active state */
   filterOptions?: GraphFilterOptions;
@@ -202,29 +201,18 @@ const LegendContent: React.FC<
 
 export const GraphLegend: React.FC<GraphLegendProps> = ({
   className = '',
-  standalone = false,
+  standalone: _standalone,
   filterOptions,
   onFilterChange,
 }) => {
   const panelClass = `bg-background/95 backdrop-blur-sm rounded-lg border shadow-lg p-3 ${className}`;
 
-  if (standalone) {
-    return (
-      <div className={`absolute bottom-4 left-4 z-10 ${panelClass}`}>
-        <LegendContent
-          filterOptions={filterOptions}
-          onFilterChange={onFilterChange}
-        />
-      </div>
-    );
-  }
-
   return (
-    <Panel position="bottom-left" className={panelClass}>
+    <div className={`absolute bottom-4 left-4 z-10 ${panelClass}`}>
       <LegendContent
         filterOptions={filterOptions}
         onFilterChange={onFilterChange}
       />
-    </Panel>
+    </div>
   );
 };

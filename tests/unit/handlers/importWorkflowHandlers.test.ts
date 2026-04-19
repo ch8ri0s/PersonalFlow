@@ -96,9 +96,12 @@ describe('Import Workflow IPC Handlers', () => {
       registerImportWorkflowHandlers(localFactory, servicesWithout);
 
       const handler = localHandlers.get('kg:workflow:import');
-      await expect(
-        handler.handler({ data: [], format: 'csv' })
-      ).rejects.toThrow('Workflow service not available');
+      const result = await handler.handler({ data: [], format: 'csv' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Workflow service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -133,9 +136,12 @@ describe('Import Workflow IPC Handlers', () => {
       registerImportWorkflowHandlers(localFactory, servicesWithout);
 
       const handler = localHandlers.get('kg:workflow:deduplicateAll');
-      await expect(handler.handler({})).rejects.toThrow(
-        'Workflow service not available'
-      );
+      const result = await handler.handler({});
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Workflow service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -146,9 +152,7 @@ describe('Import Workflow IPC Handlers', () => {
     });
 
     it('should have the strictest limits for deduplication', () => {
-      const dedupHandler = registeredHandlers.get(
-        'kg:workflow:deduplicateAll'
-      );
+      const dedupHandler = registeredHandlers.get('kg:workflow:deduplicateAll');
       expect(dedupHandler.rateLimit.maxRequests).toBe(2);
     });
   });

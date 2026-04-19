@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { systemClient } from '../../ipc/clients';
 import { Mail, Phone, Video, MessageCircle, Star } from 'lucide-react';
 import { Badge } from '../../ui';
 import type {
@@ -124,7 +125,7 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    window.kg.invoke('system:openExternal', {
+                    systemClient.openExternal({
                       url: `mailto:${email.email}`,
                     })
                   }
@@ -181,7 +182,7 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    window.kg.invoke('system:openExternal', {
+                    systemClient.openExternal({
                       url: `tel:${phone.phone}`,
                     })
                   }

@@ -7,11 +7,19 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useSemanticSearch } from '../../../src/renderer/src/hooks/domain/useSemanticSearch';
 
-// Mock window.kg.search API
+// Mock IPC clients
 const mockSemanticSearch = vi.fn();
 const mockFullTextSearch = vi.fn();
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  searchClient: {
+    semantic: (...args: unknown[]) => mockSemanticSearch(...args),
+    fullText: (...args: unknown[]) => mockFullTextSearch(...args),
+  },
+}));
+
+import { useSemanticSearch } from '../../../src/renderer/src/hooks/domain/useSemanticSearch';
 
 // Helper to wait for state updates after async operations
 async function flushPromises(): Promise<void> {
@@ -26,16 +34,6 @@ beforeEach(() => {
   // Reset mocks
   mockSemanticSearch.mockReset();
   mockFullTextSearch.mockReset();
-
-  // Setup window.kg mock
-  (global as any).window = {
-    kg: {
-      search: {
-        semantic: mockSemanticSearch,
-        fullText: mockFullTextSearch,
-      },
-    },
-  };
 
   // Default successful response
   mockSemanticSearch.mockResolvedValue({
@@ -62,7 +60,14 @@ beforeEach(() => {
   mockFullTextSearch.mockResolvedValue({
     success: true,
     data: [
-      { entity: { id: '3', type: 'Contact', name: 'Bob Wilson', properties: {} } },
+      {
+        entity: {
+          id: '3',
+          type: 'Contact',
+          name: 'Bob Wilson',
+          properties: {},
+        },
+      },
     ],
   });
 });
@@ -107,7 +112,8 @@ describe('useSemanticSearch', () => {
       // Advance past debounce
       await vi.advanceTimersByTimeAsync(350);
 
-      expect(mockSemanticSearch).toHaveBeenCalledWith('healthcare', {
+      expect(mockSemanticSearch).toHaveBeenCalledWith({
+        query: 'healthcare',
         entity_types: [],
         limit: 20,
         threshold: 0.7,
@@ -156,7 +162,9 @@ describe('useSemanticSearch', () => {
       // After debounce completes
       await vi.advanceTimersByTimeAsync(200);
       expect(mockSemanticSearch).toHaveBeenCalledTimes(1);
-      expect(mockSemanticSearch).toHaveBeenCalledWith('healthcare', expect.any(Object));
+      expect(mockSemanticSearch).toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'healthcare' })
+      );
     });
 
     it('should use custom debounce time', async () => {
@@ -211,7 +219,9 @@ describe('useSemanticSearch', () => {
     });
 
     it('should fall back to text search when semantic search fails', async () => {
-      mockSemanticSearch.mockRejectedValueOnce(new Error('Embedding service unavailable'));
+      mockSemanticSearch.mockRejectedValueOnce(
+        new Error('Embedding service unavailable')
+      );
 
       const { result } = renderHook(() => useSemanticSearch());
 
@@ -278,8 +288,8 @@ describe('useSemanticSearch', () => {
       await vi.advanceTimersByTimeAsync(350);
 
       expect(mockSemanticSearch).toHaveBeenCalledWith(
-        'healthcare',
         expect.objectContaining({
+          query: 'healthcare',
           entity_types: ['Contact', 'Company'],
         })
       );
@@ -297,8 +307,8 @@ describe('useSemanticSearch', () => {
       await vi.advanceTimersByTimeAsync(350);
 
       expect(mockSemanticSearch).toHaveBeenCalledWith(
-        'healthcare',
         expect.objectContaining({
+          query: 'healthcare',
           threshold: 0.9,
         })
       );
@@ -314,8 +324,8 @@ describe('useSemanticSearch', () => {
       await vi.advanceTimersByTimeAsync(350);
 
       expect(mockSemanticSearch).toHaveBeenCalledWith(
-        'healthcare',
         expect.objectContaining({
+          query: 'healthcare',
           limit: 50,
         })
       );
@@ -391,7 +401,9 @@ describe('useSemanticSearch', () => {
   describe('Error Handling', () => {
     it('should set error message when search fails', async () => {
       mockSemanticSearch.mockRejectedValueOnce(new Error('Network error'));
-      mockFullTextSearch.mockRejectedValueOnce(new Error('Fallback also failed'));
+      mockFullTextSearch.mockRejectedValueOnce(
+        new Error('Fallback also failed')
+      );
 
       const { result } = renderHook(() => useSemanticSearch());
 

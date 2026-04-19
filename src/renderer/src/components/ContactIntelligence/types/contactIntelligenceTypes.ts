@@ -3,8 +3,6 @@
  * Type definitions for Contact Intelligence Panel components
  */
 
-// @ts-nocheck
-
 export interface DuplicateContact {
   id: string;
   name: string;

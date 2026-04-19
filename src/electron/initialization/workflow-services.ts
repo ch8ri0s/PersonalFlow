@@ -5,14 +5,14 @@
  */
 
 import { logger } from '../../utils/logger';
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { IntelligenceService } from '../../services/kg/IntelligenceService.types';
 import type { OpikService } from '../../services/kg/integrations/OpikService';
 
-import { WorkflowService } from '../../services/kg/WorkflowService';
+import { AIWorkflowService } from '../../services/kg/AIWorkflowService';
 import { EntityMergeService } from '../../services/kg/workflows/EntityMergeService';
 import { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
@@ -30,7 +30,7 @@ import { ContactHydrationService } from '../../services/kg/contacts/ContactHydra
  * Initialize workflow services
  */
 export async function initializeWorkflowServices(
-  db: MainDatabaseService,
+  db: IDatabaseAccess,
   dependencies: {
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
@@ -41,7 +41,7 @@ export async function initializeWorkflowServices(
     opikService: OpikService;
   }
 ): Promise<{
-  kgWorkflowService: WorkflowService;
+  kgWorkflowService: AIWorkflowService;
   kgEntityMergeService: EntityMergeService;
   kgContactWorkflowService: ContactWorkflowService;
   kgContactRelationService: ContactRelationService;
@@ -59,43 +59,49 @@ export async function initializeWorkflowServices(
     opikService,
   } = dependencies;
 
-  const kgWorkflowService = new WorkflowService(
-    db as any,
+  const kgWorkflowService = new AIWorkflowService(
+    db,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
     kgIntelligenceService
   );
   await kgWorkflowService.initialize();
-  logger.info('WorkflowService initialized');
+  logger.info('AIWorkflowService initialized');
 
   // Initialize repositories for merge operations
-  const mergeHistoryRepo = new MergeHistoryRepository(db as any);
-  const snapshotRepo = new ContactSnapshotRepository(db as any);
+  const mergeHistoryRepo = new MergeHistoryRepository(db);
+  const snapshotRepo = new ContactSnapshotRepository(db);
 
-  const kgEntityMergeService = new EntityMergeService(db as any, {
+  // Initialize deduplication service early so EntityMergeService can use it
+  const deduplicationService = new DeduplicationService(db);
+  await deduplicationService.initialize();
+  logger.info('DeduplicationService initialized');
+
+  const kgEntityMergeService = new EntityMergeService(db, {
     entityService: kgEntityService,
     relationshipService: kgRelationshipService,
-    searchService: kgSearchService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    deduplicationService,
   });
   await kgEntityMergeService.initialize();
   logger.info('EntityMergeService initialized');
 
   // Initialize ContactRelationService
   const kgContactRelationService = new ContactRelationService(
-    db as any,
+    db,
     kgEntityService,
     kgRelationshipService,
-    kgSearchService
+    kgSearchService,
+    transactionManager
   );
   await kgContactRelationService.initialize();
   logger.info('ContactRelationService initialized');
 
   const kgContactWorkflowService = new ContactWorkflowService(
-    db as any,
+    db,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
@@ -108,13 +114,10 @@ export async function initializeWorkflowServices(
   logger.info('ContactWorkflowService initialized');
 
   // Initialize duplicate management
-  const duplicateGroupRepo = new DuplicateGroupRepository(db as any);
-  const deduplicationService = new DeduplicationService(db as any);
-  await deduplicationService.initialize();
-  logger.info('DeduplicationService initialized');
+  const duplicateGroupRepo = new DuplicateGroupRepository(db);
 
   // Initialize ContactHydrationService for batch hydration of contacts with emails/phones
-  const contactHydrationService = new ContactHydrationService(db as any);
+  const contactHydrationService = new ContactHydrationService(db);
   await contactHydrationService.initialize();
   logger.info('ContactHydrationService initialized');
 

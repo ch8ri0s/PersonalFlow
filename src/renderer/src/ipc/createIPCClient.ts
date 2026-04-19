@@ -22,6 +22,10 @@
  */
 
 import { logger } from '../utils/logger';
+import {
+  deepTransformKeysToSnake,
+  deepTransformKeysToCamel,
+} from './transforms';
 
 /**
  * Standard service result wrapper matching backend ServiceResult pattern.
@@ -89,61 +93,7 @@ const extractErrorMessage = (error: unknown): string => {
   return 'An unknown error occurred';
 };
 
-/**
- * Transform camelCase string to snake_case
- */
-const camelToSnake = (str: string): string => {
-  return str.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
-};
-
-/**
- * Deep transform object keys from camelCase to snake_case
- */
-const deepTransformKeysToSnake = <T>(input: T): T => {
-  if (Array.isArray(input)) {
-    return input.map(deepTransformKeysToSnake) as T;
-  }
-
-  if (input !== null && typeof input === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(
-      input as Record<string, unknown>
-    )) {
-      result[camelToSnake(key)] = deepTransformKeysToSnake(value);
-    }
-    return result as T;
-  }
-
-  return input;
-};
-
-/**
- * Transform snake_case string to camelCase
- */
-const snakeToCamel = (str: string): string => {
-  return str.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
-};
-
-/**
- * Deep transform object keys from snake_case to camelCase
- */
-const deepTransformKeysToCamel = <T>(input: T): T => {
-  if (Array.isArray(input)) {
-    return input.map(deepTransformKeysToCamel) as T;
-  }
-
-  if (input !== null && typeof input === 'object') {
-    const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(
-      input as Record<string, unknown>
-    )) {
-      result[snakeToCamel(key)] = deepTransformKeysToCamel(value);
-    }
-    return result as T;
-  }
-
-  return input;
-};
+// Key transformation utilities imported from ./transforms.ts
 
 /**
  * Base type for IPC operation functions.
@@ -199,6 +149,7 @@ const prepareIPCArguments = (
     ? args.map((arg) => deepTransformKeysToSnake(arg))
     : args;
 
+  if (transformedArgs.length === 0) return {};
   return transformedArgs.length === 1 ? transformedArgs[0] : transformedArgs;
 };
 
@@ -315,11 +266,17 @@ export function createIPCClient<TOperations extends object>(
           return transformIPCResponse(response, transformToCamelCase);
         } catch (error) {
           const message = extractErrorMessage(error);
-          logger.error(`IPC call failed: ${channel}`, { error: message });
+          // "No handler registered" is expected during startup while IPC handlers initialize
+          const isHandlerNotReady = message.includes('No handler registered');
+          if (isHandlerNotReady) {
+            logger.debug(`IPC call deferred (handler not ready): ${channel}`);
+          } else {
+            logger.error(`IPC call failed: ${channel}`, { error: message });
+          }
           return {
             success: false,
             error: message,
-            code: 'IPC_ERROR',
+            code: isHandlerNotReady ? 'API_UNAVAILABLE' : 'IPC_ERROR',
           };
         }
       };

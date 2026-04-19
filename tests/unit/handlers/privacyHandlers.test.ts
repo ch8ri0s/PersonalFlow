@@ -87,11 +87,15 @@ describe('Privacy IPC Handlers', () => {
     });
 
     it('should register kg:privacy:getIntegrationManifest handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getIntegrationManifest')).toBe(true);
+      expect(registeredHandlers.has('kg:privacy:getIntegrationManifest')).toBe(
+        true
+      );
     });
 
     it('should register kg:privacy:getIntegrationManifests handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getIntegrationManifests')).toBe(true);
+      expect(registeredHandlers.has('kg:privacy:getIntegrationManifests')).toBe(
+        true
+      );
     });
 
     it('should register kg:privacy:getAuditLog handler', () => {
@@ -103,19 +107,27 @@ describe('Privacy IPC Handlers', () => {
     });
 
     it('should register kg:privacy:getTelemetryStatus handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getTelemetryStatus')).toBe(true);
+      expect(registeredHandlers.has('kg:privacy:getTelemetryStatus')).toBe(
+        true
+      );
     });
 
     it('should register kg:privacy:setTelemetryEnabled handler', () => {
-      expect(registeredHandlers.has('kg:privacy:setTelemetryEnabled')).toBe(true);
+      expect(registeredHandlers.has('kg:privacy:setTelemetryEnabled')).toBe(
+        true
+      );
     });
 
     it('should register kg:privacy:getTelemetryDataDescription handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getTelemetryDataDescription')).toBe(true);
+      expect(
+        registeredHandlers.has('kg:privacy:getTelemetryDataDescription')
+      ).toBe(true);
     });
 
     it('should register kg:privacy:getNetworkAllowlist handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getNetworkAllowlist')).toBe(true);
+      expect(registeredHandlers.has('kg:privacy:getNetworkAllowlist')).toBe(
+        true
+      );
     });
 
     it('should register kg:privacy:verifyRequest handler', () => {
@@ -152,13 +164,22 @@ describe('Privacy IPC Handlers', () => {
       // Mock the queryEntities to return data for all 3 integrations
       const mockEntity = mockServices.kgEntityService as any;
       mockEntity.queryEntities
-        .mockResolvedValueOnce({ success: true, data: { entities: [], total: 0, limit: 50, offset: 0 } })
-        .mockResolvedValueOnce({ success: true, data: { entities: [], total: 0, limit: 50, offset: 0 } })
-        .mockResolvedValueOnce({ success: true, data: { entities: [], total: 0, limit: 50, offset: 0 } });
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [], total: 0, limit: 50, offset: 0 },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [], total: 0, limit: 50, offset: 0 },
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [], total: 0, limit: 50, offset: 0 },
+        });
 
       const result = await handler.handler({});
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(3);
+      expect(result.data).toHaveLength(6);
     });
 
     it('should call grantConsent on grantConsent handler', async () => {
@@ -240,7 +261,9 @@ describe('Privacy IPC Handlers', () => {
     });
 
     it('should have schema on getIntegrationManifest', () => {
-      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifest'
+      );
       expect(handler.schema).toBeDefined();
     });
 
@@ -257,7 +280,9 @@ describe('Privacy IPC Handlers', () => {
 
   describe('Integration Manifest Handlers (Story 6-5)', () => {
     it('should return manifest for gmail', async () => {
-      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifest'
+      );
       const result = await handler.handler({ integration_type: 'gmail' });
 
       expect(result.success).toBe(true);
@@ -268,8 +293,12 @@ describe('Privacy IPC Handlers', () => {
     });
 
     it('should return manifest for mac_contacts', async () => {
-      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
-      const result = await handler.handler({ integration_type: 'mac_contacts' });
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifest'
+      );
+      const result = await handler.handler({
+        integration_type: 'mac_contacts',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.integration_type).toBe('mac_contacts');
@@ -277,7 +306,9 @@ describe('Privacy IPC Handlers', () => {
     });
 
     it('should return manifest for linkedin', async () => {
-      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifest'
+      );
       const result = await handler.handler({ integration_type: 'linkedin' });
 
       expect(result.success).toBe(true);
@@ -285,23 +316,30 @@ describe('Privacy IPC Handlers', () => {
     });
 
     it('should return error for unknown integration type', async () => {
-      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifest');
-      const result = await handler.handler({ integration_type: 'unknown' as any });
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifest'
+      );
+      const result = await handler.handler({
+        integration_type: 'unknown' as any,
+      });
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Unknown integration type');
     });
 
     it('should return all manifests', async () => {
-      const handler = registeredHandlers.get('kg:privacy:getIntegrationManifests');
+      const handler = registeredHandlers.get(
+        'kg:privacy:getIntegrationManifests'
+      );
       const result = await handler.handler({});
 
       expect(result.success).toBe(true);
-      expect(result.data).toHaveLength(3);
+      expect(result.data).toHaveLength(4);
       const types = result.data.map((m: any) => m.integration_type);
       expect(types).toContain('gmail');
       expect(types).toContain('mac_contacts');
       expect(types).toContain('linkedin');
+      expect(types).toContain('mcp');
     });
   });
 
@@ -398,7 +436,9 @@ describe('Privacy IPC Handlers', () => {
 
     it('should verify allowed URLs on verifyRequest handler', async () => {
       const handler = registeredHandlers.get('kg:privacy:verifyRequest');
-      const result = await handler.handler({ url: 'https://gmail.googleapis.com/api' });
+      const result = await handler.handler({
+        url: 'https://gmail.googleapis.com/api',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.url).toBe('https://gmail.googleapis.com/api');
@@ -407,7 +447,9 @@ describe('Privacy IPC Handlers', () => {
 
     it('should reject blocked URLs on verifyRequest handler', async () => {
       const handler = registeredHandlers.get('kg:privacy:verifyRequest');
-      const result = await handler.handler({ url: 'https://evil.example.com/steal' });
+      const result = await handler.handler({
+        url: 'https://evil.example.com/steal',
+      });
 
       expect(result.success).toBe(true);
       expect(result.data.allowed).toBe(false);

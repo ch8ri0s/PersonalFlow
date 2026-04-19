@@ -62,6 +62,11 @@ export const useTableInstance = <TData, TValue>({
     getCoreRowModel: getCoreRowModel(),
     onSortingChange: setSorting,
     manualSorting: manualSorting ?? false,
+    // Disable auto-reset of page index when data changes — we manage pagination
+    // externally (server-side via Zustand, client-side via usePaginationState).
+    // Without this, TanStack Table calls resetPageIndex on every render when data
+    // is an empty array (new reference), causing an infinite setState loop.
+    autoResetPageIndex: false,
     // Only include client-side sorting model when NOT using manual/server-side sorting
     ...(manualSorting ? {} : { getSortedRowModel: getSortedRowModel() }),
     onColumnFiltersChange: setColumnFilters,

@@ -64,10 +64,7 @@ export { usePreSaveDuplicateCheck } from './usePreSaveDuplicateCheck';
 export { useDuplicateCount } from './useDuplicateCount';
 
 // Graph Domain
-export { useGraphData } from './useGraphData';
-export type { EntityNodeData } from './useGraphData';
-
-export { useGraphInteractions } from './useGraphInteractions';
+export type { EntityNodeData } from '../../components/RelationshipGraph/types';
 
 export { useGraphNavigation } from './useGraphNavigation';
 
@@ -144,3 +141,7 @@ export type { NavigationEntry } from './useNavigationHistory';
 
 // Saved Paths / Bookmarks (Story 3-9)
 export { useSavedPaths } from './useSavedPaths';
+
+// Tag Recommendations (Intelligence)
+export { useTagRecommendations } from './useTagRecommendations';
+export type { UseTagRecommendationsReturn } from './useTagRecommendations';

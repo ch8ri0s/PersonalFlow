@@ -9,7 +9,6 @@ import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
 import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
-import { v4 as uuidv4 } from 'uuid';
 import { RequestContext } from '../../types/RequestContext';
 import { createRequestContext } from '../../utils/requestContext';
 import { UserSessionManager } from '../../utils/userSessionManager';
@@ -79,10 +78,18 @@ export class IPCHandlerFactory {
   register<TParams, TResult>(config: IPCHandlerConfig<TParams, TResult>): void {
     const { channel, schema, requireAuth, rateLimit, handler } = config;
 
-    // Prevent duplicate registration
+    // Prevent duplicate registration within the factory
     if (this.registeredChannels.has(channel)) {
       logger.warn(`Handler already registered for channel: ${channel}`);
       return;
+    }
+
+    // Remove any early/bootstrap handler registered outside the factory
+    // (e.g. the early onboarding handler registered before full service init)
+    try {
+      ipcMain.removeHandler(channel);
+    } catch {
+      // No-op if channel wasn't registered
     }
 
     this.handlers.set(channel, config);
@@ -93,8 +100,8 @@ export class IPCHandlerFactory {
       this.rateLimits.set(channel, new Map());
     }
 
-    // Auto-logging: Log handler registration with configuration details
-    logger.info(`IPC handler registered: ${channel}`, {
+    // Per-handler logging at debug level to avoid flooding during startup
+    logger.debug(`IPC handler registered: ${channel}`, {
       channel,
       hasSchema: !!schema,
       requireAuth: !!requireAuth,
@@ -110,8 +117,10 @@ export class IPCHandlerFactory {
 
     ipcMain.handle(
       channel,
-      // eslint-disable-next-line max-lines-per-function, sonarjs/cognitive-complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
-      async (event: IpcMainInvokeEvent, params: unknown) => {
+      // eslint-disable-next-line max-lines-per-function, sonarjs/cognitive-complexity, complexity -- IPC handler requires comprehensive validation, rate limiting, error handling, and logging
+      async (event: IpcMainInvokeEvent, rawParams: unknown) => {
+        // Normalize undefined/null params to empty object for no-arg handlers
+        const params = rawParams ?? {};
         const startTime = Date.now();
 
         // Create request context with full tracing information
@@ -424,13 +433,6 @@ export class IPCHandlerFactory {
   private getClientId(event: IpcMainInvokeEvent): string {
     // In Electron, we can use the webContents ID
     return `client-${event.sender.id}`;
-  }
-
-  /**
-   * Generate correlation ID for request tracking
-   */
-  private generateCorrelationId(): string {
-    return `ipc-${Date.now()}-${uuidv4().substring(0, 8)}`;
   }
 
   /**

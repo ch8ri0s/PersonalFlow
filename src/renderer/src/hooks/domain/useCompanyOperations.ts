@@ -263,7 +263,7 @@ export function useCompanyOperations(): UseCompanyOperationsReturn {
           setError(result.error || 'Search failed');
           return [];
         }
-        return result.data || [];
+        return result.data?.companies || [];
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         setError(message);
@@ -290,7 +290,7 @@ export function useCompanyOperations(): UseCompanyOperationsReturn {
           setError(result.error || 'Failed to fetch contacts');
           return [];
         }
-        return result.data || [];
+        return result.data?.contacts || [];
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         setError(message);

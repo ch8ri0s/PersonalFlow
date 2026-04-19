@@ -15,7 +15,7 @@
  * @module ContactSnapshotRepository
  */
 
-import type { DatabaseService } from '../types/services';
+import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
 import { BaseRepository } from './BaseRepository';
 
@@ -79,7 +79,7 @@ export class ContactSnapshotRepository extends BaseRepository<
   CreateContactSnapshotData,
   never // No update operations - snapshots are immutable
 > {
-  constructor(db: DatabaseService) {
+  constructor(db: IDatabaseAccess) {
     super(db, 'contact_snapshots');
   }
 

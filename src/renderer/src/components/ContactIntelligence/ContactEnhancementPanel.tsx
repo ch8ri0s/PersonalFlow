@@ -379,11 +379,11 @@ const ContactEnhancementPanel: React.FC<ContactEnhancementPanelProps> = ({
                   className="bg-[var(--color-gray-100)] dark:bg-[var(--color-gray-800)] p-2 rounded-[var(--radius-sm)] text-xs font-mono space-y-1 max-h-32 overflow-y-auto"
                   data-testid="intelligence-enhancement-debug-info"
                 >
-                  {debugInfo.map((info, index) => (
+                  {debugInfo.map((info) => (
                     <div
-                      key={index}
+                      key={info}
                       className="text-[var(--color-gray-600)]"
-                      data-testid={`intelligence-enhancement-debug-item-${index}`}
+                      data-testid={`intelligence-enhancement-debug-item-${info}`}
                     >
                       {info}
                     </div>

@@ -117,7 +117,11 @@ describe('IntelligenceService', () => {
         success: true,
         data: 'John Doe is a seasoned software engineer with expertise in AI.',
       }),
-      chat: vi.fn().mockResolvedValue('Software engineer with 10 years of experience in AI and machine learning.'),
+      chat: vi
+        .fn()
+        .mockResolvedValue(
+          'Software engineer with 10 years of experience in AI and machine learning.'
+        ),
       initialize: vi.fn().mockResolvedValue(undefined),
       isAvailable: vi.fn().mockResolvedValue(true),
       name: 'test-provider',
@@ -317,8 +321,10 @@ describe('IntelligenceService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      // Should still attempt to parse
-      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalled();
+      // Should still attempt to parse the raw HTML the caller provided.
+      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(
+        malformedHTML
+      );
     });
 
     it('should return validated entities with confidence scores', async () => {
@@ -337,14 +343,15 @@ describe('IntelligenceService', () => {
       });
 
       // Should have used LLM extraction (only if text > 50 chars)
-      expect(mockAIProvider.extractEntities).toHaveBeenCalled();
+      expect(mockAIProvider.extractEntities).toHaveBeenCalledTimes(1);
 
       // Should have validated entities
-      expect(mockValidatorService.validateEntities).toHaveBeenCalled();
+      expect(mockValidatorService.validateEntities).toHaveBeenCalledTimes(1);
     });
 
     it('should mock HTMLParserService for HTML cleaning', async () => {
-      const html = '<html><body><script>alert("test")</script><p>Content</p></body></html>';
+      const html =
+        '<html><body><script>alert("test")</script><p>Content</p></body></html>';
 
       mockHtmlParserService.cleanForLLM.mockResolvedValue({
         success: true,
@@ -441,10 +448,9 @@ describe('IntelligenceService', () => {
         data: 'John Doe is a seasoned software engineer with expertise in AI.',
       });
 
-      const result =
-        await mockAIProvider.generateText(
-          'Summarize: John Doe, Software Engineer, AI expert'
-        );
+      const result = await mockAIProvider.generateText(
+        'Summarize: John Doe, Software Engineer, AI expert'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toContain('software engineer');
@@ -458,7 +464,11 @@ describe('IntelligenceService', () => {
           id: 'entity-1',
           type: 'Contact',
           name: 'John Doe',
-          properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          },
           is_current: 1,
           created_at: new Date(),
         },
@@ -466,7 +476,11 @@ describe('IntelligenceService', () => {
           id: 'entity-2',
           type: 'Contact',
           name: 'J. Doe',
-          properties: { first_name: 'J', last_name: 'Doe', email: 'john@example.com' },
+          properties: {
+            first_name: 'J',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          },
           is_current: 1,
           created_at: new Date(),
         },
@@ -599,7 +613,15 @@ describe('IntelligenceService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(mockAIProvider.generateEmbedding).toHaveBeenCalled();
+      // Embedding generation happens for each entity (either singly or in batch);
+      // assert at least one path was exercised.
+      const singleCalls = (
+        mockAIProvider.generateEmbedding as ReturnType<typeof vi.fn>
+      ).mock.calls.length;
+      const batchCalls = (
+        mockAIProvider.generateBatchEmbeddings as ReturnType<typeof vi.fn>
+      ).mock.calls.length;
+      expect(singleCalls + batchCalls).toBeGreaterThan(0);
     });
 
     it('should calculate similarity scores', async () => {
@@ -713,7 +735,9 @@ describe('IntelligenceService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(Array.from(result.data as Float32Array)).toEqual(Array.from(mockEmbedding));
+      expect(Array.from(result.data as Float32Array)).toEqual(
+        Array.from(mockEmbedding)
+      );
     });
   });
 
@@ -891,8 +915,8 @@ describe('IntelligenceService', () => {
       expect(result.data).toBeDefined();
 
       // Should identify missing fields
-      const missingFieldsInsight = result.data!.find(
-        (i) => i.description.includes('Missing')
+      const missingFieldsInsight = result.data!.find((i) =>
+        i.description.includes('Missing')
       );
       expect(missingFieldsInsight).toBeDefined();
       expect(missingFieldsInsight?.actionable).toBe(true);

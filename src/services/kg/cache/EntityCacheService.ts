@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { DatabaseService as BaseDatabaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { LRUCache } from 'lru-cache';
 import type { Entity } from '../EntityService.types';
@@ -40,8 +41,8 @@ export class EntityCacheService extends BaseDatabaseService {
   private entityCache: LRUCache<string, Entity>;
   private contactListCache: Map<string, ContactCacheEntry> = new Map();
 
-  constructor(db: DatabaseService) {
-    super('EntityCacheService', db);
+  constructor(db: IDatabaseAccess) {
+    super('EntityCacheService', db as any);
 
     this.entityCache = new LRUCache<string, Entity>({
       max: 1000,

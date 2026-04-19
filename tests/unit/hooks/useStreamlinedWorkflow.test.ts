@@ -15,13 +15,20 @@ import type {
   PhoneEntry,
 } from '../../../src/renderer/src/types/domain/contact';
 
+const mockWorkflowContactClient = vi.hoisted(() => ({
+  updateContact: vi.fn(),
+}));
+const mockContactClient = vi.hoisted(() => ({
+  changeCompany: vi.fn(),
+}));
+
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  workflowContactClient: mockWorkflowContactClient,
+  contactClient: mockContactClient,
+}));
+
 vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData');
 vi.mock('../../../src/renderer/src/utils/logger');
-
-// Mock window.kg for updateContact which uses direct API call
-const mockWorkflowApi = {
-  updateContact: vi.fn(),
-};
 
 describe('useStreamlinedWorkflow', () => {
   let mockMutate: ReturnType<typeof vi.fn>;
@@ -33,16 +40,10 @@ describe('useStreamlinedWorkflow', () => {
       loading: false,
       error: null,
     });
-
-    // Setup window.kg.workflow mock for updateContact
-    (window as any).kg = {
-      workflow: mockWorkflowApi,
-    };
   });
 
   afterEach(() => {
     vi.clearAllMocks();
-    delete (window as any).kg;
   });
 
   const sampleContactData: StreamlinedContactData = {
@@ -332,10 +333,9 @@ describe('useStreamlinedWorkflow', () => {
 
   describe('updateContact', () => {
     it('should successfully update contact', async () => {
-      // updateContact uses window.kg.workflow.updateContact directly
-      mockWorkflowApi.updateContact.mockResolvedValue({
+      mockWorkflowContactClient.updateContact.mockResolvedValue({
         success: true,
-        contact: { id: 'contact-123' },
+        data: { contact: { id: 'contact-123' } },
       });
 
       const { result } = renderHook(() => useStreamlinedWorkflow());
@@ -349,11 +349,11 @@ describe('useStreamlinedWorkflow', () => {
         );
       });
 
-      // Check the workflow API was called with snake_case data
-      expect(mockWorkflowApi.updateContact).toHaveBeenCalledWith(
+      // Check the IPC client was called with camelCase keys and snake_case contactData values
+      expect(mockWorkflowContactClient.updateContact).toHaveBeenCalledWith(
         expect.objectContaining({
           contactId: 'contact-123',
-          contact_data: expect.objectContaining({
+          contactData: expect.objectContaining({
             first_name: 'Roger',
             last_name: 'Fedrer',
             job_title: 'Tennis Player',
@@ -369,9 +369,9 @@ describe('useStreamlinedWorkflow', () => {
     });
 
     it('should send email/phone diffs when originalData is provided', async () => {
-      mockWorkflowApi.updateContact.mockResolvedValue({
+      mockWorkflowContactClient.updateContact.mockResolvedValue({
         success: true,
-        contact: { id: 'contact-123' },
+        data: { contact: { id: 'contact-123' } },
       });
 
       const originalData: Partial<StreamlinedContactData> = {
@@ -418,9 +418,9 @@ describe('useStreamlinedWorkflow', () => {
         );
       });
 
-      const call = mockWorkflowApi.updateContact.mock.calls[0][0];
+      const call = mockWorkflowContactClient.updateContact.mock.calls[0][0];
       // Should have updated email (value changed)
-      expect(call.update_emails).toEqual([
+      expect(call.updateEmails).toEqual([
         {
           id: 'email-1',
           address: 'new@example.com',
@@ -429,17 +429,17 @@ describe('useStreamlinedWorkflow', () => {
         },
       ]);
       // Should have added email
-      expect(call.add_emails).toEqual([
+      expect(call.addEmails).toEqual([
         { address: 'added@example.com', is_primary: false, type: 'personal' },
       ]);
       // Should have removed phone
-      expect(call.remove_phones).toEqual(['phone-1']);
+      expect(call.removePhones).toEqual(['phone-1']);
     });
 
     it('should not send diff arrays when no originalData', async () => {
-      mockWorkflowApi.updateContact.mockResolvedValue({
+      mockWorkflowContactClient.updateContact.mockResolvedValue({
         success: true,
-        contact: { id: 'contact-123' },
+        data: { contact: { id: 'contact-123' } },
       });
 
       const { result } = renderHook(() => useStreamlinedWorkflow());
@@ -453,18 +453,17 @@ describe('useStreamlinedWorkflow', () => {
         );
       });
 
-      const call = mockWorkflowApi.updateContact.mock.calls[0][0];
-      expect(call.add_emails).toBeUndefined();
-      expect(call.remove_emails).toBeUndefined();
-      expect(call.update_emails).toBeUndefined();
-      expect(call.add_phones).toBeUndefined();
-      expect(call.remove_phones).toBeUndefined();
-      expect(call.update_phones).toBeUndefined();
+      const call = mockWorkflowContactClient.updateContact.mock.calls[0][0];
+      expect(call.addEmails).toBeUndefined();
+      expect(call.removeEmails).toBeUndefined();
+      expect(call.updateEmails).toBeUndefined();
+      expect(call.addPhones).toBeUndefined();
+      expect(call.removePhones).toBeUndefined();
+      expect(call.updatePhones).toBeUndefined();
     });
 
     it('should handle update failure', async () => {
-      // updateContact uses window.kg.workflow.updateContact directly
-      mockWorkflowApi.updateContact.mockResolvedValue({
+      mockWorkflowContactClient.updateContact.mockResolvedValue({
         success: false,
         error: 'Failed to update contact',
       });

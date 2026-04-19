@@ -36,10 +36,8 @@ const getField = (labelText: string) =>
 describe('ManualOnboarding page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Reset the window.kg.workflow.createContact mock
-    (
-      window.kg.workflow.createContact as ReturnType<typeof vi.fn>
-    ).mockResolvedValue({
+    // workflowContactClient calls window.kg.invoke('kg:workflow:createContact', ...)
+    (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValue({
       success: true,
       data: { id: 'mock-contact-id' },
     });
@@ -109,16 +107,20 @@ describe('ManualOnboarding page', () => {
 
       await user.click(screen.getByRole('button', { name: /Save Contact/i }));
 
+      // workflowContactClient transforms params to snake_case
       await waitFor(() => {
-        expect(window.kg.workflow.createContact).toHaveBeenCalledWith({
-          data: {
-            first_name: 'John',
-            last_name: 'Doe',
-            email: 'john@example.com',
-            company: undefined,
-            job_title: undefined,
-          },
-        });
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'kg:workflow:createContact',
+          {
+            data: {
+              first_name: 'John',
+              last_name: 'Doe',
+              email: 'john@example.com',
+              company: undefined,
+              job_title: undefined,
+            },
+          }
+        );
       });
     });
   });
@@ -134,14 +136,18 @@ describe('ManualOnboarding page', () => {
 
       await user.click(screen.getByRole('button', { name: /Save Contact/i }));
 
+      // workflowContactClient transforms params to snake_case
       await waitFor(() => {
-        expect(window.kg.workflow.createContact).toHaveBeenCalledWith({
-          data: expect.objectContaining({
-            first_name: 'Jane',
-            company: 'Acme Corp',
-            job_title: 'CEO',
-          }),
-        });
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'kg:workflow:createContact',
+          {
+            data: expect.objectContaining({
+              first_name: 'Jane',
+              company: 'Acme Corp',
+              job_title: 'CEO',
+            }),
+          }
+        );
       });
     });
   });
@@ -270,7 +276,7 @@ describe('ManualOnboarding page', () => {
       });
 
       // Should NOT have called createContact
-      expect(window.kg.workflow.createContact).not.toHaveBeenCalled();
+      expect(window.kg.invoke).not.toHaveBeenCalled();
     });
 
     it('shows validation error for invalid email format', async () => {
@@ -288,7 +294,7 @@ describe('ManualOnboarding page', () => {
         ).toBeInTheDocument();
       });
 
-      expect(window.kg.workflow.createContact).not.toHaveBeenCalled();
+      expect(window.kg.invoke).not.toHaveBeenCalled();
     });
 
     it('allows empty email (not required)', async () => {
@@ -300,16 +306,14 @@ describe('ManualOnboarding page', () => {
       await user.click(screen.getByRole('button', { name: /Save Contact/i }));
 
       await waitFor(() => {
-        expect(window.kg.workflow.createContact).toHaveBeenCalled();
+        expect(window.kg.invoke).toHaveBeenCalled();
       });
     });
   });
 
   describe('Error handling', () => {
     it('shows error state when IPC call fails', async () => {
-      (
-        window.kg.workflow.createContact as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         success: false,
         error: 'Something went wrong',
       });
@@ -326,9 +330,10 @@ describe('ManualOnboarding page', () => {
     });
 
     it('shows error state when IPC call throws', async () => {
-      (
-        window.kg.workflow.createContact as ReturnType<typeof vi.fn>
-      ).mockRejectedValueOnce(new Error('Network error'));
+      // workflowContactClient proxy catches rejections and returns { success: false }
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new Error('Network error')
+      );
 
       const user = userEvent.setup();
       render(<ManualOnboarding />);
@@ -342,7 +347,7 @@ describe('ManualOnboarding page', () => {
     });
 
     it('returns to form on retry so user can edit and resubmit', async () => {
-      (window.kg.workflow.createContact as ReturnType<typeof vi.fn>)
+      (window.kg.invoke as ReturnType<typeof vi.fn>)
         .mockResolvedValueOnce({
           success: false,
           error: 'Something went wrong',

@@ -87,9 +87,9 @@ describe('Merge Workflow IPC Handlers', () => {
     });
 
     it('should register contact:updateDeduplicationPrompt handler', () => {
-      expect(
-        registeredHandlers.has('contact:updateDeduplicationPrompt')
-      ).toBe(true);
+      expect(registeredHandlers.has('contact:updateDeduplicationPrompt')).toBe(
+        true
+      );
     });
   });
 
@@ -132,12 +132,15 @@ describe('Merge Workflow IPC Handlers', () => {
       registerMergeWorkflowHandlers(localFactory, noService);
 
       const handler = localHandlers.get('kg:workflow:mergeEntities');
-      await expect(
-        handler.handler({
-          primary_entity_id: 'e-1',
-          duplicate_entity_ids: ['e-2'],
-        })
-      ).rejects.toThrow('Entity merge service not available');
+      const result = await handler.handler({
+        primary_entity_id: 'e-1',
+        duplicate_entity_ids: ['e-2'],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Entity merge service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 
@@ -174,10 +177,8 @@ describe('Merge Workflow IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get(
-        'kg:workflow:findMergeCandidates'
-      );
-      const result = await handler.handler({ entityId: 'e-1' });
+      const handler = registeredHandlers.get('kg:workflow:findMergeCandidates');
+      const result = await handler.handler({ entity_id: 'e-1' });
 
       expect(result).toEqual(mockResult);
       expect(
@@ -190,10 +191,8 @@ describe('Merge Workflow IPC Handlers', () => {
         .fn()
         .mockResolvedValue({ success: true, data: [] });
 
-      const handler = registeredHandlers.get(
-        'kg:workflow:findMergeCandidates'
-      );
-      await handler.handler({ entityId: 'e-1', threshold: 0.5 });
+      const handler = registeredHandlers.get('kg:workflow:findMergeCandidates');
+      await handler.handler({ entity_id: 'e-1', threshold: 0.5 });
 
       expect(
         mockServices.kgEntityMergeService!.findMergeCandidates
@@ -203,33 +202,31 @@ describe('Merge Workflow IPC Handlers', () => {
 
   describe('contact:checkDuplicates Handler', () => {
     it('should check duplicates and return formatted results', async () => {
-      mockServices.kgSearchService!.findDuplicates = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: [
-            {
-              entity: {
-                id: 'e-2',
-                name: 'John Doe',
-                properties: {
-                  first_name: 'John',
-                  last_name: 'Doe',
-                  job_title: 'Developer',
-                  email: 'john@example.com',
-                },
+      mockServices.kgSearchService!.findDuplicates = vi.fn().mockResolvedValue({
+        success: true,
+        data: [
+          {
+            entity: {
+              id: 'e-2',
+              name: 'John Doe',
+              properties: {
+                first_name: 'John',
+                last_name: 'Doe',
+                job_title: 'Developer',
+                email: 'john@example.com',
               },
-              similarity: 0.95,
-              matchReason: 'name_match',
-              highlights: ['first_name', 'last_name'],
             },
-          ],
-        });
+            similarity: 0.95,
+            matchReason: 'name_match',
+            highlights: ['first_name', 'last_name'],
+          },
+        ],
+      });
 
       const handler = registeredHandlers.get('contact:checkDuplicates');
       const result = await handler.handler({
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
       });
 
       expect(result.success).toBe(true);
@@ -251,8 +248,8 @@ describe('Merge Workflow IPC Handlers', () => {
 
       const handler = registeredHandlers.get('contact:checkDuplicates');
       const result = await handler.handler({
-        firstName: 'Unique',
-        lastName: 'Person',
+        first_name: 'Unique',
+        last_name: 'Person',
       });
 
       expect(result.success).toBe(true);
@@ -273,9 +270,15 @@ describe('Merge Workflow IPC Handlers', () => {
       registerMergeWorkflowHandlers(localFactory, noService);
 
       const handler = localHandlers.get('contact:checkDuplicates');
-      await expect(
-        handler.handler({ firstName: 'John', lastName: 'Doe' })
-      ).rejects.toThrow('Search service not available');
+      const result = await handler.handler({
+        first_name: 'John',
+        last_name: 'Doe',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Search service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('should pass emails and phones to search', async () => {
@@ -285,17 +288,15 @@ describe('Merge Workflow IPC Handlers', () => {
 
       const handler = registeredHandlers.get('contact:checkDuplicates');
       await handler.handler({
-        firstName: 'John',
-        lastName: 'Doe',
+        first_name: 'John',
+        last_name: 'Doe',
         emails: ['john@example.com'],
         phones: ['+1234567890'],
-        jobTitle: 'Developer',
+        job_title: 'Developer',
         company: 'Acme',
       });
 
-      expect(
-        mockServices.kgSearchService!.findDuplicates
-      ).toHaveBeenCalledWith(
+      expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
         expect.objectContaining({
           entity_type: 'Contact',
           properties: expect.objectContaining({
@@ -313,9 +314,7 @@ describe('Merge Workflow IPC Handlers', () => {
 
   describe('contact:getDeduplicationConfig Handler', () => {
     it('should return deduplication config', async () => {
-      const handler = registeredHandlers.get(
-        'contact:getDeduplicationConfig'
-      );
+      const handler = registeredHandlers.get('contact:getDeduplicationConfig');
       const result = await handler.handler();
 
       expect(result.success).toBe(true);
@@ -349,8 +348,7 @@ describe('Merge Workflow IPC Handlers', () => {
 
     it('should have higher limits for read operations', () => {
       expect(
-        registeredHandlers.get('kg:workflow:previewMerge').rateLimit
-          .maxRequests
+        registeredHandlers.get('kg:workflow:previewMerge').rateLimit.maxRequests
       ).toBe(50);
       expect(
         registeredHandlers.get('contact:checkDuplicates').rateLimit.maxRequests

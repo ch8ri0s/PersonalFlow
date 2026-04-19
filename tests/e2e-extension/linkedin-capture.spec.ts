@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * Contract-level e2e tests for the LinkedIn Chrome extension.
+ *
+ * Drives the real extension code paths (service worker, api-client) against
+ * the real local HTTP server backed by an in-memory Knowledge Graph. Fixtures
+ * replace linkedin.com entirely — we never leave 127.0.0.1.
+ */
+import { expect, test, FIXTURE_URLS } from './fixtures/extension.fixture';
+
+/**
+ * Drive the full "capture profile" flow from the service worker:
+ *   1. Inject extractor.js into the fixture tab
+ *   2. Read the extraction result
+ *   3. Send the contact to the local server via api-client.sendContact
+ *
+ * This exercises voyager-interceptor.js (MAIN world), extractor.js (ISOLATED
+ * world), and api-client.js end-to-end without depending on the popup UI.
+ */
+async function captureAndSend(
+  serviceWorker: import('@playwright/test').Worker,
+  tabId: number,
+  duplicateHandling: 'check' | 'create_anyway' | 'skip' = 'check'
+): Promise<{ extraction: any; sendResult: any }> {
+  return serviceWorker.evaluate(
+    async ({
+      tabId,
+      duplicateHandling,
+    }: {
+      tabId: number;
+      duplicateHandling: string;
+    }) => {
+      const chromeApi = (globalThis as any).chrome;
+
+      // Step 1: inject extractor
+      await chromeApi.scripting.executeScript({
+        target: { tabId },
+        files: ['content/extractor.js'],
+      });
+
+      // Step 2: poll for result
+      const readResults = await chromeApi.scripting.executeScript({
+        target: { tabId },
+        func: () =>
+          new Promise((resolve) => {
+            const maxWait = 6000;
+            const interval = 200;
+            let elapsed = 0;
+            const w = window as any;
+            const check = () => {
+              if (w.__personalflow_extraction_result !== undefined) {
+                const r = w.__personalflow_extraction_result;
+                delete w.__personalflow_extraction_result;
+                resolve(r);
+              } else if (elapsed >= maxWait) {
+                resolve({
+                  type: 'error',
+                  data: null,
+                  error: 'Extraction timed out',
+                });
+              } else {
+                elapsed += interval;
+                setTimeout(check, interval);
+              }
+            };
+            check();
+          }),
+      });
+
+      const extraction = readResults[0]?.result ?? {
+        type: 'error',
+        data: null,
+        error: 'no result',
+      };
+      if (extraction.type !== 'profile' || !extraction.data) {
+        return { extraction, sendResult: null };
+      }
+
+      // Step 3: send via api-client (exposed on globalThis by the test build).
+      // Mirror popup.readFormData() — drop empty-string fields so the server's
+      // Zod url()/email() validators don't reject optional-but-empty values.
+      const testApi = (globalThis as any).__pfTest;
+      const payload: Record<string, any> = {};
+      for (const [k, v] of Object.entries(extraction.data)) {
+        if (v !== '' && v !== null && v !== undefined) payload[k] = v;
+      }
+      if (payload.email) {
+        payload.emails = [payload.email];
+        delete payload.email;
+      }
+      if (payload.phone) {
+        payload.phones = [payload.phone];
+        delete payload.phone;
+      }
+      const sendResult = await testApi.sendContact(payload, duplicateHandling);
+      return { extraction, sendResult };
+    },
+    { tabId, duplicateHandling }
+  );
+}
+
+test.describe('LinkedIn extension contract e2e', () => {
+  test('captures a fresh profile end-to-end', async ({
+    extensionContext,
+    serviceWorker,
+    harness,
+  }) => {
+    const page = await extensionContext.newPage();
+    await page.goto(FIXTURE_URLS.primary);
+
+    // Get the Chrome tab id for this page — needed by chrome.scripting.
+    const tabId = await serviceWorker.evaluate(async (url: string) => {
+      const chromeApi = (globalThis as any).chrome;
+      const tabs = await chromeApi.tabs.query({});
+      const match = tabs.find((t: any) => (t.url ?? '').startsWith(url));
+      return match?.id ?? -1;
+    }, FIXTURE_URLS.primary);
+    expect(tabId).toBeGreaterThan(0);
+
+    // Let the fixture page fire the Voyager fetch (the interceptor listens).
+    await page.waitForFunction(
+      () => (window as any).__pf_fixture_voyager_fired === true,
+      {
+        timeout: 5000,
+      }
+    );
+
+    const { extraction, sendResult } = await captureAndSend(
+      serviceWorker,
+      tabId
+    );
+
+    expect(extraction.type).toBe('profile');
+    expect(extraction.data.first_name).toBe('Ada');
+    expect(extraction.data.last_name).toBe('Lovelace');
+
+    expect(sendResult).toMatchObject({
+      success: true,
+      data: expect.objectContaining({ is_new: true }),
+    });
+
+    // Verify the KG actually received the Contact
+    const matches = await harness.env.searchService.searchByName(
+      'Ada Lovelace',
+      'Contact'
+    );
+    expect(matches.data?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('detects a duplicate on a second capture of the same person', async ({
+    extensionContext,
+    serviceWorker,
+    harness,
+  }) => {
+    // First capture
+    const page1 = await extensionContext.newPage();
+    await page1.goto(FIXTURE_URLS.primary);
+    const tabId1 = await serviceWorker.evaluate(async (url: string) => {
+      const chromeApi = (globalThis as any).chrome;
+      const tabs = await chromeApi.tabs.query({});
+      const match = tabs.find((t: any) => (t.url ?? '').startsWith(url));
+      return match?.id ?? -1;
+    }, FIXTURE_URLS.primary);
+    expect(tabId1).toBeGreaterThan(0);
+    await page1.waitForFunction(
+      () => (window as any).__pf_fixture_voyager_fired === true
+    );
+    const first = await captureAndSend(serviceWorker, tabId1);
+    expect(first.sendResult?.data?.is_new).toBe(true);
+    await page1.close();
+
+    // Second capture — different URL, same name. Expect duplicates_found.
+    const page2 = await extensionContext.newPage();
+    await page2.goto(FIXTURE_URLS.second);
+    const tabId2 = await serviceWorker.evaluate(async (url: string) => {
+      const chromeApi = (globalThis as any).chrome;
+      const tabs = await chromeApi.tabs.query({});
+      const match = tabs.find((t: any) => (t.url ?? '').startsWith(url));
+      return match?.id ?? -1;
+    }, FIXTURE_URLS.second);
+    expect(tabId2).toBeGreaterThan(0);
+    await page2.waitForFunction(
+      () => (window as any).__pf_fixture_voyager_fired === true
+    );
+    const second = await captureAndSend(serviceWorker, tabId2, 'check');
+
+    expect(second.sendResult?.success).toBe(true);
+    // The extension ↔ server contract here is that the server reports a
+    // duplicate on the second capture. What the KG does internally (auto-merge
+    // vs. mark duplicate and keep both) is covered by KG-level tests.
+    const reportedDuplicate =
+      (second.sendResult?.data?.duplicates_found?.length ?? 0) > 0 ||
+      second.sendResult?.data?.was_merged === true;
+    expect(reportedDuplicate).toBe(true);
+  });
+
+  test('queues contacts when server is down and syncs when it returns', async ({
+    extensionContext,
+    serviceWorker,
+    harness,
+  }) => {
+    // Bring the server down before we capture.
+    await harness.stop();
+
+    const page = await extensionContext.newPage();
+    await page.goto(FIXTURE_URLS.primary);
+    const tabId = await serviceWorker.evaluate(async (url: string) => {
+      const chromeApi = (globalThis as any).chrome;
+      const tabs = await chromeApi.tabs.query({});
+      const match = tabs.find((t: any) => (t.url ?? '').startsWith(url));
+      return match?.id ?? -1;
+    }, FIXTURE_URLS.primary);
+    await page.waitForFunction(
+      () => (window as any).__pf_fixture_voyager_fired === true
+    );
+
+    const { sendResult } = await captureAndSend(serviceWorker, tabId);
+    expect(sendResult?.queued).toBe(true);
+
+    // Queue should have exactly 1 entry.
+    const queueSize = await serviceWorker.evaluate(async () => {
+      const api = (globalThis as any).__pfTest;
+      const q = await api.getQueue();
+      return q.length;
+    });
+    expect(queueSize).toBe(1);
+
+    // Bring the server back up on the same port, then trigger sync.
+    await harness.start();
+    const synced = await serviceWorker.evaluate(async () => {
+      const api = (globalThis as any).__pfTest;
+      return api.syncQueue();
+    });
+    expect(synced.synced).toBeGreaterThanOrEqual(1);
+
+    // KG should now contain the contact
+    const matches = await harness.env.searchService.searchByName(
+      'Ada Lovelace',
+      'Contact'
+    );
+    expect(matches.data?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('rejects requests without the session token and accepts with it', async ({
+    serviceWorker,
+    harness,
+  }) => {
+    const port = harness.port;
+    const token = harness.token;
+
+    // Fetch from the service-worker (chrome-extension://) origin — CORS-safe.
+    const results = await serviceWorker.evaluate(
+      async ({ port, token }: { port: number; token: string }) => {
+        const body = JSON.stringify({
+          contact_data: {
+            first_name: 'Grace',
+            last_name: 'Hopper',
+            linkedin_url: 'https://www.linkedin.com/in/grace-hopper/',
+          },
+          duplicate_handling: 'check',
+        });
+
+        const withoutToken = await fetch(
+          `http://localhost:${port}/api/linkedin/contact`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          }
+        );
+        const withWrongToken = await fetch(
+          `http://localhost:${port}/api/linkedin/contact`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-PF-Token': 'bogus',
+            },
+            body,
+          }
+        );
+        const withGoodToken = await fetch(
+          `http://localhost:${port}/api/linkedin/contact`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-PF-Token': token,
+            },
+            body,
+          }
+        );
+
+        return {
+          without: withoutToken.status,
+          wrong: withWrongToken.status,
+          good: withGoodToken.status,
+        };
+      },
+      { port, token }
+    );
+
+    expect(results.without).toBe(401);
+    expect(results.wrong).toBe(401);
+    expect(results.good).toBe(200);
+  });
+
+  test('updates an existing contact when the popup re-captures a known profile', async ({
+    extensionContext,
+    serviceWorker,
+    harness,
+  }) => {
+    // --- Step 1: initial capture + save ---
+    const page1 = await extensionContext.newPage();
+    await page1.goto(FIXTURE_URLS.primary);
+    const tabId1 = await serviceWorker.evaluate(async (url: string) => {
+      const chromeApi = (globalThis as any).chrome;
+      const tabs = await chromeApi.tabs.query({});
+      const match = tabs.find((t: any) => (t.url ?? '').startsWith(url));
+      return match?.id ?? -1;
+    }, FIXTURE_URLS.primary);
+    expect(tabId1).toBeGreaterThan(0);
+    await page1.waitForFunction(
+      () => (window as any).__pf_fixture_voyager_fired === true
+    );
+    const first = await captureAndSend(serviceWorker, tabId1);
+    expect(first.sendResult?.data?.is_new).toBe(true);
+    await page1.close();
+
+    // --- Step 2: re-capture and look up by name ---
+    const page2 = await extensionContext.newPage();
+    await page2.goto(FIXTURE_URLS.primary);
+    await page2.waitForFunction(
+      () => (window as any).__pf_fixture_voyager_fired === true
+    );
+
+    const lookup = await serviceWorker.evaluate(async () => {
+      const api = (globalThis as any).__pfTest;
+      return api.lookupContact('Ada', 'Lovelace');
+    });
+    expect(lookup.found).toBe(true);
+    expect(lookup.contact?.id).toBeTruthy();
+    const contactId = lookup.contact.id;
+
+    // --- Step 3: update with a mutated job_title ---
+    const updated = await serviceWorker.evaluate(
+      async ({ id }: { id: string }) => {
+        const api = (globalThis as any).__pfTest;
+        return api.updateContact(id, {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          job_title: 'Chief Analytical Officer',
+          company: 'Analytical Engines Inc.',
+        });
+      },
+      { id: contactId }
+    );
+    expect(updated.success).toBe(true);
+
+    // --- Step 4: KG reflects the update ---
+    const matches = await harness.env.searchService.searchByName(
+      'Ada Lovelace',
+      'Contact'
+    );
+    expect(matches.data?.length ?? 0).toBe(1);
+    const contact = matches.data![0] as any;
+    const props =
+      typeof contact.properties === 'string'
+        ? JSON.parse(contact.properties)
+        : contact.properties;
+    expect(props?.job_title).toBe('Chief Analytical Officer');
+  });
+});

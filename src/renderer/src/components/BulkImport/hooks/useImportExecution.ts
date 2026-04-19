@@ -5,6 +5,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { bulkImportClient } from '../../../ipc/clients';
 
 interface ImportResult {
   session_id: string;
@@ -47,18 +48,18 @@ export const useImportExecution = ({
     setStartTime(Date.now());
 
     try {
-      const importResult = await window.kg.invoke('bulk-import:execute', {
-        session_id: sessionId,
+      const importResult = await bulkImportClient.execute({
+        sessionId: sessionId,
         mappings: mappings,
-        import_options: importOptions,
+        importOptions: importOptions,
       });
 
       if (!importResult.success) {
         throw new Error(importResult.error || 'Import failed');
       }
 
-      setResult(importResult.data);
-      onImportComplete(importResult.data);
+      setResult(importResult.data as ImportResult);
+      onImportComplete(importResult.data as ImportResult);
     } catch (err) {
       setError((err as Error).message);
     } finally {

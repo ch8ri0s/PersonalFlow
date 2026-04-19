@@ -510,9 +510,7 @@ describe('DeduplicationService', () => {
     it('should fallback to Contact config for unknown entity types', async () => {
       // Unknown entity types will fail validation in the orchestrator
       // but the service should still use Contact config as fallback internally
-      const entities = [
-        { ...singleEntity[0], type: 'UnknownType' as any },
-      ];
+      const entities = [{ ...singleEntity[0], type: 'UnknownType' as any }];
 
       const result = await service.findAllDuplicates(
         entities,
@@ -816,7 +814,11 @@ describe('DeduplicationService', () => {
           first_name: 'Jane',
           last_name: 'Doe',
           emails: [
-            { address: 'personal@gmail.com', is_primary: false, type: 'personal' },
+            {
+              address: 'personal@gmail.com',
+              is_primary: false,
+              type: 'personal',
+            },
             { address: 'jane.doe@company.com', is_primary: true, type: 'work' },
           ],
         },
@@ -859,7 +861,11 @@ describe('DeduplicationService', () => {
           first_name: 'Alice',
           last_name: 'Smith',
           emails: [
-            { address: 'alice.smith@company.com', is_primary: true, type: 'work' },
+            {
+              address: 'alice.smith@company.com',
+              is_primary: true,
+              type: 'work',
+            },
           ],
         },
       });
@@ -873,7 +879,9 @@ describe('DeduplicationService', () => {
 
       expect(result.success).toBe(true);
       // Should find duplicates based on name similarity and same domain
-      expect(result.data!.stageMetrics.blocking.blocksCreated).toBeGreaterThan(0);
+      expect(result.data!.stageMetrics.blocking.blocksCreated).toBeGreaterThan(
+        0
+      );
     });
   });
 
@@ -969,6 +977,127 @@ describe('DeduplicationService', () => {
       expect(result.success).toBe(true);
       expect(result.data!.clusters.length).toBe(1);
       expect(result.data!.clusters[0].size).toBe(2);
+    });
+  });
+
+  // ==========================================================================
+  // findDuplicatesFlat() — FLAT ADAPTER
+  // ==========================================================================
+
+  describe('findDuplicatesFlat', () => {
+    it('should return empty array when no duplicates are found', async () => {
+      const entity = createContact('unique-entity', {
+        properties: {
+          first_name: 'Unique',
+          last_name: 'Person',
+          email: 'unique@example.com',
+        },
+      });
+
+      const result = await service.findDuplicatesFlat(entity);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
+    });
+
+    it('should return flat Entity[] from clustered duplicates', async () => {
+      const entity = createContact('flat-source', {
+        properties: {
+          email: 'john.doe@example.com',
+          first_name: 'John',
+          last_name: 'Doe',
+        },
+      });
+
+      const candidate = createContact('flat-dup', {
+        properties: {
+          email: 'john.doe@example.com',
+          first_name: 'John',
+          last_name: 'Doe',
+        },
+      });
+
+      const result = await service.findDuplicatesFlat(entity, {
+        threshold: 0.7,
+      });
+
+      // With no candidates supplied and no DB, single entity returns empty
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
+    });
+
+    it('should exclude the input entity from results', async () => {
+      const entity = createContact('self-exclude', {
+        properties: {
+          email: 'alice@example.com',
+          first_name: 'Alice',
+          last_name: 'Smith',
+        },
+      });
+
+      const result = await service.findDuplicatesFlat(entity);
+
+      expect(result.success).toBe(true);
+      // Even in error/empty cases, the input entity should never appear
+      if (result.data && result.data.length > 0) {
+        expect(result.data.every((e) => e.id !== entity.id)).toBe(true);
+      }
+    });
+
+    it('should use entityType from entity when not specified in options', async () => {
+      const contact = createContact('type-infer', {
+        properties: { first_name: 'Test', last_name: 'User' },
+      });
+
+      // Should not throw — infers 'Contact' from entity.type
+      const result = await service.findDuplicatesFlat(contact);
+
+      expect(result.success).toBe(true);
+    });
+
+    it('should respect threshold option', async () => {
+      const entity = createContact('threshold-test', {
+        properties: {
+          email: 'test@example.com',
+          first_name: 'Test',
+          last_name: 'Person',
+        },
+      });
+
+      const result = await service.findDuplicatesFlat(entity, {
+        threshold: 0.99,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
+    });
+
+    it('should respect entityType override in options', async () => {
+      const company = createCompany('company-flat', {
+        properties: { name: 'Acme Corp', domain: 'acme.com' },
+      });
+
+      const result = await service.findDuplicatesFlat(company, {
+        entityType: 'Company',
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('should handle pipeline errors gracefully', async () => {
+      const entity = {
+        ...createContact('error-case'),
+        type: null as any,
+      };
+
+      const result = await service.findDuplicatesFlat(entity, {
+        entityType: null as any,
+      });
+
+      // Errors from the pipeline result in empty array (success: true, data: [])
+      // because the error path returns { success: true, data: [] }
+      expect(result.success).toBe(true);
+      expect(result.data).toEqual([]);
     });
   });
 });

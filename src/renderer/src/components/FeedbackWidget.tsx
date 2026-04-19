@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useState } from 'react';
 import { MessageCircle, X } from 'lucide-react';
+import { systemClient } from '../ipc/clients';
 
 interface FeedbackWidgetProps {
   className?: string;
@@ -16,11 +17,11 @@ const FeedbackWidget: React.FC<FeedbackWidgetProps> = ({
   const handleFeedbackClick = () => {
     // Open the Google Form in a new window
     const feedbackUrl =
-      'https://docs.google.com/forms/d/e/1FAIpQLSdGH4JR-qvGiI7XwknoExlcSPekgzukDWcWepsSufoADbIftQ/viewform?usp=header';
+      'https://github.com/ch8ri0s/PersonalFlow/issues/new?template=alpha-feedback.md&labels=alpha-feedback';
 
     // Use Electron's shell to open external URL
     if (window.kg) {
-      window.kg.invoke('system:openExternal', { url: feedbackUrl });
+      systemClient.openExternal({ url: feedbackUrl });
     } else {
       // Fallback for web version
       window.open(feedbackUrl, '_blank', 'width=800,height=600');

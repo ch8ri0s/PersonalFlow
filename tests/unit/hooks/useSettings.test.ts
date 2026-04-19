@@ -70,7 +70,7 @@ describe('useSettings', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all');
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', {});
       expect(result.current.settings).toMatchObject({
         language: 'en',
         theme: 'system',
@@ -159,7 +159,7 @@ describe('useSettings', () => {
       });
 
       // Verify backend was called with mapped keys
-      expect(window.kg.settings.update).toHaveBeenCalledWith({
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
         'app.language': 'fr',
       });
 
@@ -186,13 +186,18 @@ describe('useSettings', () => {
       });
 
       // Verify backend keys are sent
-      expect(window.kg.settings.update).toHaveBeenCalledWith({
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
         'app.contactsPerPage': 50,
       });
     });
 
     it('should handle save errors with toast notification', async () => {
-      window.kg.settings.update = vi.fn().mockRejectedValue(new Error('Save failed'));
+      window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
+        if (channel === 'kg:settings:get-all') {
+          return Promise.resolve({ success: true, data: {} });
+        }
+        return Promise.reject(new Error('Save failed'));
+      });
 
       const { result } = renderHook(() => useSettings());
 
@@ -212,9 +217,11 @@ describe('useSettings', () => {
     });
 
     it('should handle backend error response', async () => {
-      window.kg.settings.update = vi.fn().mockResolvedValue({
-        success: false,
-        error: 'Validation error',
+      window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
+        if (channel === 'kg:settings:get-all') {
+          return Promise.resolve({ success: true, data: {} });
+        }
+        return Promise.resolve({ success: false, error: 'Validation error' });
       });
 
       const { result } = renderHook(() => useSettings());
@@ -252,12 +259,11 @@ describe('useSettings', () => {
 
       // Should save to backend
       await waitFor(() => {
-        expect(window.kg.settings.update).toHaveBeenCalledWith({
+        expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
           'app.language': 'fr',
         });
       });
     });
-
   });
 
   describe('saveSettingsImmediate Function', () => {
@@ -272,7 +278,7 @@ describe('useSettings', () => {
         await result.current.saveSettingsImmediate({ theme: 'dark' });
       });
 
-      expect(window.kg.settings.update).toHaveBeenCalledWith({
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:update', {
         'app.theme': 'dark',
       });
 
@@ -304,7 +310,7 @@ describe('useSettings', () => {
         await result.current.loadSettings();
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all');
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', {});
 
       await waitFor(() => {
         expect(result.current.settings.language).toBe('fr');
@@ -399,7 +405,7 @@ describe('useSettings', () => {
       });
 
       // Mock a slow save that waits for us to check state
-      window.kg.settings.update = vi.fn().mockImplementation(async () => {
+      window.kg.invoke = vi.fn().mockImplementation(async () => {
         await savePromise;
         return { success: true };
       });
@@ -461,14 +467,21 @@ describe('useSettings', () => {
       });
 
       await act(async () => {
-        await result.current.saveSettings({ language: 'fr', contactsPerPage: 50 });
+        await result.current.saveSettings({
+          language: 'fr',
+          contactsPerPage: 50,
+        });
       });
 
       // Verify the call was made
-      expect(window.kg.settings.update).toHaveBeenCalled();
+      expect(window.kg.invoke).toHaveBeenCalled();
 
       // Get the actual argument passed
-      const updateCall = (window.kg.settings.update as any).mock.calls[0][0];
+      // Find the kg:settings:update call (skip get-all calls from mount)
+      const updateCallArgs = (window.kg.invoke as any).mock.calls.find(
+        (c: any[]) => c[0] === 'kg:settings:update'
+      );
+      const updateCall = updateCallArgs?.[1];
 
       // Verify it's a plain object (not a Proxy, not frozen, etc.)
       expect(typeof updateCall).toBe('object');
@@ -502,7 +515,11 @@ describe('useSettings', () => {
         });
       });
 
-      const updateCall = (window.kg.settings.update as any).mock.calls[0][0];
+      // Find the kg:settings:update call (skip get-all calls from mount)
+      const updateCallArgs = (window.kg.invoke as any).mock.calls.find(
+        (c: any[]) => c[0] === 'kg:settings:update'
+      );
+      const updateCall = updateCallArgs?.[1];
 
       // Verify flattened structure
       expect(updateCall['app.language']).toBe('en');
@@ -524,7 +541,11 @@ describe('useSettings', () => {
         } as any);
       });
 
-      const updateCall = (window.kg.settings.update as any).mock.calls[0][0];
+      // Find the kg:settings:update call (skip get-all calls from mount)
+      const updateCallArgs = (window.kg.invoke as any).mock.calls.find(
+        (c: any[]) => c[0] === 'kg:settings:update'
+      );
+      const updateCall = updateCallArgs?.[1];
 
       // Only the mapped key should be present
       expect(Object.keys(updateCall)).toEqual(['app.language']);

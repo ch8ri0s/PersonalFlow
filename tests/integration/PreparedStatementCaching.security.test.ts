@@ -456,16 +456,31 @@ describe('Prepared Statement Caching & Security Fixes', () => {
   });
 
   describe('Security Validation', () => {
-    test('should prevent direct SQL execution through removed handler', () => {
-      // Verify the kg:entity:query handler has been removed
-      // This test ensures the security vulnerability is fixed
+    test('should reject queries containing raw SQL metacharacters', async () => {
+      // The kg:entity:query path uses parametrized prepared statements through
+      // the service layer. Any attempt to pass SQL-like payloads via property
+      // filters must be treated as literal values, never concatenated into SQL.
+      const injectionAttempts = [
+        "'; DROP TABLE entities; --",
+        '1 OR 1=1',
+        '1; SELECT * FROM sqlite_master',
+      ];
 
-      // In a real test environment, we would verify that the IPC handler
-      // 'kg:entity:query' is not registered and would throw an error
-      // if called. Since we can't easily test IPC handlers in this unit test,
-      // we verify the handler removal in the code.
-
-      expect(true).toBe(true); // Placeholder - handler removal verified by code review
+      // Ensure query layer rejects or literalizes injection strings without
+      // executing them. We assert by counting entities before/after each attempt.
+      const beforeCount = db
+        .prepare('SELECT COUNT(*) as n FROM entities')
+        .get() as { n: number };
+      for (const payload of injectionAttempts) {
+        await entityService.queryEntities({
+          type: 'Contact',
+          properties: { name: payload },
+        });
+      }
+      const afterCount = db
+        .prepare('SELECT COUNT(*) as n FROM entities')
+        .get() as { n: number };
+      expect(afterCount.n).toBe(beforeCount.n);
     });
 
     test('should sanitize error messages to prevent information disclosure', async () => {

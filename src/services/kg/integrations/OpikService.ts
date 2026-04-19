@@ -144,7 +144,9 @@ export class OpikService {
       }
       this.consentChecked = true;
     } catch (error) {
-      logger.error('Failed to check/create Opik consent:', error as any);
+      logger.error('Failed to check/create Opik consent:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -212,7 +214,9 @@ export class OpikService {
       this.enabled = false;
       logger.info('Opik observability consent revoked');
     } catch (error) {
-      logger.error('Failed to revoke Opik consent:', error as any);
+      logger.error('Failed to revoke Opik consent:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -680,7 +684,9 @@ export class OpikService {
         consents.data.entities.length > 0
       );
     } catch (error) {
-      logger.error('Failed to check Opik consent:', error as any);
+      logger.error('Failed to check Opik consent:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       return false;
     }
   }

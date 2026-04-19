@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Feature-level validation schemas: updates, companies, contact intelligence,
+ * metrics, privacy, bulk import, export, network, and activity registry.
+ */
+import { z } from 'zod';
+import { uuidSchema, safeFilePathSchema } from './commonSchemas';
+
+// ===== UPDATE OPERATION SCHEMAS =====
+export const updateCheckSchema = z.object({
+  force: z.boolean().optional().default(false),
+});
+
+export const updateDownloadSchema = z.object({
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),
+});
+
+// ===== COMPANY OPERATION SCHEMAS =====
+export const companySearchSchema = z.object({
+  query: z.string().min(2).max(500),
+  limit: z.number().int().positive().max(100).optional().default(10),
+});
+
+export const companyAutoTagContactsSchema = z.object({
+  company_id: z.string().min(1),
+  tag_name: z.string().min(1).max(100),
+  tag_color: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .optional(),
+});
+
+export const companyBulkEnrichmentSchema = z
+  .object({
+    company_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+    selected_company_ids: z.array(z.string().min(1)).min(1).max(50).optional(),
+  })
+  .refine(
+    (data) =>
+      (data.company_ids && data.company_ids.length > 0) ||
+      (data.selected_company_ids && data.selected_company_ids.length > 0),
+    {
+      message: 'Either company_ids or selected_company_ids must be provided',
+    }
+  );
+
+export const companyGetContactsSchema = z.object({
+  company_id: uuidSchema,
+  include_former: z.boolean().optional().default(true),
+});
+
+export const companyDeleteOrphansSchema = z.object({
+  dry_run: z.boolean().optional().default(false),
+});
+
+// ===== CONTACT INTELLIGENCE OPERATION SCHEMAS =====
+export const contactAutoTagSchema = z.object({
+  contact_id: z.string().min(1),
+});
+
+export const contactEnhanceSchema = z.object({
+  contact: z.object({
+    id: z.string().min(1),
+  }),
+  enhancement_types: z
+    .array(
+      z.enum([
+        'linkedin',
+        'company',
+        'skills',
+        'education',
+        'experience',
+        'all',
+      ])
+    )
+    .optional(),
+});
+
+// ===== METRICS OPERATION SCHEMAS =====
+export const metricsGetAllSchema = z.object({}).optional();
+
+export const metricsExportPrometheusSchema = z.object({}).optional();
+
+export const metricsExportJSONSchema = z.object({}).optional();
+
+export const metricsGetSchema = z.object({
+  name: z.string().min(1),
+  labels: z.record(z.string(), z.any()).optional().default({}),
+});
+
+export const metricsResetSchema = z.object({}).optional();
+
+export const metricsResetMetricSchema = z.object({
+  name: z.string().min(1),
+});
+
+export const metricsGetSummarySchema = z.object({}).optional();
+
+// ===== PRIVACY/CONSENT SCHEMAS (Story 6-4) =====
+const integrationTypeSchema = z.enum(['gmail', 'mac_contacts', 'linkedin']);
+
+export const privacyGetConsentsSchema = z.object({}).optional();
+
+export const privacyGrantConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+  scopes: z.array(z.string()).optional(),
+});
+
+export const privacyRevokeConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyGetConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyGetConsentHistorySchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyHasConsentSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+// ===== PRIVACY/MANIFEST SCHEMAS (Story 6-5) =====
+export const privacyGetIntegrationManifestSchema = z.object({
+  integration_type: integrationTypeSchema,
+});
+
+export const privacyGetIntegrationManifestsSchema = z.object({});
+
+// ===== PRIVACY/AUDIT LOG SCHEMAS (Story 6-6) =====
+const auditEventTypeSchema = z.enum([
+  'import',
+  'export',
+  'sync',
+  'ai_processing',
+  'consent_change',
+  'data_access',
+]);
+
+export const privacyGetAuditLogSchema = z.object({
+  filters: z
+    .object({
+      event_type: auditEventTypeSchema.optional(),
+      integration: z.string().optional(),
+      date_from: z.string().optional(),
+      date_to: z.string().optional(),
+    })
+    .optional(),
+  pagination: z
+    .object({
+      limit: z.number().int().positive().max(500).optional().default(50),
+      offset: z.number().int().nonnegative().optional().default(0),
+    })
+    .optional(),
+});
+
+export const privacyExportAuditLogSchema = z.object({
+  format: z.enum(['csv', 'json']),
+  date_range: z
+    .object({
+      from: z.string().optional(),
+      to: z.string().optional(),
+    })
+    .optional(),
+});
+
+// ===== PRIVACY/TELEMETRY SCHEMAS (Story 6-10) =====
+export const privacyGetTelemetryStatusSchema = z.object({}).optional();
+
+export const privacySetTelemetryEnabledSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export const privacyGetTelemetryDataDescriptionSchema = z.object({}).optional();
+
+// ===== PRIVACY/NETWORK ALLOWLIST SCHEMAS (Story 6-11) =====
+export const privacyGetNetworkAllowlistSchema = z.object({}).optional();
+
+export const privacyVerifyRequestSchema = z.object({
+  url: z.string().url(),
+});
+
+// ===== BULK IMPORT SCHEMAS (Feature: 001-csv-bulk-import) =====
+
+// Column mapping schema
+const columnMappingSchema = z.object({
+  csv_column_name: z.string().min(1),
+  mapped_to_field: z.string().optional(),
+  transform: z.string().optional(),
+});
+
+export const bulkImportUploadCsvSchema = z.object({
+  file_path: safeFilePathSchema.optional(),
+  file_name: z.string().optional(),
+  file_content: z.string().optional(),
+  max_preview_rows: z.number().int().positive().max(100).optional(),
+});
+
+export const bulkImportGetPreviewSchema = z.object({
+  file_path: safeFilePathSchema,
+  max_rows: z.number().int().positive().max(100).optional(),
+});
+
+export const bulkImportAutoDetectMappingsSchema = z.object({
+  csv_columns: z.array(z.string().min(1)).min(1),
+});
+
+export const bulkImportConfigureMappingSchema = z.object({
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
+});
+
+export const bulkImportValidateSchema = z.object({
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
+  check_duplicates: z.boolean().optional(),
+});
+
+export const bulkImportGenerateErrorReportSchema = z.object({
+  validation_result: z.record(z.string(), z.any()),
+  output_path: safeFilePathSchema.optional(),
+});
+
+export const bulkImportExecuteSchema = z.object({
+  session_id: z.string().min(1),
+  mappings: z.array(columnMappingSchema).min(1),
+  import_options: z.object({
+    batch_size: z.number().int().positive().max(1000).optional(),
+    duplicate_handling: z.string().optional(),
+    create_companies: z.boolean().optional(),
+    user_id: z.string().optional(),
+  }),
+});
+
+export const bulkImportGetProgressSchema = z.object({
+  session_id: z.string().min(1),
+});
+
+export const bulkImportGetHistorySchema = z.object({
+  limit: z.number().int().positive().max(100).optional(),
+  offset: z.number().int().nonnegative().optional(),
+});
+
+export const bulkImportGetSessionSchema = z.object({
+  session_id: z.string().min(1),
+});
+
+export const bulkImportDetectDuplicatesSchema = z.object({
+  rows: z.array(z.record(z.string(), z.any())).min(1),
+});
+
+// ===== EXPORT SCHEMAS (Story 6-7) =====
+export const exportToVCardSchema = z.object({
+  contact_ids: z.array(uuidSchema).max(10000), // Empty array = export all contacts
+});
+
+export const exportToCsvSchema = z.object({
+  contact_ids: z.array(uuidSchema).max(10000), // Empty array = export all contacts
+  selected_fields: z.array(z.string().min(1).max(100)).min(1).max(50),
+});
+
+export const exportGetFieldsSchema = z.object({}).optional();
+
+// ===== NETWORK SCHEMAS (Story 6-8) =====
+export const networkGetStatusSchema = z.object({}).optional();
+
+// ===== ACTIVITY REGISTRY SCHEMAS (Story 15.1) =====
+export const activityGetActiveSchema = z.object({}).optional();
+
+export const activityGetRecentSchema = z
+  .object({
+    limit: z.number().int().min(1).max(100).optional(),
+  })
+  .optional();
+
+export const activityCancelSchema = z.object({
+  activity_id: z.string().min(1),
+});
+
+export const activityRetrySchema = z.object({
+  activity_id: z.string().min(1),
+});
+
+export const updateSchemas = {
+  check: updateCheckSchema,
+  download: updateDownloadSchema,
+};
+
+export const companySchemas = {
+  search: companySearchSchema,
+  autoTagContacts: companyAutoTagContactsSchema,
+  bulkEnrichment: companyBulkEnrichmentSchema,
+  getContacts: companyGetContactsSchema,
+  deleteOrphans: companyDeleteOrphansSchema,
+};
+
+export const contactIntelligenceSchemas = {
+  autoTag: contactAutoTagSchema,
+  enhance: contactEnhanceSchema,
+};
+
+export const metricsSchemas = {
+  getAll: metricsGetAllSchema,
+  exportPrometheus: metricsExportPrometheusSchema,
+  exportJSON: metricsExportJSONSchema,
+  get: metricsGetSchema,
+  reset: metricsResetSchema,
+  resetMetric: metricsResetMetricSchema,
+  getSummary: metricsGetSummarySchema,
+};
+
+export const privacySchemas = {
+  getConsents: privacyGetConsentsSchema,
+  grantConsent: privacyGrantConsentSchema,
+  revokeConsent: privacyRevokeConsentSchema,
+  getConsent: privacyGetConsentSchema,
+  getConsentHistory: privacyGetConsentHistorySchema,
+  hasConsent: privacyHasConsentSchema,
+  getIntegrationManifest: privacyGetIntegrationManifestSchema,
+  getIntegrationManifests: privacyGetIntegrationManifestsSchema,
+  getAuditLog: privacyGetAuditLogSchema,
+  exportAuditLog: privacyExportAuditLogSchema,
+  getTelemetryStatus: privacyGetTelemetryStatusSchema,
+  setTelemetryEnabled: privacySetTelemetryEnabledSchema,
+  getTelemetryDataDescription: privacyGetTelemetryDataDescriptionSchema,
+  getNetworkAllowlist: privacyGetNetworkAllowlistSchema,
+  verifyRequest: privacyVerifyRequestSchema,
+};
+
+export const bulkImportSchemas = {
+  uploadCsv: bulkImportUploadCsvSchema,
+  getPreview: bulkImportGetPreviewSchema,
+  autoDetectMappings: bulkImportAutoDetectMappingsSchema,
+  configureMapping: bulkImportConfigureMappingSchema,
+  validate: bulkImportValidateSchema,
+  generateErrorReport: bulkImportGenerateErrorReportSchema,
+  execute: bulkImportExecuteSchema,
+  getProgress: bulkImportGetProgressSchema,
+  getHistory: bulkImportGetHistorySchema,
+  getSession: bulkImportGetSessionSchema,
+  detectDuplicates: bulkImportDetectDuplicatesSchema,
+};
+
+export const exportSchemas = {
+  toVCard: exportToVCardSchema,
+  toCsv: exportToCsvSchema,
+  getFields: exportGetFieldsSchema,
+};
+
+export const networkSchemas = {
+  getStatus: networkGetStatusSchema,
+};
+
+export const activitySchemas = {
+  getActive: activityGetActiveSchema,
+  getRecent: activityGetRecentSchema,
+  cancel: activityCancelSchema,
+  retry: activityRetrySchema,
+};

@@ -34,10 +34,15 @@ describe('TransformersService', () => {
       data: new Float32Array(384).fill(0.5), // Mock 384-dim embedding
     });
 
-    // Mock text generation pipeline
+    // Mock text generation pipeline (Gemma chat-style output)
     mockTextGenerationPipeline = vi.fn().mockResolvedValue([
       {
-        generated_text: 'This is a generated summary of the input text.',
+        generated_text: [
+          {
+            role: 'assistant',
+            content: 'This is a generated summary of the input text.',
+          },
+        ],
       },
     ]);
 
@@ -45,7 +50,7 @@ describe('TransformersService', () => {
     mockPipeline = vi.fn().mockImplementation((task: string) => {
       if (task === 'feature-extraction') {
         return Promise.resolve(mockEmbeddingPipeline);
-      } else if (task === 'text2text-generation') {
+      } else if (task === 'text-generation') {
         return Promise.resolve(mockTextGenerationPipeline);
       }
       return Promise.resolve(vi.fn());
@@ -59,7 +64,7 @@ describe('TransformersService', () => {
     transformersService = new TransformersService(mockDb as DatabaseService, {
       useLocalModels: true,
       embeddingModel: 'Xenova/all-MiniLM-L6-v2',
-      textModel: 'Xenova/flan-t5-base',
+      textModel: 'onnx-community/gemma-3-1b-it-ONNX',
       cacheModels: true,
       modelsPath: './test-models',
     });
@@ -109,8 +114,8 @@ describe('TransformersService', () => {
     });
   });
 
-  describe('Text Generation (Flan-T5)', () => {
-    it('should generate text from prompt', async () => {
+  describe('Text Generation (Gemma)', () => {
+    it('should generate text from prompt using chat format', async () => {
       const prompt = 'Summarize: John Doe is a software engineer at Acme Corp.';
 
       const result = await transformersService.generateText(prompt);
@@ -118,11 +123,13 @@ describe('TransformersService', () => {
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
       expect(typeof result.data).toBe('string');
+      // Gemma uses chat message format: [{role: 'user', content: prompt}]
       expect(mockTextGenerationPipeline).toHaveBeenCalledWith(
-        prompt,
+        [{ role: 'user', content: prompt }],
         expect.objectContaining({
           max_new_tokens: 200,
           temperature: 0.3,
+          return_full_text: false,
         })
       );
     });
@@ -132,7 +139,9 @@ describe('TransformersService', () => {
 
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: 'Summary of long text.',
+          generated_text: [
+            { role: 'assistant', content: 'Summary of long text.' },
+          ],
         },
       ]);
 
@@ -153,7 +162,7 @@ describe('TransformersService', () => {
 
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: jsonOutput,
+          generated_text: [{ role: 'assistant', content: jsonOutput }],
         },
       ]);
 
@@ -476,7 +485,7 @@ describe('TransformersService', () => {
 
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: expectedJson,
+          generated_text: [{ role: 'assistant', content: expectedJson }],
         },
       ]);
 
@@ -494,7 +503,9 @@ describe('TransformersService', () => {
     it('should handle malformed JSON from LLM', async () => {
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: 'This is not valid JSON {broken',
+          generated_text: [
+            { role: 'assistant', content: 'This is not valid JSON {broken' },
+          ],
         },
       ]);
 
@@ -514,7 +525,12 @@ describe('TransformersService', () => {
 
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: 'YES - definitely the same person. High confidence.',
+          generated_text: [
+            {
+              role: 'assistant',
+              content: 'YES - definitely the same person. High confidence.',
+            },
+          ],
         },
       ]);
 
@@ -536,7 +552,9 @@ describe('TransformersService', () => {
 
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: 'NO - these are different people.',
+          generated_text: [
+            { role: 'assistant', content: 'NO - these are different people.' },
+          ],
         },
       ]);
 
@@ -555,7 +573,12 @@ describe('TransformersService', () => {
 
       mockTextGenerationPipeline.mockResolvedValue([
         {
-          generated_text: 'YES - likely the same person (possible typo).',
+          generated_text: [
+            {
+              role: 'assistant',
+              content: 'YES - likely the same person (possible typo).',
+            },
+          ],
         },
       ]);
 

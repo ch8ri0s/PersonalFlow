@@ -18,9 +18,14 @@ import type { DatabaseService } from '../../../../../src/types/services';
 import type { Entity } from '../../../../../src/types/kg';
 
 // Helper to create test entities
-function createTestEntity(type: 'Contact' | 'Company', overrides: Partial<Entity> = {}): Entity {
+function createTestEntity(
+  type: 'Contact' | 'Company',
+  overrides: Partial<Entity> = {}
+): Entity {
   return {
-    id: overrides.id || `${type.toLowerCase()}-${Math.random().toString(36).substr(2, 9)}`,
+    id:
+      overrides.id ||
+      `${type.toLowerCase()}-${Math.random().toString(36).substr(2, 9)}`,
     type,
     properties: overrides.properties || {},
     confidence: overrides.confidence || 0.9,
@@ -36,7 +41,7 @@ describe('EntityMergeService', () => {
   let mockDb: DatabaseService;
   let mockEntityService: any;
   let mockRelationshipService: any;
-  let mockSearchService: any;
+  let mockDeduplicationService: any;
   let mockTransactionManager: any;
   let mockMergeHistoryRepo: any;
   let mockSnapshotRepo: any;
@@ -51,6 +56,10 @@ describe('EntityMergeService', () => {
       updateEntity: vi.fn(),
       deleteEntity: vi.fn(),
       createEntity: vi.fn(),
+      // findMergeCandidates pre-loads a candidate pool via getEntitiesByType
+      // before delegating to DeduplicationService; default to empty pool so
+      // existing tests that don't care still work.
+      getEntitiesByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
     };
 
     // Mock RelationshipService
@@ -63,11 +72,9 @@ describe('EntityMergeService', () => {
       deleteRelation: vi.fn(),
     };
 
-    // Mock SearchService
-    mockSearchService = {
-      findDuplicates: vi.fn(),
-      semanticSearch: vi.fn(),
-      searchByName: vi.fn(),
+    // Mock DeduplicationService (Epic A3.1 — canonical duplicate-finding pipeline)
+    mockDeduplicationService = {
+      findDuplicatesFlat: vi.fn(),
     };
 
     // Mock TransactionManager with Phase 2 transaction methods
@@ -113,10 +120,10 @@ describe('EntityMergeService', () => {
     mergeService = new EntityMergeService(mockDb, {
       entityService: mockEntityService,
       relationshipService: mockRelationshipService,
-      searchService: mockSearchService,
       transactionManager: mockTransactionManager,
       mergeHistoryRepo: mockMergeHistoryRepo,
       snapshotRepo: mockSnapshotRepo,
+      deduplicationService: mockDeduplicationService,
     });
   });
 
@@ -163,8 +170,14 @@ describe('EntityMergeService', () => {
         },
       });
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -190,11 +203,19 @@ describe('EntityMergeService', () => {
       const duplicates = [
         createTestEntity('Contact', {
           id: 'contact-2',
-          properties: { first_name: 'John', last_name: 'Doe', email: 'john1@example.com' },
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john1@example.com',
+          },
         }),
         createTestEntity('Contact', {
           id: 'contact-3',
-          properties: { first_name: 'John', last_name: 'Doe', phone: '+1-555-0123' },
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            phone: '+1-555-0123',
+          },
         }),
       ];
 
@@ -208,8 +229,14 @@ describe('EntityMergeService', () => {
         data: { ...primary },
       });
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -226,12 +253,20 @@ describe('EntityMergeService', () => {
     it('should handle custom properties override', async () => {
       const primary = createTestEntity('Contact', {
         id: 'contact-1',
-        properties: { first_name: 'John', last_name: 'Doe', email: 'old@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'old@example.com',
+        },
       });
 
       const duplicate = createTestEntity('Contact', {
         id: 'contact-2',
-        properties: { first_name: 'John', last_name: 'Doe', email: 'another@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'another@example.com',
+        },
       });
 
       mockEntityService.getEntity
@@ -242,12 +277,22 @@ describe('EntityMergeService', () => {
         success: true,
         data: {
           ...primary,
-          properties: { first_name: 'John', last_name: 'Doe', email: 'custom@example.com' },
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'custom@example.com',
+          },
         },
       });
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -258,7 +303,9 @@ describe('EntityMergeService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data!.merged_entity.properties.email).toBe('custom@example.com');
+      expect(result.data!.merged_entity.properties.email).toBe(
+        'custom@example.com'
+      );
     });
   });
 
@@ -280,13 +327,21 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockImplementation(async ({ id, data }) => ({
-        success: true,
-        data: { ...primary, properties: data },
-      }));
+      mockEntityService.updateEntity.mockImplementation(
+        async ({ id, data }) => ({
+          success: true,
+          data: { ...primary, properties: data },
+        })
+      );
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -297,13 +352,19 @@ describe('EntityMergeService', () => {
 
       expect(result.success).toBe(true);
       // With confidence strategy, should keep duplicate's value (higher confidence)
-      expect(result.data!.merged_entity.properties.email).toBe('highconf@example.com');
+      expect(result.data!.merged_entity.properties.email).toBe(
+        'highconf@example.com'
+      );
     });
 
     it('should use properties strategy to fill empty fields', async () => {
       const primary = createTestEntity('Contact', {
         id: 'contact-1',
-        properties: { first_name: 'John', last_name: '', email: 'john@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: '',
+          email: 'john@example.com',
+        },
       });
 
       const duplicate = createTestEntity('Contact', {
@@ -315,13 +376,21 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockImplementation(async ({ id, data }) => ({
-        success: true,
-        data: { ...primary, properties: data },
-      }));
+      mockEntityService.updateEntity.mockImplementation(
+        async ({ id, data }) => ({
+          success: true,
+          data: { ...primary, properties: data },
+        })
+      );
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -332,7 +401,9 @@ describe('EntityMergeService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.merged_entity.properties.last_name).toBe('Doe');
-      expect(result.data!.merged_entity.properties.email).toBe('john@example.com');
+      expect(result.data!.merged_entity.properties.email).toBe(
+        'john@example.com'
+      );
     });
 
     it('should use manual strategy to keep only primary values', async () => {
@@ -350,13 +421,21 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockImplementation(async ({ id, data }) => ({
-        success: true,
-        data: { ...primary, properties: data },
-      }));
+      mockEntityService.updateEntity.mockImplementation(
+        async ({ id, data }) => ({
+          success: true,
+          data: { ...primary, properties: data },
+        })
+      );
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -366,7 +445,9 @@ describe('EntityMergeService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data!.merged_entity.properties.email).toBe('primary@example.com');
+      expect(result.data!.merged_entity.properties.email).toBe(
+        'primary@example.com'
+      );
     });
   });
 
@@ -376,23 +457,46 @@ describe('EntityMergeService', () => {
       const duplicate = createTestEntity('Contact', { id: 'contact-2' });
 
       const outgoingRelations = [
-        { id: 'rel-1', from_entity_id: 'contact-2', to_entity_id: 'email-1', relation_type: 'has_email', properties: {} },
-        { id: 'rel-2', from_entity_id: 'contact-2', to_entity_id: 'phone-1', relation_type: 'has_phone', properties: {} },
+        {
+          id: 'rel-1',
+          from_entity_id: 'contact-2',
+          to_entity_id: 'email-1',
+          relation_type: 'has_email',
+          properties: {},
+        },
+        {
+          id: 'rel-2',
+          from_entity_id: 'contact-2',
+          to_entity_id: 'phone-1',
+          relation_type: 'has_phone',
+          properties: {},
+        },
       ];
 
       mockEntityService.getEntity
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
 
       mockRelationshipService.getEntityRelations.mockResolvedValue({
         success: true,
         data: outgoingRelations,
       });
-      mockRelationshipService.relationExists.mockResolvedValue({ success: true, data: false });
-      mockRelationshipService.createRelation.mockResolvedValue({ success: true, data: {} });
-      mockRelationshipService.deleteRelation.mockResolvedValue({ success: true });
+      mockRelationshipService.relationExists.mockResolvedValue({
+        success: true,
+        data: false,
+      });
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+        data: {},
+      });
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: true,
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -413,22 +517,39 @@ describe('EntityMergeService', () => {
       const duplicate = createTestEntity('Contact', { id: 'contact-2' });
 
       const incomingRelations = [
-        { id: 'rel-1', from_entity_id: 'company-1', to_entity_id: 'contact-2', relation_type: 'employs', properties: {} },
+        {
+          id: 'rel-1',
+          from_entity_id: 'company-1',
+          to_entity_id: 'contact-2',
+          relation_type: 'employs',
+          properties: {},
+        },
       ];
 
       mockEntityService.getEntity
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
 
       mockRelationshipService.getEntityRelations.mockResolvedValue({
         success: true,
         data: incomingRelations,
       });
-      mockRelationshipService.relationExists.mockResolvedValue({ success: true, data: false });
-      mockRelationshipService.createRelation.mockResolvedValue({ success: true, data: {} });
-      mockRelationshipService.deleteRelation.mockResolvedValue({ success: true });
+      mockRelationshipService.relationExists.mockResolvedValue({
+        success: true,
+        data: false,
+      });
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+        data: {},
+      });
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: true,
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -447,22 +568,39 @@ describe('EntityMergeService', () => {
       const duplicate = createTestEntity('Contact', { id: 'contact-2' });
 
       const outgoingRelations = [
-        { id: 'rel-1', from_entity_id: 'contact-2', to_entity_id: 'email-1', relation_type: 'has_email', properties: {} },
+        {
+          id: 'rel-1',
+          from_entity_id: 'contact-2',
+          to_entity_id: 'email-1',
+          relation_type: 'has_email',
+          properties: {},
+        },
       ];
 
       mockEntityService.getEntity
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
 
       mockRelationshipService.getEntityRelations.mockResolvedValue({
         success: true,
         data: outgoingRelations,
       });
-      mockRelationshipService.relationExists.mockResolvedValue({ success: true, data: true }); // Relation exists
-      mockRelationshipService.createRelation.mockResolvedValue({ success: true, data: {} });
-      mockRelationshipService.deleteRelation.mockResolvedValue({ success: true });
+      mockRelationshipService.relationExists.mockResolvedValue({
+        success: true,
+        data: true,
+      }); // Relation exists
+      mockRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+        data: {},
+      });
+      mockRelationshipService.deleteRelation.mockResolvedValue({
+        success: true,
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -486,7 +624,10 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -498,7 +639,9 @@ describe('EntityMergeService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.transferred_relations).toBe(0);
-      expect(mockRelationshipService.getRelationsFromEntity).not.toHaveBeenCalled();
+      expect(
+        mockRelationshipService.getRelationsFromEntity
+      ).not.toHaveBeenCalled();
       expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
     });
   });
@@ -571,21 +714,32 @@ describe('EntityMergeService', () => {
   });
 
   describe('findMergeCandidates', () => {
-    it('should find Contact merge candidates by name and email', async () => {
+    it('should find Contact merge candidates via DeduplicationService', async () => {
       const contact = createTestEntity('Contact', {
         id: 'contact-1',
-        properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+        },
       });
 
       const candidate1 = createTestEntity('Contact', {
         id: 'contact-2',
-        properties: { first_name: 'John', last_name: 'Doe', email: 'john.doe@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john.doe@example.com',
+        },
       });
 
-      mockEntityService.getEntity.mockResolvedValue({ success: true, data: contact });
-      mockSearchService.findDuplicates.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
-        data: [{ entity: candidate1, score: 0.85 }],
+        data: contact,
+      });
+      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
+        success: true,
+        data: [candidate1],
       });
 
       const result = await mergeService.findMergeCandidates('contact-1', 0.8);
@@ -595,9 +749,13 @@ describe('EntityMergeService', () => {
       expect(Array.isArray(result.data)).toBe(true);
       expect(result.data!.length).toBe(1);
       expect(result.data![0].id).toBe('contact-2');
+      expect(mockDeduplicationService.findDuplicatesFlat).toHaveBeenCalledWith(
+        contact,
+        { threshold: 0.8, candidates: [] }
+      );
     });
 
-    it('should find Company merge candidates by name', async () => {
+    it('should find Company merge candidates via DeduplicationService', async () => {
       const company = createTestEntity('Company', {
         id: 'company-1',
         properties: { name: 'Acme Corporation' },
@@ -608,10 +766,13 @@ describe('EntityMergeService', () => {
         properties: { name: 'Acme Corp' },
       });
 
-      mockEntityService.getEntity.mockResolvedValue({ success: true, data: company });
-      mockSearchService.findDuplicates.mockResolvedValue({
+      mockEntityService.getEntity.mockResolvedValue({
         success: true,
-        data: [{ entity: candidate, score: 0.92 }],
+        data: company,
+      });
+      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
+        success: true,
+        data: [candidate],
       });
 
       const result = await mergeService.findMergeCandidates('company-1', 0.9);
@@ -622,19 +783,67 @@ describe('EntityMergeService', () => {
       expect(result.data![0].id).toBe('company-2');
     });
 
+    it('should filter out the source entity from results', async () => {
+      const contact = createTestEntity('Contact', { id: 'contact-1' });
+      const self = createTestEntity('Contact', { id: 'contact-1' });
+      const other = createTestEntity('Contact', { id: 'contact-2' });
+
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
+        success: true,
+        data: [self, other],
+      });
+
+      const result = await mergeService.findMergeCandidates('contact-1', 0.8);
+
+      expect(result.success).toBe(true);
+      expect(result.data!.length).toBe(1);
+      expect(result.data![0].id).toBe('contact-2');
+    });
+
+    it('should propagate DeduplicationService failures as DatabaseError', async () => {
+      const contact = createTestEntity('Contact', { id: 'contact-1' });
+
+      mockEntityService.getEntity.mockResolvedValue({
+        success: true,
+        data: contact,
+      });
+      mockDeduplicationService.findDuplicatesFlat.mockResolvedValue({
+        success: false,
+        error: 'pipeline failure',
+      });
+
+      const result = await mergeService.findMergeCandidates('contact-1', 0.8);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('pipeline failure');
+    });
+
     it('should handle entity not found error', async () => {
-      mockEntityService.getEntity.mockResolvedValue({ success: false, data: null });
+      mockEntityService.getEntity.mockResolvedValue({
+        success: false,
+        data: null,
+      });
 
       const result = await mergeService.findMergeCandidates('nonexistent', 0.8);
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');
+      expect(
+        mockDeduplicationService.findDuplicatesFlat
+      ).not.toHaveBeenCalled();
     });
   });
 
   describe('Error Handling', () => {
     it('should fail when primary entity not found', async () => {
-      mockEntityService.getEntity.mockResolvedValue({ success: false, data: null });
+      mockEntityService.getEntity.mockResolvedValue({
+        success: false,
+        data: null,
+      });
 
       const result = await mergeService.mergeEntities({
         primary_entity_id: 'nonexistent',
@@ -671,7 +880,10 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: false, data: null });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: false,
+        data: null,
+      });
 
       const result = await mergeService.mergeEntities({
         primary_entity_id: 'contact-1',
@@ -691,9 +903,18 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({
         success: false,
         error: 'Delete failed',
@@ -720,9 +941,18 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       await mergeService.mergeEntities({
@@ -735,7 +965,9 @@ describe('EntityMergeService', () => {
     });
 
     it('should rollback on transaction failure', async () => {
-      mockTransactionManager.withTransaction.mockRejectedValue(new Error('Transaction failed'));
+      mockTransactionManager.withTransaction.mockRejectedValue(
+        new Error('Transaction failed')
+      );
 
       const result = await mergeService.mergeEntities({
         primary_entity_id: 'contact-1',
@@ -757,20 +989,32 @@ describe('EntityMergeService', () => {
 
       const duplicate = createTestEntity('Contact', {
         id: 'contact-2',
-        properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
+        properties: {
+          first_name: 'John',
+          last_name: 'Doe',
+          email: 'john@example.com',
+        },
       });
 
       mockEntityService.getEntity
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockImplementation(async ({ id, data }) => ({
-        success: true,
-        data: { ...primary, properties: data },
-      }));
+      mockEntityService.updateEntity.mockImplementation(
+        async ({ id, data }) => ({
+          success: true,
+          data: { ...primary, properties: data },
+        })
+      );
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -781,7 +1025,9 @@ describe('EntityMergeService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data!.merged_entity.properties.last_name).toBe('Doe');
-      expect(result.data!.merged_entity.properties.email).toBe('john@example.com');
+      expect(result.data!.merged_entity.properties.email).toBe(
+        'john@example.com'
+      );
     });
 
     it('should handle empty array values correctly', async () => {
@@ -799,13 +1045,21 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockImplementation(async ({ id, data }) => ({
-        success: true,
-        data: { ...primary, properties: data },
-      }));
+      mockEntityService.updateEntity.mockImplementation(
+        async ({ id, data }) => ({
+          success: true,
+          data: { ...primary, properties: data },
+        })
+      );
 
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       const result = await mergeService.mergeEntities({
@@ -829,9 +1083,18 @@ describe('EntityMergeService', () => {
         .mockResolvedValueOnce({ success: true, data: primary })
         .mockResolvedValueOnce({ success: true, data: duplicate });
 
-      mockEntityService.updateEntity.mockResolvedValue({ success: true, data: primary });
-      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({ success: true, data: [] });
-      mockRelationshipService.getRelationsToEntity.mockResolvedValue({ success: true, data: [] });
+      mockEntityService.updateEntity.mockResolvedValue({
+        success: true,
+        data: primary,
+      });
+      mockRelationshipService.getRelationsFromEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+      mockRelationshipService.getRelationsToEntity.mockResolvedValue({
+        success: true,
+        data: [],
+      });
       mockEntityService.deleteEntity.mockResolvedValue({ success: true });
 
       await mergeService.mergeEntities({
@@ -844,7 +1107,7 @@ describe('EntityMergeService', () => {
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'contact-1',
-          userId: 'test-user-123'
+          userId: 'test-user-123',
         })
       );
     });

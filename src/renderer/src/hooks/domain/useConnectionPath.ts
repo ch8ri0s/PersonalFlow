@@ -12,6 +12,7 @@
  */
 
 import { useState, useCallback } from 'react';
+import { searchClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 /**
@@ -143,11 +144,11 @@ export function useConnectionPath(): UseConnectionPathReturn {
           maxDepth,
         });
 
-        const response = await window.kg.search.findPath(
-          fromEntityId,
-          toEntityId,
-          maxDepth
-        );
+        const response = await searchClient.findPath({
+          from_entity_id: fromEntityId,
+          to_entity_id: toEntityId,
+          max_depth: maxDepth,
+        });
 
         const duration = performance.now() - startTime;
         setSearchDurationMs(duration);

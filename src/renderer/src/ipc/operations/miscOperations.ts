@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Miscellaneous IPC Operations
+ *
+ * Type definitions for Version, User, Activity, Privacy, Analytics,
+ * BulkImport, Export, Connector, and App IPC operations.
+ * These types ensure compile-time safety for IPC calls.
+ *
+ * Architecture Correction Step 4
+ *
+ * Usage with IPC Client Factory:
+ *   import { createDirectIPCClient, createIPCClient } from '../createIPCClient';
+ *   import type { VersionDirectOperations } from './miscOperations';
+ *
+ *   const versionClient = createDirectIPCClient<VersionDirectOperations>('version');
+ *   const result = await versionClient.getInfo();
+ */
+
+import type { ServiceResult } from '../createIPCClient';
+
+// =============================================================================
+// Version Direct Operations (window.kg.version.*)
+// =============================================================================
+
+/**
+ * Version operations available through direct API (window.kg.version.*).
+ * These provide update checking, downloading, installing, and release info.
+ */
+export interface VersionDirectOperations {
+  /** Check for available updates */
+  check: () => Promise<ServiceResult<unknown>>;
+
+  /** Get current version information */
+  getInfo: () => Promise<ServiceResult<unknown>>;
+
+  /** Download the latest available update */
+  download: () => Promise<ServiceResult<unknown>>;
+
+  /** Install a previously downloaded update */
+  install: () => Promise<ServiceResult<unknown>>;
+
+  /** Open the releases page in the default browser */
+  openReleases: () => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// User Direct Operations (window.kg.user.*)
+// =============================================================================
+
+/**
+ * User operations available through direct API (window.kg.user.*).
+ * These provide user profile, preferences, and onboarding management.
+ */
+export interface UserDirectOperations {
+  /** Get the current user profile */
+  getCurrent: () => Promise<ServiceResult<unknown>>;
+
+  /** Update the current user profile */
+  update: (data: unknown) => Promise<ServiceResult<unknown>>;
+
+  /** Get all user preferences */
+  getPreferences: () => Promise<ServiceResult<unknown>>;
+
+  /** Set a single user preference by key */
+  setPreference: (
+    key: string,
+    value: unknown
+  ) => Promise<ServiceResult<unknown>>;
+
+  /** Get the current onboarding state */
+  getOnboarding: () => Promise<ServiceResult<unknown>>;
+
+  /** Update onboarding progress */
+  updateOnboarding: (
+    step: number,
+    completed: boolean
+  ) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// Activity Direct Operations (window.kg.activity.*)
+// =============================================================================
+
+/**
+ * Activity operations available through direct API (window.kg.activity.*).
+ * These provide background activity tracking and management.
+ *
+ * Note: onProgress is an event listener and is NOT included here.
+ */
+export interface ActivityDirectOperations {
+  /** Get all currently active background activities */
+  getActive: () => Promise<ServiceResult<unknown>>;
+
+  /** Get recent activities with optional limit */
+  getRecent: (params?: { limit?: number }) => Promise<ServiceResult<unknown>>;
+
+  /** Cancel an active background activity */
+  cancel: (params: { activityId: string }) => Promise<ServiceResult<unknown>>;
+
+  /** Retry a failed background activity */
+  retry: (params: { activityId: string }) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// Privacy Operations (kg:privacy:* via invoke)
+// =============================================================================
+
+/**
+ * Privacy operations available through IPC.
+ * Each method corresponds to an IPC channel: kg:privacy:${methodName}
+ *
+ * These provide consent management, audit logging, telemetry control,
+ * network allowlisting, and integration manifest inspection.
+ */
+export interface PrivacyOperations {
+  /** Check if consent has been granted for an integration scope */
+  hasConsent: (params: {
+    integrationType: string;
+    scope?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get all current consent records */
+  getConsents: () => Promise<ServiceResult<unknown>>;
+
+  /** Grant consent for an integration scope with optional expiry */
+  grantConsent: (params: {
+    integrationType: string;
+    scopes?: string[];
+    expires?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Revoke consent for an integration scope */
+  revokeConsent: (params: {
+    integrationType: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get the privacy audit log with optional filters */
+  getAuditLog: (params: {
+    filters?: Record<string, unknown>;
+    pagination?: { limit?: number; offset?: number };
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Export the audit log in a specified format and date range */
+  exportAuditLog: (params: {
+    format?: string;
+    dateRange?: Record<string, string>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get the network allowlist for outbound connections */
+  getNetworkAllowlist: () => Promise<ServiceResult<unknown>>;
+
+  /** Get the current telemetry opt-in status */
+  getTelemetryStatus: () => Promise<ServiceResult<unknown>>;
+
+  /** Enable or disable telemetry collection */
+  setTelemetryEnabled: (params: {
+    enabled: boolean;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get a description of what telemetry data is collected */
+  getTelemetryDataDescription: () => Promise<ServiceResult<unknown>>;
+
+  /** Get the privacy manifest for a specific integration */
+  getIntegrationManifest: (params: {
+    integrationType: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get all integration privacy manifests */
+  getIntegrationManifests: () => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// Analytics Operations (analytics:* via invoke)
+// =============================================================================
+
+/**
+ * Analytics operations available through IPC.
+ * Each method corresponds to an IPC channel: analytics:${methodName}
+ *
+ * These provide event tracking, page view tracking, and analytics status.
+ */
+export interface AnalyticsOperations {
+  /** Track a named event with optional properties */
+  track: (params: {
+    event: string;
+    properties?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Track a page view with optional properties */
+  page: (params: {
+    name: string;
+    properties?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Flush any pending analytics events */
+  flush: () => Promise<ServiceResult<unknown>>;
+
+  /** Get the current analytics pipeline status */
+  getStatus: (
+    params?: Record<string, unknown>
+  ) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// BulkImport Operations (bulk-import:* via invoke)
+// =============================================================================
+
+/**
+ * Bulk import operations available through IPC.
+ * Each method corresponds to an IPC channel: bulk-import:${methodName}
+ *
+ * Note: Channel names use hyphens, so interface methods use quoted keys.
+ */
+export interface BulkImportOperations {
+  /** Upload a CSV file for bulk import */
+  'upload-csv': (params: {
+    fileContent: string;
+    fileName: string;
+    maxPreviewRows?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Configure column-to-field mapping for an import session */
+  'configure-mapping': (params: {
+    sessionId: string;
+    mappings: unknown[] | Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Validate the import data before execution */
+  validate: (params: {
+    sessionId: string;
+    mappings?: unknown[];
+    checkDuplicates?: boolean;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Execute the import with optional configuration */
+  execute: (params: {
+    sessionId: string;
+    mappings?: unknown[];
+    importOptions?: Record<string, unknown>;
+    options?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get import history with optional limit */
+  'get-history': (params?: {
+    status?: string;
+    limit?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Get the progress of a running import */
+  'get-progress': (params: {
+    sessionId: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Generate an error report for a completed import */
+  'generate-error-report': (params: {
+    sessionId?: string;
+    validationResult?: unknown;
+    outputPath?: string;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Auto-detect column-to-field mappings from CSV headers */
+  'auto-detect-mappings': (params: {
+    sessionId?: string;
+    headers?: string[];
+    csvColumns?: string[];
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// Export Operations (export:* via invoke)
+// =============================================================================
+
+/**
+ * Export operations available through IPC.
+ * Each method corresponds to an IPC channel: export:${methodName}
+ *
+ * These provide contact data export in various formats.
+ */
+export interface ExportOperations {
+  /** Get available export fields */
+  getFields: (
+    params?: Record<string, unknown>
+  ) => Promise<ServiceResult<unknown>>;
+
+  /** Export contacts as vCard format */
+  toVCard: (params: {
+    contactIds?: string[];
+    filters?: Record<string, unknown>;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /** Export contacts as CSV format */
+  toCsv: (params: {
+    contactIds?: string[];
+    filters?: Record<string, unknown>;
+    fields?: string[];
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// Connector Operations (connector:* via invoke)
+// =============================================================================
+
+/**
+ * Connector operations available through IPC.
+ * Each method corresponds to an IPC channel: connector:${methodName}
+ *
+ * These provide integration connector management and sync status.
+ */
+export interface ConnectorOperations {
+  /** Get recent sync history for a connector */
+  'get-recent-syncs': (params: {
+    connectorId?: string;
+    name?: string;
+    limit?: number;
+  }) => Promise<ServiceResult<unknown>>;
+}
+
+// =============================================================================
+// App Operations (app:* via invoke)
+// =============================================================================
+
+/**
+ * App-level operations available through IPC.
+ * Each method corresponds to an IPC channel: app:${methodName}
+ *
+ * These provide application-wide status and utility functions.
+ */
+export interface AppOperations {
+  /** Get current network connectivity status */
+  getNetworkStatus: () => Promise<ServiceResult<unknown>>;
+}

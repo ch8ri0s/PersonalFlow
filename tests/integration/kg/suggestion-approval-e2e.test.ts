@@ -62,6 +62,7 @@ const AI_SUGGESTIONS_DDL = `
   CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
     id TEXT PRIMARY KEY,
     email TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'user_dismissed',
     dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
     dismissed_by TEXT,
     suggestion_id TEXT,
@@ -92,7 +93,10 @@ function getEntityById(env: KGTestEnvironment, id: string): any {
   return env.db.prepare('SELECT * FROM entities WHERE id = ?').get(id);
 }
 
-function getEntityProps(env: KGTestEnvironment, id: string): Record<string, unknown> {
+function getEntityProps(
+  env: KGTestEnvironment,
+  id: string
+): Record<string, unknown> {
   const row = getEntityById(env, id);
   return row ? JSON.parse(row.properties) : {};
 }
@@ -101,11 +105,11 @@ function getRelationsBetween(
   env: KGTestEnvironment,
   fromId: string,
   toId: string,
-  type: string,
+  type: string
 ): any[] {
   return env.db
     .prepare(
-      'SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ? AND is_current = 1',
+      'SELECT * FROM relations WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ? AND is_current = 1'
     )
     .all(fromId, toId, type) as any[];
 }
@@ -120,7 +124,9 @@ function getSuggestionRow(env: KGTestEnvironment, id: string): any {
 
 function getAuditRows(env: KGTestEnvironment, suggestionId: string): any[] {
   return env.db
-    .prepare('SELECT * FROM ai_suggestion_audit WHERE suggestion_id = ? ORDER BY created_at ASC')
+    .prepare(
+      'SELECT * FROM ai_suggestion_audit WHERE suggestion_id = ? ORDER BY created_at ASC'
+    )
     .all(suggestionId) as any[];
 }
 
@@ -323,7 +329,10 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
         sourceContext: 'gmail_scan',
       });
 
-      const result = await service.approveSuggestion(suggestion.id, 'audit-user');
+      const result = await service.approveSuggestion(
+        suggestion.id,
+        'audit-user'
+      );
       const contactId = result.data!.entity!.id;
 
       const audits = getAuditRows(env, suggestion.id);
@@ -491,7 +500,9 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
 
       // works_at relation points to pre-existing company
       const worksAt = env.db
-        .prepare("SELECT * FROM relations WHERE relation_type = 'works_at' AND is_current = 1")
+        .prepare(
+          "SELECT * FROM relations WHERE relation_type = 'works_at' AND is_current = 1"
+        )
         .get() as any;
       expect(worksAt).toBeDefined();
       expect(worksAt.from_entity_id).toBe(result.data!.entity!.id);
@@ -517,7 +528,11 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
           first_name: 'Rejected',
           last_name: 'Contact',
           email: 'rejected@spam.com',
-          company: { company_name: 'SpamCo', domain: 'spam.com', confidence: 0.9 },
+          company: {
+            company_name: 'SpamCo',
+            domain: 'spam.com',
+            confidence: 0.9,
+          },
         },
         confidence: 0.3,
         sourceContext: 'gmail_scan',
@@ -573,7 +588,10 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
     it('should produce dismissed audit trail without entity_created', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'AuditDismiss', email: 'audit.dismiss@test.com' },
+        payload: {
+          first_name: 'AuditDismiss',
+          email: 'audit.dismiss@test.com',
+        },
         confidence: 0.4,
         sourceContext: 'gmail_scan',
       });
@@ -639,7 +657,11 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
           first_name: 'Snoozed',
           last_name: 'Then Approved',
           email: 'snoozed@acme.com',
-          company: { company_name: 'SnoozeCorps', domain: 'snoozecorps.com', confidence: 0.8 },
+          company: {
+            company_name: 'SnoozeCorps',
+            domain: 'snoozecorps.com',
+            confidence: 0.8,
+          },
         },
         confidence: 0.7,
         sourceContext: 'gmail_scan',
@@ -679,7 +701,12 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
       const actions = audits.map((a) => a.action);
 
       expect(actions).toEqual(
-        expect.arrayContaining(['created', 'deferred', 'approved', 'entity_created']),
+        expect.arrayContaining([
+          'created',
+          'deferred',
+          'approved',
+          'entity_created',
+        ])
       );
 
       // deferred audit has the defer user
@@ -694,7 +721,10 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
     it('should allow dismissing a deferred suggestion', async () => {
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'DeferDismiss', email: 'defer.dismiss@test.com' },
+        payload: {
+          first_name: 'DeferDismiss',
+          email: 'defer.dismiss@test.com',
+        },
         confidence: 0.5,
         sourceContext: 'gmail_scan',
       });
@@ -752,7 +782,10 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
         sourceContext: 'gmail_scan',
       });
 
-      const result = await failingService.approveSuggestion(suggestion.id, 'user-1');
+      const result = await failingService.approveSuggestion(
+        suggestion.id,
+        'user-1'
+      );
       expect(result.success).toBe(false);
 
       // Suggestion still pending (transaction rolled back)
@@ -766,7 +799,9 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
 
     it('should leave DB clean when entity service throws an error', async () => {
       const throwingEntityService = {
-        createEntity: vi.fn().mockRejectedValue(new Error('Database connection lost')),
+        createEntity: vi
+          .fn()
+          .mockRejectedValue(new Error('Database connection lost')),
       };
 
       const throwingService = new SuggestionApprovalService(dbService, {
@@ -780,7 +815,10 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
         sourceContext: 'gmail_scan',
       });
 
-      const result = await throwingService.approveSuggestion(suggestion.id, 'user-1');
+      const result = await throwingService.approveSuggestion(
+        suggestion.id,
+        'user-1'
+      );
       expect(result.success).toBe(false);
 
       // Rolled back — suggestion still pending
@@ -791,13 +829,15 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
     it('should allow retrying approval after a failed attempt', async () => {
       let callCount = 0;
       const intermittentEntityService = {
-        createEntity: vi.fn().mockImplementation(async (type: string, props: any) => {
-          callCount++;
-          if (callCount === 1) {
-            return { success: false, error: 'Temporary failure' };
-          }
-          return env.entityService.createEntity(type, props);
-        }),
+        createEntity: vi
+          .fn()
+          .mockImplementation(async (type: string, props: any) => {
+            callCount++;
+            if (callCount === 1) {
+              return { success: false, error: 'Temporary failure' };
+            }
+            return env.entityService.createEntity(type, props);
+          }),
       };
 
       const retryableService = new SuggestionApprovalService(dbService, {
@@ -807,18 +847,28 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
 
       const suggestion = await repo.create({
         suggestionType: 'contact',
-        payload: { first_name: 'Retry', last_name: 'Test', email: 'retry@test.com' },
+        payload: {
+          first_name: 'Retry',
+          last_name: 'Test',
+          email: 'retry@test.com',
+        },
         confidence: 0.8,
         sourceContext: 'gmail_scan',
       });
 
       // First attempt fails
-      const result1 = await retryableService.approveSuggestion(suggestion.id, 'user-1');
+      const result1 = await retryableService.approveSuggestion(
+        suggestion.id,
+        'user-1'
+      );
       expect(result1.success).toBe(false);
       expect(getSuggestionRow(env, suggestion.id).status).toBe('pending');
 
       // Second attempt succeeds
-      const result2 = await retryableService.approveSuggestion(suggestion.id, 'user-1');
+      const result2 = await retryableService.approveSuggestion(
+        suggestion.id,
+        'user-1'
+      );
       expect(result2.success).toBe(true);
       expect(getSuggestionRow(env, suggestion.id).status).toBe('approved');
       expect(getEntityCount(env.db, 'Contact')).toBe(1);
@@ -833,15 +883,21 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
     it('should create isolated entity subgraphs per approval (no cross-contamination)', async () => {
       const contacts = [
         {
-          first_name: 'Alice', last_name: 'A', email: 'alice@a.com',
+          first_name: 'Alice',
+          last_name: 'A',
+          email: 'alice@a.com',
           company: { company_name: 'CompA', domain: 'a.com', confidence: 0.8 },
         },
         {
-          first_name: 'Bob', last_name: 'B', email: 'bob@b.com',
+          first_name: 'Bob',
+          last_name: 'B',
+          email: 'bob@b.com',
           company: { company_name: 'CompB', domain: 'b.com', confidence: 0.9 },
         },
         {
-          first_name: 'Charlie', last_name: 'C', email: 'charlie@c.com',
+          first_name: 'Charlie',
+          last_name: 'C',
+          email: 'charlie@c.com',
           // No company
         },
       ];
@@ -875,23 +931,40 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
         const companyId = results[i].companyEntity!.id;
 
         // has_email: Contact → Email
-        const emailRels = getRelationsBetween(env, contactId, emailId, 'has_email');
+        const emailRels = getRelationsBetween(
+          env,
+          contactId,
+          emailId,
+          'has_email'
+        );
         expect(emailRels).toHaveLength(1);
 
         // works_at: Contact → Company
-        const worksAtRels = getRelationsBetween(env, contactId, companyId, 'works_at');
+        const worksAtRels = getRelationsBetween(
+          env,
+          contactId,
+          companyId,
+          'works_at'
+        );
         expect(worksAtRels).toHaveLength(1);
       }
 
       // Charlie has email but no company
       const charlieContactId = results[2].entity!.id;
       const charlieEmailId = results[2].emailEntity!.id;
-      const charlieEmailRels = getRelationsBetween(env, charlieContactId, charlieEmailId, 'has_email');
+      const charlieEmailRels = getRelationsBetween(
+        env,
+        charlieContactId,
+        charlieEmailId,
+        'has_email'
+      );
       expect(charlieEmailRels).toHaveLength(1);
 
       // Charlie has no works_at
       const charlieRels = getAllRelationsForEntity(env.db, charlieContactId);
-      const charlieWorksAt = charlieRels.filter((r: any) => r.relation_type === 'works_at');
+      const charlieWorksAt = charlieRels.filter(
+        (r: any) => r.relation_type === 'works_at'
+      );
       expect(charlieWorksAt).toHaveLength(0);
     });
 
@@ -981,7 +1054,9 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
     });
 
     it('should return false when removing non-existent email from blocklist', async () => {
-      const removed = await service.removeFromBlocklist('never-blocked@test.com');
+      const removed = await service.removeFromBlocklist(
+        'never-blocked@test.com'
+      );
       expect(removed).toBe(false);
     });
   });
@@ -992,27 +1067,58 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
 
   describe('Query: suggestion listing and filtering', () => {
     it('should return pending suggestions sorted by confidence DESC', async () => {
-      await repo.create({ suggestionType: 'contact', payload: { first_name: 'Low' }, confidence: 0.3, sourceContext: 'test' });
-      await repo.create({ suggestionType: 'contact', payload: { first_name: 'High' }, confidence: 0.95, sourceContext: 'test' });
-      await repo.create({ suggestionType: 'contact', payload: { first_name: 'Mid' }, confidence: 0.6, sourceContext: 'test' });
+      await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'Low' },
+        confidence: 0.3,
+        sourceContext: 'test',
+      });
+      await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'High' },
+        confidence: 0.95,
+        sourceContext: 'test',
+      });
+      await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'Mid' },
+        confidence: 0.6,
+        sourceContext: 'test',
+      });
 
       const result = await service.getPendingSuggestions(10);
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(3);
-      expect(result.data![0].confidence).toBeGreaterThanOrEqual(result.data![1].confidence);
-      expect(result.data![1].confidence).toBeGreaterThanOrEqual(result.data![2].confidence);
+      expect(result.data![0].confidence).toBeGreaterThanOrEqual(
+        result.data![1].confidence
+      );
+      expect(result.data![1].confidence).toBeGreaterThanOrEqual(
+        result.data![2].confidence
+      );
     });
 
     it('should filter suggestions by status and type', async () => {
-      const s1 = await repo.create({ suggestionType: 'contact', payload: { first_name: 'C1' }, confidence: 0.8, sourceContext: 'test' });
-      await repo.create({ suggestionType: 'company', payload: { name: 'Co1' }, confidence: 0.7, sourceContext: 'test' });
+      const s1 = await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'C1' },
+        confidence: 0.8,
+        sourceContext: 'test',
+      });
+      await repo.create({
+        suggestionType: 'company',
+        payload: { name: 'Co1' },
+        confidence: 0.7,
+        sourceContext: 'test',
+      });
       await service.approveSuggestion(s1.id, 'user');
 
       const pending = await service.querySuggestions({ status: 'pending' });
       expect(pending.success).toBe(true);
       expect(pending.data).toHaveLength(1); // Only the company suggestion
 
-      const contacts = await service.querySuggestions({ suggestionType: 'contact' });
+      const contacts = await service.querySuggestions({
+        suggestionType: 'contact',
+      });
       expect(contacts.success).toBe(true);
       expect(contacts.data).toHaveLength(1); // Only the approved contact
     });
@@ -1024,11 +1130,36 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
 
   describe('Counts: accurate status tracking', () => {
     it('should return accurate counts across all statuses', async () => {
-      const s1 = await repo.create({ suggestionType: 'contact', payload: { first_name: 'P1' }, confidence: 0.8, sourceContext: 'test' });
-      const s2 = await repo.create({ suggestionType: 'contact', payload: { first_name: 'P2', email: 'p2@test.com' }, confidence: 0.7, sourceContext: 'test' });
-      const s3 = await repo.create({ suggestionType: 'contact', payload: { first_name: 'P3', email: 'p3@test.com' }, confidence: 0.3, sourceContext: 'test' });
-      const s4 = await repo.create({ suggestionType: 'contact', payload: { first_name: 'P4' }, confidence: 0.5, sourceContext: 'test' });
-      await repo.create({ suggestionType: 'contact', payload: { first_name: 'P5' }, confidence: 0.4, sourceContext: 'test' });
+      const s1 = await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'P1' },
+        confidence: 0.8,
+        sourceContext: 'test',
+      });
+      const s2 = await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'P2', email: 'p2@test.com' },
+        confidence: 0.7,
+        sourceContext: 'test',
+      });
+      const s3 = await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'P3', email: 'p3@test.com' },
+        confidence: 0.3,
+        sourceContext: 'test',
+      });
+      const s4 = await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'P4' },
+        confidence: 0.5,
+        sourceContext: 'test',
+      });
+      await repo.create({
+        suggestionType: 'contact',
+        payload: { first_name: 'P5' },
+        confidence: 0.4,
+        sourceContext: 'test',
+      });
 
       await service.approveSuggestion(s1.id, 'user');
       await service.dismissSuggestion(s2.id, 'user');

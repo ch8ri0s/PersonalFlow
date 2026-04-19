@@ -6,6 +6,7 @@
 
 import { VisibilityState, SortingState } from '@tanstack/react-table';
 import { logger } from '../../utils/logger';
+import { settingsClient } from '../../ipc/clients';
 
 export interface TableSettings {
   columnVisibility: VisibilityState;
@@ -77,9 +78,9 @@ export const loadBackendSettings = async (
   defaultPageSize: number
 ): Promise<number> => {
   try {
-    const response = await window.kg.invoke('kg:settings:get-all', {});
+    const response = await settingsClient['get-all']();
     if (response?.success && response.data) {
-      return response.data.contactsPerPage || defaultPageSize;
+      return (response.data.contactsPerPage as number) || defaultPageSize;
     }
   } catch (error) {
     logger.warn(
@@ -97,7 +98,7 @@ export const updateBackendPageSize = async (
   pageSize: number
 ): Promise<void> => {
   try {
-    await window.kg.invoke('kg:settings:update', {
+    await settingsClient.update({
       contactsPerPage: pageSize,
       companiesPerPage: pageSize,
     });

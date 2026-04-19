@@ -1,0 +1,450 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * Apple Contacts Plugin Tests (Story 36.2)
+ *
+ * Covers:
+ * - Platform guard (non-macOS exits early)
+ * - Database guard (missing ctx.db throws clearly)
+ * - Bridge guard (missing MacContactsBridge throws)
+ * - Rollback on load failure (partial state cleaned up)
+ * - Graceful onUnload
+ * - healthCheck behavior across states
+ */
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+
+// Module-level mutable references so individual tests can override constructor
+// behavior. These are captured inside vi.mock factories via vi.hoisted().
+const mocks = vi.hoisted(() => {
+  return {
+    syncServiceImpl: null as any,
+    schedulerImpl: null as any,
+    registerHandlersImpl: null as any,
+  };
+});
+
+// Mock every heavy plugin-internal module. We use `class Mock` inside the
+// factory (per MEMORY.md) so `new` works; individual tests can override
+// behavior by mutating `mocks.*Impl`.
+vi.mock(
+  '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService',
+  () => ({
+    AppleContactsSyncService: class {
+      constructor(...args: unknown[]) {
+        if (mocks.syncServiceImpl) {
+          return mocks.syncServiceImpl(...args);
+        }
+        return {
+          setSettingsService: vi.fn(),
+          setWriteBackRepo: vi.fn(),
+          initialize: vi.fn().mockResolvedValue(undefined),
+          getMacContactsBridge: vi.fn(() => ({
+            getChanges: vi
+              .fn()
+              .mockResolvedValue({ contacts: [], deletes: [] }),
+          })),
+          getStatus: vi.fn().mockResolvedValue({
+            success: true,
+            data: { connected: true },
+          }),
+        };
+      }
+    },
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/services/MacContactsChangeDetector',
+  () => ({ MacContactsChangeDetector: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/services/MacContactsChangeService',
+  () => ({ MacContactsChangeService: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/services/WriteBackQueueService',
+  () => ({ WriteBackQueueService: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/services/ConflictDetectionService',
+  () => ({ ConflictDetectionService: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler',
+  () => ({
+    AppleContactsAutoSyncScheduler: class {
+      constructor(...args: unknown[]) {
+        if (mocks.schedulerImpl) {
+          return mocks.schedulerImpl(...args);
+        }
+        return {
+          start: vi.fn().mockResolvedValue(undefined),
+          stop: vi.fn(),
+        };
+      }
+    },
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository',
+  () => ({ AppleSyncStateRepository: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/repositories/ChangeQueueRepository',
+  () => ({ ChangeQueueRepository: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository',
+  () => ({ WriteBackQueueRepository: class {} })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
+  () => ({
+    MacContactsBridge: {
+      getInstance: vi.fn(() => ({
+        disable: vi.fn().mockResolvedValue(undefined),
+      })),
+    },
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/connector/AppleContactsConnector',
+  () => ({
+    AppleContactsConnector: class {
+      metadata = { name: 'apple_contacts', displayName: 'Apple Contacts' };
+    },
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/handlers/macContactHandlers',
+  () => ({
+    registerMacContactHandlers: vi.fn((...args: unknown[]) => {
+      if (mocks.registerHandlersImpl) {
+        return mocks.registerHandlersImpl(...args);
+      }
+    }),
+  })
+);
+vi.mock('../../../../src/utils/PlatformChecker', () => ({
+  PlatformChecker: class {},
+}));
+
+import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
+import type { ElectronConnectorContext } from '../../../../src/plugins/core/ElectronConnectorContext';
+
+function createMockElectronContext(
+  overrides: Partial<ElectronConnectorContext> = {}
+): ElectronConnectorContext {
+  const ipcFactory = {
+    getMetrics: vi.fn().mockReturnValue({ registeredChannels: [] }),
+    unregister: vi.fn(),
+  };
+  const connectorRegistry = {
+    register: vi.fn(),
+    unregister: vi.fn(),
+  };
+  return {
+    entityService: {} as any,
+    relationshipService: {} as any,
+    searchService: {} as any,
+    transactionManager: {} as any,
+    settings: { get: vi.fn(), set: vi.fn() } as any,
+    getConnector: vi.fn(),
+    ipcFactory: ipcFactory as any,
+    settingsService: {} as any,
+    suggestionRepository: {} as any,
+    auditLogService: null,
+    activityRegistryService: null,
+    db: {} as any,
+    connectorRegistry: connectorRegistry as any,
+    secureStorage: {} as any,
+    contactWorkflowService: {} as any,
+    oauth: {} as any,
+    httpServer: {} as any,
+    electron: {} as any,
+    secureConfig: {} as any,
+    ...overrides,
+  };
+}
+
+describe('AppleContactsPlugin', () => {
+  const originalPlatform = process.platform;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.syncServiceImpl = null;
+    mocks.schedulerImpl = null;
+    mocks.registerHandlersImpl = null;
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', {
+      value: originalPlatform,
+      writable: true,
+      configurable: true,
+    });
+  });
+
+  describe('Platform guard (AC6)', () => {
+    it('returns early without initializing on non-macOS', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'linux',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      expect(plugin.appleSyncService).toBeNull();
+      expect(plugin.macContactsChangeService).toBeNull();
+      expect(plugin.writeBackQueueService).toBeNull();
+      expect(plugin.conflictDetectionService).toBeNull();
+      expect(plugin.autoSyncScheduler).toBeNull();
+      expect(ctx.connectorRegistry.register).not.toHaveBeenCalled();
+    });
+
+    it('healthCheck reports "requires macOS" on non-macOS', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'win32',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const health = await plugin.healthCheck();
+
+      expect(health.ok).toBe(false);
+      expect(health.message).toBe('Apple Contacts requires macOS');
+    });
+  });
+
+  describe('Database guard (code review P2)', () => {
+    it('throws a clear error when ctx.db is null', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext({ db: null });
+
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(/requires ctx\.db/i);
+      expect(plugin.appleSyncService).toBeNull();
+    });
+  });
+
+  describe('Rollback on load failure (code review P3)', () => {
+    it('unregisters connector and handlers when autoSyncScheduler.start() throws', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      mocks.schedulerImpl = () => ({
+        start: vi.fn().mockRejectedValue(new Error('scheduler start failed')),
+        stop: vi.fn(),
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(
+        'scheduler start failed'
+      );
+
+      // Rollback must have cleared all state
+      expect(plugin.appleSyncService).toBeNull();
+      expect(plugin.autoSyncScheduler).toBeNull();
+    });
+
+    it('rolls back connector registration when IPC handler registration fails', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      mocks.registerHandlersImpl = () => {
+        throw new Error('handler registration failed');
+      };
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(
+        'handler registration failed'
+      );
+
+      // Connector was registered before handlers → rollback must unregister it
+      expect(ctx.connectorRegistry.unregister).toHaveBeenCalledWith(
+        'apple_contacts'
+      );
+      expect(plugin.appleSyncService).toBeNull();
+    });
+  });
+
+  describe('Bridge guard (code review P4)', () => {
+    it('throws when MacContactsBridge is unavailable on darwin', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        initialize: vi.fn(),
+        getMacContactsBridge: vi.fn(() => null), // no bridge
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await expect(plugin.onLoad(ctx)).rejects.toThrow(
+        /MacContactsBridge unavailable/
+      );
+    });
+  });
+
+  describe('Successful load and unload (AC2, AC5)', () => {
+    it('registers connector using metadata.name, not plugin name (code review P1)', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      expect(ctx.connectorRegistry.register).toHaveBeenCalledTimes(1);
+      const registeredConnector = (ctx.connectorRegistry.register as any).mock
+        .calls[0][0];
+      expect(registeredConnector.metadata.name).toBe('apple_contacts');
+
+      // onUnload must use the SAME name
+      await plugin.onUnload();
+      expect(ctx.connectorRegistry.unregister).toHaveBeenCalledWith(
+        'apple_contacts'
+      );
+    });
+
+    it('captures registered channels dynamically from ipcFactory (code review P5)', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const registeredChannels = [
+        'macContacts:getStatus',
+        'macContacts:import',
+        'macContacts:sync',
+      ];
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+      let callCount = 0;
+      (ctx.ipcFactory.getMetrics as any).mockImplementation(() => {
+        callCount++;
+        // First call (before registration) returns empty; subsequent calls include channels
+        return {
+          registeredChannels: callCount === 1 ? [] : registeredChannels,
+        };
+      });
+
+      await plugin.onLoad(ctx);
+      await plugin.onUnload();
+
+      // Each captured channel must be unregistered on unload
+      for (const channel of registeredChannels) {
+        expect(ctx.ipcFactory.unregister).toHaveBeenCalledWith(channel);
+      }
+    });
+
+    it('onUnload clears all services to null', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+      expect(plugin.appleSyncService).not.toBeNull();
+
+      await plugin.onUnload();
+      expect(plugin.appleSyncService).toBeNull();
+      expect(plugin.macContactsChangeService).toBeNull();
+      expect(plugin.writeBackQueueService).toBeNull();
+      expect(plugin.conflictDetectionService).toBeNull();
+      expect(plugin.autoSyncScheduler).toBeNull();
+    });
+  });
+
+  describe('healthCheck', () => {
+    it('returns ok when service reports connected', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+      await plugin.onLoad(ctx);
+
+      const health = await plugin.healthCheck();
+      expect(health.ok).toBe(true);
+      expect(health.message).toMatch(/connected/i);
+    });
+
+    it('returns not-initialized before onLoad on darwin', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const health = await plugin.healthCheck();
+      expect(health.ok).toBe(false);
+      expect(health.message).toMatch(/not initialized/i);
+    });
+
+    it('returns error message when service throws', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getMacContactsBridge: vi.fn(() => ({
+          getChanges: vi.fn(),
+        })),
+        getStatus: vi
+          .fn()
+          .mockRejectedValue(new Error('bridge process crashed')),
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+      await plugin.onLoad(ctx);
+
+      const health = await plugin.healthCheck();
+      expect(health.ok).toBe(false);
+      expect(health.message).toBe('bridge process crashed');
+    });
+  });
+});

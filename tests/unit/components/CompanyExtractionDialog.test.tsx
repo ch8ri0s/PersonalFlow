@@ -3,17 +3,15 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import CompanyExtractionDialog from '../../../src/renderer/src/components/Company/CompanyExtractionDialog';
 
-// Mock window.kg with invoke function
-const mockInvoke = vi.fn();
+// Mock companyClient from IPC clients
+const mockCompanyClient = vi.hoisted(() => ({
+  extractCompaniesForReview: vi.fn(),
+  batchCreateCompanies: vi.fn(),
+}));
 
-Object.defineProperty(window, 'kg', {
-  value: {
-    invoke: mockInvoke,
-  },
-  writable: true,
-});
-
-// Pure KG-first: NO window.api compatibility layer
+vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+  companyClient: mockCompanyClient,
+}));
 
 // Mock lucide-react icons
 vi.mock('lucide-react', () => ({
@@ -89,7 +87,6 @@ describe('CompanyExtractionDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockInvoke.mockClear();
   });
 
   afterEach(() => {
@@ -140,7 +137,7 @@ describe('CompanyExtractionDialog', () => {
       errors: [],
     };
 
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -155,9 +152,7 @@ describe('CompanyExtractionDialog', () => {
 
     // Test that the API is called correctly
     await waitFor(() => {
-      expect(mockInvoke).toHaveBeenCalledWith(
-        'company:extractCompaniesForReview'
-      );
+      expect(mockCompanyClient.extractCompaniesForReview).toHaveBeenCalled();
     });
 
     expect(screen.getByText('Test Company')).toBeInTheDocument();
@@ -166,7 +161,7 @@ describe('CompanyExtractionDialog', () => {
   });
 
   it('shows error when extraction fails', async () => {
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
       success: false,
       error: 'Extraction failed',
     });
@@ -177,9 +172,7 @@ describe('CompanyExtractionDialog', () => {
     fireEvent.click(startButton);
 
     await waitFor(() => {
-      expect(mockInvoke).toHaveBeenCalledWith(
-        'company:extractCompaniesForReview'
-      );
+      expect(mockCompanyClient.extractCompaniesForReview).toHaveBeenCalled();
     });
 
     // Should stay on extraction step
@@ -218,7 +211,7 @@ describe('CompanyExtractionDialog', () => {
       },
     ];
 
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -268,7 +261,7 @@ describe('CompanyExtractionDialog', () => {
     ];
 
     // Mock extraction response
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -277,7 +270,7 @@ describe('CompanyExtractionDialog', () => {
     });
 
     // Mock batch creation response
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.batchCreateCompanies.mockResolvedValueOnce({
       success: true,
       data: {
         created: 1,
@@ -300,8 +293,7 @@ describe('CompanyExtractionDialog', () => {
     // Create companies
     fireEvent.click(screen.getByText('Create 1 Companies'));
 
-    expect(mockInvoke).toHaveBeenCalledWith(
-      'company:batchCreateCompanies',
+    expect(mockCompanyClient.batchCreateCompanies).toHaveBeenCalledWith(
       mockExtractedCompanies
     );
 
@@ -333,7 +325,7 @@ describe('CompanyExtractionDialog', () => {
     ];
 
     // Mock extraction response
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -342,7 +334,7 @@ describe('CompanyExtractionDialog', () => {
     });
 
     // Mock batch creation failure
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.batchCreateCompanies.mockResolvedValueOnce({
       success: false,
       error: 'Creation failed',
     });
@@ -362,8 +354,7 @@ describe('CompanyExtractionDialog', () => {
     fireEvent.click(screen.getByText('Create 1 Companies'));
 
     await waitFor(() => {
-      expect(mockInvoke).toHaveBeenCalledWith(
-        'company:batchCreateCompanies',
+      expect(mockCompanyClient.batchCreateCompanies).toHaveBeenCalledWith(
         mockExtractedCompanies
       );
     });
@@ -415,7 +406,7 @@ describe('CompanyExtractionDialog', () => {
       },
     ];
 
-    mockInvoke.mockResolvedValueOnce({
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
       success: true,
       data: {
         extractedCompanies: mockExtractedCompanies,
@@ -462,35 +453,34 @@ describe('CompanyExtractionDialog', () => {
 
   it('calls onClose when Done is clicked on complete step', async () => {
     // Mock successful flow
-    mockInvoke
-      .mockResolvedValueOnce({
-        success: true,
-        data: {
-          extractedCompanies: [
-            {
-              id: 'comp-1',
-              name: 'Test Company',
-              domain: 'test.com',
-              source: 'test@test.com',
-              sourceContact: {
-                id: 'contact-1',
-                name: 'John Doe',
-                email: 'test@test.com',
-              },
-              isNew: true,
+    mockCompanyClient.extractCompaniesForReview.mockResolvedValueOnce({
+      success: true,
+      data: {
+        extractedCompanies: [
+          {
+            id: 'comp-1',
+            name: 'Test Company',
+            domain: 'test.com',
+            source: 'test@test.com',
+            sourceContact: {
+              id: 'contact-1',
+              name: 'John Doe',
+              email: 'test@test.com',
             },
-          ],
-          summary: { processed: 1, extracted: 1, errors: [] },
-        },
-      })
-      .mockResolvedValueOnce({
-        success: true,
-        data: {
-          created: 1,
-          errors: [],
-          createdCompanies: [{ id: 'created-1', name: 'Test Company' }],
-        },
-      });
+            isNew: true,
+          },
+        ],
+        summary: { processed: 1, extracted: 1, errors: [] },
+      },
+    });
+    mockCompanyClient.batchCreateCompanies.mockResolvedValueOnce({
+      success: true,
+      data: {
+        created: 1,
+        errors: [],
+        createdCompanies: [{ id: 'created-1', name: 'Test Company' }],
+      },
+    });
 
     render(<CompanyExtractionDialog {...defaultProps} />);
 

@@ -11,13 +11,22 @@ import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';
+import { entityDirectClient } from '../../ipc/clients';
 
-interface LightweightEntity {
+/**
+ * Wire-format row returned by `kg:entity:getByType` (lightweight mode).
+ * Fields are snake_case because this represents the IPC transport layer —
+ * callers must transform to camelCase before use in component code.
+ */
+interface LightweightEntityRow {
   id: string;
   name?: string;
   updated_at?: string;
   properties?: Record<string, unknown>;
 }
+
+// Backwards-compat alias — type is only used internally by this module.
+type LightweightEntity = LightweightEntityRow;
 
 export interface SigmaNodeAttributes {
   id: string;
@@ -138,9 +147,15 @@ export function useGraphSeed({
         // Tags (top) → Contacts (middle) → Companies (bottom)
         const [contactsResult, tagsResult, companiesResult] = await Promise.all(
           [
-            window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
-            window.kg.entity.getByType({ type: 'Tag', lightweight: true }),
-            window.kg.entity.getByType({ type: 'Company', lightweight: true }),
+            entityDirectClient.getByType({
+              type: 'Contact',
+              lightweight: true,
+            }),
+            entityDirectClient.getByType({ type: 'Tag', lightweight: true }),
+            entityDirectClient.getByType({
+              type: 'Company',
+              lightweight: true,
+            }),
           ]
         );
 
@@ -180,7 +195,7 @@ export function useGraphSeed({
       } else if (viewMode === 'workRelationships') {
         // Work mode: company-centered — seed only Companies.
         // Contacts appear when a Company node is expanded (clicked).
-        const companiesResult = await window.kg.entity.getByType({
+        const companiesResult = await entityDirectClient.getByType({
           type: 'Company',
           lightweight: true,
         });
@@ -203,8 +218,8 @@ export function useGraphSeed({
       } else {
         // All mode: contacts + companies, circular spread
         const [contactsResult, companiesResult] = await Promise.all([
-          window.kg.entity.getByType({ type: 'Contact', lightweight: true }),
-          window.kg.entity.getByType({ type: 'Company', lightweight: true }),
+          entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
+          entityDirectClient.getByType({ type: 'Company', lightweight: true }),
         ]);
 
         const contactEntities2 =

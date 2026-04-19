@@ -2,8 +2,8 @@
 /**
  * Tag Service
  *
- * Domain service for tag operations. Centralizes all window.kg calls
- * related to tags, providing type-safe methods with consistent error handling.
+ * Domain service for tag operations. Delegates to the typed IPC client
+ * for compile-time channel safety and automatic case transformation.
  *
  * Usage:
  *   import { TagService } from '@/services/domain';
@@ -19,14 +19,8 @@ import type {
   PaginatedResult,
   EntityId,
 } from './types';
-import {
-  ensureKgApiAvailable,
-  apiUnavailableResult,
-  extractErrorMessage,
-  deepTransformKeysToSnake,
-  extractItems,
-  extractTotal,
-} from './utils';
+import { tagClient } from '../../ipc/clients';
+import { extractErrorMessage, extractItems, extractTotal } from './utils';
 import { logger } from '../../utils/logger';
 
 /**
@@ -60,24 +54,8 @@ export const TagService = {
    * Get a tag by ID
    */
   async getById(id: EntityId): Promise<ServiceResult<Tag>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Tag>();
-    }
-
     try {
-      const response = await window.kg.entity.get({ id });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch tag',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Tag,
-      };
+      return await tagClient.getById(id);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.getById failed', { id, error: message });
@@ -91,18 +69,8 @@ export const TagService = {
   async getAll(
     params?: ListQueryParams
   ): Promise<ServiceResult<PaginatedResult<Tag>>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<PaginatedResult<Tag>>();
-    }
-
     try {
-      const response = await window.kg.entity.getByType({
-        type: 'Tag',
-        filters: params?.filters,
-        sort: params?.sort,
-        limit: params?.limit ?? 100,
-        offset: params?.offset ?? 0,
-      });
+      const response = await tagClient.getAll(params);
 
       if (!response.success) {
         return {
@@ -137,28 +105,8 @@ export const TagService = {
    * List popular tags
    */
   async getPopular(limit?: number): Promise<ServiceResult<Tag[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Tag[]>();
-    }
-
     try {
-      const response = await window.kg.invoke('tag:list', {
-        sort_by: 'usage_count',
-        order: 'desc',
-        limit: limit ?? 20,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch popular tags',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Tag[],
-      };
+      return await tagClient.getPopular(limit);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.getPopular failed', { limit, error: message });
@@ -170,30 +118,9 @@ export const TagService = {
    * Create a new tag
    */
   async create(data: CreateTagInput): Promise<ServiceResult<Tag>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Tag>();
-    }
-
     try {
-      // Transform camelCase to snake_case for backend
-      const backendData = deepTransformKeysToSnake(data);
-
-      const response = await window.kg.entity.create({
-        type: 'Tag',
-        data: backendData,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to create tag',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Tag,
-      };
+      // tagClient handles camelCase → snake_case transformation automatically
+      return await tagClient.create(data);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.create failed', { data, error: message });
@@ -208,30 +135,9 @@ export const TagService = {
     id: EntityId,
     data: UpdateTagInput
   ): Promise<ServiceResult<Tag>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Tag>();
-    }
-
     try {
-      // Transform camelCase to snake_case for backend
-      const backendData = deepTransformKeysToSnake(data);
-
-      const response = await window.kg.entity.update({
-        id,
-        updates: backendData,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to update tag',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Tag,
-      };
+      // tagClient handles camelCase → snake_case transformation automatically
+      return await tagClient.update({ id, data });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.update failed', { id, data, error: message });
@@ -243,21 +149,8 @@ export const TagService = {
    * Delete a tag
    */
   async delete(id: EntityId): Promise<ServiceResult<void>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<void>();
-    }
-
     try {
-      const response = await window.kg.entity.delete({ id });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to delete tag',
-        };
-      }
-
-      return { success: true };
+      return await tagClient.delete(id);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.delete failed', { id, error: message });
@@ -269,29 +162,8 @@ export const TagService = {
    * Search tags by name
    */
   async search(query: string, limit?: number): Promise<ServiceResult<Tag[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Tag[]>();
-    }
-
     try {
-      const response = await window.kg.search.fullText(query, ['Tag']);
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Search failed',
-        };
-      }
-
-      let results = response.data as Tag[];
-      if (limit && results.length > limit) {
-        results = results.slice(0, limit);
-      }
-
-      return {
-        success: true,
-        data: results,
-      };
+      return await tagClient.search({ query, limit });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.search failed', { query, error: message });
@@ -306,25 +178,8 @@ export const TagService = {
     entityId: EntityId,
     tagId: EntityId
   ): Promise<ServiceResult<void>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<void>();
-    }
-
     try {
-      const response = await window.kg.relation.create({
-        from: entityId,
-        to: tagId,
-        type: 'tagged_with',
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to add tag',
-        };
-      }
-
-      return { success: true };
+      return await tagClient.addToEntity({ entityId, tagId });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.addToEntity failed', {
@@ -343,49 +198,8 @@ export const TagService = {
     entityId: EntityId,
     tagId: EntityId
   ): Promise<ServiceResult<void>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<void>();
-    }
-
     try {
-      // Find the relation first
-      const findResult = await window.kg.relation.findRelations({
-        fromEntityId: entityId,
-        relationType: 'tagged_with',
-      });
-
-      if (!findResult.success) {
-        return {
-          success: false,
-          error: findResult.error || 'Failed to find tag relation',
-        };
-      }
-
-      // Find the specific relation to this tag
-      const relations = findResult.data as Array<{
-        id: string;
-        to_entity_id: string;
-      }>;
-      const relation = relations.find((r) => r.to_entity_id === tagId);
-
-      if (!relation) {
-        return {
-          success: false,
-          error: 'Tag relation not found',
-        };
-      }
-
-      // Delete the relation
-      const deleteResult = await window.kg.relation.delete(relation.id);
-
-      if (!deleteResult.success) {
-        return {
-          success: false,
-          error: deleteResult.error || 'Failed to remove tag',
-        };
-      }
-
-      return { success: true };
+      return await tagClient.removeFromEntity({ entityId, tagId });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.removeFromEntity failed', {
@@ -401,28 +215,8 @@ export const TagService = {
    * Get tags for an entity
    */
   async getForEntity(entityId: EntityId): Promise<ServiceResult<Tag[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<Tag[]>();
-    }
-
     try {
-      const response = await window.kg.relation.traverse(entityId, {
-        depth: 1,
-        relation_type: 'tagged_with',
-        direction: 'outgoing',
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to fetch entity tags',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as Tag[],
-      };
+      return await tagClient.getForEntity(entityId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.getForEntity failed', {
@@ -440,27 +234,8 @@ export const TagService = {
     entityType?: string;
     minClusterSize?: number;
   }): Promise<ServiceResult<TagCluster[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<TagCluster[]>();
-    }
-
     try {
-      const response = await window.kg.invoke('tag:getClusters', {
-        entity_type: params?.entityType,
-        min_cluster_size: params?.minClusterSize ?? 2,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to get tag clusters',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as TagCluster[],
-      };
+      return await tagClient.getClusters(params);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.getClusters failed', { params, error: message });
@@ -474,26 +249,8 @@ export const TagService = {
   async getRecommendations(
     entityId: EntityId
   ): Promise<ServiceResult<TagRecommendation[]>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<TagRecommendation[]>();
-    }
-
     try {
-      const response = await window.kg.invoke('tag:getRecommendations', {
-        entity_id: entityId,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Failed to get tag recommendations',
-        };
-      }
-
-      return {
-        success: true,
-        data: response.data as TagRecommendation[],
-      };
+      return await tagClient.getRecommendations(entityId);
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.getRecommendations failed', {
@@ -511,29 +268,8 @@ export const TagService = {
     primaryTagId: EntityId,
     duplicateTagIds: EntityId[]
   ): Promise<ServiceResult<{ merged: number }>> {
-    if (!ensureKgApiAvailable()) {
-      return apiUnavailableResult<{ merged: number }>();
-    }
-
     try {
-      const response = await window.kg.invoke('tag:merge', {
-        primary_tag_id: primaryTagId,
-        duplicate_tag_ids: duplicateTagIds,
-      });
-
-      if (!response.success) {
-        return {
-          success: false,
-          error: response.error || 'Tag merge failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          merged: response.data?.merged || duplicateTagIds.length,
-        },
-      };
+      return await tagClient.merge({ primaryTagId, duplicateTagIds });
     } catch (error) {
       const message = extractErrorMessage(error);
       logger.error('TagService.merge failed', {

@@ -11,7 +11,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
-import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
+import { AppleSyncStateRepository } from '../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import type { EntityServiceFacade as EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import {
@@ -345,14 +345,28 @@ describe('Apple Contacts Sync Integration', () => {
       db.prepare(
         `INSERT INTO apple_sync_state (id, apple_identifier, last_synced, sync_status, sync_direction, metadata)
          VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(randomUUID(), 'ABPerson:duplicate', new Date().toISOString(), 'synced', 'bidirectional', '{}');
+      ).run(
+        randomUUID(),
+        'ABPerson:duplicate',
+        new Date().toISOString(),
+        'synced',
+        'bidirectional',
+        '{}'
+      );
 
       // Attempt to insert another with same apple_identifier directly
       expect(() => {
         db.prepare(
           `INSERT INTO apple_sync_state (id, apple_identifier, last_synced, sync_status, sync_direction, metadata)
            VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(randomUUID(), 'ABPerson:duplicate', new Date().toISOString(), 'pending', 'to_apple', '{}');
+        ).run(
+          randomUUID(),
+          'ABPerson:duplicate',
+          new Date().toISOString(),
+          'pending',
+          'to_apple',
+          '{}'
+        );
       }).toThrow();
     });
   });

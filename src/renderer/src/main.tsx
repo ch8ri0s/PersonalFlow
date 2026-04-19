@@ -4,7 +4,6 @@ import ReactDOM from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import App from './App';
 import './styles/globals.css';
-import '@xyflow/react/dist/style.css';
 import { ErrorBoundary } from './components/ErrorBoundary';
 // You might need to uncomment this if you're using index.css for global styles
 // import './index.css';

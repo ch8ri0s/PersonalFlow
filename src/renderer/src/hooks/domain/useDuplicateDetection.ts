@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useCallback } from 'react';
 import { logger } from '../../utils/logger';
+import { duplicateDirectClient } from '../../ipc/clients';
 import type {
   DuplicateGroup,
   DuplicateStatus,
@@ -130,7 +131,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     setError(null);
 
     try {
-      const response = await window.kg.duplicate.findAll({
+      const response: any = await duplicateDirectClient.findAll({
         entityType: params?.entityType ?? 'Contact', // Always provide default
         similarityThreshold: params?.threshold,
         // Note: Additional params like detectionMethod, useBlocking, etc.
@@ -146,7 +147,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
         // Refresh groups from DB to show all persisted groups
         // (including preserved ones when pipeline finds no new duplicates)
-        const groupsResponse = await window.kg.duplicate.getGroups({
+        const groupsResponse: any = await duplicateDirectClient.getGroups({
           filters: {
             entity_type: params?.entityType,
             confidence_min: params?.threshold,
@@ -191,9 +192,12 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.duplicate.findForEntity(entityId, {
-          similarityThreshold: params?.threshold,
-        });
+        const response: any = await duplicateDirectClient.findForEntity(
+          entityId,
+          {
+            similarityThreshold: params?.threshold,
+          }
+        );
 
         if (response.success && response.data) {
           logger.info('Found duplicates for entity:', {
@@ -246,9 +250,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     setError(null);
 
     try {
-      const response = await window.kg.duplicate.getGroups({
+      const response: any = await duplicateDirectClient.getGroups({
         filters: {
-          status: params?.status,
+          status: params?.status as any,
           entity_type: params?.entityType,
           confidence_min: params?.confidenceMin,
           confidence_max: params?.confidenceMax,
@@ -293,7 +297,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
     setError(null);
 
     try {
-      const response = await window.kg.duplicate.getGroup(groupId);
+      const response: any = await duplicateDirectClient.getGroup(groupId);
 
       if (response.success && response.data) {
         setCurrentGroup(response.data);
@@ -330,7 +334,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.duplicate.createBatch({
+        const response: any = await duplicateDirectClient.createBatch({
           groupIds,
           batchName,
         });
@@ -389,7 +393,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.duplicate.getBatchQueue(batchId);
+        const response: any =
+          await duplicateDirectClient.getBatchQueue(batchId);
 
         if (response.success && response.data) {
           const queueGroups = response.data.groups || [];
@@ -437,7 +442,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       try {
         // Map 'skip' to 'keep-separate' for the IPC call
         const action = decision === 'merge' ? 'merge' : 'keep-separate';
-        const response = await window.kg.duplicate.markReviewed(
+        const response = await duplicateDirectClient.markReviewed(
           groupId,
           action
         );
@@ -488,7 +493,7 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       setError(null);
 
       try {
-        const response = await window.kg.duplicate.dismiss(groupId);
+        const response = await duplicateDirectClient.dismiss(groupId);
 
         if (response.success) {
           logger.info('Dismissed duplicate group:', { groupId, reason });

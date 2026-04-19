@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { settingsClient } from '../ipc/clients';
 
 export interface NotesStorageInfo {
   notesPath: string;
@@ -25,7 +26,7 @@ export function useNotesStorage(): UseNotesStorageReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await window.kg.invoke('kg:settings:get-notes-path');
+      const result = await settingsClient['get-notes-path']();
       if (result?.success && result.data) {
         setNotesInfo({ notesPath: result.data.notes_path });
       } else {
@@ -45,7 +46,7 @@ export function useNotesStorage(): UseNotesStorageReturn {
   const changePath = useCallback(async () => {
     setActionError(null);
     try {
-      const result = await window.kg.invoke('kg:settings:change-notes-path');
+      const result = await settingsClient['change-notes-path']();
       if (result?.success && result.data) {
         setNotesInfo({ notesPath: result.data.notes_path });
       } else if (
@@ -64,7 +65,7 @@ export function useNotesStorage(): UseNotesStorageReturn {
   const showInFolder = useCallback(async () => {
     setActionError(null);
     try {
-      const result = await window.kg.invoke('kg:settings:show-notes-folder');
+      const result = await settingsClient['show-notes-folder']();
       if (result && !result.success) {
         setActionError(result.error || 'Failed to open folder');
       }

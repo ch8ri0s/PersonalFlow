@@ -1,0 +1,250 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Mock fs and os modules
+vi.mock('fs', () => ({
+  mkdirSync: vi.fn(),
+  existsSync: vi.fn().mockReturnValue(false),
+}));
+
+vi.mock('os', () => ({
+  homedir: vi.fn().mockReturnValue('/home/testuser'),
+}));
+
+// Hoisted mock objects for assertions
+const mockBootstrapRegistry = vi.hoisted(() => vi.fn());
+const mockBootstrapAdapter = vi.hoisted(() => vi.fn());
+const mockShutdownRegistry = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined)
+);
+
+const fakeMcpServices = vi.hoisted(() => ({
+  infrastructure: {
+    db: { fake: 'db' },
+    repositoryManager: { fake: 'repoManager' },
+    transactionManager: { fake: 'txManager' },
+    validationService: {},
+    htmlParserService: {},
+    structuredOutputValidator: {},
+  },
+  kgCore: {
+    entityService: { fake: 'entityService' },
+    relationshipService: { fake: 'relationshipService' },
+    searchService: { fake: 'searchService' },
+  },
+  workflows: {
+    entityMergeService: { fake: 'entityMergeService' },
+    contactWorkflowService: { fake: 'contactWorkflowService' },
+    contactRelationService: {},
+    duplicateReviewService: {},
+    contactHydrationService: {},
+    deduplicationService: { fake: 'deduplicationService' },
+  },
+  userSettings: {
+    settingsService: { fake: 'settingsService' },
+    userService: {},
+  },
+  noteFileService: { fake: 'noteFileService' },
+}));
+
+vi.mock('../../../src/core/composition/CoreServiceRegistry', () => ({
+  CoreServiceRegistry: class MockCoreServiceRegistry {
+    bootstrap = mockBootstrapRegistry.mockResolvedValue({
+      infrastructure: fakeMcpServices.infrastructure,
+      kgCore: fakeMcpServices.kgCore,
+      workflows: fakeMcpServices.workflows,
+      userSettings: fakeMcpServices.userSettings,
+    });
+    shutdown = mockShutdownRegistry;
+  },
+}));
+
+vi.mock('../../../src/core/composition/adapters/McpAdapter', () => ({
+  McpAdapter: class MockMcpAdapter {
+    bootstrap = mockBootstrapAdapter.mockResolvedValue(fakeMcpServices);
+  },
+}));
+
+vi.mock('../../../src/services/kg/workflows/DuplicateDetectionService', () => ({
+  DuplicateDetectionService: class MockDuplicateDetectionService {
+    initialize = vi.fn().mockResolvedValue(undefined);
+    fake = 'duplicateDetectionService';
+  },
+}));
+
+import {
+  resolveDbPath,
+  resolveNotesDir,
+  headlessInit,
+} from '../../../src/mcp/headlessInit';
+import { mkdirSync } from 'fs';
+
+describe('MCP headlessInit', () => {
+  const original_env = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    delete process.env.PERSONALFLOW_DB_PATH;
+    delete process.env.PERSONALFLOW_NOTES_DIR;
+  });
+
+  afterEach(() => {
+    process.env = { ...original_env };
+  });
+
+  describe('resolveDbPath', () => {
+    it('returns CLI path when provided', () => {
+      expect(resolveDbPath('/custom/path/db.sqlite')).toBe(
+        '/custom/path/db.sqlite'
+      );
+    });
+
+    it('returns env var path when set', () => {
+      process.env.PERSONALFLOW_DB_PATH = '/env/path/db.sqlite';
+      expect(resolveDbPath()).toBe('/env/path/db.sqlite');
+    });
+
+    it('prefers CLI path over env var', () => {
+      process.env.PERSONALFLOW_DB_PATH = '/env/path/db.sqlite';
+      expect(resolveDbPath('/cli/path/db.sqlite')).toBe('/cli/path/db.sqlite');
+    });
+
+    it('defaults to ~/.personalflow/data/database.db', () => {
+      const result = resolveDbPath();
+      expect(result).toBe('/home/testuser/.personalflow/data/database.db');
+    });
+
+    it('creates default directory with recursive flag', () => {
+      resolveDbPath();
+      expect(mkdirSync).toHaveBeenCalledWith(
+        '/home/testuser/.personalflow/data',
+        { recursive: true }
+      );
+    });
+
+    it('does not create directory when CLI path provided', () => {
+      resolveDbPath('/custom/path/db.sqlite');
+      expect(mkdirSync).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resolveNotesDir', () => {
+    it('returns env var path when set', () => {
+      process.env.PERSONALFLOW_NOTES_DIR = '/custom/notes';
+      expect(resolveNotesDir()).toBe('/custom/notes');
+    });
+
+    it('defaults to ~/.personalflow/notes', () => {
+      expect(resolveNotesDir()).toBe('/home/testuser/.personalflow/notes');
+    });
+
+    it('creates default directory', () => {
+      resolveNotesDir();
+      expect(mkdirSync).toHaveBeenCalledWith(
+        '/home/testuser/.personalflow/notes',
+        { recursive: true }
+      );
+    });
+
+    it('does not create directory when env var set', () => {
+      process.env.PERSONALFLOW_NOTES_DIR = '/custom/notes';
+      resolveNotesDir();
+      expect(mkdirSync).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('headlessInit', () => {
+    it('returns a ServiceContainer with all required services', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container).toHaveProperty('db');
+      expect(container).toHaveProperty('repositoryManager');
+      expect(container).toHaveProperty('transactionManager');
+      expect(container).toHaveProperty('entityService');
+      expect(container).toHaveProperty('relationshipService');
+      expect(container).toHaveProperty('searchService');
+      expect(container).toHaveProperty('settingsService');
+      expect(container).toHaveProperty('noteFileService');
+      expect(container).toHaveProperty('duplicateDetectionService');
+      expect(container).toHaveProperty('entityMergeService');
+      expect(container).toHaveProperty('contactWorkflowService');
+    });
+
+    it('bootstraps CoreServiceRegistry with dbPath and busyTimeout', async () => {
+      await headlessInit('/tmp/test.db');
+      expect(mockBootstrapRegistry).toHaveBeenCalledWith({
+        dbPath: '/tmp/test.db',
+        busyTimeout: 5000,
+      });
+    });
+
+    it('bootstraps McpAdapter with shared services and notesDir', async () => {
+      await headlessInit('/tmp/test.db');
+      expect(mockBootstrapAdapter).toHaveBeenCalledWith(
+        expect.objectContaining({
+          infrastructure: fakeMcpServices.infrastructure,
+          kgCore: fakeMcpServices.kgCore,
+        }),
+        '/home/testuser/.personalflow/notes'
+      );
+    });
+
+    it('maps McpServices to flat ServiceContainer correctly', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      expect(container.db).toBe(fakeMcpServices.infrastructure.db);
+      expect(container.repositoryManager).toBe(
+        fakeMcpServices.infrastructure.repositoryManager
+      );
+      expect(container.transactionManager).toBe(
+        fakeMcpServices.infrastructure.transactionManager
+      );
+      expect(container.entityService).toBe(
+        fakeMcpServices.kgCore.entityService
+      );
+      expect(container.relationshipService).toBe(
+        fakeMcpServices.kgCore.relationshipService
+      );
+      expect(container.searchService).toBe(
+        fakeMcpServices.kgCore.searchService
+      );
+      expect(container.settingsService).toBe(
+        fakeMcpServices.userSettings.settingsService
+      );
+      expect(container.noteFileService).toBe(fakeMcpServices.noteFileService);
+      expect(container.duplicateDetectionService).toBeDefined();
+      expect((container.duplicateDetectionService as any).fake).toBe(
+        'duplicateDetectionService'
+      );
+      expect(container.entityMergeService).toBe(
+        fakeMcpServices.workflows.entityMergeService
+      );
+      expect(container.contactWorkflowService).toBe(
+        fakeMcpServices.workflows.contactWorkflowService
+      );
+    });
+
+    it('creates parent directory for custom db path', async () => {
+      await headlessInit('/custom/dir/test.db');
+      expect(mkdirSync).toHaveBeenCalledWith('/custom/dir', {
+        recursive: true,
+      });
+    });
+
+    it('propagates McpAdapter.bootstrap failure and shuts down registry', async () => {
+      mockBootstrapAdapter.mockRejectedValueOnce(new Error('adapter failure'));
+      await expect(headlessInit('/tmp/test.db')).rejects.toThrow(
+        'adapter failure'
+      );
+      expect(mockShutdownRegistry).toHaveBeenCalled();
+    });
+
+    it('propagates registry bootstrap failure', async () => {
+      mockBootstrapRegistry.mockRejectedValueOnce(
+        new Error('db bootstrap failed')
+      );
+      await expect(headlessInit('/tmp/test.db')).rejects.toThrow(
+        'db bootstrap failed'
+      );
+    });
+  });
+});

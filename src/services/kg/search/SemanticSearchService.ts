@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
-import type { DatabaseService } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
@@ -10,6 +10,8 @@ import type { TransformersService } from '../TransformersService';
 import type { IVectorRepository } from '../../../repositories/interfaces/IVectorRepository';
 import { trackSearchOperation } from '../../../utils/metrics';
 import { logService } from '../../../utils/logging';
+import { EntityRepository } from '../../../repositories/EntityRepository';
+import { RelationRepository } from '../../../repositories/RelationRepository';
 
 export interface SearchOptions {
   query: string;
@@ -40,15 +42,19 @@ export interface SearchResult<T = Entity> {
 export class SemanticSearchService extends BaseService {
   private transformersService?: TransformersService;
   private vectorRepository?: IVectorRepository;
+  private entityRepository: EntityRepository;
+  private relationRepository: RelationRepository;
 
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     transformersService?: TransformersService,
     vectorRepository?: IVectorRepository
   ) {
-    super('SemanticSearchService', db);
+    super('SemanticSearchService', db as any);
     this.transformersService = transformersService;
     this.vectorRepository = vectorRepository;
+    this.entityRepository = new EntityRepository(db);
+    this.relationRepository = new RelationRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -218,39 +224,26 @@ export class SemanticSearchService extends BaseService {
   }
 
   private batchFetchEntities(ids: string[]): Map<string, Entity> {
-    const placeholders = ids.map(() => '?').join(',');
-    const stmt = this.db!.db.prepare(
-      `SELECT * FROM entities WHERE id IN (${placeholders}) AND is_current = 1`
+    const entities = this.entityRepository.batchGetByIds(ids);
+    return new Map(
+      entities.map((entity) => [entity.id, entity as unknown as Entity])
     );
-    const rows = stmt.all(...ids) as any[];
-    return new Map(rows.map((row) => [row.id, this.rowToEntity(row)]));
   }
 
   private batchFetchRelations(
     ids: string[],
     entity_map: Map<string, Entity>
   ): Map<string, Relation[]> {
-    const placeholders = ids.map(() => '?').join(',');
-    const stmt = this.db!.db.prepare(`
-      SELECT * FROM relations
-      WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
-        AND is_current = 1
-      ORDER BY strength DESC
-    `);
-    const rows = stmt.all(...ids, ...ids) as any[];
-    const map = new Map<string, Relation[]>();
-    for (const row of rows) {
-      const rel = this.rowToRelation(row);
-      for (const id of [
-        row.from_entity_id as string,
-        row.to_entity_id as string,
-      ]) {
-        if (!entity_map.has(id)) continue;
-        if (!map.has(id)) map.set(id, []);
-        map.get(id)!.push(rel);
+    const allRelations =
+      this.relationRepository.batchGetRelationsForEntities(ids);
+    // Filter to only include entries for entities in the entity_map
+    const filtered = new Map<string, Relation[]>();
+    for (const [id, relations] of allRelations) {
+      if (entity_map.has(id)) {
+        filtered.set(id, relations);
       }
     }
-    return map;
+    return filtered;
   }
 
   /**
@@ -366,68 +359,18 @@ export class SemanticSearchService extends BaseService {
    * Helper to get entity by ID
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
-    const stmt = this.db!.db.prepare(`
-      SELECT * FROM entities WHERE id = ? AND is_current = 1
-    `);
-    const row = stmt.get(entityId) as any;
-    return row ? this.rowToEntity(row) : null;
+    return this.entityRepository.findById(entityId) as unknown as Entity | null;
   }
 
   /**
    * Helper to get entity relations
    */
   private async getEntityRelations(entityId: string): Promise<Relation[]> {
-    const stmt = this.db!.db.prepare(`
-      SELECT * FROM relations
-      WHERE (from_entity_id = ? OR to_entity_id = ?)
-        AND is_current = 1
-      ORDER BY strength DESC
-      LIMIT 10
-    `);
-    const rows = stmt.all(entityId, entityId) as any[];
-    return rows.map(this.rowToRelation);
-  }
-
-  private rowToEntity(row: any): Entity {
-    return {
-      id: row.id,
-      type: row.type,
-      name: row.name,
-      properties: JSON.parse(row.properties || '{}'),
-      embedding: row.embedding,
-      confidence: row.confidence,
-      source: row.source,
-      encrypted_properties: row.encrypted_properties,
-      valid_from: row.valid_from,
-      valid_to: row.valid_to,
-      is_current: row.is_current,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-      deleted_at: row.deleted_at || null,
-      created_by: row.created_by,
-      updated_by: row.updated_by,
-    };
-  }
-
-  private rowToRelation(row: any): Relation {
-    const properties = row.properties ? JSON.parse(row.properties) : {};
-
-    return {
-      id: row.id,
-      from_entity_id: row.from_entity_id,
-      to_entity_id: row.to_entity_id,
-      relation_type: row.relation_type,
-      properties,
-      strength: properties.strength,
-      confidence: row.confidence,
-      source: row.source,
-      source_metadata: properties.source_metadata,
-      valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
-      valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
-      created_at: row.created_at ? new Date(row.created_at) : undefined,
-      updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
-      created_by: row.created_by,
-    };
+    const relations = this.relationRepository.getEntityRelationsByDirection(
+      entityId,
+      'both'
+    );
+    // Original had ORDER BY strength DESC LIMIT 10
+    return relations.slice(0, 10);
   }
 }

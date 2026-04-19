@@ -17,7 +17,9 @@ const mockPathBookmarkInstance = {
   getSavedPaths: vi.fn().mockResolvedValue({ success: true, data: [] }),
   getSavedPath: vi.fn().mockResolvedValue({ success: true, data: null }),
   deleteSavedPath: vi.fn().mockResolvedValue({ success: true }),
-  validatePath: vi.fn().mockResolvedValue({ success: true, data: { valid: true } }),
+  validatePath: vi
+    .fn()
+    .mockResolvedValue({ success: true, data: { valid: true } }),
   updateSavedPath: vi.fn().mockResolvedValue({ success: true }),
 };
 
@@ -184,7 +186,7 @@ describe('Bookmark IPC Handlers', () => {
   });
 
   describe('Service Initialization', () => {
-    it('should throw when required services are missing', () => {
+    it('should return SERVICE_UNAVAILABLE when required services are missing', async () => {
       resetBookmarkService();
 
       const emptyServices = {} as Services;
@@ -203,12 +205,14 @@ describe('Bookmark IPC Handlers', () => {
       registerBookmarkHandlers(localFactory, emptyServices);
 
       const handler = localHandlers.get('bookmark:savePath');
-      expect(
-        handler.handler({
-          path: ['a', 'b'],
-          name: 'Test',
-        })
-      ).rejects.toThrow('Required services not available');
+      const result = await handler.handler({
+        path: ['a', 'b'],
+        name: 'Test',
+      });
+      expect(result).toMatchObject({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

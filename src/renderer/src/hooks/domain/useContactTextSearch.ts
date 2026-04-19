@@ -14,6 +14,7 @@
  */
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
+import { searchClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 /**
@@ -180,7 +181,7 @@ export function useContactTextSearch(
       setError(null);
 
       try {
-        const response = await window.kg.invoke('kg:search:fullText', {
+        const response = await searchClient.fullText({
           query,
           entityTypes: ['Contact', 'Company'],
           limit,

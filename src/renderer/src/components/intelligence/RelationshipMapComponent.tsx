@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
-import { ReactFlowGraph, GraphData, GraphOptions } from '../RelationshipGraph';
-import type { GraphNode, GraphEdge } from '../RelationshipGraph';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   Card,
   CardContent,
@@ -15,9 +13,20 @@ import {
   TooltipTrigger,
   Progress,
 } from '../ui';
-import { Users, Network, Zap, Eye, Settings, RefreshCw } from 'lucide-react';
+import {
+  Users,
+  Network,
+  Zap,
+  Eye,
+  Settings,
+  RefreshCw,
+  ExternalLink,
+} from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { logger } from '../../utils/logger';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { relationshipClient } from '../../ipc/clients';
+import { useUIStore } from '../../stores/uiStore';
 
 /**
  * Network graph data from backend intelligence service
@@ -102,11 +111,15 @@ export const RelationshipMapComponent: React.FC<
   onContactSelect,
   onRelationshipUpdate: _onRelationshipUpdate,
 }) => {
-  const [networkData, setNetworkData] = useState<NetworkGraphData | null>(null);
+  const [_networkData, setNetworkData] = useState<NetworkGraphData | null>(
+    null
+  );
   const [metrics, setMetrics] = useState<NetworkMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(
+  const location = useLocation();
+  const switchToGraph = useUIStore((state) => state.switchToGraph);
+  const [_selectedNodeId, setSelectedNodeId] = useState<string | null>(
     contactId || null
   );
   const [showSettings, setShowSettings] = useState(false);
@@ -125,12 +138,12 @@ export const RelationshipMapComponent: React.FC<
       });
 
       // Call the relationship intelligence IPC handler
-      const result = await window.kg.invoke('relationship:getNetworkGraph', {
+      const result = (await relationshipClient.getNetworkGraph({
         contactId,
         depth,
         includeCompanies,
         minStrength,
-      });
+      })) as any;
 
       if (result.success) {
         setNetworkData(result.data);
@@ -185,73 +198,6 @@ export const RelationshipMapComponent: React.FC<
   useEffect(() => {
     fetchNetworkData();
   }, [fetchNetworkData]);
-
-  // Convert backend data to graph format
-  const graphData: GraphData = useMemo(() => {
-    if (!networkData) return { nodes: [], edges: [] };
-
-    const nodes: GraphNode[] = networkData.nodes.map((node) => ({
-      id: node.id,
-      label: node.label,
-      type: node.type,
-      data: {
-        entity: {
-          id: node.id,
-          type: node.type,
-          name: node.label,
-          properties: node.properties,
-        },
-      },
-      // Size based on influence score
-      size: Math.max(
-        12,
-        Math.min(25, (node.properties?.influence_score || 0.5) * 40)
-      ),
-    }));
-
-    const edges: GraphEdge[] = networkData.edges.map((edge) => ({
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      type: edge.type,
-      strength: edge.weight,
-      data: {
-        relation: {
-          type: edge.type,
-          strength: edge.weight,
-          confidence_score: edge.properties?.confidence || 0.8,
-        },
-        metadata: edge.properties,
-      },
-      label: edge.properties?.relationship_type,
-    }));
-
-    return { nodes, edges };
-  }, [networkData]);
-
-  // Graph visualization options
-  const graphOptions: GraphOptions = useMemo(
-    () => ({
-      centerNodeId: selectedNodeId || undefined,
-      nodeColors: {
-        contact: '#4f46e5', // Indigo for contacts
-        company: '#9333ea', // Purple for companies
-        default: '#64748b',
-      },
-      edgeColors: {
-        employment: 'rgba(79, 70, 229, 0.8)',
-        colleague: 'rgba(37, 99, 235, 0.6)',
-        manager: 'rgba(220, 38, 38, 0.7)',
-        friend: 'rgba(34, 197, 94, 0.6)',
-        business: 'rgba(245, 158, 11, 0.6)',
-        default: 'rgba(100, 116, 139, 0.5)',
-      },
-      highlightColor: '#fbbf24',
-      showLabels: true,
-      animated: true,
-    }),
-    [selectedNodeId]
-  );
 
   // Handle node selection
   const handleNodeClick = useCallback(
@@ -398,14 +344,28 @@ export const RelationshipMapComponent: React.FC<
 
         <CardContent className="p-0">
           <div
-            className="relative"
+            className="relative flex flex-col items-center justify-center gap-4 text-muted-foreground"
             style={{ height: `${height}px`, width: `${width}px` }}
           >
-            <ReactFlowGraph
-              data={graphData}
-              options={graphOptions}
-              onNodeClick={handleNodeClick}
-            />
+            <Network className="h-12 w-12 text-muted-foreground/40" />
+            <div className="text-center space-y-2">
+              <p className="text-sm font-medium text-foreground">
+                Interactive Network Graph
+              </p>
+              <p className="text-xs max-w-xs mx-auto">
+                Explore your full contact network with interactive expand/
+                collapse, community detection, and bridge highlighting.
+              </p>
+            </div>
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => switchToGraph(location.pathname)}
+              data-testid="open-graph-view"
+            >
+              <ExternalLink className="h-4 w-4 mr-2" />
+              Open in Graph Mode
+            </Button>
           </div>
         </CardContent>
       </Card>

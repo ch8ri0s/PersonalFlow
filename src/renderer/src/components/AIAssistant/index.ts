@@ -5,6 +5,9 @@ export { default as AIAssistantPanel } from './AIAssistantPanel';
 // Export panels
 export { default as ReportInsightsPanel } from './panels/ReportInsightsPanel';
 export { default as CompanyIntelligencePanel } from './panels/CompanyIntelligencePanel';
+export { default as GmailSyncPanel } from './GmailSyncPanel';
+export { default as RecentEmailsCard } from './RecentEmailsCard';
+export { default as UpcomingEventsCard } from './UpcomingEventsCard';
 
 // Export components
 export { default as AIContextualChat } from './components/AIContextualChat';

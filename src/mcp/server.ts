@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/* eslint-disable no-console */
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * PersonalFLOW MCP Server — Entry Point
+ *
+ * Standalone headless Node.js process exposing PersonalFLOW's contact graph
+ * to AI agents (Claude Code, Cursor, Codex, etc.) via the Model Context Protocol.
+ *
+ * Usage:
+ *   node dist-mcp/server.js [--db-path /path/to/db]
+ *
+ * Environment:
+ *   PERSONALFLOW_DB_PATH     — path to SQLite database
+ *   PERSONALFLOW_NOTES_DIR   — path to markdown notes directory
+ *
+ * Story 32.1
+ */
+
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { headlessInit } from './headlessInit';
+import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
+
+// Import plugins
+import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
+import { RelationshipsPlugin } from './plugins/relationships/relationships.plugin';
+import { MaintenancePlugin } from './plugins/maintenance/maintenance.plugin';
+
+/** Parse --db-path from CLI args. */
+function parseCliDbPath(): string | undefined {
+  const idx = process.argv.indexOf('--db-path');
+  if (idx !== -1 && process.argv[idx + 1]) {
+    return process.argv[idx + 1];
+  }
+  return undefined;
+}
+
+/** Check if all required services are available. */
+function hasRequiredServices(
+  plugin: MCPPlugin,
+  services: ServiceContainer
+): boolean {
+  return plugin.requiredServices.every(
+    // eslint-disable-next-line security/detect-object-injection
+    (key: ServiceKey) => services[key] != null
+  );
+}
+
+/** Load and register all plugins. */
+async function loadPlugins(
+  server: McpServer,
+  services: ServiceContainer
+): Promise<MCPPlugin[]> {
+  const allPlugins: MCPPlugin[] = [
+    new ContactsPlugin(),
+    new RelationshipsPlugin(),
+    new MaintenancePlugin(),
+  ];
+
+  const loaded: MCPPlugin[] = [];
+
+  for (const plugin of allPlugins) {
+    if (!hasRequiredServices(plugin, services)) {
+      console.error(
+        // eslint-disable-next-line security/detect-object-injection
+        `[warn] Skipping plugin "${plugin.name}" — missing required services: ${plugin.requiredServices.filter((k: ServiceKey) => services[k] == null).join(', ')}`
+      );
+      continue;
+    }
+
+    try {
+      await plugin.initialize(services);
+      plugin.register(server);
+      loaded.push(plugin);
+    } catch (err) {
+      console.error(
+        `[warn] Failed to initialize plugin "${plugin.name}":`,
+        err
+      );
+    }
+  }
+
+  return loaded;
+}
+
+/** Main entry point. */
+async function main(): Promise<void> {
+  const cliDbPath = parseCliDbPath();
+
+  // Phase 1: Initialize services (headless — no Electron)
+  console.error('PersonalFLOW MCP Server starting...');
+  const services = await headlessInit(cliDbPath);
+
+  // Phase 1.5: Check mcp_enabled setting
+  try {
+    const settings = await (services.settingsService as any).loadSettings();
+    if (settings && settings.mcp_enabled === false) {
+      console.error(
+        'PersonalFLOW MCP server is disabled. Enable it in Settings → Integrations → AI Agent Access.'
+      );
+      process.exit(1);
+    }
+  } catch {
+    // If settings can't be read (e.g., first run), default to enabled
+  }
+
+  // Phase 2: Create MCP server
+  const server = new McpServer({
+    name: 'personalflow',
+    version: '0.1.0',
+  });
+
+  // Phase 3: Load plugins
+  const plugins = await loadPlugins(server, services);
+
+  console.error(
+    `PersonalFLOW MCP Server ready — ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')})`
+  );
+
+  // Phase 4: Connect via stdio transport
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+
+  // Graceful shutdown
+  const shutdown = async (): Promise<void> => {
+    console.error('Shutting down...');
+    for (const plugin of plugins) {
+      try {
+        await plugin.shutdown();
+      } catch (err) {
+        console.error(`Error shutting down plugin "${plugin.name}":`, err);
+      }
+    }
+    await services.db.close();
+    process.exit(0);
+  };
+
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+main().catch((error) => {
+  console.error('Fatal error starting PersonalFLOW MCP Server:', error);
+  process.exit(1);
+});

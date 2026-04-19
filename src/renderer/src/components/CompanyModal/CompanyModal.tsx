@@ -123,7 +123,7 @@ export const CompanyModal: React.FC<CompanyModalProps> = ({
     location: tCompanies('location'),
     locationPlaceholder: tCompanies('locationPlaceholder'),
     description: tCompanies('description'),
-    notes: tCompanies('notes'),
+    notes: tCompanies('notesTab'),
   };
 
   const duplicateTranslations = {

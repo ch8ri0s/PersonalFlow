@@ -151,7 +151,10 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
           <div className="h-4 bg-muted rounded w-1/4 mb-2"></div>
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 bg-muted rounded"></div>
+              <div
+                key={`skeleton-${i}`}
+                className="h-16 bg-muted rounded"
+              ></div>
             ))}
           </div>
         </div>

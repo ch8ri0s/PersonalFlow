@@ -1,0 +1,173 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+vi.mock('zod/v4', async () => {
+  const actual = await vi.importActual('zod');
+  return { ...actual, default: actual };
+});
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
+
+import { registerGetContact } from '../../../../../../src/mcp/plugins/contacts/tools/getContact';
+import type { ServiceContainer } from '../../../../../../src/mcp/types';
+
+describe('get-contact tool', () => {
+  let mock_server: any;
+  let mock_services: Partial<ServiceContainer>;
+  let tool_handler: any;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mock_server = {
+      registerTool: vi.fn((name: string, config: any, handler: any) => {
+        tool_handler = handler;
+      }),
+    };
+    mock_services = {
+      entityService: {
+        getEntity: vi.fn(),
+        getEntitiesByIds: vi.fn(),
+      } as any,
+      relationshipService: {
+        getRelations: vi.fn(),
+        queryRelations: vi.fn(),
+      } as any,
+      noteFileService: {
+        readNote: vi.fn(),
+      } as any,
+    };
+    registerGetContact(mock_server, mock_services as ServiceContainer);
+  });
+
+  it('returns full contact profile', async () => {
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'c-1',
+        created_at: '2026-01-01',
+        properties: {
+          first_name: 'Marie',
+          last_name: 'Dupont',
+          company: 'Acme',
+          emails: [{ address: 'marie@acme.com' }],
+        },
+      },
+    });
+    (mock_services.relationshipService as any).getRelations.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [],
+      }
+    );
+
+    const result = await tool_handler({ id: 'c-1' });
+    const data = JSON.parse(result.content[0].text);
+    expect(data.contact.id).toBe('c-1');
+    expect(data.contact.first_name).toBe('Marie');
+    expect(data.contact.emails).toEqual(['marie@acme.com']);
+    expect(data.relationships).toEqual([]);
+    expect(data.notes).toBe('');
+    expect(data.stats.total_relationships).toBe(0);
+    expect(data.stats.total_notes).toBe(0);
+  });
+
+  it('returns error when contact not found', async () => {
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: false,
+      data: null,
+    });
+
+    const result = await tool_handler({ id: 'nonexistent' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Contact not found');
+  });
+
+  it('includes relationships in profile', async () => {
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: { id: 'c-1', properties: { first_name: 'Marie' } },
+    });
+    (mock_services.relationshipService as any).getRelations.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          relation_type: 'knows',
+          from_entity_id: 'c-1',
+          to_entity_id: 'c-2',
+          to_entity: {
+            properties: { first_name: 'Pierre', last_name: 'Martin' },
+          },
+          properties: { context: 'College' },
+        },
+      ],
+    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [],
+      }
+    );
+
+    const result = await tool_handler({ id: 'c-1' });
+    const data = JSON.parse(result.content[0].text);
+    expect(data.relationships).toHaveLength(1);
+    expect(data.relationships[0].type).toBe('knows');
+    expect(data.relationships[0].direction).toBe('outgoing');
+    expect(data.relationships[0].contact.first_name).toBe('Pierre');
+    expect(data.relationships[0].context).toBe('College');
+  });
+
+  it('includes notes from disk', async () => {
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: { id: 'c-1', properties: {} },
+    });
+    (mock_services.relationshipService as any).getRelations.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [{ to_entity_id: 'note-1' }],
+      }
+    );
+    (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
+      success: true,
+      data: [{ id: 'note-1', properties: { file_path: '/notes/note1.md' } }],
+    });
+    (mock_services.noteFileService as any).readNote.mockResolvedValue({
+      content: '# Meeting notes\nDiscussed project timeline.',
+    });
+
+    const result = await tool_handler({ id: 'c-1' });
+    const data = JSON.parse(result.content[0].text);
+    expect(data.notes).toContain('Meeting notes');
+    expect(data.stats.total_notes).toBe(1);
+  });
+
+  it('gracefully handles relationship fetch failure', async () => {
+    (mock_services.entityService as any).getEntity.mockResolvedValue({
+      success: true,
+      data: { id: 'c-1', properties: {} },
+    });
+    (mock_services.relationshipService as any).getRelations.mockRejectedValue(
+      new Error('DB error')
+    );
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [],
+      }
+    );
+
+    const result = await tool_handler({ id: 'c-1' });
+    const data = JSON.parse(result.content[0].text);
+    expect(data.relationships).toEqual([]);
+    expect(result).not.toHaveProperty('isError');
+  });
+});

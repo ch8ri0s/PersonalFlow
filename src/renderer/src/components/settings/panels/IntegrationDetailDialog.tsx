@@ -35,6 +35,7 @@ import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
 import { useConsent } from '../../../hooks/useConsent';
 import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
+import { connectorClient } from '../../../ipc/clients';
 
 /** Sync event from connector analytics */
 interface SyncHistoryEvent {
@@ -84,12 +85,12 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   const fetchSyncHistory = useCallback(async () => {
     if (!service?.id || !open) return;
     try {
-      const result = await window.kg.invoke('connector:get-recent-syncs', {
+      const result = await connectorClient['get-recent-syncs']({
         name: service.id,
         limit: 10,
       });
       if (result?.success && result.data) {
-        setSyncHistory(result.data);
+        setSyncHistory(result.data as SyncHistoryEvent[]);
       }
     } catch {
       // Sync history is supplemental; silently ignore errors

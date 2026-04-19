@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
   },
 }));
 
-import { IPCHandlerFactory } from '../../../src/electron/handlers/IPCHandlerFactory';
+import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 
 // Mock UserSessionManager
 class MockUserSessionManager {
@@ -489,19 +489,6 @@ describe('IPCHandlerFactory Unit Tests', () => {
   });
 
   describe('Request Context Integration', () => {
-    it('should generate correlation ID for request tracking', () => {
-      const generateCorrelationId = (factory as any).generateCorrelationId.bind(
-        factory
-      );
-
-      const id1 = generateCorrelationId();
-      const id2 = generateCorrelationId();
-
-      expect(id1).toMatch(/^ipc-\d+-[a-f0-9]{8}$/);
-      expect(id2).toMatch(/^ipc-\d+-[a-f0-9]{8}$/);
-      expect(id1).not.toBe(id2); // Should be unique
-    });
-
     it('should extract userId from UserSessionManager', () => {
       userSessionManager.setCurrentUserId('user-456');
 

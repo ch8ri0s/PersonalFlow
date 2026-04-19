@@ -10,7 +10,7 @@
  */
 
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/services';
+import type { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
 import { MergeFieldSelectionService } from '../../../services/kg/workflows/merge/MergeFieldSelectionService';
 import type { DuplicateGroupRepository } from '../../../repositories/DuplicateGroupRepository';
@@ -273,10 +273,12 @@ export function registerMergeFieldSelectionHandlers(
 
         return {
           success: true,
-          merged_entity_id: result.data?.merged_entity_id,
-          merge_history_id: result.data?.merge_history_id,
-          deleted_entity_count: result.data?.deleted_entity_count,
-          deleted_relation_count: result.data?.deleted_relation_count,
+          data: {
+            merged_entity_id: result.data?.merged_entity_id,
+            merge_history_id: result.data?.merge_history_id,
+            deleted_entity_count: result.data?.deleted_entity_count,
+            deleted_relation_count: result.data?.deleted_relation_count,
+          },
         };
       } catch (error) {
         logger.error('Error executing merge with selections:', error as Error);
@@ -390,8 +392,10 @@ export function registerMergeFieldSelectionHandlers(
 
         return {
           success: true,
-          is_valid: validationResult.is_valid,
-          errors: validationResult.errors,
+          data: {
+            is_valid: validationResult.is_valid,
+            errors: validationResult.errors,
+          },
         };
       } catch (error) {
         logger.error('Error validating selections:', error as Error);

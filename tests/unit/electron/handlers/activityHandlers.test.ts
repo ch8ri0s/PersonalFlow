@@ -103,6 +103,7 @@ describe('activityHandlers', () => {
   let mockServices: Services;
   let mockRegistry: any;
   let mockGmailScanService: any;
+  let mockPluginRegistry: any;
   let registeredHandlers: Map<string, any>;
   let capturedProgressListener: ((event: ActivityProgressEvent) => void) | null;
 
@@ -132,12 +133,20 @@ describe('activityHandlers', () => {
       startScan: vi.fn().mockResolvedValue(undefined),
     };
 
+    // Gmail is now accessed via PluginRegistry (Story 34.2)
+    mockPluginRegistry = {
+      getConnector: vi.fn().mockReturnValue({
+        available: true,
+        connector: { scanService: mockGmailScanService },
+      }),
+    };
+
     mockMainWindow.isDestroyed.mockReturnValue(false);
     mockGetMainWindow.mockReturnValue(mockMainWindow);
 
     mockServices = {
       activityRegistryService: mockRegistry,
-      gmailScanService: mockGmailScanService,
+      pluginRegistry: mockPluginRegistry,
     } as any;
 
     registerActivityHandlers(mockFactory, mockServices);
@@ -196,7 +205,7 @@ describe('activityHandlers', () => {
     it('should skip listener setup when activityRegistryService is absent', () => {
       registeredHandlers.clear();
       const servicesWithoutRegistry = {
-        gmailScanService: mockGmailScanService,
+        pluginRegistry: mockPluginRegistry,
       } as any;
       registerActivityHandlers(mockFactory, servicesWithoutRegistry);
       // addListener should not have been called again (still 1 from beforeEach)
@@ -328,16 +337,16 @@ describe('activityHandlers', () => {
       expect(result.data[1].workflowType).toBe('deduplication');
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {
-        gmailScanService: mockGmailScanService,
+        pluginRegistry: mockPluginRegistry,
       } as any);
       const handler = registeredHandlers.get('activity:getActive');
 
-      await expect(handler.handler(undefined)).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler(undefined);
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -401,14 +410,14 @@ describe('activityHandlers', () => {
       expect(result).toEqual({ success: true, data: [] });
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {} as any);
       const handler = registeredHandlers.get('activity:getRecent');
 
-      await expect(handler.handler({})).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler({});
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -447,14 +456,14 @@ describe('activityHandlers', () => {
       );
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {} as any);
       const handler = registeredHandlers.get('activity:cancel');
 
-      await expect(handler.handler({ activity_id: 'act-1' })).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler({ activity_id: 'act-1' });
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
 
@@ -503,14 +512,14 @@ describe('activityHandlers', () => {
       expect(mockRegistry.retryActivity).toHaveBeenCalledWith('act-original');
     });
 
-    it('should throw when activityRegistryService is not available', async () => {
+    it('should return SERVICE_UNAVAILABLE when activityRegistryService is not available', async () => {
       registeredHandlers.clear();
       registerActivityHandlers(mockFactory, {} as any);
       const handler = registeredHandlers.get('activity:retry');
 
-      await expect(handler.handler({ activity_id: 'act-1' })).rejects.toThrow(
-        'Activity registry service not available'
-      );
+      const result = await handler.handler({ activity_id: 'act-1' });
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
     // -----------------------------------------------------------------------
@@ -518,7 +527,7 @@ describe('activityHandlers', () => {
     // -----------------------------------------------------------------------
 
     describe('reinvokeWorkflow — gmail_scan', () => {
-      it('should call gmailScanService.startScan for gmail_scan', async () => {
+      it('should call gmailScanService.startScan for gmail_scan via plugin registry', async () => {
         const handler = registeredHandlers.get('activity:retry');
         const newActivity = buildActivity({ workflow_type: 'gmail_scan' });
         mockRegistry.retryActivity.mockReturnValue(newActivity);
@@ -528,6 +537,7 @@ describe('activityHandlers', () => {
         await vi.runAllTimersAsync().catch(() => {});
         await new Promise((r) => setTimeout(r, 0));
 
+        expect(mockPluginRegistry.getConnector).toHaveBeenCalledWith('gmail');
         expect(mockGmailScanService.startScan).toHaveBeenCalledTimes(1);
       });
 
@@ -570,12 +580,12 @@ describe('activityHandlers', () => {
         );
       });
 
-      it('should throw when gmailScanService is missing for gmail_scan', async () => {
+      it('should fail when plugin registry is missing for gmail_scan', async () => {
         registeredHandlers.clear();
-        const servicesWithoutGmail = {
+        const servicesWithoutPluginRegistry = {
           activityRegistryService: mockRegistry,
         } as any;
-        registerActivityHandlers(mockFactory, servicesWithoutGmail);
+        registerActivityHandlers(mockFactory, servicesWithoutPluginRegistry);
         const handler = registeredHandlers.get('activity:retry');
 
         const newActivity = buildActivity({
@@ -589,7 +599,51 @@ describe('activityHandlers', () => {
 
         expect(mockRegistry.failActivity).toHaveBeenCalledWith(
           'act-new',
-          'GmailScanService not available'
+          'Gmail plugin not available'
+        );
+      });
+
+      it('should fail when gmail plugin is not available in registry', async () => {
+        mockPluginRegistry.getConnector.mockReturnValue({
+          available: false,
+          reason: 'disabled',
+        });
+        const handler = registeredHandlers.get('activity:retry');
+
+        const newActivity = buildActivity({
+          id: 'act-new',
+          workflow_type: 'gmail_scan',
+        });
+        mockRegistry.retryActivity.mockReturnValue(newActivity);
+
+        await handler.handler({ activity_id: 'act-1' });
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockRegistry.failActivity).toHaveBeenCalledWith(
+          'act-new',
+          'Gmail plugin not available'
+        );
+      });
+
+      it('should fail when gmail plugin has no scanService', async () => {
+        mockPluginRegistry.getConnector.mockReturnValue({
+          available: true,
+          connector: { scanService: null },
+        });
+        const handler = registeredHandlers.get('activity:retry');
+
+        const newActivity = buildActivity({
+          id: 'act-new',
+          workflow_type: 'gmail_scan',
+        });
+        mockRegistry.retryActivity.mockReturnValue(newActivity);
+
+        await handler.handler({ activity_id: 'act-1' });
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockRegistry.failActivity).toHaveBeenCalledWith(
+          'act-new',
+          'Gmail scan not available via plugin'
         );
       });
     });

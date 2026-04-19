@@ -8,7 +8,8 @@
  * Story 6-6: View Audit Log
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult, DatabaseService } from '../../../types/services';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { EntityServiceFacade } from '../EntityServiceFacade';
 import { logger } from '../../../utils/logger';
@@ -72,10 +73,10 @@ const CLEANUP_BATCH_SIZE = 100;
 
 export class AuditLogService extends BaseService {
   constructor(
-    db: DatabaseService,
+    db: IDatabaseAccess,
     private entityService: EntityServiceFacade
   ) {
-    super('AuditLogService', db);
+    super('AuditLogService', db as any);
   }
 
   protected async initializeService(): Promise<void> {

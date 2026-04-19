@@ -18,7 +18,9 @@ function createMockCompanyService() {
       if (publicDomains.includes(domain)) return null;
       return {
         domain,
-        company_name: domain.split('.')[0].charAt(0).toUpperCase() + domain.split('.')[0].slice(1),
+        company_name:
+          domain.split('.')[0].charAt(0).toUpperCase() +
+          domain.split('.')[0].slice(1),
         confidence: 0.7,
         source: 'domain' as const,
       };
@@ -140,9 +142,7 @@ describe('CsvScanAdapter', () => {
     });
 
     it('uses first_name only when last_name is absent', () => {
-      const rows: CsvRow[] = [
-        { email: 'test@test.com', first_name: 'Jane' },
-      ];
+      const rows: CsvRow[] = [{ email: 'test@test.com', first_name: 'Jane' }];
       const contacts = adapter.extractContacts(rows);
       expect(contacts[0].name).toBe('Jane');
     });
@@ -162,7 +162,12 @@ describe('CsvScanAdapter', () => {
       const rows: CsvRow[] = [
         { email: 'a@test.com', name: 'Full Name' },
         { email: 'b@test.com', first_name: 'First', last_name: 'Last' },
-        { email: 'c@test.com', name: 'Name', first_name: 'Ignored', last_name: 'Also' },
+        {
+          email: 'c@test.com',
+          name: 'Name',
+          first_name: 'Ignored',
+          last_name: 'Also',
+        },
         { email: 'd@test.com' },
       ];
       const contacts = adapter.extractContacts(rows);
@@ -194,9 +199,8 @@ describe('CsvScanAdapter', () => {
   });
 
   describe('storeLastScanTimestamp()', () => {
-    it('is a no-op', async () => {
-      // Should not throw
-      await adapter.storeLastScanTimestamp();
+    it('is a no-op that resolves to undefined', async () => {
+      await expect(adapter.storeLastScanTimestamp()).resolves.toBeUndefined();
     });
   });
 });

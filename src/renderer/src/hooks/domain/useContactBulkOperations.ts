@@ -7,6 +7,7 @@
  */
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { contactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 export interface BulkOperationResult {
@@ -124,7 +125,7 @@ export function useContactBulkOperations(): UseContactBulkOperationsReturn {
       setError(null);
 
       try {
-        const result = await window.kg.contact.bulkDelete({ contactIds });
+        const result = await contactClient.bulkDelete({ contactIds });
 
         if (!result?.success || !result.data) {
           const errorMessage = result?.error || 'Bulk delete failed';
@@ -210,7 +211,7 @@ export function useContactBulkOperations(): UseContactBulkOperationsReturn {
       setError(null);
 
       try {
-        const result = await window.kg.contact.bulkRestore({
+        const result = await contactClient.bulkRestore({
           snapshots: state.snapshots,
         });
 
@@ -262,7 +263,7 @@ export function useContactBulkOperations(): UseContactBulkOperationsReturn {
       setError(null);
 
       try {
-        const result = await window.kg.contact.bulkUpdateTags({
+        const result = await contactClient.bulkUpdateTags({
           contactIds,
           tags,
           operation,
@@ -311,7 +312,7 @@ export function useContactBulkOperations(): UseContactBulkOperationsReturn {
       setError(null);
 
       try {
-        const result = await window.kg.contact.bulkExport({
+        const result = await contactClient.bulkExport({
           contactIds,
           format,
         });

@@ -29,6 +29,7 @@ import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { TagService } from '../../services/domain/TagService';
 import { LoadingSpinner } from '../LoadingSpinner';
+import { contactClient } from '../../ipc/clients';
 
 interface VirtualizedContactTableProps {
   contacts: Contact[];
@@ -60,6 +61,8 @@ interface VirtualizedContactTableProps {
   onSortChange?: (
     sort: { field: string; direction: 'asc' | 'desc' } | null
   ) => void;
+  /** Callback when the set of selected contact IDs changes */
+  onSelectedIdsChange?: (ids: string[]) => void;
 }
 
 export const VirtualizedContactTable: React.FC<
@@ -79,6 +82,7 @@ export const VirtualizedContactTable: React.FC<
   serverPagination,
   onServerPaginationChange,
   onSortChange,
+  onSelectedIdsChange,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -134,6 +138,20 @@ export const VirtualizedContactTable: React.FC<
 
   const selectedCount = selectedContactIds.length;
 
+  // Notify parent when selection changes — use ref to avoid looping
+  // when selectedContactIds is a new empty array each render
+  const prevSelectedIdsRef = React.useRef<string[]>([]);
+  useEffect(() => {
+    const prev = prevSelectedIdsRef.current;
+    if (
+      selectedContactIds.length !== prev.length ||
+      selectedContactIds.some((id, i) => id !== prev[i])
+    ) {
+      prevSelectedIdsRef.current = selectedContactIds;
+      onSelectedIdsChange?.(selectedContactIds);
+    }
+  }, [selectedContactIds, onSelectedIdsChange]);
+
   // Clear selection
   const handleClearSelection = useCallback(() => {
     setRowSelection({});
@@ -142,7 +160,7 @@ export const VirtualizedContactTable: React.FC<
   // Fetch available tags when tags dialog opens
   useEffect(() => {
     if (bulkTagsDialogOpen || bulkRemoveTagsDialogOpen) {
-      window.kg.contact
+      contactClient
         .getAvailableTags({ limit: 50 })
         .then((result: { success: boolean; data?: { tags: string[] } }) => {
           if (result?.success && result.data?.tags) {
@@ -327,16 +345,14 @@ export const VirtualizedContactTable: React.FC<
     onEnhanceContact,
   });
 
-  // Analytics
+  // Analytics — stable filters reference to prevent infinite re-render cascade
+  const appliedFilters = useMemo(() => ({ tags: [], companies: [] }), []);
   const analytics = useContactTableAnalytics({
     contacts,
     currentPage: 1,
     itemsPerPage: contacts.length,
     searchQuery: '',
-    appliedFilters: {
-      tags: [],
-      companies: [],
-    },
+    appliedFilters,
     sortField: '',
     sortDirection: 'asc',
   });
@@ -469,9 +485,11 @@ export const VirtualizedContactTable: React.FC<
               actions.confirmDeleteContact(actions.deleteModalContact);
             }
           }}
-          title="Delete Contact"
-          message={`Are you sure you want to delete ${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}? This action cannot be undone.`}
-          confirmText="Delete"
+          title={tContacts('deleteModalTitle')}
+          message={tContacts('deleteConfirmation', {
+            name: `${actions.deleteModalContact.firstName} ${actions.deleteModalContact.lastName}`,
+          })}
+          confirmText={t('common.delete')}
           variant="danger"
         />
       )}

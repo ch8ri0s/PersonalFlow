@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { settingsDirectClient } from '../../ipc/clients';
 
 /**
  * Definition for a contextual tip shown after onboarding completion.
@@ -46,7 +47,7 @@ const SETTINGS_KEY = 'app.dismissedTips';
 /**
  * Hook for managing contextual tips after onboarding.
  *
- * Tips are stored as dismissed IDs in settings via window.kg.settings.
+ * Tips are stored as dismissed IDs in settings via settingsDirectClient.
  * Active tips are those not yet dismissed.
  */
 export function useContextualTips() {
@@ -57,7 +58,7 @@ export function useContextualTips() {
   useEffect(() => {
     const loadDismissed = async () => {
       try {
-        const result = await window.kg.settings.get(SETTINGS_KEY);
+        const result = await settingsDirectClient.get(SETTINGS_KEY);
         if (result.success && result.data) {
           const parsed =
             typeof result.data === 'string'
@@ -99,7 +100,7 @@ export function useContextualTips() {
       const updated = [...dismissedIds, tipId];
       setDismissedIds(updated);
       try {
-        await window.kg.settings.set(SETTINGS_KEY, JSON.stringify(updated));
+        await settingsDirectClient.set(SETTINGS_KEY, JSON.stringify(updated));
       } catch {
         // Silently fail — tip remains dismissed in memory
       }

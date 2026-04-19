@@ -5,8 +5,20 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const mockDb = {
+  exec: vi.fn(),
+  pragma: vi.fn(),
+  close: vi.fn(),
+};
+
+const mockDatabaseConstructor = vi.fn(function MockDatabase() {
+  return mockDb;
+});
+
 // Unmock DatabaseEncryptionService (globally mocked in vitest.setup.ts) so we test the real class
-vi.unmock('../../../../src/services/database/security/DatabaseEncryptionService');
+vi.unmock(
+  '../../../../src/services/database/security/DatabaseEncryptionService'
+);
 
 // Mock electron (required by SecureStorageService -> appSetup)
 vi.mock('electron', () => ({
@@ -26,9 +38,13 @@ vi.mock('electron', () => ({
 vi.mock('../../../../src/electron/appSetup', () => ({
   paths: {
     encryptionKeyPath: '/tmp/test-personalflow/.encryption.key',
-    dbPath: '/tmp/test-personalflow/personalflow.db',
+    dbPath: '/tmp/test-personalflow/database.db',
     userDataPath: '/tmp/test-personalflow',
   },
+}));
+
+vi.mock('../../../../src/database/sqliteLoader', () => ({
+  getDatabaseConstructor: vi.fn(() => mockDatabaseConstructor),
 }));
 
 // Mock fs (used by SecureStorageService for key storage)
@@ -48,15 +64,16 @@ vi.mock('fs', () => ({
 }));
 
 // Mock SecureStorageService — must match real API: getEncryptionKey returns Buffer|null
-// Note: vi.mock is hoisted; use a class so `new SecureStorageService()` works
 vi.mock('../../../../src/services/SecureStorageService', () => {
-  const key = Buffer.alloc(32, 0xAB);
+  const key = Buffer.alloc(32, 0xab);
   class MockSecureStorageService {
     getEncryptionKey = vi.fn().mockResolvedValue(key);
     generateEncryptionKey = vi.fn().mockResolvedValue(key);
     updateEncryptionKey = vi.fn().mockResolvedValue(undefined);
-    rotateEncryptionKey = vi.fn().mockResolvedValue(Buffer.alloc(32, 0xCD));
-    static getInstance() { return new MockSecureStorageService(); }
+    rotateEncryptionKey = vi.fn().mockResolvedValue(Buffer.alloc(32, 0xcd));
+    static getInstance() {
+      return new MockSecureStorageService();
+    }
   }
   return {
     SecureStorageService: MockSecureStorageService,
@@ -65,13 +82,16 @@ vi.mock('../../../../src/services/SecureStorageService', () => {
 });
 
 // Mock DatabaseMigrationHelper
-vi.mock('../../../../src/services/database/security/helpers/DatabaseMigrationHelper', () => ({
-  getAllTables: vi.fn().mockReturnValue([]),
-  copyTables: vi.fn(),
-  copyIndexes: vi.fn(),
-  copyTriggers: vi.fn(),
-  verifyDatabaseIntegrity: vi.fn(),
-}));
+vi.mock(
+  '../../../../src/services/database/security/helpers/DatabaseMigrationHelper',
+  () => ({
+    getAllTables: vi.fn().mockReturnValue([]),
+    copyTables: vi.fn(),
+    copyIndexes: vi.fn(),
+    copyTriggers: vi.fn(),
+    verifyDatabaseIntegrity: vi.fn(),
+  })
+);
 
 // Mock logger
 vi.mock('../../../../src/utils/logger', () => ({
@@ -84,6 +104,7 @@ vi.mock('../../../../src/utils/logger', () => ({
 }));
 
 import { DatabaseEncryptionService } from '../../../../src/services/database/security/DatabaseEncryptionService';
+import { secureStorage as mockSecureStorage } from '../../../../src/services/SecureStorageService';
 
 describe('DatabaseEncryptionService', () => {
   let service: DatabaseEncryptionService;
@@ -92,6 +113,10 @@ describe('DatabaseEncryptionService', () => {
     // Reset singleton for clean tests
     (DatabaseEncryptionService as any).instance = undefined;
     service = new DatabaseEncryptionService();
+    mockDatabaseConstructor.mockClear();
+    mockDb.exec.mockReset();
+    mockDb.pragma.mockReset();
+    mockDb.close.mockReset();
   });
 
   afterEach(async () => {
@@ -155,14 +180,66 @@ describe('DatabaseEncryptionService', () => {
     });
 
     it('should not re-initialize if already initialized', async () => {
+      const keySpy = vi.mocked(mockSecureStorage).getEncryptionKey;
       await service.initialize();
-      await service.initialize(); // Second call should be no-op
+      const callsAfterFirst = keySpy.mock.calls.length;
+
+      await service.initialize();
+
+      // Second initialize() must not fetch the key again — that's the no-op
+      // contract. Without this assertion, a regression that re-fetched the
+      // key on every call would pass silently.
+      expect(keySpy.mock.calls.length).toBe(callsAfterFirst);
+    });
+  });
+
+  describe('initialize - key regeneration safety', () => {
+    it('should throw when key retrieval fails and encrypted database exists', async () => {
+      // Simulate key retrieval failure
+      const secureStorage = vi.mocked(mockSecureStorage);
+      secureStorage.getEncryptionKey.mockResolvedValue(null);
+
+      // Simulate encrypted database file exists
+      const fs = await import('fs');
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.spyOn(service, 'isDatabaseEncrypted').mockResolvedValue(true);
+
+      await expect(service.initialize()).rejects.toThrow(
+        'Encryption key could not be retrieved but an encrypted database already exists'
+      );
+    });
+
+    it('should generate new key when no database file exists', async () => {
+      const secureStorage = vi.mocked(mockSecureStorage);
+      secureStorage.getEncryptionKey.mockResolvedValue(null);
+
+      const fs = await import('fs');
+      vi.mocked(fs.existsSync).mockReturnValue(false);
+
+      await service.initialize();
+
+      expect(secureStorage.generateEncryptionKey).toHaveBeenCalled();
+    });
+
+    it('should generate new key when database exists but is unencrypted', async () => {
+      const secureStorage = vi.mocked(mockSecureStorage);
+      secureStorage.getEncryptionKey.mockResolvedValue(null);
+
+      const fs = await import('fs');
+      vi.mocked(fs.existsSync).mockReturnValue(true);
+      vi.spyOn(service, 'isDatabaseEncrypted').mockResolvedValue(false);
+
+      await service.initialize();
+
+      expect(secureStorage.generateEncryptionKey).toHaveBeenCalled();
     });
   });
 
   describe('getEncryptionPragmas', () => {
     it('should throw if not initialized', () => {
-      expect(() => service.getEncryptionPragmas()).toThrow('Encryption service not initialized');
+      expect(() => service.getEncryptionPragmas()).toThrow(
+        'Encryption service not initialized'
+      );
     });
 
     it('should return pragma statements after initialization', async () => {
@@ -170,29 +247,33 @@ describe('DatabaseEncryptionService', () => {
       const pragmas = service.getEncryptionPragmas();
 
       expect(pragmas.length).toBeGreaterThan(0);
-      expect(pragmas.some(p => p.includes('PRAGMA key'))).toBe(true);
-      expect(pragmas.some(p => p.includes("cipher = 'aes256cbc'"))).toBe(true);
+      expect(pragmas.some((p) => p.includes('PRAGMA key'))).toBe(true);
+      expect(pragmas.some((p) => p.includes("cipher = 'aes256cbc'"))).toBe(
+        true
+      );
     });
 
     it('should set cipher before key', async () => {
       await service.initialize();
       const pragmas = service.getEncryptionPragmas();
-      const cipherIdx = pragmas.findIndex(p => p.includes('cipher'));
-      const keyIdx = pragmas.findIndex(p => p.includes('PRAGMA key'));
+      const cipherIdx = pragmas.findIndex((p) => p.includes('cipher'));
+      const keyIdx = pragmas.findIndex((p) => p.includes('PRAGMA key'));
       expect(cipherIdx).toBeLessThan(keyIdx);
     });
 
     it('should use hex key format', async () => {
       await service.initialize();
       const pragmas = service.getEncryptionPragmas();
-      const keyPragma = pragmas.find(p => p.includes('PRAGMA key'));
+      const keyPragma = pragmas.find((p) => p.includes('PRAGMA key'));
       expect(keyPragma).toContain("x'");
     });
   });
 
   describe('getMigrationPragmas', () => {
     it('should throw if not initialized', () => {
-      expect(() => service.getMigrationPragmas()).toThrow('Encryption service not initialized');
+      expect(() => service.getMigrationPragmas()).toThrow(
+        'Encryption service not initialized'
+      );
     });
 
     it('should return pragmas for attached database alias', async () => {
@@ -200,35 +281,41 @@ describe('DatabaseEncryptionService', () => {
       const pragmas = service.getMigrationPragmas('encrypted');
 
       expect(pragmas.length).toBeGreaterThan(0);
-      expect(pragmas.every(p => p.includes('encrypted.'))).toBe(true);
+      expect(pragmas.every((p) => p.includes('encrypted.'))).toBe(true);
     });
 
     it('should use custom alias', async () => {
       await service.initialize();
       const pragmas = service.getMigrationPragmas('mydb');
-      expect(pragmas.every(p => p.includes('mydb.'))).toBe(true);
+      expect(pragmas.every((p) => p.includes('mydb.'))).toBe(true);
     });
   });
 
   describe('isDatabaseEncrypted', () => {
     it('should return false when header is SQLite format', async () => {
       const sqliteHeader = Buffer.from('SQLite format 3\x00');
-      vi.spyOn(service as any, 'readDatabaseHeader').mockResolvedValue(sqliteHeader);
+      vi.spyOn(service as any, 'readDatabaseHeader').mockResolvedValue(
+        sqliteHeader
+      );
 
       const result = await service.isDatabaseEncrypted('/tmp/test.db');
       expect(result).toBe(false);
     });
 
     it('should return true when header is not SQLite format', async () => {
-      const encryptedHeader = Buffer.alloc(16, 0xFF);
-      vi.spyOn(service as any, 'readDatabaseHeader').mockResolvedValue(encryptedHeader);
+      const encryptedHeader = Buffer.alloc(16, 0xff);
+      vi.spyOn(service as any, 'readDatabaseHeader').mockResolvedValue(
+        encryptedHeader
+      );
 
       const result = await service.isDatabaseEncrypted('/tmp/test.db');
       expect(result).toBe(true);
     });
 
     it('should return false on error', async () => {
-      vi.spyOn(service as any, 'readDatabaseHeader').mockRejectedValue(new Error('File not found'));
+      vi.spyOn(service as any, 'readDatabaseHeader').mockRejectedValue(
+        new Error('File not found')
+      );
 
       const result = await service.isDatabaseEncrypted('/tmp/nonexistent.db');
       expect(result).toBe(false);
@@ -237,22 +324,35 @@ describe('DatabaseEncryptionService', () => {
 
   describe('deriveKeyFromPassword', () => {
     it('should derive a 32-byte key from password', () => {
-      const key = DatabaseEncryptionService.deriveKeyFromPassword('test-password');
+      const key =
+        DatabaseEncryptionService.deriveKeyFromPassword('test-password');
       expect(key).toBeInstanceOf(Buffer);
       expect(key.length).toBe(32);
     });
 
     it('should produce deterministic output with same salt', () => {
       const salt = Buffer.from('test-salt-16byte');
-      const key1 = DatabaseEncryptionService.deriveKeyFromPassword('test-password', salt);
-      const key2 = DatabaseEncryptionService.deriveKeyFromPassword('test-password', salt);
+      const key1 = DatabaseEncryptionService.deriveKeyFromPassword(
+        'test-password',
+        salt
+      );
+      const key2 = DatabaseEncryptionService.deriveKeyFromPassword(
+        'test-password',
+        salt
+      );
       expect(key1.equals(key2)).toBe(true);
     });
 
     it('should produce different output with different passwords', () => {
       const salt = Buffer.from('test-salt-16byte');
-      const key1 = DatabaseEncryptionService.deriveKeyFromPassword('password1', salt);
-      const key2 = DatabaseEncryptionService.deriveKeyFromPassword('password2', salt);
+      const key1 = DatabaseEncryptionService.deriveKeyFromPassword(
+        'password1',
+        salt
+      );
+      const key2 = DatabaseEncryptionService.deriveKeyFromPassword(
+        'password2',
+        salt
+      );
       expect(key1.equals(key2)).toBe(false);
     });
   });
@@ -263,7 +363,52 @@ describe('DatabaseEncryptionService', () => {
       expect(() => service.getEncryptionPragmas()).not.toThrow();
 
       await service.cleanup();
-      expect(() => service.getEncryptionPragmas()).toThrow('Encryption service not initialized');
+      expect(() => service.getEncryptionPragmas()).toThrow(
+        'Encryption service not initialized'
+      );
+    });
+  });
+
+  describe('rekeyDatabase', () => {
+    it('should persist the new key only after a successful rekey', async () => {
+      await service.initialize();
+      mockDb.pragma.mockReturnValue([{ integrity_check: 'ok' }]);
+
+      const nextKey = Buffer.alloc(32, 0xcd);
+      await service.rekeyDatabase(
+        '/tmp/test-personalflow/database.db',
+        nextKey
+      );
+
+      expect(mockDatabaseConstructor).toHaveBeenCalledWith(
+        '/tmp/test-personalflow/database.db'
+      );
+      expect(mockDb.exec).toHaveBeenCalledWith("PRAGMA cipher = 'aes256cbc'");
+      expect(mockDb.pragma).toHaveBeenCalledWith(
+        `rekey = "x'${nextKey.toString('hex')}'"`
+      );
+      expect(mockSecureStorage.updateEncryptionKey).toHaveBeenCalledWith(
+        nextKey
+      );
+      expect(mockDb.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not update secure storage when rekey fails', async () => {
+      await service.initialize();
+      mockDb.pragma.mockImplementation((statement: string) => {
+        if (statement.startsWith('rekey = ')) {
+          throw new Error('rekey failed');
+        }
+        return [{ integrity_check: 'ok' }];
+      });
+
+      await expect(
+        service.rekeyDatabase('/tmp/test-personalflow/database.db')
+      ).rejects.toThrow('rekey failed');
+
+      expect(mockSecureStorage.rotateEncryptionKey).not.toHaveBeenCalled();
+      expect(mockSecureStorage.updateEncryptionKey).not.toHaveBeenCalled();
+      expect(mockDb.close).toHaveBeenCalledTimes(1);
     });
   });
 

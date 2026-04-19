@@ -394,7 +394,7 @@ export class StructuredOutputValidator extends BaseService {
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
     const { validateRelationship } =
-      await import('./validators/ValidationHelpers');
+      await import('./validators/StructuredOutputValidationHelpers');
     return validateRelationship(data, this.serviceName);
   }
 
@@ -405,7 +405,7 @@ export class StructuredOutputValidator extends BaseService {
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
     const { validateLinkedInProfile } =
-      await import('./validators/ValidationHelpers');
+      await import('./validators/StructuredOutputValidationHelpers');
     return validateLinkedInProfile(data, this.serviceName);
   }
 
@@ -416,7 +416,7 @@ export class StructuredOutputValidator extends BaseService {
     data: any
   ): Promise<ServiceResult<ValidationResult>> {
     const { validateCompanyData } =
-      await import('./validators/ValidationHelpers');
+      await import('./validators/StructuredOutputValidationHelpers');
     return validateCompanyData(data, this.serviceName);
   }
 

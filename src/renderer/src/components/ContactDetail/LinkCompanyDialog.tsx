@@ -17,6 +17,7 @@ import { useToast } from '../../hooks/app/useToast';
 import { logger } from '../../utils/logger';
 import { searchCompanies } from '../../utils/companyAutocomplete';
 import type { CompanyOption } from '../../../../types/company.types';
+import { entityDirectClient, contactClient } from '../../ipc/clients';
 
 interface LinkCompanyDialogProps {
   open: boolean;
@@ -31,7 +32,7 @@ async function resolveCompanyId(company: CompanyOption): Promise<string> {
     return company.id;
   }
 
-  const createResult = await window.kg.entity.create({
+  const createResult = await entityDirectClient.create({
     type: 'Company',
     data: { name: company.name },
   });
@@ -49,7 +50,7 @@ async function createWorksAtRelation(
 ): Promise<void> {
   // Use changeCompany handler which calls ContactRelationService.createWorksAtRelation
   // internally — this properly closes previous employment (is_current=false, end_date set)
-  const result = await window.kg.contact.changeCompany({
+  const result = await contactClient.changeCompany({
     contactId,
     companyId,
   });

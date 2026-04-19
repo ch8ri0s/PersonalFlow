@@ -72,8 +72,6 @@ export {
   usePreSaveDuplicateCheck,
 
   // Graph Domain
-  useGraphData,
-  useGraphInteractions,
   useGraphNavigation,
 
   // Workflow Domain

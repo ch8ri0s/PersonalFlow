@@ -768,14 +768,218 @@ describe('BulkImportService', () => {
         data: createdContact,
       });
 
-      // The simplified createEntityRelations always succeeds, but we can test
-      // if warnings are properly accumulated
+      // Inject a ContactRelationService that throws — the service
+      // should catch the error and surface it as a warning rather
+      // than failing the whole import.
+      const failingRelationService = {
+        createContactRelations: vi
+          .fn()
+          .mockRejectedValue(new Error('Database locked')),
+      };
+      (bulkImportService as any).setContactRelationService(
+        failingRelationService
+      );
+
       const result = await bulkImportService.bulkImport({
         items,
         create_relations: true,
       });
 
       expect(result.success).toBe(true);
+      expect(result.data?.warnings.length).toBeGreaterThan(0);
+      expect(result.data?.warnings[0]).toContain('Failed to create relations');
+      expect(result.data?.warnings[0]).toContain('Database locked');
+    });
+
+    // ── Story 10.1 post-review C2 regression guards ───────────────
+    //
+    // Before the C2 fix, createEntityRelations was a stub that
+    // counted `entity.properties.email` and `entity.properties.company`
+    // and returned those numbers without ever writing to the database.
+    // Imported contacts had zero graph relations — a silent data
+    // integrity bug. These tests verify that when
+    // ContactRelationService IS injected, bulkImport delegates to
+    // its real createContactRelations method and the call actually
+    // receives the fresh Contact entity.
+
+    it('should delegate to ContactRelationService.createContactRelations when injected (C2 regression)', async () => {
+      const createdContact = createTestEntity('Contact', {
+        id: 'contact-c2',
+        properties: {
+          first_name: 'Alice',
+          last_name: 'Johnson',
+          email: 'alice@acme.com',
+          company: 'Acme Corp',
+        },
+      });
+
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createdContact,
+      });
+
+      const mockContactRelationService = {
+        createContactRelations: vi.fn().mockResolvedValue([
+          {
+            id: 'rel-email-1',
+            from_entity_id: 'contact-c2',
+            to_entity_id: 'email-1',
+            relation_type: 'has_email',
+          },
+          {
+            id: 'rel-works-at-1',
+            from_entity_id: 'contact-c2',
+            to_entity_id: 'company-1',
+            relation_type: 'works_at',
+          },
+        ]),
+      };
+      (bulkImportService as any).setContactRelationService(
+        mockContactRelationService
+      );
+
+      const result = await bulkImportService.bulkImport({
+        items: [
+          createImportItem('Contact', {
+            first_name: 'Alice',
+            last_name: 'Johnson',
+            email: 'alice@acme.com',
+            company: 'Acme Corp',
+          }),
+        ],
+        create_relations: true,
+        user_id: 'user-123',
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.warnings.length).toBe(0);
+
+      // The critical assertion: createContactRelations was actually
+      // called with the fresh Contact entity and the user_id.
+      expect(
+        mockContactRelationService.createContactRelations
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        mockContactRelationService.createContactRelations
+      ).toHaveBeenCalledWith(createdContact, 'user-123');
+    });
+
+    // Story 10.1 post-review W3 regression guards:
+    // Cancellation must stop BETWEEN batches, preserving work
+    // already committed and not interrupting the batch in flight.
+    // Pre-fix, BulkImportService had no abort signal at all — the
+    // "Cancel" button in ImportContacts fired an IPC that did
+    // nothing once the import started.
+
+    it('should skip all batches when abort_signal is pre-fired (W3 regression)', async () => {
+      const items = Array.from({ length: 6 }, (_, i) =>
+        createImportItem('Contact', {
+          first_name: `Person${i}`,
+          email: `person${i}@example.com`,
+        })
+      );
+
+      let callCount = 0;
+      mockEntityService.createEntity.mockImplementation(() => {
+        const entity = createTestEntity('Contact', {
+          id: `contact-${callCount++}`,
+        });
+        return Promise.resolve({ success: true, data: entity });
+      });
+
+      // Pre-fire the abort so the loop exits on the very first
+      // check, before any batch starts.
+      const controller = new AbortController();
+      controller.abort();
+
+      const result = await bulkImportService.bulkImport({
+        items,
+        batch_size: 2,
+        abort_signal: controller.signal,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(0);
+      expect(result.data?.warnings.some((w) => /cancelled/i.test(w))).toBe(
+        true
+      );
+    });
+
+    it('should process committed batches then stop when abort_signal fires mid-import (W3 regression)', async () => {
+      // 6 items, batch_size 2 → 3 batches. Abort after the first
+      // batch has been processed; the next iteration of the loop
+      // should see `abort_signal.aborted` and stop.
+      const items = Array.from({ length: 6 }, (_, i) =>
+        createImportItem('Contact', {
+          first_name: `Person${i}`,
+          email: `person${i}@example.com`,
+        })
+      );
+
+      const controller = new AbortController();
+      let itemsSeen = 0;
+      mockEntityService.createEntity.mockImplementation(() => {
+        itemsSeen++;
+        // Fire the abort after batch 1's 2 items have been created.
+        // The outer loop's pre-batch check will catch it next.
+        if (itemsSeen === 2) {
+          controller.abort();
+        }
+        return Promise.resolve({
+          success: true,
+          data: createTestEntity('Contact', { id: `contact-${itemsSeen}` }),
+        });
+      });
+
+      const result = await bulkImportService.bulkImport({
+        items,
+        batch_size: 2,
+        abort_signal: controller.signal,
+      });
+
+      expect(result.success).toBe(true);
+      // Batch 1 (2 items) committed; batches 2 and 3 skipped.
+      expect(result.data?.created.length).toBe(2);
+      expect(result.data?.warnings.some((w) => /cancelled/i.test(w))).toBe(
+        true
+      );
+    });
+
+    it('should fall back to a no-op warning when ContactRelationService is not injected (C2 regression)', async () => {
+      // Reproduces the pre-fix behavior: when no ContactRelationService
+      // is available, bulk import still succeeds but emits a log
+      // warning and creates no relations. This test documents the
+      // fallback so production init errors don't crash the whole
+      // import — they just silently skip relations. The
+      // corresponding production wiring lives in
+      // electron/serviceInitialization.ts and must call
+      // setContactRelationService.
+      const createdContact = createTestEntity('Contact', {
+        id: 'contact-c2-fallback',
+        properties: { first_name: 'Bob', email: 'bob@example.com' },
+      });
+
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createdContact,
+      });
+
+      // NOTE: deliberately NOT calling setContactRelationService
+
+      const result = await bulkImportService.bulkImport({
+        items: [
+          createImportItem('Contact', {
+            first_name: 'Bob',
+            email: 'bob@example.com',
+          }),
+        ],
+        create_relations: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1);
+      // Fallback path: no warnings (success=true, count=0).
+      expect(result.data?.warnings.length).toBe(0);
     });
   });
 

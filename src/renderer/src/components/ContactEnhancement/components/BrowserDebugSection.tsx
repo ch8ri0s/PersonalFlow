@@ -59,9 +59,9 @@ export const BrowserDebugSection: React.FC<BrowserDebugSectionProps> = ({
             Recent Network Requests
           </h4>
           <div className="max-h-32 overflow-y-auto">
-            {debugInfo.networkRequests.slice(-10).map((request, index) => (
+            {debugInfo.networkRequests.slice(-10).map((request) => (
               <div
-                key={index}
+                key={request}
                 className="text-xs p-1 border-b border-border font-mono break-all"
               >
                 {request}
@@ -81,9 +81,9 @@ export const BrowserDebugSection: React.FC<BrowserDebugSectionProps> = ({
             Errors
           </h4>
           <div className="max-h-32 overflow-y-auto">
-            {debugInfo.errors.map((error, index) => (
+            {debugInfo.errors.map((error) => (
               <div
-                key={index}
+                key={error}
                 className="text-xs p-2 bg-error-50 dark:bg-error-950 text-error-700 dark:text-error-300 rounded mb-1"
               >
                 {error}

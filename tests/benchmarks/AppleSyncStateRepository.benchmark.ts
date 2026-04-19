@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import Database from 'better-sqlite3';
-import { AppleSyncStateRepository } from '../../src/repositories/AppleSyncStateRepository';
+import { AppleSyncStateRepository } from '../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
 import type { DatabaseService } from '../../src/types/services';
 
 /**
@@ -28,9 +28,15 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
     shutdown: async () => {
       if (db.open) db.close();
     },
-    beginTransaction: async () => { db.prepare('BEGIN TRANSACTION').run(); },
-    commitTransaction: async () => { db.prepare('COMMIT').run(); },
-    rollbackTransaction: async () => { db.prepare('ROLLBACK').run(); },
+    beginTransaction: async () => {
+      db.prepare('BEGIN TRANSACTION').run();
+    },
+    commitTransaction: async () => {
+      db.prepare('COMMIT').run();
+    },
+    rollbackTransaction: async () => {
+      db.prepare('ROLLBACK').run();
+    },
     dbGet: async (sql: string, params?: any[]) => {
       const stmt = db.prepare(sql);
       return params ? stmt.get(...params) : stmt.get();
@@ -42,22 +48,39 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
     dbRun: async (sql: string, params?: any[]) => {
       const stmt = db.prepare(sql);
       const result = params ? stmt.run(...params) : stmt.run();
-      return { changes: result.changes, lastID: result.lastInsertRowid as number };
+      return {
+        changes: result.changes,
+        lastID: result.lastInsertRowid as number,
+      };
     },
-    dbExec: async (sql: string) => { db.exec(sql); },
-    backup: async () => { throw new Error('Not implemented'); },
-    restore: async () => { throw new Error('Not implemented'); },
-    vacuum: async () => { db.exec('VACUUM'); },
-    getTableInfo: async (tableName: string) => db.pragma(`table_info(${tableName})`),
+    dbExec: async (sql: string) => {
+      db.exec(sql);
+    },
+    backup: async () => {
+      throw new Error('Not implemented');
+    },
+    restore: async () => {
+      throw new Error('Not implemented');
+    },
+    vacuum: async () => {
+      db.exec('VACUUM');
+    },
+    getTableInfo: async (tableName: string) =>
+      db.pragma(`table_info(${tableName})`),
     getTableNames: async () => {
-      const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>;
-      return tables.map(t => t.name);
+      const tables = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+        .all() as Array<{ name: string }>;
+      return tables.map((t) => t.name);
     },
-    getIndexes: async (tableName: string) => db.pragma(`index_list(${tableName})`),
+    getIndexes: async (tableName: string) =>
+      db.pragma(`index_list(${tableName})`),
     createIndex: async () => {},
     dropIndex: async () => {},
     getVersion: async () => {
-      const result = db.prepare('SELECT sqlite_version() as version').get() as { version: string };
+      const result = db.prepare('SELECT sqlite_version() as version').get() as {
+        version: string;
+      };
       return result.version;
     },
     migrate: async () => {},
@@ -67,12 +90,22 @@ function createAppleSyncTestDbService(db: Database.Database): DatabaseService {
     getPendingMigrations: async () => [],
     getExecutedMigrations: async () => [],
     getDatabaseStats: async () => ({
-      page_count: 0, page_size: 4096, freelist_count: 0, schema_version: 0,
-      user_version: 0, application_id: 0, auto_vacuum: 0, incremental_vacuum: 0, wal_autocheckpoint: 0
+      page_count: 0,
+      page_size: 4096,
+      freelist_count: 0,
+      schema_version: 0,
+      user_version: 0,
+      application_id: 0,
+      auto_vacuum: 0,
+      incremental_vacuum: 0,
+      wal_autocheckpoint: 0,
     }),
     getRawDatabase: () => db,
     getEncryptionKeyStatus: async () => ({
-      isSecureStorageAvailable: false, hasSecureKey: false, hasLegacyKey: false, storageMethod: 'none' as const
+      isSecureStorageAvailable: false,
+      hasSecureKey: false,
+      hasLegacyKey: false,
+      storageMethod: 'none' as const,
     }),
     migrateLegacyEncryptionKey: async () => false,
     regenerateEncryptionKey: async () => {},
@@ -120,7 +153,11 @@ const KG_APPROACH_SCHEMA = `
 `;
 
 // Benchmark helper
-function benchmark(name: string, iterations: number, fn: () => void | Promise<void>): Promise<number> {
+function benchmark(
+  name: string,
+  iterations: number,
+  fn: () => void | Promise<void>
+): Promise<number> {
   return new Promise(async (resolve) => {
     const startTime = performance.now();
 
@@ -167,7 +204,7 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
           last_synced: new Date(),
           sync_status: 'synced',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         });
       }
     });
@@ -177,7 +214,9 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
         'Repository: findByAppleId (dedicated table + index)',
         1000,
         async () => {
-          await repository.findByAppleId(`ABPerson:${Math.floor(Math.random() * 1000)}`);
+          await repository.findByAppleId(
+            `ABPerson:${Math.floor(Math.random() * 1000)}`
+          );
         }
       );
 
@@ -206,7 +245,7 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
             last_synced: new Date().toISOString(),
             sync_status: 'synced',
             sync_direction: 'bidirectional',
-            metadata: {}
+            metadata: {},
           })
         );
       }
@@ -216,20 +255,26 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
         1000,
         () => {
           const randomId = Math.floor(Math.random() * 1000);
-          kgDb.prepare(`
+          kgDb
+            .prepare(
+              `
             SELECT * FROM entities
             WHERE type = 'SyncState'
               AND json_extract(properties, '$.apple_identifier') = ?
               AND is_current = 1
               AND deleted_at IS NULL
-          `).get(`ABPerson:${randomId}`);
+          `
+            )
+            .get(`ABPerson:${randomId}`);
         }
       );
 
       kgDb.close();
 
       // KG approach will be slower due to JSON parsing
-      console.log(`\n⚠️  KG approach is ${(avgTime / 0.5).toFixed(1)}x slower than repository approach`);
+      console.log(
+        `\n⚠️  KG approach is ${(avgTime / 0.5).toFixed(1)}x slower than repository approach`
+      );
     });
   });
 
@@ -247,8 +292,8 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
             sync_status: 'synced',
             sync_direction: 'bidirectional',
             metadata: {
-              sync_started_at: new Date().toISOString()
-            }
+              sync_started_at: new Date().toISOString(),
+            },
           });
         }
       );
@@ -266,7 +311,7 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
           last_synced: new Date(),
           sync_status: i % 2 === 0 ? 'synced' : 'pending',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         });
       }
 
@@ -293,7 +338,7 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
           last_synced: new Date(),
           sync_status: 'synced',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         });
       }
 
@@ -327,11 +372,16 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
           id: `sync-stats-${i}`,
           apple_identifier: `ABPerson:stats-${i}`,
           last_synced: new Date(),
-          sync_status: i % 4 === 0 ? 'pending' :
-                       i % 4 === 1 ? 'synced' :
-                       i % 4 === 2 ? 'conflict' : 'error',
+          sync_status:
+            i % 4 === 0
+              ? 'pending'
+              : i % 4 === 1
+                ? 'synced'
+                : i % 4 === 2
+                  ? 'conflict'
+                  : 'error',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         });
       }
     });
@@ -364,13 +414,15 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
           last_synced: new Date(),
           sync_status: i % 2 === 0 ? 'synced' : 'pending',
           sync_direction: 'bidirectional',
-          metadata: {}
+          metadata: {},
         });
       }
 
       const insertDuration = performance.now() - insertStartTime;
       console.log(`  Insert time: ${insertDuration.toFixed(2)}ms`);
-      console.log(`  Insert rate: ${(10000 / (insertDuration / 1000)).toFixed(0)} ops/sec`);
+      console.log(
+        `  Insert rate: ${(10000 / (insertDuration / 1000)).toFixed(0)} ops/sec`
+      );
 
       // Test query performance at scale
       const queryStartTime = performance.now();
@@ -407,17 +459,20 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
             metadata: {
               sync_started_at: new Date().toISOString(),
               sync_completed_at: new Date().toISOString(),
-              error_count: 0
-            }
+              error_count: 0,
+            },
           });
         }
 
         const finalMemory = process.memoryUsage();
-        const heapUsed = (finalMemory.heapUsed - initialMemory.heapUsed) / 1024 / 1024;
+        const heapUsed =
+          (finalMemory.heapUsed - initialMemory.heapUsed) / 1024 / 1024;
 
         console.log(`\nMemory Usage (1000 sync states):`);
         console.log(`  Heap used: ${heapUsed.toFixed(2)} MB`);
-        console.log(`  Per sync state: ${(heapUsed / 1000 * 1024).toFixed(2)} KB`);
+        console.log(
+          `  Per sync state: ${((heapUsed / 1000) * 1024).toFixed(2)} KB`
+        );
 
         // Should be memory efficient
         expect(heapUsed).toBeLessThan(10); // < 10MB for 1000 records
@@ -429,9 +484,13 @@ describe('AppleSyncStateRepository Performance Benchmarks', () => {
 describe('Performance Comparison Summary', () => {
   it('should display performance comparison table', () => {
     console.log('\n');
-    console.log('═══════════════════════════════════════════════════════════════════');
+    console.log(
+      '═══════════════════════════════════════════════════════════════════'
+    );
     console.log('        PERFORMANCE COMPARISON: Repository vs KG Approach');
-    console.log('═══════════════════════════════════════════════════════════════════');
+    console.log(
+      '═══════════════════════════════════════════════════════════════════'
+    );
     console.log('');
     console.log('Operation              | Repository | KG Approach | Speedup');
     console.log('─────────────────────── | ────────── | ─────────── | ───────');
@@ -447,11 +506,15 @@ describe('Performance Comparison Summary', () => {
     console.log('Memory per record      |   ~10KB    |   ~16KB     |  1.6x  ');
     console.log('');
     console.log('CONCLUSION:');
-    console.log('  ✅ Repository pattern is 2-50x faster depending on operation');
+    console.log(
+      '  ✅ Repository pattern is 2-50x faster depending on operation'
+    );
     console.log('  ✅ Maintains performance at scale (10K+ records)');
     console.log('  ✅ More memory efficient (no JSON parsing overhead)');
     console.log('  ✅ Simpler queries, better for database optimizer');
-    console.log('═══════════════════════════════════════════════════════════════════');
+    console.log(
+      '═══════════════════════════════════════════════════════════════════'
+    );
     console.log('');
   });
 });

@@ -265,6 +265,13 @@ describe('useLinkedInExtensionStatus', () => {
         }
       );
 
+      // React emits a console.error when state is updated on an unmounted
+      // component ("Can't perform a React state update..."). Spy so we can
+      // assert the hook cleaned up correctly.
+      const consoleErrorSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+
       const { result, unmount } = renderHook(() =>
         useLinkedInExtensionStatus()
       );
@@ -273,13 +280,24 @@ describe('useLinkedInExtensionStatus', () => {
         result.current.startPolling();
       });
 
-      // Unmount before the poll interval fires
       unmount();
 
-      // Advancing timers after unmount should not throw React state-update warnings
+      // Advance past the poll interval — if cleanup failed, a state update
+      // would fire and trigger the React warning.
       await act(async () => {
         await vi.advanceTimersByTimeAsync(6000);
       });
+
+      const stateUpdateWarnings = consoleErrorSpy.mock.calls.filter((args) =>
+        args.some(
+          (a) =>
+            typeof a === 'string' &&
+            /can'?t perform a React state update/i.test(a)
+        )
+      );
+      expect(stateUpdateWarnings).toHaveLength(0);
+
+      consoleErrorSpy.mockRestore();
     });
 
     it('stops intervals on unmount so IPC is no longer called', async () => {

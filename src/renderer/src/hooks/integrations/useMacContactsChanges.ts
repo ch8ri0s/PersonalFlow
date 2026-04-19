@@ -53,6 +53,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
     setDetecting(true);
     setError(null);
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.macContacts.detectChanges();
       if (result?.success && result.data) {
         // Refresh changes list after detection
@@ -73,6 +74,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const refreshChangesInternal = async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.macContacts.getDetectedChanges();
       if (result?.success && result.data) {
         setChanges(result.data.map(transformDetectedChange));
@@ -96,6 +98,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const acceptChange = useCallback(async (changeId: string) => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.macContacts.acceptChange({ changeId });
       if (result?.success) {
         setChanges((prev) => prev.filter((c) => c.id !== changeId));
@@ -111,6 +114,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const ignoreChange = useCallback(async (changeId: string) => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.macContacts.ignoreChange({ changeId });
       if (result?.success) {
         setChanges((prev) => prev.filter((c) => c.id !== changeId));
@@ -126,6 +130,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const acceptAll = useCallback(async (contactId: string) => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.macContacts.acceptAllChanges({
         contactId,
       });
@@ -143,6 +148,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const refreshStats = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.macContacts.getChangeStats();
       if (result?.success && result.data) {
         setStats(result.data);

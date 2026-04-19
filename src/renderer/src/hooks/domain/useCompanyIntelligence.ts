@@ -153,6 +153,7 @@ export const useCompanyIntelligence = () => {
         };
 
         // Listen for progress updates
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const progressCleanup = window.kg?.on?.(
           'company-intelligence-progress',
           progressHandler

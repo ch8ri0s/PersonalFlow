@@ -168,6 +168,32 @@ export default [
     },
   },
 
+  // Renderer IPC gate — renderer code must go through typed clients in
+  // `src/renderer/src/ipc/*` instead of touching the preload-injected
+  // `window.kg` API directly. The raw `window.kg.invoke(channel, ...)`
+  // escape hatch remains allowed for channels that don't yet have a typed
+  // client. The `src/renderer/src/ipc/**` infrastructure is exempt so it
+  // can keep wiring the typed clients onto `window.kg`.
+  {
+    files: ['src/renderer/src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/renderer/src/ipc/**/*.{ts,tsx}',
+      'src/renderer/src/**/__tests__/**',
+      'src/renderer/src/**/*.test.{ts,tsx}',
+    ],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "MemberExpression[object.type='MemberExpression'][object.object.name='window'][object.property.name='kg']:not([property.name='invoke'])",
+          message:
+            'Do not access window.kg.* directly from the renderer. Use a typed client from src/renderer/src/ipc/clients (createIPCClient / createDirectIPCClient), or fall back to window.kg.invoke(channel, params) for channels that do not yet have a typed client. See MEMORY.md → "Typed IPC client required for all renderer calls".',
+        },
+      ],
+    },
+  },
+
   // Stricter rules for renderer components
   {
     files: ['src/renderer/**/*.tsx'],

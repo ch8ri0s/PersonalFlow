@@ -146,6 +146,7 @@ export const GmailOnboarding: React.FC = () => {
         unsubscribeRef.current();
       }
 
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       unsubscribeRef.current = window.kg.gmailScan.onProgress((progress) => {
         if (!mountedRef.current) return;
 
@@ -165,6 +166,7 @@ export const GmailOnboarding: React.FC = () => {
       });
 
       // Trigger the scan
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const scanResult = await window.kg.gmailScan.start();
 
       if (!mountedRef.current) return;
@@ -185,6 +187,7 @@ export const GmailOnboarding: React.FC = () => {
    */
   const fetchFinalResults = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const suggestionsResult = await window.kg.gmailScan.createSuggestions();
 
       if (!mountedRef.current) return;

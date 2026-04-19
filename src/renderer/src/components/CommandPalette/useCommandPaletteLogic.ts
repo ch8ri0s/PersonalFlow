@@ -286,7 +286,7 @@ export const useCommandPaletteLogic = (
           );
           setNlResults(mapped);
         } else {
-          const errorCode = (res as { error_code?: string }).error_code;
+          const errorCode = (res as { errorCode?: string }).errorCode;
           if (errorCode === 'NL_QUERY_NO_PROVIDER') {
             setNlError('noProvider');
           } else if (errorCode === 'NL_QUERY_PARSE_ERROR') {

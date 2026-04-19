@@ -5,6 +5,7 @@
 
 import { useState, useCallback } from 'react';
 import type { DetectedChange, ChangeStats } from '../../types/macContacts';
+import { appleSyncClient } from '../../ipc/clients';
 
 function transformDetectedChange(raw: any): DetectedChange {
   return {
@@ -53,12 +54,14 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
     setDetecting(true);
     setError(null);
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.macContacts.detectChanges();
+      const result = await appleSyncClient.detectChanges();
       if (result?.success && result.data) {
         // Refresh changes list after detection
         await refreshChangesInternal();
-        return result.data;
+        return {
+          total: result.data.total,
+          changes: result.data.changes.map(transformDetectedChange),
+        };
       }
       if (result?.error) {
         setError(result.error);
@@ -74,8 +77,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const refreshChangesInternal = async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.macContacts.getDetectedChanges();
+      const result = await appleSyncClient.getDetectedChanges();
       if (result?.success && result.data) {
         setChanges(result.data.map(transformDetectedChange));
       }
@@ -98,8 +100,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const acceptChange = useCallback(async (changeId: string) => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.macContacts.acceptChange({ changeId });
+      const result = await appleSyncClient.acceptChange({ changeId });
       if (result?.success) {
         setChanges((prev) => prev.filter((c) => c.id !== changeId));
         return true;
@@ -114,8 +115,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const ignoreChange = useCallback(async (changeId: string) => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.macContacts.ignoreChange({ changeId });
+      const result = await appleSyncClient.ignoreChange({ changeId });
       if (result?.success) {
         setChanges((prev) => prev.filter((c) => c.id !== changeId));
         return true;
@@ -130,8 +130,7 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const acceptAll = useCallback(async (contactId: string) => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.macContacts.acceptAllChanges({
+      const result = await appleSyncClient.acceptAllChanges({
         contactId,
       });
       if (result?.success) {
@@ -148,10 +147,17 @@ export function useMacContactsChanges(): UseMacContactsChangesReturn {
 
   const refreshStats = useCallback(async () => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.macContacts.getChangeStats();
+      const result = await appleSyncClient.getChangeStats();
       if (result?.success && result.data) {
-        setStats(result.data);
+        const raw = result.data as Partial<ChangeStats> & {
+          applied?: number;
+        };
+        setStats({
+          pending: raw.pending ?? 0,
+          accepted: raw.accepted ?? 0,
+          ignored: raw.ignored ?? 0,
+          applied: raw.applied ?? 0,
+        });
       }
     } catch {
       // Silently fail on stats refresh

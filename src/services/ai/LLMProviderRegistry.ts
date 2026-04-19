@@ -25,6 +25,9 @@ import type {
 } from '../kg/privacy/ConsentService';
 import type { SecureConfigService } from '../kg/SecureConfigService';
 import type { SettingsService } from '../kg/SettingsService';
+import type { AICloudProvider, AIMode } from './types';
+import { AIModeProviderUnavailableError } from './types';
+import { derivePreferredTier } from './helpers/AIModeSync';
 
 /** Cache TTL for Ollama availability checks (5 seconds) */
 const OLLAMA_CACHE_TTL_MS = 5000;
@@ -57,6 +60,10 @@ export class LLMProviderRegistry {
   private registry: ProviderRegistryInstance | null = null;
   private config: LLMConfig;
   private ollamaCache: OllamaAvailabilityCache | null = null;
+  /** User-selected AI mode from `ai.mode` setting (Layer 2 authoritative). */
+  private mode: AIMode = 'local';
+  /** Active cloud provider when `mode='cloud'`. */
+  private cloudProvider: AICloudProvider = 'anthropic';
 
   constructor(
     private readonly secureConfigService: SecureConfigService,
@@ -100,19 +107,43 @@ export class LLMProviderRegistry {
     const [anthropicKey, openaiKey, mistralKey] =
       await this.loadCloudApiKeys(encryptionAvailable);
 
-    const preferredTierResult =
-      await this.settingsService.getSetting('ai.preferredTier');
-    const localModelDeletedResult = await this.settingsService.getSetting(
-      'ai.localModelDeleted'
-    );
+    // Layer 2: ai.mode + ai.cloudProvider are authoritative. preferredTier is
+    // kept in sync by the renderer via derivePreferredTier() for legacy readers.
+    const [modeResult, cloudProviderResult, localModelDeletedResult] =
+      await Promise.all([
+        this.settingsService.getSetting('ai.mode'),
+        this.settingsService.getSetting('ai.cloudProvider'),
+        this.settingsService.getSetting('ai.localModelDeleted'),
+      ]);
+
+    const modeValue = modeResult.data as string | null;
+    if (
+      modeValue === 'local' ||
+      modeValue === 'cloud' ||
+      modeValue === 'ollama'
+    ) {
+      this.mode = modeValue;
+    } else {
+      this.mode = 'local';
+    }
+
+    const cloudProviderValue = cloudProviderResult.data as string | null;
+    if (
+      cloudProviderValue === 'anthropic' ||
+      cloudProviderValue === 'openai' ||
+      cloudProviderValue === 'mistral'
+    ) {
+      this.cloudProvider = cloudProviderValue;
+    } else {
+      this.cloudProvider = 'anthropic';
+    }
 
     this.config = {
       ollamaUrl: 'http://localhost:11434',
       anthropicApiKey: anthropicKey,
       openaiApiKey: openaiKey,
       mistralApiKey: mistralKey,
-      preferredTier: ((preferredTierResult.data as string | null) ??
-        'auto') as LLMConfig['preferredTier'],
+      preferredTier: derivePreferredTier(this.mode, this.cloudProvider),
       localModelDeleted:
         (localModelDeletedResult.data as boolean | null) ?? false,
     };
@@ -222,71 +253,75 @@ export class LLMProviderRegistry {
   }
 
   /**
-   * Select the best available model ID for the given task.
+   * Select the model ID for the given task.
    *
-   * Returns null when no provider is available — callers should fall back to
-   * the existing Gemma-3-1B-IT path via AIProviderManager.
-   *
-   * Priority: user preference > Ollama > Anthropic > OpenAI > Mistral > null
+   * Layer 2 (strict mode enforcement):
+   * - mode='local'  → returns null so callers route to the in-app Gemma SLM
+   *   via AIProviderManager. No cloud/ollama substitution.
+   * - mode='ollama' → throws AIModeProviderUnavailableError if Ollama is
+   *   unreachable; otherwise returns the Ollama model ID.
+   * - mode='cloud'  → returns the model ID for the user-selected
+   *   `cloudProvider`. Throws AIModeProviderUnavailableError if that
+   *   provider has no API key or consent. Does NOT fall back to another
+   *   cloud provider (single-provider-at-a-time privacy principle).
    */
   async selectModel(_task: LLMTask): Promise<string | null> {
-    // 1. User preference (if configured and not 'auto')
-    if (this.config.preferredTier && this.config.preferredTier !== 'auto') {
-      const preferred = await this.resolvePreferredTier(
-        this.config.preferredTier
-      );
-      if (preferred) return preferred;
+    if (this.mode === 'local') {
+      return null;
     }
 
-    // 2. Ollama — local, no consent needed
-    if (await this.isOllamaAvailable()) {
+    if (this.mode === 'ollama') {
+      if (!(await this.isOllamaAvailable())) {
+        throw new AIModeProviderUnavailableError(
+          'ollama',
+          'ollama_unreachable',
+          'Ollama is not running or unreachable on ' +
+            (this.config.ollamaUrl ?? 'http://localhost:11434')
+        );
+      }
       return `${LLMTier.LOCAL_OLLAMA}:${DEFAULT_OLLAMA_MODEL}`;
     }
 
-    // 3. Anthropic
-    if (this.config.anthropicApiKey) {
-      return `${LLMTier.CLOUD_ANTHROPIC}:${DEFAULT_ANTHROPIC_MODEL}`;
+    // mode === 'cloud'
+    switch (this.cloudProvider) {
+      case 'anthropic':
+        if (!this.config.anthropicApiKey) {
+          throw new AIModeProviderUnavailableError(
+            'cloud',
+            'no_api_key',
+            'Anthropic API key is not configured or consent not granted'
+          );
+        }
+        return `${LLMTier.CLOUD_ANTHROPIC}:${DEFAULT_ANTHROPIC_MODEL}`;
+      case 'openai':
+        if (!this.config.openaiApiKey) {
+          throw new AIModeProviderUnavailableError(
+            'cloud',
+            'no_api_key',
+            'OpenAI API key is not configured or consent not granted'
+          );
+        }
+        return `${LLMTier.CLOUD_OPENAI}:${DEFAULT_OPENAI_MODEL}`;
+      case 'mistral':
+        if (!this.config.mistralApiKey) {
+          throw new AIModeProviderUnavailableError(
+            'cloud',
+            'no_api_key',
+            'Mistral API key is not configured or consent not granted'
+          );
+        }
+        return `${LLMTier.CLOUD_MISTRAL}:${DEFAULT_MISTRAL_MODEL}`;
     }
-
-    // 4. OpenAI
-    if (this.config.openaiApiKey) {
-      return `${LLMTier.CLOUD_OPENAI}:${DEFAULT_OPENAI_MODEL}`;
-    }
-
-    // 5. Mistral
-    if (this.config.mistralApiKey) {
-      return `${LLMTier.CLOUD_MISTRAL}:${DEFAULT_MISTRAL_MODEL}`;
-    }
-
-    // 6. No provider available — caller falls back to existing Gemma-3-1B-IT path
-    return null;
   }
 
-  /**
-   * Resolve the user's preferred tier to a model ID, if that tier is available.
-   * Returns null if the preferred tier is not reachable.
-   */
-  private async resolvePreferredTier(tier: LLMTier): Promise<string | null> {
-    switch (tier) {
-      case LLMTier.LOCAL_OLLAMA:
-        return (await this.isOllamaAvailable())
-          ? `${LLMTier.LOCAL_OLLAMA}:${DEFAULT_OLLAMA_MODEL}`
-          : null;
-      case LLMTier.CLOUD_ANTHROPIC:
-        return this.config.anthropicApiKey
-          ? `${LLMTier.CLOUD_ANTHROPIC}:${DEFAULT_ANTHROPIC_MODEL}`
-          : null;
-      case LLMTier.CLOUD_OPENAI:
-        return this.config.openaiApiKey
-          ? `${LLMTier.CLOUD_OPENAI}:${DEFAULT_OPENAI_MODEL}`
-          : null;
-      case LLMTier.CLOUD_MISTRAL:
-        return this.config.mistralApiKey
-          ? `${LLMTier.CLOUD_MISTRAL}:${DEFAULT_MISTRAL_MODEL}`
-          : null;
-      default:
-        return null;
-    }
+  /** Current user-selected AI mode. Exposed for UI/IPC consumers. */
+  getMode(): AIMode {
+    return this.mode;
+  }
+
+  /** Current active cloud provider when mode='cloud'. */
+  getCloudProvider(): AICloudProvider {
+    return this.cloudProvider;
   }
 
   /**
@@ -380,6 +415,22 @@ export class LLMProviderRegistry {
       hasOpenAI: this.config.openaiApiKey !== null,
       hasMistral: this.config.mistralApiKey !== null,
       preferredTier: this.config.preferredTier,
+    });
+  }
+
+  /**
+   * Re-read `ai.mode` and `ai.cloudProvider` from settings.
+   * Called by the AI Providers panel after the user switches mode.
+   * Also rebuilds the underlying provider registry so new cloud keys
+   * picked up at the same time take effect.
+   */
+  async reloadMode(): Promise<void> {
+    await this.loadConfig();
+    this.ollamaCache = null;
+    this.buildRegistry();
+    logger.info('[LLMProviderRegistry] Mode reloaded', {
+      mode: this.mode,
+      cloudProvider: this.cloudProvider,
     });
   }
 }

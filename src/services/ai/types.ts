@@ -126,11 +126,43 @@ export interface ProviderConfig {
 }
 
 /**
+ * User-selected AI mode. Single source of truth for where text generation
+ * (chat/summaries) is routed. Embeddings, entity extraction, and duplicate
+ * detection always run locally on Transformers.js regardless of this value.
+ */
+export type AIMode = 'local' | 'cloud' | 'ollama';
+
+/**
+ * Cloud LLM provider when AIMode='cloud'. Exactly one is active.
+ */
+export type AICloudProvider = 'anthropic' | 'openai' | 'mistral';
+
+/**
  * AI Provider Manager configuration
  */
 export interface AIProviderManagerConfig {
   preferredProvider?: 'auto' | 'transformers' | 'ollama';
+  /**
+   * @deprecated Use `fallbackChain` instead. Retained for backward compatibility.
+   * When true and `fallbackChain` is not provided, a legacy single-step fallback
+   * to `transformers` is applied.
+   */
   enableFallback?: boolean;
+  /**
+   * Ordered list of provider names to try if the active provider fails.
+   * Empty array = no fallback (strict mode). Takes precedence over
+   * `enableFallback`.
+   */
+  fallbackChain?: string[];
+  /**
+   * User-selected AI mode read from `ai.mode` setting. Drives provider
+   * selection and whether cross-mode fallback is allowed.
+   */
+  mode?: AIMode;
+  /**
+   * Active cloud provider when `mode='cloud'`. Meaningless otherwise.
+   */
+  cloudProvider?: AICloudProvider;
 }
 
 /**
@@ -176,5 +208,30 @@ export class AIAllProvidersUnavailableError extends Error {
   constructor(message?: string) {
     super(message || 'All AI providers are currently unavailable');
     this.name = 'AIAllProvidersUnavailableError';
+  }
+}
+
+/**
+ * Thrown when the user-selected AI mode cannot be honored — e.g. `mode='cloud'`
+ * but the selected `cloudProvider` has no API key or consent, or `mode='ollama'`
+ * but Ollama is not running. Never fall back across modes when this is thrown.
+ */
+export class AIModeProviderUnavailableError extends Error {
+  constructor(
+    public mode: AIMode,
+    public reason:
+      | 'no_api_key'
+      | 'consent_missing'
+      | 'ollama_unreachable'
+      | 'slm_not_installed'
+      | 'unknown',
+    public details?: string
+  ) {
+    super(
+      `AI mode '${mode}' cannot be used: ${reason}${
+        details ? ` (${details})` : ''
+      }`
+    );
+    this.name = 'AIModeProviderUnavailableError';
   }
 }

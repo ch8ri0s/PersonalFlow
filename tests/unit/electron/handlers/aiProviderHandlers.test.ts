@@ -28,6 +28,7 @@ vi.mock('../../../../src/electron/handlers/migrated/privacyHandlers', () => ({
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp/test-userData' },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
+  BrowserWindow: { getAllWindows: () => [] },
 }));
 
 vi.mock('../../../../src/utils/logger', () => ({
@@ -41,11 +42,17 @@ const mockFactory = { register: mockRegister } as any;
 // Mock services
 const mockSetSetting = vi.fn().mockResolvedValue({ success: true });
 const mockGetSetting = vi.fn().mockResolvedValue({ success: false });
+const mockDownloadLocalTextModel = vi
+  .fn()
+  .mockResolvedValue({ modelId: 'onnx-community/gemma-3-1b-it-ONNX' });
 const mockServices = {
   db: {},
   kgSettingsService: {
     setSetting: mockSetSetting,
     getSetting: mockGetSetting,
+  },
+  aiProviderManager: {
+    downloadLocalTextModel: mockDownloadLocalTextModel,
   },
 } as any;
 
@@ -209,7 +216,7 @@ describe('aiProviderHandlers', () => {
 
   // ── redownloadLocalModel ──
 
-  it('redownloadLocalModel clears deletion flag', async () => {
+  it('redownloadLocalModel clears deletion flag and triggers real download', async () => {
     const result = await handlers['ai:redownloadLocalModel'](
       {},
       {} as any,
@@ -222,6 +229,23 @@ describe('aiProviderHandlers', () => {
         value: 'false',
       })
     );
+    expect(mockDownloadLocalTextModel).toHaveBeenCalled();
+  });
+
+  it('redownloadLocalModel restores deletion flag when download fails', async () => {
+    mockDownloadLocalTextModel.mockRejectedValueOnce(new Error('network down'));
+    const result = await handlers['ai:redownloadLocalModel'](
+      {},
+      {} as any,
+      {} as any
+    );
+    expect(result.success).toBe(false);
+    // First call: set to 'false' (initiating); second call: restored to 'true'
+    const restoreCall = mockSetSetting.mock.calls.find(
+      ([arg]) =>
+        arg && arg.key === 'ai.localModelDeleted' && arg.value === 'true'
+    );
+    expect(restoreCall).toBeTruthy();
   });
 
   // ── kgSettingsService null ──

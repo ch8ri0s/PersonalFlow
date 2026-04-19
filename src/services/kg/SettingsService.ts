@@ -1025,6 +1025,30 @@ export class SettingsService extends BaseService {
         is_user_configurable: true,
       },
       {
+        key: 'ai.mode',
+        value: 'local',
+        category: 'ai',
+        description:
+          'User-selected AI mode: local (in-app SLM), cloud (Anthropic/OpenAI/Mistral), or ollama. Embeddings, entity extraction, and duplicate detection always run locally regardless of this setting.',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.cloudProvider',
+        value: 'anthropic',
+        category: 'ai',
+        description:
+          'Active cloud LLM provider when ai.mode=cloud (anthropic, openai, or mistral). Exactly one provider is active at a time.',
+        is_user_configurable: true,
+      },
+      {
+        key: 'ai.modeBannerDismissed',
+        value: false,
+        category: 'ai',
+        description:
+          'One-time dismissal flag for the AI mode migration banner shown to users with saved cloud keys.',
+        is_user_configurable: true,
+      },
+      {
         key: 'sync.auto_backup',
         value: true,
         category: 'sync',

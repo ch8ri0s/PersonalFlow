@@ -5,6 +5,13 @@
 
 export type ProviderName = 'anthropic' | 'openai' | 'mistral';
 
+/**
+ * User-selected AI mode. Mirrors backend `AIMode` — kept in sync via the
+ * `ai.mode` setting. Frontend convention is camelCase; value strings stay
+ * lowercase to match the backend.
+ */
+export type AIMode = 'local' | 'cloud' | 'ollama';
+
 export interface ProviderState {
   hasKey: boolean;
   maskedKey: string | null;

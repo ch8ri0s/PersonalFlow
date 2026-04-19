@@ -119,17 +119,13 @@ jobs:
             exit 1
           fi
 
-  # --- Unit tests (Linux — sharded for speed) ---
+  # --- Unit tests (Linux — no macOS needed for Node.js tests) ---
   tests:
-    name: Tests (${{ matrix.shard }})
+    name: Tests
     runs-on: ubuntu-latest
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 8
-    strategy:
-      matrix:
-        shard: [1/2, 2/2]
-      fail-fast: false
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -139,7 +135,7 @@ jobs:
       - run: npm ci --prefer-offline --ignore-scripts
       - run: npm run rebuild:node
       - name: Run tests
-        run: npm run test:ci:unit -- --shard ${{ matrix.shard }}
+        run: npm run test:ci:unit
         env:
           CI: true
           NODE_ENV: test
@@ -179,7 +175,11 @@ jobs:
           - os: windows-latest
             platform: Windows
       fail-fast: false
-    timeout-minutes: 30
+    # macOS notarization of both DMG + ZIP can exceed 30 min on busy Apple
+    # servers. v0.6.4 was cancelled at the 30-min mark immediately after all
+    # artifacts had uploaded successfully. 45 min gives headroom without
+    # letting a truly stuck job hang for hours.
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -204,12 +204,15 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
 
-  # --- Publish user-friendly release notes (runs after both platform builds) ---
+  # Publish user-friendly release notes after platform builds.
+  # All event inputs flow through env: vars — no direct interpolation in run scripts.
   release-notes:
     name: Release Notes
     runs-on: ubuntu-latest
     needs: release
-    if: github.event_name == 'release'
+    # Run even when release job was cancelled (e.g. macOS hit timeout after
+    # all artifacts had already uploaded), but skip if release never started.
+    if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -221,7 +224,6 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Find the previous release tag
           PREV_TAG=$(gh release list --limit 10 --json tagName,isPrerelease \
             --jq "[.[] | select(.isPrerelease == false and .tagName != \"$TAG\")] | .[0].tagName" || echo "")
 
@@ -231,13 +233,12 @@ jobs:
             COMMITS=$(git log --oneline --no-merges "$PREV_TAG".."$TAG" 2>/dev/null || git log --oneline --no-merges -50)
           fi
 
-          # Categorize commits into user-friendly sections
           FEATURES=""
           FIXES=""
           IMPROVEMENTS=""
 
           while IFS= read -r line; do
-            MSG="${line#* }"  # Strip commit hash
+            MSG="${line#* }"
             case "$MSG" in
               feat*)
                 CLEAN=$(echo "$MSG" | sed -E 's/^feat(\([^)]*\))?:\s*//')
@@ -291,7 +292,6 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          # Wait for electron-builder to create the release on the artifacts repo
           sleep 15
           gh release edit "$TAG" \
             --repo ch8ri0s/personalflow-releases \
@@ -303,7 +303,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          # Only overwrite source repo notes if they are minimal (< 200 chars)
           CURRENT_BODY=$(gh release view "$TAG" --json body -q '.body' | wc -c)
           if [ "$CURRENT_BODY" -lt 200 ]; then
             gh release edit "$TAG" --notes-file /tmp/release-notes.md

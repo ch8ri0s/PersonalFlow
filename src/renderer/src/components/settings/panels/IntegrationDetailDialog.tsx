@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Clock,
   AlertTriangle,
+  Trash2,
 } from 'lucide-react';
 import {
   Dialog,
@@ -69,6 +70,7 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   service,
   onRefresh,
   onDisconnect,
+  onResetImports,
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
@@ -373,6 +375,23 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
           >
             {service.status.connected && (
               <>
+                {isMacContacts && onResetImports && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      onResetImports();
+                      onOpenChange(false);
+                    }}
+                    className="mr-auto text-destructive hover:text-destructive"
+                    data-testid="integration-detail-reset-imports-button"
+                  >
+                    <Trash2 className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                    {tSettings(
+                      'integrations.macContacts.deleteImportedContacts'
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"

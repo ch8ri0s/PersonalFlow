@@ -205,7 +205,6 @@ const config = {
   dmg: {
     title: 'PersonalFLOW ${version}',
     icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
-    background: 'assets/dmg-background.png',
     window: {
       width: 540,
       height: 380

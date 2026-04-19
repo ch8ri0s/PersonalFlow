@@ -432,19 +432,71 @@ async function launchApp(): Promise<{
   return { electronApp, page, testProfileDir };
 }
 
-async function switchToGraphMode(page: Page) {
-  // Click graph mode toggle
-  const toggleBtn = page.locator('[data-testid="view-mode-graph"]');
+/**
+ * Read the current view mode from the ViewModeToggle's aria-checked state.
+ * Returns 'graph', 'classic', or null if the toggle isn't rendered.
+ *
+ * Why aria-checked (not the Zustand store or localStorage): the radiogroup is
+ * the source of truth the user sees. localStorage can lag behind a click, and
+ * Zustand internals aren't exposed on window. aria-checked flips synchronously
+ * with the React re-render, so it's the cleanest observable signal.
+ */
+async function getCurrentViewMode(
+  page: Page
+): Promise<'classic' | 'graph' | null> {
+  for (const mode of ['classic', 'graph'] as const) {
+    const btn = page.locator(`[data-testid="view-mode-${mode}"]`);
+    if (!(await btn.isVisible({ timeout: 1_000 }).catch(() => false))) {
+      continue;
+    }
+    if ((await btn.getAttribute('aria-checked')) === 'true') {
+      return mode;
+    }
+  }
+  return null;
+}
+
+/**
+ * Switch the view mode to `target` and verify the change via aria-checked.
+ * Skips the click if already in target mode. Falls back to localStorage +
+ * reload if the toggle isn't rendered (onboarding, splash, etc.).
+ *
+ * Used by both switchToGraphMode and switchToClassicMode to avoid the
+ * earlier "click blindly and sleep" pattern that masked failures when the
+ * toggle button wasn't actually present.
+ */
+async function setViewMode(page: Page, target: 'classic' | 'graph') {
+  if ((await getCurrentViewMode(page)) === target) {
+    console.log(`  Already in ${target} mode — skipping toggle`);
+    return;
+  }
+
+  const toggleBtn = page.locator(`[data-testid="view-mode-${target}"]`);
   if (await toggleBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
     await toggleBtn.click();
-  } else {
-    // Fallback: set viewMode in localStorage and reload
-    await page.evaluate(() => {
-      localStorage.setItem('viewMode', 'graph');
+    await expect(toggleBtn).toHaveAttribute('aria-checked', 'true', {
+      timeout: 5_000,
     });
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(3_000);
+    return;
   }
+
+  // Toggle not rendered — rehydrate the store from localStorage via reload.
+  await page.evaluate((mode) => {
+    localStorage.setItem('viewMode', mode);
+  }, target);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(3_000);
+  await expect(
+    page.locator(`[data-testid="view-mode-${target}"]`)
+  ).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+}
+
+/**
+ * Switch to graph mode, wait for canvas to mount, and set min-connections=0
+ * so the graph renders with all seeded nodes visible.
+ */
+async function switchToGraphMode(page: Page) {
+  await setViewMode(page, 'graph');
 
   // Wait for graph canvas (lazy-loaded component)
   await page.waitForSelector(
@@ -461,6 +513,14 @@ async function switchToGraphMode(page: Page) {
 
   // Wait for seed data to load via IPC
   await page.waitForTimeout(5_000);
+}
+
+/**
+ * Switch to classic mode (used before seeding data — seed forms live in
+ * classic view, not graph view).
+ */
+async function switchToClassicMode(page: Page) {
+  await setViewMode(page, 'classic');
 }
 
 async function readSidebarStats(
@@ -597,12 +657,8 @@ base.describe('Knowledge Graph — Visual E2E', () => {
     base('should seed 200 contacts and render graph', async () => {
       base.setTimeout(600_000); // 10 min — need ~3 rate-limit pauses
 
-      // Switch back to classic mode to seed more data
-      const classicBtn = page.locator('[data-testid="view-mode-classic"]');
-      if (await classicBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await classicBtn.click();
-        await page.waitForTimeout(2_000);
-      }
+      // Switch back to classic mode to seed more data (verified toggle)
+      await switchToClassicMode(page);
 
       const ids = await seedGraphData(page, 200, 15);
       expect(ids.contactIds.length).toBeGreaterThanOrEqual(190);
@@ -664,11 +720,8 @@ base.describe('Knowledge Graph — Visual E2E', () => {
     base('should seed 1000 contacts and render graph', async () => {
       base.setTimeout(1_800_000); // 30 min — need ~15 rate-limit pauses
 
-      const classicBtn = page.locator('[data-testid="view-mode-classic"]');
-      if (await classicBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await classicBtn.click();
-        await page.waitForTimeout(2_000);
-      }
+      // Switch back to classic mode to seed more data (verified toggle)
+      await switchToClassicMode(page);
 
       const ids = await seedGraphData(page, 1000, 50);
       expect(ids.contactIds.length).toBeGreaterThanOrEqual(950);

@@ -215,14 +215,14 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
   );
 
   const handleModeChange = useCallback(
-    (value: string) => {
+    async (value: string) => {
       if (!isAIMode(value) || value === mode) return;
       if (value === 'cloud' && !cloudConsented) {
         setPendingMode(value);
         setCloudConfirmOpen(true);
         return;
       }
-      void persistMode(value, cloudProvider);
+      await persistMode(value, cloudProvider);
     },
     [mode, cloudConsented, cloudProvider, persistMode]
   );
@@ -247,9 +247,9 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
   }, []);
 
   const handleCloudProviderChange = useCallback(
-    (value: string) => {
+    async (value: string) => {
       if (!isProviderName(value)) return;
-      void persistMode(mode, value);
+      await persistMode(mode, value);
     },
     [mode, persistMode]
   );

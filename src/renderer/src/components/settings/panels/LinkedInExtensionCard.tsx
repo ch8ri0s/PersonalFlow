@@ -63,7 +63,7 @@ const LinkedInExtensionCard: FC<{
         </Button>
         <Button
           onClick={() =>
-            window.open(
+            globalThis.open(
               'https://www.personalflow.ai/alpha/help/chrome-extension',
               '_blank',
               'noopener,noreferrer'

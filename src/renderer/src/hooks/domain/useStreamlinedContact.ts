@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { logger } from '../../utils/logger';
 import {
   contactStreamlinedClient,
@@ -59,6 +59,211 @@ export interface BatchResult {
   };
 }
 
+interface IpcResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+type DuplicateCheckResult = {
+  hasDuplicates: boolean;
+  confidence: number;
+  possibleDuplicates: any[];
+};
+
+type ValidationResult = {
+  isValid: boolean;
+  errors: Record<string, string>;
+};
+
+const NO_DUPLICATES: DuplicateCheckResult = {
+  hasDuplicates: false,
+  confidence: 0,
+  possibleDuplicates: [],
+};
+
+/**
+ * Format a contact's display name for log payloads.
+ */
+function formatContactName(
+  contactData: Pick<StreamlinedContactData, 'firstName' | 'lastName'>
+): string {
+  return `${contactData.firstName} ${contactData.lastName}`;
+}
+
+/**
+ * Run an IPC call wrapped in standard logging + error handling, toggling a
+ * loading flag while the request is in flight.
+ */
+async function runIpcOp<T>(options: {
+  setLoading: (value: boolean) => void;
+  startMessage: string;
+  successMessage: string;
+  failureMessage: string;
+  defaultErrorMessage: string;
+  startContext?: Record<string, unknown>;
+  successContext?: (data: T) => Record<string, unknown>;
+  call: () => Promise<IpcResponse<T>>;
+}): Promise<T> {
+  const {
+    setLoading,
+    startMessage,
+    successMessage,
+    failureMessage,
+    defaultErrorMessage,
+    startContext,
+    successContext,
+    call,
+  } = options;
+
+  setLoading(true);
+  try {
+    logger.debug(startMessage, startContext);
+
+    const result = await call();
+    if (!result.success || result.data === undefined) {
+      throw new Error(result.error || defaultErrorMessage);
+    }
+
+    logger.info(
+      successMessage,
+      successContext ? successContext(result.data) : undefined
+    );
+    return result.data;
+  } catch (error: any) {
+    logger.error(failureMessage, { error });
+    throw error;
+  } finally {
+    setLoading(false);
+  }
+}
+
+/**
+ * Create a single contact using the streamlined workflow.
+ */
+function createContactOp(
+  setIsCreating: (v: boolean) => void,
+  contactData: StreamlinedContactData,
+  options: WorkflowOptions
+): Promise<WorkflowResult> {
+  return runIpcOp<WorkflowResult>({
+    setLoading: setIsCreating,
+    startMessage: 'useStreamlinedContact: Creating contact',
+    successMessage: 'useStreamlinedContact: Contact created successfully',
+    failureMessage: 'useStreamlinedContact: Contact creation failed',
+    defaultErrorMessage: 'Failed to create contact',
+    startContext: { name: formatContactName(contactData), options },
+    successContext: (data) => ({ contactId: data.contactId }),
+    call: () =>
+      contactStreamlinedClient.create({
+        streamlinedData: contactData as unknown as Record<string, unknown>,
+        workflowOptions: options as Record<string, unknown>,
+      }) as Promise<IpcResponse<WorkflowResult>>,
+  });
+}
+
+/**
+ * Quick create with minimal options (background processing).
+ */
+function quickCreateOp(
+  setIsCreating: (v: boolean) => void,
+  contactData: Pick<StreamlinedContactData, 'firstName' | 'lastName'> &
+    Partial<StreamlinedContactData>
+): Promise<WorkflowResult> {
+  return runIpcOp<WorkflowResult>({
+    setLoading: setIsCreating,
+    startMessage: 'useStreamlinedContact: Quick creating contact',
+    successMessage: 'useStreamlinedContact: Quick contact created successfully',
+    failureMessage: 'useStreamlinedContact: Quick contact creation failed',
+    defaultErrorMessage: 'Failed to quick create contact',
+    startContext: { name: formatContactName(contactData) },
+    successContext: (data) => ({ contactId: data.contactId }),
+    call: () =>
+      contactQuickClient.create(
+        contactData as unknown as Record<string, unknown>
+      ) as Promise<IpcResponse<WorkflowResult>>,
+  });
+}
+
+/**
+ * Create multiple contacts in batch.
+ */
+function batchCreateOp(
+  setIsBatchCreating: (v: boolean) => void,
+  contacts: StreamlinedContactData[],
+  options: WorkflowOptions & { batchSize?: number }
+): Promise<BatchResult> {
+  return runIpcOp<BatchResult>({
+    setLoading: setIsBatchCreating,
+    startMessage: 'useStreamlinedContact: Batch creating contacts',
+    successMessage: 'useStreamlinedContact: Batch contacts created',
+    failureMessage: 'useStreamlinedContact: Batch contact creation failed',
+    defaultErrorMessage: 'Failed to batch create contacts',
+    startContext: { count: contacts.length, options },
+    successContext: (data) => ({ summary: data.summary }),
+    call: () =>
+      contactBatchClient.create({
+        contacts: contacts as unknown[],
+        options: options as Record<string, unknown>,
+      }) as Promise<IpcResponse<BatchResult>>,
+  });
+}
+
+/**
+ * Validate contact data before creation. Errors are converted to a result
+ * shape rather than thrown, matching the prior public contract.
+ */
+async function validateContactOp(
+  setIsValidating: (v: boolean) => void,
+  contactData: StreamlinedContactData
+): Promise<ValidationResult> {
+  try {
+    return await runIpcOp<ValidationResult>({
+      setLoading: setIsValidating,
+      startMessage: 'useStreamlinedContact: Validating contact',
+      successMessage: 'useStreamlinedContact: Contact validation completed',
+      failureMessage: 'useStreamlinedContact: Contact validation failed',
+      defaultErrorMessage: 'Validation failed',
+      startContext: { name: formatContactName(contactData) },
+      call: () =>
+        contactStreamlinedClient.validate(
+          contactData as unknown as Record<string, unknown>
+        ) as Promise<IpcResponse<ValidationResult>>,
+    });
+  } catch (error: any) {
+    return {
+      isValid: false,
+      errors: { general: error.message || 'Validation failed' },
+    };
+  }
+}
+
+/**
+ * Check for duplicates without creating. Errors collapse to "no duplicates"
+ * so callers don't need to handle them.
+ */
+async function checkDuplicatesOp(
+  setIsCheckingDuplicates: (v: boolean) => void,
+  contactData: StreamlinedContactData
+): Promise<DuplicateCheckResult> {
+  try {
+    return await runIpcOp<DuplicateCheckResult>({
+      setLoading: setIsCheckingDuplicates,
+      startMessage: 'useStreamlinedContact: Checking duplicates',
+      successMessage: 'useStreamlinedContact: Duplicate check completed',
+      failureMessage: 'useStreamlinedContact: Duplicate check failed',
+      defaultErrorMessage: 'Duplicate check failed',
+      startContext: { name: formatContactName(contactData) },
+      call: () =>
+        contactStreamlinedClient.checkDuplicates(
+          contactData as unknown as Record<string, unknown>
+        ) as Promise<IpcResponse<DuplicateCheckResult>>,
+    });
+  } catch {
+    return NO_DUPLICATES;
+  }
+}
+
 /**
  * Hook for streamlined contact creation with simplified workflow
  */
@@ -68,220 +273,37 @@ export function useStreamlinedContact() {
   const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
   const [isBatchCreating, setIsBatchCreating] = useState(false);
 
-  /**
-   * Create a single contact using streamlined workflow
-   */
   const createContact = useCallback(
-    async (
-      contactData: StreamlinedContactData,
-      options: WorkflowOptions = {}
-    ): Promise<WorkflowResult> => {
-      setIsCreating(true);
-
-      try {
-        logger.debug('useStreamlinedContact: Creating contact', {
-          name: `${contactData.firstName} ${contactData.lastName}`,
-          options,
-        });
-
-        const result = await contactStreamlinedClient.create({
-          streamlinedData: contactData as unknown as Record<string, unknown>,
-          workflowOptions: options as Record<string, unknown>,
-        });
-
-        if (result.success) {
-          const data = result.data as any;
-          logger.info('useStreamlinedContact: Contact created successfully', {
-            contactId: data.contactId,
-          });
-          return data;
-        } else {
-          throw new Error(result.error || 'Failed to create contact');
-        }
-      } catch (error: any) {
-        logger.error('useStreamlinedContact: Contact creation failed', {
-          error,
-        });
-        throw error;
-      } finally {
-        setIsCreating(false);
-      }
-    },
+    (contactData: StreamlinedContactData, options: WorkflowOptions = {}) =>
+      createContactOp(setIsCreating, contactData, options),
     []
   );
 
-  /**
-   * Quick create with minimal options (background processing)
-   */
   const quickCreate = useCallback(
-    async (
+    (
       contactData: Pick<StreamlinedContactData, 'firstName' | 'lastName'> &
         Partial<StreamlinedContactData>
-    ): Promise<WorkflowResult> => {
-      setIsCreating(true);
-
-      try {
-        logger.debug('useStreamlinedContact: Quick creating contact', {
-          name: `${contactData.firstName} ${contactData.lastName}`,
-        });
-
-        const result = await contactQuickClient.create(
-          contactData as unknown as Record<string, unknown>
-        );
-
-        if (result.success) {
-          const data = result.data as any;
-          logger.info(
-            'useStreamlinedContact: Quick contact created successfully',
-            {
-              contactId: data.contactId,
-            }
-          );
-          return data;
-        } else {
-          throw new Error(result.error || 'Failed to quick create contact');
-        }
-      } catch (error: any) {
-        logger.error('useStreamlinedContact: Quick contact creation failed', {
-          error,
-        });
-        throw error;
-      } finally {
-        setIsCreating(false);
-      }
-    },
+    ) => quickCreateOp(setIsCreating, contactData),
     []
   );
 
-  /**
-   * Create multiple contacts in batch
-   */
   const batchCreate = useCallback(
-    async (
+    (
       contacts: StreamlinedContactData[],
       options: WorkflowOptions & { batchSize?: number } = {}
-    ): Promise<BatchResult> => {
-      setIsBatchCreating(true);
-
-      try {
-        logger.debug('useStreamlinedContact: Batch creating contacts', {
-          count: contacts.length,
-          options,
-        });
-
-        const result = await contactBatchClient.create({
-          contacts: contacts as unknown[],
-          options: options as Record<string, unknown>,
-        });
-
-        if (result.success) {
-          const data = result.data as any;
-          logger.info('useStreamlinedContact: Batch contacts created', {
-            summary: data.summary,
-          });
-          return data;
-        } else {
-          throw new Error(result.error || 'Failed to batch create contacts');
-        }
-      } catch (error: any) {
-        logger.error('useStreamlinedContact: Batch contact creation failed', {
-          error,
-        });
-        throw error;
-      } finally {
-        setIsBatchCreating(false);
-      }
-    },
+    ) => batchCreateOp(setIsBatchCreating, contacts, options),
     []
   );
 
-  /**
-   * Validate contact data before creation
-   */
   const validateContact = useCallback(
-    async (
-      contactData: StreamlinedContactData
-    ): Promise<{ isValid: boolean; errors: Record<string, string> }> => {
-      setIsValidating(true);
-
-      try {
-        logger.debug('useStreamlinedContact: Validating contact', {
-          name: `${contactData.firstName} ${contactData.lastName}`,
-        });
-
-        const result = await contactStreamlinedClient.validate(
-          contactData as unknown as Record<string, unknown>
-        );
-
-        if (result.success && result.data) {
-          return result.data;
-        } else {
-          throw new Error(result.error || 'Validation failed');
-        }
-      } catch (error: any) {
-        logger.error('useStreamlinedContact: Contact validation failed', {
-          error,
-        });
-        return {
-          isValid: false,
-          errors: { general: error.message || 'Validation failed' },
-        };
-      } finally {
-        setIsValidating(false);
-      }
-    },
+    (contactData: StreamlinedContactData) =>
+      validateContactOp(setIsValidating, contactData),
     []
   );
 
-  /**
-   * Check for duplicates without creating
-   */
   const checkDuplicates = useCallback(
-    async (
-      contactData: StreamlinedContactData
-    ): Promise<{
-      hasDuplicates: boolean;
-      confidence: number;
-      possibleDuplicates: any[];
-    }> => {
-      setIsCheckingDuplicates(true);
-
-      try {
-        logger.debug('useStreamlinedContact: Checking duplicates', {
-          name: `${contactData.firstName} ${contactData.lastName}`,
-        });
-
-        const result = await contactStreamlinedClient.checkDuplicates(
-          contactData as unknown as Record<string, unknown>
-        );
-
-        if (result.success && result.data) {
-          return result.data as any;
-        } else {
-          // Don't throw - return no duplicates as fallback
-          logger.warn('Duplicate check failed, assuming no duplicates', {
-            error: result.error,
-          });
-          return {
-            hasDuplicates: false,
-            confidence: 0,
-            possibleDuplicates: [],
-          };
-        }
-      } catch (error: any) {
-        logger.error('useStreamlinedContact: Duplicate check failed', {
-          error,
-        });
-        // Don't throw - return no duplicates as fallback
-        return {
-          hasDuplicates: false,
-          confidence: 0,
-          possibleDuplicates: [],
-        };
-      } finally {
-        setIsCheckingDuplicates(false);
-      }
-    },
+    (contactData: StreamlinedContactData) =>
+      checkDuplicatesOp(setIsCheckingDuplicates, contactData),
     []
   );
 

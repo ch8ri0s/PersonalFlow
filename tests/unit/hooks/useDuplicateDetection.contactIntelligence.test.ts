@@ -6,29 +6,29 @@ import { useDuplicateDetection } from '../../../src/renderer/src/components/Cont
 
 function createDuplicateGroup(
   overrides: {
-    confidence_score?: number;
+    confidenceScore?: number;
     duplicateOverrides?: {
       firstName?: string;
       lastName?: string;
       email?: string;
-      field_scores?: Record<string, number>;
+      fieldScores?: Record<string, number>;
     };
   } = {}
 ) {
-  const { confidence_score = 0.95, duplicateOverrides = {} } = overrides;
+  const { confidenceScore = 0.95, duplicateOverrides = {} } = overrides;
   const {
     firstName = 'Jon',
     lastName = 'Doe',
     email = 'john@example.com',
-    field_scores,
+    fieldScores,
   } = duplicateOverrides;
 
   return {
-    confidence_score,
+    confidenceScore,
     members: [
       {
-        entity_id: '1',
-        is_representative: true,
+        entityId: '1',
+        isRepresentative: true,
         entity: {
           id: '1',
           properties: {
@@ -38,11 +38,11 @@ function createDuplicateGroup(
             company: 'ACME Corp',
           },
         },
-        field_scores: field_scores || {},
+        fieldScores: fieldScores || {},
       },
       {
-        entity_id: 'dup-1',
-        is_representative: false,
+        entityId: 'dup-1',
+        isRepresentative: false,
         entity: {
           id: 'dup-1',
           properties: {
@@ -52,7 +52,7 @@ function createDuplicateGroup(
             company: 'ACME Corp',
           },
         },
-        field_scores: field_scores || {},
+        fieldScores: fieldScores || {},
       },
     ],
   };
@@ -63,7 +63,7 @@ function createDuplicateApiResponse(overrides: { groups?: any[] } = {}) {
   return {
     success: true,
     data: {
-      duplicate_groups: groups,
+      duplicateGroups: groups,
     },
   };
 }
@@ -71,7 +71,7 @@ function createDuplicateApiResponse(overrides: { groups?: any[] } = {}) {
 function createMultipleDuplicateGroups(confidences: number[]) {
   return confidences.map((conf, i) =>
     createDuplicateGroup({
-      confidence_score: conf,
+      confidenceScore: conf,
       duplicateOverrides: {
         firstName: `Name${i + 1}`,
         lastName: `Last${i + 1}`,
@@ -93,8 +93,8 @@ function createMergeResponse() {
   return {
     success: true,
     data: {
-      merged_entity_id: '1',
-      deleted_entity_ids: ['dup-1'],
+      merged_entityId: '1',
+      deletedEntityIds: ['dup-1'],
     },
   };
 }
@@ -268,7 +268,7 @@ describe('useDuplicateDetection', () => {
   describe('analytics tracking', () => {
     it('should track duplicate detection events', async () => {
       const mockApiResponse = createDuplicateApiResponse({
-        groups: [createDuplicateGroup({ confidence_score: 0.9 })],
+        groups: [createDuplicateGroup({ confidenceScore: 0.9 })],
       });
 
       mockFindAll.mockResolvedValue(mockApiResponse);
@@ -304,12 +304,12 @@ describe('useDuplicateDetection', () => {
       const mockApiResponse = createDuplicateApiResponse({
         groups: [
           createDuplicateGroup({
-            confidence_score: 0.95,
+            confidenceScore: 0.95,
             duplicateOverrides: {
               firstName: 'John',
               lastName: 'Doe',
               email: 'john@example.com',
-              field_scores: { email: 1.0 },
+              fieldScores: { email: 1.0 },
             },
           }),
         ],

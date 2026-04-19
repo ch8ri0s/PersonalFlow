@@ -23,7 +23,7 @@ import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
 import MCPSettingsSection from './MCPSettingsSection';
 import IntegrationCard from './IntegrationCard';
-import { settingsClient } from '../../../ipc/clients';
+import { appleSyncClient, settingsClient } from '../../../ipc/clients';
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
   services,

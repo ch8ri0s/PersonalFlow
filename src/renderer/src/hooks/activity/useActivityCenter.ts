@@ -291,6 +291,7 @@ export function useActivityCenter(): UseActivityCenterReturn {
       });
 
     // Subscribe to progress events
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const unsub = window.kg.activity.onProgress((event) => {
       if (!mounted) return;
 

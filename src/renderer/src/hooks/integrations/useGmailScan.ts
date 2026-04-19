@@ -44,6 +44,7 @@ export function useGmailScan(): UseGmailScanReturn {
 
   // Gmail-specific: create suggestions via legacy channel
   const createSuggestions = useCallback(async () => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const result = await window.kg.gmailScan.createSuggestions();
     if (result.success && result.data) {
       return {

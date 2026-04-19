@@ -33,7 +33,9 @@ export const api = {
     channel: string,
     listener: (...args: any[]) => void
   ): (() => void) | null => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     if (typeof window !== 'undefined' && window.kg && window.kg.on) {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       return window.kg.on(channel, listener);
     }
     // Fallback for testing environments

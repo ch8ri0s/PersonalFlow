@@ -8,7 +8,9 @@
       "Bash(git worktree:*)",
       "Edit(.worktrees/**)",
       "Write(.worktrees/**)",
-      "Bash(cd .worktrees/*:*)"
+      "Bash(cd .worktrees/*:*)",
+      "Bash(git:*)",
+      "Bash(gh:*)"
     ]
   },
   "env": { "ENABLE_LSP_TOOL": "1" },

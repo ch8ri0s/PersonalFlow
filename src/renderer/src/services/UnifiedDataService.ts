@@ -677,7 +677,7 @@ class UnifiedDataService {
       const entityIdsToFetch = new Set<string>();
       for (const relations of Object.values(relationsByContact)) {
         for (const relation of relations as any[]) {
-          entityIdsToFetch.add(relation.toEntityId || relation.to_entity_id);
+          entityIdsToFetch.add(relation.toEntityId);
         }
       }
 

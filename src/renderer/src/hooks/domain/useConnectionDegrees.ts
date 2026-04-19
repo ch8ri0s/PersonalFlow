@@ -95,12 +95,12 @@ export interface UseConnectionDegreesReturn {
  * The typed IPC client already deep-camelCases response keys, so this
  * function receives camelCase input and only augments with displayName.
  */
-function transformEntity(backendEntity: {
+function transformEntity(entity: {
   id: string;
   entityType: string;
   properties: Record<string, unknown>;
 }): ConnectionEntity {
-  const properties = backendEntity.properties;
+  const properties = entity.properties;
   let displayName = '';
 
   // Generate display name based on entity type

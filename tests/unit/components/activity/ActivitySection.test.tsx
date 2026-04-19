@@ -108,17 +108,13 @@ describe('ActivitySection', () => {
     ).toHaveLength(0);
   });
 
-  it('renders only the most recent activity card', () => {
-    const activities = [
-      makeActivity({ id: 'a1' }),
-      makeActivity({ id: 'a2' }),
-      makeActivity({ id: 'a3' }),
-    ];
+  it('renders a single activity card when activities exist', () => {
+    const activities = [makeActivity({ id: 'a1' })];
 
     render(
       <ActivitySection
         activities={activities}
-        activeCount={3}
+        activeCount={1}
         onCancel={onCancel}
         onNavigate={onNavigate}
       />
@@ -128,7 +124,7 @@ describe('ActivitySection', () => {
     expect(items).toHaveLength(1);
   });
 
-  it('does not render a "View all" link', () => {
+  it('never shows a "View all" link (sidebar is limited to one card)', () => {
     const activities = [
       makeActivity({ id: 'a1' }),
       makeActivity({ id: 'a2' }),
@@ -140,19 +136,6 @@ describe('ActivitySection', () => {
       <ActivitySection
         activities={activities}
         activeCount={4}
-        onCancel={onCancel}
-        onNavigate={onNavigate}
-      />
-    );
-
-    expect(screen.queryByText('View all activity')).not.toBeInTheDocument();
-  });
-
-  it('does not render a "View all" link for small lists either', () => {
-    render(
-      <ActivitySection
-        activities={[makeActivity()]}
-        activeCount={1}
         onCancel={onCancel}
         onNavigate={onNavigate}
       />

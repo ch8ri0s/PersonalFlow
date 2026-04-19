@@ -3,6 +3,7 @@ import { logger } from '../../../utils/logger';
 
 export async function clearLinkedInCredentials() {
   try {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     await window.kg.invoke('linkedin:clearCredentials');
     logger.info('LinkedIn credentials cleared');
   } catch (error) {
@@ -12,6 +13,7 @@ export async function clearLinkedInCredentials() {
 
 export async function handleManualLogin() {
   try {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     await window.kg.invoke('linkedin:manual-login');
   } catch (error) {
     logger.error('Manual login failed:', { error });
@@ -23,6 +25,7 @@ export async function testBrowserVisibility(
   onDebugInfo: (info: any) => void
 ) {
   try {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const isVisible = await window.kg.invoke(
       'linkedin:test-browser-visibility'
     );

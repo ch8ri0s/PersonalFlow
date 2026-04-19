@@ -141,6 +141,7 @@ export async function enrichFromLinkedIn(
     const cleanUrl = validation.cleanUrl!;
     logger.info('Enriching contact from LinkedIn', { url: cleanUrl });
 
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const result = await window.kg.invoke('linkedin:enrichProfile', cleanUrl);
 
     if (result.success) {

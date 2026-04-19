@@ -44,6 +44,7 @@ export function useGmailScan(): UseGmailScanReturn {
 
   // Gmail-specific: create suggestions via legacy channel
   const createSuggestions = useCallback(async () => {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     const result = await window.kg.gmailScan.createSuggestions();
     if (result.success && result.data) {
       return {
@@ -57,6 +58,7 @@ export function useGmailScan(): UseGmailScanReturn {
   // Gmail-specific: last scan timestamp via legacy channel
   const getLastScanTimestamp = useCallback(async (): Promise<string | null> => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.invoke('gmail:scan:last-timestamp', {});
       if (result.success && result.data) {
         return result.data.last_scan_at ?? null;

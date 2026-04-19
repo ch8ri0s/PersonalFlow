@@ -137,7 +137,7 @@ async function submitCreateNote(opts: SubmitCreateOptions): Promise<void> {
       content: noteData.properties?.content || opts.content.trim(),
       title: noteData.properties?.title || opts.noteTitle,
       format: 'markdown',
-      createdAt: noteData.created_at || new Date().toISOString(),
+      createdAt: noteData.createdAt || new Date().toISOString(),
     });
   }
 }

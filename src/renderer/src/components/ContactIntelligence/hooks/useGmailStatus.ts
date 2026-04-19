@@ -21,6 +21,7 @@ export const useGmailStatus = () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
 
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const response = await window.kg.invoke('gmail:getStatus', {});
 
       if (response && response.success && response.data !== undefined) {
@@ -55,6 +56,7 @@ export const useGmailStatus = () => {
   const handleConnectGmail = async () => {
     try {
       setGmailStatus((prev) => ({ ...prev, loading: true, error: undefined }));
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const response = await window.kg.invoke('gmail:startOAuth', {});
 
       if (response.success) {

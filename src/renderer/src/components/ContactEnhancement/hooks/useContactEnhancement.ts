@@ -98,6 +98,7 @@ export const useContactEnhancement = (contact: Contact) => {
     setError(null);
 
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg.publicLinkedIn?.enhanceContact(contact);
 
       if (result?.success && result.data) {

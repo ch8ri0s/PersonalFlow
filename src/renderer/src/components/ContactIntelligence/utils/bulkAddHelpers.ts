@@ -63,6 +63,7 @@ export const submitSuggestionFeedback = async (
   suggestion: ContactSuggestion
 ): Promise<void> => {
   try {
+    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
     await window.kg['gmail:submitFeedback'](
       suggestion.id,
       suggestion.email,

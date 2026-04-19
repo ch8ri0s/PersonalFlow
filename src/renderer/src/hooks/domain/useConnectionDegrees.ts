@@ -91,8 +91,9 @@ export interface UseConnectionDegreesReturn {
 }
 
 /**
- * Transform IPC entity to frontend format
- * IPC client applies camelCase transformation, so fields are already camelCase.
+ * Transform backend entity to the display-ready ConnectionEntity shape.
+ * The typed IPC client already deep-camelCases response keys, so this
+ * function receives camelCase input and only augments with displayName.
  */
 function transformEntity(entity: {
   id: string;

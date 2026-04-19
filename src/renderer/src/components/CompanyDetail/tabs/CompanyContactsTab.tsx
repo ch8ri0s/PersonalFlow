@@ -48,7 +48,6 @@ export const CompanyContactsTab: React.FC<CompanyContactsTabProps> = ({
         {contacts.length > 0 ? (
           <div
             className="space-y-4"
-            role="list"
             aria-labelledby="contacts-heading"
             data-testid="company-contacts-list"
           >
@@ -61,7 +60,7 @@ export const CompanyContactsTab: React.FC<CompanyContactsTabProps> = ({
                   {t('companies.currentEmployees', 'Current Employees')} -{' '}
                   {totalCurrent}
                 </h3>
-                <div className="space-y-2">
+                <ul className="space-y-2 list-none p-0 m-0">
                   {currentContacts.map((contact) => (
                     <CompanyContactRow
                       key={contact.id}
@@ -70,7 +69,7 @@ export const CompanyContactsTab: React.FC<CompanyContactsTabProps> = ({
                       onContactClick={onContactClick}
                     />
                   ))}
-                </div>
+                </ul>
               </div>
             )}
 
@@ -83,7 +82,7 @@ export const CompanyContactsTab: React.FC<CompanyContactsTabProps> = ({
                   {t('companies.formerEmployees', 'Former Employees')} -{' '}
                   {totalFormer}
                 </h3>
-                <div className="space-y-2">
+                <ul className="space-y-2 list-none p-0 m-0">
                   {formerContacts.map((contact) => (
                     <CompanyContactRow
                       key={contact.id}
@@ -92,7 +91,7 @@ export const CompanyContactsTab: React.FC<CompanyContactsTabProps> = ({
                       onContactClick={onContactClick}
                     />
                   ))}
-                </div>
+                </ul>
               </div>
             )}
           </div>

@@ -20,14 +20,18 @@ const buildAriaLabel = (
   name: string,
   title: string,
   isCurrent: boolean,
-  email: boolean,
-  phone: boolean
+  hasEmail: boolean,
+  hasPhone: boolean
 ): string => {
   const role = isCurrent ? 'current employee' : 'former employee';
-  const info = [email && 'has email', phone && 'has phone']
+  const channels = [hasEmail && 'has email', hasPhone && 'has phone']
     .filter(Boolean)
     .join(', ');
-  return `${name}, ${title}, ${role}${info ? `, ${info}` : ''}`;
+  const parts = [name, title, role];
+  if (channels) {
+    parts.push(channels);
+  }
+  return parts.join(', ');
 };
 
 export const CompanyContactRow: React.FC<CompanyContactRowProps> = ({
@@ -49,57 +53,51 @@ export const CompanyContactRow: React.FC<CompanyContactRowProps> = ({
   );
 
   return (
-    <div
-      key={contact.id}
-      role="listitem"
-      tabIndex={0}
-      aria-label={ariaLabel}
-      className={cn(
-        'flex items-center justify-between p-3 rounded-lg border hover:bg-accent cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
-        !isCurrent && 'opacity-70'
-      )}
-      onClick={() => onContactClick(contact.id)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onContactClick(contact.id);
-        }
-      }}
-      data-testid={`company-contact-${variant}-${contact.id}`}
-    >
-      <div className="flex items-center space-x-3">
+    <li>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        className={cn(
+          'flex items-center justify-between w-full p-3 rounded-lg border bg-transparent text-left hover:bg-accent cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+          !isCurrent && 'opacity-70'
+        )}
+        onClick={() => onContactClick(contact.id)}
+        data-testid={`company-contact-${variant}-${contact.id}`}
+      >
+        <div className="flex items-center space-x-3">
+          <div
+            className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <span className="text-sm font-semibold">
+              {getContactInitials(contact)}
+            </span>
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <p className="font-medium">{contactName}</p>
+              <Badge
+                variant={isCurrent ? 'default' : 'secondary'}
+                className="text-xs"
+              >
+                {isCurrent
+                  ? t('companies.current', 'Current')
+                  : t('companies.former', 'Former')}
+              </Badge>
+            </div>
+            {positionTitle && (
+              <p className="text-sm text-muted-foreground">{positionTitle}</p>
+            )}
+          </div>
+        </div>
         <div
-          className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center"
+          className="flex items-center space-x-2 text-muted-foreground"
           aria-hidden="true"
         >
-          <span className="text-sm font-semibold">
-            {getContactInitials(contact)}
-          </span>
+          {contact.email && <Mail className="h-4 w-4" />}
+          {contact.phone && <Phone className="h-4 w-4" />}
         </div>
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="font-medium">{contactName}</p>
-            <Badge
-              variant={isCurrent ? 'default' : 'secondary'}
-              className="text-xs"
-            >
-              {isCurrent
-                ? t('companies.current', 'Current')
-                : t('companies.former', 'Former')}
-            </Badge>
-          </div>
-          {positionTitle && (
-            <p className="text-sm text-muted-foreground">{positionTitle}</p>
-          )}
-        </div>
-      </div>
-      <div
-        className="flex items-center space-x-2 text-muted-foreground"
-        aria-hidden="true"
-      >
-        {contact.email && <Mail className="h-4 w-4" />}
-        {contact.phone && <Phone className="h-4 w-4" />}
-      </div>
-    </div>
+      </button>
+    </li>
   );
 };

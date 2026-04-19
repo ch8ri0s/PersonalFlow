@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { ActivitySection } from '../../../../src/renderer/src/components/activity/ActivitySection';
 import type { ActivityItem } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
 
@@ -108,7 +108,7 @@ describe('ActivitySection', () => {
     ).toHaveLength(0);
   });
 
-  it('renders up to 3 activity cards', () => {
+  it('renders only the most recent activity card', () => {
     const activities = [
       makeActivity({ id: 'a1' }),
       makeActivity({ id: 'a2' }),
@@ -125,10 +125,10 @@ describe('ActivitySection', () => {
     );
 
     const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(1);
   });
 
-  it('shows "View all" link when more than 3 activities', () => {
+  it('does not render a "View all" link', () => {
     const activities = [
       makeActivity({ id: 'a1' }),
       makeActivity({ id: 'a2' }),
@@ -145,10 +145,10 @@ describe('ActivitySection', () => {
       />
     );
 
-    expect(screen.getByText('View all activity')).toBeInTheDocument();
+    expect(screen.queryByText('View all activity')).not.toBeInTheDocument();
   });
 
-  it('does not show "View all" link when 3 or fewer activities', () => {
+  it('does not render a "View all" link for small lists either', () => {
     render(
       <ActivitySection
         activities={[makeActivity()]}
@@ -159,27 +159,6 @@ describe('ActivitySection', () => {
     );
 
     expect(screen.queryByText('View all activity')).not.toBeInTheDocument();
-  });
-
-  it('navigates to /activity when "View all" is clicked', () => {
-    const activities = [
-      makeActivity({ id: 'a1' }),
-      makeActivity({ id: 'a2' }),
-      makeActivity({ id: 'a3' }),
-      makeActivity({ id: 'a4' }),
-    ];
-
-    render(
-      <ActivitySection
-        activities={activities}
-        activeCount={4}
-        onCancel={onCancel}
-        onNavigate={onNavigate}
-      />
-    );
-
-    fireEvent.click(screen.getByText('View all activity'));
-    expect(onNavigate).toHaveBeenCalledWith('/activity');
   });
 
   it('has aria-live polite region for screen readers', () => {
@@ -209,7 +188,7 @@ describe('ActivitySection', () => {
     expect(screen.getByRole('list')).toBeInTheDocument();
   });
 
-  it('only shows first 3 activities even when more exist', () => {
+  it('only shows the first activity even when more exist', () => {
     const activities = [
       makeActivity({ id: 'a1', title: 'Activity 1' }),
       makeActivity({ id: 'a2', title: 'Activity 2' }),
@@ -228,10 +207,8 @@ describe('ActivitySection', () => {
     );
 
     const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(1);
     expect(screen.getByText('Activity 1')).toBeInTheDocument();
-    expect(screen.getByText('Activity 2')).toBeInTheDocument();
-    expect(screen.getByText('Activity 3')).toBeInTheDocument();
-    expect(screen.queryByText('Activity 4')).not.toBeInTheDocument();
+    expect(screen.queryByText('Activity 2')).not.toBeInTheDocument();
   });
 });

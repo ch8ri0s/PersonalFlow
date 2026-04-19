@@ -31,17 +31,17 @@ beforeEach(() => {
     data: [
       {
         id: 'contact-1',
-        entity_type: 'Contact',
+        entityType: 'Contact',
         properties: { first_name: 'John', last_name: 'Doe' },
       },
       {
         id: 'company-1',
-        entity_type: 'Company',
+        entityType: 'Company',
         properties: { name: 'Acme Corp' },
       },
       {
         id: 'contact-2',
-        entity_type: 'Contact',
+        entityType: 'Contact',
         properties: { first_name: 'Jane', last_name: 'Smith' },
       },
     ],
@@ -77,15 +77,15 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
                 {
                   id: 'rel-2',
-                  from_entity_id: 'contact-2',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-2',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
               ],
             },
@@ -123,15 +123,15 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
                 {
                   id: 'rel-2',
-                  from_entity_id: 'contact-2',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-2',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
               ],
             },
@@ -140,9 +140,9 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-3',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'contact-2',
-                  relation_type: 'knows',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'contact-2',
+                  relationType: 'knows',
                 },
               ],
             },
@@ -306,15 +306,15 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
                 {
                   id: 'rel-2',
-                  from_entity_id: 'contact-2',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-2',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
               ],
             },
@@ -323,9 +323,9 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-3',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'contact-2',
-                  relation_type: 'knows',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'contact-2',
+                  relationType: 'knows',
                 },
               ],
             },
@@ -340,17 +340,17 @@ describe('useAllPaths', () => {
           data: [
             {
               id: 'contact-1',
-              entity_type: 'Contact',
+              entityType: 'Contact',
               properties: { first_name: 'John', last_name: 'Doe' },
             },
             {
               id: 'company-1',
-              entity_type: 'Company',
+              entityType: 'Company',
               properties: { name: 'Acme Corp' },
             },
             {
               id: 'contact-2',
-              entity_type: 'Contact',
+              entityType: 'Contact',
               properties: { first_name: 'Jane', last_name: 'Smith' },
             },
           ],
@@ -360,12 +360,12 @@ describe('useAllPaths', () => {
           data: [
             {
               id: 'contact-1',
-              entity_type: 'Contact',
+              entityType: 'Contact',
               properties: { first_name: 'John', last_name: 'Doe' },
             },
             {
               id: 'contact-2',
-              entity_type: 'Contact',
+              entityType: 'Contact',
               properties: { first_name: 'Jane', last_name: 'Smith' },
             },
           ],
@@ -400,9 +400,9 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'contact-2',
-                  relation_type: 'knows',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'contact-2',
+                  relationType: 'knows',
                 },
               ],
             },
@@ -437,9 +437,9 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'contact-2',
-                  relation_type: 'knows',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'contact-2',
+                  relationType: 'knows',
                 },
               ],
             },
@@ -481,16 +481,16 @@ describe('useAllPaths', () => {
               relations: [
                 {
                   id: 'rel-1',
-                  from_entity_id: 'contact-1',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-1',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                   properties: { job_title: 'Engineer' },
                 },
                 {
                   id: 'rel-2',
-                  from_entity_id: 'contact-2',
-                  to_entity_id: 'company-1',
-                  relation_type: 'works_at',
+                  fromEntityId: 'contact-2',
+                  toEntityId: 'company-1',
+                  relationType: 'works_at',
                 },
               ],
             },

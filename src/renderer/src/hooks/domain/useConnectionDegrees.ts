@@ -104,19 +104,19 @@ function transformEntity(entity: {
   let displayName = '';
 
   // Generate display name based on entity type
-  if (backendEntity.entityType === 'Contact') {
+  if (entity.entityType === 'Contact') {
     const firstName = (properties.first_name as string) || '';
     const lastName = (properties.last_name as string) || '';
     displayName = `${firstName} ${lastName}`.trim() || 'Unknown Contact';
-  } else if (backendEntity.entityType === 'Company') {
+  } else if (entity.entityType === 'Company') {
     displayName = (properties.name as string) || 'Unknown Company';
   } else {
-    displayName = (properties.name as string) || backendEntity.entityType;
+    displayName = (properties.name as string) || entity.entityType;
   }
 
   return {
-    id: backendEntity.id,
-    entityType: backendEntity.entityType,
+    id: entity.id,
+    entityType: entity.entityType,
     properties,
     displayName,
   };

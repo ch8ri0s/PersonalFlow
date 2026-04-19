@@ -42,10 +42,18 @@ export interface UseGmailScanReturn {
 export function useGmailScan(): UseGmailScanReturn {
   const scan = useDataSourceScan('gmail');
 
-  // Gmail-specific: create suggestions via legacy channel
+  // Gmail-specific: create suggestions via legacy channel.
+  // Using the raw `invoke` escape hatch because this is a single one-off
+  // channel without a natural home in the existing typed clients. The
+  // handler returns snake_case directly (invoke applies no transform).
   const createSuggestions = useCallback(async () => {
-    // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-    const result = await window.kg.gmailScan.createSuggestions();
+    const result = (await window.kg.invoke(
+      'gmail:scan:createSuggestions',
+      {}
+    )) as {
+      success: boolean;
+      data?: { total_discovered: number; suggestions_created: number };
+    };
     if (result.success && result.data) {
       return {
         totalDiscovered: result.data.total_discovered,

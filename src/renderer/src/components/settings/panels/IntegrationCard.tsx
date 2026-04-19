@@ -220,7 +220,8 @@ const IntegrationCard: FC<{
             onClick={() =>
               window.open(
                 'https://www.personalflow.ai/alpha/help/gmail-connection',
-                '_blank'
+                '_blank',
+                'noopener,noreferrer'
               )
             }
             variant="ghost"

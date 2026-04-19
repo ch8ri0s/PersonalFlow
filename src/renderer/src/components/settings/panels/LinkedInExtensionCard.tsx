@@ -65,7 +65,8 @@ const LinkedInExtensionCard: FC<{
           onClick={() =>
             window.open(
               'https://www.personalflow.ai/alpha/help/chrome-extension',
-              '_blank'
+              '_blank',
+              'noopener,noreferrer'
             )
           }
           variant="ghost"

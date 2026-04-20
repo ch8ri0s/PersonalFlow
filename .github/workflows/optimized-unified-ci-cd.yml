@@ -263,19 +263,19 @@ jobs:
             if [ -n "$FEATURES" ]; then
               echo "## What's New"
               echo ""
-              printf "$FEATURES"
+              printf '%b' "$FEATURES"
               echo ""
             fi
             if [ -n "$FIXES" ]; then
               echo "## Bug Fixes"
               echo ""
-              printf "$FIXES"
+              printf '%b' "$FIXES"
               echo ""
             fi
             if [ -n "$IMPROVEMENTS" ]; then
               echo "## Improvements"
               echo ""
-              printf "$IMPROVEMENTS"
+              printf '%b' "$IMPROVEMENTS"
               echo ""
             fi
             echo "---"

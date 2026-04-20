@@ -47,7 +47,11 @@ const config = {
     'src/database/migrations/**/*',
     'package.json',
     // Exclude problematic native binaries
-    '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*',
+    // NOTE: onnxruntime-node native binary MUST be included — it was previously
+    // excluded here, which broke the app at launch with
+    // "Cannot find module '../bin/napi-v6/darwin/arm64/onnxruntime_binding.node'".
+    // better-sqlite3's .node is excluded here and re-added via mac extraFiles
+    // below (see `extraFiles` in `mac`) to ensure it lands in app.asar.unpacked.
     '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
     // Exclude dev-only auto-updater config (must not ship in prod builds)
     '!dev-app-update.yml'

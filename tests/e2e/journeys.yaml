@@ -112,7 +112,7 @@
     - Link to existing company via employment step
     - Complete wizard
     - Assert contact detail shows the company linked
-  spec: null
+  spec: tests/e2e/contacts/contact-create-link-company.spec.ts
   added: 2026-04-20
   last_verified: null
 

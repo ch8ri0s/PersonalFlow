@@ -419,7 +419,7 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   const [inputValue, setInputValue] = React.useState('');
   const [isLoading, setIsLoading] = React.useState(false);
 
-  const sessionId = React.useRef(globalThis.crypto.randomUUID());
+  const sessionId = React.useRef<string>(globalThis.crypto.randomUUID());
   const confirmedEntities = React.useRef<ConfirmedEntity[]>([]);
   // P-35: gate the welcome-message effect behind the session-restore
   // attempt so restored messages aren't overwritten on first paint.

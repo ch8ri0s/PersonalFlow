@@ -366,6 +366,15 @@ export function registerChatHandlers(
         });
       }
 
+      // P-5 FR-AC9: register the event note on the session so later
+      // enrichment ("also met James at the dinner") can append to it
+      // instead of creating a new note. Guarded on session_id because
+      // the field is optional in the schema.
+      if (notePath && params.session_id) {
+        const sessionSvc = getSessionService();
+        sessionSvc?.setEventNotePath(params.session_id, notePath);
+      }
+
       return {
         success: true,
         data: {
@@ -381,6 +390,24 @@ export function registerChatHandlers(
 
   let chatEnrichmentService: ChatEnrichmentService | null = null;
   let chatSessionService: ChatSessionService | null = null;
+  let chatNoteServiceSingleton: ChatNoteService | null = null;
+
+  const getSessionService = (): ChatSessionService | null => {
+    if (chatSessionService) return chatSessionService;
+    if (!services.db) return null;
+    const repo = new ChatMessageRepository(services.db);
+    chatSessionService = new ChatSessionService(repo);
+    return chatSessionService;
+  };
+
+  const getNoteService = (): ChatNoteService | null => {
+    if (chatNoteServiceSingleton) return chatNoteServiceSingleton;
+    if (!services.noteFileService) return null;
+    chatNoteServiceSingleton = new ChatNoteService(
+      services.noteFileService.getNotesDir()
+    );
+    return chatNoteServiceSingleton;
+  };
 
   const getEnrichmentService = (): ChatEnrichmentService | null => {
     if (chatEnrichmentService) return chatEnrichmentService;
@@ -391,20 +418,19 @@ export function registerChatHandlers(
     ) {
       return null;
     }
+    // P-5: wire note + session services so applyEnrichment can append
+    // newly-created entities to an existing event note (FR-AC9).
+    // Both are best-effort — when unavailable the hook is simply skipped.
+    const sessionSvc = getSessionService();
+    const noteSvc = getNoteService();
     chatEnrichmentService = new ChatEnrichmentService({
       entityService: services.kgEntityService,
       relationshipService: services.kgRelationshipService,
       searchService: services.kgSearchService,
+      noteService: noteSvc ?? undefined,
+      sessionService: sessionSvc ?? undefined,
     });
     return chatEnrichmentService;
-  };
-
-  const getSessionService = (): ChatSessionService | null => {
-    if (chatSessionService) return chatSessionService;
-    if (!services.db) return null;
-    const repo = new ChatMessageRepository(services.db);
-    chatSessionService = new ChatSessionService(repo);
-    return chatSessionService;
   };
 
   factory.register({
@@ -480,9 +506,12 @@ export function registerChatHandlers(
       // service verifies they match and rejects mismatches — without this,
       // a malformed/malicious renderer could apply staged updates to a
       // different contact entirely.
+      // P-5: forward session_id so the FR-AC9 note-append hook can look up
+      // the session's registered event_note_path when present.
       return await svc.applyEnrichment(
         params.enrichment_id,
-        params.target_entity_id
+        params.target_entity_id,
+        params.session_id
       );
     },
   });

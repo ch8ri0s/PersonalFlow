@@ -274,4 +274,32 @@ describe('ChatSessionService', () => {
       expect(mockRepo.pruneOldSessions).toHaveBeenCalledWith(5);
     });
   });
+
+  describe('event_note_path (FR-AC9 / P-5)', () => {
+    it('returns null when no note path has been registered', () => {
+      expect(service.getEventNotePath('sess-1')).toBeNull();
+    });
+
+    it('stores and returns the event note path for a session', () => {
+      service.setEventNotePath('sess-1', 'chat-events/2026-04-21-dinner.md');
+      expect(service.getEventNotePath('sess-1')).toBe(
+        'chat-events/2026-04-21-dinner.md'
+      );
+    });
+
+    it('scopes note paths per session', () => {
+      service.setEventNotePath('sess-a', 'chat-events/a.md');
+      service.setEventNotePath('sess-b', 'chat-events/b.md');
+      expect(service.getEventNotePath('sess-a')).toBe('chat-events/a.md');
+      expect(service.getEventNotePath('sess-b')).toBe('chat-events/b.md');
+    });
+
+    it('overwrites a previously registered path (latest batch wins)', () => {
+      service.setEventNotePath('sess-1', 'chat-events/first.md');
+      service.setEventNotePath('sess-1', 'chat-events/second.md');
+      expect(service.getEventNotePath('sess-1')).toBe(
+        'chat-events/second.md'
+      );
+    });
+  });
 });

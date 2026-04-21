@@ -313,6 +313,7 @@ async function confirmEnrichment(
       enrichment_id: enrichmentId,
       target_entity_id: targetEntityId,
       action: 'confirm',
+      session_id: ctx.sessionId.current,
     });
     const content = result.success
       ? ctx.t('chat.enrichment.confirmSuccess', {
@@ -382,7 +383,7 @@ async function confirmBatch(
 ): Promise<void> {
   try {
     const result = await chatClient.confirmBatch(
-      buildBatchConfirmRequest(params)
+      buildBatchConfirmRequest({ ...params, sessionId: ctx.sessionId.current })
     );
     if (result.success && result.data) {
       for (const item of (result.data as any)?.items || []) {

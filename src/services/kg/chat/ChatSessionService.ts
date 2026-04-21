@@ -38,6 +38,13 @@ export interface ChatMessageData {
 /** Internal session state (in-memory only) */
 interface SessionState {
   confirmed_entities: ConfirmedEntity[];
+  /**
+   * Relative path of the event note created for the last batch confirm
+   * in this session (FR-AC9). Used by ChatEnrichmentService to append
+   * newly-created entities from follow-up enrichment to the same note
+   * instead of creating a new one.
+   */
+  event_note_path?: string;
 }
 
 /** Pronoun pattern for resolving follow-up references */
@@ -127,6 +134,29 @@ export class ChatSessionService {
   getConfirmedEntities(session_id: string): ConfirmedEntity[] {
     const state = this.sessions.get(session_id);
     return state ? [...state.confirmed_entities] : [];
+  }
+
+  /**
+   * Register the event-note path produced by a batch confirm so later
+   * enrichment in the same session can append to it (FR-AC9).
+   */
+  setEventNotePath(session_id: string, relative_path: string): void {
+    const state = this.getOrCreateSession(session_id);
+    state.event_note_path = relative_path;
+    logger.debug('ChatSessionService: recorded event note path', {
+      session_id,
+      relative_path,
+    });
+  }
+
+  /**
+   * Look up the event note path for a session. Returns null when none
+   * was registered (no batch event note yet, or the session did not
+   * opt into creating one).
+   */
+  getEventNotePath(session_id: string): string | null {
+    const state = this.sessions.get(session_id);
+    return state?.event_note_path ?? null;
   }
 
   /**

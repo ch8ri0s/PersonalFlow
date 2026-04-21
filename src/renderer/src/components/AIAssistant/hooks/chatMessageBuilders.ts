@@ -241,6 +241,7 @@ export function buildBatchConfirmRequest(params: {
   }>;
   createEventNote: boolean;
   eventTitle?: string;
+  sessionId?: string;
 }) {
   return {
     items: params.items.map((item) => ({
@@ -254,6 +255,7 @@ export function buildBatchConfirmRequest(params: {
     })),
     create_event_note: params.createEventNote,
     event_title: params.eventTitle,
+    session_id: params.sessionId,
   };
 }
 

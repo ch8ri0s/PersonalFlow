@@ -68,6 +68,10 @@ interface EntityService {
     id: string,
     updates: Record<string, any>
   ): Promise<ServiceResult<any>>;
+  createEntity(
+    type: string,
+    properties: Record<string, any>
+  ): Promise<ServiceResult<any>>;
 }
 
 interface RelationshipService {
@@ -96,10 +100,41 @@ interface SearchService {
   >;
 }
 
+/**
+ * Optional note hook. When provided alongside a session id that has an
+ * event_note_path registered (via ChatSessionService.setEventNotePath),
+ * applyEnrichment appends newly-created entities to that note. Wired
+ * for FR-AC9 so future batch-enrichment ("also met James at that
+ * dinner") extends existing event notes instead of creating new ones.
+ */
+interface NoteAppender {
+  appendContactToNote(
+    relativePath: string,
+    contact: { name: string; entity_id: string }
+  ): Promise<ServiceResult<void>>;
+}
+
+interface SessionNoteLookup {
+  getEventNotePath(session_id: string): string | null;
+}
+
 interface ChatEnrichmentDependencies {
   entityService: EntityService;
   relationshipService: RelationshipService;
   searchService: SearchService;
+  noteService?: NoteAppender;
+  sessionService?: SessionNoteLookup;
+}
+
+/**
+ * Drift result surfaced when a field's current value changed between
+ * staging and applying. The staged enrichment is preserved so the
+ * caller can re-present it with the fresh values.
+ */
+export interface EnrichmentDriftDetail {
+  field: string;
+  staged_current_value?: string;
+  fresh_current_value?: string;
 }
 
 // -- Staged enrichments (in-memory, per process) --
@@ -136,11 +171,15 @@ export class ChatEnrichmentService {
   private readonly entityService: EntityService;
   private readonly relationshipService: RelationshipService;
   private readonly searchService: SearchService;
+  private readonly noteService?: NoteAppender;
+  private readonly sessionService?: SessionNoteLookup;
 
   constructor(deps: ChatEnrichmentDependencies) {
     this.entityService = deps.entityService;
     this.relationshipService = deps.relationshipService;
     this.searchService = deps.searchService;
+    this.noteService = deps.noteService;
+    this.sessionService = deps.sessionService;
   }
 
   /**
@@ -263,11 +302,27 @@ export class ChatEnrichmentService {
 
   /**
    * Apply a staged enrichment result: update entity fields and create relations.
+   *
+   * P-6: before each field update we re-fetch the entity and compare the
+   * freshly-read value to the `current_value` recorded at staging time.
+   * If the field was edited elsewhere in the meantime, the whole
+   * enrichment is rejected with drift details so the caller can show
+   * the fresh values and let the user re-decide. The staged enrichment
+   * is intentionally left in place on drift so the UI can re-render it.
+   *
+   * P-4: relation proposals with no resolved `target_entity_id` (i.e.
+   * the company did not already exist when we staged) create the
+   * company entity first, then the relation.
+   *
+   * P-5: when the session has an `event_note_path` registered, any
+   * newly-created entity is appended to that note. This wires FR-AC9
+   * ("also met James at the dinner" extends the existing event note).
    */
   async applyEnrichment(
     enrichmentId: string,
-    targetEntityId: string
-  ): Promise<ServiceResult<void>> {
+    targetEntityId: string,
+    sessionId?: string
+  ): Promise<ServiceResult<void> & { drift?: EnrichmentDriftDetail[] }> {
     try {
       const enrichment = stagedEnrichments.get(enrichmentId);
       if (!enrichment) {
@@ -290,40 +345,23 @@ export class ChatEnrichmentService {
         };
       }
 
-      // Apply field updates
       if (enrichment.updates.length > 0) {
-        const updateData: Record<string, any> = {};
-        for (const update of enrichment.updates) {
-          updateData[update.field] = update.proposed_value;
-        }
-        const updateResult = await this.entityService.updateEntity(
+        const fieldResult = await this.applyFieldUpdates(
+          enrichment,
           targetEntityId,
-          updateData
+          enrichmentId
         );
-        if (!updateResult.success) {
-          logger.warn('ChatEnrichmentService: entity update failed', {
-            error: updateResult.error,
-          });
-        }
+        if (fieldResult) return fieldResult;
       }
 
-      // Apply relation proposals
-      for (const rel of enrichment.relations) {
-        const targetId = rel.target_entity_id;
+      const newlyCreated = await this.applyRelationProposals(
+        enrichment,
+        targetEntityId
+      );
 
-        // Create the relation if we have a target_entity_id
-        if (targetId) {
-          await this.relationshipService.createRelation({
-            from: targetEntityId,
-            to: targetId,
-            type: rel.relation_type,
-          });
-        }
-      }
+      await this.maybeAppendToEventNote(sessionId, newlyCreated);
 
-      // Clean up staged enrichment
       stagedEnrichments.delete(enrichmentId);
-
       return { success: true };
     } catch (error) {
       logger.error('ChatEnrichmentService: applyEnrichment failed', {
@@ -334,6 +372,142 @@ export class ChatEnrichmentService {
         error:
           error instanceof Error ? error.message : 'Failed to apply enrichment',
       };
+    }
+  }
+
+  /**
+   * P-6 drift detection + field write. Returns a drift response when
+   * any staged field no longer matches the fresh value, otherwise
+   * applies the update and returns undefined (meaning "continue").
+   */
+  private async applyFieldUpdates(
+    enrichment: EnrichmentResult,
+    targetEntityId: string,
+    enrichmentId: string
+  ): Promise<
+    (ServiceResult<void> & { drift?: EnrichmentDriftDetail[] }) | undefined
+  > {
+    const freshResult = await this.entityService.getEntity(targetEntityId);
+    const freshEntity = freshResult.success ? freshResult.data : null;
+    const freshProps = freshEntity?.properties ?? freshEntity ?? {};
+
+    const drift = detectDrift(enrichment.updates, freshProps);
+    if (drift.length > 0) {
+      logger.info('ChatEnrichmentService: drift detected, re-staging', {
+        enrichmentId,
+        fields: drift.map((d) => d.field),
+      });
+      return {
+        success: false,
+        error: 'Enrichment values drifted since staging',
+        drift,
+      };
+    }
+
+    const updateData: Record<string, any> = {};
+    for (const update of enrichment.updates) {
+      updateData[update.field] = update.proposed_value;
+    }
+    const updateResult = await this.entityService.updateEntity(
+      targetEntityId,
+      updateData
+    );
+    if (!updateResult.success) {
+      logger.warn('ChatEnrichmentService: entity update failed', {
+        error: updateResult.error,
+      });
+    }
+    return undefined;
+  }
+
+  /**
+   * P-4: for each relation, resolve or create the target entity, then
+   * create the relation. Returns the list of newly-created entities so
+   * the caller can wire the FR-AC9 note-append hook.
+   */
+  private async applyRelationProposals(
+    enrichment: EnrichmentResult,
+    targetEntityId: string
+  ): Promise<Array<{ entity_id: string; name: string }>> {
+    const newlyCreated: Array<{ entity_id: string; name: string }> = [];
+    for (const rel of enrichment.relations) {
+      let targetId = rel.target_entity_id;
+      if (!targetId) {
+        const created = await this.createMissingTarget(rel);
+        if (!created) continue;
+        targetId = created.entity_id;
+        newlyCreated.push(created);
+      }
+      if (!targetId) continue;
+      await this.relationshipService.createRelation({
+        from: targetEntityId,
+        to: targetId,
+        type: rel.relation_type,
+      });
+    }
+    return newlyCreated;
+  }
+
+  private async createMissingTarget(
+    rel: RelationProposal
+  ): Promise<{ entity_id: string; name: string } | null> {
+    try {
+      const created = await this.entityService.createEntity(
+        rel.target_entity_type,
+        { name: rel.target_entity_name }
+      );
+      if (created.success && created.data?.id) {
+        return {
+          entity_id: created.data.id,
+          name: rel.target_entity_name,
+        };
+      }
+      logger.warn('ChatEnrichmentService: create-new entity failed', {
+        type: rel.target_entity_type,
+        name: rel.target_entity_name,
+        error: created.error,
+      });
+      return null;
+    } catch (error) {
+      logger.warn('ChatEnrichmentService: create-new entity threw', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * P-5 FR-AC9: append newly-created entities to the session's event
+   * note when one is registered. All missing-dependency paths are
+   * no-ops — the hook is intentionally best-effort.
+   */
+  private async maybeAppendToEventNote(
+    sessionId: string | undefined,
+    newlyCreated: Array<{ entity_id: string; name: string }>
+  ): Promise<void> {
+    if (
+      !sessionId ||
+      !this.noteService ||
+      !this.sessionService ||
+      newlyCreated.length === 0
+    ) {
+      return;
+    }
+    const notePath = this.sessionService.getEventNotePath(sessionId);
+    if (!notePath) return;
+
+    for (const c of newlyCreated) {
+      const appendResult = await this.noteService.appendContactToNote(
+        notePath,
+        c
+      );
+      if (!appendResult.success) {
+        logger.warn('ChatEnrichmentService: note append failed', {
+          notePath,
+          entity_id: c.entity_id,
+          error: appendResult.error,
+        });
+      }
     }
   }
 
@@ -435,4 +609,35 @@ export class ChatEnrichmentService {
       };
     }
   }
+}
+
+/** Treat null, undefined, and empty string as equivalent for drift compare. */
+function normalizeValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  return String(value).trim();
+}
+
+/**
+ * P-6: compare each staged `current_value` against the freshly-read
+ * property. Returns one detail entry per drifted field, or empty if
+ * the staged view still matches reality.
+ */
+function detectDrift(
+  updates: FieldUpdate[],
+  freshProps: Record<string, unknown>
+): EnrichmentDriftDetail[] {
+  const drift: EnrichmentDriftDetail[] = [];
+  for (const update of updates) {
+    const freshValue = freshProps[update.field];
+    const stagedCurrent = update.current_value;
+    if (normalizeValue(freshValue) !== normalizeValue(stagedCurrent)) {
+      drift.push({
+        field: update.field,
+        staged_current_value: stagedCurrent,
+        fresh_current_value:
+          freshValue == null ? undefined : String(freshValue),
+      });
+    }
+  }
+  return drift;
 }

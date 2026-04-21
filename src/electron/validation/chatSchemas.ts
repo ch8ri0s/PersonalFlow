@@ -46,6 +46,13 @@ export const chatConfirmBatchSchema = z.object({
       })
     )
     .optional(),
+  /**
+   * Session that owns this batch — used to register the created event
+   * note on the session so later enrichment in the same session can
+   * append to it (FR-AC9 via P-5). Optional for callers that don't
+   * participate in the multi-turn flow.
+   */
+  session_id: z.string().uuid().optional(),
 });
 
 // ===== ENRICHMENT SCHEMAS (Story 38-3) =====
@@ -68,6 +75,12 @@ export const chatConfirmEnrichmentSchema = z.object({
   enrichment_id: z.string().uuid(),
   target_entity_id: z.string().min(1),
   action: z.enum(['confirm', 'dismiss']),
+  /**
+   * Session owning the enrichment — used by applyEnrichment for the
+   * FR-AC9 note-append hook (P-5). Optional so legacy callers keep
+   * working; the hook simply becomes a no-op when omitted.
+   */
+  session_id: z.string().uuid().optional(),
 });
 
 // ===== SESSION SCHEMAS (Story 38-3) =====

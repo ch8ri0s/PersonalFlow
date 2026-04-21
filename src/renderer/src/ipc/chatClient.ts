@@ -69,6 +69,7 @@ export const chatClient = {
     enrichment_id: string;
     target_entity_id: string;
     action: 'confirm' | 'dismiss';
+    session_id?: string;
   }) => window.kg.chat.confirmEnrichment(params),
 
   query: (params: { message: string; session_id?: string }) =>

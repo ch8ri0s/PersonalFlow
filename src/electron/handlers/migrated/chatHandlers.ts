@@ -17,6 +17,7 @@ import {
   clearStagedEnrichment,
 } from '../../../services/kg/chat/ChatEnrichmentService';
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
+import { classifyIntent } from '../../../services/kg/chat/ChatIntentClassifier';
 import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
@@ -280,6 +281,19 @@ export function registerChatHandlers(
         messageLength: params.message.length,
       });
 
+      // IG-1 backend-authoritative classifier. The renderer classifier is
+      // a UX hint only; we re-classify here and refuse to run extraction
+      // on a message that reads like a query. Returning a redirect lets
+      // the renderer re-route instead of showing a confused "no entity
+      // extracted" state.
+      if (classifyIntent(params.message) === 'query') {
+        return {
+          success: false,
+          error: 'intent-mismatch',
+          redirect_to: 'query',
+        };
+      }
+
       const svc = getExtractionService();
       if (!svc) {
         return {
@@ -373,6 +387,26 @@ export function registerChatHandlers(
       if (notePath && params.session_id) {
         const sessionSvc = getSessionService();
         sessionSvc?.setEventNotePath(params.session_id, notePath);
+      }
+
+      // IG-2: record the batch cohort on the session so plural pronouns
+      // ("add them to the YC dinner" / "ils travaillent chez Acme")
+      // resolve to everyone the batch just confirmed, not just the last
+      // single entity. Requires session_id; no-op otherwise.
+      if (params.session_id && confirmedEntityIds.length > 0) {
+        const sessionSvc = getSessionService();
+        const nameMap = new Map<string, string>();
+        for (const c of params.contacts || []) {
+          nameMap.set(c.entity_id, c.name);
+        }
+        sessionSvc?.recordBatchConfirmation({
+          session_id: params.session_id,
+          entities: confirmedEntityIds.map((id) => ({
+            entity_id: id,
+            entity_type: 'Contact',
+            entity_name: nameMap.get(id) ?? 'Contact',
+          })),
+        });
       }
 
       return {
@@ -600,6 +634,18 @@ export function registerChatHandlers(
       logger.debug('Chat: NL query', {
         messageLength: params.message.length,
       });
+
+      // IG-1 backend-authoritative classifier. Mirror of the extract
+      // guard: a write-intent message ("Met John at dinner") must not
+      // be routed through the NLQuery path. Return a redirect so the
+      // renderer can re-send through kg:chat:extract.
+      if (classifyIntent(params.message) === 'write') {
+        return {
+          success: false,
+          error: 'intent-mismatch',
+          redirect_to: 'write',
+        };
+      }
 
       if (!services.kgIntelligenceService) {
         return {

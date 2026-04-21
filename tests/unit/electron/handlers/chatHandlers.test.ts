@@ -154,6 +154,24 @@ describe('chatHandlers', () => {
       // In real usage it would return a ServiceResult
       expect(result).toBeUndefined();
     });
+
+    // IG-1: backend re-classifies. A question-shaped message sent to
+    // extract must come back with redirect_to: 'query' instead of
+    // running through extraction.
+    it('redirects query-intent messages to the query handler', async () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const handler = registeredHandlers.get('kg:chat:extract')!.handler;
+
+      const result = await handler(
+        { message: 'Who did I meet last week?' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('intent-mismatch');
+      expect(result.redirect_to).toBe('query');
+    });
   });
 
   describe('kg:chat:confirm-suggestion handler', () => {
@@ -436,6 +454,24 @@ describe('chatHandlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error_code).toBe('NL_QUERY_NO_PROVIDER');
+    });
+
+    // IG-1: symmetric guard for the query channel. A write-intent
+    // message must never be answered by the NLQuery path — redirect
+    // the renderer to kg:chat:extract.
+    it('redirects write-intent messages to the extract handler', async () => {
+      registerChatHandlers(mockFactory as any, mockServices as any);
+      const handler = registeredHandlers.get('kg:chat:query')!.handler;
+
+      const result = await handler(
+        { message: 'Met John at dinner last night' },
+        {},
+        { userId: 'test-user' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('intent-mismatch');
+      expect(result.redirect_to).toBe('write');
     });
 
     it('should set rate limit of 30/min for query', () => {

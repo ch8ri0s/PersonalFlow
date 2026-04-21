@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Intent classifier for chat messages (renderer-side).
+ * Intent classifier for chat messages (renderer-side UX hint only).
  *
- * Pure function — NO backend imports. Mirrors the logic in
- * src/services/kg/chat/ChatIntentClassifier.ts for use in the renderer process.
+ * IG-1 note: this classifier is **not** authoritative. The backend
+ * (`src/services/kg/chat/ChatIntentClassifier.ts`) re-classifies every
+ * incoming message and returns `redirect_to: 'query'|'write'` when it
+ * disagrees with the renderer's initial channel choice. Consumers MUST
+ * handle that redirect rather than treating this file's output as
+ * final. Use this only for:
+ *   - pre-submit UX (badges, placeholders, input-hint styling)
+ *   - initial channel pick to minimise a round-trip on the happy path
  *
- * Conservative default: 'write'. False positive (routing write to query) loses data;
- * false negative (routing query to write) just shows "no contact extracted".
+ * Pure function — NO backend imports. Mirrors the backend pattern set
+ * so the hint usually agrees with the authoritative decision.
  *
  * Part of Story 38-4: Enhanced LLM Modes + NL Queries
  */

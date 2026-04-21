@@ -66,20 +66,20 @@ describe('ChatSessionService', () => {
   });
 
   describe('resolveTarget', () => {
-    it('should return null when message has no pronouns', () => {
+    it('should return empty array when message has no pronouns', () => {
       const result = service.resolveTarget('sess', 'Add John Doe as CEO');
-      expect(result).toBeNull();
+      expect(result).toEqual([]);
     });
 
-    it('should return null when no confirmed entities exist', () => {
+    it('should return empty array when no confirmed entities exist', () => {
       const result = service.resolveTarget(
         'empty-sess',
         "He's the CEO of NewCo"
       );
-      expect(result).toBeNull();
+      expect(result).toEqual([]);
     });
 
-    it('should resolve "he" to most recently confirmed entity', () => {
+    it('should resolve "he" to [most-recent] singleton', () => {
       const sessionId = 'sess-pronouns';
       service.recordConfirmation({
         session_id: sessionId,
@@ -95,10 +95,10 @@ describe('ChatSessionService', () => {
       });
 
       const result = service.resolveTarget(sessionId, "He's the CEO of Acme");
-      expect(result).toBe('ent-recent');
+      expect(result).toEqual(['ent-recent']);
     });
 
-    it('should resolve "she" to most recently confirmed entity', () => {
+    it('should resolve "she" to [most-recent] singleton', () => {
       const sessionId = 'sess-she';
       service.recordConfirmation({
         session_id: sessionId,
@@ -108,10 +108,10 @@ describe('ChatSessionService', () => {
       });
 
       const result = service.resolveTarget(sessionId, "She's a VP at Google");
-      expect(result).toBe('ent-jane');
+      expect(result).toEqual(['ent-jane']);
     });
 
-    it('should resolve "the person" to most recently confirmed entity', () => {
+    it('should resolve "the person" to [most-recent] singleton', () => {
       const sessionId = 'sess-person';
       service.recordConfirmation({
         session_id: sessionId,
@@ -124,10 +124,10 @@ describe('ChatSessionService', () => {
         sessionId,
         'the person works at Meta'
       );
-      expect(result).toBe('ent-p');
+      expect(result).toEqual(['ent-p']);
     });
 
-    it('should resolve "them" to most recently confirmed entity', () => {
+    it('should resolve "them" to [most-recent] singleton when no batch was recorded', () => {
       const sessionId = 'sess-them';
       service.recordConfirmation({
         session_id: sessionId,
@@ -137,7 +137,7 @@ describe('ChatSessionService', () => {
       });
 
       const result = service.resolveTarget(sessionId, 'Tag them as investor');
-      expect(result).toBe('ent-group');
+      expect(result).toEqual(['ent-group']);
     });
 
     it('should isolate sessions', () => {
@@ -149,7 +149,109 @@ describe('ChatSessionService', () => {
       });
 
       const result = service.resolveTarget('sess-b', "He's the CEO");
-      expect(result).toBeNull();
+      expect(result).toEqual([]);
+    });
+  });
+
+  // IG-2: plural pronouns resolve to the whole batch cohort, not just
+  // the most-recent single entity. English + French are both covered.
+  describe('resolveTarget — IG-2 plural pronoun batch-widen', () => {
+    const cohort = [
+      { entity_id: 'batch-a', entity_type: 'Contact', entity_name: 'Ann' },
+      { entity_id: 'batch-b', entity_type: 'Contact', entity_name: 'Bob' },
+      { entity_id: 'batch-c', entity_type: 'Contact', entity_name: 'Cam' },
+    ];
+
+    it('resolves "them" to the full last-batch cohort', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-batch',
+        entities: cohort,
+      });
+      const result = service.resolveTarget(
+        'sess-batch',
+        'Tag them as investor'
+      );
+      expect(result).toEqual(['batch-a', 'batch-b', 'batch-c']);
+    });
+
+    it('resolves "they" to the full last-batch cohort', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-they',
+        entities: cohort,
+      });
+      const result = service.resolveTarget(
+        'sess-they',
+        'They all work at Acme'
+      );
+      expect(result).toEqual(['batch-a', 'batch-b', 'batch-c']);
+    });
+
+    it('resolves French "ils" to the cohort', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-ils',
+        entities: cohort,
+      });
+      const result = service.resolveTarget(
+        'sess-ils',
+        'Ils travaillent chez Acme'
+      );
+      expect(result).toEqual(['batch-a', 'batch-b', 'batch-c']);
+    });
+
+    it('resolves French "elles" to the cohort', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-elles',
+        entities: cohort,
+      });
+      const result = service.resolveTarget(
+        'sess-elles',
+        'Elles sont investisseuses'
+      );
+      expect(result).toEqual(['batch-a', 'batch-b', 'batch-c']);
+    });
+
+    it('resolves French singular "il" to [most-recent]', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-il',
+        entities: cohort,
+      });
+      const result = service.resolveTarget('sess-il', 'Il est le CEO');
+      expect(result).toEqual(['batch-c']);
+    });
+
+    it('uses the latest batch when multiple batches run in the session', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-multi',
+        entities: [
+          { entity_id: 'first-1', entity_type: 'Contact', entity_name: 'X' },
+          { entity_id: 'first-2', entity_type: 'Contact', entity_name: 'Y' },
+        ],
+      });
+      service.recordBatchConfirmation({
+        session_id: 'sess-multi',
+        entities: [
+          { entity_id: 'second-1', entity_type: 'Contact', entity_name: 'P' },
+          { entity_id: 'second-2', entity_type: 'Contact', entity_name: 'Q' },
+        ],
+      });
+      const result = service.resolveTarget('sess-multi', 'Tag them all');
+      expect(result).toEqual(['second-1', 'second-2']);
+    });
+
+    it('exposes the cohort via getLastBatchIds', () => {
+      service.recordBatchConfirmation({
+        session_id: 'sess-exp',
+        entities: cohort,
+      });
+      expect(service.getLastBatchIds('sess-exp')).toEqual([
+        'batch-a',
+        'batch-b',
+        'batch-c',
+      ]);
+    });
+
+    it('returns an empty cohort when no batch has been recorded', () => {
+      expect(service.getLastBatchIds('no-batch')).toEqual([]);
     });
   });
 

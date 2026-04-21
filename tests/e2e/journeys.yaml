@@ -126,7 +126,7 @@
     - Fill name
     - Save
     - Assert company appears in list
-  spec: null
+  spec: tests/e2e/companies/company-create-basic.spec.ts
   added: 2026-04-20
   last_verified: null
 

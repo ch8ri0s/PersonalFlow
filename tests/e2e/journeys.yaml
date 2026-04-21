@@ -268,7 +268,7 @@
     - Click Manual onboarding option on Welcome
     - Complete each step of the manual flow
     - Assert landing page is contacts and no external auth was triggered
-  spec: null
+  spec: tests/e2e/workflows/onboarding-manual-path.spec.ts
   added: 2026-04-21
   last_verified: null
 

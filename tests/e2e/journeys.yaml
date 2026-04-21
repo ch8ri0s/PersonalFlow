@@ -246,3 +246,42 @@
   spec: tests/e2e/accessibility/axe-audit.spec.ts
   added: 2026-04-20
   last_verified: null
+
+- id: onboarding-welcome-screen
+  title: Welcome screen renders and offers onboarding path choices
+  area: workflows
+  priority: 2
+  steps:
+    - Launch app without prior onboarding state
+    - Assert Welcome screen renders
+    - Assert Gmail / LinkedIn / Manual path options are visible and clickable
+  spec: null
+  added: 2026-04-21
+  last_verified: null
+
+- id: onboarding-manual-path
+  title: Manual onboarding path completes without requiring third-party auth
+  area: workflows
+  priority: 2
+  steps:
+    - Launch app
+    - Click Manual onboarding option on Welcome
+    - Complete each step of the manual flow
+    - Assert landing page is contacts and no external auth was triggered
+  spec: null
+  added: 2026-04-21
+  last_verified: null
+
+- id: onboarding-gmail-path-entry
+  title: Gmail onboarding entry shows OAuth prompt and handles decline gracefully
+  area: workflows
+  priority: 3
+  steps:
+    - Launch app
+    - Click Gmail onboarding option on Welcome
+    - Assert GmailOnboarding screen renders with OAuth CTA
+    - Decline / back out
+    - Assert user returns to Welcome with no broken state
+  spec: null
+  added: 2026-04-21
+  last_verified: null

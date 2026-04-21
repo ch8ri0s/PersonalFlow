@@ -140,7 +140,7 @@
     - Assert pair is flagged
     - Initiate merge
     - Assert merged contact retains all observations
-  spec: null
+  spec: tests/e2e/duplicates/duplicate-detection-and-merge.spec.ts
   added: 2026-04-20
   last_verified: null
 

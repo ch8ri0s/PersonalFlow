@@ -106,6 +106,7 @@ export const Welcome: React.FC = () => {
 
   return (
     <div
+      data-testid="welcome-screen"
       className="min-h-screen flex flex-col items-center justify-center p-6 relative"
       style={{ background: 'var(--gradient-hero)' }}
     >
@@ -213,6 +214,7 @@ export const Welcome: React.FC = () => {
         <button
           onClick={handleGmail}
           aria-label={t('onboarding.welcome.gmailPath.title')}
+          data-testid="welcome-path-gmail"
           className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
           style={{
             background: 'rgba(255, 255, 255, 0.65)',
@@ -251,7 +253,7 @@ export const Welcome: React.FC = () => {
             background: 'rgba(255, 255, 255, 0.65)',
             borderColor: 'rgba(30, 61, 89, 0.12)',
           }}
-          data-testid="linkedin-path-card"
+          data-testid="welcome-path-linkedin"
         >
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center"
@@ -286,6 +288,7 @@ export const Welcome: React.FC = () => {
         <button
           onClick={handleManual}
           aria-label={t('onboarding.welcome.manualPath.title')}
+          data-testid="welcome-path-manual"
           className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
           style={{
             background: 'rgba(255, 255, 255, 0.65)',

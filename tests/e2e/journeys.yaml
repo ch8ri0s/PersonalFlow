@@ -255,7 +255,7 @@
     - Launch app without prior onboarding state
     - Assert Welcome screen renders
     - Assert Gmail / LinkedIn / Manual path options are visible and clickable
-  spec: null
+  spec: tests/e2e/workflows/onboarding-welcome-screen.spec.ts
   added: 2026-04-21
   last_verified: null
 

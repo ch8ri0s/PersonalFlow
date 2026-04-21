@@ -71,22 +71,49 @@ const ContactRow: React.FC<{
         isIncluded ? 'bg-muted/50' : 'bg-muted/20 opacity-60'
       }`}
     >
+      {/* P-52: aria-pressed + state-describing label so screen readers
+          announce the toggle state, not just the action-on-click. */}
       <button
         onClick={onToggle}
         className="flex-shrink-0"
-        aria-label={isIncluded ? t('chat.dismiss') : t('chat.confirm')}
+        aria-pressed={isIncluded}
+        aria-label={
+          isIncluded
+            ? t('chat.batch.contactStateIncluded', {
+                defaultValue:
+                  "Contact '{{name}}' — included; click to exclude",
+                name: displayName,
+              })
+            : t('chat.batch.contactStateExcluded', {
+                defaultValue:
+                  "Contact '{{name}}' — excluded; click to include",
+                name: displayName,
+              })
+        }
       >
         {isIncluded ? (
-          <CheckCircle2 className="w-4 h-4 text-action-primary" />
+          <CheckCircle2
+            className="w-4 h-4 text-action-primary"
+            aria-hidden="true"
+          />
         ) : (
-          <XCircle className="w-4 h-4 text-muted-foreground" />
+          <XCircle
+            className="w-4 h-4 text-muted-foreground"
+            aria-hidden="true"
+          />
         )}
       </button>
-      <span className="flex-1 font-medium text-foreground truncate">
+      <span
+        className="flex-1 font-medium text-foreground truncate"
+        dir="auto"
+      >
         {displayName}
       </span>
       {contact.fields.company && (
-        <span className="text-xs text-muted-foreground truncate max-w-[100px]">
+        <span
+          className="text-xs text-muted-foreground truncate max-w-[100px]"
+          dir="auto"
+        >
           {contact.fields.company}
         </span>
       )}
@@ -131,12 +158,26 @@ const TagChips: React.FC<{
                   : 'bg-muted text-foreground border border-dashed border-border'
                 : 'bg-muted/30 text-muted-foreground line-through'
             }`}
+            // P-52: aria-pressed turns each chip into a proper toggle for
+            // screen readers. The label describes the tag + its current
+            // state ("Tag 'Investor' — included" / "excluded") instead
+            // of the action, which is ambiguous when the button both
+            // applies and dismisses depending on state.
+            aria-pressed={tag.included}
             aria-label={
-              tag.included ? t('chat.tag.dismiss') : t('chat.tag.apply')
+              tag.included
+                ? t('chat.tag.chipStateIncluded', {
+                    defaultValue: "Tag '{{name}}' — included; click to exclude",
+                    name: tag.name,
+                  })
+                : t('chat.tag.chipStateExcluded', {
+                    defaultValue: "Tag '{{name}}' — excluded; click to include",
+                    name: tag.name,
+                  })
             }
           >
-            {tag.name}
-            {!tag.included && <X className="w-3 h-3" />}
+            <span dir="auto">{tag.name}</span>
+            {!tag.included && <X className="w-3 h-3" aria-hidden="true" />}
             {tag.included && tag.action === 'create-new' && (
               <span className="text-muted-foreground">
                 ({t('chat.tag.new')})
@@ -164,10 +205,15 @@ export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
       }))
   );
 
+  // P-46 FR-AC6 affirmative consent: existing-tag proposals default to
+  // included=true (the tag is already known to the user), but 'create-new'
+  // proposals default to included=false. Inventing new tags requires an
+  // explicit opt-in click — the LLM must not silently expand the tag
+  // vocabulary just because the user confirmed an unrelated batch.
   const [tagStates, setTagStates] = React.useState<TagItemState[]>(() =>
     data.tags.map((tag) => ({
       name: tag.name,
-      included: true,
+      included: tag.action !== 'create-new',
       action: tag.action,
       existingEntityId: tag.existingEntityId,
     }))

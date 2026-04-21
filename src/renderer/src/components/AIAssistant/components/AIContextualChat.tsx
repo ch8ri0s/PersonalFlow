@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useChatMessages } from '../hooks/useChatMessages';
 import { ChatMessage } from './ChatMessage';
 import { QuickActions } from './QuickActions';
@@ -15,6 +16,7 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
   currentPage,
   selectedData,
 }) => {
+  const { t } = useTranslation();
   const {
     messages,
     inputValue,
@@ -59,8 +61,20 @@ const AIContextualChat: React.FC<AIContextualChatProps> = ({
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* Chat Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      {/* Chat Messages — P-39: role="log" + aria-live so screen readers
+          announce new assistant replies as they arrive. aria-relevant
+          restricts announcements to additions (avoid re-reading history
+          on scroll). aria-atomic=false so only new nodes are spoken. */}
+      <div
+        className="flex-1 overflow-y-auto p-4 space-y-4"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-atomic="false"
+        aria-label={t('chat.messagesLogLabel', {
+          defaultValue: 'Chat conversation',
+        })}
+      >
         {messages.map((message) => (
           <ChatMessage
             key={message.id}

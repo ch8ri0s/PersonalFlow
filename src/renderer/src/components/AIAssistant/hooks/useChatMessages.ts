@@ -25,6 +25,10 @@ import {
   handleEnrichmentFlow,
   handleExtractionFlow,
 } from './chatFlowHandlers';
+import type {
+  ConfirmBatchData,
+  ConfirmSuggestionData,
+} from './chatIpcTypes';
 
 // Re-export types so existing imports keep working
 export type {
@@ -160,7 +164,7 @@ async function confirmSuggestion(
       action: 'confirm',
     });
     if (result.success && result.data) {
-      const entity = (result.data as any)?.entity;
+      const entity = (result.data as ConfirmSuggestionData).entity;
       if (entity) {
         ctx.confirmedEntities.current.push({
           entityId: entity.id,
@@ -300,7 +304,12 @@ async function confirmBatch(
       buildBatchConfirmRequest({ ...params, sessionId: ctx.sessionId.current })
     );
     if (result.success && result.data) {
-      for (const item of (result.data as any)?.items || []) {
+      // window.d.ts declares this as camelCase but the wire payload is
+      // snake_case (see chatHandlers processBatchItems). Go via `unknown`
+      // so we're explicit that the ambient type doesn't match runtime.
+      const items =
+        (result.data as unknown as ConfirmBatchData).items ?? [];
+      for (const item of items) {
         if (item.success && item.action === 'confirm' && item.entity_id) {
           ctx.confirmedEntities.current.push({
             entityId: item.entity_id,

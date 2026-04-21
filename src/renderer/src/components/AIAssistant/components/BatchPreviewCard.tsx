@@ -190,6 +190,77 @@ const TagChips: React.FC<{
   );
 };
 
+/**
+ * Initialise contact-toggle state from incoming props. Contacts default
+ * to `included=true`.
+ */
+function initContactStates(
+  contacts: BatchPreviewData['contacts']
+): ContactItemState[] {
+  return contacts.map((c) => ({
+    suggestionId: c.suggestionId || '',
+    included: true,
+  }));
+}
+
+/**
+ * Initialise tag-toggle state. P-46 FR-AC6 affirmative consent:
+ * 'create-new' tags default to included=false (explicit opt-in needed);
+ * 'apply-existing' tags default to included=true.
+ */
+function initTagStates(tags: BatchPreviewData['tags']): TagItemState[] {
+  return tags.map((tag) => ({
+    name: tag.name,
+    included: tag.action !== 'create-new',
+    action: tag.action,
+    existingEntityId: tag.existingEntityId,
+  }));
+}
+
+/**
+ * P-41: resync local state when the parent swaps in a fresh batch
+ * preview (e.g. the user sent a new batch-capable message before
+ * confirming the previous one). Extracted so the main component stays
+ * under the 150-line-per-function cap.
+ */
+function useBatchPreviewResync(
+  data: BatchPreviewData,
+  setContactStates: React.Dispatch<React.SetStateAction<ContactItemState[]>>,
+  setTagStates: React.Dispatch<React.SetStateAction<TagItemState[]>>,
+  setCreateNote: React.Dispatch<React.SetStateAction<boolean>>,
+  setEventTitle: React.Dispatch<React.SetStateAction<string>>
+): void {
+  const suggestionKey = React.useMemo(
+    () => data.contacts.map((c) => c.suggestionId || '').join('|'),
+    [data.contacts]
+  );
+  const tagKey = React.useMemo(
+    () => data.tags.map((t) => `${t.name}:${t.action}`).join('|'),
+    [data.tags]
+  );
+  const prevSuggestionKey = React.useRef(suggestionKey);
+  const prevTagKey = React.useRef(tagKey);
+
+  React.useEffect(() => {
+    if (prevSuggestionKey.current !== suggestionKey) {
+      setContactStates(initContactStates(data.contacts));
+      prevSuggestionKey.current = suggestionKey;
+    }
+  }, [suggestionKey, data.contacts, setContactStates]);
+
+  React.useEffect(() => {
+    if (prevTagKey.current !== tagKey) {
+      setTagStates(initTagStates(data.tags));
+      prevTagKey.current = tagKey;
+    }
+  }, [tagKey, data.tags, setTagStates]);
+
+  React.useEffect(() => {
+    setCreateNote(!!data.eventTitle);
+    setEventTitle(data.eventTitle || '');
+  }, [data.eventTitle, setCreateNote, setEventTitle]);
+}
+
 export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
   data,
   onConfirmBatch,
@@ -198,29 +269,21 @@ export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
   const { t } = useTranslation();
 
   const [contactStates, setContactStates] = React.useState<ContactItemState[]>(
-    () =>
-      data.contacts.map((c) => ({
-        suggestionId: c.suggestionId || '',
-        included: true,
-      }))
+    () => initContactStates(data.contacts)
   );
-
-  // P-46 FR-AC6 affirmative consent: existing-tag proposals default to
-  // included=true (the tag is already known to the user), but 'create-new'
-  // proposals default to included=false. Inventing new tags requires an
-  // explicit opt-in click — the LLM must not silently expand the tag
-  // vocabulary just because the user confirmed an unrelated batch.
   const [tagStates, setTagStates] = React.useState<TagItemState[]>(() =>
-    data.tags.map((tag) => ({
-      name: tag.name,
-      included: tag.action !== 'create-new',
-      action: tag.action,
-      existingEntityId: tag.existingEntityId,
-    }))
+    initTagStates(data.tags)
   );
-
   const [createNote, setCreateNote] = React.useState(!!data.eventTitle);
   const [eventTitle, setEventTitle] = React.useState(data.eventTitle || '');
+
+  useBatchPreviewResync(
+    data,
+    setContactStates,
+    setTagStates,
+    setCreateNote,
+    setEventTitle
+  );
 
   const toggleContact = React.useCallback((suggestionId: string) => {
     setContactStates((prev) =>

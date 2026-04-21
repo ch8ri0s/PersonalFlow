@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines -- transformers service bundles embedding, text-gen,
+   entity extraction, dedup, and download-with-progress paths; splitting would
+   require exposing private pipeline refs across files. */
 
 /**
  * Transformers.js Service for Local AI Models
@@ -87,6 +90,52 @@ export class TransformersService extends BaseService {
       logger.error('Failed to initialize TransformersService:', error as Error);
       throw error;
     }
+  }
+
+  /**
+   * Download (or re-verify) the text-generation model files.
+   *
+   * Builds the text pipeline once with a progress_callback so the first-use
+   * latency can be paid up front and visualized by the UI. Safe to call when
+   * the model is already cached — Transformers.js returns immediately.
+   *
+   * The progress callback receives events like:
+   *   { status: 'progress', file: 'model.onnx', progress: 42.5, loaded, total }
+   *   { status: 'done', file: 'model.onnx' }
+   *   { status: 'ready' }  — pipeline fully constructed
+   */
+  async downloadTextModel(
+    onProgress?: (event: {
+      status: string;
+      file?: string;
+      progress?: number;
+      loaded?: number;
+      total?: number;
+    }) => void
+  ): Promise<ServiceResult<{ modelId: string }>> {
+    return safeExecute(
+      async () => {
+        await this.ensureInitializedInternal();
+        if (!this.textGenerationPipeline) {
+          this.textGenerationPipeline = await this.pipeline(
+            'text-generation',
+            this.config.textModel,
+            {
+              dtype: 'q4',
+              revision: 'main',
+              cache_dir: this.config.modelsPath,
+              progress_callback: onProgress,
+            }
+          );
+        }
+        onProgress?.({ status: 'ready' });
+        return { modelId: this.config.textModel! };
+      },
+      {
+        service: this.serviceName,
+        operation: 'downloadTextModel',
+      }
+    );
   }
 
   async generateEmbedding(

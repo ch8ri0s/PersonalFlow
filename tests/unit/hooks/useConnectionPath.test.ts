@@ -52,9 +52,9 @@ describe('useConnectionPath', () => {
           relations: [
             {
               id: 'rel-1',
-              from_entity_id: 'contact-1',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              fromEntityId: 'contact-1',
+              toEntityId: 'company-1',
+              relationType: 'works_at',
               properties: { job_title: 'Engineer' },
             },
           ],
@@ -95,15 +95,15 @@ describe('useConnectionPath', () => {
           relations: [
             {
               id: 'rel-1',
-              from_entity_id: 'contact-1',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              fromEntityId: 'contact-1',
+              toEntityId: 'company-1',
+              relationType: 'works_at',
             },
             {
               id: 'rel-2',
-              from_entity_id: 'contact-2',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              fromEntityId: 'contact-2',
+              toEntityId: 'company-1',
+              relationType: 'works_at',
             },
           ],
         },
@@ -223,9 +223,9 @@ describe('useConnectionPath', () => {
           relations: [
             {
               id: 'rel-1',
-              from_entity_id: 'contact-1',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              fromEntityId: 'contact-1',
+              toEntityId: 'company-1',
+              relationType: 'works_at',
             },
           ],
         },
@@ -285,9 +285,9 @@ describe('useConnectionPath', () => {
           relations: [
             {
               id: 'rel-1',
-              from_entity_id: 'contact-1',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              fromEntityId: 'contact-1',
+              toEntityId: 'company-1',
+              relationType: 'works_at',
             },
           ],
         },
@@ -324,9 +324,9 @@ describe('useConnectionPath', () => {
           relations: [
             {
               id: 'rel-1',
-              from_entity_id: 'contact-1',
-              to_entity_id: 'company-1',
-              relation_type: 'works_at',
+              fromEntityId: 'contact-1',
+              toEntityId: 'company-1',
+              relationType: 'works_at',
               properties: { job_title: 'Engineer', start_date: '2023-01-15' },
             },
           ],

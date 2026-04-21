@@ -252,6 +252,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "macContacts:acceptChange",
   "macContacts:deleteSyncState",
   "macContacts:detectChanges",
+  "macContacts:disconnect",
   "macContacts:getChangeStats",
   "macContacts:getConflicts",
   "macContacts:getDetectedChanges",

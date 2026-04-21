@@ -66,6 +66,15 @@ const SOURCE_PATCHES: SourcePatch[] = [
     replacement:
       "if (!tab?.url?.includes('linkedin.com') && !tab?.url?.includes('localhost') && !tab?.url?.includes('127.0.0.1')) {",
   },
+  {
+    // constants.js — clear FALLBACK_PORTS in the test build so checkHealth
+    // does not latch onto a developer's live PersonalFLOW app running on
+    // 8080/8081/8082 when the e2e harness is stopped. Tests configure the
+    // exact harness port via chrome.storage.local.pf_port.
+    relativePath: 'utils/constants.js',
+    expected: 'export const FALLBACK_PORTS = [8080, 8081, 8082];',
+    replacement: 'export const FALLBACK_PORTS = [];',
+  },
 ];
 
 export interface BuildResult {

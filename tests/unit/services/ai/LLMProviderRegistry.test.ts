@@ -176,14 +176,14 @@ describe('LLMProviderRegistry', () => {
 
   // ── 6.4: selectModel priority ────────────────────────────────────────────
 
-  it('6.4 selectModel prefers Ollama over cloud when Ollama is running', async () => {
+  it('6.4 selectModel returns Ollama model when mode=ollama and Ollama is running', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         anthropic: { access_token: 'sk-ant' },
       },
     });
     const consent = makeConsentService(['ai_cloud_anthropic']);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({ 'ai.mode': 'ollama' });
 
     globalThis.fetch = makeFetchOk();
 
@@ -198,7 +198,7 @@ describe('LLMProviderRegistry', () => {
     expect(model).toMatch(/^ollama:/);
   });
 
-  it('6.4 selectModel falls through to Anthropic when Ollama unavailable', async () => {
+  it('6.4 mode=cloud + cloudProvider=anthropic returns Anthropic model', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         anthropic: { access_token: 'sk-ant' },
@@ -211,7 +211,10 @@ describe('LLMProviderRegistry', () => {
       'ai_cloud_openai',
       'ai_cloud_mistral',
     ]);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'anthropic',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -226,7 +229,7 @@ describe('LLMProviderRegistry', () => {
     expect(model).toMatch(/^anthropic:/);
   });
 
-  it('6.4 selectModel falls through to OpenAI when Ollama + Anthropic unavailable', async () => {
+  it('6.4 mode=cloud + cloudProvider=openai returns OpenAI model (no cross-provider fallback)', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         openai: { access_token: 'sk-oai' },
@@ -234,7 +237,10 @@ describe('LLMProviderRegistry', () => {
       },
     });
     const consent = makeConsentService(['ai_cloud_openai', 'ai_cloud_mistral']);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'openai',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -249,14 +255,17 @@ describe('LLMProviderRegistry', () => {
     expect(model).toMatch(/^openai:/);
   });
 
-  it('6.4 selectModel falls through to Mistral as last cloud option', async () => {
+  it('6.4 mode=cloud + cloudProvider=mistral returns Mistral model', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         mistral: { access_token: 'sk-mis' },
       },
     });
     const consent = makeConsentService(['ai_cloud_mistral']);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'mistral',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -271,10 +280,10 @@ describe('LLMProviderRegistry', () => {
     expect(model).toMatch(/^mistral:/);
   });
 
-  it('6.4 selectModel returns null when no provider is available', async () => {
+  it('6.4 mode=local returns null so callers use the in-app SLM', async () => {
     const secure = makeSecureConfigService({ credentials: {} });
     const consent = makeConsentService([]);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({ 'ai.mode': 'local' });
 
     globalThis.fetch = makeFetchFail();
 
@@ -291,16 +300,19 @@ describe('LLMProviderRegistry', () => {
 
   // ── 6.5: Anthropic skipped without consent ───────────────────────────────
 
-  it('6.5 selectModel skips Anthropic when consent is false even if API key exists', async () => {
+  it('6.5 mode=cloud + cloudProvider=anthropic throws when Anthropic consent is missing', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         anthropic: { access_token: 'sk-ant' },
         openai: { access_token: 'sk-oai' },
       },
     });
-    // Anthropic consent NOT granted
+    // Anthropic consent NOT granted → key is not loaded
     const consent = makeConsentService(['ai_cloud_openai']);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'anthropic',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -311,14 +323,15 @@ describe('LLMProviderRegistry', () => {
     );
     await registry.initialize();
 
-    const model = await registry.selectModel('query');
-    // Must be OpenAI, not Anthropic
-    expect(model).toMatch(/^openai:/);
+    // Strict mode: no silent fallback to OpenAI — throws instead
+    await expect(registry.selectModel('query')).rejects.toThrow(
+      /cannot be used/i
+    );
   });
 
   // ── 6.6: OpenAI skipped without consent ─────────────────────────────────
 
-  it('6.6 selectModel skips OpenAI when consent is false', async () => {
+  it('6.6 mode=cloud + cloudProvider=openai throws when OpenAI consent is missing', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         openai: { access_token: 'sk-oai' },
@@ -327,7 +340,10 @@ describe('LLMProviderRegistry', () => {
     });
     // OpenAI consent NOT granted, but Mistral is
     const consent = makeConsentService(['ai_cloud_mistral']);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'openai',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -338,20 +354,24 @@ describe('LLMProviderRegistry', () => {
     );
     await registry.initialize();
 
-    const model = await registry.selectModel('query');
-    expect(model).toMatch(/^mistral:/);
+    await expect(registry.selectModel('query')).rejects.toThrow(
+      /cannot be used/i
+    );
   });
 
-  // ── 6.6a: Mistral skipped without consent ───────────────────────────────
+  // ── 6.6a: Mistral explicit mode throws when consent missing ─────────────
 
-  it('6.6a selectModel skips Mistral when consent is false', async () => {
+  it('6.6a mode=cloud + cloudProvider=mistral throws when Mistral consent is missing', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         mistral: { access_token: 'sk-mis' },
       },
     });
     const consent = makeConsentService([]); // no consent for mistral
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'mistral',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -362,20 +382,24 @@ describe('LLMProviderRegistry', () => {
     );
     await registry.initialize();
 
-    const model = await registry.selectModel('query');
-    expect(model).toBeNull();
+    await expect(registry.selectModel('query')).rejects.toThrow(
+      /cannot be used/i
+    );
   });
 
-  // ── 6.6b: Mistral first-class when only Mistral configured ───────────────
+  // ── 6.6b: Mistral returns cleanly when configured + consented ───────────
 
-  it('6.6b selectModel returns Mistral when only Mistral is configured + consented', async () => {
+  it('6.6b mode=cloud + cloudProvider=mistral returns Mistral when configured + consented', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         mistral: { access_token: 'sk-mis' },
       },
     });
     const consent = makeConsentService(['ai_cloud_mistral']);
-    const settings = makeSettingsService();
+    const settings = makeSettingsService({
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'mistral',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -622,7 +646,11 @@ describe('LLMProviderRegistry', () => {
       credentials: { anthropic: { access_token: 'sk-ant' } },
     });
     const consent = makeConsentService(['ai_cloud_anthropic']);
-    const settings = makeSettingsService({ 'ai.localModelDeleted': true });
+    const settings = makeSettingsService({
+      'ai.localModelDeleted': true,
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'anthropic',
+    });
 
     globalThis.fetch = makeFetchFail();
 
@@ -643,7 +671,7 @@ describe('LLMProviderRegistry', () => {
 
   // ── User preference override ──────────────────────────────────────────────
 
-  it('selectModel respects user preferredTier when that tier is available', async () => {
+  it('mode=cloud with cloudProvider=openai ignores Ollama availability', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         anthropic: { access_token: 'sk-ant' },
@@ -655,10 +683,11 @@ describe('LLMProviderRegistry', () => {
       'ai_cloud_openai',
     ]);
     const settings = makeSettingsService({
-      'ai.preferredTier': LLMTier.CLOUD_OPENAI,
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'openai',
     });
 
-    globalThis.fetch = makeFetchOk(); // Ollama available, but preference is OpenAI
+    globalThis.fetch = makeFetchOk(); // Ollama reachable, but user chose Cloud
 
     const registry = new LLMProviderRegistry(
       secure as any,
@@ -697,7 +726,7 @@ describe('LLMProviderRegistry', () => {
     expect(model).toBeNull();
   });
 
-  it('selectModel falls through priority when preferred tier is unavailable', async () => {
+  it('mode=cloud + cloudProvider=openai with no OpenAI key throws (no cross-provider fallback)', async () => {
     const secure = makeSecureConfigService({
       credentials: {
         anthropic: { access_token: 'sk-ant' },
@@ -705,7 +734,8 @@ describe('LLMProviderRegistry', () => {
     });
     const consent = makeConsentService(['ai_cloud_anthropic']);
     const settings = makeSettingsService({
-      'ai.preferredTier': LLMTier.CLOUD_OPENAI, // preferred but not configured
+      'ai.mode': 'cloud',
+      'ai.cloudProvider': 'openai', // chosen but not configured
     });
 
     globalThis.fetch = makeFetchFail();
@@ -717,8 +747,9 @@ describe('LLMProviderRegistry', () => {
     );
     await registry.initialize();
 
-    // OpenAI preferred but not configured → should fall through to Anthropic
-    const model = await registry.selectModel('query');
-    expect(model).toMatch(/^anthropic:/);
+    // Strict: no fallback to Anthropic just because its key exists
+    await expect(registry.selectModel('query')).rejects.toThrow(
+      /cannot be used/i
+    );
   });
 });

@@ -48,8 +48,8 @@ export const HealthScoreCard: React.FC<HealthScoreCardProps> = ({
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-          {stats.map((stat, index) => (
-            <div key={index} className="text-center">
+          {stats.map((stat) => (
+            <div key={stat.label} className="text-center">
               <div className={`text-2xl font-bold ${stat.color}`}>
                 {stat.value}
               </div>

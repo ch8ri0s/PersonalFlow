@@ -116,8 +116,12 @@ export interface RelationDirectOperations {
     options?: Record<string, unknown>
   ) => Promise<ServiceResult<any>>;
 
-  /** Get the network around an entity up to N degrees */
-  network: (entityId: string, degrees?: number) => Promise<ServiceResult<any>>;
+  /** Get the network around an entity up to N degrees, optionally filtered by relation types */
+  network: (
+    entityId: string,
+    degrees?: number,
+    relationTypes?: string[]
+  ) => Promise<ServiceResult<any>>;
 
   /** Query relations with flexible filters */
   query: (params?: {

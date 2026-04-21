@@ -177,7 +177,7 @@ describe('ElectronAdapter', () => {
   it('returns ElectronServices with all domains populated', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {
-      notesPath: '/tmp/notes',
+      notesPath: '/mock/test-notes',
     });
 
     expect(result.infrastructure).toBe(fakeShared.infrastructure);
@@ -240,7 +240,7 @@ describe('ElectronAdapter', () => {
   it('creates extended workflows with WorkflowService', async () => {
     const adapter = new ElectronAdapter();
     const result = await adapter.bootstrap(fakeShared, {
-      notesPath: '/tmp/notes',
+      notesPath: '/mock/test-notes',
     });
 
     expect(result.workflows.workflowService).toBeDefined();
@@ -251,7 +251,7 @@ describe('ElectronAdapter', () => {
 
   it('delegates to existing init modules', async () => {
     const adapter = new ElectronAdapter();
-    await adapter.bootstrap(fakeShared, { notesPath: '/tmp/notes' });
+    await adapter.bootstrap(fakeShared, { notesPath: '/mock/test-notes' });
 
     expect(mockInitIntelligence).toHaveBeenCalledOnce();
     expect(mockInitIntegrations).toHaveBeenCalledOnce();

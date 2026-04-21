@@ -111,9 +111,13 @@ export function registerRelationHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Analyzing network', params);
+      const options = params.relation_types?.length
+        ? { relationTypes: params.relation_types as string[] }
+        : undefined;
       const result = await services.kgRelationshipService?.getEntityNetwork(
         params.entity_id,
-        params.depth
+        params.depth,
+        options
       );
       if (!result) {
         return {

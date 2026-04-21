@@ -54,9 +54,9 @@ export const NetworkAnalysisCard: React.FC<NetworkAnalysisCardProps> = ({
             <div>
               <h4 className="text-sm font-medium mb-2">Top Connections</h4>
               <div className="space-y-2">
-                {networkAnalysis.keyConnections.map((connection, index) => (
+                {networkAnalysis.keyConnections.map((connection) => (
                   <div
-                    key={index}
+                    key={`${connection.entityName}-${connection.relationshipType}`}
                     className="flex items-center justify-between text-sm"
                   >
                     <span>{connection.entityName}</span>

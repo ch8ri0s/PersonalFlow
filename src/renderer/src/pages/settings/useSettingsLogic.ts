@@ -184,6 +184,23 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       keywords: ['duplicate', 'merge', 'threshold', 'similarity'],
       tabId: 'ai',
     },
+    // AI Providers tab
+    {
+      id: 'ai-providers',
+      title: tSettings('tabs.aiProviders'),
+      description: tSettings('items.aiProviders.description'),
+      keywords: [
+        'anthropic',
+        'openai',
+        'mistral',
+        'ollama',
+        'api key',
+        'cloud',
+        'local model',
+        'llm',
+      ],
+      tabId: 'aiProviders',
+    },
   ];
 }
 
@@ -439,7 +456,7 @@ export function useSettingsLogic(
       try {
         // Save to settings via IPC
         const settingsKey = `ai_prompts_${category}_${key}`;
-        const result = await settingsClient.update( {
+        const result = await settingsClient.update({
           [settingsKey]: template,
         });
 
@@ -464,7 +481,7 @@ export function useSettingsLogic(
   const handleResetPrompts = useCallback(async () => {
     try {
       // Reset to defaults via IPC (delete custom prompt settings)
-      const result = await settingsClient.update( {
+      const result = await settingsClient.update({
         ai_prompts_reset: true,
       });
 

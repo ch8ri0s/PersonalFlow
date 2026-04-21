@@ -83,19 +83,21 @@ export const ContactsPage: React.FC = () => {
       const entity = result.entity;
       const props = entity.properties || {};
 
+      // searchClient transforms IPC responses to camelCase (deepTransformKeysToCamel),
+      // so entity.properties keys are camelCase here.
       return {
         id: entity.id,
-        firstName: props.first_name || '',
-        lastName: props.last_name || '',
-        email: props.email || props.primary_email || '',
-        phone: props.phone || props.primary_phone || '',
+        firstName: props.firstName || '',
+        lastName: props.lastName || '',
+        email: props.email || props.primaryEmail || '',
+        phone: props.phone || props.primaryPhone || '',
         company: props.company || '',
-        companyId: props.company_id,
-        jobTitle: props.job_title || '',
+        companyId: props.companyId,
+        jobTitle: props.jobTitle || '',
         bio: props.bio || props.notes || '',
-        linkedinUrl: props.linkedin_url || '',
-        createdAt: entity.properties?.created_at,
-        updatedAt: entity.properties?.updated_at,
+        linkedinUrl: props.linkedinUrl || '',
+        createdAt: props.createdAt,
+        updatedAt: props.updatedAt,
       } as Contact;
     });
   }, [searchResults]);

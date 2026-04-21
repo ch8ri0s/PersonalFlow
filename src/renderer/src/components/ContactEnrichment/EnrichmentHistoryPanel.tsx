@@ -58,11 +58,13 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
       setError(null);
 
       // Check if the API method exists
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       if (!window.kg || !window.kg['enrichment:get-history']) {
         setError('Enrichment history service is not available');
         return;
       }
 
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const result = await window.kg['enrichment:get-history'](
         contactId,
         minConfidence > 0 ? minConfidence : undefined
@@ -83,6 +85,7 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
         contactId,
         minConfidence,
         apiAvailable: !!window.kg,
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         handlerAvailable: !!(window.kg && window.kg['enrichment:get-history']),
       });
 
@@ -151,7 +154,10 @@ export const EnrichmentHistoryPanel: React.FC<EnrichmentHistoryPanelProps> = ({
           <div className="h-4 bg-muted rounded w-1/4 mb-2"></div>
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-16 bg-muted rounded"></div>
+              <div
+                key={`skeleton-${i}`}
+                className="h-16 bg-muted rounded"
+              ></div>
             ))}
           </div>
         </div>

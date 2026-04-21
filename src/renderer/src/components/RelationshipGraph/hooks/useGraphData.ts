@@ -225,10 +225,11 @@ export function useGraphData({
 
         setCenterEntityId(targetEntityId);
 
-        // Get entity network using relation.network API
+        // Get entity network using relation.network API, passing relation type filter
         const networkResult = await relationDirectClient.network(
           targetEntityId,
-          degrees
+          degrees,
+          filterByRelationType?.length ? filterByRelationType : undefined
         );
 
         if (!networkResult.success || !networkResult.data) {
@@ -285,12 +286,12 @@ export function useGraphData({
               edge.relationType === 'employee_of'
                 ? {
                     jobTitle:
-                      edge.properties?.job_title || edge.properties?.role,
+                      edge.properties?.jobTitle || edge.properties?.role,
                     isCurrent:
-                      edge.properties?.is_current !== false &&
-                      edge.properties?.is_current !== 0,
-                    startDate: edge.properties?.start_date,
-                    endDate: edge.properties?.end_date,
+                      edge.properties?.isCurrent !== false &&
+                      edge.properties?.isCurrent !== 0,
+                    startDate: edge.properties?.startDate,
+                    endDate: edge.properties?.endDate,
                   }
                 : undefined;
 
@@ -307,8 +308,8 @@ export function useGraphData({
                 },
                 employmentDetails, // Add employment metadata
                 isCurrent:
-                  edge.properties?.is_current !== false &&
-                  edge.properties?.is_current !== 0,
+                  edge.properties?.isCurrent !== false &&
+                  edge.properties?.isCurrent !== 0,
               },
               strength: edge.properties?.strength || 0.5,
             };

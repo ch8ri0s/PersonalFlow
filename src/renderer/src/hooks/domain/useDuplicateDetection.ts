@@ -140,9 +140,9 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
       if (response.success && response.data) {
         logger.info('Found duplicates:', {
-          totalGroups: response.data.total_groups,
-          entitiesAffected: response.data.total_entities_affected,
-          detectionTimeMs: response.data.detection_time_ms,
+          totalGroups: response.data.totalGroups,
+          entitiesAffected: response.data.totalEntitiesAffected,
+          detectionTimeMs: response.data.detectionTimeMs,
         });
 
         // Refresh groups from DB to show all persisted groups
@@ -158,12 +158,12 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
         if (groupsResponse.success && groupsResponse.data) {
           setGroups(groupsResponse.data.groups || []);
-          setTotalCount(groupsResponse.data.total_count || 0);
-          setHasMore(groupsResponse.data.has_more || false);
+          setTotalCount(groupsResponse.data.totalCount || 0);
+          setHasMore(groupsResponse.data.hasMore || false);
         } else {
           // Fallback to detection response if getGroups fails
-          setGroups(response.data.duplicate_groups || []);
-          setTotalCount(response.data.total_groups || 0);
+          setGroups(response.data.duplicateGroups || []);
+          setTotalCount(response.data.totalGroups || 0);
         }
       } else {
         const errorMsg = response.error || 'Failed to find duplicates';
@@ -202,17 +202,17 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         if (response.success && response.data) {
           logger.info('Found duplicates for entity:', {
             entityId,
-            hasDuplicates: response.data.has_duplicates,
-            count: response.data.potential_duplicates?.length || 0,
+            hasDuplicates: response.data.hasDuplicates,
+            count: response.data.potentialDuplicates?.length || 0,
           });
 
           return {
-            hasDuplicates: response.data.has_duplicates,
-            potentialDuplicates: response.data.potential_duplicates.map(
+            hasDuplicates: response.data.hasDuplicates,
+            potentialDuplicates: response.data.potentialDuplicates.map(
               (item: any) => ({
                 entity: item.entity,
-                confidenceScore: item.confidence_score,
-                fieldScores: item.field_scores,
+                confidenceScore: item.confidenceScore,
+                fieldScores: item.fieldScores,
               })
             ),
           };
@@ -267,12 +267,12 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
 
       if (response.success && response.data) {
         setGroups(response.data.groups || []);
-        setTotalCount(response.data.total_count || 0);
-        setHasMore(response.data.has_more || false);
+        setTotalCount(response.data.totalCount || 0);
+        setHasMore(response.data.hasMore || false);
         logger.info('Fetched duplicate groups:', {
           count: response.data.groups?.length || 0,
-          totalCount: response.data.total_count,
-          hasMore: response.data.has_more,
+          totalCount: response.data.totalCount,
+          hasMore: response.data.hasMore,
         });
       } else {
         const errorMsg = response.error || 'Failed to fetch duplicate groups';
@@ -340,10 +340,10 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
         });
 
         if (response.success && response.data) {
-          const batchId = response.data.batch_id;
+          const batchId = response.data.batchId;
           logger.info('Created batch review session:', {
             batchId,
-            groupCount: response.data.group_count,
+            groupCount: response.data.groupCount,
           });
 
           // Initialize batch session state
@@ -401,8 +401,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
           logger.info('Fetched batch queue:', {
             batchId,
             count: queueGroups.length,
-            currentIndex: response.data.current_index,
-            totalCount: response.data.total_count,
+            currentIndex: response.data.currentIndex,
+            totalCount: response.data.totalCount,
           });
           return queueGroups;
         } else {

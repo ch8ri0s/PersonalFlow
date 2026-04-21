@@ -59,16 +59,16 @@ export const contactNotesKeys = {
  */
 function transformNote(note: Record<string, unknown>): ContactNote {
   const props = (note.properties as Record<string, unknown>) || {};
+  // contactClient is configured with `transformToCamelCase: true`, so all
+  // top-level and nested response keys arrive as camelCase. Reading
+  // snake_case fields here would always return `undefined`.
   return {
     id: note.id as string,
-    contactId: (note.contact_id as string) || (note.contactId as string) || '',
+    contactId: (note.contactId as string) || '',
     content: (props.content as string) || (note.content as string) || '',
     title: (props.title as string) || (note.title as string) || undefined,
-    createdAt:
-      (note.created_at as string) ||
-      (note.createdAt as string) ||
-      new Date().toISOString(),
-    updatedAt: (note.updated_at as string) || (note.updatedAt as string),
+    createdAt: (note.createdAt as string) || new Date().toISOString(),
+    updatedAt: note.updatedAt as string | undefined,
   };
 }
 

@@ -728,6 +728,7 @@ i18n.use(initReactI18next).init({
         },
         activity: {
           title: 'Activity',
+          activeCount: '{{count}} active',
           viewAll: 'View all activity',
           cancel: 'Cancel',
           retry: 'Retry',

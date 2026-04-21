@@ -119,13 +119,17 @@ export default defineConfig({
 
     // Projects for environment-specific configurations
     projects: [
-      // Node.js environment for backend/service tests
+      // Node.js environment for backend unit tests (parallel — all deps mocked)
       {
         test: {
           name: 'node',
           environment: 'node',
           globals: true,
           setupFiles: ['./tests/setup/vitest.setup.node.ts'],
+          // Parallel: mocked deps, each file gets isolated module context
+          isolate: true,
+          fileParallelism: true,
+          maxWorkers: 4,
           include: [
             'tests/unit/services/**/*.{test,spec}.{js,ts}',
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
@@ -135,8 +139,6 @@ export default defineConfig({
             'tests/unit/validation/**/*.{test,spec}.{js,ts}',
             'tests/unit/helpers/**/*.{test,spec}.{js,ts}',
             'tests/unit/config/**/*.{test,spec}.{js,ts}',
-            'tests/integration/**/*.{test,spec}.{js,ts}',
-            'tests/performance/**/*.perf.test.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',
             'src/utils/**/*.{test,spec}.{js,ts}',
             'tests/unit/handlers/**/*.{test,spec}.{js,ts}',
@@ -149,6 +151,7 @@ export default defineConfig({
             'tests/unit/core/**/*.{test,spec}.{js,ts}',
             'tests/unit/plugins/**/*.{test,spec}.{js,ts}',
             'tests/unit/mcp/**/*.{test,spec}.{js,ts}',
+            'tests/unit/cli/**/*.{test,spec}.{js,ts}',
             'tests/unit/architecture/**/*.{test,spec}.{js,ts}',
             'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',
@@ -157,8 +160,26 @@ export default defineConfig({
             'tests/unit/legacy/**/*.{test,spec}.{js,ts}',
             'tests/factories/**/*.{test,spec}.{js,ts}',
           ],
+          exclude: [],
+        },
+      },
+      // Node.js environment for integration & perf tests (sequential — real SQLite)
+      {
+        test: {
+          name: 'node-db',
+          environment: 'node',
+          globals: true,
+          setupFiles: ['./tests/setup/vitest.setup.node.ts'],
+          // Sequential: real SQLite databases, shared state possible
+          isolate: true,
+          fileParallelism: false,
+          maxWorkers: 1,
+          include: [
+            'tests/integration/**/*.{test,spec}.{js,ts}',
+            'tests/performance/**/*.perf.test.{js,ts}',
+          ],
           exclude: [
-            // Exclude React component tests from Node environment
+            // React component integration tests go to happy-dom project
             'tests/integration/**/*.{test,spec}.{jsx,tsx}',
           ],
         },

@@ -448,8 +448,7 @@ describe('Duplicate Detection Integration Tests', () => {
       expect(groups.every((g) => g.batch_id === 'batch-1')).toBe(true);
     });
 
-    // TODO: find() filter doesn't filter by detection_method in current implementation
-    it.skip('should filter by detection_method', async () => {
+    it('should filter by detection_method', async () => {
       const filter: DuplicateGroupFilter = { detection_method: 'fuzzy' };
       const groups = await duplicateGroupRepo.find(filter);
 

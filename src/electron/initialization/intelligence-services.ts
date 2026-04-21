@@ -65,14 +65,23 @@ export async function initializeIntelligenceServices(
   await transformersService.initialize();
   logger.info('TransformersService initialized with Gemma-3-1B-IT model');
 
-  // Initialize AIProviderManager for provider abstraction
-  const aiProviderManager = new AIProviderManager(db, {
-    preferredProvider: 'auto',
-    enableFallback: true,
-  });
+  // Initialize AIProviderManager for provider abstraction.
+  // Mode is read from `ai.mode` settings during initialize(); preferredProvider
+  // is only used as a legacy fallback if the setting is missing.
+  // modelsPath must match the directory IPC handlers probe for "installed"
+  // status (see getTextModelPath in aiProviderHandlers.ts).
+  const aiProviderManager = new AIProviderManager(
+    db,
+    {
+      preferredProvider: 'auto',
+      enableFallback: true,
+      modelsPath: path.join(app.getPath('userData'), 'models'),
+    },
+    dependencies.kgSettingsService
+  );
   await aiProviderManager.initialize();
   logger.info(
-    '✓ AIProviderManager initialized (auto: Ollama → Transformers fallback)'
+    '✓ AIProviderManager initialized (mode-aware; embeddings always local)'
   );
   logger.info(`✓ Active AI provider: ${aiProviderManager.getActiveProvider()}`);
 

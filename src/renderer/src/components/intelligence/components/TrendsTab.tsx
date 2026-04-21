@@ -83,8 +83,8 @@ export const TrendsTab: React.FC<TrendsTabProps> = ({ trends }) => {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {trends.changes.map((change, index) => (
-              <TrendChangeItem key={index} change={change} />
+            {trends.changes.map((change) => (
+              <TrendChangeItem key={change.metric} change={change} />
             ))}
           </div>
         </CardContent>

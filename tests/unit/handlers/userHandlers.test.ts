@@ -197,6 +197,22 @@ describe('User IPC Handlers', () => {
   });
 
   describe('kg:user:update Handler', () => {
+    const mockCurrentUser = {
+      success: true,
+      data: {
+        id: 'user-123',
+        type: 'User',
+        name: 'John Doe',
+        properties: { email: 'john@example.com' },
+      },
+    };
+
+    beforeEach(() => {
+      mockServices.kgUserService!.getCurrentUser = vi
+        .fn()
+        .mockResolvedValue(mockCurrentUser);
+    });
+
     it('should update user successfully', async () => {
       const mockResult = {
         success: true,
@@ -222,10 +238,10 @@ describe('User IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.name).toBe('Jane Doe');
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith({
-        name: 'Jane Doe',
-        email: 'jane@example.com',
-      });
+      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+        'user-123',
+        { name: 'Jane Doe', email: 'jane@example.com' }
+      );
     });
 
     it('should update partial user data', async () => {
@@ -248,6 +264,7 @@ describe('User IPC Handlers', () => {
       });
 
       expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+        'user-123',
         expect.objectContaining({
           avatar_url: 'https://example.com/avatar.jpg',
         })
@@ -264,6 +281,22 @@ describe('User IPC Handlers', () => {
         success: false,
         error: 'User service not available',
         code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('should return NOT_FOUND when no current user exists', async () => {
+      mockServices.kgUserService!.getCurrentUser = vi.fn().mockResolvedValue({
+        success: true,
+        data: null,
+      });
+
+      const handlerConfig = registeredHandlers.get('kg:user:update');
+      const result = await handlerConfig.handler({ data: { name: 'Test' } });
+
+      expect(result).toMatchObject({
+        success: false,
+        error: 'No current user found',
+        code: 'NOT_FOUND',
       });
     });
 
@@ -498,6 +531,10 @@ describe('User IPC Handlers', () => {
     });
 
     it('should handle service returning null/undefined', async () => {
+      mockServices.kgUserService!.getCurrentUser = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'user-123', type: 'User', name: 'Test' },
+      });
       mockServices.kgUserService!.updateUser = vi.fn().mockResolvedValue(null);
 
       const handlerConfig = registeredHandlers.get('kg:user:update');
@@ -686,6 +723,22 @@ describe('User IPC Handlers', () => {
   });
 
   describe('User Update Edge Cases', () => {
+    const mockCurrentUser = {
+      success: true,
+      data: {
+        id: 'user-123',
+        type: 'User',
+        name: 'John Doe',
+        properties: { email: 'john@example.com' },
+      },
+    };
+
+    beforeEach(() => {
+      mockServices.kgUserService!.getCurrentUser = vi
+        .fn()
+        .mockResolvedValue(mockCurrentUser);
+    });
+
     it('should handle empty data object', async () => {
       const mockResult = {
         success: true,
@@ -699,7 +752,10 @@ describe('User IPC Handlers', () => {
       const handlerConfig = registeredHandlers.get('kg:user:update');
       await handlerConfig.handler({ data: {} });
 
-      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith({});
+      expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+        'user-123',
+        {}
+      );
     });
 
     it('should handle update with many fields', async () => {
@@ -726,6 +782,7 @@ describe('User IPC Handlers', () => {
       await handlerConfig.handler({ data: largeUpdate });
 
       expect(mockServices.kgUserService!.updateUser).toHaveBeenCalledWith(
+        'user-123',
         largeUpdate
       );
     });

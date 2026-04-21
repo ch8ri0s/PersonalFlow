@@ -150,30 +150,29 @@ async function generateMacIcon(isDevMode = false) {
   }
 }
 
-// Generate Windows ICO file
+// Generate Windows ICO file (proper multi-size ICO, not PNG-in-ico).
+// The old implementation wrote a raw PNG to a .ico path, which rcedit
+// rejects during electron-builder's Windows packaging with "Reserved
+// header is not 0 or image type is not icon". Use png-to-ico to emit a
+// real multi-resolution ICO.
 async function generateWindowsIcon(isDevMode = false) {
   console.log(`🪟 Generating Windows icon${isDevMode ? ' (DEV)' : ''}...`);
 
-  const sharp = require('sharp');
+  const pngToIco = require('png-to-ico').default;
   const icoPath = path.join(assetsDir, `icon${isDevMode ? '-dev' : ''}.ico`);
 
-  // Generate required sizes for Windows
-  const iconBuffers = [];
+  // png-to-ico accepts an array of file paths; it detects sizes from the
+  // PNG headers and packages them into a standards-compliant ICO container.
+  const pngPaths = [];
   for (const size of ICON_SIZES.windows) {
     const iconPath = await generatePngIcon(size, isDevMode);
-    const buffer = await fs.promises.readFile(iconPath);
-    iconBuffers.push({ size, buffer });
-    console.log(`  ✅ Created ${size}x${size} icon`);
+    pngPaths.push(iconPath);
+    console.log(`  ✅ Prepared ${size}x${size} source PNG`);
   }
 
-  // Create ICO file (simple format - could be enhanced with ico library)
-  // For now, we'll use the largest PNG as a fallback
-  const largestIcon = iconBuffers[iconBuffers.length - 1];
-  fs.writeFileSync(icoPath, largestIcon.buffer);
-  console.log(`  ✅ Generated ${path.basename(icoPath)} (using PNG format)`);
-
-  // Note: For proper ICO generation, consider using 'png-to-ico' package
-  console.log(`  ℹ️  For better ICO support, install: npm install png-to-ico`);
+  const icoBuffer = await pngToIco(pngPaths);
+  fs.writeFileSync(icoPath, icoBuffer);
+  console.log(`  ✅ Generated ${path.basename(icoPath)} (${ICON_SIZES.windows.length} sizes, ${icoBuffer.length} bytes)`);
 }
 
 // Generate Linux icons

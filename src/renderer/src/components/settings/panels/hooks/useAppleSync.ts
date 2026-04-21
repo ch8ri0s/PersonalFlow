@@ -7,7 +7,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { logger } from '../../../../utils/logger';
 import { useToast } from '../../../../hooks/app/useToast';
-import { settingsClient, duplicateDirectClient } from '../../../../ipc/clients';
+import {
+  appleSyncClient,
+  duplicateDirectClient,
+  settingsClient,
+  systemClient,
+} from '../../../../ipc/clients';
 
 export interface SyncStatus {
   connected: boolean;
@@ -144,9 +149,9 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const loadStatus = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('macContacts:getStatus', {});
+      const result = await appleSyncClient.getStatus();
       if (result.success) {
-        setStatus(result.data);
+        setStatus(result.data ?? null);
       } else {
         setError(
           result.error || t('settings.integrations.macContacts.statusError')
@@ -159,10 +164,11 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const loadSyncStates = useCallback(async () => {
     try {
-      const result = await window.kg.invoke('macContacts:getSyncStates', {});
+      const result = await appleSyncClient.getSyncStates();
       if (result.success) {
-        const states = (result.data || []).map(
-          (s: Record<string, unknown>) => ({
+        const states = (result.data || []).map((raw) => {
+          const s = raw as unknown as Record<string, unknown>;
+          return {
             id: s.id,
             contactId: s.contact_id ?? s.contactId,
             contactName: s.contact_name ?? s.contactName ?? null,
@@ -171,8 +177,8 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
             syncStatus: s.sync_status ?? s.syncStatus,
             syncDirection: s.sync_direction ?? s.syncDirection,
             metadata: s.metadata ?? {},
-          })
-        ) as SyncState[];
+          };
+        }) as SyncState[];
         setSyncStates(states);
       }
     } catch (err) {
@@ -182,10 +188,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const loadWriteBackStatus = useCallback(async () => {
     try {
-      const result = await window.kg.invoke(
-        'macContacts:getWriteBackStatus',
-        {}
-      );
+      const result = await appleSyncClient.getWriteBackStatus();
       if (result.success && result.data) {
         setQueueStats(result.data);
       }
@@ -255,10 +258,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const requestPermission = async () => {
     try {
-      const result = await window.kg.invoke(
-        'macContacts:requestPermission',
-        {}
-      );
+      const result = await appleSyncClient.requestPermission();
       if (result.success) {
         await loadStatus();
       } else {
@@ -273,7 +273,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   };
 
   const openSystemSettings = () => {
-    window.kg.invoke('system:openExternal', {
+    void systemClient.openExternal({
       url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts',
     });
   };
@@ -297,7 +297,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     setImportSummary(null);
 
     try {
-      const result = await window.kg.invoke('macContacts:import', {
+      const result = await appleSyncClient.import({
         direction: 'from_apple',
         auto_deduplicate: true,
       });
@@ -305,7 +305,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       if (result.success && result.data) {
         const d = result.data;
         const summary: ImportSummary = {
-          totalProcessed: d.total_processed ?? d.totalProcessed,
+          totalProcessed: d.total_processed ?? d.totalProcessed ?? 0,
           created: d.created ?? 0,
           updated: d.updated ?? 0,
           conflicts: d.conflicts ?? 0,
@@ -362,7 +362,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     setImportSummary(null);
 
     try {
-      const result = await window.kg.invoke('macContacts:sync', {
+      const result = await appleSyncClient.sync({
         direction: 'from_apple',
         auto_deduplicate: true,
       });
@@ -370,7 +370,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       if (result.success && result.data) {
         const d = result.data;
         const summary: ImportSummary = {
-          totalProcessed: d.total_processed ?? d.totalProcessed,
+          totalProcessed: d.total_processed ?? d.totalProcessed ?? 0,
           created: d.created ?? 0,
           updated: d.updated ?? 0,
           conflicts: d.conflicts ?? 0,
@@ -407,9 +407,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   const handleAutoSyncToggle = async () => {
     const newValue = !autoSyncEnabled;
     try {
-      await window.kg.invoke('macContacts:setAutoSync', {
-        enabled: newValue,
-      });
+      await appleSyncClient.setAutoSync({ enabled: newValue });
       setAutoSyncEnabled(newValue);
     } catch (err) {
       setError((err as Error).message);
@@ -454,10 +452,18 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   const processQueue = async () => {
     setProcessingQueue(true);
     try {
-      const result = await window.kg.invoke(
-        'macContacts:processWriteBackQueue',
-        {}
-      );
+      const result = await appleSyncClient.processWriteBackQueue();
+      if (!result.success) {
+        const message =
+          result.error ||
+          t('settings.integrations.macContacts.writeBack.syncError');
+        setError(message);
+        toast.error(
+          t('settings.integrations.macContacts.writeBack.syncError'),
+          { description: message }
+        );
+        return;
+      }
       await loadWriteBackStatus();
       const count =
         result?.data?.completed ?? result?.data?.total_processed ?? 0;
@@ -476,7 +482,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   const retryFailed = async () => {
     try {
-      await window.kg.invoke('macContacts:retryFailedWriteBacks', {});
+      await appleSyncClient.retryFailedWriteBacks();
       await loadWriteBackStatus();
       toast.success(
         t('settings.integrations.macContacts.writeBack.retrySuccess')

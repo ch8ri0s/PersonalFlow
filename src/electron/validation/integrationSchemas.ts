@@ -147,6 +147,8 @@ export const macContactsGetPermissionStatusSchema = z.object({});
 
 export const macContactsRequestPermissionSchema = z.object({});
 
+export const macContactsDisconnectSchema = z.object({}).strict();
+
 export const macContactsImportSchema = z
   .object({
     direction: z.enum(['to_apple', 'from_apple', 'bidirectional']).optional(),
@@ -317,6 +319,7 @@ export const macContactsSchemas = {
   getStatus: macContactsGetStatusSchema,
   getPermissionStatus: macContactsGetPermissionStatusSchema,
   requestPermission: macContactsRequestPermissionSchema,
+  disconnect: macContactsDisconnectSchema,
   import: macContactsImportSchema,
   sync: macContactsSyncSchema,
   syncContactToApple: macContactsSyncContactToAppleSchema,

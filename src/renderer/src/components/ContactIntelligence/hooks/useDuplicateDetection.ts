@@ -64,22 +64,24 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
       })) as any;
 
       if (result.success && result.data) {
-        // Transform duplicate groups to old format for compatibility
+        // Transform duplicate groups to old format for compatibility.
+        // duplicateDirectClient deep-camelCases response keys, so we read
+        // camelCase field names even though the contract schema declares snake_case.
         const duplicates =
-          result.data.duplicate_groups?.flatMap((group: any) => {
+          result.data.duplicateGroups?.flatMap((group: any) => {
             if (!group.members || group.members.length < 2) return [];
 
             // Extract the representative and other members
             const representative = group.members.find(
-              (m: any) => m.is_representative
+              (m: any) => m.isRepresentative
             );
             const otherMembers = group.members.filter(
-              (m: any) => !m.is_representative
+              (m: any) => !m.isRepresentative
             );
 
             // Create duplicate entries for each non-representative member
             return otherMembers.map((member: any) => ({
-              id: member.entity_id,
+              id: member.entityId,
               name:
                 member.entity?.properties?.first_name &&
                 member.entity?.properties?.last_name
@@ -87,8 +89,8 @@ export const useDuplicateDetection = (): UseDuplicateDetectionReturn => {
                   : member.entity?.properties?.name || 'Unknown',
               email: member.entity?.properties?.email || '',
               company: member.entity?.properties?.company || '',
-              confidence: group.confidence_score,
-              conflictFields: Object.keys(member.field_scores || {}),
+              confidence: group.confidenceScore,
+              conflictFields: Object.keys(member.fieldScores || {}),
               mergePreview: {
                 primaryContact: representative?.entity,
                 duplicateContact: member.entity,

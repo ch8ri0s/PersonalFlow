@@ -507,17 +507,26 @@ class UnifiedDataService {
 
     try {
       // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('kg:subscribe', {
         entityType,
         subscriberId: this.subscriberId,
       });
       this.backendSubscriptions.add(entityType);
     } catch (error) {
-      logger.error('Failed to subscribe to backend notifications:', {
-        error: error instanceof Error ? error.message : String(error),
-        entityType,
-        subscriberId: this.subscriberId,
-      });
+      const message = error instanceof Error ? error.message : String(error);
+      // "No handler registered" is expected during startup — don't alarm
+      if (message.includes('No handler registered')) {
+        logger.debug('Backend subscription deferred (handler not ready):', {
+          entityType,
+        });
+      } else {
+        logger.error('Failed to subscribe to backend notifications:', {
+          error: message,
+          entityType,
+          subscriberId: this.subscriberId,
+        });
+      }
     }
   }
 
@@ -531,6 +540,7 @@ class UnifiedDataService {
 
     try {
       // Subscription channels — kept as raw invoke (no IPC client for subscriptions)
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('kg:unsubscribe', {
         entityType,
         subscriberId: this.subscriberId,
@@ -667,7 +677,7 @@ class UnifiedDataService {
       const entityIdsToFetch = new Set<string>();
       for (const relations of Object.values(relationsByContact)) {
         for (const relation of relations as any[]) {
-          entityIdsToFetch.add(relation.to_entity_id);
+          entityIdsToFetch.add(relation.toEntityId);
         }
       }
 
@@ -701,11 +711,11 @@ class UnifiedDataService {
         const contact = this.entityToContactBase(entity);
         const relations = (relationsByContact[entity.id] || []) as any[];
 
-        // Process emails
+        // Process emails (IPC transforms keys to camelCase)
         contact.emails = relations
-          .filter((r: any) => r.relation_type === 'has_email')
+          .filter((r: any) => r.relationType === 'has_email')
           .map((r: any) => {
-            const emailEntity = entityMap.get(r.to_entity_id);
+            const emailEntity = entityMap.get(r.toEntityId);
             if (!emailEntity) return null;
 
             const emailProps = emailEntity.properties || {};
@@ -715,17 +725,17 @@ class UnifiedDataService {
               contact_id: entity.id,
               email: emailProps.address || emailEntity.name,
               type: emailProps.subtype || 'work',
-              is_primary: relationProps.is_primary || false,
-              created_at: emailEntity.created_at,
+              is_primary: relationProps.isPrimary ?? false,
+              created_at: emailEntity.createdAt,
             };
           })
           .filter(Boolean);
 
         // Process phones
         contact.phones = relations
-          .filter((r: any) => r.relation_type === 'has_phone')
+          .filter((r: any) => r.relationType === 'has_phone')
           .map((r: any) => {
-            const phoneEntity = entityMap.get(r.to_entity_id);
+            const phoneEntity = entityMap.get(r.toEntityId);
             if (!phoneEntity) return null;
 
             const phoneProps = phoneEntity.properties || {};
@@ -736,18 +746,18 @@ class UnifiedDataService {
               phone: phoneProps.number || phoneEntity.name,
               type: phoneProps.subtype || 'work',
               is_whatsapp: phoneProps.is_whatsapp || false,
-              is_primary: relationProps.is_primary || false,
-              created_at: phoneEntity.created_at,
+              is_primary: relationProps.isPrimary ?? false,
+              created_at: phoneEntity.createdAt,
             };
           })
           .filter(Boolean);
 
         // Process company (works_at relation)
         const worksAtRelation = relations.find(
-          (r: any) => r.relation_type === 'works_at'
+          (r: any) => r.relationType === 'works_at'
         );
         if (worksAtRelation) {
-          const companyEntity = entityMap.get(worksAtRelation.to_entity_id);
+          const companyEntity = entityMap.get(worksAtRelation.toEntityId);
           if (companyEntity) {
             contact.company = companyEntity.name;
             contact.company_id = companyEntity.id;
@@ -857,8 +867,8 @@ class UnifiedDataService {
       bio: props.bio || null,
       notes: props.notes || null,
       linkedin: props.linkedin || null,
-      createdAt: entity.created_at,
-      updatedAt: entity.updated_at,
+      createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
       userId: props.user_id || null,
     };
   }

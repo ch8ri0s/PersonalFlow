@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { ActivitySection } from '../../../../src/renderer/src/components/activity/ActivitySection';
 import type { ActivityItem } from '../../../../src/renderer/src/hooks/activity/useActivityCenter';
 
@@ -85,7 +85,9 @@ describe('ActivitySection', () => {
       />
     );
 
-    expect(screen.getByText('2')).toBeInTheDocument();
+    const badge = screen.getByText('2');
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveAttribute('aria-label');
   });
 
   it('does not show active count badge when activeCount is 0', () => {
@@ -106,60 +108,23 @@ describe('ActivitySection', () => {
     ).toHaveLength(0);
   });
 
-  it('renders up to 3 activity cards', () => {
-    const activities = [
-      makeActivity({ id: 'a1' }),
-      makeActivity({ id: 'a2' }),
-      makeActivity({ id: 'a3' }),
-    ];
+  it('renders a single activity card when activities exist', () => {
+    const activities = [makeActivity({ id: 'a1' })];
 
     render(
       <ActivitySection
         activities={activities}
-        activeCount={3}
-        onCancel={onCancel}
-        onNavigate={onNavigate}
-      />
-    );
-
-    const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(3);
-  });
-
-  it('shows "View all" link when more than 3 activities', () => {
-    const activities = [
-      makeActivity({ id: 'a1' }),
-      makeActivity({ id: 'a2' }),
-      makeActivity({ id: 'a3' }),
-      makeActivity({ id: 'a4' }),
-    ];
-
-    render(
-      <ActivitySection
-        activities={activities}
-        activeCount={4}
-        onCancel={onCancel}
-        onNavigate={onNavigate}
-      />
-    );
-
-    expect(screen.getByText('View all activity')).toBeInTheDocument();
-  });
-
-  it('does not show "View all" link when 3 or fewer activities', () => {
-    render(
-      <ActivitySection
-        activities={[makeActivity()]}
         activeCount={1}
         onCancel={onCancel}
         onNavigate={onNavigate}
       />
     );
 
-    expect(screen.queryByText('View all activity')).not.toBeInTheDocument();
+    const items = screen.getAllByRole('listitem');
+    expect(items).toHaveLength(1);
   });
 
-  it('navigates to /activity when "View all" is clicked', () => {
+  it('never shows a "View all" link (sidebar is limited to one card)', () => {
     const activities = [
       makeActivity({ id: 'a1' }),
       makeActivity({ id: 'a2' }),
@@ -176,8 +141,7 @@ describe('ActivitySection', () => {
       />
     );
 
-    fireEvent.click(screen.getByText('View all activity'));
-    expect(onNavigate).toHaveBeenCalledWith('/activity');
+    expect(screen.queryByText('View all activity')).not.toBeInTheDocument();
   });
 
   it('has aria-live polite region for screen readers', () => {
@@ -207,7 +171,7 @@ describe('ActivitySection', () => {
     expect(screen.getByRole('list')).toBeInTheDocument();
   });
 
-  it('only shows first 3 activities even when more exist', () => {
+  it('only shows the first activity even when more exist', () => {
     const activities = [
       makeActivity({ id: 'a1', title: 'Activity 1' }),
       makeActivity({ id: 'a2', title: 'Activity 2' }),
@@ -226,10 +190,8 @@ describe('ActivitySection', () => {
     );
 
     const items = screen.getAllByRole('listitem');
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(1);
     expect(screen.getByText('Activity 1')).toBeInTheDocument();
-    expect(screen.getByText('Activity 2')).toBeInTheDocument();
-    expect(screen.getByText('Activity 3')).toBeInTheDocument();
-    expect(screen.queryByText('Activity 4')).not.toBeInTheDocument();
+    expect(screen.queryByText('Activity 2')).not.toBeInTheDocument();
   });
 });

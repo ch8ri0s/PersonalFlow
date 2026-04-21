@@ -1,0 +1,248 @@
+# tests/e2e/journeys.yaml
+#
+# Canonical registry of critical user journeys for end-to-end coverage.
+# Consumed by /loop e2e-coverage-loop (see docs/superpowers/specs/2026-04-20-e2e-coverage-loop-design.md).
+#
+# Schema:
+#   id:             kebab-case stable identifier
+#   title:          one-line human summary
+#   area:           one of contacts|companies|duplicates|search|settings|workflows|navigation|i18n|accessibility|visual|updates
+#   priority:       1 = critical (blocks release), 2 = important, 3 = nice-to-have
+#   steps:          ordered list of user-visible actions
+#   spec:           path to the Playwright spec that covers this journey, or null
+#   added:          YYYY-MM-DD the entry was added
+#   last_verified:  YYYY-MM-DD the loop last ran drift check (P4), or null
+
+- id: app-cold-launch
+  title: App launches to main window with sidebar visible
+  area: navigation
+  priority: 1
+  steps:
+    - Launch Electron
+    - Assert main window renders
+    - Assert sidebar is visible with nav links
+  spec: tests/e2e/smoke/app-launch.smoke.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: sidebar-navigation
+  title: Navigate between all top-level routes via sidebar
+  area: navigation
+  priority: 1
+  steps:
+    - Click each sidebar nav link (contacts, companies, duplicates, settings)
+    - Assert route changes and target page renders
+  spec: tests/e2e/smoke/navigation.smoke.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-create-basic
+  title: Create a contact with required fields via modal wizard
+  area: contacts
+  priority: 1
+  steps:
+    - Open contacts page
+    - Click "New contact"
+    - Fill first name, last name
+    - Complete wizard
+    - Assert contact appears in list
+  spec: tests/e2e/contacts/contact-create.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-edit-inline
+  title: Edit an existing contact's fields and persist changes
+  area: contacts
+  priority: 1
+  steps:
+    - Open contact detail page
+    - Edit name or email
+    - Save
+    - Assert change is persisted after reload
+  spec: tests/e2e/contacts/contact-edit.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-delete-with-undo
+  title: Delete a contact and confirm soft-delete undo window
+  area: contacts
+  priority: 1
+  steps:
+    - Open contact detail
+    - Trigger delete
+    - Assert toast with undo option appears
+    - Assert contact removed from list after undo window
+  spec: tests/e2e/contacts/contact-delete.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-search
+  title: Search contacts by name and see filtered results
+  area: contacts
+  priority: 1
+  steps:
+    - Seed contacts
+    - Type query into contacts search
+    - Assert only matching contacts shown
+  spec: tests/e2e/contacts/contact-search.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-validation-errors
+  title: Required-field validation blocks invalid contact creation
+  area: contacts
+  priority: 2
+  steps:
+    - Open new contact modal
+    - Leave required fields empty
+    - Attempt to proceed
+    - Assert validation error visible
+  spec: tests/e2e/contacts/contact-validation.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-create-link-company
+  title: Create contact and link to an existing company in same flow
+  area: contacts
+  priority: 1
+  steps:
+    - Seed one company
+    - Open contacts, click "New contact"
+    - Fill required fields
+    - Link to existing company via employment step
+    - Complete wizard
+    - Assert contact detail shows the company linked
+  spec: tests/e2e/contacts/contact-create-link-company.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: company-create-basic
+  title: Create a company with required fields
+  area: companies
+  priority: 1
+  steps:
+    - Open companies page
+    - Click "New company"
+    - Fill name
+    - Save
+    - Assert company appears in list
+  spec: null
+  added: 2026-04-20
+  last_verified: null
+
+- id: duplicate-detection-and-merge
+  title: Detect duplicate contact pair and merge them
+  area: duplicates
+  priority: 1
+  steps:
+    - Seed a duplicate pair
+    - Open duplicates page
+    - Assert pair is flagged
+    - Initiate merge
+    - Assert merged contact retains all observations
+  spec: null
+  added: 2026-04-20
+  last_verified: null
+
+- id: global-search-across-entities
+  title: Global search returns matches across contacts and companies
+  area: search
+  priority: 1
+  steps:
+    - Seed mixed entities
+    - Open global search
+    - Type a shared token
+    - Assert grouped results from both entity types
+  spec: tests/e2e/search/global-search.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: settings-persistence
+  title: Settings changes persist across app reload
+  area: settings
+  priority: 1
+  steps:
+    - Open settings
+    - Change a toggle (e.g. locale or AI mode)
+    - Reload window
+    - Assert setting still applied
+  spec: tests/e2e/settings/settings-general.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: locale-switch
+  title: Switching locale re-renders UI with translated strings
+  area: i18n
+  priority: 1
+  steps:
+    - Open settings
+    - Switch locale EN to FR
+    - Assert sidebar and headings render in French
+  spec: tests/e2e/i18n/locale-switching.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: onboarding-first-run
+  title: First-run onboarding flow completes and lands on contacts
+  area: workflows
+  priority: 1
+  steps:
+    - Launch app without prior onboarding state
+    - Complete each onboarding step
+    - Assert landing page is contacts
+  spec: tests/e2e/workflows/onboarding.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: contact-lifecycle
+  title: Full contact lifecycle — create, tag, link company, delete
+  area: workflows
+  priority: 2
+  steps:
+    - Create a contact
+    - Tag it
+    - Link to a company
+    - Delete it
+    - Assert all intermediate states are visible
+  spec: tests/e2e/workflows/contact-lifecycle.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: bulk-import-csv
+  title: Import contacts from CSV and preview before commit
+  area: workflows
+  priority: 2
+  steps:
+    - Open import workflow
+    - Select sample CSV
+    - Preview parsed rows
+    - Commit
+    - Assert imported contacts appear in list
+  spec: tests/e2e/workflows/import.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: keyboard-navigation
+  title: Primary routes reachable via keyboard only
+  area: accessibility
+  priority: 2
+  steps:
+    - Focus sidebar
+    - Tab through nav links
+    - Activate with Enter
+    - Assert route change
+  spec: tests/e2e/navigation/keyboard.spec.ts
+  added: 2026-04-20
+  last_verified: null
+
+- id: axe-audit-main-pages
+  title: No critical axe violations on contacts/companies/settings/duplicates
+  area: accessibility
+  priority: 2
+  steps:
+    - Visit each main page
+    - Run axe
+    - Assert zero critical violations
+  spec: tests/e2e/accessibility/axe-audit.spec.ts
+  added: 2026-04-20
+  last_verified: null

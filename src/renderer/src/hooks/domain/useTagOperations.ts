@@ -11,7 +11,7 @@
  *   const tags = await getTags();
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { TagService } from '../../services/domain';
 import type {
   Tag,
@@ -71,372 +71,236 @@ export interface UseTagOperationsReturn {
 }
 
 /**
- * Hook for tag operations with loading state management
+ * Shape of a TagService result we care about.
+ */
+interface ServiceResult<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+/**
+ * State setters injected into every operation. Captured once via a ref so
+ * the operation factories don't need to be recreated on every render.
+ */
+interface OperationContext {
+  setIsLoading: (value: boolean) => void;
+  setError: (value: string | null) => void;
+}
+
+/**
+ * Centralised try/catch/loading wrapper used by every tag operation.
+ */
+async function executeOperation<TServiceData, TReturn>(
+  ctx: OperationContext,
+  options: {
+    call: () => Promise<ServiceResult<TServiceData>>;
+    failureMessage: string;
+    onSuccess: (data: TServiceData | undefined) => TReturn;
+    onFailure: TReturn;
+    logName: string;
+    logContext: Record<string, unknown>;
+  }
+): Promise<TReturn> {
+  ctx.setIsLoading(true);
+  ctx.setError(null);
+  try {
+    const result = await options.call();
+    if (!result.success) {
+      ctx.setError(result.error || options.failureMessage);
+      return options.onFailure;
+    }
+    return options.onSuccess(result.data);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unknown error';
+    ctx.setError(message);
+    logger.error(`useTagOperations.${options.logName} failed`, {
+      ...options.logContext,
+      error: message,
+    });
+    return options.onFailure;
+  } finally {
+    ctx.setIsLoading(false);
+  }
+}
+
+type TagOperationCallbacks = Omit<
+  UseTagOperationsReturn,
+  'isLoading' | 'error' | 'clearError'
+>;
+
+/**
+ * CRUD operations: fetch, create, update, delete tags.
+ */
+function buildCrudOperations(ctx: OperationContext) {
+  return {
+    getTag: (id: EntityId) =>
+      executeOperation(ctx, {
+        call: () => TagService.getById(id),
+        failureMessage: 'Failed to fetch tag',
+        onSuccess: (data) => data ?? null,
+        onFailure: null as Tag | null,
+        logName: 'getTag',
+        logContext: { id },
+      }),
+    getAllTags: (params?: ListQueryParams) =>
+      executeOperation(ctx, {
+        call: () => TagService.getAll(params),
+        failureMessage: 'Failed to fetch tags',
+        onSuccess: (data) => data ?? null,
+        onFailure: null as PaginatedResult<Tag> | null,
+        logName: 'getAllTags',
+        logContext: { params },
+      }),
+    getPopularTags: (limit?: number) =>
+      executeOperation(ctx, {
+        call: () => TagService.getPopular(limit),
+        failureMessage: 'Failed to fetch popular tags',
+        onSuccess: (data) => data ?? [],
+        onFailure: [] as Tag[],
+        logName: 'getPopularTags',
+        logContext: { limit },
+      }),
+    createTag: (data: CreateTagInput) =>
+      executeOperation(ctx, {
+        call: () => TagService.create(data),
+        failureMessage: 'Failed to create tag',
+        onSuccess: (created) => created ?? null,
+        onFailure: null as Tag | null,
+        logName: 'createTag',
+        logContext: { data },
+      }),
+    updateTag: (id: EntityId, data: UpdateTagInput) =>
+      executeOperation(ctx, {
+        call: () => TagService.update(id, data),
+        failureMessage: 'Failed to update tag',
+        onSuccess: (updated) => updated ?? null,
+        onFailure: null as Tag | null,
+        logName: 'updateTag',
+        logContext: { id, data },
+      }),
+    deleteTag: (id: EntityId) =>
+      executeOperation(ctx, {
+        call: () => TagService.delete(id),
+        failureMessage: 'Failed to delete tag',
+        onSuccess: () => true,
+        onFailure: false,
+        logName: 'deleteTag',
+        logContext: { id },
+      }),
+  };
+}
+
+/**
+ * Search + per-entity tag relations.
+ */
+function buildEntityTagOperations(ctx: OperationContext) {
+  return {
+    searchTags: (query: string, limit?: number) =>
+      executeOperation(ctx, {
+        call: () => TagService.search(query, limit),
+        failureMessage: 'Search failed',
+        onSuccess: (data) => data ?? [],
+        onFailure: [] as Tag[],
+        logName: 'searchTags',
+        logContext: { query },
+      }),
+    addTagToEntity: (entityId: EntityId, tagId: EntityId) =>
+      executeOperation(ctx, {
+        call: () => TagService.addToEntity(entityId, tagId),
+        failureMessage: 'Failed to add tag',
+        onSuccess: () => true,
+        onFailure: false,
+        logName: 'addTagToEntity',
+        logContext: { entityId, tagId },
+      }),
+    removeTagFromEntity: (entityId: EntityId, tagId: EntityId) =>
+      executeOperation(ctx, {
+        call: () => TagService.removeFromEntity(entityId, tagId),
+        failureMessage: 'Failed to remove tag',
+        onSuccess: () => true,
+        onFailure: false,
+        logName: 'removeTagFromEntity',
+        logContext: { entityId, tagId },
+      }),
+    getEntityTags: (entityId: EntityId) =>
+      executeOperation(ctx, {
+        call: () => TagService.getForEntity(entityId),
+        failureMessage: 'Failed to fetch entity tags',
+        onSuccess: (data) => data ?? [],
+        onFailure: [] as Tag[],
+        logName: 'getEntityTags',
+        logContext: { entityId },
+      }),
+  };
+}
+
+/**
+ * Higher-level analytics + management operations.
+ */
+function buildAnalyticsOperations(ctx: OperationContext) {
+  return {
+    getClusters: (params?: { entityType?: string; minClusterSize?: number }) =>
+      executeOperation(ctx, {
+        call: () => TagService.getClusters(params),
+        failureMessage: 'Failed to get tag clusters',
+        onSuccess: (data) => data ?? [],
+        onFailure: [] as TagCluster[],
+        logName: 'getClusters',
+        logContext: { params },
+      }),
+    getRecommendations: (entityId: EntityId) =>
+      executeOperation(ctx, {
+        call: () => TagService.getRecommendations(entityId),
+        failureMessage: 'Failed to get recommendations',
+        onSuccess: (data) => data ?? [],
+        onFailure: [] as TagRecommendation[],
+        logName: 'getRecommendations',
+        logContext: { entityId },
+      }),
+    mergeTags: (primaryTagId: EntityId, duplicateTagIds: EntityId[]) =>
+      executeOperation(ctx, {
+        call: () => TagService.merge(primaryTagId, duplicateTagIds),
+        failureMessage: 'Tag merge failed',
+        onSuccess: (data) => data ?? null,
+        onFailure: null as { merged: number } | null,
+        logName: 'mergeTags',
+        logContext: { primaryTagId, duplicateTagIds },
+      }),
+  };
+}
+
+/**
+ * Composes the three operation groups into the public callback surface.
+ */
+function buildTagOperations(ctx: OperationContext): TagOperationCallbacks {
+  return {
+    ...buildCrudOperations(ctx),
+    ...buildEntityTagOperations(ctx),
+    ...buildAnalyticsOperations(ctx),
+  };
+}
+
+/**
+ * Hook for tag operations with loading state management.
  */
 export function useTagOperations(): UseTagOperationsReturn {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Stable context: setters from useState are guaranteed identity-stable,
+  // but route through a ref so buildTagOperations sees one captured object.
+  const ctxRef = useRef<OperationContext>({ setIsLoading, setError });
+  ctxRef.current.setIsLoading = setIsLoading;
+  ctxRef.current.setError = setError;
+
+  const operations = useMemo(() => buildTagOperations(ctxRef.current), []);
+
   const clearError = useCallback(() => {
     setError(null);
   }, []);
 
-  // CRUD Operations
-  const getTag = useCallback(async (id: EntityId): Promise<Tag | null> => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const result = await TagService.getById(id);
-      if (!result.success) {
-        setError(result.error || 'Failed to fetch tag');
-        return null;
-      }
-      return result.data || null;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      logger.error('useTagOperations.getTag failed', { id, error: message });
-      return null;
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const getAllTags = useCallback(
-    async (params?: ListQueryParams): Promise<PaginatedResult<Tag> | null> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.getAll(params);
-        if (!result.success) {
-          setError(result.error || 'Failed to fetch tags');
-          return null;
-        }
-        return result.data || null;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.getAllTags failed', {
-          params,
-          error: message,
-        });
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  const getPopularTags = useCallback(async (limit?: number): Promise<Tag[]> => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const result = await TagService.getPopular(limit);
-      if (!result.success) {
-        setError(result.error || 'Failed to fetch popular tags');
-        return [];
-      }
-      return result.data || [];
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      logger.error('useTagOperations.getPopularTags failed', {
-        limit,
-        error: message,
-      });
-      return [];
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const createTag = useCallback(
-    async (data: CreateTagInput): Promise<Tag | null> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.create(data);
-        if (!result.success) {
-          setError(result.error || 'Failed to create tag');
-          return null;
-        }
-        return result.data || null;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.createTag failed', {
-          data,
-          error: message,
-        });
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  const updateTag = useCallback(
-    async (id: EntityId, data: UpdateTagInput): Promise<Tag | null> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.update(id, data);
-        if (!result.success) {
-          setError(result.error || 'Failed to update tag');
-          return null;
-        }
-        return result.data || null;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.updateTag failed', {
-          id,
-          data,
-          error: message,
-        });
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  const deleteTag = useCallback(async (id: EntityId): Promise<boolean> => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const result = await TagService.delete(id);
-      if (!result.success) {
-        setError(result.error || 'Failed to delete tag');
-        return false;
-      }
-      return true;
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      setError(message);
-      logger.error('useTagOperations.deleteTag failed', { id, error: message });
-      return false;
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  // Search
-  const searchTags = useCallback(
-    async (query: string, limit?: number): Promise<Tag[]> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.search(query, limit);
-        if (!result.success) {
-          setError(result.error || 'Search failed');
-          return [];
-        }
-        return result.data || [];
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.searchTags failed', {
-          query,
-          error: message,
-        });
-        return [];
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  // Entity Tag Management
-  const addTagToEntity = useCallback(
-    async (entityId: EntityId, tagId: EntityId): Promise<boolean> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.addToEntity(entityId, tagId);
-        if (!result.success) {
-          setError(result.error || 'Failed to add tag');
-          return false;
-        }
-        return true;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.addTagToEntity failed', {
-          entityId,
-          tagId,
-          error: message,
-        });
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  const removeTagFromEntity = useCallback(
-    async (entityId: EntityId, tagId: EntityId): Promise<boolean> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.removeFromEntity(entityId, tagId);
-        if (!result.success) {
-          setError(result.error || 'Failed to remove tag');
-          return false;
-        }
-        return true;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.removeTagFromEntity failed', {
-          entityId,
-          tagId,
-          error: message,
-        });
-        return false;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  const getEntityTags = useCallback(
-    async (entityId: EntityId): Promise<Tag[]> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.getForEntity(entityId);
-        if (!result.success) {
-          setError(result.error || 'Failed to fetch entity tags');
-          return [];
-        }
-        return result.data || [];
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.getEntityTags failed', {
-          entityId,
-          error: message,
-        });
-        return [];
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  // Analysis
-  const getClusters = useCallback(
-    async (params?: {
-      entityType?: string;
-      minClusterSize?: number;
-    }): Promise<TagCluster[]> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.getClusters(params);
-        if (!result.success) {
-          setError(result.error || 'Failed to get tag clusters');
-          return [];
-        }
-        return result.data || [];
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.getClusters failed', {
-          params,
-          error: message,
-        });
-        return [];
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  const getRecommendations = useCallback(
-    async (entityId: EntityId): Promise<TagRecommendation[]> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.getRecommendations(entityId);
-        if (!result.success) {
-          setError(result.error || 'Failed to get recommendations');
-          return [];
-        }
-        return result.data || [];
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.getRecommendations failed', {
-          entityId,
-          error: message,
-        });
-        return [];
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  // Management
-  const mergeTags = useCallback(
-    async (
-      primaryTagId: EntityId,
-      duplicateTagIds: EntityId[]
-    ): Promise<{ merged: number } | null> => {
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await TagService.merge(primaryTagId, duplicateTagIds);
-        if (!result.success) {
-          setError(result.error || 'Tag merge failed');
-          return null;
-        }
-        return result.data || null;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Unknown error';
-        setError(message);
-        logger.error('useTagOperations.mergeTags failed', {
-          primaryTagId,
-          duplicateTagIds,
-          error: message,
-        });
-        return null;
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    []
-  );
-
-  return {
-    isLoading,
-    error,
-    getTag,
-    getAllTags,
-    getPopularTags,
-    createTag,
-    updateTag,
-    deleteTag,
-    searchTags,
-    addTagToEntity,
-    removeTagFromEntity,
-    getEntityTags,
-    getClusters,
-    getRecommendations,
-    mergeTags,
-    clearError,
-  };
+  return { isLoading, error, clearError, ...operations };
 }
 
 export default useTagOperations;

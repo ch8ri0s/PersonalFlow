@@ -83,6 +83,21 @@ All selectors live in page objects, never in spec files. Every page object exten
 
 New page objects **must extend `BasePage`** — do not introduce parallel hierarchies.
 
+## Journey registry
+
+`tests/e2e/journeys.yaml` is the canonical list of critical user journeys this suite is expected to cover. Each entry has an `id`, `area`, `priority` (1=critical, 2=important, 3=nice-to-have), ordered `steps`, and a `spec` field pointing at the Playwright spec that covers it (or `null` if unwritten).
+
+The registry is consumed by `/loop e2e-coverage-loop` (see `docs/superpowers/specs/2026-04-20-e2e-coverage-loop-design.md`), which:
+
+- Writes specs for entries with `spec: null` (P1)
+- Hardens coverage for renderer files changed in the last 7 days (P2)
+- Proposes new entries when routes/modals are added to the app (P3, registry-only PR)
+- Drift-checks existing specs (P4)
+
+**When you add a new user-visible feature**, add a registry entry in the same PR. Set `spec: null` — the loop will pick it up and write the spec on its next iteration. Alternatively, write the spec yourself and set `spec:` to its path.
+
+**When you rename or delete a journey**, update the registry in the same PR. Orphan entries (pointing at nonexistent specs) will cause the loop's P4 step to fail.
+
 ## Failure triage
 
 When a test fails, classify the failure into one of four buckets before touching code:

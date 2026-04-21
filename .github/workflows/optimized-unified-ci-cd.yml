@@ -161,6 +161,9 @@ jobs:
           test -d dist-electron/preload || { echo "Preload missing"; exit 1; }
           test -d dist || { echo "Renderer missing"; exit 1; }
 
+      - name: Verify packaged mac bundle
+        run: node scripts/verify-packaged-mac-app.cjs
+
   # --- Release (only on published release) ---
   release:
     name: Release ${{ matrix.platform }}

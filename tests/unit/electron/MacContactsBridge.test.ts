@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
+import { createRequire } from 'module';
 
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
@@ -928,6 +929,72 @@ describe('MacContactsBridge', () => {
       } finally {
         cleanup();
       }
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // resolveHelperPath() injectable candidates
+  //
+  // Uses real filesystem fixtures because vi.mock('fs') in this file does
+  // not reliably intercept the source's `import fs from 'fs'` default-import
+  // call sites — same constraint that drove the patchResolveHelper workaround
+  // in the production-vs-dev describe block above.
+  // -----------------------------------------------------------------------
+  describe('resolveHelperPath() with injectable candidates', () => {
+    const realRequire = createRequire(import.meta.url);
+    const realFs: typeof import('fs') = realRequire('fs');
+    const realPath: typeof import('path') = realRequire('path');
+    const realOs: typeof import('os') = realRequire('os');
+    let tmpDir: string;
+    let realFile: string;
+
+    beforeEach(() => {
+      tmpDir = realFs.mkdtempSync(
+        realPath.join(realOs.tmpdir(), 'mcb-resolve-')
+      );
+      realFile = realPath.join(tmpDir, 'ContactsHelper');
+      realFs.writeFileSync(realFile, '#!/bin/sh\n', { mode: 0o755 });
+    });
+
+    afterEach(() => {
+      realFs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('returns first existing candidate', () => {
+      const bridge = MacContactsBridge.getInstance();
+      const result = (bridge as any).resolveHelperPath([
+        '/definitely/does/not/exist/ContactsHelper',
+        realFile,
+      ]);
+      expect(result).toBe(realFile);
+    });
+
+    it('returns null when no candidate exists', () => {
+      const bridge = MacContactsBridge.getInstance();
+      const result = (bridge as any).resolveHelperPath([
+        '/definitely/does/not/exist/a',
+        '/definitely/does/not/exist/b',
+      ]);
+      expect(result).toBeNull();
+    });
+
+    it('returns null when existsSync throws', () => {
+      const spy = vi.spyOn(fs, 'existsSync').mockImplementation(() => {
+        throw new Error('EACCES');
+      });
+      try {
+        const bridge = MacContactsBridge.getInstance();
+        const result = (bridge as any).resolveHelperPath(['/any/path']);
+        expect(result).toBeNull();
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('returns null for empty candidates array', () => {
+      const bridge = MacContactsBridge.getInstance();
+      const result = (bridge as any).resolveHelperPath([]);
+      expect(result).toBeNull();
     });
   });
 

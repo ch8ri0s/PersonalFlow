@@ -451,6 +451,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
       const bridge = MacContactsBridge.getInstance();
       const status = await bridge.enable();
 
+      // If the helper couldn't start, propagate as failure so the renderer's
+      // toast and permission modal show a consistent error state instead of
+      // "success with denied permission" (the pre-fix UX bug).
+      if (status.error) {
+        logger.error('[Service] Bridge returned error during enable:', {
+          error: status.error,
+          supported: status.supported,
+        });
+        return {
+          success: false,
+          error: status.error,
+        };
+      }
+
       const granted = status.authorized;
 
       logger.info('[Service] Bridge returned permission result:', {

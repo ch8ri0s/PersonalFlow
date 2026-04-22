@@ -139,7 +139,12 @@ export const ChatMessage: React.FC<ChatMessageProps> = (props) => {
                 : 'bg-background text-foreground'
             }`}
           >
-            <div className="whitespace-pre-wrap">{message.content}</div>
+            {/* P-48: dir="auto" on message bubble text so RTL / mixed
+                script content (LLM reply or user input) doesn't override
+                the surrounding chat layout. */}
+            <div className="whitespace-pre-wrap" dir="auto">
+              {message.content}
+            </div>
           </div>
 
           <span className="text-xs text-muted-foreground mt-1">

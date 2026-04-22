@@ -71,22 +71,49 @@ const ContactRow: React.FC<{
         isIncluded ? 'bg-muted/50' : 'bg-muted/20 opacity-60'
       }`}
     >
+      {/* P-52: aria-pressed + state-describing label so screen readers
+          announce the toggle state, not just the action-on-click. */}
       <button
         onClick={onToggle}
         className="flex-shrink-0"
-        aria-label={isIncluded ? t('chat.dismiss') : t('chat.confirm')}
+        aria-pressed={isIncluded}
+        aria-label={
+          isIncluded
+            ? t('chat.batch.contactStateIncluded', {
+                defaultValue:
+                  "Contact '{{name}}' — included; click to exclude",
+                name: displayName,
+              })
+            : t('chat.batch.contactStateExcluded', {
+                defaultValue:
+                  "Contact '{{name}}' — excluded; click to include",
+                name: displayName,
+              })
+        }
       >
         {isIncluded ? (
-          <CheckCircle2 className="w-4 h-4 text-action-primary" />
+          <CheckCircle2
+            className="w-4 h-4 text-action-primary"
+            aria-hidden="true"
+          />
         ) : (
-          <XCircle className="w-4 h-4 text-muted-foreground" />
+          <XCircle
+            className="w-4 h-4 text-muted-foreground"
+            aria-hidden="true"
+          />
         )}
       </button>
-      <span className="flex-1 font-medium text-foreground truncate">
+      <span
+        className="flex-1 font-medium text-foreground truncate"
+        dir="auto"
+      >
         {displayName}
       </span>
       {contact.fields.company && (
-        <span className="text-xs text-muted-foreground truncate max-w-[100px]">
+        <span
+          className="text-xs text-muted-foreground truncate max-w-[100px]"
+          dir="auto"
+        >
           {contact.fields.company}
         </span>
       )}
@@ -131,12 +158,26 @@ const TagChips: React.FC<{
                   : 'bg-muted text-foreground border border-dashed border-border'
                 : 'bg-muted/30 text-muted-foreground line-through'
             }`}
+            // P-52: aria-pressed turns each chip into a proper toggle for
+            // screen readers. The label describes the tag + its current
+            // state ("Tag 'Investor' — included" / "excluded") instead
+            // of the action, which is ambiguous when the button both
+            // applies and dismisses depending on state.
+            aria-pressed={tag.included}
             aria-label={
-              tag.included ? t('chat.tag.dismiss') : t('chat.tag.apply')
+              tag.included
+                ? t('chat.tag.chipStateIncluded', {
+                    defaultValue: "Tag '{{name}}' — included; click to exclude",
+                    name: tag.name,
+                  })
+                : t('chat.tag.chipStateExcluded', {
+                    defaultValue: "Tag '{{name}}' — excluded; click to include",
+                    name: tag.name,
+                  })
             }
           >
-            {tag.name}
-            {!tag.included && <X className="w-3 h-3" />}
+            <span dir="auto">{tag.name}</span>
+            {!tag.included && <X className="w-3 h-3" aria-hidden="true" />}
             {tag.included && tag.action === 'create-new' && (
               <span className="text-muted-foreground">
                 ({t('chat.tag.new')})
@@ -149,6 +190,77 @@ const TagChips: React.FC<{
   );
 };
 
+/**
+ * Initialise contact-toggle state from incoming props. Contacts default
+ * to `included=true`.
+ */
+function initContactStates(
+  contacts: BatchPreviewData['contacts']
+): ContactItemState[] {
+  return contacts.map((c) => ({
+    suggestionId: c.suggestionId || '',
+    included: true,
+  }));
+}
+
+/**
+ * Initialise tag-toggle state. P-46 FR-AC6 affirmative consent:
+ * 'create-new' tags default to included=false (explicit opt-in needed);
+ * 'apply-existing' tags default to included=true.
+ */
+function initTagStates(tags: BatchPreviewData['tags']): TagItemState[] {
+  return tags.map((tag) => ({
+    name: tag.name,
+    included: tag.action !== 'create-new',
+    action: tag.action,
+    existingEntityId: tag.existingEntityId,
+  }));
+}
+
+/**
+ * P-41: resync local state when the parent swaps in a fresh batch
+ * preview (e.g. the user sent a new batch-capable message before
+ * confirming the previous one). Extracted so the main component stays
+ * under the 150-line-per-function cap.
+ */
+function useBatchPreviewResync(
+  data: BatchPreviewData,
+  setContactStates: React.Dispatch<React.SetStateAction<ContactItemState[]>>,
+  setTagStates: React.Dispatch<React.SetStateAction<TagItemState[]>>,
+  setCreateNote: React.Dispatch<React.SetStateAction<boolean>>,
+  setEventTitle: React.Dispatch<React.SetStateAction<string>>
+): void {
+  const suggestionKey = React.useMemo(
+    () => data.contacts.map((c) => c.suggestionId || '').join('|'),
+    [data.contacts]
+  );
+  const tagKey = React.useMemo(
+    () => data.tags.map((t) => `${t.name}:${t.action}`).join('|'),
+    [data.tags]
+  );
+  const prevSuggestionKey = React.useRef(suggestionKey);
+  const prevTagKey = React.useRef(tagKey);
+
+  React.useEffect(() => {
+    if (prevSuggestionKey.current !== suggestionKey) {
+      setContactStates(initContactStates(data.contacts));
+      prevSuggestionKey.current = suggestionKey;
+    }
+  }, [suggestionKey, data.contacts, setContactStates]);
+
+  React.useEffect(() => {
+    if (prevTagKey.current !== tagKey) {
+      setTagStates(initTagStates(data.tags));
+      prevTagKey.current = tagKey;
+    }
+  }, [tagKey, data.tags, setTagStates]);
+
+  React.useEffect(() => {
+    setCreateNote(!!data.eventTitle);
+    setEventTitle(data.eventTitle || '');
+  }, [data.eventTitle, setCreateNote, setEventTitle]);
+}
+
 export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
   data,
   onConfirmBatch,
@@ -157,24 +269,21 @@ export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
   const { t } = useTranslation();
 
   const [contactStates, setContactStates] = React.useState<ContactItemState[]>(
-    () =>
-      data.contacts.map((c) => ({
-        suggestionId: c.suggestionId || '',
-        included: true,
-      }))
+    () => initContactStates(data.contacts)
   );
-
   const [tagStates, setTagStates] = React.useState<TagItemState[]>(() =>
-    data.tags.map((tag) => ({
-      name: tag.name,
-      included: true,
-      action: tag.action,
-      existingEntityId: tag.existingEntityId,
-    }))
+    initTagStates(data.tags)
   );
-
   const [createNote, setCreateNote] = React.useState(!!data.eventTitle);
   const [eventTitle, setEventTitle] = React.useState(data.eventTitle || '');
+
+  useBatchPreviewResync(
+    data,
+    setContactStates,
+    setTagStates,
+    setCreateNote,
+    setEventTitle
+  );
 
   const toggleContact = React.useCallback((suggestionId: string) => {
     setContactStates((prev) =>

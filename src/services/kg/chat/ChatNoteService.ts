@@ -206,11 +206,29 @@ export class ChatNoteService {
         };
       }
 
-      const updated = existing.replace(
+      // P-13: keep YAML frontmatter `contacts:` in sync with the
+      // Obsidian body line so downstream readers (graph index, dataview)
+      // see the follow-up additions.
+      const withBody = existing.replace(
         matchedLine[1],
         `${matchedLine[1]}, [[${contact.name}]]`
       );
-      await fs.writeFile(absolutePath, updated, 'utf-8');
+      const updated = syncContactsFrontmatter(withBody, contact);
+
+      // P-11: write via a sibling temp file + atomic rename so a crash
+      // or concurrent read never observes a half-written note. The
+      // temp file sits on the same filesystem so rename is atomic on
+      // POSIX. Clean up the temp on write error.
+      const tempPath = `${absolutePath}.${process.pid}.${Date.now()}.tmp`;
+      try {
+        await fs.writeFile(tempPath, updated, 'utf-8');
+        await fs.rename(tempPath, absolutePath);
+      } catch (writeError) {
+        await fs.rm(tempPath, { force: true }).catch(() => {
+          /* best-effort cleanup */
+        });
+        throw writeError;
+      }
 
       logger.debug('ChatNoteService: contact appended to note', {
         relativePath,
@@ -230,5 +248,40 @@ export class ChatNoteService {
             : 'Failed to append contact to note',
       };
     }
+  }
+}
+
+/**
+ * P-13: update the YAML frontmatter `contacts:` array to include the
+ * newly-appended contact. Keeps frontmatter + body consistent so
+ * downstream consumers see the same list the Obsidian body renders.
+ * If the frontmatter can't be parsed (user-edited into an unexpected
+ * shape) we return the document unchanged — failing safe is preferable
+ * to silently mangling a manually-edited note.
+ */
+function syncContactsFrontmatter(
+  doc: string,
+  contact: { name: string; entity_id: string }
+): string {
+  const fmPattern = /^---\n([\s\S]*?)\n---\n/;
+  const fmMatch = fmPattern.exec(doc);
+  if (!fmMatch) return doc;
+  try {
+    const parsed = yaml.load(fmMatch[1]) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object') return doc;
+    const contacts = Array.isArray(parsed.contacts) ? parsed.contacts : [];
+    const alreadyPresent = contacts.some(
+      (c) =>
+        !!c &&
+        typeof c === 'object' &&
+        (c as { entityId?: string }).entityId === contact.entity_id
+    );
+    if (alreadyPresent) return doc;
+    contacts.push({ name: contact.name, entityId: contact.entity_id });
+    (parsed as Record<string, unknown>).contacts = contacts;
+    const rebuilt = yaml.dump(parsed, { lineWidth: -1 }).trim();
+    return `---\n${rebuilt}\n---\n${doc.slice(fmMatch[0].length)}`;
+  } catch {
+    return doc;
   }
 }

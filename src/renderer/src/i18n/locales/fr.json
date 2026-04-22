@@ -3210,6 +3210,7 @@
     "confirmSuccess": "Contact créé avec succès !",
     "confirmError": "Échec de la création du contact. Veuillez réessayer.",
     "dismissSuccess": "Suggestion ignorée.",
+    "messagesLogLabel": "Conversation",
     "preview": {
       "createTitle": "Créer un nouveau contact",
       "linkTitle": "Lier à un contact existant",
@@ -3226,7 +3227,10 @@
     "dismiss": "Ignorer",
     "batch": {
       "title": "Extraction de contacts en lot",
-      "contactCount": "{{count}} contacts trouvés",
+      "contactCount_one": "{{count}} contact trouvé",
+      "contactCount_other": "{{count}} contacts trouvés",
+      "contactStateIncluded": "Contact « {{name}} » — inclus ; cliquez pour exclure",
+      "contactStateExcluded": "Contact « {{name}} » — exclu ; cliquez pour inclure",
       "confirmAll": "Tout confirmer",
       "dismissAll": "Tout ignorer",
       "confirmSelected": "Confirmer la sélection",
@@ -3244,7 +3248,9 @@
       "new": "Nouveau",
       "createNew": "Créer un tag",
       "dismiss": "Supprimer le tag",
-      "apply": "Appliquer"
+      "apply": "Appliquer",
+      "chipStateIncluded": "Tag « {{name}} » — inclus ; cliquez pour exclure",
+      "chipStateExcluded": "Tag « {{name}} » — exclu ; cliquez pour inclure"
     },
     "note": {
       "title": "Note d'événement",
@@ -3267,7 +3273,7 @@
     },
     "query": {
       "title": "Résultats de la recherche",
-      "resultCount": "{{count}} résultat trouvé",
+      "resultCount_one": "{{count}} résultat trouvé",
       "resultCount_other": "{{count}} résultats trouvés",
       "noResults": "Aucun contact trouvé correspondant à votre requête.",
       "noProvider": "Les requêtes en langage naturel nécessitent un fournisseur IA configuré. Veuillez configurer Ollama ou un fournisseur cloud dans les Paramètres.",

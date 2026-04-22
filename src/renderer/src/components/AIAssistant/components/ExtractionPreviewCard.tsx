@@ -52,14 +52,18 @@ export const ExtractionPreviewCard: React.FC<ExtractionPreviewCardProps> = ({
         </span>
       </div>
 
-      {/* Fields */}
+      {/* Fields — P-48: every LLM-sourced value carries dir="auto" so
+          mixed-script or RTL names render without flipping surrounding
+          layout. Field labels stay LTR (they are translated). */}
       <div className="space-y-1 text-sm">
         {displayName && (
           <div className="flex justify-between">
             <span className="text-muted-foreground">
               {t('chat.preview.name')}
             </span>
-            <span className="text-foreground font-medium">{displayName}</span>
+            <span className="text-foreground font-medium" dir="auto">
+              {displayName}
+            </span>
           </div>
         )}
         {fields.title && (
@@ -67,7 +71,9 @@ export const ExtractionPreviewCard: React.FC<ExtractionPreviewCardProps> = ({
             <span className="text-muted-foreground">
               {t('chat.preview.title')}
             </span>
-            <span className="text-foreground">{fields.title}</span>
+            <span className="text-foreground" dir="auto">
+              {fields.title}
+            </span>
           </div>
         )}
         {fields.company && (
@@ -75,7 +81,9 @@ export const ExtractionPreviewCard: React.FC<ExtractionPreviewCardProps> = ({
             <span className="text-muted-foreground">
               {t('chat.preview.company')}
             </span>
-            <span className="text-foreground">{fields.company}</span>
+            <span className="text-foreground" dir="auto">
+              {fields.company}
+            </span>
           </div>
         )}
         {fields.email && (
@@ -83,7 +91,9 @@ export const ExtractionPreviewCard: React.FC<ExtractionPreviewCardProps> = ({
             <span className="text-muted-foreground">
               {t('chat.preview.email')}
             </span>
-            <span className="text-foreground">{fields.email}</span>
+            <span className="text-foreground" dir="auto">
+              {fields.email}
+            </span>
           </div>
         )}
         {fields.phone && (
@@ -91,7 +101,9 @@ export const ExtractionPreviewCard: React.FC<ExtractionPreviewCardProps> = ({
             <span className="text-muted-foreground">
               {t('chat.preview.phone')}
             </span>
-            <span className="text-foreground">{fields.phone}</span>
+            <span className="text-foreground" dir="auto">
+              {fields.phone}
+            </span>
           </div>
         )}
       </div>

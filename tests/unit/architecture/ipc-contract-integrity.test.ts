@@ -40,17 +40,23 @@ function findTsFiles(dir: string): string[] {
 }
 
 function extractHandlerChannels(handlerDir: string): string[] {
+  return [...new Set(extractHandlerChannelsWithDuplicates(handlerDir))].sort();
+}
+
+// P-75 helper: walks handler files but preserves multiplicities so the
+// uniqueness test can see when two files register the same channel.
+function extractHandlerChannelsWithDuplicates(handlerDir: string): string[] {
   const files = findTsFiles(handlerDir);
   const channels: string[] = [];
   const channelRegex = /channel:\s*'([^']+)'/g;
   for (const file of files) {
     const content = readFileSync(file, 'utf-8');
-    let match: RegExpExecArray | null;
-    while ((match = channelRegex.exec(content)) !== null) {
-      channels.push(match[1]);
+    let m: RegExpExecArray | null;
+    while ((m = channelRegex.exec(content)) !== null) {
+      channels.push(m[1]);
     }
   }
-  return [...new Set(channels)].sort();
+  return channels;
 }
 
 /**
@@ -123,6 +129,29 @@ const registeredChannels = [
 describe('IPC Contract Integrity', () => {
   it('extracts a non-empty set of handler channels', () => {
     expect(registeredChannels.length).toBeGreaterThan(200);
+  });
+
+  // P-75: assert no two handler registrations share a channel name.
+  // Duplicate `channel: 'kg:foo:bar'` across handler files means the
+  // second registration silently overwrites the first (bug pattern
+  // reproduced in P-17, the removed `registerAiProviderHandlers` block).
+  it('no handler channel is registered more than once', () => {
+    const collected = [
+      ...extractHandlerChannelsWithDuplicates(HANDLER_DIR),
+      ...extractHandlerChannelsWithDuplicates(PLUGIN_HANDLER_DIR),
+      ...mainProcessChannels,
+    ];
+    const seen = new Map<string, number>();
+    for (const ch of collected) {
+      seen.set(ch, (seen.get(ch) ?? 0) + 1);
+    }
+    const duplicates = [...seen.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([ch, count]) => `${ch} (x${count})`);
+    expect(
+      duplicates,
+      `Duplicate handler registrations detected:\n  ${duplicates.join('\n  ')}`
+    ).toEqual([]);
   });
 
   describe('preload allowlist coverage', () => {

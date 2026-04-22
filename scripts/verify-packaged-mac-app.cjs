@@ -13,25 +13,42 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { execFileSync } = require('child_process');
 
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
 const explicitPath = args.find((a) => !a.startsWith('--'));
 
+const SEARCH_ROOT = 'release';
+const SEARCH_MAX_DEPTH = 3;
+
+// Walks SEARCH_ROOT up to SEARCH_MAX_DEPTH and returns directory paths whose
+// basename ends with `.app`. Pure Node — no subprocess, no $PATH lookup, no
+// shell interpretation.
 function findAppBundles() {
-  try {
-    // Use execFileSync with an array of args — no shell, no injection risk.
-    const out = execFileSync(
-      'find',
-      ['release', '-maxdepth', '3', '-name', '*.app', '-type', 'd'],
-      { encoding: 'utf8' }
-    ).trim();
-    return out.split('\n').filter(Boolean);
-  } catch {
-    // release/ doesn't exist or find failed — caller handles empty list
-    return [];
+  if (!fs.existsSync(SEARCH_ROOT)) return [];
+  const matches = [];
+  const stack = [{ dir: SEARCH_ROOT, depth: 0 }];
+  while (stack.length > 0) {
+    const { dir, depth } = stack.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.name.endsWith('.app')) {
+        matches.push(full);
+        continue;
+      }
+      if (depth + 1 < SEARCH_MAX_DEPTH) {
+        stack.push({ dir: full, depth: depth + 1 });
+      }
+    }
   }
+  return matches;
 }
 
 const required = [

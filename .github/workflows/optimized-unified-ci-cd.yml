@@ -211,6 +211,10 @@ jobs:
         if: matrix.platform == 'macOS'
         run: node scripts/verify-packaged-mac-app.cjs --strict
 
+      - name: Verify packaged windows bundle
+        if: matrix.platform == 'Windows'
+        run: node scripts/verify-packaged-win-app.cjs --strict
+
   # Publish user-friendly release notes after platform builds.
   # All event inputs flow through env: vars — no direct interpolation in run scripts.
   release-notes:

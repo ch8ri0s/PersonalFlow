@@ -105,6 +105,23 @@ function createMockProcess(options: MockProcessOptions = {}) {
   return { process: mockProc, writtenRequests };
 }
 
+function createCrashingProcess() {
+  // Simulates a process that fires 'exit' immediately after spawn.
+  const mockProc = {
+    on: (event: string, cb: (...args: any[]) => void) => {
+      if (event === 'exit') {
+        // Fire after current microtask queue drains
+        setTimeout(() => cb(1, null), 0);
+      }
+    },
+    kill: vi.fn(),
+    stdout: { on: () => {} },
+    stderr: { on: () => {} },
+    stdin: { write: vi.fn() },
+  } as any;
+  return mockProc;
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -995,6 +1012,80 @@ describe('MacContactsBridge', () => {
       const bridge = MacContactsBridge.getInstance();
       const result = (bridge as any).resolveHelperPath([]);
       expect(result).toBeNull();
+    });
+  });
+
+  // -----------------------------------------------------------------------
+  // Integration: helper lifecycle scenarios
+  //
+  // Exercise enable() end-to-end through happy path, missing helper, and
+  // helper-crashed-on-spawn scenarios. The "missing helper" cases install
+  // a no-op ensureHelper so this.helper stays undefined; call('authorize')
+  // then throws "ContactsHelper not available", caught by enable()'s try
+  // block and returned as { authorized: false, error: 'Helper unavailable' }.
+  // -----------------------------------------------------------------------
+  describe('helper lifecycle scenarios', () => {
+    it('happy path: enable() resolves authorized when helper responds', async () => {
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.enable();
+      expect(status.supported).toBe(true);
+      expect(status.authorized).toBe(true);
+      expect(status.connected).toBe(true);
+    });
+
+    it('missing helper: enable() returns supported=true, authorized=false, error set', async () => {
+      // No-op ensureHelper — helper never spawns, this.helper stays undefined
+      (MacContactsBridge.prototype as any).ensureHelper = function () {};
+
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.enable();
+
+      expect(status.supported).toBe(true);
+      expect(status.authorized).toBe(false);
+      expect(status.connected).toBe(false);
+      expect(status.error).toBeDefined();
+    });
+
+    it('helper crash: enable() returns authorized=false after process exits immediately', async () => {
+      (MacContactsBridge.prototype as any).ensureHelper = function (this: any) {
+        if (this.helper) return;
+        this.helper = createCrashingProcess();
+        this.helper.stdout.on('data', (buf: Buffer) => this.onStdout(buf));
+        this.helper.stderr.on('data', () => {});
+        this.helper.on('exit', (code: any, signal: any) => {
+          this.helper = undefined;
+          this.stdoutBuffer = '';
+          for (const [, entry] of this.pending) {
+            entry.reject(
+              new Error(
+                `ContactsHelper exited (code=${code}, signal=${signal})`
+              )
+            );
+          }
+          this.pending.clear();
+        });
+      };
+
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.enable();
+
+      expect(status.supported).toBe(true);
+      expect(status.authorized).toBe(false);
+      expect(status.connected).toBe(false);
+      expect(status.error).toBe('Helper unavailable');
+    });
+
+    it('documents pre-fix UX contract: enable() sets error field when helper missing', async () => {
+      // Precondition for Task 6: when helper is missing, enable() returns
+      // { authorized: false, error: 'Helper unavailable' }. Task 6 makes
+      // requestPermission() propagate that error as { success: false }.
+      (MacContactsBridge.prototype as any).ensureHelper = function () {};
+
+      const bridge = MacContactsBridge.getInstance();
+      const status = await bridge.enable();
+
+      expect(status.error).toBeDefined();
+      expect(status.authorized).toBe(false);
     });
   });
 

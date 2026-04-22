@@ -1,7 +1,8 @@
 // Electron-builder beforePack hook: fail loudly if required Mac prebuilts are
 // missing. Without this, electron-builder silently skips `extraResources`
 // entries whose `from` path doesn't exist, and the packaged app ships broken
-// (e.g. Apple Contacts integration silently degrades to "No contacts found").
+// (Apple Contacts integration silently degrades to "No contacts found").
+'use strict';
 const fs = require('fs');
 const path = require('path');
 

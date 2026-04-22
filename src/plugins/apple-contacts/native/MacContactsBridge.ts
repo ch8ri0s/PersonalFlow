@@ -69,46 +69,10 @@ export class MacContactsBridge {
   private lastAuthorized = false;
   private stdoutBuffer = '';
 
-  private resolveHelperPath(): string | null {
+  private resolveHelperPath(injectCandidates?: string[]): string | null {
     try {
-      const candidates: string[] = [];
-      // 1) Production: within app bundle resources
-      if (process.resourcesPath) {
-        candidates.push(path.join(process.resourcesPath, 'ContactsHelper'));
-      }
-      // 2) Dev: SwiftPM build outputs (arm64/x86_64 and generic)
-      const devRoots = [
-        path.join(
-          process.cwd(),
-          'native',
-          'mac',
-          'ContactsHelper',
-          '.build',
-          'arm64-apple-macosx',
-          'release',
-          'ContactsHelper'
-        ),
-        path.join(
-          process.cwd(),
-          'native',
-          'mac',
-          'ContactsHelper',
-          '.build',
-          'x86_64-apple-macosx',
-          'release',
-          'ContactsHelper'
-        ),
-        path.join(
-          process.cwd(),
-          'native',
-          'mac',
-          'ContactsHelper',
-          '.build',
-          'release',
-          'ContactsHelper'
-        ),
-      ];
-      candidates.push(...devRoots);
+      const candidates =
+        injectCandidates ?? MacContactsBridge.defaultHelperCandidates();
 
       for (const p of candidates) {
         if (fs.existsSync(p)) {
@@ -132,6 +96,26 @@ export class MacContactsBridge {
       });
       return null;
     }
+  }
+
+  private static defaultHelperCandidates(): string[] {
+    const candidates: string[] = [];
+    if (process.resourcesPath) {
+      candidates.push(path.join(process.resourcesPath, 'ContactsHelper'));
+    }
+    const swiftBuild = path.join(
+      process.cwd(),
+      'native',
+      'mac',
+      'ContactsHelper',
+      '.build'
+    );
+    candidates.push(
+      path.join(swiftBuild, 'arm64-apple-macosx', 'release', 'ContactsHelper'),
+      path.join(swiftBuild, 'x86_64-apple-macosx', 'release', 'ContactsHelper'),
+      path.join(swiftBuild, 'release', 'ContactsHelper')
+    );
+    return candidates;
   }
 
   private ensureHelper(): void {

@@ -74,6 +74,10 @@ const config = {
     '!node_modules/lightningcss-*/**/*'
   ],
 
+  // Fail the build early if required macOS prebuilts (Swift ContactsHelper)
+  // are missing, instead of letting electron-builder silently skip them.
+  beforePack: './scripts/verify-mac-prebuilt.cjs',
+
   // Directories configuration
   directories: {
     buildResources: 'assets',

@@ -209,7 +209,7 @@ jobs:
 
       - name: Verify packaged mac bundle
         if: matrix.platform == 'macOS'
-        run: node scripts/verify-packaged-mac-app.cjs
+        run: node scripts/verify-packaged-mac-app.cjs --strict
 
   # Publish user-friendly release notes after platform builds.
   # All event inputs flow through env: vars — no direct interpolation in run scripts.

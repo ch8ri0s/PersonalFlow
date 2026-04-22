@@ -18,14 +18,24 @@ export const chatConfirmSuggestionSchema = z.object({
   action: z.enum(['confirm', 'dismiss']),
 });
 
-/** Schema for kg:chat:confirm-batch — confirm or dismiss batch items with tags and event note */
+/**
+ * Schema for kg:chat:confirm-batch — confirm or dismiss batch items with
+ * tags and event note.
+ *
+ * P-24: items/tags/contacts are capped so a malformed or hostile renderer
+ * can't submit a 10k-item batch that blocks the SQLite write loop or OOMs
+ * the main process. 50/20/50 reflect realistic upper bounds from the
+ * extraction pipeline.
+ */
 export const chatConfirmBatchSchema = z.object({
-  items: z.array(
-    z.object({
-      suggestion_id: z.string().uuid(),
-      action: z.enum(['confirm', 'dismiss']),
-    })
-  ),
+  items: z
+    .array(
+      z.object({
+        suggestion_id: z.string().uuid(),
+        action: z.enum(['confirm', 'dismiss']),
+      })
+    )
+    .max(50),
   tags: z
     .array(
       z.object({
@@ -34,6 +44,7 @@ export const chatConfirmBatchSchema = z.object({
         existing_entity_id: z.string().uuid().optional(),
       })
     )
+    .max(20)
     .optional(),
   create_event_note: z.boolean().optional(),
   event_title: z.string().max(200).optional(),
@@ -45,6 +56,7 @@ export const chatConfirmBatchSchema = z.object({
         entity_id: z.string().uuid(),
       })
     )
+    .max(50)
     .optional(),
   /**
    * Session that owns this batch — used to register the created event

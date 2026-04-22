@@ -19,179 +19,13 @@ import {
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
 import { classifyIntent } from '../../../services/kg/chat/ChatIntentClassifier';
 import { ChatMessageRepository } from '../../../repositories/ChatMessageRepository';
-import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
-import { generateTagColor } from '../../../services/kg/utils/tagUtils';
-import { randomUUID } from 'node:crypto';
-
-/** Result of processing a single batch item */
-interface BatchItemResult {
-  suggestion_id: string;
-  action: string;
-  success: boolean;
-  error?: string;
-  entity_id?: string;
-}
-
-/** Process batch items (confirm/dismiss) via suggestion service */
-async function processBatchItems(
-  items: Array<{ suggestion_id: string; action: string }>,
-  svc: SuggestionApprovalService,
-  userId: string
-): Promise<BatchItemResult[]> {
-  const results: BatchItemResult[] = [];
-  for (const item of items) {
-    try {
-      if (item.action === 'confirm') {
-        const result = await svc.approveSuggestion(item.suggestion_id, userId);
-        results.push({
-          suggestion_id: item.suggestion_id,
-          action: 'confirm',
-          success: result?.success ?? true,
-          entity_id: result?.data?.entity?.id,
-        });
-      } else {
-        await svc.dismissSuggestion(item.suggestion_id, userId);
-        results.push({
-          suggestion_id: item.suggestion_id,
-          action: 'dismiss',
-          success: true,
-        });
-      }
-    } catch (error) {
-      results.push({
-        suggestion_id: item.suggestion_id,
-        action: item.action,
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-  return results;
-}
-
-/** Resolve tag entity IDs: apply existing or create new tags */
-async function resolveTagEntityIds(
-  tags: Array<{ name: string; action: string; existing_entity_id?: string }>,
-  services: Services
-): Promise<string[]> {
-  const activeTagIds: string[] = [];
-  if (!services.kgEntityService) return activeTagIds;
-
-  for (const tag of tags) {
-    if (tag.action === 'dismiss') continue;
-    let tagEntityId: string | undefined;
-
-    if (tag.action === 'apply-existing' && tag.existing_entity_id) {
-      tagEntityId = tag.existing_entity_id;
-    } else if (tag.action === 'create-new') {
-      try {
-        const createResult = await services.kgEntityService.createEntity(
-          'Tag',
-          { name: tag.name, color: generateTagColor(tag.name) }
-        );
-        if (createResult.success && createResult.data) {
-          tagEntityId = createResult.data.id;
-        }
-      } catch (error) {
-        logger.warn('Chat: Failed to create tag', {
-          name: tag.name,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-
-    if (tagEntityId) activeTagIds.push(tagEntityId);
-  }
-  return activeTagIds;
-}
-
-/** Create tagged_with relations between entities and tags */
-async function createTagRelations(
-  entityIds: string[],
-  tagIds: string[],
-  services: Services
-): Promise<void> {
-  if (!services.kgRelationshipService) return;
-  for (const entityId of entityIds) {
-    for (const tagId of tagIds) {
-      try {
-        await services.kgRelationshipService.createRelation({
-          from: entityId,
-          to: tagId,
-          type: 'tagged_with',
-        });
-      } catch (error) {
-        logger.warn('Chat: Failed to create tagged_with relation', {
-          entityId,
-          tagId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-  }
-}
-
-/** Create event note and attach a note_reference observation to each contact. */
-async function createEventNoteWithRelations(options: {
-  params: any;
-  confirmedEntityIds: string[];
-  services: Services;
-}): Promise<string | undefined> {
-  const { params, confirmedEntityIds, services } = options;
-  if (!services.noteFileService) return undefined;
-
-  const noteService = new ChatNoteService(
-    services.noteFileService.getNotesDir()
-  );
-  const contacts = (params.contacts || []).filter((c: { entity_id: string }) =>
-    confirmedEntityIds.includes(c.entity_id)
-  );
-  const tagNames = (params.tags || [])
-    .filter((t: { action: string }) => t.action !== 'dismiss')
-    .map((t: { name: string }) => t.name);
-
-  const noteResult = await noteService.createEventNote({
-    event_title: params.event_title,
-    event_date: params.event_date || new Date().toISOString().slice(0, 10),
-    contacts,
-    tags: tagNames,
-  });
-
-  if (!noteResult.success || !noteResult.data) return undefined;
-
-  // Link each confirmed contact to the event note via a note_reference
-  // observation. Observations (not relations) are the correct surface for
-  // attaching external references to an entity, because the note is a file
-  // on disk rather than a KG entity. See Story 38-2 Dev Notes.
-  if (services.db) {
-    const observationRepo = new ObservationRepository(services.db);
-    for (const entityId of confirmedEntityIds) {
-      try {
-        observationRepo.create({
-          id: randomUUID(),
-          entity_id: entityId,
-          type: 'fact',
-          category: 'note_reference',
-          content: noteResult.data.relative_path,
-          properties: {
-            note_id: noteResult.data.note_id,
-            note_title: params.event_title,
-          },
-          confidence: 1.0,
-          source: 'chat',
-        });
-      } catch (error) {
-        logger.warn('Chat: Failed to create note_reference observation', {
-          entityId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-  }
-
-  return noteResult.data.relative_path;
-}
+import {
+  processBatchItems,
+  resolveTagEntityIds,
+  createTagRelations,
+  createEventNoteWithRelations,
+} from './chatHandlerHelpers';
 
 export function registerChatHandlers(
   factory: IPCHandlerFactory,
@@ -199,6 +33,11 @@ export function registerChatHandlers(
 ): void {
   // Lazily construct service singletons
   let chatExtractionService: ChatExtractionService | null = null;
+  // P-32: track the llmRegistry reference the extraction service was
+  // built with so we rebuild when the user reconfigures the provider.
+  // Otherwise the old cached service keeps pointing at the previous
+  // registry even after /settings updates.
+  let chatExtractionRegistryRef: unknown = null;
 
   // NL Query (Story 38-4) — lazy construction, rebuilds when llmRegistry changes
   let nlQueryServiceInstance:
@@ -208,7 +47,12 @@ export function registerChatHandlers(
   let suggestionApprovalService: SuggestionApprovalService | null = null;
 
   const getExtractionService = (): ChatExtractionService | null => {
-    if (chatExtractionService) return chatExtractionService;
+    if (
+      chatExtractionService &&
+      chatExtractionRegistryRef === services.llmRegistry
+    ) {
+      return chatExtractionService;
+    }
     if (!services.kgIntelligenceService || !services.kgSearchService) {
       return null;
     }
@@ -218,6 +62,7 @@ export function registerChatHandlers(
       entityService: services.kgEntityService ?? undefined,
       llmRegistry: services.llmRegistry ?? undefined, // Story 38-4: enhanced extraction
     });
+    chatExtractionRegistryRef = services.llmRegistry;
     return chatExtractionService;
   };
 
@@ -244,13 +89,20 @@ export function registerChatHandlers(
     context: any
   ): Promise<
     | { ok: true; svc: ChatSessionService; userId: string }
-    | { ok: false; response: { success: false; error: string } }
+    | {
+        ok: false;
+        response: { success: false; error: string; error_code?: string };
+      }
   > => {
     const svc = getSessionService();
     if (!svc) {
       return {
         ok: false,
-        response: { success: false, error: 'Session service not available' },
+        response: {
+          success: false,
+          error: 'Session service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
+        },
       };
     }
     const userId = context?.userId || 'local-user';
@@ -299,6 +151,7 @@ export function registerChatHandlers(
         return {
           success: false,
           error: 'Chat extraction service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
         };
       }
 
@@ -322,6 +175,7 @@ export function registerChatHandlers(
         return {
           success: false,
           error: 'Suggestion service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
         };
       }
 
@@ -349,7 +203,11 @@ export function registerChatHandlers(
 
       const svc = getSuggestionService();
       if (!svc) {
-        return { success: false, error: 'Suggestion service not available' };
+        return {
+          success: false,
+          error: 'Suggestion service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
+        };
       }
 
       const userId = context.userId || 'local-user';
@@ -407,6 +265,23 @@ export function registerChatHandlers(
             entity_name: nameMap.get(id) ?? 'Contact',
           })),
         });
+      }
+
+      // P-26: `success: true` must mean the operation actually did
+      // something. If every item in the batch failed, surface that to
+      // the caller with `success: false` + aggregated errors so the
+      // renderer doesn't show a misleading success toast.
+      const anySucceeded = itemResults.some((r) => r.success);
+      if (!anySucceeded && itemResults.length > 0) {
+        return {
+          success: false,
+          error: 'All batch items failed',
+          data: {
+            items: itemResults,
+            note_path: notePath,
+            tags_applied: activeTagIds.length,
+          },
+        };
       }
 
       return {
@@ -482,6 +357,7 @@ export function registerChatHandlers(
         return {
           success: false,
           error: 'Enrichment service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
         };
       }
 
@@ -525,6 +401,7 @@ export function registerChatHandlers(
         return {
           success: false,
           error: 'Enrichment service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
         };
       }
 
@@ -615,7 +492,11 @@ export function registerChatHandlers(
     handler: (async (_params: any, _event: any, context: any) => {
       const svc = getSessionService();
       if (!svc) {
-        return { success: false, error: 'Session service not available' };
+        return {
+          success: false,
+          error: 'Session service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
+        };
       }
       const userId = context?.userId || 'local-user';
       const sessionId = await svc.getLatestSessionId(userId);
@@ -651,6 +532,7 @@ export function registerChatHandlers(
         return {
           success: false,
           error: 'Intelligence service not available',
+          error_code: 'SERVICE_UNAVAILABLE',
         };
       }
 
@@ -673,6 +555,7 @@ export function registerChatHandlers(
           return {
             success: false,
             error: 'Search or Relationship service not available',
+            error_code: 'SERVICE_UNAVAILABLE',
           };
         }
         const { NLQueryExecutor } =

@@ -38,9 +38,21 @@ export interface EnrichmentResult {
 
 // -- Extraction patterns --
 
-/** Title/role patterns: "CEO of X", "is a VP", "works as PM" */
+/**
+ * Title/role patterns: "CEO of X", "is a VP", "works as PM"
+ *
+ * P-15 note: the "is/as + noun + at/of/for" pattern is kept narrow —
+ * the trailing preposition is required so "he is happy at home"
+ * doesn't capture "happy" as a title. The direct-title pattern only
+ * matches known exec / IC titles so generic adjectives ("is the
+ * best") never match.
+ */
 const TITLE_PATTERNS = [
-  /\b(?:is|as)\s+(?:a|an|the)?\s*([A-Z][A-Za-z\s&/-]+?)(?:\s+(?:at|of|for)\s+)/i,
+  // P-15: the leading capital letter requirement is enforced WITHOUT the
+  // /i flag on this pattern — otherwise "he is happy at home" captures
+  // "happy" as a title. `is/as` case still allowed to vary via explicit
+  // alternation.
+  /\b(?:[Ii]s|[Aa]s)\s+(?:a|an|the|A|An|The)?\s*([A-Z][A-Za-z\s&/-]+?)(?:\s+(?:at|of|for)\s+)/,
   /\b(?:CEO|CTO|CFO|COO|VP|SVP|EVP|Director|Manager|Engineer|Designer|Founder|Partner|Head|Lead|Principal)\b/i,
   /\btitle\s*(?:is|:)\s*(.+?)(?:\.|,|$)/i,
 ];
@@ -54,8 +66,17 @@ const COMPANY_PATTERNS = [
 /** Email pattern */
 const EMAIL_PATTERN = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/;
 
-/** Phone pattern */
-const PHONE_PATTERN = /(\+?[\d\s()-]{7,})/;
+/**
+ * Phone pattern.
+ *
+ * P-15: the original `[\d\s()-]{7,}` happily matched "12 345 (01) abc"
+ * in unrelated copy because it only required 7+ characters from the
+ * set, not 7+ *digits*. The tightened form requires at least 7 digits
+ * total across the span (counted via a post-match digit tally) and
+ * drops the capture to a simple span; callers should normalise.
+ */
+const PHONE_PATTERN = /(\+?(?:[\d][\s()-]?){7,})/;
+const PHONE_MIN_DIGITS = 7;
 
 /** URL pattern */
 const URL_PATTERN = /(https?:\/\/[^\s,]+)/i;
@@ -552,7 +573,12 @@ export class ChatEnrichmentService {
 
   extractPhone(message: string): string | null {
     const match = PHONE_PATTERN.exec(message);
-    return match ? match[1].trim() : null;
+    if (!match) return null;
+    // P-15: require PHONE_MIN_DIGITS real digits in the matched span so
+    // separator-heavy false positives like "12 (34) 56" are rejected.
+    const digitCount = match[1].replace(/\D/g, '').length;
+    if (digitCount < PHONE_MIN_DIGITS) return null;
+    return match[1].trim();
   }
 
   extractUrl(message: string): string | null {

@@ -161,6 +161,9 @@ jobs:
           test -d dist-electron/preload || { echo "Preload missing"; exit 1; }
           test -d dist || { echo "Renderer missing"; exit 1; }
 
+      - name: Verify packaged mac bundle
+        run: node scripts/verify-packaged-mac-app.cjs
+
   # --- Release (only on published release) ---
   release:
     name: Release ${{ matrix.platform }}
@@ -190,8 +193,19 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      # Build the Swift ContactsHelper binary on macOS so electron-builder's
+      # `extraResources` copy (see electron-builder.config.cjs) finds it at
+      # native/mac/ContactsHelper/.build/release/ContactsHelper. Without this,
+      # the copy silently skips (`from` path missing) and the packaged app
+      # ships without the helper — Apple Contacts integration then degrades to
+      # "No contacts found" with only a warn-level log.
+      - name: Build ContactsHelper (macOS only)
+        if: matrix.platform == 'macOS'
+        working-directory: native/mac/ContactsHelper
+        run: swift build -c release --arch arm64
       - name: Build and publish
         run: npm run build:publish
+
         env:
           CI: true
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
@@ -203,6 +217,14 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+
+      - name: Verify packaged mac bundle
+        if: matrix.platform == 'macOS'
+        run: node scripts/verify-packaged-mac-app.cjs --strict
+
+      - name: Verify packaged windows bundle
+        if: matrix.platform == 'Windows'
+        run: node scripts/verify-packaged-win-app.cjs --strict
 
   # Publish user-friendly release notes after platform builds.
   # All event inputs flow through env: vars — no direct interpolation in run scripts.

@@ -1,17 +1,21 @@
 {
   "name": "personalflow",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
   "bin": {
     "pflow": "./dist-cli/cli/index.js"
   },
+  "files": [
+    "dist-cli/"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "prepare": "husky",
+    "prepack": "npm run build:cli",
     "start": "node scripts/verify-native-modules.cjs && electron .",
     "predev": "node scripts/native-cache-manager.cjs ensure electron && node scripts/verify-native-modules.cjs",
     "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 npm run copy-native-deps && electron-vite dev",

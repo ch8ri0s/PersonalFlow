@@ -513,4 +513,73 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
       );
     });
   });
+
+  describe('requestPermission()', () => {
+    function makeService() {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(false);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
+      return { service, mockSettings };
+    }
+
+    it('returns success:false when bridge enable returns an error field', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: false,
+        connected: false,
+        permission: 'notDetermined',
+        error: 'Helper unavailable',
+      });
+      const { service } = makeService();
+
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Helper unavailable/i);
+    });
+
+    it('returns success:true with granted:true when bridge reports authorized', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+        permission: 'authorized',
+      });
+      const { service } = makeService();
+
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(true);
+      expect((result as any).data?.granted).toBe(true);
+    });
+
+    it('returns success:true with granted:false when OS denies but helper ran fine', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: false,
+        connected: false,
+        permission: 'denied',
+        // No error field — OS denied but helper started successfully
+      });
+      const { service } = makeService();
+
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(true);
+      expect((result as any).data?.granted).toBe(false);
+    });
+  });
 });

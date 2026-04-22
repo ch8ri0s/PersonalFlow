@@ -193,8 +193,19 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
+      # Build the Swift ContactsHelper binary on macOS so electron-builder's
+      # `extraResources` copy (see electron-builder.config.cjs) finds it at
+      # native/mac/ContactsHelper/.build/release/ContactsHelper. Without this,
+      # the copy silently skips (`from` path missing) and the packaged app
+      # ships without the helper — Apple Contacts integration then degrades to
+      # "No contacts found" with only a warn-level log.
+      - name: Build ContactsHelper (macOS only)
+        if: matrix.platform == 'macOS'
+        working-directory: native/mac/ContactsHelper
+        run: swift build -c release --arch arm64
       - name: Build and publish
         run: npm run build:publish
+
         env:
           CI: true
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}

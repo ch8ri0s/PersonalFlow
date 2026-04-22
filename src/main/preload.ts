@@ -887,6 +887,7 @@ const chatAPI = {
     enrichment_id: string;
     target_entity_id: string;
     action: 'confirm' | 'dismiss';
+    session_id?: string;
   }) => ipcRenderer.invoke('kg:chat:confirm-enrichment', params),
   session: {
     saveMessage: (params: {

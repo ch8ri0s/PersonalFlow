@@ -18,12 +18,22 @@ function createMockDeps() {
         },
       }),
       updateEntity: vi.fn().mockResolvedValue({ success: true }),
+      createEntity: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'created-1', name: 'NewCo' },
+      }),
     },
     relationshipService: {
       createRelation: vi.fn().mockResolvedValue({ success: true }),
     },
     searchService: {
       semanticSearch: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    },
+    noteService: {
+      appendContactToNote: vi.fn().mockResolvedValue({ success: true }),
+    },
+    sessionService: {
+      getEventNotePath: vi.fn().mockReturnValue(null),
     },
   };
 }
@@ -252,5 +262,240 @@ describe('ChatEnrichmentService', () => {
       const staged = getStagedEnrichment(enrichmentId);
       expect(staged).toBeUndefined();
     });
+  });
+
+  // P-4: create-new-entity branch when semantic search found no match
+  describe('applyEnrichment P-4 create-new-entity', () => {
+    it('creates the company entity when search returned no match', async () => {
+      // Default search mock returns empty -> proposal lacks target_entity_id
+      const extract = await service.extractEnrichment(
+        "He's the CEO of BrandNewCo",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(true);
+      expect(deps.entityService.createEntity).toHaveBeenCalledWith(
+        'Company',
+        expect.objectContaining({ name: 'BrandNewCo' })
+      );
+      expect(deps.relationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'ent-1',
+          to: 'created-1',
+          type: 'works_at',
+        })
+      );
+    });
+
+    it('skips the relation when entity creation fails', async () => {
+      deps.entityService.createEntity.mockResolvedValueOnce({
+        success: false,
+        error: 'boom',
+      });
+      const extract = await service.extractEnrichment(
+        "He's the CEO of BrandNewCo",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(true);
+      expect(deps.relationshipService.createRelation).not.toHaveBeenCalled();
+    });
+
+    it('uses existing target_entity_id when search found a match (no create)', async () => {
+      deps.searchService.semanticSearch.mockResolvedValueOnce({
+        success: true,
+        data: [{ entity_id: 'existing-co', name: 'Google' }],
+      });
+      const extract = await service.extractEnrichment(
+        "She's the VP at Google",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(deps.entityService.createEntity).not.toHaveBeenCalled();
+      expect(deps.relationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({ to: 'existing-co' })
+      );
+    });
+  });
+
+  // P-5: note-append hook for FR-AC9
+  describe('applyEnrichment P-5 FR-AC9 note-append hook', () => {
+    it('appends newly-created entity to registered event note', async () => {
+      deps.sessionService.getEventNotePath.mockReturnValue(
+        'chat-events/2026-04-21-yc-dinner.md'
+      );
+      const extract = await service.extractEnrichment(
+        "He's the CEO of BrandNewCo",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      await service.applyEnrichment(enrichmentId, 'ent-1', 'session-1');
+
+      expect(deps.sessionService.getEventNotePath).toHaveBeenCalledWith(
+        'session-1'
+      );
+      expect(deps.noteService.appendContactToNote).toHaveBeenCalledWith(
+        'chat-events/2026-04-21-yc-dinner.md',
+        expect.objectContaining({ entity_id: 'created-1', name: 'BrandNewCo' })
+      );
+    });
+
+    it('does not append when session has no registered note path', async () => {
+      deps.sessionService.getEventNotePath.mockReturnValue(null);
+      const extract = await service.extractEnrichment(
+        "He's the CEO of BrandNewCo",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      await service.applyEnrichment(enrichmentId, 'ent-1', 'session-1');
+
+      expect(deps.noteService.appendContactToNote).not.toHaveBeenCalled();
+    });
+
+    it('does not append when session_id is omitted', async () => {
+      deps.sessionService.getEventNotePath.mockReturnValue(
+        'chat-events/2026-04-21-yc-dinner.md'
+      );
+      const extract = await service.extractEnrichment(
+        "He's the CEO of BrandNewCo",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(deps.sessionService.getEventNotePath).not.toHaveBeenCalled();
+      expect(deps.noteService.appendContactToNote).not.toHaveBeenCalled();
+    });
+
+    it('does not append when no new entities were created', async () => {
+      deps.sessionService.getEventNotePath.mockReturnValue(
+        'chat-events/2026-04-21-yc-dinner.md'
+      );
+      // Search hit -> target id resolves to existing, no creation
+      deps.searchService.semanticSearch.mockResolvedValueOnce({
+        success: true,
+        data: [{ entity_id: 'existing-co', name: 'Google' }],
+      });
+      const extract = await service.extractEnrichment(
+        "She's the VP at Google",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      await service.applyEnrichment(enrichmentId, 'ent-1', 'session-1');
+
+      expect(deps.noteService.appendContactToNote).not.toHaveBeenCalled();
+    });
+  });
+
+  // P-6: drift detection on field overwrite
+  describe('applyEnrichment P-6 drift detection', () => {
+    it('rejects with drift when a field changed since staging', async () => {
+      // Stage with current email 'old@example.com'
+      const extract = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      // Someone else updates the entity in between
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'ent-1',
+          properties: { email: 'changed-by-someone-else@example.com' },
+        },
+      });
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('drifted');
+      expect(result.drift).toBeDefined();
+      expect(result.drift![0]).toEqual(
+        expect.objectContaining({
+          field: 'email',
+          staged_current_value: 'old@example.com',
+          fresh_current_value: 'changed-by-someone-else@example.com',
+        })
+      );
+      expect(deps.entityService.updateEntity).not.toHaveBeenCalled();
+    });
+
+    it('keeps the enrichment staged on drift so UI can re-present it', async () => {
+      const extract = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: { email: 'drifted@example.com' } },
+      });
+
+      await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(getStagedEnrichment(enrichmentId)).toBeDefined();
+    });
+
+    it('treats null/undefined/empty-string as equivalent (no false drift)', async () => {
+      // Stage with current title undefined (entity has no title)
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: {} },
+      });
+      const extract = await service.extractEnrichment(
+        "He's the CEO",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      // Fresh read returns empty string for title — normalizer must
+      // treat '' and undefined as equivalent.
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: { title: '' } },
+      });
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(true);
+      expect(result.drift).toBeUndefined();
+    });
+
+    it('applies updates normally when no drift detected', async () => {
+      const extract = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+      // Fresh read same as staged
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: { email: 'old@example.com' } },
+      });
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(true);
+      expect(deps.entityService.updateEntity).toHaveBeenCalledWith(
+        'ent-1',
+        expect.objectContaining({ email: 'john@newco.com' })
+      );
+    });
+
   });
 });

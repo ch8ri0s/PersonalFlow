@@ -970,6 +970,7 @@ interface ChatOperations {
     enrichment_id: string;
     target_entity_id: string;
     action: 'confirm' | 'dismiss';
+    session_id?: string;
   }) => Promise<ServiceResult>;
   session: ChatSessionOperations;
 }

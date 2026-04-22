@@ -59,11 +59,14 @@ describe('QueryResultMessage', () => {
     expect(items).toHaveLength(2);
   });
 
-  it('should make list items focusable for keyboard navigation', () => {
+  it('should not make inert list items keyboard-focusable (P-45)', () => {
+    // Rows have no click/navigate handler today. Until we turn them
+    // into buttons that navigate to the entity, they must not be in
+    // the tab order — otherwise keyboard users land on inert rows.
     render(<QueryResultMessage data={sampleResults} />);
     const items = screen.getAllByRole('listitem');
     for (const item of items) {
-      expect(item.getAttribute('tabindex')).toBe('0');
+      expect(item.getAttribute('tabindex')).toBeNull();
     }
   });
 

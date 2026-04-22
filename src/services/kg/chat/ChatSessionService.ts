@@ -38,10 +38,30 @@ export interface ChatMessageData {
 /** Internal session state (in-memory only) */
 interface SessionState {
   confirmed_entities: ConfirmedEntity[];
+  /**
+   * Relative path of the event note created for the last batch confirm
+   * in this session (FR-AC9). Used by ChatEnrichmentService to append
+   * newly-created entities from follow-up enrichment to the same note
+   * instead of creating a new one.
+   */
+  event_note_path?: string;
+  /**
+   * Entity ids confirmed by the most-recent batch (IG-2). Plural pronouns
+   * ("them"/"they"/"ils"/"elles") resolve to this cohort so a follow-up
+   * like "add them to the YC dinner" targets everyone the batch just
+   * created, not just the most-recently-confirmed single entity.
+   */
+  last_batch_ids?: string[];
 }
 
-/** Pronoun pattern for resolving follow-up references */
-const PRONOUN_RE = /\b(he|she|him|her|them|they|the person|the contact)\b/i;
+/**
+ * Pronoun pattern for resolving follow-up references (English + French).
+ * IG-2: widened to match French plural pronouns so enrichment works for
+ * French-language messages. The renderer-side locale hint is not trusted
+ * — the backend matches patterns for both locales on every input.
+ */
+const PRONOUN_RE =
+  /\b(he|she|him|her|them|they|the person|the contact|il|elle|ils|elles|le\s+contact|la\s+personne)\b/i;
 
 /** Singular pronouns resolve to most recent single entity */
 const SINGULAR_PRONOUNS = new Set([
@@ -51,6 +71,20 @@ const SINGULAR_PRONOUNS = new Set([
   'her',
   'the person',
   'the contact',
+  // French singular
+  'il',
+  'elle',
+  'le contact',
+  'la personne',
+]);
+
+/** Plural pronouns resolve to all entities from the last batch cohort */
+const PLURAL_PRONOUNS = new Set([
+  'them',
+  'they',
+  // French plural
+  'ils',
+  'elles',
 ]);
 
 export class ChatSessionService {
@@ -98,27 +132,56 @@ export class ChatSessionService {
    * Resolve pronoun references in a message to a target entity ID.
    * Returns null if no pronoun detected or no confirmed entities in session.
    */
-  resolveTarget(session_id: string, message: string): string | null {
+  resolveTarget(session_id: string, message: string): string[] {
     const match = PRONOUN_RE.exec(message);
-    if (!match) return null;
+    if (!match) return [];
 
     const state = this.sessions.get(session_id);
-    if (!state || state.confirmed_entities.length === 0) return null;
+    if (!state || state.confirmed_entities.length === 0) return [];
 
-    const pronoun = match[1].toLowerCase();
-
-    if (SINGULAR_PRONOUNS.has(pronoun)) {
-      // Resolve to most recently confirmed entity
-      const latest =
-        state.confirmed_entities[state.confirmed_entities.length - 1];
-      return latest.entity_id;
-    }
-
-    // "them" / "they" -- resolve to most recently confirmed as well
-    // (could be expanded to return all from last batch)
+    const pronoun = match[1].toLowerCase().replace(/\s+/g, ' ');
     const latest =
       state.confirmed_entities[state.confirmed_entities.length - 1];
-    return latest.entity_id;
+
+    if (SINGULAR_PRONOUNS.has(pronoun)) {
+      return [latest.entity_id];
+    }
+
+    if (PLURAL_PRONOUNS.has(pronoun)) {
+      if (state.last_batch_ids && state.last_batch_ids.length > 0) {
+        return [...state.last_batch_ids];
+      }
+      return [latest.entity_id];
+    }
+
+    return [latest.entity_id];
+  }
+
+  /**
+   * Record a batch of confirmations at once (IG-2). Stores the cohort
+   * so plural pronouns ("them"/"they"/"ils"/"elles") can resolve to
+   * every entity the batch just created. Each entity is also appended
+   * to the per-session confirmed-entities log so singular pronouns
+   * still work.
+   */
+  recordBatchConfirmation(options: {
+    session_id: string;
+    entities: Array<{
+      entity_id: string;
+      entity_type: string;
+      entity_name: string;
+    }>;
+  }): void {
+    const state = this.getOrCreateSession(options.session_id);
+    const confirmed_at = new Date();
+    for (const e of options.entities) {
+      state.confirmed_entities.push({ ...e, confirmed_at });
+    }
+    state.last_batch_ids = options.entities.map((e) => e.entity_id);
+    logger.debug('ChatSessionService: recorded batch confirmation', {
+      session_id: options.session_id,
+      count: options.entities.length,
+    });
   }
 
   /**
@@ -127,6 +190,38 @@ export class ChatSessionService {
   getConfirmedEntities(session_id: string): ConfirmedEntity[] {
     const state = this.sessions.get(session_id);
     return state ? [...state.confirmed_entities] : [];
+  }
+
+  /**
+   * Return the ids of the most-recent batch cohort (IG-2). Empty when
+   * no batch has been recorded in this session.
+   */
+  getLastBatchIds(session_id: string): string[] {
+    const state = this.sessions.get(session_id);
+    return state?.last_batch_ids ? [...state.last_batch_ids] : [];
+  }
+
+  /**
+   * Register the event-note path produced by a batch confirm so later
+   * enrichment in the same session can append to it (FR-AC9).
+   */
+  setEventNotePath(session_id: string, relative_path: string): void {
+    const state = this.getOrCreateSession(session_id);
+    state.event_note_path = relative_path;
+    logger.debug('ChatSessionService: recorded event note path', {
+      session_id,
+      relative_path,
+    });
+  }
+
+  /**
+   * Look up the event note path for a session. Returns null when none
+   * was registered (no batch event note yet, or the session did not
+   * opt into creating one).
+   */
+  getEventNotePath(session_id: string): string | null {
+    const state = this.sessions.get(session_id);
+    return state?.event_note_path ?? null;
   }
 
   /**

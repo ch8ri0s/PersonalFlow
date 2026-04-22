@@ -8,14 +8,9 @@ import {
 } from '../components/utils/chatQuerySuggestions';
 import {
   assistantMsg,
-  buildClarifyMessage,
-  buildPreviewMessage,
-  buildBatchPreviewMessage,
-  buildErrorMessage,
-  buildEnrichmentPreviewMessage,
-  buildQueryResultMessage,
   buildBatchConfirmRequest,
   buildBatchResultContent,
+  buildErrorMessage,
 } from './chatMessageBuilders';
 import { classifyIntent } from '../utils/intentClassifier';
 import { chatClient } from '../../../ipc/chatClient';
@@ -25,6 +20,15 @@ import {
   rehydrateStoredMessage,
   toPersistableType,
 } from './chatMessagePersistence';
+import {
+  handleQueryFlow,
+  handleEnrichmentFlow,
+  handleExtractionFlow,
+} from './chatFlowHandlers';
+import type {
+  ConfirmBatchData,
+  ConfirmSuggestionData,
+} from './chatIpcTypes';
 
 // Re-export types so existing imports keep working
 export type {
@@ -109,104 +113,14 @@ function appendAndPersist(
   persistMessage(sid, msg);
 }
 
-/** Handle NL query flow: call query IPC, build response message (Story 38-4) */
-async function handleQueryFlow(options: {
-  messageText: string;
-  sessionId: string;
-  t: TFunction;
-}): Promise<ChatMessageData> {
-  const result = await chatClient.query({
-    message: options.messageText,
-    session_id: options.sessionId,
-  });
-
-  if (!result.success || !result.data) {
-    const errorCode = (result as Record<string, any>).error_code;
-    if (errorCode === 'NL_QUERY_NO_PROVIDER') {
-      return assistantMsg(
-        `query-no-provider-${Date.now()}`,
-        options.t('chat.query.noProvider', {
-          defaultValue:
-            'Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.',
-        })
-      );
-    }
-    return buildErrorMessage(options.t);
-  }
-
-  const data = result.data as Record<string, any>;
-  if (!data.results || data.results.length === 0) {
-    return assistantMsg(
-      `query-empty-${Date.now()}`,
-      options.t('chat.query.noResults', {
-        defaultValue: 'No contacts found matching your query.',
-      })
-    );
-  }
-
-  return buildQueryResultMessage(data);
-}
-
-/** Handle enrichment flow: call enrich IPC, build response message */
-async function handleEnrichmentFlow(options: {
-  messageText: string;
-  targetEntityId: string;
-  sessionId: string;
-  t: TFunction;
-}): Promise<ChatMessageData> {
-  const enrichResult = await chatClient.enrich({
-    message: options.messageText,
-    target_entity_id: options.targetEntityId,
-    session_id: options.sessionId,
-  });
-
-  if (!enrichResult.success || !enrichResult.data) {
-    return buildErrorMessage(options.t);
-  }
-
-  const data = enrichResult.data as Record<string, any>;
-  const hasUpdates =
-    (data.updates && data.updates.length > 0) ||
-    (data.relations && data.relations.length > 0);
-
-  if (hasUpdates) {
-    return buildEnrichmentPreviewMessage(data);
-  }
-
-  return assistantMsg(
-    `enrich-empty-${Date.now()}`,
-    options.t('chat.enrichment.noChanges', {
-      defaultValue: 'I could not extract any updates from your message.',
-    })
-  );
-}
-
-/** Handle standard extraction flow: call extract IPC, build response message */
-async function handleExtractionFlow(options: {
-  messageText: string;
-  t: TFunction;
-}): Promise<ChatMessageData> {
-  const result = await chatClient.extract({
-    message: options.messageText,
-  });
-
-  if (!result.success || !result.data) {
-    return buildErrorMessage(options.t);
-  }
-
-  const data = result.data as Record<string, any>;
-  const isBatch =
-    Array.isArray(data.contacts) &&
-    (data.contacts.length > 1 ||
-      (data.tags && data.tags.length > 0) ||
-      data.event_title);
-
-  if (isBatch) return buildBatchPreviewMessage(data);
-  if (data.action === 'clarify') return buildClarifyMessage(data, options.t);
-  return buildPreviewMessage(data);
-}
-
-/** Route message to the correct handler based on intent and context */
+/**
+ * Route message to the correct handler based on intent and context.
+ *
+ * IG-1: the local `classifyIntent` is a UX hint that picks a first
+ * channel; the backend re-classifies and may redirect the request via
+ * `redirect_to`. Each flow handles its own redirect so the renderer
+ * never overrides the backend's decision.
+ */
 async function routeMessage(
   messageText: string,
   ctx: HandlerContext
@@ -232,7 +146,11 @@ async function routeMessage(
       t: ctx.t,
     });
   }
-  return handleExtractionFlow({ messageText, t: ctx.t });
+  return handleExtractionFlow({
+    messageText,
+    t: ctx.t,
+    sessionId: ctx.sessionId.current,
+  });
 }
 
 /** Handle confirm suggestion IPC call */
@@ -246,7 +164,7 @@ async function confirmSuggestion(
       action: 'confirm',
     });
     if (result.success && result.data) {
-      const entity = (result.data as any)?.entity;
+      const entity = (result.data as ConfirmSuggestionData).entity;
       if (entity) {
         ctx.confirmedEntities.current.push({
           entityId: entity.id,
@@ -313,6 +231,7 @@ async function confirmEnrichment(
       enrichment_id: enrichmentId,
       target_entity_id: targetEntityId,
       action: 'confirm',
+      session_id: ctx.sessionId.current,
     });
     const content = result.success
       ? ctx.t('chat.enrichment.confirmSuccess', {
@@ -382,10 +301,15 @@ async function confirmBatch(
 ): Promise<void> {
   try {
     const result = await chatClient.confirmBatch(
-      buildBatchConfirmRequest(params)
+      buildBatchConfirmRequest({ ...params, sessionId: ctx.sessionId.current })
     );
     if (result.success && result.data) {
-      for (const item of (result.data as any)?.items || []) {
+      // window.d.ts declares this as camelCase but the wire payload is
+      // snake_case (see chatHandlers processBatchItems). Go via `unknown`
+      // so we're explicit that the ambient type doesn't match runtime.
+      const items =
+        (result.data as unknown as ConfirmBatchData).items ?? [];
+      for (const item of items) {
         if (item.success && item.action === 'confirm' && item.entity_id) {
           ctx.confirmedEntities.current.push({
             entityId: item.entity_id,

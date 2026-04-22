@@ -52,14 +52,19 @@ export const QueryResultMessage: React.FC<QueryResultMessageProps> = ({
           {t('chat.query.title', { defaultValue: 'Query Results' })}
         </span>
         <span className="text-xs text-muted-foreground ml-auto">
+          {/* P-47: i18next picks chat.query.resultCount_one or _other
+              based on `count`. Both locale files provide both forms. */}
           {t('chat.query.resultCount', {
-            defaultValue: '{{count}} result found',
+            defaultValue: '{{count}} results found',
             count: data.total,
           })}
         </span>
       </div>
 
-      {/* Results list */}
+      {/* Results list — P-45: items have no click handler so they must
+          not be tab-focusable (previously `tabIndex={0}` trapped keyboard
+          users on inert rows). Remove when/if we add a click-to-navigate
+          behaviour; convert to <button> rather than re-adding tabIndex. */}
       <ul
         className="space-y-1"
         role="list"
@@ -70,12 +75,15 @@ export const QueryResultMessage: React.FC<QueryResultMessageProps> = ({
           return (
             <li
               key={item.entityId}
-              className="flex items-center gap-2 px-2 py-1.5 rounded-md hover:bg-muted/50 transition-colors text-sm"
-              tabIndex={0}
+              className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm"
               role="listitem"
             >
               <IconComponent className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
-              <span className="text-foreground truncate">{item.name}</span>
+              {/* P-48: dir="auto" prevents RTL-override or mixed-script
+                  LLM output from re-anchoring surrounding layout. */}
+              <span className="text-foreground truncate" dir="auto">
+                {item.name}
+              </span>
               <span className="text-xs text-muted-foreground ml-auto flex-shrink-0">
                 {t(`chat.query.entityType.${item.entityType}`, {
                   defaultValue: item.entityType,

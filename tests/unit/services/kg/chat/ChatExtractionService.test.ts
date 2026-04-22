@@ -143,7 +143,11 @@ describe('ChatExtractionService', () => {
       expect(result.data?.clarification_prompt).toContain('name');
     });
 
-    it('should return clarify action when extraction fails', async () => {
+    it('should return success:false when extraction fails (P-10)', async () => {
+      // P-10: service errors (LLM down, timeout) must be distinguishable
+      // from "insufficient info in user message". Failures surface as
+      // success:false + error so the UI can show a real error state
+      // instead of a misleading clarify prompt.
       mockIntelligenceService.extractEntities.mockResolvedValue({
         success: false,
         error: 'Extraction model not loaded',
@@ -153,8 +157,8 @@ describe('ChatExtractionService', () => {
         'Add someone to contacts'
       );
 
-      expect(result.success).toBe(true);
-      expect(result.data?.action).toBe('clarify');
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Extraction model not loaded');
     });
 
     it('should merge email entity into fields', async () => {

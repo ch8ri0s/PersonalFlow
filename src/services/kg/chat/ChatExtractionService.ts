@@ -165,19 +165,25 @@ export class ChatExtractionService {
         });
       }
 
-      if (!extractionResult.success || !extractionResult.data) {
-        logger.warn('ChatExtractionService: extraction failed or empty', {
+      // P-10: distinguish a real extraction failure (LLM unavailable,
+      // timeout, schema-parse error) from "the user gave us too little
+      // info to act on". Failures must surface as `success: false` so
+      // the UI can show an error state; empty extraction is a normal
+      // clarify path.
+      if (!extractionResult.success) {
+        logger.warn('ChatExtractionService: extraction failed', {
           error: extractionResult.error,
         });
         return {
-          success: true,
-          data: this.buildClarifyResult(message),
+          success: false,
+          error: extractionResult.error || 'Extraction failed',
         };
       }
 
-      const entities = extractionResult.data;
+      const entities = extractionResult.data ?? [];
 
-      // No entities extracted — ask for clarification
+      // No entities extracted — ask for clarification (successful run,
+      // just insufficient signal in the message).
       if (entities.length === 0) {
         return {
           success: true,

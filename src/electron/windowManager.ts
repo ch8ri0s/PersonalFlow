@@ -4,14 +4,13 @@
  * Handles window creation, management, and UI-related functionality
  */
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
-import { dirname, join } from 'path';
-import { fileURLToPath } from 'url';
+import { join } from 'path';
 import { logger } from '../utils/logger';
 import fs from 'fs';
 
-// ESM-native __dirname
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+// electron-vite compiles with ESM; the CLI build uses CommonJS where __dirname is a global.
+// Use __dirname directly — it is always defined in the Electron (ESM via electron-vite, which
+// injects __dirname) and CLI (CJS) build contexts.
 
 // E2E tests launch the unpackaged dist-electron build directly. They must
 // load the built dist/index.html from disk, not the Vite dev server, so

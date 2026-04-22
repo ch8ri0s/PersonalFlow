@@ -63,6 +63,10 @@ const config = {
     output: 'release/${version}'
   },
 
+  // Fail the build early if required macOS prebuilts (Swift ContactsHelper)
+  // are missing, instead of letting electron-builder silently skip them.
+  beforePack: './scripts/verify-mac-prebuilt.cjs',
+
   // Global ASAR unpacking (for all platforms)
   asarUnpack: [
     '**/*.node',

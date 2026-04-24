@@ -34,9 +34,12 @@ export interface ChatMessageRow {
  * SQL-injection via an attacker-controlled object-key that reaches the
  * repository. `id` is intentionally excluded (primary key).
  */
+// `user_id` is intentionally excluded — ownership is immutable after
+// insert, and allowing updates would let an attacker reassign another
+// user's message to themselves (or vice versa) and defeat P-19 scoping.
+// `id` is excluded because it is the primary key.
 const UPDATABLE_COLUMNS: Set<keyof ChatMessageRow> = new Set([
   'session_id',
-  'user_id',
   'type',
   'content',
   'created_at',
@@ -54,10 +57,20 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
    *
    * P-59 idempotency: uses `ON CONFLICT(id) DO UPDATE` so retries from
    * the renderer (network hiccup, offline recovery) can safely re-send
-   * the same message without generating duplicates. The previous
-   * content/type/is_current wins so a soft-deleted row isn't resurrected
-   * accidentally — callers that want to edit a message must call
-   * update() explicitly.
+   * the same message without generating duplicates.
+   *
+   * P-19 (hardened post-review): the ON CONFLICT WHERE clause gates
+   * updates by ownership so a caller that guesses an existing message
+   * `id` can't clobber another user's row by replaying a save. NULL-
+   * owner rows (legacy, pre-migration) are treated as re-assignable to
+   * whatever user_id the incoming row carries — otherwise legacy rows
+   * would be permanently unwriteable after the upgrade.
+   *
+   * Soft-delete resurrection guard: `is_current` only moves from 0→1
+   * if the caller supplies `is_current=1` AND the existing row is not
+   * already soft-deleted. Once deleted via `delete()`, a subsequent
+   * `saveMessage` replay won't quietly bring it back — callers that
+   * really want to restore a row must call `update()` explicitly.
    *
    * P-61: required fields (id, session_id, type, content) are validated
    * here so the handler layer can stay thin and the error is attributable
@@ -79,7 +92,12 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
         content = excluded.content,
         type = excluded.type,
         confirmed_entity_ids = excluded.confirmed_entity_ids,
-        is_current = excluded.is_current
+        is_current = CASE
+          WHEN chat_messages.is_current = 0 THEN 0
+          ELSE excluded.is_current
+        END
+      WHERE chat_messages.user_id IS NULL
+         OR chat_messages.user_id = excluded.user_id
     `;
     this.executeStatement(sql, [
       message.id,
@@ -223,50 +241,79 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
    * session. We compute the cutoff `created_at` for the N-th latest
    * session and soft-delete everything older in one statement, so a
    * large history compaction doesn't generate N round-trips.
+   *
+   * P-19 (hardened post-review): required `userId` so pruning is
+   * partitioned per-user. Without this, a noisy user's sessions could
+   * push another user's sessions below the top-N cutoff and
+   * accidentally soft-delete them.
+   *
+   * The sessions list → keepIds → UPDATE sequence runs inside a single
+   * transaction so a concurrent save can't add a session between the
+   * SELECT and the UPDATE and end up losing rows. BaseRepository
+   * exposes the transaction helper on the underlying db.
    */
-  async pruneOldSessions(keepCount = 10): Promise<void> {
-    // Find the latest created_at per session so we can pick the cutoff
-    // of the N-th most-recent session.
+  async pruneOldSessions(userId: string, keepCount = 10): Promise<void> {
+    if (!userId) {
+      throw new Error(
+        'ChatMessageRepository.pruneOldSessions: userId required'
+      );
+    }
+    // Find the latest created_at per session for this user so we can
+    // pick the cutoff of the N-th most-recent session.
     const sessionsSql = `
       SELECT session_id, MAX(created_at) AS latest
       FROM chat_messages
       WHERE is_current = 1
+        AND (user_id = ? OR user_id IS NULL)
       GROUP BY session_id
       ORDER BY latest DESC
     `;
-    const sessions = this.executeQuery<{
-      session_id: string;
-      latest: string;
-    }>(sessionsSql);
+    this.transaction(() => {
+      const sessions = this.executeQuery<{
+        session_id: string;
+        latest: string;
+      }>(sessionsSql, [userId]);
 
-    if (sessions.length <= keepCount) return;
+      if (sessions.length <= keepCount) return;
 
-    const keepIds = sessions.slice(0, keepCount).map((s) => s.session_id);
-    if (keepIds.length === 0) return;
-    const placeholders = keepIds.map(() => '?').join(',');
+      const keepIds = sessions.slice(0, keepCount).map((s) => s.session_id);
+      if (keepIds.length === 0) return;
+      const placeholders = keepIds.map(() => '?').join(',');
 
-    // Single UPDATE with NOT IN for the sessions we're keeping. A real
-    // multi-statement transaction would wrap this plus any downstream
-    // cleanup; BaseRepository doesn't expose transactions today, so we
-    // rely on SQLite's implicit per-statement atomicity.
-    this.executeStatement(
-      `UPDATE chat_messages
-         SET is_current = 0
-       WHERE is_current = 1
-         AND session_id NOT IN (${placeholders})`,
-      keepIds
-    );
+      // Scope by user so this user's "older" sessions don't touch
+      // other users' rows. The transaction wrap prevents a concurrent
+      // saveMessage between SELECT and UPDATE from being miscategorised.
+      this.executeStatement(
+        `UPDATE chat_messages
+           SET is_current = 0
+         WHERE is_current = 1
+           AND (user_id = ? OR user_id IS NULL)
+           AND session_id NOT IN (${placeholders})`,
+        [userId, ...keepIds]
+      );
+    });
   }
 
   /**
    * P-57: hard-delete sessions (GDPR). Removes rows outright instead
    * of soft-deleting them so a deletion request is actually fulfilled.
    * Returns the number of rows removed.
+   *
+   * P-19 (hardened post-review): required `userId` so a single call
+   * can't nuke every user's soft-deleted history. Pass the erasing
+   * user's id; legacy NULL-owner rows are included because they are
+   * shared across users and no single user "owns" them — if you want
+   * to clear legacy rows only, use `purgeLegacyDeleted()`.
    */
-  async purgeDeleted(): Promise<number> {
+  async purgeDeleted(userId: string): Promise<number> {
+    if (!userId) {
+      throw new Error('ChatMessageRepository.purgeDeleted: userId required');
+    }
     const result = this.executeStatement(
-      `DELETE FROM chat_messages WHERE is_current = 0`,
-      []
+      `DELETE FROM chat_messages
+         WHERE is_current = 0
+           AND (user_id = ? OR user_id IS NULL)`,
+      [userId]
     );
     return result.changes ?? 0;
   }

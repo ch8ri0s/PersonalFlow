@@ -252,12 +252,17 @@ export class ChatSessionService {
 
   /**
    * Persist a chat message to the repository, tagged with the owning
-   * user_id (P-19). Pass null only for legacy/internal cases.
+   * user_id (P-19).
+   *
+   * P-19 (hardened post-review): `user_id` is required so callers
+   * can't accidentally forget it and end up writing a NULL-owner row
+   * that is readable by any user. For genuine legacy/internal cases
+   * (unit tests, data migrations) pass `user_id: null` explicitly.
    */
   async saveMessage(
     session_id: string,
     message: ChatMessageData,
-    user_id: string | null = null
+    user_id: string | null
   ): Promise<void> {
     try {
       const row: ChatMessageRow = {
@@ -304,9 +309,12 @@ export class ChatSessionService {
 
   /**
    * Prune old sessions (delegated to repository).
+   *
+   * P-19 (hardened post-review): `user_id` is required so one user's
+   * history compaction can't affect another user's sessions.
    */
-  async pruneOldSessions(keepCount = 10): Promise<void> {
-    await this.repository.pruneOldSessions(keepCount);
+  async pruneOldSessions(user_id: string, keepCount = 10): Promise<void> {
+    await this.repository.pruneOldSessions(user_id, keepCount);
   }
 
   // -- Private helpers --

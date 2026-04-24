@@ -31,15 +31,53 @@ export interface EnrichmentDriftDetail {
  * matches known executive / IC titles so generic adjectives ("is the
  * best") never match.
  */
+// Known title vocabulary, referenced from two places below.
+const KNOWN_TITLE_RE =
+  /(?:CEO|CTO|CFO|COO|VP|SVP|EVP|Director|Manager|Engineer|Designer|Founder|Partner|Head|Lead|Principal)/;
+
 const TITLE_PATTERNS = [
-  // P-15: the leading capital letter requirement is enforced WITHOUT
-  // the /i flag on this pattern — otherwise "he is happy at home"
-  // captures "happy" as a title. `is/as` case still allowed to vary
-  // via explicit alternation.
-  /\b(?:[Ii]s|[Aa]s)\s+(?:a|an|the|A|An|The)?\s*([A-Z][A-Za-z\s&/-]+?)(?:\s+(?:at|of|for)\s+)/,
-  /\b(?:CEO|CTO|CFO|COO|VP|SVP|EVP|Director|Manager|Engineer|Designer|Founder|Partner|Head|Lead|Principal)\b/i,
+  // P-15 + Epic 38 review finding #21: "is/as + optional article +
+  // OPTIONAL capitalised adjective(s) + a known title word + at/of/for".
+  // The pattern now REQUIRES the captured phrase to end with a known
+  // title suffix (CEO, Director, Manager, Engineer, ...). That rejects
+  // free-text like "Really Great Person" while still allowing "Senior
+  // Product Manager" or "Head of Engineering".
+  new RegExp(
+    '\\b(?:[Ii]s|[Aa]s)\\s+(?:a|an|the|A|An|The)?\\s*' +
+      '((?:[A-Z][A-Za-z&/-]+\\s+){0,2}' +
+      KNOWN_TITLE_RE.source +
+      ')(?:\\s+(?:at|of|for)\\s+)'
+  ),
+  new RegExp('\\b' + KNOWN_TITLE_RE.source + '\\b', 'i'),
   /\btitle\s*(?:is|:)\s*(.+?)(?:\.|,|$)/i,
 ];
+
+// Finding #22: the direct-title pattern (bare "CEO") only fires when
+// the surrounding text includes a verb-of-being / possessive cue AND
+// the title is NOT immediately followed by a non-descriptor noun like
+// "type", "role", "jokes" (which signal incidental mentions rather
+// than a claimed title). The title must also sit at the end of the
+// clause or be followed by a clause terminator / at|of|for.
+// Nouns that commonly follow a title when it's used as a modifier
+// rather than a claimed title: "CEO type", "CEO jokes", "CEO role",
+// "VP material". Matching one of these in the lookahead rejects the
+// incidental-mention case.
+const MODIFIER_NOUN_RE =
+  /(?:type|role|material|style|culture|mentality|mindset|life|lifestyle|jokes?|stuff|things?)/;
+
+const DIRECT_TITLE_CONTEXT_RE = new RegExp(
+  // Context token: verb-of-being, named/appointed, or possessive
+  // pronoun — followed by up to 2 intervening tokens, then the
+  // title. Negative lookahead rejects titles immediately followed by
+  // "CEO type", "VP jokes" and friends (modifier usage).
+  '\\b(?:[Ii]s|[Aa]s|am|are|becomes?|became|named|appointed|our|the|my|their|his|her|your)\\s+' +
+    '(?:[A-Za-z]+\\s+){0,2}' +
+    KNOWN_TITLE_RE.source +
+    '\\b(?!\\s+' +
+    MODIFIER_NOUN_RE.source +
+    '\\b)',
+  'i'
+);
 
 /** Company patterns: "at X", "of X", "for X", "works at X" */
 const COMPANY_PATTERNS = [
@@ -67,8 +105,14 @@ export function extractTitle(message: string): string | null {
   const titleIsMatch = TITLE_PATTERNS[2].exec(message);
   if (titleIsMatch) return titleIsMatch[1].trim();
 
-  const directMatch = TITLE_PATTERNS[1].exec(message);
-  if (directMatch) return directMatch[0];
+  // Finding #22: require a verb-of-being / possessive context around
+  // the bare title before we accept it. That rejects incidental
+  // mentions like "we aren't the CEO type" while still matching
+  // "She is the CEO", "appointed CEO", "our new CEO".
+  if (DIRECT_TITLE_CONTEXT_RE.test(message)) {
+    const directMatch = TITLE_PATTERNS[1].exec(message);
+    if (directMatch) return directMatch[0];
+  }
 
   const isAMatch = TITLE_PATTERNS[0].exec(message);
   if (isAMatch) return isAMatch[1].trim();

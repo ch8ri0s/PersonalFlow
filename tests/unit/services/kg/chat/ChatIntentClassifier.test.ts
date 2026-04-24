@@ -163,4 +163,25 @@ describe('ChatIntentClassifier', () => {
       expect(classifyIntent('  Met John yesterday  ')).toBe('write');
     });
   });
+
+  // Epic 38 review finding #25: a write that happens to end with `?`
+  // must not get silently routed to the read path.
+  describe('write openers win over trailing-? (finding #25)', () => {
+    it.each([
+      'Add Bob to my contacts?',
+      'Create a contact for Sarah Chen?',
+      'Remember Tom from yesterday?',
+      'Tag them as investor?',
+      'Remove Bob?',
+    ])('classifies "%s" as write even with trailing "?"', (msg) => {
+      expect(classifyIntent(msg)).toBe('write');
+    });
+
+    it.each(['Bob at Acme?', 'Sarah Chen?', 'anyone at Google?'])(
+      'classifies free-form trailing-? as query: "%s"',
+      (msg) => {
+        expect(classifyIntent(msg)).toBe('query');
+      }
+    );
+  });
 });

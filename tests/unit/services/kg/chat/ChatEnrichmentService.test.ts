@@ -67,6 +67,36 @@ describe('ChatEnrichmentService', () => {
       const title = service.extractTitle('Add his email');
       expect(title).toBeNull();
     });
+
+    // Epic 38 review finding #21: the "is a X at/of/for" pattern used
+    // to happily capture arbitrary long phrases like "Really Great
+    // Person". It now caps at 1-3 capitalised words so free-text
+    // descriptions don't surface as titles.
+    it('does not capture multi-word free-text like "Really Great Person"', () => {
+      const title = service.extractTitle(
+        'Alice is a Really Great Person at home'
+      );
+      // Under the old regex this returned "Really Great Person". The
+      // tightened pattern caps word count but still allows up to three
+      // capitalised words (e.g. "Senior Product Manager") so we assert
+      // on the specific free-text fallout.
+      expect(title).not.toBe('Really Great Person');
+    });
+
+    // Finding #22: the bare-title pattern ("CEO", "VP" etc.) is only
+    // accepted when there's a verb-of-being / possessive context. A
+    // mention like "we aren't the CEO type" no longer surfaces as a
+    // proposed field update.
+    it('does not extract bare title from incidental mentions', () => {
+      expect(service.extractTitle("we aren't the CEO type")).toBeNull();
+      expect(service.extractTitle('CEO jokes are the worst')).toBeNull();
+    });
+
+    it('still extracts bare title when context is valid', () => {
+      expect(service.extractTitle('She is the CEO')).toMatch(/CEO/i);
+      expect(service.extractTitle('our new CEO')).toMatch(/CEO/i);
+      expect(service.extractTitle('appointed CEO last week')).toMatch(/CEO/i);
+    });
   });
 
   describe('extractCompany', () => {

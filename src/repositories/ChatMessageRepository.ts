@@ -34,6 +34,45 @@ export interface ChatMessageRow {
  * SQL-injection via an attacker-controlled object-key that reaches the
  * repository. `id` is intentionally excluded (primary key).
  */
+// Epic 38 review finding #16: caps on caller-controllable text fields.
+// 64 KiB for `content` gives generous headroom for long chat messages
+// while blocking multi-megabyte rogue payloads; `confirmed_entity_ids`
+// is a small JSON array and never legitimately exceeds a few KiB.
+const MAX_CONTENT_BYTES = 64 * 1024;
+const MAX_CONFIRMED_IDS_BYTES = 4 * 1024;
+
+// Epic 38 review finding #15: production callers (handler + session
+// service) request at most 200 rows; this upper clamp ensures a
+// misbehaving caller (e.g. a test passing Number.MAX_SAFE_INTEGER)
+// can't pull an unbounded row count into memory.
+const MAX_QUERY_LIMIT = 10_000;
+
+// Finding #17: allow up to +60s clock skew between the caller and
+// the host; reject anything further in the future. A 10-year past
+// window is generous enough to accept genuine backfills while
+// rejecting obvious forgery.
+const CREATED_AT_MAX_FUTURE_MS = 60 * 1000;
+const CREATED_AT_MAX_PAST_MS = 10 * 365 * 24 * 60 * 60 * 1000;
+
+/**
+ * Return a safe ISO 8601 timestamp for the `created_at` column.
+ * Falls back to server `now` when the caller's value is missing,
+ * unparsable, or outside the accepted window.
+ */
+function clampCreatedAt(raw: string | undefined): string {
+  const nowMs = Date.now();
+  if (!raw || typeof raw !== 'string') return new Date(nowMs).toISOString();
+  const parsedMs = Date.parse(raw);
+  if (Number.isNaN(parsedMs)) return new Date(nowMs).toISOString();
+  if (parsedMs - nowMs > CREATED_AT_MAX_FUTURE_MS) {
+    return new Date(nowMs).toISOString();
+  }
+  if (nowMs - parsedMs > CREATED_AT_MAX_PAST_MS) {
+    return new Date(nowMs).toISOString();
+  }
+  return raw;
+}
+
 // `user_id` is intentionally excluded — ownership is immutable after
 // insert, and allowing updates would let an attacker reassign another
 // user's message to themselves (or vice versa) and defeat P-19 scoping.
@@ -85,6 +124,31 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
     if (typeof message.content !== 'string')
       throw new Error('ChatMessageRepository: content must be a string');
 
+    // Epic 38 review finding #16: stop unbounded growth of the content
+    // and confirmed_entity_ids columns. A rogue caller or runaway
+    // extraction can otherwise fill the DB with megabyte-sized rows
+    // that later get pulled into the renderer on session restore.
+    if (message.content.length > MAX_CONTENT_BYTES) {
+      throw new Error(
+        `ChatMessageRepository: content exceeds ${MAX_CONTENT_BYTES} chars`
+      );
+    }
+    if (
+      message.confirmed_entity_ids &&
+      message.confirmed_entity_ids.length > MAX_CONFIRMED_IDS_BYTES
+    ) {
+      throw new Error(
+        `ChatMessageRepository: confirmed_entity_ids exceeds ${MAX_CONFIRMED_IDS_BYTES} chars`
+      );
+    }
+
+    // Finding #17: `created_at` is caller-controllable today. A malicious
+    // caller could set it to a far-future value (pushing legitimate
+    // messages below LIMIT) or to an ancient timestamp (prepending
+    // forged history). Validate the string parses as a date and is
+    // within a sane window of "now"; otherwise fall back to server time.
+    const safeCreatedAt = clampCreatedAt(message.created_at);
+
     const sql = `
       INSERT INTO chat_messages (id, session_id, user_id, type, content, created_at, confirmed_entity_ids, is_current)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -105,7 +169,7 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
       message.user_id ?? null,
       message.type,
       message.content,
-      message.created_at,
+      safeCreatedAt,
       message.confirmed_entity_ids ?? null,
       message.is_current ?? 1,
     ]);
@@ -128,13 +192,21 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
     userId: string | null = null,
     limit = 200
   ): Promise<ChatMessageRow[]> {
+    // Finding #15: clamp caller-supplied limit to MAX_QUERY_LIMIT so a
+    // rogue IPC or test passing Number.MAX_SAFE_INTEGER can't pull an
+    // unbounded row count into memory.
+    const safeLimit =
+      typeof limit === 'number' && limit > 0 && Number.isFinite(limit)
+        ? Math.min(Math.floor(limit), MAX_QUERY_LIMIT)
+        : 200;
+
     const params: unknown[] = [sessionId];
     let ownershipClause = '';
     if (userId !== null) {
       ownershipClause = ' AND (user_id = ? OR user_id IS NULL)';
       params.push(userId);
     }
-    params.push(limit);
+    params.push(safeLimit);
 
     const sql = `
       SELECT id, session_id, user_id, type, content, created_at, confirmed_entity_ids, is_current

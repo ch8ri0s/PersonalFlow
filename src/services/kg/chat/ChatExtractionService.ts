@@ -61,12 +61,9 @@ export interface BatchExtractionResult {
 /** Minimum confidence score for a duplicate match to trigger 'link' action */
 const DUPLICATE_CONFIDENCE_THRESHOLD = 0.8;
 
-/** Pattern to detect hashtag-style tags: #investor, #vip */
-const HASHTAG_PATTERN = /#([a-zA-Z][\w-]*)/g;
-
-/** Pattern to detect "tag them X" or "tag as X" style phrases */
-const TAG_PHRASE_PATTERN =
-  /\btag\s+(?:them|him|her|it|as|with)\s+(.+?)(?:\.|$)/gi;
+// Tag patterns are instantiated per-call inside parseAndMatchTags to
+// avoid a shared /g regex lastIndex race — see Epic 38 review finding
+// #23.
 
 /** Pattern to detect event context: "at X dinner/event/meeting/conference" */
 const EVENT_PATTERN =
@@ -373,7 +370,25 @@ export class ChatExtractionService {
       }
 
       const topHit = hits[0];
-      const score = topHit.score ?? topHit.confidence ?? 0;
+      // Epic 38 review finding #24: different semantic-search backends
+      // populate `.score` (cosine similarity in [0, 1]) and `.confidence`
+      // (legacy field from heuristic backends). Falling through from
+      // one to the other conflates incompatible scales — a BM25-ish
+      // `confidence` of 0.85 means something different than a cosine
+      // `score` of 0.85.  We pick `.score` as the single source of
+      // truth, treat a missing score as "don't dedup" (safer to create
+      // than to incorrectly link), and log when a hit is skipped for
+      // having no score.
+      const score = topHit.score;
+      if (typeof score !== 'number') {
+        logger.debug(
+          'ChatExtractionService: semantic hit has no score — skipping dedup',
+          {
+            entity_id: topHit.entity_id ?? topHit.id,
+          }
+        );
+        return { status: 'none' };
+      }
 
       if (score >= DUPLICATE_CONFIDENCE_THRESHOLD) {
         const entityId = topHit.entity_id ?? topHit.id;
@@ -583,23 +598,24 @@ export class ChatExtractionService {
   async parseAndMatchTags(message: string): Promise<TagProposal[]> {
     const rawTags = new Set<string>();
 
-    // Parse #hashtag style tags
-    let match: RegExpExecArray | null;
-    HASHTAG_PATTERN.lastIndex = 0;
-    while ((match = HASHTAG_PATTERN.exec(message)) !== null) {
+    // Epic 38 review finding #23: use String.matchAll with per-call
+    // regex instances instead of the shared module-level /g patterns.
+    // Previously two concurrent invocations could stomp each other's
+    // `lastIndex` between the reset and the .exec loop, producing
+    // missed or duplicated tags.
+    const hashtagRe = /#([a-zA-Z][\w-]*)/g;
+    for (const match of message.matchAll(hashtagRe)) {
       rawTags.add(match[1]);
     }
 
-    // Parse "tag them X" or "tag as X" style
-    TAG_PHRASE_PATTERN.lastIndex = 0;
-    while ((match = TAG_PHRASE_PATTERN.exec(message)) !== null) {
+    const tagPhraseRe = /\btag\s+(?:them|him|her|it|as|with)\s+(.+?)(?:\.|$)/gi;
+    for (const match of message.matchAll(tagPhraseRe)) {
       const captured = match[1];
       // Split on commas/ampersands, then further split hashtag-style items on whitespace
       const tagList = captured
         .split(/[,&]+/)
         .flatMap((part) => {
           const trimmed = part.trim();
-          // If part contains hashtags, split on # boundaries
           if (trimmed.includes('#')) {
             return trimmed.split(/\s*#/).filter(Boolean);
           }

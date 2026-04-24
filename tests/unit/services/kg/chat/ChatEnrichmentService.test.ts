@@ -264,6 +264,90 @@ describe('ChatEnrichmentService', () => {
     });
   });
 
+  // Epic 38 review finding #9 (HIGH): entity update failure must NOT
+  // silently report success. Previously applyFieldUpdates logged a
+  // warn and returned undefined, so the caller reported success:true
+  // and proceeded to create relations despite the failed write.
+  describe('applyEnrichment — field update failure propagation', () => {
+    it('returns success:false when updateEntity fails and skips relations', async () => {
+      deps.entityService.updateEntity.mockResolvedValueOnce({
+        success: false,
+        error: 'disk full',
+      });
+      const extract = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('disk full');
+      expect(deps.relationshipService.createRelation).not.toHaveBeenCalled();
+    });
+
+    it('returns success:false when createRelation fails', async () => {
+      // Extract routes company through search → target_entity_id 'co-99'
+      deps.searchService.semanticSearch.mockResolvedValueOnce({
+        success: true,
+        data: [{ entity_id: 'co-99', name: 'NewCo' }],
+      });
+      const extract = await service.extractEnrichment(
+        "He's the CEO of NewCo",
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      deps.relationshipService.createRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'constraint violation',
+      });
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('constraint violation');
+    });
+  });
+
+  // Epic 38 review finding #8: narrow TOCTOU window between the drift
+  // check read and the write. We re-read + re-check immediately before
+  // issuing updateEntity so a concurrent writer slipping in is caught
+  // instead of silently overwritten.
+  describe('applyEnrichment — pre-write drift re-check', () => {
+    it('catches a concurrent writer that slips between the two reads', async () => {
+      // Stage email 'john@newco.com' against current 'old@example.com'.
+      const extract = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      // First read (initial drift check) still returns the staged
+      // baseline → no drift.
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: { email: 'old@example.com' } },
+      });
+      // Second read (pre-write re-check) now shows a concurrent writer
+      // mutated the entity. The service must refuse to overwrite.
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'ent-1',
+          properties: { email: 'someone-else@example.com' },
+        },
+      });
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('drifted');
+      expect(deps.entityService.updateEntity).not.toHaveBeenCalled();
+    });
+  });
+
   // P-4: create-new-entity branch when semantic search found no match
   describe('applyEnrichment P-4 create-new-entity', () => {
     it('creates the company entity when search returned no match', async () => {
@@ -457,14 +541,16 @@ describe('ChatEnrichmentService', () => {
         success: true,
         data: { id: 'ent-1', properties: {} },
       });
-      const extract = await service.extractEnrichment(
-        "He's the CEO",
-        'ent-1'
-      );
+      const extract = await service.extractEnrichment("He's the CEO", 'ent-1');
       const enrichmentId = extract.data!.enrichment_id;
 
-      // Fresh read returns empty string for title — normalizer must
-      // treat '' and undefined as equivalent.
+      // Apply does two fresh reads (initial + TOCTOU re-check just
+      // before the write). Both must report an empty-string title to
+      // trigger the '' ≡ undefined equivalence path.
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: { title: '' } },
+      });
       deps.entityService.getEntity.mockResolvedValueOnce({
         success: true,
         data: { id: 'ent-1', properties: { title: '' } },
@@ -496,6 +582,5 @@ describe('ChatEnrichmentService', () => {
         expect.objectContaining({ email: 'john@newco.com' })
       );
     });
-
   });
 });

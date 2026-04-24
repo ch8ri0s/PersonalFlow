@@ -206,7 +206,20 @@ export class ChatExtractionService {
       const searchQuery = this.buildSearchQuery(fields);
       const duplicateResult = await this.checkForDuplicates(searchQuery);
 
-      if (duplicateResult) {
+      if (duplicateResult.status === 'error') {
+        // Don't silently degrade to "create new" — a transient search
+        // outage must not cause duplicate Contact entities. Surface
+        // the failure so the caller can retry or warn the user.
+        logger.warn('ChatExtractionService: duplicate check failed', {
+          error: duplicateResult.error,
+        });
+        return {
+          success: false,
+          error: `Duplicate check failed: ${duplicateResult.error}`,
+        };
+      }
+
+      if (duplicateResult.status === 'match') {
         return {
           success: true,
           data: {
@@ -322,11 +335,24 @@ export class ChatExtractionService {
 
   /**
    * Check for duplicate entities using semantic search.
-   * Returns the matching entity info if confidence > threshold, or null.
+   *
+   * Returns one of three outcomes so the caller can distinguish:
+   * - `{ status: 'match', entity_id }`: high-confidence duplicate found
+   * - `{ status: 'none' }`: no hit above the threshold
+   * - `{ status: 'error', error }`: semantic search failed or threw
+   *
+   * The review flagged the previous `null | match` shape as HIGH risk
+   * because it coerced "search backend unavailable" into "no duplicate",
+   * silently allowing duplicate Contact entities to be created during a
+   * transient semantic-search outage.
    */
   private async checkForDuplicates(
     query: string
-  ): Promise<{ entity_id: string } | null> {
+  ): Promise<
+    | { status: 'match'; entity_id: string }
+    | { status: 'none' }
+    | { status: 'error'; error: string }
+  > {
     try {
       const searchResult = await this.searchService.semanticSearch({
         query,
@@ -334,13 +360,16 @@ export class ChatExtractionService {
         limit: 1,
       });
 
-      if (!searchResult.success || !searchResult.data) {
-        return null;
+      if (!searchResult.success) {
+        return {
+          status: 'error',
+          error: searchResult.error ?? 'semantic search returned unsuccessful',
+        };
       }
 
-      const hits = searchResult.data;
+      const hits = searchResult.data ?? [];
       if (hits.length === 0) {
-        return null;
+        return { status: 'none' };
       }
 
       const topHit = hits[0];
@@ -349,16 +378,16 @@ export class ChatExtractionService {
       if (score >= DUPLICATE_CONFIDENCE_THRESHOLD) {
         const entityId = topHit.entity_id ?? topHit.id;
         if (entityId) {
-          return { entity_id: entityId };
+          return { status: 'match', entity_id: entityId };
         }
       }
 
-      return null;
+      return { status: 'none' };
     } catch (error) {
-      logger.warn('ChatExtractionService: duplicate check failed', {
+      return {
+        status: 'error',
         error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
+      };
     }
   }
 
@@ -450,6 +479,41 @@ export class ChatExtractionService {
    * Build individual ChatExtractionResult entries from extracted entities.
    * Each Contact entity becomes a separate result, with duplicate checking.
    */
+  private buildBatchFieldsForContact(
+    contactEntity: ExtractedEntityCompat,
+    sharedEntities: {
+      contactEntities: ExtractedEntityCompat[];
+      emailEntities: ExtractedEntityCompat[];
+      phoneEntities: ExtractedEntityCompat[];
+      companyEntities: ExtractedEntityCompat[];
+    }
+  ): ExtractedField {
+    const fields: ExtractedField = {
+      first_name: contactEntity.properties.first_name || undefined,
+      last_name: contactEntity.properties.last_name || undefined,
+      title:
+        contactEntity.properties.title ||
+        contactEntity.properties.job_title ||
+        undefined,
+      company:
+        contactEntity.properties.company ||
+        contactEntity.properties.company_name ||
+        undefined,
+    };
+
+    // Assign shared email/phone/company only when there's exactly one
+    // contact — otherwise ambiguous fan-out could misattribute.
+    if (sharedEntities.contactEntities.length === 1) {
+      this.applyEmailField(fields, sharedEntities.emailEntities);
+      this.applyPhoneField(fields, sharedEntities.phoneEntities);
+      if (!fields.company) {
+        this.applyCompanyFromEntities(fields, sharedEntities.companyEntities);
+      }
+    }
+
+    return fields;
+  }
+
   private async buildBatchContacts(
     entities: ExtractedEntityCompat[]
   ): Promise<ChatExtractionResult[]> {
@@ -458,58 +522,43 @@ export class ChatExtractionService {
     const phoneEntities = entities.filter((e) => e.type === 'Phone');
     const companyEntities = entities.filter((e) => e.type === 'Company');
 
-    // If no contact entities, return empty
-    if (contactEntities.length === 0) {
-      return [];
-    }
+    if (contactEntities.length === 0) return [];
 
+    const shared = {
+      contactEntities,
+      emailEntities,
+      phoneEntities,
+      companyEntities,
+    };
     const results: ChatExtractionResult[] = [];
 
     for (const contactEntity of contactEntities) {
-      const fields: ExtractedField = {
-        first_name: contactEntity.properties.first_name || undefined,
-        last_name: contactEntity.properties.last_name || undefined,
-        title:
-          contactEntity.properties.title ||
-          contactEntity.properties.job_title ||
-          undefined,
-        company:
-          contactEntity.properties.company ||
-          contactEntity.properties.company_name ||
-          undefined,
-      };
-
-      // Assign shared email/phone/company if only one contact
-      if (contactEntities.length === 1) {
-        this.applyEmailField(fields, emailEntities);
-        this.applyPhoneField(fields, phoneEntities);
-        if (!fields.company) {
-          this.applyCompanyFromEntities(fields, companyEntities);
-        }
-      }
+      const fields = this.buildBatchFieldsForContact(contactEntity, shared);
 
       if (!fields.first_name && !fields.last_name && !fields.email) {
         continue;
       }
 
-      // Check for duplicates
+      // Fail the whole batch on search error so we don't half-link,
+      // half-create during a semantic-search outage. The outer
+      // extractBatchFromMessage catches and returns success:false.
       const searchQuery = this.buildSearchQuery(fields);
       const duplicateResult = await this.checkForDuplicates(searchQuery);
 
-      if (duplicateResult) {
-        results.push({
-          action: 'link',
-          fields,
-          existing_entity_id: duplicateResult.entity_id,
-          suggestion_id: randomUUID(),
-        });
-      } else {
-        results.push({
-          action: 'create',
-          fields,
-          suggestion_id: randomUUID(),
-        });
+      if (duplicateResult.status === 'error') {
+        throw new Error(`Duplicate check failed: ${duplicateResult.error}`);
       }
+
+      results.push(
+        duplicateResult.status === 'match'
+          ? {
+              action: 'link',
+              fields,
+              existing_entity_id: duplicateResult.entity_id,
+              suggestion_id: randomUUID(),
+            }
+          : { action: 'create', fields, suggestion_id: randomUUID() }
+      );
     }
 
     return results;

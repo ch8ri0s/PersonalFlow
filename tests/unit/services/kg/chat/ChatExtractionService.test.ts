@@ -266,7 +266,11 @@ describe('ChatExtractionService', () => {
       expect(result.error).toContain('Service crashed');
     });
 
-    it('should handle semantic search failure gracefully and still return create', async () => {
+    it('should fail fast on semantic search failure (no silent duplicate creation)', async () => {
+      // Previously the service silently degraded "search failed" to
+      // "no duplicate → create" — a transient search outage would
+      // then spawn duplicate Contact entities. Epic 38 review finding
+      // #11 (HIGH) required this to surface instead.
       mockIntelligenceService.extractEntities.mockResolvedValue({
         success: true,
         data: [
@@ -287,8 +291,31 @@ describe('ChatExtractionService', () => {
         'Add Grace Kim as a contact'
       );
 
-      expect(result.success).toBe(true);
-      expect(result.data?.action).toBe('create');
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Duplicate check failed');
+      expect(result.error).toContain('Search unavailable');
+    });
+
+    it('should fail fast when semantic search throws', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'Henry Smith',
+            properties: { first_name: 'Henry', last_name: 'Smith' },
+            confidence: 0.9,
+          },
+        ],
+      });
+      mockSearchService.semanticSearch.mockRejectedValue(
+        new Error('network timeout')
+      );
+
+      const result = await service.extractFromMessage('Add Henry Smith');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Duplicate check failed');
     });
 
     it('should return clarify when extraction returns only non-identifying entities', async () => {

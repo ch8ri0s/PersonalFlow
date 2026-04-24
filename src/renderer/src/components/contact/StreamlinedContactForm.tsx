@@ -220,30 +220,38 @@ const PhoneRow: React.FC<{
   removeDisabled,
 }) => {
   const { tContacts } = useTranslation();
-  // Live-format the value while the user types. Applies national
-  // grouping for the detected country (or the app's default). Pure
-  // display-side transform — the underlying value stays what the user
-  // typed until submit, where the write-path normalizes to E.164.
+  // The input is an uncontrolled-format text field: it shows exactly
+  // what the user typed (so the caret stays put even when editing the
+  // country-code digits). The formatted preview + flag shows up in the
+  // helper line below, giving live feedback without fighting the caret.
+  //
+  // We only show the helper once the number parses to a valid country
+  // AND the formatted version differs from the raw input — otherwise
+  // the preview would just duplicate what the user is already seeing.
   const detected = useMemo(
     () => detectCountry(phone.value || ''),
     [phone.value]
   );
-  const formatted = useMemo(
+  const preview = useMemo(
     () => formatAsYouType(phone.value || '', detected ?? undefined),
     [phone.value, detected]
   );
   const flag = countryFlag(detected);
   const country = countryName(detected);
+  const showPreview =
+    !!phone.value && !!detected && preview && preview !== phone.value;
 
   return (
     <div className="mb-2">
       <div className="flex gap-2">
         <Input
-          value={formatted || phone.value || ''}
+          value={phone.value || ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={tContacts('form.phonePlaceholder')}
           className={`bg-input-background ${validationError ? 'border-destructive' : ''}`}
           aria-describedby={`phone-${index}-helper`}
+          inputMode="tel"
+          autoComplete="tel"
         />
         <Button
           type="button"
@@ -256,18 +264,27 @@ const PhoneRow: React.FC<{
           <X className="h-4 w-4" />
         </Button>
       </div>
-      {/* Helper text: flag + country name so the user can see what
-          region we think the number belongs to. Hidden while the input
-          is empty to avoid noise. */}
+      {/* Helper text: flag, country name, and the formatted preview.
+          Rendering this as a read-only line (not as the input value)
+          avoids the classic as-you-type caret-jump where the formatter
+          rewrites the string on every keystroke and the browser loses
+          the caret position when the user edits mid-string (e.g. the
+          country-code digits). */}
       {phone.value && flag && (
         <p
           id={`phone-${index}-helper`}
-          className="text-xs text-muted-foreground mt-1 ml-1"
+          className="text-xs text-muted-foreground mt-1 ml-1 flex items-center gap-1"
         >
-          <span aria-hidden="true" className="mr-1">
-            {flag}
-          </span>
-          {country}
+          <span aria-hidden="true">{flag}</span>
+          <span>{country}</span>
+          {showPreview && (
+            <>
+              <span aria-hidden="true" className="mx-1">
+                ·
+              </span>
+              <span className="font-mono">{preview}</span>
+            </>
+          )}
         </p>
       )}
     </div>

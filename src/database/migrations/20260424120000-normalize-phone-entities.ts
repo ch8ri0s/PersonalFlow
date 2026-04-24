@@ -2,21 +2,44 @@
 /**
  * One-shot normalization of existing Phone entities to E.164.
  *
- * Before this migration, phone numbers were stored in whatever format
- * the user typed (e.g. "077 435 39 34"). Going forward the write path
- * normalizes on insert. This migration walks every current Phone
- * entity and rewrites its `properties.number` to E.164, setting
- * `properties.country` to the ISO-3166 alpha-2 code derived from the
- * number or the system locale.
+ * Walks every current Phone entity and rewrites properties.number to
+ * E.164, setting properties.country to the ISO-3166 alpha-2 code
+ * derived from the number or the system locale. Unparseable numbers
+ * are left untouched and counted in the log.
  *
- * Unparseable numbers are left untouched and logged — the display
- * layer falls back to the raw string for those.
+ * Idempotent: rows already in E.164 with a country recorded are
+ * skipped without writes.
  *
- * Idempotent: rows already in E.164 with a country set parse as
- * themselves and get rewritten to the same value.
+ * IMPORTANT: this file must not import other project modules. The
+ * migration loader uses dynamic import(file://…) against .ts source
+ * in dev — it does not run a bundler, so relative imports to sibling
+ * source files fail to resolve at runtime. The libphonenumber glue is
+ * inlined here for that reason.
  */
 import type Database from 'better-sqlite3-multiple-ciphers';
-import { normalizePhoneToE164 } from '../../services/kg/contacts/phoneNumberUtils';
+import {
+  parsePhoneNumberFromString,
+  type CountryCode,
+} from 'libphonenumber-js';
+
+function resolveSystemCountry(): CountryCode {
+  try {
+    const electronModule = 'electron';
+    // Dynamic name so bundlers don't try to resolve it.
+    const electron = require(electronModule);
+    const app = electron?.app;
+    if (app && typeof app.getLocaleCountryCode === 'function') {
+      const code = app.getLocaleCountryCode();
+      if (code && /^[A-Z]{2}$/.test(code)) return code as CountryCode;
+    }
+  } catch {
+    // Not in Electron — fall through.
+  }
+  const env = process.env.LANG || process.env.LC_ALL || '';
+  const match = /_([A-Z]{2})\b/.exec(env);
+  if (match) return match[1] as CountryCode;
+  return 'US';
+}
 
 interface PhoneRow {
   id: string;
@@ -35,6 +58,7 @@ export function up(db: Database.Database): void {
     `UPDATE entities SET properties = ?, updated_at = datetime('now') WHERE id = ?`
   );
 
+  const systemCountry = resolveSystemCountry();
   let normalized = 0;
   let skipped = 0;
   let unparseable = 0;
@@ -59,32 +83,39 @@ export function up(db: Database.Database): void {
     const hintCountry =
       (props.country as string | undefined) ||
       (props.country_code as string | undefined);
-
-    const result = normalizePhoneToE164(
-      currentNumber,
+    const defaultCountry: CountryCode =
       hintCountry && /^[A-Z]{2}$/.test(hintCountry)
-        ? (hintCountry as Parameters<typeof normalizePhoneToE164>[1])
-        : undefined
-    );
+        ? (hintCountry as CountryCode)
+        : systemCountry;
 
-    if (!result) {
+    let parsed;
+    try {
+      parsed = parsePhoneNumberFromString(currentNumber, defaultCountry);
+    } catch {
+      unparseable++;
+      continue;
+    }
+    if (!parsed || !parsed.isValid()) {
       unparseable++;
       continue;
     }
 
+    const e164 = parsed.number;
+    const country = parsed.country ?? defaultCountry;
+
     // Skip if already normalized AND country already recorded — avoid
     // touching timestamps unnecessarily.
-    if (result.e164 === currentNumber && props.country === result.country) {
+    if (e164 === currentNumber && props.country === country) {
       skipped++;
       continue;
     }
 
     const newProps = {
       ...props,
-      number: result.e164,
-      country: result.country,
-      country_code: result.country,
-      ...(result.e164 !== currentNumber && !props.original_number
+      number: e164,
+      country,
+      country_code: country,
+      ...(e164 !== currentNumber && !props.original_number
         ? { original_number: currentNumber }
         : {}),
     };

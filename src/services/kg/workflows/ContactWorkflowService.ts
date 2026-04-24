@@ -123,6 +123,7 @@ export interface ContactUpdateOptions {
   remove_emails?: string[]; // Entity IDs to remove
   update_emails?: Array<{
     id: string;
+    address?: string;
     type?: string;
     is_primary?: boolean;
   }>;
@@ -137,6 +138,7 @@ export interface ContactUpdateOptions {
   remove_phones?: string[]; // Entity IDs to remove
   update_phones?: Array<{
     id: string;
+    number?: string;
     type?: string;
     is_primary?: boolean;
   }>;
@@ -784,6 +786,14 @@ export class ContactWorkflowService extends BaseService {
           // Update email properties
           if (options.update_emails) {
             for (const emailUpdate of options.update_emails) {
+              // Update the Email entity's address when it changed
+              if (emailUpdate.address !== undefined) {
+                await this.entityService.updateEntity({
+                  id: emailUpdate.id,
+                  data: { address: emailUpdate.address },
+                  userId: options.user_id,
+                });
+              }
               await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 emailUpdate.id,
@@ -849,6 +859,14 @@ export class ContactWorkflowService extends BaseService {
           // Update phone properties
           if (options.update_phones) {
             for (const phoneUpdate of options.update_phones) {
+              // Update the Phone entity's number when it changed
+              if (phoneUpdate.number !== undefined) {
+                await this.entityService.updateEntity({
+                  id: phoneUpdate.id,
+                  data: { number: phoneUpdate.number },
+                  userId: options.user_id,
+                });
+              }
               await this.contactRelationService.updateContactRelationProperties(
                 contactId,
                 phoneUpdate.id,

@@ -60,7 +60,15 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
 }) => {
   const { tSettings } = useTranslation();
 
-  const { profile, saving, updateProfile } = useUserProfile();
+  const {
+    profile,
+    saving,
+    updateProfile,
+    updateRegion,
+    addEmail,
+    updateEmail,
+    removeEmail,
+  } = useUserProfile();
 
   const tabs = [
     { id: 'general', label: tSettings('tabs.general'), icon: SettingsIcon },
@@ -117,6 +125,10 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
             profile={profile}
             saving={saving}
             onProfileChange={(updates) => updateProfile(updates)}
+            onRegionChange={(region) => updateRegion(region)}
+            onAddEmail={addEmail}
+            onUpdateEmail={updateEmail}
+            onRemoveEmail={removeEmail}
           />
         </TabsContent>
 

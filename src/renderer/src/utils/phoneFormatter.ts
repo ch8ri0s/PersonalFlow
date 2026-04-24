@@ -11,6 +11,8 @@
 import {
   parsePhoneNumberFromString,
   AsYouType,
+  getCountries,
+  getCountryCallingCode,
   type CountryCode,
 } from 'libphonenumber-js';
 
@@ -39,8 +41,22 @@ export function formatPhoneForDisplay(
   }
 }
 
-/** Browser locale ISO-3166 alpha-2 fallback country. */
+/**
+ * Runtime-override for the default country, set by the app shell once
+ * the user's region preference is loaded. Falls back to the browser
+ * locale when no override is set. The Profile page writes into this
+ * via setRendererDefaultCountryOverride when the user picks a region.
+ */
+let rendererCountryOverride: CountryCode | null = null;
+export function setRendererDefaultCountryOverride(
+  country: CountryCode | null
+): void {
+  rendererCountryOverride = country;
+}
+
+/** Browser locale ISO-3166 alpha-2 fallback country (or the override). */
 export function getRendererDefaultCountry(): CountryCode {
+  if (rendererCountryOverride) return rendererCountryOverride;
   try {
     const nav = globalThis.navigator;
     const locale =
@@ -109,4 +125,31 @@ export function countryName(country: string | null | undefined): string {
   } catch {
     return country.toUpperCase();
   }
+}
+
+/**
+ * Full list of supported countries with flag, English name, and calling
+ * code — for the region selector in the Profile page. Sorted by name.
+ * Cached at module load; the list is static for libphonenumber-js.
+ */
+export interface CountryOption {
+  code: CountryCode;
+  name: string;
+  flag: string;
+  callingCode: string;
+}
+
+let cachedCountryOptions: CountryOption[] | null = null;
+export function getCountryOptions(): CountryOption[] {
+  if (cachedCountryOptions) return cachedCountryOptions;
+  const codes = getCountries();
+  const options = codes.map<CountryOption>((code) => ({
+    code,
+    name: countryName(code) || code,
+    flag: countryFlag(code),
+    callingCode: `+${getCountryCallingCode(code)}`,
+  }));
+  options.sort((a, b) => a.name.localeCompare(b.name));
+  cachedCountryOptions = options;
+  return options;
 }

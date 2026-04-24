@@ -140,6 +140,8 @@ interface RawPhone {
   is_whatsapp?: boolean;
   isWhatsapp?: boolean;
   created_at?: string;
+  country?: string;
+  country_code?: string;
 }
 
 /**
@@ -184,6 +186,7 @@ function transformContactToFrontend(
         type: p.type || 'mobile',
         isPrimary: p.is_primary || p.isPrimary || false,
         isWhatsapp: p.is_whatsapp || p.isWhatsapp || false,
+        country: p.country || p.country_code || undefined,
         createdAt:
           p.created_at || entity.created_at || new Date().toISOString(),
       })),

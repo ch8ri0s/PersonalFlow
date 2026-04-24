@@ -49,6 +49,8 @@ export interface HydratedPhone {
   number: string;
   is_primary: boolean;
   type: string;
+  /** ISO-3166 country, intrinsic to the phone number. */
+  country?: string;
 }
 
 /**
@@ -449,6 +451,9 @@ export class ContactHydrationService extends BaseService {
       number: (entityProps.number || '') as string,
       is_primary: (relationProps.is_primary || false) as boolean,
       type: (relationProps.type || 'mobile') as string,
+      country: (entityProps.country ||
+        entityProps.country_code ||
+        undefined) as string | undefined,
     });
   }
 

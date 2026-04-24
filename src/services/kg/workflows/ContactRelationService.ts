@@ -14,6 +14,7 @@ import type { TransactionManager } from '../TransactionManager';
 import { logger } from '../../../utils/logger';
 import { DatabaseError, ValidationError } from '../../../utils/errors';
 import { generateTagColor } from '../utils/tagUtils';
+import { normalizePhoneToE164 } from '../contacts/phoneNumberUtils';
 
 /**
  * Contact Relation Service
@@ -215,12 +216,23 @@ export class ContactRelationService extends BaseService {
     // Phone relationships
     if (props.phones && Array.isArray(props.phones)) {
       for (const phoneData of props.phones) {
+        const normalized = normalizePhoneToE164(
+          phoneData.number,
+          phoneData.country_code
+        );
+        const phoneNumber = normalized?.e164 ?? phoneData.number;
+        const phoneCountry = normalized?.country ?? phoneData.country_code;
         const phoneResult = await this.entityService.createEntity({
           type: 'Phone',
           data: {
-            number: phoneData.number,
+            number: phoneNumber,
             type: phoneData.type || 'work',
-            country_code: phoneData.country_code,
+            country: phoneCountry ?? undefined,
+            country_code: phoneCountry ?? undefined,
+            original_number:
+              normalized && normalized.e164 !== phoneData.number
+                ? phoneData.number
+                : undefined,
           },
           userId,
         });
@@ -284,11 +296,20 @@ export class ContactRelationService extends BaseService {
 
     // Single phone (for backward compatibility)
     if (props.phone && typeof props.phone === 'string') {
+      const normalized = normalizePhoneToE164(props.phone);
+      const phoneNumber = normalized?.e164 ?? props.phone;
+      const phoneCountry = normalized?.country;
       const phoneResult = await this.entityService.createEntity({
         type: 'Phone',
         data: {
-          number: props.phone,
+          number: phoneNumber,
           type: 'work',
+          country: phoneCountry ?? undefined,
+          country_code: phoneCountry ?? undefined,
+          original_number:
+            normalized && normalized.e164 !== props.phone
+              ? props.phone
+              : undefined,
         },
         userId,
       });
@@ -968,16 +989,39 @@ export class ContactRelationService extends BaseService {
   }
 
   /**
-   * Helper: Create phone entity
+   * Helper: Create phone entity.
+   *
+   * Normalizes the raw number to E.164 before persisting so that
+   * formatting differences ("077 435 39 34" vs "+41 77 435 39 34") do
+   * not produce duplicate Phone entities or break phone-based dedup.
+   * The parsed country (ISO-3166) is stored on the entity; the original
+   * raw input is kept in `original_number` for audit.
    */
   async createPhoneEntity(phoneData: any, userId?: string): Promise<Entity> {
+    const normalized = normalizePhoneToE164(
+      phoneData.number,
+      phoneData.country_code
+    );
+
+    const number = normalized?.e164 ?? phoneData.number;
+    const country = normalized?.country ?? phoneData.country_code;
+
     const result = await this.entityService.createEntity({
       type: 'Phone',
-      name: phoneData.number,
+      name: number,
       data: {
-        number: phoneData.number,
+        number,
         type: phoneData.type || 'work',
-        country_code: phoneData.country_code,
+        country: country ?? undefined,
+        // Back-compat: preserve country_code for older consumers still
+        // reading it off entity props.
+        country_code: country ?? undefined,
+        // Original user input kept for audit when normalization failed
+        // or when legacy code round-trips.
+        original_number:
+          normalized && normalized.e164 !== phoneData.number
+            ? phoneData.number
+            : undefined,
       },
       userId,
     });

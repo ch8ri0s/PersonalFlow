@@ -20,6 +20,7 @@ import type { DuplicateDetectionServiceInterface } from '../../../types/services
 import type { NoteFileService, NoteFileMetadata } from '../NoteFileService';
 import { stripHtmlTags } from '../validators/SanitizationHelpers';
 import { extractWikiLinks } from '../../../utils/wikiLinks';
+import { normalizePhoneToE164 } from '../contacts/phoneNumberUtils';
 
 /**
  * Service type aliases for ContactWorkflowService
@@ -859,11 +860,20 @@ export class ContactWorkflowService extends BaseService {
           // Update phone properties
           if (options.update_phones) {
             for (const phoneUpdate of options.update_phones) {
-              // Update the Phone entity's number when it changed
+              // Update the Phone entity's number (normalized to E.164)
+              // when it changed. Also refresh country when the new number
+              // parses to a different region.
               if (phoneUpdate.number !== undefined) {
+                const normalized = normalizePhoneToE164(phoneUpdate.number);
+                const number = normalized?.e164 ?? phoneUpdate.number;
+                const country = normalized?.country;
                 await this.entityService.updateEntity({
                   id: phoneUpdate.id,
-                  data: { number: phoneUpdate.number },
+                  data: {
+                    number,
+                    country: country ?? undefined,
+                    country_code: country ?? undefined,
+                  },
                   userId: options.user_id,
                 });
               }

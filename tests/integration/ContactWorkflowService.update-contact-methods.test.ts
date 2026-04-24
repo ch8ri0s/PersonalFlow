@@ -319,6 +319,74 @@ describe('ContactWorkflowService.updateContact - contact method edits', () => {
     expect(after[0].number).toBe('+12025559999');
   });
 
+  test('createContact normalizes phone numbers to E.164 and stores country', async () => {
+    // Swiss national-format number, with the country_code hint that the
+    // renderer passes through when the user has selected a region.
+    const create = await workflow.createContact({
+      contact_data: {
+        first_name: 'Swiss',
+        last_name: 'Resident',
+        phones: [
+          {
+            number: '077 435 39 34',
+            type: 'mobile',
+            is_primary: true,
+            country_code: 'CH',
+          },
+        ],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+    expect(create.success).toBe(true);
+
+    const { phones } = await getHydratedMethods(create.data!.contact.id);
+    expect(phones).toHaveLength(1);
+    expect(phones[0].number).toBe('+41774353934');
+    expect(phones[0].country).toBe('CH');
+  });
+
+  test('update_phones normalizes a changed number to E.164', async () => {
+    const create = await workflow.createContact({
+      contact_data: {
+        first_name: 'Renumbered',
+        last_name: 'Contact',
+        phones: [
+          {
+            number: '+41774353934',
+            type: 'mobile',
+            is_primary: true,
+          },
+        ],
+      },
+      skip_deduplication: true,
+      create_relations: true,
+    });
+    const contactId = create.data!.contact.id;
+    const { phones: before } = await getHydratedMethods(contactId);
+    expect(before[0].number).toBe('+41774353934');
+
+    // User types a new French number in national format. Without the
+    // country hint the parser needs to see the + to detect France,
+    // so we pass an international-format string — this matches the
+    // renderer's on-blur normalized value.
+    const updateResult = await workflow.updateContact(contactId, {
+      update_phones: [
+        {
+          id: before[0].id,
+          number: '+33 6 12 34 56 78',
+          type: 'mobile',
+          is_primary: true,
+        },
+      ],
+    });
+    expect(updateResult.success).toBe(true);
+
+    const { phones: after } = await getHydratedMethods(contactId);
+    expect(after[0].number).toBe('+33612345678');
+    expect(after[0].country).toBe('FR');
+  });
+
   test('full edit round-trip: delete one, edit one, add one - no ghosts, no duplicates', async () => {
     const contactId = await createContactWithTwoEmails();
     const { emails: before } = await getHydratedMethods(contactId);

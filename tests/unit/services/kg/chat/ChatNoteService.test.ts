@@ -201,19 +201,19 @@ describe('ChatNoteService', () => {
     });
 
     it('rejects appendContactToNote with a traversing relativePath', async () => {
-      const result = await service.appendContactToNote(
-        '../../../etc/passwd',
-        { name: 'Sarah', entity_id: 'a' }
-      );
+      const result = await service.appendContactToNote('../../../etc/passwd', {
+        name: 'Sarah',
+        entity_id: 'a',
+      });
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/escapes|not found/i);
     });
 
     it('rejects appendContactToNote with a relativePath containing null byte', async () => {
-      const result = await service.appendContactToNote(
-        'chat-events/foo\0.md',
-        { name: 'Sarah', entity_id: 'a' }
-      );
+      const result = await service.appendContactToNote('chat-events/foo\0.md', {
+        name: 'Sarah',
+        entity_id: 'a',
+      });
       expect(result.success).toBe(false);
     });
 
@@ -234,6 +234,84 @@ describe('ChatNoteService', () => {
       });
       expect(result.success).toBe(false);
       expect(result.error).toMatch(/Contacts line/);
+    });
+
+    // Epic 38 review finding #27: String.replace with a string
+    // replacement interprets `$&` and `$1` as backreferences. A
+    // contact name containing those tokens used to corrupt the note.
+    it('preserves $-tokens in contact names (finding #27)', async () => {
+      const create = await service.createEventNote({
+        event_title: 'Dollar Test',
+        event_date: '2026-04-18',
+        contacts: [{ name: 'Foo', entity_id: 'ent-1' }],
+        tags: [],
+      });
+      const relPath = create.data!.relative_path;
+
+      const result = await service.appendContactToNote(relPath, {
+        name: '$1Bar',
+        entity_id: 'ent-2',
+      });
+      expect(result.success).toBe(true);
+
+      const body = await fs.readFile(join(testDir, relPath), 'utf-8');
+      // The literal `$1Bar` must appear in the body — not mangled to
+      // the first-capture-group substitution.
+      expect(body).toContain('[[$1Bar]]');
+    });
+
+    // Finding #28: body-line append is idempotent per-contact. A retry
+    // (network hiccup, crash recovery) must not duplicate the wikilink.
+    it('does not duplicate the wikilink on retry', async () => {
+      const create = await service.createEventNote({
+        event_title: 'Idempotency Test',
+        event_date: '2026-04-18',
+        contacts: [{ name: 'Alice', entity_id: 'ent-a' }],
+        tags: [],
+      });
+      const relPath = create.data!.relative_path;
+
+      await service.appendContactToNote(relPath, {
+        name: 'Bob',
+        entity_id: 'ent-b',
+      });
+      await service.appendContactToNote(relPath, {
+        name: 'Bob',
+        entity_id: 'ent-b',
+      });
+
+      const body = await fs.readFile(join(testDir, relPath), 'utf-8');
+      const bobCount = (body.match(/\[\[Bob\]\]/g) ?? []).length;
+      expect(bobCount).toBe(1);
+    });
+
+    // Finding #29: concurrent appends from the same pid + ms no longer
+    // collide on the temp file name (uuid suffix).
+    it('handles concurrent appends without torn writes', async () => {
+      const create = await service.createEventNote({
+        event_title: 'Concurrency',
+        event_date: '2026-04-18',
+        contacts: [{ name: 'Seed', entity_id: 'ent-seed' }],
+        tags: [],
+      });
+      const relPath = create.data!.relative_path;
+
+      // Fire several appends in parallel. The exact ordering in the
+      // final file is unspecified (last-write-wins on rename), but we
+      // must see a non-corrupt file with at least one of the new
+      // contacts present — not an empty / half-written file.
+      const writes = Array.from({ length: 5 }, (_, i) =>
+        service.appendContactToNote(relPath, {
+          name: `Concurrent${i}`,
+          entity_id: `ent-c-${i}`,
+        })
+      );
+      await Promise.all(writes);
+
+      const body = await fs.readFile(join(testDir, relPath), 'utf-8');
+      // Parseable YAML frontmatter + a Contacts line survives.
+      expect(body).toMatch(/^---\n/);
+      expect(body).toMatch(/\*\*Contacts:\*\*/);
     });
   });
 });

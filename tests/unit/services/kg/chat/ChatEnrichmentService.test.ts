@@ -583,4 +583,106 @@ describe('ChatEnrichmentService', () => {
       );
     });
   });
+
+  // Epic 38 review finding #13: staged enrichments must be keyed by
+  // (session, user, target). Another user in a different session who
+  // guesses the enrichment id cannot apply or clear it.
+  describe('applyEnrichment — cross-user ownership (finding #13)', () => {
+    it('rejects apply from a different user_id', async () => {
+      const staged = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1',
+        { session_id: 'sess-alice', user_id: 'alice' }
+      );
+      const enrichmentId = staged.data!.enrichment_id;
+
+      // Bob in the same session (knows the id) tries to apply.
+      const result = await service.applyEnrichment(
+        enrichmentId,
+        'ent-1',
+        'sess-alice',
+        { user_id: 'bob' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not found');
+      expect(deps.entityService.updateEntity).not.toHaveBeenCalled();
+    });
+
+    it('rejects apply from a different session_id', async () => {
+      const staged = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1',
+        { session_id: 'sess-alice', user_id: 'alice' }
+      );
+      const enrichmentId = staged.data!.enrichment_id;
+
+      const result = await service.applyEnrichment(
+        enrichmentId,
+        'ent-1',
+        'sess-other',
+        { user_id: 'alice' }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('not found');
+    });
+
+    it('accepts apply from the same session + user', async () => {
+      const staged = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1',
+        { session_id: 'sess-alice', user_id: 'alice' }
+      );
+      const enrichmentId = staged.data!.enrichment_id;
+
+      const result = await service.applyEnrichment(
+        enrichmentId,
+        'ent-1',
+        'sess-alice',
+        { user_id: 'alice' }
+      );
+
+      expect(result.success).toBe(true);
+    });
+
+    it('evicts the oldest staged entry when the LRU cap is reached', async () => {
+      // Cap is 1000 in production. We stage 1001 entries and verify
+      // the first one is no longer retrievable while a later one is.
+      // This is a smoke test — exhaustive LRU semantics are the job of
+      // the underlying data structure.
+      const { _resetStagedEnrichmentsForTesting } =
+        await import('../../../../../src/services/kg/chat/ChatEnrichmentService');
+      _resetStagedEnrichmentsForTesting();
+
+      const ids: string[] = [];
+      for (let i = 0; i < 1001; i++) {
+        const staged = await service.extractEnrichment(
+          'Email x@y.com',
+          `ent-${i}`,
+          { session_id: 'sess', user_id: 'alice' }
+        );
+        ids.push(staged.data!.enrichment_id);
+      }
+
+      // First one should have been evicted, last one still present.
+      expect(getStagedEnrichment(ids[0])).toBeUndefined();
+      expect(getStagedEnrichment(ids[1000])).toBeDefined();
+    });
+
+    it('clearStagedEnrichment rejects wrong target_entity_id', async () => {
+      const staged = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1',
+        { session_id: 'sess-alice', user_id: 'alice' }
+      );
+      const enrichmentId = staged.data!.enrichment_id;
+
+      // Caller passes a target id that doesn't match — the staged entry
+      // must survive so the legitimate owner can still confirm it.
+      const dismissed = clearStagedEnrichment(enrichmentId, 'ent-2');
+      expect(dismissed).toBe(false);
+      expect(getStagedEnrichment(enrichmentId)).toBeDefined();
+    });
+  });
 });

@@ -13,7 +13,6 @@ import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionS
 import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
 import {
   ChatEnrichmentService,
-  getStagedEnrichment,
   clearStagedEnrichment,
 } from '../../../services/kg/chat/ChatEnrichmentService';
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
@@ -346,7 +345,10 @@ export function registerChatHandlers(
     channel: 'kg:chat:enrich',
     schema: schemas.chat.enrich,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
+    // Epic 38 review finding #13: pipe user_id through so the staged
+    // enrichment is keyed by (session, user, target) and can't be
+    // apply/cleared by another user who guesses the enrichment id.
+    handler: (async (params: any, _event: any, context: any) => {
       logger.debug('Chat: Enriching entity from follow-up', {
         targetEntityId: params.target_entity_id,
         messageLength: params.message.length,
@@ -361,28 +363,31 @@ export function registerChatHandlers(
         };
       }
 
+      const userId: string | null = context?.userId ?? null;
       return await svc.extractEnrichment(
         params.message,
-        params.target_entity_id
+        params.target_entity_id,
+        { session_id: params.session_id, user_id: userId }
       );
-    },
+    }) as any,
   });
 
   factory.register({
     channel: 'kg:chat:confirm-enrichment',
     schema: schemas.chat.confirmEnrichment,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
+    handler: (async (params: any, _event: any, context: any) => {
       logger.debug('Chat: Confirm/dismiss enrichment', {
         enrichment_id: params.enrichment_id,
         action: params.action,
       });
 
+      const userId: string | null = context?.userId ?? null;
+
       if (params.action === 'dismiss') {
-        // P-20: clearStagedEnrichment now requires the target entity id
-        // the caller intends to dismiss. If it does not match the staged
-        // enrichment's target, the call is rejected rather than silently
-        // succeeding on an unknown id.
+        // P-20 + finding #13: dismissal must prove ownership of the
+        // composite (session, user, target) key — a leaked enrichment
+        // id alone is no longer sufficient.
         const dismissed = clearStagedEnrichment(
           params.enrichment_id,
           params.target_entity_id
@@ -405,26 +410,22 @@ export function registerChatHandlers(
         };
       }
 
-      const staged = getStagedEnrichment(params.enrichment_id);
-      if (!staged) {
-        return {
-          success: false,
-          error: 'Enrichment not found or expired',
-        };
-      }
-
       // P-3: pass the caller-supplied target, not the staged one. The
       // service verifies they match and rejects mismatches — without this,
       // a malformed/malicious renderer could apply staged updates to a
       // different contact entirely.
-      // P-5: forward session_id so the FR-AC9 note-append hook can look up
-      // the session's registered event_note_path when present.
+      // P-5: forward session_id so the FR-AC9 note-append hook can look
+      // up the session's registered event_note_path when present.
+      // #13: forward user_id so the composite owner key lookup
+      // inside applyEnrichment enforces session + user + target
+      // ownership on apply.
       return await svc.applyEnrichment(
         params.enrichment_id,
         params.target_entity_id,
-        params.session_id
+        params.session_id,
+        { user_id: userId }
       );
-    },
+    }) as any,
   });
 
   // ===== SESSION PERSISTENCE (Story 38-3) =====

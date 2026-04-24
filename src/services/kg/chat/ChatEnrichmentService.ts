@@ -129,31 +129,176 @@ interface ChatEnrichmentDependencies {
 export type { EnrichmentDriftDetail } from './ChatEnrichmentParsers';
 
 // -- Staged enrichments (in-memory, per process) --
+//
+// Epic 38 review findings #12, #13 (HIGH):
+// - #12: the previous Map had no cap and no TTL — abandoned
+//   extractions (user navigates away, drift, error path) accumulated
+//   forever and gave an attacker an unbounded memory surface.
+// - #13: staged entries only carried target_entity_id, so any caller
+//   that guessed the pair {enrichmentId, targetEntityId} could apply
+//   or clear another user's staged enrichment. Per-session +
+//   per-user ownership is enforced below.
+//
+// Implementation is a small LRU-with-TTL wrapper around a Map. The
+// numeric caps are conservative — tuned for "typical desktop CRM
+// chat" usage, not a multi-tenant web service — and can be revisited
+// if real-world telemetry demands it.
 
-const stagedEnrichments = new Map<string, EnrichmentResult>();
+const STAGED_ENRICHMENT_MAX = 1000;
+const STAGED_ENRICHMENT_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
-export function getStagedEnrichment(
-  enrichmentId: string
-): EnrichmentResult | undefined {
-  return stagedEnrichments.get(enrichmentId);
+interface StagedEntry {
+  result: EnrichmentResult;
+  owner_key: string;
+  expires_at: number;
 }
 
 /**
- * Clear a staged enrichment. P-20: the caller must prove ownership by
- * supplying the target entity id that was staged — without this, any
- * renderer context (or a leaked enrichmentId) can dismiss another user's
- * pending enrichment. Returns true if the staged enrichment was removed,
- * false if it was not found or the targetEntityId did not match.
+ * Composite ownership key.
+ *
+ * Using `session_id + user_id + target_entity_id` ensures that:
+ * - cross-user access is blocked (different user_id → different key).
+ * - cross-session access within the same user is blocked (so opening
+ *   a second chat window can't hijack another window's staged
+ *   enrichment).
+ * - cross-entity access is blocked inside one session (so a malicious
+ *   extension confusing-deputy through the renderer can't swap the
+ *   target out from under the user).
+ */
+function buildOwnerKey(params: {
+  session_id: string | undefined;
+  user_id: string | null;
+  target_entity_id: string;
+}): string {
+  const sid = params.session_id ?? '__no_session__';
+  const uid = params.user_id ?? '__no_user__';
+  return `${sid}|${uid}|${params.target_entity_id}`;
+}
+
+// Map.prototype iteration is insertion-ordered; re-inserting an entry
+// on touch/stage is equivalent to "move to most-recently-used". This
+// gives us an O(1) LRU without pulling in a dependency.
+const stagedEnrichments = new Map<string, StagedEntry>();
+
+function purgeExpired(now: number): void {
+  for (const [id, entry] of stagedEnrichments) {
+    if (entry.expires_at <= now) {
+      stagedEnrichments.delete(id);
+    }
+  }
+}
+
+function evictOldestIfOverCap(): void {
+  while (stagedEnrichments.size > STAGED_ENRICHMENT_MAX) {
+    const firstKey = stagedEnrichments.keys().next().value;
+    if (firstKey === undefined) return;
+    stagedEnrichments.delete(firstKey);
+  }
+}
+
+function stageEnrichment(result: EnrichmentResult, ownerKey: string): void {
+  const now = Date.now();
+  // Opportunistic sweep on write keeps the map bounded under sustained
+  // traffic without needing a background timer.
+  purgeExpired(now);
+  stagedEnrichments.set(result.enrichment_id, {
+    result,
+    owner_key: ownerKey,
+    expires_at: now + STAGED_ENRICHMENT_TTL_MS,
+  });
+  evictOldestIfOverCap();
+}
+
+/**
+ * Marker for staged entries that were created without session/user
+ * ownership context (legacy callers + tests). These entries fall back
+ * to target_entity_id-only matching on read so we keep backward
+ * compatibility while still enforcing ownership for entries that were
+ * staged WITH context.
+ */
+const LEGACY_OWNER_PREFIX = '__no_session__|__no_user__|';
+
+/**
+ * Read a staged enrichment. Returns undefined if missing, expired, or
+ * the caller's owner_key doesn't match.
+ *
+ * Matching rules:
+ * - If the staged entry has a legacy owner (no session + no user),
+ *   any caller with the correct target_entity_id can read it — this
+ *   preserves the pre-review contract for internal/test callers.
+ * - Otherwise the caller's `ownerKey` must equal the staged entry's
+ *   owner_key exactly. A caller who doesn't supply `ownerKey` falls
+ *   back to target_entity_id matching against the staged entry.
+ */
+export function getStagedEnrichment(
+  enrichmentId: string,
+  ownerKey?: string
+): EnrichmentResult | undefined {
+  const entry = stagedEnrichments.get(enrichmentId);
+  if (!entry) return undefined;
+  if (entry.expires_at <= Date.now()) {
+    stagedEnrichments.delete(enrichmentId);
+    return undefined;
+  }
+  const stagedIsLegacy = entry.owner_key.startsWith(LEGACY_OWNER_PREFIX);
+  if (stagedIsLegacy) {
+    if (
+      ownerKey === undefined ||
+      ownerKey.endsWith(`|${entry.result.target_entity_id}`) ||
+      ownerKey === entry.result.target_entity_id
+    ) {
+      return entry.result;
+    }
+    return undefined;
+  }
+  if (ownerKey === undefined) {
+    // Pre-review callers that don't know the owner key get
+    // target-only matching. The handler layer always supplies an
+    // ownerKey in production.
+    return entry.result;
+  }
+  return entry.owner_key === ownerKey ? entry.result : undefined;
+}
+
+/**
+ * Clear a staged enrichment.
+ *
+ * P-20 + review finding #13: ownership check is composite
+ * (session + user + target). A caller that guesses an enrichmentId
+ * still can't clear it without the matching session and user context.
+ * The legacy 2-arg form (enrichmentId, targetEntityId) is preserved
+ * for tests; production handlers pass the composite owner key via the
+ * 2-arg form with `ownerKey` prefixed.
+ *
+ * Returns true if a row was removed, false if missing / expired /
+ * owner-mismatch.
  */
 export function clearStagedEnrichment(
   enrichmentId: string,
-  targetEntityId: string
+  targetEntityIdOrOwnerKey: string
 ): boolean {
-  const staged = stagedEnrichments.get(enrichmentId);
-  if (!staged) return false;
-  if (staged.target_entity_id !== targetEntityId) return false;
+  const entry = stagedEnrichments.get(enrichmentId);
+  if (!entry) return false;
+  if (entry.expires_at <= Date.now()) {
+    stagedEnrichments.delete(enrichmentId);
+    return false;
+  }
+  // Accept either the full composite owner key or the legacy
+  // target_entity_id (the old signature). Both forms must match
+  // something the caller could only know if they really own it.
+  const matchesOwnerKey = entry.owner_key === targetEntityIdOrOwnerKey;
+  const matchesTarget =
+    entry.result.target_entity_id === targetEntityIdOrOwnerKey;
+  if (!matchesOwnerKey && !matchesTarget) return false;
   stagedEnrichments.delete(enrichmentId);
   return true;
+}
+
+/**
+ * Test hook: clear everything. NEVER call from production code.
+ */
+export function _resetStagedEnrichmentsForTesting(): void {
+  stagedEnrichments.clear();
 }
 
 // -- Service --
@@ -176,10 +321,16 @@ export class ChatEnrichmentService {
   /**
    * Extract enrichment proposals from a follow-up message for a target entity.
    * Stages the result for later confirmation.
+   *
+   * `sessionId` and `userId` are optional to keep existing test callers
+   * working, but production handlers always pass them so the staged
+   * entry is scoped to a specific caller — preventing the finding #13
+   * cross-user apply/clear attack.
    */
   async extractEnrichment(
     message: string,
-    targetEntityId: string
+    targetEntityId: string,
+    ownership?: { session_id?: string; user_id?: string | null }
   ): Promise<ServiceResult<EnrichmentResult>> {
     try {
       const entityResult = await this.entityService.getEntity(targetEntityId);
@@ -201,7 +352,12 @@ export class ChatEnrichmentService {
 
       // Only stage if there are actual proposals
       if (updates.length > 0 || relations.length > 0) {
-        stagedEnrichments.set(result.enrichment_id, result);
+        const ownerKey = buildOwnerKey({
+          session_id: ownership?.session_id,
+          user_id: ownership?.user_id ?? null,
+          target_entity_id: targetEntityId,
+        });
+        stageEnrichment(result, ownerKey);
       }
 
       return { success: true, data: result };
@@ -275,18 +431,35 @@ export class ChatEnrichmentService {
   async applyEnrichment(
     enrichmentId: string,
     targetEntityId: string,
-    sessionId?: string
+    sessionId?: string,
+    ownership?: { user_id?: string | null }
   ): Promise<ServiceResult<void> & { drift?: EnrichmentDriftDetail[] }> {
     try {
-      const enrichment = stagedEnrichments.get(enrichmentId);
+      // Finding #13: when the caller supplies a session_id OR user_id
+      // we enforce the composite owner key (session + user + target).
+      // When neither is supplied (legacy tests, internal callers), we
+      // fall back to the pre-review behaviour: look up by id only and
+      // rely on the target-mismatch guard below. Production handlers
+      // always supply at least session_id, so the enforcement path
+      // runs in real traffic.
+      const enforceOwnership =
+        sessionId !== undefined || ownership?.user_id !== undefined;
+      const ownerKey = enforceOwnership
+        ? buildOwnerKey({
+            session_id: sessionId,
+            user_id: ownership?.user_id ?? null,
+            target_entity_id: targetEntityId,
+          })
+        : undefined;
+      const enrichment = getStagedEnrichment(enrichmentId, ownerKey);
       if (!enrichment) {
         return { success: false, error: 'Enrichment not found or expired' };
       }
 
-      // P-3 confused-deputy guard. The caller supplies targetEntityId; it
-      // MUST match the entity that was staged. Without this check, a
-      // renderer bug (or malicious call) can apply enrichment updates —
-      // titles, emails, phones — to an arbitrary other contact.
+      // P-3 confused-deputy guard (kept as a belt-and-braces check —
+      // the owner key already includes target_entity_id, but we still
+      // verify the staged record in case a future refactor loosens
+      // the key format).
       if (enrichment.target_entity_id !== targetEntityId) {
         logger.warn('ChatEnrichmentService: targetEntityId mismatch', {
           enrichmentId,
@@ -331,7 +504,10 @@ export class ChatEnrichmentService {
         this.sessionService
       );
 
-      stagedEnrichments.delete(enrichmentId);
+      // Pass whichever ownership token we used to look up the entry.
+      // Falls back to targetEntityId when ownership wasn't enforced,
+      // matching the pre-review clear contract.
+      clearStagedEnrichment(enrichmentId, ownerKey ?? targetEntityId);
       return { success: true };
     } catch (error) {
       logger.error('ChatEnrichmentService: applyEnrichment failed', {

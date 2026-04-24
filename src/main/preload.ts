@@ -917,6 +917,20 @@ const chatAPI = {
 };
 
 // Knowledge Graph API for PersonalFlow CRM - TRUE KG-first architecture
+//
+// Dev troubleshooting (issue #242): if `globalThis.kg.chat` (or any
+// other sub-API) is missing in the renderer, the symptom is almost
+// always a stale preload build, not a wiring bug. Fully quit Electron
+// and reset the bundle:
+//
+//   pkill -f "Electron.app.*PersonalFlow" && \
+//     rm -rf dist-electron/preload && \
+//     APP_DATA_DIR="$HOME/Library/Application Support/PersonalFlow-epic38" \
+//       npm run dev
+//
+// Verify in DevTools: `Object.keys(globalThis.kg).sort()` should list
+// every sub-API below. See docs/05-implementation/ai-chat-entry-points.md
+// for the full troubleshooting recipe.
 contextBridge.exposeInMainWorld('kg', {
   isServicesReady: systemAPI.isServicesReady,
   system: systemAPI.system,

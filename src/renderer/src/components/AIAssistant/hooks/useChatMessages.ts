@@ -25,10 +25,7 @@ import {
   handleEnrichmentFlow,
   handleExtractionFlow,
 } from './chatFlowHandlers';
-import type {
-  ConfirmBatchData,
-  ConfirmSuggestionData,
-} from './chatIpcTypes';
+import type { ConfirmBatchData, ConfirmSuggestionData } from './chatIpcTypes';
 
 // Re-export types so existing imports keep working
 export type {
@@ -61,6 +58,14 @@ interface HandlerContext {
   confirmedEntities: React.MutableRefObject<ConfirmedEntity[]>;
   setMessages: React.Dispatch<React.SetStateAction<ChatMessageData[]>>;
   t: TFunction;
+  /**
+   * Story 38.5 AC #3: when the chat panel is scoped to a specific
+   * entity (e.g. opened on /contact/:id), route follow-up messages
+   * through the enrichment flow by default, using this id as the
+   * target. Pronoun/entity-context resolution still wins when no
+   * route target is set.
+   */
+  routeTargetEntityId?: string;
 }
 
 // toPersistableType, extractReferencedEntityIds,
@@ -142,6 +147,18 @@ async function routeMessage(
     return handleEnrichmentFlow({
       messageText,
       targetEntityId: target.entityId,
+      sessionId: ctx.sessionId.current,
+      t: ctx.t,
+    });
+  }
+  // Story 38.5 AC #3: panel scoped to a specific entity → enrichment
+  // is the default route. This kicks in only when pronoun-based
+  // resolution didn't match (above), so a user who explicitly talks
+  // about someone else in the session still gets extraction / create.
+  if (ctx.routeTargetEntityId) {
+    return handleEnrichmentFlow({
+      messageText,
+      targetEntityId: ctx.routeTargetEntityId,
       sessionId: ctx.sessionId.current,
       t: ctx.t,
     });
@@ -307,8 +324,7 @@ async function confirmBatch(
       // window.d.ts declares this as camelCase but the wire payload is
       // snake_case (see chatHandlers processBatchItems). Go via `unknown`
       // so we're explicit that the ambient type doesn't match runtime.
-      const items =
-        (result.data as unknown as ConfirmBatchData).items ?? [];
+      const items = (result.data as unknown as ConfirmBatchData).items ?? [];
       for (const item of items) {
         if (item.success && item.action === 'confirm' && item.entity_id) {
           ctx.confirmedEntities.current.push({
@@ -350,9 +366,26 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   // A ref (not state) to avoid an extra render in the common first-
   // mount path.
   const restoreAttempted = React.useRef(false);
+  // Story 38.5 AC #3: extract a target entity id from selectedData
+  // when the panel is opened on /contact/:id. Accept either the wire
+  // shape (`entity_id`) or a camelCase alias (`entityId`) so callers
+  // that forward a KG entity record directly also work.
+  const routeTargetEntityId = React.useMemo(() => {
+    if (!selectedData || typeof selectedData !== 'object') return undefined;
+    const d = selectedData as Record<string, unknown>;
+    const raw = d.entity_id ?? d.entityId ?? d.id;
+    return typeof raw === 'string' ? raw : undefined;
+  }, [selectedData]);
+
   const ctx: HandlerContext = React.useMemo(
-    () => ({ sessionId, confirmedEntities, setMessages, t }),
-    [sessionId, confirmedEntities, setMessages, t]
+    () => ({
+      sessionId,
+      confirmedEntities,
+      setMessages,
+      t,
+      routeTargetEntityId,
+    }),
+    [sessionId, confirmedEntities, setMessages, t, routeTargetEntityId]
   );
 
   // P-35 / P-36: on mount, try to restore the user's most recent

@@ -44,6 +44,7 @@ const UpdateNotification = lazy(() =>
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
+import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
 
 // Stores
 import { useUIStore, selectViewMode } from '../stores/uiStore';
@@ -76,6 +77,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
+  // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere.
+  useAiChatShortcut();
   // View mode
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
@@ -288,7 +291,21 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
           {/* AI Chat Sidebar — flex child, collapsible */}
           {aiAssistantOpen && (
-            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+            <AiChatSidebar
+              onClose={() => setAiAssistantOpen(false)}
+              currentPage={
+                isContactDetail
+                  ? 'contact-detail'
+                  : isCompanies
+                    ? 'companies'
+                    : 'dashboard'
+              }
+              selectedData={
+                isContactDetail && selectedEntityId
+                  ? { entity_id: selectedEntityId }
+                  : undefined
+              }
+            />
           )}
         </div>
       </div>

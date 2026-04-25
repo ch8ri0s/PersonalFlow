@@ -38,13 +38,22 @@ export interface SaveChatMessageInput {
   confirmed_entity_ids?: string[];
 }
 
-/** Row shape returned by `kg:chat:session:load-history`. */
+/**
+ * Row shape returned by `kg:chat:session:load-history`.
+ *
+ * Note: the wire is snake_case (`created_at`, `confirmed_entity_ids`)
+ * because chatClient does NOT go through createIPCClient's camelCase
+ * transformer — it calls the preload-exposed methods directly. Match
+ * the backend `ChatMessageData` shape so rehydration reads real
+ * values instead of `undefined` (which produced the "Invalid Date"
+ * timestamps visible in early dev).
+ */
 export interface StoredChatMessage {
   id: string;
   type: string;
   content: string;
-  createdAt: string;
-  confirmedEntityIds?: string[];
+  created_at: string;
+  confirmed_entity_ids?: string[];
 }
 
 /** All chat IPC routed through a single typed client. */

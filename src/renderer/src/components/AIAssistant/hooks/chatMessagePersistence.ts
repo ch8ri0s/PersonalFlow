@@ -118,7 +118,13 @@ export function extractReferencedEntityIds(
 export function rehydrateStoredMessage(
   stored: StoredChatMessage
 ): ChatMessageData | null {
-  const timestamp = new Date(stored.createdAt);
+  // Fix for Invalid Date: the wire is `created_at` (snake_case).
+  // Accept the legacy camelCase key too for backward compat with any
+  // rows written before StoredChatMessage was corrected.
+  const rawCreated =
+    stored.created_at ??
+    (stored as unknown as { createdAt?: string }).createdAt;
+  const timestamp = rawCreated ? new Date(rawCreated) : new Date();
   switch (stored.type) {
     case 'user':
     case 'assistant':
@@ -186,8 +192,11 @@ export function collectConfirmedEntitiesFromHistory(
   const result: ConfirmedEntity[] = [];
   const seen = new Set<string>();
   for (const msg of history) {
-    if (!msg.confirmedEntityIds) continue;
-    for (const entityId of msg.confirmedEntityIds) {
+    const ids =
+      msg.confirmed_entity_ids ??
+      (msg as unknown as { confirmedEntityIds?: string[] }).confirmedEntityIds;
+    if (!ids) continue;
+    for (const entityId of ids) {
       if (seen.has(entityId)) continue;
       seen.add(entityId);
       result.push({

@@ -883,12 +883,17 @@ interface EnrichmentResultData {
 }
 
 // Chat session types (Story 38-3)
+//
+// Note: wire is snake_case. chatClient does NOT route through
+// createIPCClient's camelCase transformer, so the renderer reads
+// these keys verbatim. Matches backend ChatMessageData in
+// src/services/kg/chat/ChatSessionService.ts.
 interface ChatSessionMessage {
   id: string;
   type: string;
   content: string;
-  createdAt: string;
-  confirmedEntityIds?: string[];
+  created_at: string;
+  confirmed_entity_ids?: string[];
 }
 
 interface ChatSessionOperations {

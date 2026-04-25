@@ -83,8 +83,7 @@ describe('UserEmailService', () => {
 
     // Demotion happened before create — update relation setting
     // is_primary=false on the previous primary.
-    expect(relationshipService.updateRelation).toHaveBeenCalledWith({
-      id: 'rel-old',
+    expect(relationshipService.updateRelation).toHaveBeenCalledWith('rel-old', {
       properties: expect.objectContaining({ is_primary: false }),
     });
     // Then the new relation was created with is_primary=true.
@@ -133,12 +132,11 @@ describe('UserEmailService', () => {
 
     await service.update({ email_id: 'email-1', is_primary: true });
 
-    expect(relationshipService.updateRelation).toHaveBeenCalledWith({
-      id: 'rel-other',
-      properties: expect.objectContaining({ is_primary: false }),
-    });
-    expect(relationshipService.updateRelation).toHaveBeenCalledWith({
-      id: 'rel-1',
+    expect(relationshipService.updateRelation).toHaveBeenCalledWith(
+      'rel-other',
+      { properties: expect.objectContaining({ is_primary: false }) }
+    );
+    expect(relationshipService.updateRelation).toHaveBeenCalledWith('rel-1', {
       properties: expect.objectContaining({ is_primary: true }),
     });
   });

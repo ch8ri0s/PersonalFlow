@@ -47,20 +47,34 @@ async function fetchProfile(): Promise<UserProfile> {
       ]);
 
       const data = currentRes.data as Record<string, string> | undefined;
-      const prefs =
+      // Preferences come back grouped by category from the backend:
+      // { user: { region: "CH", ... }, contacts: { ... }, ui: { ... } }.
+      // We store our region preference under category 'user', so read
+      // from the user sub-object — falling back to a flat lookup just
+      // in case any older callers wrote it at the top level.
+      const prefsRaw =
         (prefsRes.data as Record<string, unknown> | undefined) ?? {};
+      const userPrefs =
+        (prefsRaw.user as Record<string, unknown> | undefined) ??
+        prefsRaw ??
+        {};
+      // The IPC client transforms response keys to camelCase, so what
+      // arrives here is `isPrimary`, not `is_primary`. We accept both
+      // shapes defensively in case the client ever stops transforming
+      // (or a caller bypasses it).
       const emailsData = (emailsRes.data ?? []) as Array<{
         id: string;
         address: string;
         type: 'work' | 'personal' | 'other';
-        is_primary: boolean;
+        isPrimary?: boolean;
+        is_primary?: boolean;
       }>;
 
       const emails: UserEmail[] = emailsData.map((e) => ({
         id: e.id,
         address: e.address,
         type: e.type,
-        isPrimary: e.is_primary,
+        isPrimary: !!(e.isPrimary ?? e.is_primary),
       }));
       const primary = emails.find((e) => e.isPrimary) || emails[0];
 
@@ -79,7 +93,7 @@ async function fetchProfile(): Promise<UserProfile> {
           data?.avatar_url ||
           '',
         emails,
-        region: (prefs.region as string) || '',
+        region: (userPrefs.region as string) || '',
       };
     } finally {
       pendingLoad = null;
@@ -205,13 +219,14 @@ export function useUserProfile() {
       id: string;
       address: string;
       type: 'work' | 'personal' | 'other';
-      is_primary: boolean;
+      isPrimary?: boolean;
+      is_primary?: boolean;
     }>;
     const emails: UserEmail[] = emailsData.map((e) => ({
       id: e.id,
       address: e.address,
       type: e.type,
-      isPrimary: e.is_primary,
+      isPrimary: !!(e.isPrimary ?? e.is_primary),
     }));
     const primary = emails.find((e) => e.isPrimary) || emails[0];
     setProfile((prev) => {

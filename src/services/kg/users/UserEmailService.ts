@@ -241,8 +241,10 @@ export class UserEmailService extends BaseService {
       const props = (rel.properties as Record<string, any>) || {};
       if (!props.is_primary) continue;
       if (typeof this.relationshipService.updateRelation === 'function') {
-        await this.relationshipService.updateRelation({
-          id: rel.id,
+        // RelationshipServiceFacade.updateRelation signature is
+        // (id, updates, userId) — three positional args, NOT a single
+        // object. Passing { id, properties } silently no-ops.
+        await this.relationshipService.updateRelation(rel.id, {
           properties: { ...props, is_primary: false },
         });
       }
@@ -267,8 +269,7 @@ export class UserEmailService extends BaseService {
         ...patch,
       };
       if (typeof this.relationshipService.updateRelation === 'function') {
-        await this.relationshipService.updateRelation({
-          id: rel.id,
+        await this.relationshipService.updateRelation(rel.id, {
           properties: merged,
         });
       }

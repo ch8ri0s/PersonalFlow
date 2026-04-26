@@ -92,6 +92,7 @@ const mockElectronServices: ElectronServices = {
   userSettings: {
     settingsService: mockSettingsService,
     userService: mockUserService,
+    userEmailService: { __mock: 'userEmailService' } as any,
   },
   intelligence: {
     intelligenceService: mockIntelligenceService,
@@ -362,6 +363,7 @@ describe('toLegacyServices', () => {
         'contactHydrationService',
         'kgSettingsService',
         'kgUserService',
+        'kgUserEmailService',
         'csvParserService',
         'columnMappingService',
         'validationService',

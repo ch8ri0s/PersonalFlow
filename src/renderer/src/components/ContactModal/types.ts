@@ -20,6 +20,8 @@ import type React from 'react';
  * Email entry as used in the frontend form
  */
 export interface EmailEntry {
+  /** Entity id of the existing Email — required for update/remove diff. Absent means new row. */
+  id?: string;
   value?: string;
   type?: string;
   isPrimary?: boolean;
@@ -30,6 +32,8 @@ export interface EmailEntry {
  * Phone entry as used in the frontend form
  */
 export interface PhoneEntry {
+  /** Entity id of the existing Phone — required for update/remove diff. Absent means new row. */
+  id?: string;
   value?: string;
   type?: string;
   isPrimary?: boolean;

@@ -482,6 +482,26 @@ app.whenReady().then(async () => {
   logger.info('Application starting...');
 
   try {
+    // Seed the phone-number formatter with the OS-detected country so
+    // the renderer and any backend code that parses phones without an
+    // explicit region falls back to a sensible default. The util can't
+    // import 'electron' directly (it also runs in renderer + tests), so
+    // the main process pushes the value at startup.
+    try {
+      const { setSystemDefaultCountry } =
+        await import('../services/kg/contacts/phoneNumberUtils');
+      const code = app.getLocaleCountryCode();
+      if (code && /^[A-Z]{2}$/.test(code)) {
+        setSystemDefaultCountry(
+          code as Parameters<typeof setSystemDefaultCountry>[0]
+        );
+      }
+    } catch (err) {
+      logger.debug('Could not seed phone formatter system country', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     // Setup development environment if needed
     if (isDev) {
       await setupDevelopmentEnvironment();

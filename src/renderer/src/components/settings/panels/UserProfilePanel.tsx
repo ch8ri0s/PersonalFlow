@@ -1,5 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useState, useEffect } from 'react';
+/**
+ * UserProfilePanel — Profile settings tab.
+ *
+ * Orchestrates three focused sub-panels:
+ *   - Identity: avatar, display name, primary-email summary.
+ *   - Emails: all addresses the user owns (has_email relations).
+ *   - Region: country preference used as phone-parsing fallback.
+ *
+ * The panel is intentionally thin — all business logic (IPC, diffing)
+ * lives in useUserProfile; the sub-panels render their section and
+ * call back into the props this component receives.
+ */
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera } from 'lucide-react';
 import {
@@ -16,16 +28,34 @@ import {
   Separator,
 } from '../../../ui';
 import { getInitials } from '../../../utils/getInitials';
+import type { UserEmail } from '../../../hooks/app/useUserProfile';
+import UserProfileEmailsSection from './UserProfileEmailsSection';
+import UserProfileRegionSection from './UserProfileRegionSection';
 
 export interface UserProfilePanelProps {
   profile: {
     name: string;
     email: string;
     avatarPath: string;
+    emails: UserEmail[];
+    region: string;
   };
   saving?: boolean;
-  onProfileChange: (updates: { name?: string; email?: string }) => void;
+  onProfileChange: (updates: { name?: string }) => void;
   onAvatarUpload?: () => void;
+  onRegionChange: (region: string) => void;
+  onAddEmail: (params: {
+    address: string;
+    type?: UserEmail['type'];
+    isPrimary?: boolean;
+  }) => Promise<void>;
+  onUpdateEmail: (params: {
+    id: string;
+    address?: string;
+    type?: UserEmail['type'];
+    isPrimary?: boolean;
+  }) => Promise<void>;
+  onRemoveEmail: (emailId: string) => Promise<void>;
   'data-testid'?: string;
 }
 
@@ -34,51 +64,32 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
   saving = false,
   onProfileChange,
   onAvatarUpload,
+  onRegionChange,
+  onAddEmail,
+  onUpdateEmail,
+  onRemoveEmail,
   'data-testid': dataTestId,
 }) => {
   const { t } = useTranslation();
-  const [name, setName] = useState(profile.name);
-  const [email, setEmail] = useState(profile.email);
+  const testIdBase = dataTestId || 'user-profile-panel';
+  const testId = (suffix: string) => `${testIdBase}-${suffix}`;
 
+  const [name, setName] = useState(profile.name);
   useEffect(() => {
     setName(profile.name);
-    setEmail(profile.email);
-  }, [profile.name, profile.email]);
-
-  const testId = (suffix: string) =>
-    dataTestId ? `${dataTestId}-${suffix}` : `user-profile-panel-${suffix}`;
+  }, [profile.name]);
 
   const handleNameBlur = () => {
-    if (name !== profile.name) {
-      onProfileChange({ name });
-    }
+    if (name !== profile.name) onProfileChange({ name });
   };
-
-  const isValidEmail = (value: string): boolean => {
-    if (!value) return true; // empty is valid (optional field)
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-  };
-
-  const handleEmailBlur = () => {
-    if (email !== profile.email && isValidEmail(email)) {
-      onProfileChange({ email });
-    }
-  };
-
   const handleNameKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleNameBlur();
-    }
+    if (e.key === 'Enter') handleNameBlur();
   };
 
-  const handleEmailKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleEmailBlur();
-    }
-  };
+  const primaryEmail = profile.email;
 
   return (
-    <Card data-testid={dataTestId || 'user-profile-panel'}>
+    <Card data-testid={testIdBase}>
       <CardHeader data-testid={testId('header')}>
         <CardTitle className="text-sm font-medium text-foreground">
           {t('settings.profile.title')}
@@ -88,7 +99,7 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6" data-testid={testId('content')}>
-        {/* Avatar Section */}
+        {/* Avatar + summary */}
         <div
           className="flex items-center gap-4"
           data-testid={testId('avatar-section')}
@@ -121,14 +132,14 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
               {name || t('settings.profile.defaultName')}
             </p>
             <p className="text-xs text-muted-foreground">
-              {email || t('settings.profile.noEmail')}
+              {primaryEmail || t('settings.profile.noEmail')}
             </p>
           </div>
         </div>
 
         <Separator />
 
-        {/* Name Field */}
+        {/* Name */}
         <div className="space-y-2" data-testid={testId('name-field')}>
           <Label htmlFor="profile-name" className="text-foreground font-medium">
             {t('settings.profile.name')}
@@ -145,31 +156,28 @@ const UserProfilePanel: React.FC<UserProfilePanelProps> = ({
           />
         </div>
 
-        {/* Email Field */}
-        <div className="space-y-2" data-testid={testId('email-field')}>
-          <Label
-            htmlFor="profile-email"
-            className="text-foreground font-medium"
-          >
-            {t('settings.profile.email')}
-          </Label>
-          <Input
-            id="profile-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            onBlur={handleEmailBlur}
-            onKeyDown={handleEmailKeyDown}
-            placeholder={t('settings.profile.emailPlaceholder')}
-            disabled={saving}
-            data-testid={testId('email-input')}
-          />
-          <p className="text-xs text-muted-foreground">
-            {t('settings.profile.emailNote')}
-          </p>
-        </div>
+        <Separator />
 
-        {/* Saving indicator */}
+        {/* Emails */}
+        <UserProfileEmailsSection
+          emails={profile.emails}
+          saving={saving}
+          onAdd={onAddEmail}
+          onUpdate={onUpdateEmail}
+          onRemove={onRemoveEmail}
+          testIdBase={testIdBase}
+        />
+
+        <Separator />
+
+        {/* Region */}
+        <UserProfileRegionSection
+          region={profile.region}
+          saving={saving}
+          onRegionChange={onRegionChange}
+          testIdBase={testIdBase}
+        />
+
         {saving && (
           <p
             className="text-xs text-muted-foreground"

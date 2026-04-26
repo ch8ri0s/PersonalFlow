@@ -75,6 +75,36 @@ export interface UserDirectOperations {
     step: number,
     completed: boolean
   ) => Promise<ServiceResult<unknown>>;
+
+  /** List all emails owned by the current user (has_email relations). */
+  getEmails: () => Promise<
+    ServiceResult<
+      Array<{
+        id: string;
+        address: string;
+        type: 'work' | 'personal' | 'other';
+        is_primary: boolean;
+      }>
+    >
+  >;
+
+  /** Add an email to the current user. */
+  addEmail: (params: {
+    address: string;
+    type?: 'work' | 'personal' | 'other';
+    is_primary?: boolean;
+  }) => Promise<ServiceResult<{ id: string }>>;
+
+  /** Update an email on the current user. */
+  updateEmail: (params: {
+    email_id: string;
+    address?: string;
+    type?: 'work' | 'personal' | 'other';
+    is_primary?: boolean;
+  }) => Promise<ServiceResult<void>>;
+
+  /** Remove an email from the current user. */
+  removeEmail: (params: { email_id: string }) => Promise<ServiceResult<void>>;
 }
 
 // =============================================================================

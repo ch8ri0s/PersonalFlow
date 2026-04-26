@@ -413,6 +413,20 @@ const userAPI = {
   getOnboarding: () => ipcRenderer.invoke('kg:user:getOnboarding'),
   updateOnboarding: (step: number, completed: boolean) =>
     ipcRenderer.invoke('kg:user:updateOnboarding', { step, completed }),
+  getEmails: () => ipcRenderer.invoke('kg:user:getEmails'),
+  addEmail: (params: {
+    address: string;
+    type?: string;
+    is_primary?: boolean;
+  }) => ipcRenderer.invoke('kg:user:addEmail', params),
+  updateEmail: (params: {
+    email_id: string;
+    address?: string;
+    type?: string;
+    is_primary?: boolean;
+  }) => ipcRenderer.invoke('kg:user:updateEmail', params),
+  removeEmail: (params: { email_id: string }) =>
+    ipcRenderer.invoke('kg:user:removeEmail', params),
 };
 
 // Duplicate detection API (Feature: 002-dedup-merge-optimization)

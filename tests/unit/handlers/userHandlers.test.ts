@@ -131,8 +131,8 @@ describe('User IPC Handlers', () => {
       );
     });
 
-    it('should register all 6 user handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(6);
+    it('should register all 10 user handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(10);
     });
   });
 

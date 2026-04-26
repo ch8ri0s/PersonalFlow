@@ -36,6 +36,7 @@ import type { SearchService } from '../../services/kg/SearchService.types';
 
 import type { SettingsService } from '../../services/kg/SettingsService';
 import type { UserService } from '../../services/kg/UserService';
+import type { UserEmailService } from '../../services/kg/users/UserEmailService';
 import type { AIWorkflowService } from '../../services/kg/AIWorkflowService';
 
 import type { EntityMergeService } from '../../services/kg/workflows/EntityMergeService';
@@ -132,6 +133,7 @@ export interface ElectronWorkflowServices extends WorkflowServices {
 export interface UserSettingsServices {
   settingsService: SettingsService;
   userService: UserService;
+  userEmailService: UserEmailService;
 }
 
 // ---------------------------------------------------------------------------

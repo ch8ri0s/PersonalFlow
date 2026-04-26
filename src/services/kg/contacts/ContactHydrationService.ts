@@ -35,6 +35,7 @@ import { logger } from '../../../utils/logger';
  * Hydrated email structure
  */
 export interface HydratedEmail {
+  id: string;
   address: string;
   is_primary: boolean;
   type: string;
@@ -44,9 +45,12 @@ export interface HydratedEmail {
  * Hydrated phone structure
  */
 export interface HydratedPhone {
+  id: string;
   number: string;
   is_primary: boolean;
   type: string;
+  /** ISO-3166 country, intrinsic to the phone number. */
+  country?: string;
 }
 
 /**
@@ -382,10 +386,20 @@ export class ContactHydrationService extends BaseService {
 
     switch (row.relation_type) {
       case 'has_email':
-        this.processEmailRelation(entityProps, relationProps, contactRelations);
+        this.processEmailRelation(
+          row,
+          entityProps,
+          relationProps,
+          contactRelations
+        );
         break;
       case 'has_phone':
-        this.processPhoneRelation(entityProps, relationProps, contactRelations);
+        this.processPhoneRelation(
+          row,
+          entityProps,
+          relationProps,
+          contactRelations
+        );
         break;
       case 'has_meeting_id':
         this.processMeetingRelation(
@@ -410,11 +424,13 @@ export class ContactHydrationService extends BaseService {
    * Process email (has_email) relation
    */
   private processEmailRelation(
+    row: HydrationRow,
     entityProps: Record<string, unknown>,
     relationProps: Record<string, unknown>,
     contactRelations: ContactRelationsMap
   ): void {
     contactRelations.emails.push({
+      id: row.entity_id,
       address: (entityProps.address || '') as string,
       is_primary: (relationProps.is_primary || false) as boolean,
       type: (relationProps.type || 'work') as string,
@@ -425,14 +441,19 @@ export class ContactHydrationService extends BaseService {
    * Process phone (has_phone) relation
    */
   private processPhoneRelation(
+    row: HydrationRow,
     entityProps: Record<string, unknown>,
     relationProps: Record<string, unknown>,
     contactRelations: ContactRelationsMap
   ): void {
     contactRelations.phones.push({
+      id: row.entity_id,
       number: (entityProps.number || '') as string,
       is_primary: (relationProps.is_primary || false) as boolean,
       type: (relationProps.type || 'mobile') as string,
+      country: (entityProps.country ||
+        entityProps.country_code ||
+        undefined) as string | undefined,
     });
   }
 

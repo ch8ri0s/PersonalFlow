@@ -155,5 +155,82 @@ export function registerUserHandlers(
     },
   });
 
+  // ===== LIST USER EMAILS =====
+  factory.register({
+    channel: 'kg:user:getEmails',
+    schema: schemas.user.getEmails,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async () => {
+      if (!services.kgUserEmailService) {
+        return {
+          success: false,
+          error: 'User email service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      return await services.kgUserEmailService.list();
+    },
+  });
+
+  // ===== ADD USER EMAIL =====
+  factory.register({
+    channel: 'kg:user:addEmail',
+    schema: schemas.user.addEmail,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgUserEmailService) {
+        return {
+          success: false,
+          error: 'User email service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      return await services.kgUserEmailService.add({
+        address: params.address,
+        type: params.type,
+        is_primary: params.is_primary,
+      });
+    },
+  });
+
+  // ===== UPDATE USER EMAIL =====
+  factory.register({
+    channel: 'kg:user:updateEmail',
+    schema: schemas.user.updateEmail,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgUserEmailService) {
+        return {
+          success: false,
+          error: 'User email service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      return await services.kgUserEmailService.update({
+        email_id: params.email_id,
+        address: params.address,
+        type: params.type,
+        is_primary: params.is_primary,
+      });
+    },
+  });
+
+  // ===== REMOVE USER EMAIL =====
+  factory.register({
+    channel: 'kg:user:removeEmail',
+    schema: schemas.user.removeEmail,
+    rateLimit: { maxRequests: 20, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgUserEmailService) {
+        return {
+          success: false,
+          error: 'User email service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      return await services.kgUserEmailService.remove(params.email_id);
+    },
+  });
+
   logger.info('✅ User handlers registered with factory pattern');
 }

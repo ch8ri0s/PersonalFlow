@@ -47,6 +47,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
     contactHydrationService: electron.workflows.contactHydrationService as any,
     kgSettingsService: electron.userSettings.settingsService as any,
     kgUserService: electron.userSettings.userService as any,
+    kgUserEmailService: electron.userSettings.userEmailService as any,
 
     // CSV Import
     csvParserService: electron.csvImport.csvParserService as any,

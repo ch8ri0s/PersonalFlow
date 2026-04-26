@@ -23,14 +23,12 @@ import {
 } from 'libphonenumber-js';
 
 function resolveSystemCountry(): CountryCode {
-  // Migrations run at app boot from inside the Electron main process,
-  // but we cannot statically import 'electron' here (this file is also
-  // compiled for the MCP build that has no Electron). Read the locale
-  // from environment variables — set by Electron's bootstrap on macOS
-  // and Linux, plus generally available on the OS shell.
-  const env = process.env.LANG || process.env.LC_ALL || '';
-  const match = /_([A-Z]{2})\b/.exec(env);
-  if (match) return match[1] as CountryCode;
+  // Migrations cannot reach the runtime-set system country (the helper
+  // module would create a cyclic-ish import that the loader can't
+  // resolve in dev). Existing Phone entities written by the old code
+  // path already carry a `country_code` hint; the migration reads that
+  // first and only falls back to this default when both `country` and
+  // `country_code` are missing — a vanishingly small set in practice.
   return 'US';
 }
 

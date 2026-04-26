@@ -153,13 +153,18 @@ function convertEmails(
   emails: ContactFormData['emails']
 ): StreamlinedContactData['emails'] {
   if (!emails) return [];
+  // Preserve `id` so the form can tell the update diff which rows are
+  // existing (to keep/update/remove) vs new. Dropping it causes the diff
+  // to classify every row as new and send `add_emails` for all of them,
+  // doubling the count on every save.
   return emails
     .map((e) => ({
+      id: e.id,
       value: e.value || '',
       isPrimary: e.isPrimary || false,
       type: e.type || 'work',
     }))
-    .filter((e) => e.value);
+    .filter((e) => e.value || e.id);
 }
 
 function convertPhones(
@@ -168,11 +173,12 @@ function convertPhones(
   if (!phones) return [];
   return phones
     .map((p) => ({
+      id: p.id,
       value: p.value || '',
       isPrimary: p.isPrimary || false,
       type: p.type || 'mobile',
     }))
-    .filter((p) => p.value);
+    .filter((p) => p.value || p.id);
 }
 
 function extractCompanyName(

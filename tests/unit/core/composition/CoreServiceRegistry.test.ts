@@ -16,6 +16,7 @@ const {
   mockSearchService,
   mockSettingsService,
   mockUserService,
+  mockUserEmailService,
   mockEntityMergeService,
   mockContactWorkflowService,
   mockContactRelationService,
@@ -59,6 +60,9 @@ const {
   const mockUserService = {
     initialize: vi.fn().mockResolvedValue(undefined),
   };
+  const mockUserEmailService = {
+    initialize: vi.fn().mockResolvedValue(undefined),
+  };
   const mockEntityMergeService = {
     initialize: vi.fn().mockResolvedValue(undefined),
   };
@@ -98,6 +102,7 @@ const {
     mockSearchService,
     mockSettingsService,
     mockUserService,
+    mockUserEmailService,
     mockEntityMergeService,
     mockContactWorkflowService,
     mockContactRelationService,
@@ -166,6 +171,12 @@ vi.mock('../../../../src/services/kg/SettingsService', () => ({
 vi.mock('../../../../src/services/kg/UserService', () => ({
   UserService: class {
     initialize = mockUserService.initialize;
+  },
+}));
+
+vi.mock('../../../../src/services/kg/users/UserEmailService', () => ({
+  UserEmailService: class {
+    initialize = mockUserEmailService.initialize;
   },
 }));
 

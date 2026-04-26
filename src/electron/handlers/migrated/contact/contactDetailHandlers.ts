@@ -140,6 +140,8 @@ interface RawPhone {
   is_whatsapp?: boolean;
   isWhatsapp?: boolean;
   created_at?: string;
+  country?: string;
+  country_code?: string;
 }
 
 /**
@@ -160,23 +162,34 @@ function transformContactToFrontend(
     jobTitle: props.job_title || props.title || undefined,
     bio: props.bio || undefined,
     tags: props.tags || [],
-    emails: ((props.emails || []) as RawEmail[]).map((e, idx) => ({
-      id: e.id || `email-${idx}`,
-      contactId: entity.id,
-      email: e.address || e.email || '',
-      type: e.type || 'work',
-      isPrimary: e.is_primary || e.isPrimary || false,
-      createdAt: e.created_at || entity.created_at || new Date().toISOString(),
-    })),
-    phones: ((props.phones || []) as RawPhone[]).map((p, idx) => ({
-      id: p.id || `phone-${idx}`,
-      contactId: entity.id,
-      phone: p.number || p.phone || '',
-      type: p.type || 'mobile',
-      isPrimary: p.is_primary || p.isPrimary || false,
-      isWhatsapp: p.is_whatsapp || p.isWhatsapp || false,
-      createdAt: p.created_at || entity.created_at || new Date().toISOString(),
-    })),
+    // id must come from the hydrated has_email/has_phone relation entity.
+    // Entries lacking an id are dropped rather than given a synthetic one —
+    // a synthetic id would round-trip into update/remove payloads and fail
+    // silently against the backend (no relation has that to_entity_id).
+    emails: ((props.emails || []) as RawEmail[])
+      .filter((e) => !!e.id)
+      .map((e) => ({
+        id: e.id!,
+        contactId: entity.id,
+        email: e.address || e.email || '',
+        type: e.type || 'work',
+        isPrimary: e.is_primary || e.isPrimary || false,
+        createdAt:
+          e.created_at || entity.created_at || new Date().toISOString(),
+      })),
+    phones: ((props.phones || []) as RawPhone[])
+      .filter((p) => !!p.id)
+      .map((p) => ({
+        id: p.id!,
+        contactId: entity.id,
+        phone: p.number || p.phone || '',
+        type: p.type || 'mobile',
+        isPrimary: p.is_primary || p.isPrimary || false,
+        isWhatsapp: p.is_whatsapp || p.isWhatsapp || false,
+        country: p.country || p.country_code || undefined,
+        createdAt:
+          p.created_at || entity.created_at || new Date().toISOString(),
+      })),
     linkedin: props.linkedin_url || props.linkedin || undefined,
     twitter: props.twitter_handle || props.twitter || undefined,
     github: props.github || undefined,

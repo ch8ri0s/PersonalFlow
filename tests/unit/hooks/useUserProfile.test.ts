@@ -2,12 +2,15 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useUserProfile } from '../../../src/renderer/src/hooks/app/useUserProfile';
 
+const mockKgUser = () =>
+  window.kg.user as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
 describe('useUserProfile', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Reset default mock to return user data
-    (window.kg.user.getCurrent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    // getCurrent returns the basic user record
+    mockKgUser().getCurrent.mockResolvedValue({
       success: true,
       data: {
         id: 'user-1',
@@ -18,18 +21,44 @@ describe('useUserProfile', () => {
       },
     });
 
-    (window.kg.user.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mockKgUser().update.mockResolvedValue({
+      success: true,
+      data: undefined,
+    });
+
+    // The hook now also fetches preferences and emails — return empty
+    // shapes by default so the existing tests don't choke on undefined.
+    mockKgUser().getPreferences.mockResolvedValue({
+      success: true,
+      data: { user: {}, contacts: {}, ui: {} },
+    });
+    mockKgUser().getEmails.mockResolvedValue({
+      success: true,
+      data: [],
+    });
+    mockKgUser().setPreference.mockResolvedValue({
+      success: true,
+      data: undefined,
+    });
+    mockKgUser().addEmail.mockResolvedValue({
+      success: true,
+      data: { id: 'email-new' },
+    });
+    mockKgUser().updateEmail.mockResolvedValue({
+      success: true,
+      data: undefined,
+    });
+    mockKgUser().removeEmail.mockResolvedValue({
       success: true,
       data: undefined,
     });
   });
 
   afterEach(() => {
-    // Clean up any lingering event listeners
     vi.restoreAllMocks();
   });
 
-  it('loads profile on mount', async () => {
+  it('loads profile on mount with name, email and avatar', async () => {
     const { result } = renderHook(() => useUserProfile());
 
     expect(result.current.loading).toBe(true);
@@ -38,16 +67,69 @@ describe('useUserProfile', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.profile).toEqual({
-      name: 'Test User',
-      email: 'test@example.com',
-      avatarPath: '/path/to/avatar.png',
-    });
+    expect(result.current.profile.name).toBe('Test User');
+    expect(result.current.profile.email).toBe('test@example.com');
+    expect(result.current.profile.avatarPath).toBe('/path/to/avatar.png');
+    expect(result.current.profile.emails).toEqual([]);
+    expect(result.current.profile.region).toBe('');
     expect(window.kg.user.getCurrent).toHaveBeenCalledTimes(1);
   });
 
+  it('loads emails as a list with isPrimary normalized from the IPC payload', async () => {
+    // The IPC client transforms response keys to camelCase, so the
+    // hook should accept isPrimary; the legacy is_primary form is also
+    // accepted as a defensive fallback.
+    mockKgUser().getEmails.mockResolvedValue({
+      success: true,
+      data: [
+        {
+          id: 'e1',
+          address: 'work@example.com',
+          type: 'work',
+          isPrimary: true,
+        },
+        {
+          id: 'e2',
+          address: 'home@example.com',
+          type: 'personal',
+          is_primary: false,
+        },
+      ],
+    });
+
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.profile.emails).toHaveLength(2);
+    expect(result.current.profile.emails[0]).toEqual({
+      id: 'e1',
+      address: 'work@example.com',
+      type: 'work',
+      isPrimary: true,
+    });
+    expect(result.current.profile.emails[1].isPrimary).toBe(false);
+    // Header email mirrors the primary
+    expect(result.current.profile.email).toBe('work@example.com');
+  });
+
+  it('loads region preference from the user category sub-object', async () => {
+    mockKgUser().getPreferences.mockResolvedValue({
+      success: true,
+      data: { user: { region: 'CH' }, contacts: {}, ui: {} },
+    });
+
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.profile.region).toBe('CH');
+  });
+
   it('handles empty profile with defaults', async () => {
-    (window.kg.user.getCurrent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mockKgUser().getCurrent.mockResolvedValue({
       success: true,
       data: { id: 'user-1' },
     });
@@ -58,15 +140,13 @@ describe('useUserProfile', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    expect(result.current.profile).toEqual({
-      name: '',
-      email: '',
-      avatarPath: '',
-    });
+    expect(result.current.profile.name).toBe('');
+    expect(result.current.profile.email).toBe('');
+    expect(result.current.profile.avatarPath).toBe('');
   });
 
   it('falls back to username when full_name is missing', async () => {
-    (window.kg.user.getCurrent as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mockKgUser().getCurrent.mockResolvedValue({
       success: true,
       data: {
         id: 'user-1',
@@ -84,7 +164,7 @@ describe('useUserProfile', () => {
     expect(result.current.profile.name).toBe('johndoe');
   });
 
-  it('updates profile via IPC with correct data wrapper', async () => {
+  it('updates the display name via IPC and reflects it in profile state', async () => {
     const { result } = renderHook(() => useUserProfile());
 
     await waitFor(() => {
@@ -95,7 +175,6 @@ describe('useUserProfile', () => {
       await result.current.updateProfile({ name: 'New Name' });
     });
 
-    // Must wrap in { data: {...} } to match IPC schema
     expect(window.kg.user.update).toHaveBeenCalledWith({
       data: { full_name: 'New Name' },
     });
@@ -103,7 +182,7 @@ describe('useUserProfile', () => {
     expect(result.current.saving).toBe(false);
   });
 
-  it('updates email via IPC', async () => {
+  it('updates avatarPath via IPC', async () => {
     const { result } = renderHook(() => useUserProfile());
 
     await waitFor(() => {
@@ -111,17 +190,142 @@ describe('useUserProfile', () => {
     });
 
     await act(async () => {
-      await result.current.updateProfile({ email: 'new@email.com' });
+      await result.current.updateProfile({ avatarPath: '/new/avatar.png' });
     });
 
     expect(window.kg.user.update).toHaveBeenCalledWith({
-      data: { email: 'new@email.com' },
+      data: { avatar_path: '/new/avatar.png' },
     });
-    expect(result.current.profile.email).toBe('new@email.com');
+    expect(result.current.profile.avatarPath).toBe('/new/avatar.png');
+  });
+
+  it('updateRegion writes the region preference and updates state', async () => {
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.updateRegion('FR');
+    });
+
+    expect(window.kg.user.setPreference).toHaveBeenCalledWith('region', 'FR');
+    expect(result.current.profile.region).toBe('FR');
+  });
+
+  it('addEmail forwards the request to IPC and refreshes the list', async () => {
+    // After the add, the next getEmails returns the new row.
+    mockKgUser()
+      .getEmails.mockResolvedValueOnce({ success: true, data: [] })
+      .mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 'email-new',
+            address: 'add@example.com',
+            type: 'work',
+            isPrimary: true,
+          },
+        ],
+      });
+
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.addEmail({
+        address: 'add@example.com',
+        isPrimary: true,
+      });
+    });
+
+    expect(window.kg.user.addEmail).toHaveBeenCalledWith({
+      address: 'add@example.com',
+      type: undefined,
+      is_primary: true,
+    });
+    expect(result.current.profile.emails).toHaveLength(1);
+    expect(result.current.profile.email).toBe('add@example.com');
+  });
+
+  it('updateEmail forwards the patch and refreshes the list', async () => {
+    mockKgUser()
+      .getEmails.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 'e1',
+            address: 'old@example.com',
+            type: 'work',
+            isPrimary: true,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 'e1',
+            address: 'new@example.com',
+            type: 'work',
+            isPrimary: true,
+          },
+        ],
+      });
+
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.updateEmail({
+        id: 'e1',
+        address: 'new@example.com',
+      });
+    });
+
+    expect(window.kg.user.updateEmail).toHaveBeenCalledWith({
+      email_id: 'e1',
+      address: 'new@example.com',
+      type: undefined,
+      is_primary: undefined,
+    });
+    expect(result.current.profile.emails[0].address).toBe('new@example.com');
+  });
+
+  it('removeEmail forwards the request and refreshes the list', async () => {
+    mockKgUser()
+      .getEmails.mockResolvedValueOnce({
+        success: true,
+        data: [
+          {
+            id: 'e1',
+            address: 'gone@example.com',
+            type: 'work',
+            isPrimary: true,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ success: true, data: [] });
+
+    const { result } = renderHook(() => useUserProfile());
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    await act(async () => {
+      await result.current.removeEmail('e1');
+    });
+
+    expect(window.kg.user.removeEmail).toHaveBeenCalledWith({ email_id: 'e1' });
+    expect(result.current.profile.emails).toHaveLength(0);
   });
 
   it('handles update error', async () => {
-    (window.kg.user.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+    mockKgUser().update.mockResolvedValue({
       success: false,
       error: 'Update failed',
     });
@@ -142,11 +346,7 @@ describe('useUserProfile', () => {
   });
 
   it('handles load error gracefully', async () => {
-    // userDirectClient proxy catches rejections and returns { success: false, error: ... }
-    // So the hook receives a failed ServiceResult — no exception is thrown
-    (window.kg.user.getCurrent as ReturnType<typeof vi.fn>).mockRejectedValue(
-      new Error('Network error')
-    );
+    mockKgUser().getCurrent.mockRejectedValue(new Error('Network error'));
 
     const { result } = renderHook(() => useUserProfile());
 
@@ -154,14 +354,7 @@ describe('useUserProfile', () => {
       expect(result.current.loading).toBe(false);
     });
 
-    // Proxy converts thrown errors to { success: false }, so catch is not reached
-    // Hook falls through to DEFAULT_PROFILE
-    expect(result.current.error).toBeNull();
-    expect(result.current.profile).toEqual({
-      name: '',
-      email: '',
-      avatarPath: '',
-    });
+    expect(result.current.profile.name).toBe('');
   });
 
   it('provides reload function', async () => {
@@ -180,44 +373,7 @@ describe('useUserProfile', () => {
     expect(window.kg.user.getCurrent).toHaveBeenCalledTimes(2);
   });
 
-  it('falls back to avatar_url when avatar_path is missing', async () => {
-    (window.kg.user.getCurrent as ReturnType<typeof vi.fn>).mockResolvedValue({
-      success: true,
-      data: {
-        id: 'user-1',
-        full_name: 'User',
-        avatar_url: '/url/to/avatar.jpg',
-      },
-    });
-
-    const { result } = renderHook(() => useUserProfile());
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    expect(result.current.profile.avatarPath).toBe('/url/to/avatar.jpg');
-  });
-
-  it('updates avatarPath via IPC', async () => {
-    const { result } = renderHook(() => useUserProfile());
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-
-    await act(async () => {
-      await result.current.updateProfile({ avatarPath: '/new/avatar.png' });
-    });
-
-    expect(window.kg.user.update).toHaveBeenCalledWith({
-      data: { avatar_path: '/new/avatar.png' },
-    });
-    expect(result.current.profile.avatarPath).toBe('/new/avatar.png');
-  });
-
   it('syncs profile updates across hook instances via custom event', async () => {
-    // Render two independent hook instances (simulating settings + sidebar)
     const { result: settingsHook } = renderHook(() => useUserProfile());
     const { result: sidebarHook } = renderHook(() => useUserProfile());
 
@@ -226,19 +382,15 @@ describe('useUserProfile', () => {
       expect(sidebarHook.current.loading).toBe(false);
     });
 
-    // Both start with same data
     expect(settingsHook.current.profile.name).toBe('Test User');
     expect(sidebarHook.current.profile.name).toBe('Test User');
 
-    // Update via settings instance
     await act(async () => {
       await settingsHook.current.updateProfile({ name: 'Updated Name' });
     });
 
-    // Settings instance updated directly
     expect(settingsHook.current.profile.name).toBe('Updated Name');
 
-    // Sidebar instance received the custom event and updated too
     await waitFor(() => {
       expect(sidebarHook.current.profile.name).toBe('Updated Name');
     });

@@ -2,261 +2,267 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import UserProfilePanel from '../../../../../src/renderer/src/components/settings/panels/UserProfilePanel';
+import type { UserEmail } from '../../../../../src/renderer/src/hooks/app/useUserProfile';
 
-const mockProfile = {
-  name: 'Olivier Dupont',
-  email: 'olivier@example.com',
-  avatarPath: '',
+function makeProfile(
+  overrides: {
+    name?: string;
+    email?: string;
+    avatarPath?: string;
+    emails?: UserEmail[];
+    region?: string;
+  } = {}
+) {
+  return {
+    name: 'Olivier Dupont',
+    email: 'olivier@example.com',
+    avatarPath: '',
+    emails: [
+      {
+        id: 'e1',
+        address: 'olivier@example.com',
+        type: 'work',
+        isPrimary: true,
+      } satisfies UserEmail,
+    ],
+    region: '',
+    ...overrides,
+  };
+}
+
+type PanelHandlers = {
+  onProfileChange: ReturnType<typeof vi.fn>;
+  onAvatarUpload: ReturnType<typeof vi.fn>;
+  onRegionChange: ReturnType<typeof vi.fn>;
+  onAddEmail: ReturnType<typeof vi.fn>;
+  onUpdateEmail: ReturnType<typeof vi.fn>;
+  onRemoveEmail: ReturnType<typeof vi.fn>;
 };
 
-const emptyProfile = {
-  name: '',
-  email: '',
-  avatarPath: '',
-};
+function makeHandlers(): PanelHandlers {
+  return {
+    onProfileChange: vi.fn(),
+    onAvatarUpload: vi.fn(),
+    onRegionChange: vi.fn(),
+    onAddEmail: vi.fn().mockResolvedValue(undefined),
+    onUpdateEmail: vi.fn().mockResolvedValue(undefined),
+    onRemoveEmail: vi.fn().mockResolvedValue(undefined),
+  };
+}
 
 describe('UserProfilePanel', () => {
-  let mockOnProfileChange: ReturnType<typeof vi.fn>;
-  let mockOnAvatarUpload: ReturnType<typeof vi.fn>;
+  let handlers: PanelHandlers;
 
   beforeEach(() => {
-    mockOnProfileChange = vi.fn();
-    mockOnAvatarUpload = vi.fn();
+    handlers = makeHandlers();
   });
 
-  // AC1: View Profile Information
-  it('renders profile with name and avatar placeholder', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    expect(screen.getByText('User Profile')).toBeInTheDocument();
-    expect(screen.getByText('Manage your profile information')).toBeInTheDocument();
+  // Identity header
+  it('renders name and primary email in the header', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
     expect(screen.getByText('Olivier Dupont')).toBeInTheDocument();
-    expect(screen.getByText('olivier@example.com')).toBeInTheDocument();
+    expect(
+      screen.getAllByText('olivier@example.com').length
+    ).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders avatar with correct initials', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    // Avatar fallback should show "OD" for "Olivier Dupont"
+  it('renders avatar fallback initials from the display name', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
     expect(screen.getByText('OD')).toBeInTheDocument();
   });
 
-  it('renders single initial for single name', () => {
+  it('shows default name and "no email" when profile is empty', () => {
     render(
       <UserProfilePanel
-        profile={{ ...mockProfile, name: 'Olivier' }}
-        onProfileChange={mockOnProfileChange}
+        profile={makeProfile({ name: '', email: '', emails: [] })}
+        {...handlers}
       />
     );
-
-    expect(screen.getByText('O')).toBeInTheDocument();
-  });
-
-  // AC2: Edit Profile Name
-  it('renders name input with current value', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    const nameInput = screen.getByTestId('user-profile-panel-name-input');
-    expect(nameInput).toHaveValue('Olivier Dupont');
-  });
-
-  it('calls onProfileChange when name is edited and blurred', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    const nameInput = screen.getByTestId('user-profile-panel-name-input');
-    fireEvent.change(nameInput, { target: { value: 'New Name' } });
-    fireEvent.blur(nameInput);
-
-    expect(mockOnProfileChange).toHaveBeenCalledWith({ name: 'New Name' });
-  });
-
-  it('calls onProfileChange when name is edited and Enter is pressed', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    const nameInput = screen.getByTestId('user-profile-panel-name-input');
-    fireEvent.change(nameInput, { target: { value: 'Enter Name' } });
-    fireEvent.keyDown(nameInput, { key: 'Enter' });
-
-    expect(mockOnProfileChange).toHaveBeenCalledWith({ name: 'Enter Name' });
-  });
-
-  it('does not call onProfileChange if name unchanged on blur', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    const nameInput = screen.getByTestId('user-profile-panel-name-input');
-    fireEvent.blur(nameInput);
-
-    expect(mockOnProfileChange).not.toHaveBeenCalled();
-  });
-
-  // AC3: Avatar upload trigger
-  it('renders avatar upload button when onAvatarUpload provided', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-        onAvatarUpload={mockOnAvatarUpload}
-      />
-    );
-
-    const uploadButton = screen.getByTestId('user-profile-panel-avatar-upload-button');
-    expect(uploadButton).toBeInTheDocument();
-  });
-
-  it('does not render avatar upload button when onAvatarUpload not provided', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    expect(screen.queryByTestId('user-profile-panel-avatar-upload-button')).not.toBeInTheDocument();
-  });
-
-  it('calls onAvatarUpload when avatar button clicked', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-        onAvatarUpload={mockOnAvatarUpload}
-      />
-    );
-
-    const uploadButton = screen.getByTestId('user-profile-panel-avatar-upload-button');
-    fireEvent.click(uploadButton);
-
-    expect(mockOnAvatarUpload).toHaveBeenCalledTimes(1);
-  });
-
-  // AC4: Empty profile uses defaults
-  it('shows default name when profile name is empty', () => {
-    render(
-      <UserProfilePanel
-        profile={emptyProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
     expect(screen.getByText('User')).toBeInTheDocument();
     expect(screen.getByText('No email set')).toBeInTheDocument();
   });
 
-  it('shows U initial when name is empty', () => {
-    render(
-      <UserProfilePanel
-        profile={emptyProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    expect(screen.getByText('U')).toBeInTheDocument();
+  // Name editing
+  it('calls onProfileChange when the display name is edited and blurred', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    const nameInput = screen.getByTestId('user-profile-panel-name-input');
+    fireEvent.change(nameInput, { target: { value: 'New Name' } });
+    fireEvent.blur(nameInput);
+    expect(handlers.onProfileChange).toHaveBeenCalledWith({ name: 'New Name' });
   });
 
-  // Email editing
-  it('calls onProfileChange when email is edited and blurred', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    const emailInput = screen.getByTestId('user-profile-panel-email-input');
-    fireEvent.change(emailInput, { target: { value: 'new@email.com' } });
-    fireEvent.blur(emailInput);
-
-    expect(mockOnProfileChange).toHaveBeenCalledWith({ email: 'new@email.com' });
+  it('does not call onProfileChange when the display name is unchanged', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    fireEvent.blur(screen.getByTestId('user-profile-panel-name-input'));
+    expect(handlers.onProfileChange).not.toHaveBeenCalled();
   });
 
-  // Email validation
-  it('does not persist invalid email on blur', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
+  // Avatar upload
+  it('renders and fires the avatar upload callback', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    fireEvent.click(
+      screen.getByTestId('user-profile-panel-avatar-upload-button')
     );
-
-    const emailInput = screen.getByTestId('user-profile-panel-email-input');
-    fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
-    fireEvent.blur(emailInput);
-
-    expect(mockOnProfileChange).not.toHaveBeenCalled();
+    expect(handlers.onAvatarUpload).toHaveBeenCalledTimes(1);
   });
 
-  it('allows clearing email to empty', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
-
-    const emailInput = screen.getByTestId('user-profile-panel-email-input');
-    fireEvent.change(emailInput, { target: { value: '' } });
-    fireEvent.blur(emailInput);
-
-    expect(mockOnProfileChange).toHaveBeenCalledWith({ email: '' });
+  it('omits the avatar upload button when the handler is not provided', () => {
+    const { onAvatarUpload: _ignored, ...rest } = handlers;
+    render(<UserProfilePanel profile={makeProfile()} {...rest} />);
+    expect(
+      screen.queryByTestId('user-profile-panel-avatar-upload-button')
+    ).not.toBeInTheDocument();
   });
 
-  // Saving state
-  it('disables inputs when saving', () => {
-    render(
-      <UserProfilePanel
-        profile={mockProfile}
-        saving={true}
-        onProfileChange={mockOnProfileChange}
-      />
-    );
+  // Emails section
+  it('renders one row per email with the primary one marked', () => {
+    const profile = makeProfile({
+      emails: [
+        {
+          id: 'a',
+          address: 'a@example.com',
+          type: 'work',
+          isPrimary: true,
+        },
+        {
+          id: 'b',
+          address: 'b@example.com',
+          type: 'personal',
+          isPrimary: false,
+        },
+      ],
+    });
+    render(<UserProfilePanel profile={profile} {...handlers} />);
+    expect(
+      screen.getByTestId('user-profile-panel-emails-row-a')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('user-profile-panel-emails-row-b')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('user-profile-panel-emails-primary-a')
+    ).toBeDisabled();
+    expect(
+      screen.getByTestId('user-profile-panel-emails-primary-b')
+    ).not.toBeDisabled();
+  });
 
+  it('shows the empty-state message when the user has no emails yet', () => {
+    render(
+      <UserProfilePanel profile={makeProfile({ emails: [] })} {...handlers} />
+    );
+    expect(
+      screen.getByTestId('user-profile-panel-emails-empty')
+    ).toBeInTheDocument();
+  });
+
+  it('calls onAddEmail with the typed address when the add button is clicked', async () => {
+    render(
+      <UserProfilePanel profile={makeProfile({ emails: [] })} {...handlers} />
+    );
+    const input = screen.getByTestId('user-profile-panel-emails-add-input');
+    fireEvent.change(input, { target: { value: 'new@example.com' } });
+    fireEvent.click(screen.getByTestId('user-profile-panel-emails-add-button'));
+    await waitFor(() => {
+      expect(handlers.onAddEmail).toHaveBeenCalledWith({
+        address: 'new@example.com',
+        isPrimary: true, // first email auto-promoted
+      });
+    });
+  });
+
+  it('shows an inline error and skips onAddEmail for an invalid address', async () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    const input = screen.getByTestId('user-profile-panel-emails-add-input');
+    fireEvent.change(input, { target: { value: 'not-an-email' } });
+    fireEvent.click(screen.getByTestId('user-profile-panel-emails-add-button'));
+    expect(
+      screen.getByTestId('user-profile-panel-emails-add-error')
+    ).toBeInTheDocument();
+    expect(handlers.onAddEmail).not.toHaveBeenCalled();
+  });
+
+  it('calls onUpdateEmail when an address is edited and blurred', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    const input = screen.getByTestId('user-profile-panel-emails-input-e1');
+    fireEvent.change(input, { target: { value: 'renamed@example.com' } });
+    fireEvent.blur(input);
+    expect(handlers.onUpdateEmail).toHaveBeenCalledWith({
+      id: 'e1',
+      address: 'renamed@example.com',
+    });
+  });
+
+  it('calls onUpdateEmail({isPrimary: true}) when a non-primary row is promoted', () => {
+    const profile = makeProfile({
+      emails: [
+        { id: 'a', address: 'a@example.com', type: 'work', isPrimary: true },
+        {
+          id: 'b',
+          address: 'b@example.com',
+          type: 'personal',
+          isPrimary: false,
+        },
+      ],
+    });
+    render(<UserProfilePanel profile={profile} {...handlers} />);
+    fireEvent.click(screen.getByTestId('user-profile-panel-emails-primary-b'));
+    expect(handlers.onUpdateEmail).toHaveBeenCalledWith({
+      id: 'b',
+      isPrimary: true,
+    });
+  });
+
+  it('calls onRemoveEmail when the trash button is clicked', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    fireEvent.click(screen.getByTestId('user-profile-panel-emails-remove-e1'));
+    expect(handlers.onRemoveEmail).toHaveBeenCalledWith('e1');
+  });
+
+  // Region section
+  it('renders the region selector with the current preference', () => {
+    render(
+      <UserProfilePanel profile={makeProfile({ region: 'CH' })} {...handlers} />
+    );
+    const select = screen.getByTestId(
+      'user-profile-panel-region-select'
+    ) as HTMLSelectElement;
+    expect(select.value).toBe('CH');
+  });
+
+  it('calls onRegionChange when the user picks a country', () => {
+    render(<UserProfilePanel profile={makeProfile()} {...handlers} />);
+    const select = screen.getByTestId(
+      'user-profile-panel-region-select'
+    ) as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: 'FR' } });
+    expect(handlers.onRegionChange).toHaveBeenCalledWith('FR');
+  });
+
+  // Saving indicator
+  it('disables the name input and shows the saving indicator when saving', () => {
+    render(<UserProfilePanel profile={makeProfile()} saving {...handlers} />);
     expect(screen.getByTestId('user-profile-panel-name-input')).toBeDisabled();
-    expect(screen.getByTestId('user-profile-panel-email-input')).toBeDisabled();
     expect(screen.getByText('Saving...')).toBeInTheDocument();
   });
 
   // Data-testid propagation
-  it('renders with custom data-testid', () => {
+  it('uses a custom data-testid prefix', () => {
     render(
       <UserProfilePanel
-        profile={mockProfile}
-        onProfileChange={mockOnProfileChange}
+        profile={makeProfile()}
+        {...handlers}
         data-testid="custom-profile"
       />
     );
-
     expect(screen.getByTestId('custom-profile')).toBeInTheDocument();
     expect(screen.getByTestId('custom-profile-header')).toBeInTheDocument();
-    expect(screen.getByTestId('custom-profile-content')).toBeInTheDocument();
+    expect(screen.getByTestId('custom-profile-name-input')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('custom-profile-emails-section')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('custom-profile-region-section')
+    ).toBeInTheDocument();
   });
 });

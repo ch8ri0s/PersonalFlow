@@ -8,6 +8,11 @@ import type {
   ContactPhone,
   MeetingId,
 } from '../../types/contacts';
+import {
+  formatPhoneForDisplay,
+  countryFlag,
+  countryName,
+} from '../../utils/phoneFormatter';
 
 interface ContactMethodsListProps {
   emails?: ContactEmail[];
@@ -169,52 +174,72 @@ export const ContactMethodsList: React.FC<ContactMethodsListProps> = ({
             </h3>
           </div>
           <div className="space-y-2 ml-6">
-            {phoneList.map((phone, index) => (
-              <div
-                key={phone.id || index}
-                className="flex items-center gap-2 flex-wrap"
-                data-testid={
-                  dataTestId
-                    ? `${dataTestId}-phone-${index}`
-                    : `contact-methods-list-phone-${index}`
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() =>
-                    systemClient.openExternal({
-                      url: `tel:${phone.phone}`,
-                    })
+            {phoneList.map((phone, index) => {
+              const displayPhone = formatPhoneForDisplay(
+                phone.phone,
+                'international'
+              );
+              const telUri =
+                formatPhoneForDisplay(phone.phone, 'uri') ||
+                `tel:${phone.phone}`;
+              const flag = countryFlag(phone.country);
+              const country = countryName(phone.country);
+              return (
+                <div
+                  key={phone.id || index}
+                  className="flex items-center gap-2 flex-wrap"
+                  data-testid={
+                    dataTestId
+                      ? `${dataTestId}-phone-${index}`
+                      : `contact-methods-list-phone-${index}`
                   }
-                  className="text-sm text-primary hover:underline text-left"
                 >
-                  {phone.phone}
-                </button>
-                {phone.isPrimary && (
-                  <Badge variant="secondary" className="h-5 px-2 text-xs">
-                    <Star className="h-3 w-3 mr-1 fill-current" />
-                    Primary
-                  </Badge>
-                )}
-                {phone.isWhatsapp && (
-                  <Badge
-                    variant="default"
-                    className="h-5 px-2 text-xs bg-success-600 hover:bg-success-700"
+                  {flag && (
+                    <span
+                      aria-label={country}
+                      title={country}
+                      className="text-base leading-none"
+                    >
+                      {flag}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      systemClient.openExternal({
+                        url: telUri,
+                      })
+                    }
+                    className="text-sm text-primary hover:underline text-left"
                   >
-                    <MessageCircle className="h-3 w-3 mr-1" />
-                    WhatsApp
-                  </Badge>
-                )}
-                {phone.type && (
-                  <Badge
-                    variant="outline"
-                    className="h-5 px-2 text-xs capitalize"
-                  >
-                    {phone.type}
-                  </Badge>
-                )}
-              </div>
-            ))}
+                    {displayPhone}
+                  </button>
+                  {phone.isPrimary && (
+                    <Badge variant="secondary" className="h-5 px-2 text-xs">
+                      <Star className="h-3 w-3 mr-1 fill-current" />
+                      Primary
+                    </Badge>
+                  )}
+                  {phone.isWhatsapp && (
+                    <Badge
+                      variant="default"
+                      className="h-5 px-2 text-xs bg-success-600 hover:bg-success-700"
+                    >
+                      <MessageCircle className="h-3 w-3 mr-1" />
+                      WhatsApp
+                    </Badge>
+                  )}
+                  {phone.type && (
+                    <Badge
+                      variant="outline"
+                      className="h-5 px-2 text-xs capitalize"
+                    >
+                      {phone.type}
+                    </Badge>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

@@ -71,6 +71,35 @@ export const userUpdateOnboardingSchema = z.object({
   completed: z.boolean(),
 });
 
+// ===== User Email Management =====
+// Emails on the User entity mirror the Contact pattern: each address is
+// a separate Email entity linked via `has_email`. Used for identifying
+// "me" across calendar connections so colleague relationships can be
+// inferred when the user and a contact share meeting attendance.
+
+export const userAddEmailSchema = z.object({
+  address: emailSchema,
+  type: z.enum(['work', 'personal', 'other']).optional().default('work'),
+  is_primary: z.boolean().optional().default(false),
+});
+
+export const userRemoveEmailSchema = z.object({
+  email_id: uuidSchema,
+});
+
+export const userUpdateEmailSchema = z.object({
+  email_id: uuidSchema,
+  address: emailSchema.optional(),
+  type: z.enum(['work', 'personal', 'other']).optional(),
+  is_primary: z.boolean().optional(),
+});
+
+export const userGetEmailsSchema = z
+  .object({
+    // No parameters needed
+  })
+  .optional();
+
 export const userSchemas = {
   create: userCreateSchema,
   authenticate: userAuthenticateSchema,
@@ -81,4 +110,8 @@ export const userSchemas = {
   updatePreferences: userUpdatePreferencesSchema,
   getOnboarding: userGetOnboardingSchema,
   updateOnboarding: userUpdateOnboardingSchema,
+  getEmails: userGetEmailsSchema,
+  addEmail: userAddEmailSchema,
+  removeEmail: userRemoveEmailSchema,
+  updateEmail: userUpdateEmailSchema,
 };

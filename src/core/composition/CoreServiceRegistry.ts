@@ -36,6 +36,7 @@ import { initializeCoreKgServices } from '../../electron/initialization/core-ser
 // User / Settings
 import { SettingsService } from '../../services/kg/SettingsService';
 import { UserService } from '../../services/kg/UserService';
+import { UserEmailService } from '../../services/kg/users/UserEmailService';
 
 // Workflows
 import { EntityMergeService } from '../../services/kg/workflows/EntityMergeService';
@@ -280,7 +281,15 @@ export class CoreServiceRegistry {
     );
     await userService.initialize();
 
-    return { settingsService, userService };
+    const userEmailService = new UserEmailService(
+      infra.db,
+      kgCore.entityService,
+      kgCore.relationshipService,
+      userService
+    );
+    await userEmailService.initialize();
+
+    return { settingsService, userService, userEmailService };
   }
 
   /**

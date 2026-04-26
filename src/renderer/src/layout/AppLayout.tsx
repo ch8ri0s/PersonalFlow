@@ -126,6 +126,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
 
+  // Sonar: extract nested ternary into a single readable expression
+  // for the AI chat panel's currentPage prop.
+  let aiChatCurrentPage: 'contact-detail' | 'companies' | 'dashboard';
+  if (isContactDetail) {
+    aiChatCurrentPage = 'contact-detail';
+  } else if (isCompanies) {
+    aiChatCurrentPage = 'companies';
+  } else {
+    aiChatCurrentPage = 'dashboard';
+  }
+
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
     if (isContactDetail) {
@@ -293,13 +304,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           {aiAssistantOpen && (
             <AiChatSidebar
               onClose={() => setAiAssistantOpen(false)}
-              currentPage={
-                isContactDetail
-                  ? 'contact-detail'
-                  : isCompanies
-                    ? 'companies'
-                    : 'dashboard'
-              }
+              currentPage={aiChatCurrentPage}
               selectedData={
                 isContactDetail && selectedEntityId
                   ? { entity_id: selectedEntityId }

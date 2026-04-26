@@ -3,7 +3,7 @@
  * Chat IPC Client — typed wrapper around the `kg:chat:*` channel family.
  *
  * Renderer-side code SHOULD import `chatClient` from here instead of
- * reaching directly into `window.kg.chat.*`. That keeps a single seam
+ * reaching directly into `globalThis.kg.chat.*`. That keeps a single seam
  * between components/hooks and the preload surface, so:
  *   - Channel names live in one place (easier to rename, audit, mock)
  *   - Return-type contracts are centralized
@@ -59,40 +59,40 @@ export interface StoredChatMessage {
 /** All chat IPC routed through a single typed client. */
 export const chatClient = {
   // ── Extraction + enrichment + queries ───────────────────────────
-  extract: (params: { message: string }) => window.kg.chat.extract(params),
+  extract: (params: { message: string }) => globalThis.kg.chat.extract(params),
 
   confirmSuggestion: (params: {
     suggestion_id: string;
     action: 'confirm' | 'dismiss';
-  }) => window.kg.chat.confirmSuggestion(params),
+  }) => globalThis.kg.chat.confirmSuggestion(params),
 
-  confirmBatch: (params: any) => window.kg.chat.confirmBatch(params),
+  confirmBatch: (params: any) => globalThis.kg.chat.confirmBatch(params),
 
   enrich: (params: {
     message: string;
     target_entity_id: string;
     session_id: string;
-  }) => window.kg.chat.enrich(params),
+  }) => globalThis.kg.chat.enrich(params),
 
   confirmEnrichment: (params: {
     enrichment_id: string;
     target_entity_id: string;
     action: 'confirm' | 'dismiss';
     session_id?: string;
-  }) => window.kg.chat.confirmEnrichment(params),
+  }) => globalThis.kg.chat.confirmEnrichment(params),
 
   query: (params: { message: string; session_id?: string }) =>
-    window.kg.chat.query(params),
+    globalThis.kg.chat.query(params),
 
   // ── Session lifecycle ────────────────────────────────────────────
   session: {
     saveMessage: (params: {
       session_id: string;
       message: SaveChatMessageInput;
-    }) => window.kg.chat.session.saveMessage(params),
+    }) => globalThis.kg.chat.session.saveMessage(params),
 
     loadHistory: (params: { session_id: string }) =>
-      window.kg.chat.session.loadHistory(params),
+      globalThis.kg.chat.session.loadHistory(params),
 
     /**
      * P-35: returns the caller's most recent session id so the renderer
@@ -100,7 +100,7 @@ export const chatClient = {
      * for fresh installs with no prior conversation.
      */
     latest: (): Promise<ServiceResult<{ session_id: string | null }>> =>
-      window.kg.chat.session.latest(),
+      globalThis.kg.chat.session.latest(),
   },
 };
 

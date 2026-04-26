@@ -202,9 +202,9 @@ describe('ChatExtractionService - Batch Extraction (Story 38-2)', () => {
       );
 
       expect(tags).toHaveLength(2);
-      expect(tags.map((t) => t.name).sort()).toEqual(
-        ['investor', 'networking'].sort()
-      );
+      expect(
+        tags.map((t) => t.name).sort((a, b) => a.localeCompare(b))
+      ).toEqual(['investor', 'networking'].sort((a, b) => a.localeCompare(b)));
     });
 
     it('should return empty array when no tags found', async () => {

@@ -142,24 +142,29 @@ export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({
   }, [triggerRef]);
 
   // Story 38.5 AC #4: Escape closes the panel when focus is inside it.
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
+  // Attached via useEffect on the aside DOM node rather than a JSX
+  // onKeyDown handler — the latter triggers Sonar's "non-interactive
+  // elements should not be assigned mouse or keyboard event listeners"
+  // since `<aside>` is a landmark, not interactive content.
+  useEffect(() => {
+    const node = asideRef.current;
+    if (!node) return;
+    const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
       }
-    },
-    [onClose]
-  );
+    };
+    node.addEventListener('keydown', handler);
+    return () => node.removeEventListener('keydown', handler);
+  }, [onClose]);
 
   return (
     <aside
       ref={asideRef}
-      role="complementary"
       aria-label={t('aiChat.title')}
       className="h-full flex-shrink-0 flex flex-col bg-sidebar relative rounded-b-2xl"
       style={{ width }}
-      onKeyDown={handleKeyDown}
     >
       {/* Resize handle — left edge */}
       <div

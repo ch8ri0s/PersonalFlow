@@ -178,7 +178,7 @@ export async function applyRelationProposals(
       to: targetId,
       type: rel.relation_type,
     });
-    if (relResult && relResult.success === false) {
+    if (relResult?.success === false) {
       const err =
         relResult.error ?? `Failed to create ${rel.relation_type} relation`;
       logger.warn('ChatEnrichmentRelations: relation creation failed', {

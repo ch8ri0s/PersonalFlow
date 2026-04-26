@@ -17,6 +17,24 @@ vi.mock('../../../../src/renderer/src/stores/uiStore', () => ({
     selector({ toggleAiAssistant: toggleMock }),
 }));
 
+// Hoisted to outer scope so it isn't redeclared on each describe
+// invocation (Sonar: "Move function 'fireKey' to the outer scope").
+function fireKey(
+  key: string,
+  options: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}
+): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', {
+    key,
+    metaKey: options.metaKey ?? false,
+    ctrlKey: options.ctrlKey ?? false,
+    shiftKey: options.shiftKey ?? false,
+    bubbles: true,
+    cancelable: true,
+  });
+  globalThis.dispatchEvent(event);
+  return event;
+}
+
 describe('useAiChatShortcut', () => {
   beforeEach(() => {
     toggleMock.mockReset();
@@ -25,22 +43,6 @@ describe('useAiChatShortcut', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
-
-  function fireKey(
-    key: string,
-    options: { metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } = {}
-  ) {
-    const event = new KeyboardEvent('keydown', {
-      key,
-      metaKey: options.metaKey ?? false,
-      ctrlKey: options.ctrlKey ?? false,
-      shiftKey: options.shiftKey ?? false,
-      bubbles: true,
-      cancelable: true,
-    });
-    globalThis.dispatchEvent(event);
-    return event;
-  }
 
   it('toggles on ⌘⇧A (Mac)', () => {
     renderHook(() => useAiChatShortcut());

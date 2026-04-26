@@ -23,18 +23,11 @@ import {
 } from 'libphonenumber-js';
 
 function resolveSystemCountry(): CountryCode {
-  try {
-    const electronModule = 'electron';
-    // Dynamic name so bundlers don't try to resolve it.
-    const electron = require(electronModule);
-    const app = electron?.app;
-    if (app && typeof app.getLocaleCountryCode === 'function') {
-      const code = app.getLocaleCountryCode();
-      if (code && /^[A-Z]{2}$/.test(code)) return code as CountryCode;
-    }
-  } catch {
-    // Not in Electron — fall through.
-  }
+  // Migrations run at app boot from inside the Electron main process,
+  // but we cannot statically import 'electron' here (this file is also
+  // compiled for the MCP build that has no Electron). Read the locale
+  // from environment variables — set by Electron's bootstrap on macOS
+  // and Linux, plus generally available on the OS shell.
   const env = process.env.LANG || process.env.LC_ALL || '';
   const match = /_([A-Z]{2})\b/.exec(env);
   if (match) return match[1] as CountryCode;

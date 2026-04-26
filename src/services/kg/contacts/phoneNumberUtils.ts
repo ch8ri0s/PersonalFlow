@@ -40,28 +40,25 @@ export interface NormalizedPhone {
 let cachedSystemCountry: CountryCode | null = null;
 
 /**
- * Resolve the user's default country from the Electron app locale
- * (main process) or the browser locale (renderer / tests). Cached per
- * process because the system locale cannot change without a restart.
+ * Allow the Electron main process to inject its detected locale country
+ * (via app.getLocaleCountryCode()) at startup. The util cannot call
+ * Electron itself — a static `import 'electron'` would crash in the
+ * renderer / Node tests / migrations, and a dynamic `require()` is
+ * flagged by Sonar as a security hotspot. Callers who know they're in
+ * Electron should call this once at app boot.
+ */
+export function setSystemDefaultCountry(country: CountryCode | null): void {
+  cachedSystemCountry = country;
+}
+
+/**
+ * Resolve the user's default country. Returns the value previously set
+ * via setSystemDefaultCountry(), otherwise falls back to the browser /
+ * Node locale, otherwise US. Cached per process because the system
+ * locale cannot change without a restart.
  */
 export function getSystemDefaultCountry(): CountryCode {
   if (cachedSystemCountry) return cachedSystemCountry;
-
-  // Electron main: app.getLocaleCountryCode() returns ISO-3166 alpha-2.
-  try {
-    const electronModule = 'electron';
-    const electron = require(electronModule);
-    const app = electron?.app;
-    if (app && typeof app.getLocaleCountryCode === 'function') {
-      const code = app.getLocaleCountryCode();
-      if (code && /^[A-Z]{2}$/.test(code)) {
-        cachedSystemCountry = code as CountryCode;
-        return cachedSystemCountry;
-      }
-    }
-  } catch {
-    // Not in Electron main — fall through.
-  }
 
   // Renderer / test fallback: browser locale.
   try {

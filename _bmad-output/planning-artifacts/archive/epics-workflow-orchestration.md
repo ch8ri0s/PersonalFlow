@@ -32,6 +32,7 @@ FR-WO5: Users can navigate to workflow results (e.g., "Created 47 suggestions �
 FR-WO6: The system persists workflow activity history to SQLite for crash recovery and historical review
 
 **Extends existing PRD FRs:**
+
 - FR72: Users can monitor the progress of data import operations including entity count and completion status → extended to all workflow types
 - FR38: Users can view an audit log showing all data flow events → Activity Center provides transparent background operation visibility
 
@@ -45,6 +46,7 @@ NFR-WO4: Sidebar activity section must be responsive — hidden when empty, max 
 ### Additional Requirements
 
 **Architecture Requirements:**
+
 - AR1: No new external dependencies — leverages existing SQLite, IPC handler factory pattern, EventEmitter listeners
 - AR2: Follows existing naming conventions — snake_case in backend (workflow_activities table, ActivityRegistryService), camelCase in frontend (useActivityCenter hook, ActivityCard component)
 - AR3: IPC channels follow {domain}:{action} pattern: activity:list, activity:get, activity:cancel, activity:progress (push event)
@@ -55,6 +57,7 @@ NFR-WO4: Sidebar activity section must be responsive — hidden when empty, max 
 - AR8: Each existing workflow integration requires only ~8-15 lines of changes (optional dependency, null-safe)
 
 **UX Requirements (Cowork-Inspired):**
+
 - UX1: Sidebar-integrated design — bottom section of left sidebar, above user dropdown
 - UX2: Stage indicators per workflow: ● Scanning → ○ Extract → ○ Suggest (filled/empty/spinning circles)
 - UX3: Collapsed sidebar: activity icon with badge dot when active workflows exist
@@ -64,25 +67,25 @@ NFR-WO4: Sidebar activity section must be responsive — hidden when empty, max 
 
 ### FR Coverage Map
 
-| Requirement | Story | Description |
-|---|---|---|
-| FR-WO1 (partial) | 15.1 | Gmail scan registered and visible via IPC |
-| FR-WO1 (full UI) | 15.2 | Active workflows visible in sidebar |
-| FR-WO1 (complete) | 15.3 | All workflows registered |
-| FR-WO2 | 15.2 | Recent/failed activities with timestamps |
-| FR-WO3 | 15.1 | Cancel active workflow (backend + IPC) |
-| FR-WO4 | 15.3 | Retry failed workflows |
-| FR-WO5 | 15.2 | Artifact links to workflow results |
-| FR-WO6 | 15.1 | SQLite persistence for crash recovery |
-| NFR-WO1 | 15.1 | In-memory map + SQLite on state transitions only; IPC throttled to max 1/sec per activity |
-| NFR-WO2 | 15.2 | WCAG 2.1 AA accessibility (aria-live, keyboard nav, color + icon) |
-| NFR-WO3 | 15.1 | Optional dependency, null-safe; all existing tests pass without modification |
-| NFR-WO4 | 15.2 | Responsive sidebar; visible without scrolling in standard layout |
-| AR1-AR3, AR6-AR7 | 15.1 | Backend patterns, listener pattern, IPC channels |
-| AR4 | 15.2 | Stage indicators, expandable sections |
-| AR5 | 15.3 | Notification escalation tiers (defined per workflow) |
-| AR8 | 15.3 | ~8-15 lines per workflow integration |
-| UX1-UX6 | 15.2 | Cowork-inspired sidebar design |
+| Requirement       | Story | Description                                                                               |
+| ----------------- | ----- | ----------------------------------------------------------------------------------------- |
+| FR-WO1 (partial)  | 15.1  | Gmail scan registered and visible via IPC                                                 |
+| FR-WO1 (full UI)  | 15.2  | Active workflows visible in sidebar                                                       |
+| FR-WO1 (complete) | 15.3  | All workflows registered                                                                  |
+| FR-WO2            | 15.2  | Recent/failed activities with timestamps                                                  |
+| FR-WO3            | 15.1  | Cancel active workflow (backend + IPC)                                                    |
+| FR-WO4            | 15.3  | Retry failed workflows                                                                    |
+| FR-WO5            | 15.2  | Artifact links to workflow results                                                        |
+| FR-WO6            | 15.1  | SQLite persistence for crash recovery                                                     |
+| NFR-WO1           | 15.1  | In-memory map + SQLite on state transitions only; IPC throttled to max 1/sec per activity |
+| NFR-WO2           | 15.2  | WCAG 2.1 AA accessibility (aria-live, keyboard nav, color + icon)                         |
+| NFR-WO3           | 15.1  | Optional dependency, null-safe; all existing tests pass without modification              |
+| NFR-WO4           | 15.2  | Responsive sidebar; visible without scrolling in standard layout                          |
+| AR1-AR3, AR6-AR7  | 15.1  | Backend patterns, listener pattern, IPC channels                                          |
+| AR4               | 15.2  | Stage indicators, expandable sections                                                     |
+| AR5               | 15.3  | Notification escalation tiers (defined per workflow)                                      |
+| AR8               | 15.3  | ~8-15 lines per workflow integration                                                      |
+| UX1-UX6           | 15.2  | Cowork-inspired sidebar design                                                            |
 
 ## Epic List
 

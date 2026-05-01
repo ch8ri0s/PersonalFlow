@@ -1,0 +1,509 @@
+---
+stepsCompleted:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 30
+  - 'epic24-stories'
+  - 'epic24-validated'
+  - 'epic25-27-graph-intelligence'
+  - 'epic28-posthog-design'
+  - 'epic28-stories'
+  - 'epic28-validated'
+  - 'epic34-37-plugin-architecture'
+  - 'epics-19-22-network-effect-validated'
+  - 'epics-39-43-observation-sourced-stories'
+  - 'epic-15-workflow-orchestration-validated'
+  - 'epic-38-ai-chat-design'
+workflowType: 'epics'
+inputDocuments:
+  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/architecture.md
+  - _bmad-output/planning-artifacts/ux-design-specification.md
+  - docs/architecture-decisions/plugin-architecture-analysis.md
+  - docs/plans/2026-03-03-network-effect-blind-matchmaker-design.md
+  - .scratch/2026-04-08-adr-observation-sourced-architecture.md
+  - implementation-plan-workflow-orchestration-activity-center.md
+mergedAt: '2026-04-26'
+mergedFrom:
+  - 'epics.md (Epics 1-16, 23-29, 32, 34-37) — primary source'
+  - 'epics-network-effect.md (Epics 19-22)'
+  - 'epics-ai-chat.md (Epic 38, design-only)'
+  - 'epics-observation-sourced.md (Epics 39-43; Epic 43 deferred)'
+  - 'architecture-remediation-epics.md (Appendix A1-A5, draft)'
+  - 'epics-workflow-orchestration.md (verified content-identical to Epic 15, archived)'
+epicNumberGaps: [17, 18, 30, 31, 33]
+shardingStrategy: 'one-file-per-epic'
+epic30AddedAt: '2026-03-17'
+epic30Summary: 'MCP Server with Plugin Architecture — AI agent access to PersonalFLOW via stdio, 10 tools, 3 prompts, 3 MVP plugins'
+epic34AddedAt: '2026-03-29'
+epic34Summary: 'Plugin Core Infrastructure & Gmail Plugin Extraction — IPluginContext, IConnectorPlugin, PluginRegistry, ESLint boundary, Gmail as first proof'
+epic35AddedAt: '2026-03-29'
+epic35Summary: 'LinkedIn Plugin Extraction — Electron-side service + HTTP server isolated as connector plugin'
+epic36AddedAt: '2026-03-29'
+epic36Summary: 'Apple Contacts Plugin Extraction — DEFERRED to Phase 2, deepest coupling'
+epic37AddedAt: '2026-03-29'
+epic37Summary: 'Outlook 365 Integration Plugin — new plugin from day one, Microsoft Graph API'
+---
+
+# PersonalFlow — Epic Breakdown (Index)
+
+## Overview
+
+This is the **canonical entry point** for PersonalFlow's epic and story breakdown. The full project scope is sharded across one file per epic in this `epics/` folder. The original monolithic `epics.md` and topic-scoped supplemental files have been merged into this sharded structure on **2026-04-26** and the originals moved to `archive/`.
+
+**Why sharded:** keeps each epic file under ~1,000 lines for editor/diff/LLM ergonomics, allows parallel edits without merge conflicts, and lets each epic carry its own status and dependencies in frontmatter.
+
+**Coverage:** 39 product epics (numbers 1–44, with intentional gaps at 17, 18, 30, 31, 33) plus an Architecture Remediation appendix (A1–A5 = 5 epics). Total: 44 work units.
+
+## FR Namespacing Convention
+
+The original source files used bare `FR1`, `FR2`, … numbering, which caused **ID collisions** across topic tracks (e.g. main `FR1` ≠ network-effect `FR1` ≠ observation-sourced `FR1`). To preserve unambiguous cross-references inside this index, requirement IDs from topic tracks are referred to with a prefix:
+
+| Track                            | Source file                  | ID prefix in this index  |
+| -------------------------------- | ---------------------------- | ------------------------ |
+| Main product                     | epics.md                     | `FR1`–`FR78` (no prefix) |
+| Network Effect                   | epics-network-effect.md      | `FR-NE1`–`FR-NE22`       |
+| Observation-Sourced Architecture | epics-observation-sourced.md | `FR-OS1`–`FR-OS9`        |
+| AI Chat                          | epics-ai-chat.md             | `FR-AC1`–`FR-AC16`       |
+| Activity Center                  | (Epic 15)                    | `FR-WO1`–`FR-WO6`        |
+| LinkedIn Profile Tab             | (Epic 44)                    | `FR-LT1`–`FR-LT12`       |
+
+⚠️ **Note:** Per-epic files in this folder still reference the **bare FR numbers** as they appeared in the source files (e.g. `epic-19-network-identity-registration.md` references `FR1`, `FR2`, … from its own track). The prefixed form is used **only in this index** to distinguish tracks. If you re-author a per-epic file, you may either (a) keep the bare local IDs and rely on the file's `sourceFile` frontmatter for context, or (b) migrate to the prefixed form for a future cleanup pass.
+
+## Requirements Inventory
+
+### Functional Requirements
+
+**MVP (FR1-FR46):**
+
+FR1: Users can create contacts with structured fields (name, title, company, notes) directly in the Knowledge Graph
+FR2: Users can edit any field on an existing contact entity
+FR3: Users can delete a contact, with all associated relationships, observations, and linked data cascading correctly — full graph propagation guaranteed
+FR4: Users can merge two or more duplicate contacts into a single entity, preserving the union of all relationships and observations
+FR5: Users can view AI-detected duplicate contacts and decide whether to merge, dismiss, or defer each suggestion
+FR6: Users can search for contacts by name, email, company, or any stored observation using text search
+FR7: Users can search for contacts using semantic (meaning-based) search across the full Knowledge Graph
+FR8: Users can view the complete profile of a contact including all relationships, career history, observations, linked entities, and most recent interaction date
+FR9: Users can undo a contact merge operation, restoring the original separate entities
+FR10: The system can automatically extract and associate company entities from connected Gmail account data during import
+FR11: Users can create and edit company entities with structured fields
+FR12: Users can link contacts to companies with typed relationships (e.g., "works_at", "formerly_at")
+FR13: Users can view all contacts associated with a given company
+FR14: The system can classify companies by inferred attributes (industry, size category) when sufficient data is available
+FR15: Users can record a contact's job history across multiple companies as a timeline of positions
+FR16: Users can view a contact's career history showing company transitions over time
+FR17: Users can add freeform observations (notes, context, meeting notes) to any entity
+FR18: Users can view all observations associated with a contact, company, or relationship
+FR19: Users can view the date of their most recent interaction with any contact
+FR20: Users can traverse the Knowledge Graph to discover multi-degree connections between any two entities
+FR21: Users can explore a contact's or company's network to find indirect connections (2nd and 3rd degree)
+FR22: Users can view the relationship chain between themselves and any entity
+FR23: The system can present graph traversal results showing the path and relationship types between entities
+FR24: Users can connect their Gmail account via OAuth to discover contacts from email history
+FR25: The system can discover contacts, companies, and relationships from connected Gmail account data
+FR26: Users can review and approve contacts discovered through Gmail import before they are added to the graph
+FR27: Users can revoke Gmail access at any time, with clear confirmation of what happens to already-imported data
+FR28: The system can refresh Gmail import to discover new contacts from recent emails
+FR29: The system can extract structured entities (contacts, companies) from email metadata using on-device AI
+FR30: The system can compute similarity between entities to enable semantic search and duplicate detection
+FR31: The system can detect potential duplicate contacts using similarity analysis
+FR32: The system can operate all AI features using bundled on-device models without any network connectivity
+FR33: The system can fall back between AI providers based on availability, ensuring AI features degrade gracefully
+FR34: All AI-generated suggestions require explicit user confirmation before being applied to the Knowledge Graph
+FR35: Users can view exactly where their data is stored (database file path) from within the application
+FR36: Users can view encryption status of their data
+FR37: Users can manage consent per integration (Gmail, Mac Contacts, LinkedIn, future MCP) independently
+FR38: Users can view an audit log showing all data flow events (what synced, where, when) including AI processing operations
+FR39: Users can export their complete contact graph in standard formats including vCard and CSV
+FR40: Users can use all core features (CRUD, search, graph traversal) without any network connectivity
+FR41: The system securely stores all data locally with encryption and manages credentials using the operating system's native secure storage
+FR42: Users can view recently created or modified entities
+FR43: Users can configure application preferences (language, display settings)
+FR44: Users can view and manage connected integrations from a central settings panel
+FR45: Users can manage user profile information
+FR46: The application can check for, download, and install updates — both automatically and via user-initiated check
+
+**Growth (FR47-FR59):**
+
+FR47: Users can import contacts from Mac Contacts (macOS only) into the Knowledge Graph
+FR48: The system can detect changes in imported Mac Contacts (job changes, phone updates, company moves) and surface them to the user
+FR49: Users can import contacts from CSV files with intelligent field mapping
+FR50: Users can export contacts to CSV with configurable field selection
+FR51: Users can view meeting history linked to contacts from calendar data for relationship context
+FR52: Users can view a relationship strength score based on interaction frequency and recency
+FR53: Users can view a visual timeline of interactions with any contact or company
+FR54: Users can view a network visualization showing how contacts and companies are connected
+FR55: Users can write back changes to Mac Contacts with explicit consent and conflict resolution (bidirectional sync)
+FR56: The system can infer company associations from email body content (Growth AI capability)
+FR57: Users can access recently and frequently visited entities for faster navigation
+FR58: Users can save or bookmark discovered relationship paths for future reference
+FR59: Users can enhance contact and company profiles with publicly accessible LinkedIn profile data
+
+**Vision (FR60-FR64):**
+
+FR60: External LLM clients can query PersonalFlow's Knowledge Graph through an MCP server interface with granular access controls
+FR61: Users can receive proactive AI-generated relationship suggestions
+FR62: Users can explore an interactive graph visualization showing relationship clusters and hidden connections
+FR63: Users can sync contacts bidirectionally with Android devices
+FR64: Teams can optionally share relationship graphs with privacy controls
+
+**Cross-Cutting (FR65-FR74):**
+
+FR65: Users can use the application without creating an account or providing personal information
+FR66: Users can view graph statistics including entity count, relationship count, and growth indicators
+FR67: The system does not collect or transmit usage telemetry unless the user explicitly opts in
+FR68: Users can view plain-language descriptions of what data each integration accesses before enabling it
+FR69: The system displays confidence indicators alongside AI-generated suggestions where applicable
+FR70: The system indicates connectivity status and which features require network access
+FR71: The system does not transmit data to advertising networks, behavioral profiling systems, or third parties
+FR72: Users can monitor the progress of data import operations including entity count and completion status
+FR73: The application guides new users toward connecting Gmail or adding their first contact through a first-run onboarding experience
+FR74: Users can create a new entity directly from a search context when no existing match is found
+
+### NonFunctional Requirements
+
+**Performance:**
+
+- NFR-P1: Modal/dialog load time <200ms
+- NFR-P2: Text search response <200ms
+- NFR-P3: Semantic search response <1s
+- NFR-P4: Graph traversal (10K entities) <3s
+- NFR-P5: Graph traversal (50K entities) <5s
+- NFR-P6: Gmail import (100 contacts) <10 minutes
+- NFR-P7: Entity CRUD operations <100ms
+- NFR-P8: AI entity extraction <5s per batch
+- NFR-P9: AI duplicate detection scan <30s for 1K entities
+- NFR-P10: Application cold start <5s to interactive
+- NFR-P11: Application warm start <2s to interactive
+
+**Security & Privacy:**
+
+- NFR-S1: All data at rest encrypted using SQLite encryption (AES-256 or equivalent)
+- NFR-S2: Encryption keys managed through OS native credential store
+- NFR-S3: OAuth tokens stored in OS credential store with scoped permissions
+- NFR-S4: No data transmitted unless user explicitly enables integration
+- NFR-S5: All IPC communication uses typed, validated API surface
+- NFR-S6: Preload script exposes only explicitly defined API methods
+- NFR-S7: All user-provided input sanitized before database operations
+- NFR-S8: Export files written to user-selected directories only
+- NFR-S9: Audit log tamper-resistant — append-only, visible to user
+- NFR-S10: Privacy by Design — zero data collection by default
+
+**Data Integrity:**
+
+- NFR-D1: Graph consistency — dependent relationships reflect changes within same operation cycle
+- NFR-D2: Cascading delete — all associated data removed atomically
+- NFR-D3: Merge atomicity — complete fully or roll back entirely
+- NFR-D4: Undo merge integrity — restore both entities with pre-merge relationships
+- NFR-D5: Import idempotency — no duplicate entities on re-import
+- NFR-D6: WAL mode for crash resilience
+- NFR-D7: Duplicate rate <5% across contact base
+- NFR-D8: Entity extraction accuracy >90%
+- NFR-D9: Duplicate detection precision >85%
+
+**Reliability:**
+
+- NFR-R1: Application crash does not result in data loss
+- NFR-R2: Auto-update failure does not prevent application use
+- NFR-R3: AI provider failure does not prevent core features
+- NFR-R4: Network connectivity loss does not interrupt active work
+- NFR-R5: Database file corruption detected and reported
+- NFR-R6: Gmail OAuth token expiry handled gracefully
+
+**Scalability:**
+
+- NFR-SC1: Search performance degrades linearly with entity count
+- NFR-SC2: Graph traversal algorithms handle dense relationship graphs
+- NFR-SC3: Memory usage scales proportionally with loaded data
+- NFR-SC4: SQLite database file size <500MB at 50K entities with embeddings
+
+**Accessibility:**
+
+- NFR-A1: Full keyboard navigation — all features accessible without mouse
+- NFR-A2: Screen reader compatibility — semantic HTML, ARIA labels
+- NFR-A3: Color contrast meets WCAG 2.1 AA (4.5:1 text, 3:1 UI)
+- NFR-A4: Focus indicators visible on all interactive elements
+- NFR-A5: No information conveyed by color alone
+
+**Integration:**
+
+- NFR-I1: Gmail OAuth flow completes within 30 seconds
+- NFR-I2: Gmail import is resumable
+- NFR-I3: Mac Contacts import performs pre-import validation
+- NFR-I4: All integration errors produce user-readable messages
+- NFR-I5: Gmail API calls respect rate limits with automatic backoff
+- NFR-I6: MCP server responds to queries within <2s
+
+### Additional Requirements
+
+**From Architecture:**
+
+1. **AI Worker Isolation**: AI services must run in Electron utilityProcess with MessagePort communication (not main thread)
+2. **Background Task Scheduling**: SQLite-backed job queue with JobSchedulerService for FR36 (data retention), FR44 (import resume), FR63 (reminders)
+3. **Service Dependency Injection**: tsyringe with singleton-by-default for ~50+ services
+4. **Mac Contacts Integration**: node-mac-contacts native module with CNContactStore API, authorization states handling
+5. **Auto-Updates**: electron-updater v6.7.3 with GitHub Releases provider
+6. **Undo/Redo Architecture**: Custom Command Pattern with UndoableCommand interface, persistent for high-stakes operations
+7. **Accessibility Testing**: @axe-core/react (dev) + jest-axe (CI) pipeline
+8. **Starter Template**: N/A — Brownfield project (v1.0.5)
+9. **Transformation Boundary**: snake_case ↔ camelCase transformation happens ONLY at IPC handlers
+10. **ServiceErrorFactory**: Centralized error creation with typed ErrorCode enum
+11. **IPC Channel Naming**: {domain}:{action} format (e.g., entity:create, macContacts:sync)
+12. **Relation Type Registry**: Closed RelationType enum — new types require PR review
+13. **Handler Size Limit**: 500-line threshold for splitting handlers by operation type
+14. **Job Registry Validation**: All jobs registered with execute() and timeout() methods
+
+**From UX Design:**
+
+1. **Cmd+K Command Palette**: Primary navigation entry point with fuzzy search across contacts, companies, commands
+2. **Click-to-Edit Everywhere**: No edit mode toggle, immediate persistence, undo support
+3. **Suggestions Inbox**: Staging area for AI-discovered contacts before graph entry
+4. **Menu Bar Widget**: Quick lookup without full app launch for meeting prep
+5. **Inline Editing with Entity Linking**: Company field edits search existing companies first
+6. **Framer Motion Wrapper Components**: AnimatedCard, AnimatedListItem, AnimatedModal, etc.
+7. **Design System**: shadcn/ui + Radix UI + Tailwind CSS v4 with cva variants
+8. **Color System**: Primary blue, semantic colors, graph-specific node colors
+9. **Typography**: System fonts, 1.25 type scale, information density optimization
+10. **Reduced Motion Support**: Respect prefers-reduced-motion for all animations
+11. **WCAG 2.1 AA Retrofit**: Systematic accessibility audit across 361+ components
+12. **Dark Mode**: True dark with CSS variables, system preference detection
+13. **Relationship Intelligence Surfacing**: Connection revelation, neglected relationship alerts
+14. **Blended Information Display**: User-entered and AI-discovered data unified
+
+### FR Coverage Map
+
+| FR     | Epic            | Description                                                                                      |
+| ------ | --------------- | ------------------------------------------------------------------------------------------------ |
+| FR1    | Epic 1          | Create contacts with structured fields                                                           |
+| FR2    | Epic 1          | Edit contact fields                                                                              |
+| FR3    | Epic 1          | Delete contact with cascade                                                                      |
+| FR4    | Epic 4          | Merge duplicate contacts                                                                         |
+| FR5    | Epic 4          | View AI-detected duplicates                                                                      |
+| FR6    | Epic 3          | Text search for contacts                                                                         |
+| FR7    | Epic 3          | Semantic search across KG                                                                        |
+| FR8    | Epic 1          | View complete contact profile                                                                    |
+| FR9    | Epic 4          | Undo contact merge                                                                               |
+| FR10   | Epic 5          | Extract companies from Gmail                                                                     |
+| FR11   | Epic 1          | Create/edit company entities                                                                     |
+| FR12   | Epic 1          | Link contacts to companies                                                                       |
+| FR13   | Epic 1          | View contacts by company                                                                         |
+| FR14   | Epic 1          | Company classification                                                                           |
+| FR15   | Epic 1          | Record job history                                                                               |
+| FR16   | Epic 1          | View career history                                                                              |
+| FR17   | Epic 1          | Add observations to entities                                                                     |
+| FR18   | Epic 1          | View observations                                                                                |
+| FR19   | Epic 3          | View last interaction date                                                                       |
+| FR20   | Epic 3          | Traverse KG for connections                                                                      |
+| FR21   | Epic 3          | Explore multi-degree connections                                                                 |
+| FR22   | Epic 3          | View relationship chain                                                                          |
+| FR23   | Epic 3          | Graph traversal results                                                                          |
+| FR24   | Epic 5          | Gmail OAuth connection                                                                           |
+| FR25   | Epic 5          | Discover contacts from Gmail                                                                     |
+| FR26   | Epic 5          | Review Gmail suggestions                                                                         |
+| FR27   | Epic 5          | Revoke Gmail access                                                                              |
+| FR28   | Epic 5          | Refresh Gmail import                                                                             |
+| FR29   | Epic 2          | AI entity extraction                                                                             |
+| FR30   | Epic 2          | AI similarity computation                                                                        |
+| FR31   | Epic 4          | AI duplicate detection                                                                           |
+| FR32   | Epic 2          | On-device AI operation                                                                           |
+| FR33   | Epic 2          | AI provider fallback                                                                             |
+| FR34   | Epic 2          | AI requires user confirmation                                                                    |
+| FR35   | Epic 6          | View data storage location                                                                       |
+| FR36   | Epic 6          | View encryption status                                                                           |
+| FR37   | Epic 6          | Manage consent per integration                                                                   |
+| FR38   | Epic 6          | View audit log                                                                                   |
+| FR39   | Epic 6          | Export contact graph                                                                             |
+| FR40   | Epic 6          | Offline operation                                                                                |
+| FR41   | Epic 6          | Secure local storage                                                                             |
+| FR42   | Epic 1          | View recent entities                                                                             |
+| FR43   | Epic 7          | Configure preferences                                                                            |
+| FR44   | Epic 7          | Manage integrations panel                                                                        |
+| FR45   | Epic 7          | Manage user profile                                                                              |
+| FR46   | Epic 7          | Auto-updates                                                                                     |
+| FR47   | Epic 9          | Import Mac Contacts                                                                              |
+| FR48   | Epic 9          | Detect Mac Contacts changes                                                                      |
+| FR49   | Epic 10         | CSV import                                                                                       |
+| FR50   | Epic 10         | CSV export                                                                                       |
+| FR51   | Epic 11         | View meeting history                                                                             |
+| FR52   | Epic 11         | Relationship strength score                                                                      |
+| FR53   | Epic 11         | Interaction timeline                                                                             |
+| FR54   | Epic 11         | Network visualization                                                                            |
+| FR55   | Epic 9          | Bidirectional Mac Contacts sync                                                                  |
+| FR56   | Epic 11         | Company inference from email                                                                     |
+| FR57   | Epic 3          | Recent/frequent navigation                                                                       |
+| FR58   | Epic 3          | Save relationship paths                                                                          |
+| FR59   | Epic 12         | LinkedIn enrichment                                                                              |
+| FR60   | Epic 13         | MCP server interface                                                                             |
+| FR61   | Epic 13         | Proactive AI suggestions                                                                         |
+| FR62   | Epic 14         | Interactive graph visualization                                                                  |
+| FR63   | Epic 14         | Android sync                                                                                     |
+| FR64   | Epic 14         | Team graph sharing                                                                               |
+| FR65   | Epic 6          | No account required                                                                              |
+| FR66   | Epic 7          | Graph statistics                                                                                 |
+| FR67   | Epic 6, Epic 28 | No telemetry by default (Epic 6: UI toggle + policy; Epic 28: end-to-end PostHog implementation) |
+| FR68   | Epic 6          | Integration descriptions                                                                         |
+| FR69   | Epic 2          | AI confidence indicators                                                                         |
+| FR70   | Epic 7          | Connectivity status                                                                              |
+| FR71   | Epic 6          | No third-party transmission                                                                      |
+| FR72   | Epic 7          | Import progress monitoring                                                                       |
+| FR73   | Epic 8          | First-run onboarding                                                                             |
+| FR74   | Epic 1          | Create entity from search                                                                        |
+| FR72   | Epic 15         | Unified workflow progress monitoring (extends Epic 7 coverage)                                   |
+| FR38   | Epic 15         | Activity Center provides transparent background operation visibility (extends Epic 6 coverage)   |
+| FR-WO1 | Epic 15         | View all active background workflows with real-time progress                                     |
+| FR-WO2 | Epic 15         | View recently completed and failed workflow activities                                           |
+| FR-WO3 | Epic 15         | Cancel an active background workflow                                                             |
+| FR-WO4 | Epic 15         | Retry a failed workflow                                                                          |
+| FR-WO5 | Epic 15         | Navigate to workflow results via artifact links                                                  |
+| FR-WO6 | Epic 15         | Persist workflow activity history to SQLite                                                      |
+| FR54   | Epic 16         | Network visualization with Tag nodes (extends Epic 11 coverage)                                  |
+| FR62   | Epic 16         | Interactive graph exploration with sidebar controls (extends Epic 14 coverage)                   |
+| FR66   | Epic 16         | Graph statistics in sidebar (extends Epic 7 coverage)                                            |
+| FR7    | Epic 16         | Semantic search in command palette (extends Epic 3 coverage)                                     |
+| FR29   | Epic 23         | Upgraded entity extraction with Gemma 3 1B IT (improves Epic 2 quality)                          |
+| FR30   | Epic 23         | Upgraded similarity/dedup reasoning with Gemma 3 1B IT (improves Epic 2 quality)                 |
+| FR75   | Epic 29         | Multi-tier LLM provider abstraction (in-app SLM, local Ollama, cloud Claude/OpenAI)              |
+| FR76   | Epic 29         | Natural language Knowledge Graph query via LLM-powered query planning                            |
+| FR77   | Epic 29         | Privacy-enforced cloud AI with opt-in consent and PII routing middleware                         |
+| FR78   | Epic 29         | Cloud AI provider settings UI with API key management and usage tracking                         |
+
+## Identified Gaps (Out of Current Scope)
+
+The following capabilities were identified during persona focus group review as valuable but not currently covered by functional requirements. These should be considered for future PRD updates:
+
+| Gap                             | Persona            | Notes                                                                                    |
+| ------------------------------- | ------------------ | ---------------------------------------------------------------------------------------- |
+| Calendar Integration            | Sarah (Sales Pro)  | Sync with Google Calendar, view upcoming meetings with contacts. Critical for call prep. |
+| Email Templates & Send Tracking | Sarah (Sales Pro)  | Follow-up sequences and open tracking. Consider for Growth tier.                         |
+| Data Residency Report           | Alex (Privacy Pro) | Generate report proving all data is local for compliance conversations.                  |
+| Deal/Pipeline Tracking          | Jordan (Founder)   | Simple kanban board for tracking fundraising or sales deals per contact.                 |
+| CRM-Specific Import Wizards     | Jordan (Founder)   | Beyond CSV - import from HubSpot, Salesforce, etc. Consider for Growth tier.             |
+
+---
+
+## Topic-Scoped Requirements (full lists in source files)
+
+The following requirement sets came from supplemental epic files. Their full text is preserved in `archive/<source-file>` and referenced from each per-epic file's `sourceFile` frontmatter. Summarised here for navigability.
+
+### FR-NE: Network Effect Requirements (Epics 19–22)
+
+22 functional requirements (`FR-NE1` … `FR-NE22`) covering: Clerk-based network join, X25519 key generation, contact-hash publishing to Convex, bloom-filter discovery (FR-NE7–FR-NE9), N+2 introduction request/grant/deny flow with 7-day expiry and 30-day cooldown (FR-NE10–FR-NE16), encrypted introduction card delivery (FR-NE14), and inbox UI (FR-NE17). 15 NFRs covering zero-knowledge relay, E2E encryption (X25519 + HKDF-SHA256 + AES-256-GCM), GDPR right-to-erasure, additive architecture, secure key storage, and strict N+2 boundary.
+
+→ Full inventory: `archive/epics-network-effect.md` (lines 23–111).
+
+### FR-OS: Observation-Sourced Architecture Requirements (Epics 39–43)
+
+9 functional requirements (`FR-OS1` … `FR-OS9`) covering: persisted field provenance from merges (FR-OS1–FR-OS2), per-field-change observation emission within entity-update transactions (FR-OS3–FR-OS4), three-way field-strategy registry — single/multi/manual — with `GoldenRecordBuilder` refactor (FR-OS5–FR-OS6), offline `rebuild-entity-from-observations` admin command with divergence reporting (FR-OS7–FR-OS8), and deferred replay-based merge undo (FR-OS9, see Epic 43). 7 NFRs covering write-latency budget on 16k+ entity DB, transaction atomicity, 10% storage-growth bound at 12 months, no flag-day rollout, read-path isolation, per-strategy test coverage, and observability of write latency.
+
+→ Full inventory: `archive/epics-observation-sourced.md` (lines 23–105).
+
+### FR-AC: AI Chat Requirements (Epic 38)
+
+16 functional requirements (`FR-AC1` … `FR-AC16`) covering: natural-language contact-encounter capture in right-sidebar chat, preview-card confirmation, contact/note/tag creation, multi-turn enrichment, MCP-reusable query patterns, V1-with-current-stack guarantee, enhancement modes when Epics 23/29 land, and NL Knowledge Graph queries.
+
+→ Full inventory: `archive/epics-ai-chat.md` (lines 30–89). BDD acceptance criteria for Stories 38.1–38.4 authored 2026-04-26 — see `epic-38-ai-chat.md`.
+
+### FR-WO: Activity Center Requirements (Epic 15)
+
+6 functional requirements (`FR-WO1` … `FR-WO6`) covering: workflow activity registry with IPC access, sidebar Activity section with up to 3 cards (active + recent), real-time progress via debounced IPC events, status/error/retry handling, navigable artifact links from completed activities, and complete coverage across all background workflows (Gmail scan, LinkedIn import, Apple sync, etc.). Verbatim Epic 15 content is preserved in `epic-15-activity-center.md`. The duplicate `epics-workflow-orchestration.md` was content-identical (whitespace-only diff) and is archived without merge.
+
+### FR-LT: LinkedIn Profile Tab Requirements (Epic 44)
+
+12 functional requirements (`FR-LT1` … `FR-LT12`) covering: in-tab LinkedIn profile display via Electron BrowserView with persistent session partition (FR-LT1–FR-LT3), profile-URL-based loading and search-fallback when no URL is stored (FR-LT4–FR-LT6), opt-in narrow DOM-selector diff for company/job-title only (FR-LT7–FR-LT9), and explicit-confirmation update flow that respects existing employment-relation career-history patterns and emits audit observations (FR-LT10–FR-LT12). 7 NFRs covering display-only privacy, partition isolation, i18n, accessibility, additive architecture, naming conventions, and BrowserView sandboxing.
+
+→ Authored 2026-04-26. Full inventory inline in `epic-44-linkedin-profile-tab.md`. Distinct from Epic 12 (LinkedIn Enrichment via public-data API) and Epic 35 (LinkedIn Plugin Extraction).
+
+---
+
+## Epic List
+
+### Foundation & MVP
+
+- [Epic 1: Core Contact & Company Management](./epic-01-core-contact-management.md) — _validated_
+- [Epic 2: Local AI Infrastructure](./epic-02-local-ai-infrastructure.md) — _validated_
+- [Epic 3: Search & Discovery](./epic-03-search-discovery.md) — _validated_
+- [Epic 4: Duplicate Detection & Merge](./epic-04-duplicate-detection-merge.md) — _validated_
+- [Epic 5: Gmail Integration](./epic-05-gmail-integration.md) — _validated_
+- [Epic 6: Privacy, Security & Data Sovereignty](./epic-06-privacy-security.md) — _validated_
+- [Epic 7: Settings, Preferences & Updates](./epic-07-settings-preferences-updates.md) — _validated_
+- [Epic 8: Onboarding & First-Run Experience](./epic-08-onboarding-first-run.md) — _validated_
+
+### Growth Track
+
+- [Epic 9: Mac Contacts Sync](./epic-09-mac-contacts-sync.md) — _validated_
+- [Epic 10: CSV Import/Export](./epic-10-csv-import-export.md) — _validated_
+- [Epic 11: Relationship Intelligence](./epic-11-relationship-intelligence.md) — _validated_
+- [Epic 12: LinkedIn Enrichment](./epic-12-linkedin-enrichment.md) — _validated_
+
+### Vision Track
+
+- [Epic 13: Platform Extensibility](./epic-13-platform-extensibility.md) — _validated_
+- [Epic 14: Advanced Visualization & Cross-Platform](./epic-14-advanced-visualization.md) — _validated_
+
+### Workflow Visibility
+
+- [Epic 15: Activity Center — Unified Workflow Visibility](./epic-15-activity-center.md) — _validated_ (deduplicated with `epics-workflow-orchestration.md`)
+
+### UX & Graph Intelligence
+
+- [Epic 16: UX Graph Experience & Enhanced Command Palette](./epic-16-ux-graph-command-palette.md) — _validated_
+- _Epic 17 — gap (not used)_
+- _Epic 18 — gap (not used)_
+
+### Network Effect Track
+
+- [Epic 19: Network Identity & Registration](./epic-19-network-identity-registration.md) — _validated_
+- [Epic 20: Contact Discovery](./epic-20-contact-discovery.md) — _validated_
+- [Epic 21: N+2 Introductions & Permissions](./epic-21-introductions-permissions.md) — _validated_
+- [Epic 22: Introduction Inbox & Network Management](./epic-22-introduction-inbox.md) — _validated_
+
+### LLM Upgrade & Licensing
+
+- [Epic 23: Upgrade Local LLM — Gemma 3 1B IT](./epic-23-upgrade-local-llm-gemma.md) — _validated_
+- [Epic 24: Premium Feature Licensing](./epic-24-premium-feature-licensing.md) — _validated_
+- [Epic 25: Expressive Graph Queries](./epic-25-expressive-graph-queries.md) — _validated_
+- [Epic 26: Instant Graph Navigation](./epic-26-instant-graph-navigation.md) — _validated_
+- [Epic 27: Smart Graph Visualization](./epic-27-smart-graph-visualization.md) — _validated_
+- [Epic 28: PostHog Telemetry Integration](./epic-28-posthog-telemetry.md) — _validated_
+- [Epic 29: Multi-Tier LLM Provider Abstraction](./epic-29-multi-tier-llm-provider.md) — _validated_
+- _Epic 30 — gap (MCP Server work absorbed into Epic 32)_
+- _Epic 31 — gap (not used)_
+
+### MCP & Plugin Architecture
+
+- [Epic 32: MCP Server — AI Agent Access to PersonalFLOW](./epic-32-mcp-server.md) — _validated_
+- _Epic 33 — gap (not used)_
+- [Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction](./epic-34-plugin-core-gmail.md) — _validated_
+- [Epic 35: LinkedIn Plugin Extraction](./epic-35-linkedin-plugin.md) — _validated_
+- [Epic 36: Apple Contacts Plugin Extraction](./epic-36-apple-contacts-plugin.md) — _validated_ (deferred to Phase 2)
+- [Epic 37: Outlook 365 Integration Plugin](./epic-37-outlook-365-plugin.md) — _draft_
+
+### Conversational AI
+
+- [Epic 38: AI Chat — Conversational Knowledge Graph Assistant](./epic-38-ai-chat.md) — _draft_ (4 stories with BDD ACs authored 2026-04-26)
+
+### Observation-Sourced Architecture (CRDT-Lite)
+
+- [Epic 39: Visible Provenance on Merged Contacts](./epic-39-visible-provenance.md) — _draft_
+- [Epic 40: Universal Audit Log for Contact Changes](./epic-40-universal-audit-log.md) — _draft_
+- [Epic 41: Field-Strategy Registry Refactor](./epic-41-field-strategy-registry.md) — _draft_
+- [Epic 42: Offline Rebuild & Forensics Tool](./epic-42-offline-rebuild-forensics.md) — _draft_
+- [Epic 43: Replay-Based Merge Undo](./epic-43-replay-based-merge-undo.md) — **deferred** (trigger: Epic 40 in production ≥4 weeks AND no NFR violations observed)
+
+### Contact Detail Enhancements
+
+- [Epic 44: LinkedIn Profile Tab in Contact Details](./epic-44-linkedin-profile-tab.md) — _draft_ (3 stories, embedded BrowserView, opt-in diff)
+
+### Appendix A: Architecture Remediation
+
+- [Architecture Epics A1–A5](./appendix-a-architecture-remediation.md) — _draft_ (composition root, transport contracts, domain ownership, data access boundaries, governance)
+
+---
+
+## Numbering Notes
+
+- Epic numbers 17, 18, 30, 31, 33 are intentional gaps. **Do not renumber to close them** — external references (story files, ADRs, commit messages, the `epic30AddedAt` audit trail) depend on the existing numbering.
+- Architecture remediation uses a separate alphanumeric track (A1–A5) and lives in the appendix to keep architectural-governance lifecycle distinct from product-feature lifecycle.
+- Per-epic frontmatter carries `status` (`validated` / `draft` / `deferred` / `design-only`), `dependencies`, and `sourceFile` (audit). Update these as epics evolve.

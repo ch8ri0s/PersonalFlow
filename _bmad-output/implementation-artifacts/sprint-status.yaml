@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-04-16 # updated: merging Stories 23-5, 29-3, 29-4, 29-5; epic-38 stories ready-for-dev
+last_updated: 2026-04-27 # updated: 44-2 ready-for-dev
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -394,3 +394,10 @@ development_status:
   # Epic 43: (Deferred) Replay-Based Merge Undo (no stories — deferred placeholder)
   epic-43: backlog # deferred — trigger: Epic 40 stable in prod ≥ 4 weeks + no NFR1/2/3 breach + stakeholder request
   epic-43-retrospective: optional
+
+  # Epic 44: LinkedIn Profile Tab in Contact Details (3 stories) — added 2026-04-26
+  epic-44: in-progress
+  44-1-linkedin-tab-shell-and-connect-flow: ready-for-dev
+  44-2-profile-url-display-and-search-fallback: ready-for-dev
+  44-3-opt-in-diff-and-update-contact-from-profile: backlog
+  epic-44-retrospective: optional

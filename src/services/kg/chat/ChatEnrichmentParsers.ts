@@ -54,7 +54,7 @@ const TITLE_PATTERNS = [
     TITLE_VERB_BE.source +
       String.raw`\s+` +
       TITLE_OPT_ARTICLE.source +
-      String.raw`((?:[A-Z][A-Za-z&/-]+\s+){0,2}` +
+      String.raw`((?:[A-Z][A-Za-z&/-]{1,30}\s+){0,2}` +
       KNOWN_TITLE_RE.source +
       String.raw`)` +
       TITLE_PREP.source,
@@ -82,7 +82,7 @@ const DIRECT_TITLE_CONTEXT_RE = new RegExp(
   // pronoun — followed by up to 2 intervening tokens, then the
   // title. Negative lookahead rejects titles immediately followed by
   // "CEO type", "VP jokes" and friends (modifier usage).
-  String.raw`\b(?:[Ii]s|[Aa]s|am|are|becomes?|became|named|appointed|our|the|my|their|his|her|your)\s+(?:[A-Za-z]+\s+){0,2}` +
+  String.raw`\b(?:[Ii]s|[Aa]s|am|are|becomes?|became|named|appointed|our|the|my|their|his|her|your)\s+(?:[A-Za-z]{1,30}\s+){0,2}` +
     KNOWN_TITLE_RE.source +
     String.raw`\b(?!\s+` +
     MODIFIER_NOUN_RE.source +

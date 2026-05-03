@@ -6,7 +6,7 @@
 import { shell, app } from 'electron';
 import * as path from 'path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { SystemHandlerServices } from './system-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { DatabaseEncryptionService } from '../../../services/database/security/DatabaseEncryptionService';
@@ -14,7 +14,7 @@ import { paths } from '../../appSetup';
 
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SystemHandlerServices
 ): void {
   // ===== OPEN EXTERNAL URL =====
   factory.register({
@@ -240,13 +240,18 @@ export function registerSystemHandlers(
           !params.lightweight
         ) {
           let transformedEntities: any[];
+          // EntityService.queryEntities returns Entity from src/types/kg/entity.types
+          // (name: string | null), but EntityProjectionService.project* expects
+          // Entity from src/types/database (name: string). The legacy `any` typing
+          // on Services.kgEntityService hid this latent mismatch; reconciling the
+          // two Entity shapes is out of scope for this narrow-interface migration.
           if (params.type === 'Contact') {
             transformedEntities = await services.entityProjectionService.projectContacts(
-              result.data.entities
+              result.data.entities as any
             );
           } else if (params.type === 'Company') {
             transformedEntities = await services.entityProjectionService.projectCompanies(
-              result.data.entities
+              result.data.entities as any
             );
           } else {
             transformedEntities = result.data.entities;

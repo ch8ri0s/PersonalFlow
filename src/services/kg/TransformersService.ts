@@ -550,8 +550,12 @@ Return the JSON object now.`;
     ]);
 
     try {
-      const match = raw.match(/\{[\s\S]*?\}/);
-      const jsonStr = match ? match[0] : raw;
+      // Bound the slice we feed to the parser. LLM outputs for this prompt
+      // should be tiny; anything larger than 4 KiB is truncated junk. Using a
+      // bounded character-walk to find the first balanced `{...}` instead of a
+      // regex avoids any backtracking concern on adversarial outputs.
+      const bounded = raw.slice(0, 4096);
+      const jsonStr = extractFirstJsonObject(bounded) ?? bounded;
       const parsed = JSON.parse(jsonStr) as {
         classification?: string;
         confidence?: unknown;
@@ -851,4 +855,62 @@ Are the entities in entity_1 and entity_2 the same? Provide your answer.`;
     this.textGenerationPipeline = null;
     this.initialized = false;
   }
+}
+
+/**
+ * Find the first balanced `{...}` block in `s`, or null if none.
+ * Walks the string in O(n) with a brace counter — no regex, no backtracking.
+ * Tracks string-literal context so braces inside strings don't unbalance the
+ * counter. Used by `parseSenderClassification` to extract a JSON object from
+ * an LLM response that may include surrounding chatter.
+ */
+interface JsonScanState {
+  depth: number;
+  inString: boolean;
+  escaped: boolean;
+  closeIndex: number; // -1 until we close depth back to 0
+}
+
+/** Advance the scanner one character. Mutates `state` in place. */
+function stepJsonScan(state: JsonScanState, ch: string, i: number): void {
+  if (state.escaped) {
+    state.escaped = false;
+    return;
+  }
+  if (state.inString) {
+    if (ch === '\\') state.escaped = true;
+    else if (ch === '"') state.inString = false;
+    return;
+  }
+  if (ch === '"') state.inString = true;
+  else if (ch === '{') state.depth++;
+  else if (ch === '}') {
+    state.depth--;
+    if (state.depth === 0) state.closeIndex = i;
+  }
+}
+
+/**
+ * Find the first balanced `{...}` block in `s`, or null if none.
+ * Walks the string in O(n) with a brace counter — no regex, no backtracking.
+ * Tracks string-literal context so braces inside strings don't unbalance the
+ * counter. Used by `parseSenderClassification` to extract a JSON object from
+ * an LLM response that may include surrounding chatter.
+ */
+function extractFirstJsonObject(s: string): string | null {
+  const start = s.indexOf('{');
+  if (start === -1) return null;
+
+  const state: JsonScanState = {
+    depth: 0,
+    inString: false,
+    escaped: false,
+    closeIndex: -1,
+  };
+
+  for (let i = start; i < s.length; i++) {
+    stepJsonScan(state, s[i], i);
+    if (state.closeIndex !== -1) return s.slice(start, state.closeIndex + 1);
+  }
+  return null;
 }

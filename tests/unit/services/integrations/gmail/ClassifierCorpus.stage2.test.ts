@@ -8,113 +8,24 @@
  * Asserts:
  *   - personal_recall    >= 0.98  (AC6)
  *   - automated_precision >= 0.90 (AC7 — combined bar)
- *   - LLM IS invoked for every `ambiguous` fixture (those land in band)
+ *   - LLM IS invoked for every `ambiguous` fixture
  *   - LLM is NOT invoked for fixtures whose stage-1 confidence is outside
- *     [0.5, 0.75] — hence stage-2 calls ≤ ambiguous count.
+ *     [0.5, 0.75]
+ *
+ * Shared corpus runner / metrics live in `_classifierCorpusHelpers.ts`.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   ContactClassifier,
-  type ContactType,
-  type LlmFallbackFn,
   LLM_FALLBACK_BAND,
 } from '../../../../../src/services/kg/integrations/ContactClassifier';
 import {
+  computeMetrics,
+  formatMisses,
+  runStage12,
   senderFixtures,
   type SenderFixture,
-} from '../../../../fixtures/gmail-senders';
-
-interface CorpusResult {
-  fixture: SenderFixture;
-  predictedClassification: ContactType;
-  predictedDrop: boolean;
-  confidence: number;
-  signals: string[];
-  llmFired: boolean;
-}
-
-const TRUTH_CONFIDENCE = 0.9;
-
-async function runStage12(): Promise<{
-  results: CorpusResult[];
-  llmCalls: { email: string; category: SenderFixture['category'] }[];
-}> {
-  const llmCalls: { email: string; category: SenderFixture['category'] }[] = [];
-
-  const llmFallback: LlmFallbackFn = vi.fn(async (input) => {
-    const fixture = senderFixtures.find(
-      (f) => f.email.toLowerCase() === input.email.toLowerCase()
-    );
-    llmCalls.push({
-      email: input.email,
-      category: fixture?.category ?? 'personal',
-    });
-    return {
-      classification: fixture?.expected ?? 'business_contact',
-      confidence: TRUTH_CONFIDENCE,
-    };
-  });
-
-  const classifier = new ContactClassifier({ llmFallback });
-
-  const results: CorpusResult[] = [];
-  const beforeCalls = new Set<string>();
-  for (const f of senderFixtures) {
-    const before = llmCalls.length;
-    const r = await classifier.classifyWithFallback(
-      f.email,
-      { displayName: f.displayName },
-      f.headers
-    );
-    const llmFired = llmCalls.length > before;
-    if (llmFired) beforeCalls.add(f.email);
-    results.push({
-      fixture: f,
-      predictedClassification: r.classification,
-      predictedDrop: !r.should_create_suggestion,
-      confidence: r.confidence,
-      signals: r.signals,
-      llmFired,
-    });
-  }
-
-  return { results, llmCalls };
-}
-
-function computeMetrics(results: CorpusResult[]) {
-  let personalCorrect = 0;
-  let personalTotal = 0;
-  let autoCorrect = 0;
-  let autoPredicted = 0;
-  const personalMisses: CorpusResult[] = [];
-
-  for (const r of results) {
-    const isHuman =
-      r.fixture.expected === 'personal_contact' ||
-      r.fixture.expected === 'business_contact';
-
-    if (isHuman) {
-      personalTotal++;
-      if (!r.predictedDrop) personalCorrect++;
-      else personalMisses.push(r);
-    }
-
-    if (r.predictedDrop) {
-      autoPredicted++;
-      if (r.fixture.shouldFilter) autoCorrect++;
-    }
-  }
-
-  return {
-    personal_recall: personalTotal === 0 ? 1 : personalCorrect / personalTotal,
-    automated_precision: autoPredicted === 0 ? 1 : autoCorrect / autoPredicted,
-    personalCorrect,
-    personalTotal,
-    autoCorrect,
-    autoPredicted,
-    personalMisses,
-  };
-}
+} from './_classifierCorpusHelpers';
 
 describe('ClassifierCorpus — Stage 1 + Stage 2 (Story 5.13)', () => {
   it('combined personal_recall >= 0.98 and automated_precision >= 0.90', async () => {
@@ -122,17 +33,9 @@ describe('ClassifierCorpus — Stage 1 + Stage 2 (Story 5.13)', () => {
     const m = computeMetrics(results);
 
     if (m.personal_recall < 0.98) {
-      const diag = m.personalMisses
-        .map(
-          (r) =>
-            `  - ${r.fixture.category}/${r.fixture.expected}: ${r.fixture.email} ` +
-            `→ predicted=${r.predictedClassification} conf=${r.confidence.toFixed(2)} ` +
-            `llmFired=${r.llmFired} signals=[${r.signals.join(', ')}]`
-        )
-        .join('\n');
       console.error(
         `Stage-1+2 personal recall regression: ${m.personalCorrect}/${m.personalTotal} = ` +
-          `${m.personal_recall.toFixed(4)} (bar 0.98)\nFiltered humans:\n${diag}`
+          `${m.personal_recall.toFixed(4)} (bar 0.98)\nFiltered humans:\n${formatMisses(m.personalMisses)}`
       );
     }
 
@@ -167,7 +70,6 @@ describe('ClassifierCorpus — Stage 1 + Stage 2 (Story 5.13)', () => {
   });
 
   it('LLM call count <= count of fixtures in the LLM band', async () => {
-    // Re-run the corpus through stage 1 only to count band-resident fixtures.
     const stage1Only = new ContactClassifier();
     const inBand = senderFixtures.filter((f) => {
       const r = stage1Only.classify(f.email, f.displayName, f.headers);
@@ -181,7 +83,6 @@ describe('ClassifierCorpus — Stage 1 + Stage 2 (Story 5.13)', () => {
     expect(llmCalls.length).toBeLessThanOrEqual(inBand.length);
     expect(llmCalls.length).toBeGreaterThan(0);
 
-    // Every LLM call should correspond to a band-resident fixture.
     const inBandSet = new Set(inBand.map((f) => f.email.toLowerCase()));
     for (const call of llmCalls) {
       expect(inBandSet.has(call.email.toLowerCase())).toBe(true);
@@ -195,10 +96,9 @@ describe('ClassifierCorpus — Stage 1 + Stage 2 (Story 5.13)', () => {
       'noreply',
       'bounce',
     ];
-    const strongHits = results.filter((r) =>
-      strongCategories.includes(r.fixture.category)
+    const strongLlmHits = results.filter(
+      (r) => strongCategories.includes(r.fixture.category) && r.llmFired
     );
-    const strongLlmHits = strongHits.filter((r) => r.llmFired);
     expect(strongLlmHits).toHaveLength(0);
   });
 
@@ -206,8 +106,6 @@ describe('ClassifierCorpus — Stage 1 + Stage 2 (Story 5.13)', () => {
     const { results } = await runStage12();
     const adopted = results.filter((r) => r.signals.includes('llm-fallback'));
     expect(adopted.length).toBeGreaterThan(0);
-    // Every adopted result is a fixture that landed in band AND whose stage-2
-    // confidence (0.9) exceeded stage-1.
     for (const r of adopted) {
       expect(r.fixture.category).toBe('ambiguous');
     }

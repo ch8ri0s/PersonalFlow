@@ -137,6 +137,7 @@ export default defineConfig({
             'tests/unit/database/**/*.{test,spec}.{js,ts}',
             'tests/unit/security/**/*.{test,spec}.{js,ts}',
             'tests/unit/validation/**/*.{test,spec}.{js,ts}',
+            'tests/unit/shared/**/*.{test,spec}.{js,ts}',
             'tests/unit/helpers/**/*.{test,spec}.{js,ts}',
             'tests/unit/config/**/*.{test,spec}.{js,ts}',
             'src/services/**/*.{test,spec}.{js,ts}',

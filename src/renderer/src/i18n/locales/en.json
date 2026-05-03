@@ -1211,7 +1211,10 @@
           "noContacts": "No contacts found in Apple Contacts",
           "possibleDuplicates": "{{count}} possible duplicates were flagged. Review them in Contacts > Duplicates.",
           "reviewDuplicates": "Review Duplicates",
-          "andMore": "and {{count}} more"
+          "andMore": "and {{count}} more",
+          "skippedContactMethods_one": "{{count}} contact method was skipped.",
+          "skippedContactMethods_other": "{{count}} contact methods were skipped.",
+          "skippedContactMethodsHint": "These were values that don't look like email addresses (e.g. legacy Exchange formats or names without an address)."
         },
         "contactsAvailable": "{{count}} contacts available to import",
         "lastImport": "Last import · {{time}}",
@@ -3219,5 +3222,22 @@
     "errorRateLimited": "Too many requests. Please wait a minute before trying again.",
     "canirunLink": "Check on CanIRun.ai",
     "canirunTooltip": "See detailed hardware compatibility for our AI model"
+  },
+  "linkedinTab": {
+    "tabLabel": "LinkedIn",
+    "connect": {
+      "headline": "Connect your LinkedIn account",
+      "explanation": "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",
+      "cta": "Connect LinkedIn",
+      "privacyNote": "PersonalFLOW never sees your LinkedIn credentials. You sign in directly with LinkedIn in the embedded window."
+    },
+    "connected": {
+      "placeholder": "Connected. Profile loading will be added in the next story.",
+      "signOut": "Sign out of LinkedIn"
+    },
+    "errors": {
+      "attachFailed": "Couldn't open the LinkedIn tab. Please try again.",
+      "signOutFailed": "Couldn't sign out. Please try again."
+    }
   }
 }

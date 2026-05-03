@@ -21,18 +21,9 @@ import type { NoteFileService, NoteFileMetadata } from '../NoteFileService';
 import { stripHtmlTags } from '../validators/SanitizationHelpers';
 import { extractWikiLinks } from '../../../utils/wikiLinks';
 import { normalizePhoneToE164 } from '../contacts/phoneNumberUtils';
+import type { EntityService } from '../EntityServiceFacade';
 
-/**
- * Service type aliases for ContactWorkflowService
- *
- * Uses 'any' for services passed via dependency injection because:
- * 1. Services have complex overloaded signatures (EntityServiceFacade has 2 createEntity signatures)
- * 2. Runtime type safety is enforced via Zod schemas at the IPC handler boundary
- * 3. This allows gradual migration to stricter typing without breaking existing code
- *
- * TODO: Replace with proper interfaces when service APIs are stabilized
- */
-type EntityServiceDep = any;
+// Remaining DI types still use 'any' — narrowed in subsequent phases
 type SearchServiceDep = any;
 type ContactRelationServiceDep = any;
 type RelationshipServiceDep = any;
@@ -176,8 +167,7 @@ export interface ContactUpdateResult {
 }
 
 export class ContactWorkflowService extends BaseService {
-  // Services typed as 'any' for DI flexibility - type safety enforced via Zod at IPC boundary
-  private entityService: EntityServiceDep;
+  private entityService: EntityService;
   private searchService: SearchServiceDep;
   private transactionManager: TransactionManager;
   private validationService: ValidationService;
@@ -190,7 +180,7 @@ export class ContactWorkflowService extends BaseService {
 
   constructor(
     db: IDatabaseAccess,
-    entityService: EntityServiceDep,
+    entityService: EntityService,
     relationshipService: RelationshipServiceDep,
     searchService: SearchServiceDep,
     validationService: ValidationService,
@@ -694,7 +684,7 @@ export class ContactWorkflowService extends BaseService {
 
             const contactUpdate = await this.entityService.updateEntity({
               id: contactId,
-              data: options.contact_data,
+              data: { properties: options.contact_data },
               userId: options.user_id,
             });
 
@@ -791,7 +781,7 @@ export class ContactWorkflowService extends BaseService {
               if (emailUpdate.address !== undefined) {
                 await this.entityService.updateEntity({
                   id: emailUpdate.id,
-                  data: { address: emailUpdate.address },
+                  data: { properties: { address: emailUpdate.address } },
                   userId: options.user_id,
                 });
               }
@@ -870,9 +860,11 @@ export class ContactWorkflowService extends BaseService {
                 await this.entityService.updateEntity({
                   id: phoneUpdate.id,
                   data: {
-                    number,
-                    country: country ?? undefined,
-                    country_code: country ?? undefined,
+                    properties: {
+                      number,
+                      country: country ?? undefined,
+                      country_code: country ?? undefined,
+                    },
                   },
                   userId: options.user_id,
                 });
@@ -946,8 +938,10 @@ export class ContactWorkflowService extends BaseService {
               await this.entityService.updateEntity({
                 id: videoUpdate.id,
                 data: {
-                  personal_link: videoUpdate.personal_link,
-                  display_name: videoUpdate.display_name,
+                  properties: {
+                    personal_link: videoUpdate.personal_link,
+                    display_name: videoUpdate.display_name,
+                  },
                 },
                 userId: options.user_id,
               });
@@ -1099,8 +1093,10 @@ export class ContactWorkflowService extends BaseService {
             await this.entityService.updateEntity({
               id: noteId,
               data: {
-                ...noteResult.data.properties,
-                file_path: writtenFilePath,
+                properties: {
+                  ...noteResult.data.properties,
+                  file_path: writtenFilePath,
+                },
               },
             });
           } else {
@@ -1108,8 +1104,10 @@ export class ContactWorkflowService extends BaseService {
             await this.entityService.updateEntity({
               id: noteId,
               data: {
-                ...noteResult.data.properties,
-                content: sanitizedContent,
+                properties: {
+                  ...noteResult.data.properties,
+                  content: sanitizedContent,
+                },
               },
             });
           }
@@ -1239,11 +1237,11 @@ export class ContactWorkflowService extends BaseService {
 
         const updateResult = await this.entityService.updateEntity({
           id: noteId,
-          data: updateData,
+          data: { properties: updateData },
           userId,
         });
 
-        if (!updateResult.success) {
+        if (!updateResult.success || !updateResult.data) {
           throw new DatabaseError(
             `Failed to update note: ${updateResult.error || 'Unknown error'}`,
             { operation: 'updateNote', noteId }
@@ -1257,10 +1255,11 @@ export class ContactWorkflowService extends BaseService {
           await this.syncReferencesRelations(noteId, finalContent);
         }
 
+        const updatedEntity = updateResult.data;
         return {
-          ...updateResult.data,
+          ...updatedEntity,
           properties: {
-            ...updateResult.data?.properties,
+            ...updatedEntity.properties,
             content:
               sanitizedContent !== undefined ? sanitizedContent : oldContent,
           },

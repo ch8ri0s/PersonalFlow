@@ -148,12 +148,14 @@ describe('ContactWorkflowService - Note Operations', () => {
       // File was written
       expect(mockNoteFileService.writeNote).toHaveBeenCalled();
 
-      // Entity updated with file_path
+      // Entity updated with file_path (wrapped in EntityUpdateData.properties)
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith({
         id: 'note-new',
-        data: expect.objectContaining({
-          file_path: 'Contact/Test User/meeting-notes.md',
-        }),
+        data: {
+          properties: expect.objectContaining({
+            file_path: 'Contact/Test User/meeting-notes.md',
+          }),
+        },
       });
 
       // has_note relation created with correct property names
@@ -197,12 +199,14 @@ describe('ContactWorkflowService - Note Operations', () => {
       // Entity was created
       expect(mockEntityService.createEntity).toHaveBeenCalled();
 
-      // Content stored in updateEntity (not file)
+      // Content stored in updateEntity (not file), wrapped in EntityUpdateData.properties
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith({
         id: 'note-new',
-        data: expect.objectContaining({
-          content: 'Legacy note content',
-        }),
+        data: {
+          properties: expect.objectContaining({
+            content: 'Legacy note content',
+          }),
+        },
       });
 
       // No file operations
@@ -433,13 +437,15 @@ describe('ContactWorkflowService - Note Operations', () => {
         'New content'
       );
 
-      // Entity updated
+      // Entity updated (wrapped in EntityUpdateData.properties)
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'note-123',
-          data: expect.objectContaining({
-            title: 'New Title',
-          }),
+          data: {
+            properties: expect.objectContaining({
+              title: 'New Title',
+            }),
+          },
         })
       );
     });
@@ -509,9 +515,11 @@ describe('ContactWorkflowService - Note Operations', () => {
       expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
         expect.objectContaining({
           id: 'note-123',
-          data: expect.objectContaining({
-            content: 'New legacy content',
-          }),
+          data: {
+            properties: expect.objectContaining({
+              content: 'New legacy content',
+            }),
+          },
         })
       );
     });

@@ -333,7 +333,7 @@ export class CoreServiceRegistry {
     // ContactWorkflowService
     const contactWorkflowService = new ContactWorkflowService(
       db,
-      entityService,
+      entityService as unknown as EntityServiceFacade,
       relationshipService,
       searchService,
       validationService,

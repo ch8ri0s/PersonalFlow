@@ -685,10 +685,16 @@ const bookmarkAPI = {
     ipcRenderer.invoke('bookmark:updatePath', params),
 };
 
-// Gmail scan API (Story 5.2: Discover Contacts from Gmail)
+// Gmail scan API (Story 5.2: Discover Contacts from Gmail; extended Story 5.12)
 const gmailScanAPI = {
-  start: (params?: { incremental?: boolean; max_emails?: number }) =>
-    ipcRenderer.invoke('gmail:scan:start', params || {}),
+  start: (params?: {
+    incremental?: boolean;
+    max_emails?: number;
+    /** Story 5.12: ISO datetime — only scan messages after this point */
+    since?: string;
+    /** Story 5.12: Stop scanning once this many unique senders have been discovered */
+    max_unique_senders?: number;
+  }) => ipcRenderer.invoke('gmail:scan:start', params || {}),
   getProgress: () => ipcRenderer.invoke('gmail:scan:progress', {}),
   cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
   getStatus: () => ipcRenderer.invoke('gmail:scan:status', {}),

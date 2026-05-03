@@ -3074,7 +3074,9 @@
         "scanning": "Analyse de votre historique d'e-mails pour trouver des contacts...",
         "findingContacts": "Recherche de contacts...",
         "contactsFound": "contacts",
-        "companiesFound": "entreprises"
+        "companiesFound": "entreprises",
+        "cancel": "Annuler",
+        "continue": "Continuer"
       },
       "summary": {
         "title": "Découverte terminée !",

@@ -4,14 +4,14 @@
  * Migrated from macContactHandlers.ts with Zod validation and rate limiting
  */
 import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { MacContactHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 
 // Helper function for status handlers
 function registerStatusHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:getStatus',
@@ -101,7 +101,7 @@ function registerStatusHandlers(
 // Helper function for permission handlers
 function registerPermissionHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:disconnect',
@@ -160,7 +160,7 @@ function registerPermissionHandlers(
 // Helper function for sync handlers
 function registerSyncHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:import',
@@ -231,7 +231,7 @@ function registerSyncHandlers(
 // Helper function for sync state handlers
 function registerSyncStateHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:getSyncStates',
@@ -299,7 +299,7 @@ function registerSyncStateHandlers(
 // Helper function for auto-sync scheduler handler (Story 9-5)
 function registerAutoSyncHandler(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:setAutoSync',
@@ -338,7 +338,7 @@ function registerAutoSyncHandler(
 // Helper function for change detection handlers (Story 9-2)
 function registerChangeDetectionHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:detectChanges',
@@ -468,7 +468,9 @@ function registerChangeDetectionHandlers(
 }
 
 // Helper: check if write-back is enabled via settings
-async function isWriteBackEnabled(services: Services): Promise<boolean> {
+async function isWriteBackEnabled(
+  services: MacContactHandlerServices
+): Promise<boolean> {
   const result = await services.kgSettingsService?.getSetting(
     'macContacts.writeBackEnabled'
   );
@@ -478,7 +480,7 @@ async function isWriteBackEnabled(services: Services): Promise<boolean> {
 // Helper function for write-back and conflict resolution handlers (Story 9-3)
 function registerWriteBackHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:getWriteBackStatus',
@@ -625,7 +627,7 @@ function registerWriteBackHandlers(
 
 export function registerMacContactHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   registerStatusHandlers(factory, services);
   registerPermissionHandlers(factory, services);

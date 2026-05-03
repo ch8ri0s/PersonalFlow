@@ -7,7 +7,10 @@
  */
 
 import type { ServiceResult } from '../../../types/services';
-import type { Entity, EntityService } from '../../../services/kg/EntityService.types';
+import type {
+  Entity,
+  EntityService,
+} from '../../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../../services/kg/SearchService.types';
 import type { TransactionManager } from '../../../services/kg/TransactionManager';
@@ -239,11 +242,26 @@ async function processImportContact(
         relationshipService: deps.relationshipService,
         executeQuery: deps.executeQuery,
       };
-      await contactMethodSync.syncContactMethods(
+      const cmResult = await contactMethodSync.syncContactMethods(
         cmDeps,
         contactId,
         appleContact
       );
+      if (
+        cmResult.skippedInvalidEmails > 0 ||
+        cmResult.skippedInvalidPhones > 0
+      ) {
+        if (!result.skipped_contact_methods) {
+          result.skipped_contact_methods = {
+            invalid_emails: 0,
+            invalid_phones: 0,
+          };
+        }
+        result.skipped_contact_methods.invalid_emails +=
+          cmResult.skippedInvalidEmails;
+        result.skipped_contact_methods.invalid_phones +=
+          cmResult.skippedInvalidPhones;
+      }
     } catch (methodsError) {
       logger.error('Failed to sync contact methods', {
         contactId,
@@ -398,6 +416,7 @@ export async function syncFromApple(
       updated: result.updated,
       conflicts: result.conflicts,
       errors: result.errors,
+      skipped_contact_methods: result.skipped_contact_methods,
       durationMs: result.processing_time_ms,
     });
 

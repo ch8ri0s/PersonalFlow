@@ -909,7 +909,10 @@
           "noContacts": "Aucun contact trouvé dans Contacts Apple",
           "possibleDuplicates": "{{count}} doublons possibles ont été signalés. Vérifiez-les dans Contacts > Doublons.",
           "reviewDuplicates": "Voir les doublons",
-          "andMore": "et {{count}} de plus"
+          "andMore": "et {{count}} de plus",
+          "skippedContactMethods_one": "{{count}} coordonnée a été ignorée.",
+          "skippedContactMethods_other": "{{count}} coordonnées ont été ignorées.",
+          "skippedContactMethodsHint": "Il s'agissait de valeurs qui ne ressemblent pas à des adresses e-mail (par ex. anciens formats Exchange ou noms sans adresse)."
         },
         "contactsAvailable": "{{count}} contacts disponibles à l'importation",
         "lastImport": "Dernière importation · {{time}}",
@@ -3217,5 +3220,22 @@
     "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
     "canirunLink": "Vérifier sur CanIRun.ai",
     "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
+  },
+  "linkedinTab": {
+    "tabLabel": "LinkedIn",
+    "connect": {
+      "headline": "Connectez votre compte LinkedIn",
+      "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Votre session reste active entre les redémarrages.",
+      "cta": "Connecter LinkedIn",
+      "privacyNote": "PersonalFLOW ne voit jamais vos identifiants LinkedIn. Vous vous connectez directement à LinkedIn dans la fenêtre intégrée."
+    },
+    "connected": {
+      "placeholder": "Connecté. Le chargement du profil sera ajouté dans la prochaine étape.",
+      "signOut": "Se déconnecter de LinkedIn"
+    },
+    "errors": {
+      "attachFailed": "Impossible d'ouvrir l'onglet LinkedIn. Veuillez réessayer.",
+      "signOutFailed": "Impossible de se déconnecter. Veuillez réessayer."
+    }
   }
 }

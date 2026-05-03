@@ -456,9 +456,12 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         data: { entities: [mockIntegration] },
       });
 
-      mockServices.gmailService!.disconnect = vi
+      mockServices.gmailService!.disconnectAndCleanup = vi
         .fn()
-        .mockResolvedValue({ success: true });
+        .mockResolvedValue({
+          success: true,
+          data: { scan_cancelled: false, suggestions_cleared: 0 },
+        });
 
       registerGmailHandlers(factory, mockServices);
       const handler = registeredHandlers.get('gmail:disconnect').handler;
@@ -469,9 +472,17 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.data.disconnected).toBe(true);
       expect(result.data.integration_id).toBe('integration-to-disconnect');
 
-      // Verify gmailService.disconnect was called (handles keychain + entity cleanup)
-      expect(mockServices.gmailService!.disconnect).toHaveBeenCalledWith(
-        'integration-to-disconnect'
+      // Handler now delegates to disconnectAndCleanup which encapsulates the
+      // four-step disconnect orchestration (cancel scan, clear suggestions,
+      // delete tokens, revoke consent).
+      expect(
+        mockServices.gmailService!.disconnectAndCleanup
+      ).toHaveBeenCalledWith(
+        'integration-to-disconnect',
+        expect.objectContaining({
+          scanService: mockServices.gmailScanService,
+          suggestionRepository: mockServices.suggestionRepository,
+        })
       );
     });
 

@@ -20,18 +20,16 @@
 /**
  * NOTE on the `any | null` typing:
  *
- * The runtime SearchServiceFacade exposes methods (quickSearch,
- * getConnectionDegrees, getConnectionsByDegree, findAllPaths, plus
- * extra params on searchByName / semanticSearch / fullTextSearch /
- * findByEmail / findByPhone / findDuplicates) that are NOT yet
- * declared in the `SearchService` interface at
- * `src/services/kg/SearchService.types.ts`. Adopting `SearchService`
- * here would break the build until that interface is brought in line
- * with the facade — out of scope for this pilot. Mirrors the `any | null`
- * shape currently used in `src/types/serviceManager.ts`.
+ * Tightening this to `SearchService | null` (now aliased to
+ * `SearchServiceFacade` after the SearchService.types alias landed) surfaces
+ * 6 real call-site bugs in `searchHandlers.ts`:
+ *  - `quickSearch` is called but doesn't exist on the facade (actual runtime
+ *    bug — runtime would throw)
+ *  - Several `searchByName` / `semanticSearch` / `findByEmail` / `findByPhone`
+ *    calls pass extra arguments the facade signatures don't declare
  *
- * Follow-up: tighten `SearchService` to match the facade, then change
- * this field to `SearchService | null`.
+ * Fixing those is out of scope for the alias PR. Tracked as a follow-up to
+ * audit + reconcile `searchHandlers` against the facade's actual surface.
  */
 export interface SearchHandlerServices {
   /**

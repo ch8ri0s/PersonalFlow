@@ -19,10 +19,12 @@ function registerCoreSearchHandlers(
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Searching by name', params);
+      // NOTE: `params.limit` is accepted by the schema for forward compat
+      // but the facade's `searchByName(name, entityType?)` does not take a
+      // limit; the underlying EntitySearchService applies its own cap.
       const result = await services.kgSearchService?.searchByName(
         params.name,
-        params.entity_type as any,
-        params.limit
+        params.entity_type
       );
       if (!result) {
         return {
@@ -42,10 +44,11 @@ function registerCoreSearchHandlers(
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Searching by email', params);
-      const result = await services.kgSearchService?.findByEmail(
-        params.email,
-        params.include_related
-      );
+      // NOTE: `params.include_related` is accepted by the schema but
+      // the facade's `findByEmail(email, context?)` returns related
+      // entities by default and the second arg is a RequestContext, not
+      // a boolean flag. Drop it — service behaviour is unchanged.
+      const result = await services.kgSearchService?.findByEmail(params.email);
       if (!result) {
         return {
           success: false,
@@ -64,10 +67,9 @@ function registerCoreSearchHandlers(
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Searching by phone', params);
-      const result = await services.kgSearchService?.findByPhone(
-        params.phone,
-        params.include_related
-      );
+      // NOTE: `params.include_related` accepted by schema but ignored —
+      // see findByEmail handler above for rationale.
+      const result = await services.kgSearchService?.findByPhone(params.phone);
       if (!result) {
         return {
           success: false,
@@ -91,12 +93,13 @@ function registerAdvancedSearchHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Semantic search', params);
-      const result = await services.kgSearchService?.semanticSearch(
-        params.query,
-        params.entity_types as any,
-        params.limit,
-        params.threshold
-      );
+      // Facade signature: semanticSearch(options: SemanticSearchOptions, ctx?)
+      const result = await services.kgSearchService?.semanticSearch({
+        query: params.query,
+        entity_types: params.entity_types,
+        limit: params.limit,
+        similarity_threshold: params.threshold,
+      });
       if (!result) {
         return {
           success: false,
@@ -117,7 +120,7 @@ function registerAdvancedSearchHandlers(
       logger.debug('Full-text search', params);
       const result = await services.kgSearchService?.fullTextSearch(
         params.query,
-        params.entity_types as any
+        params.entity_types
       );
       if (!result) {
         return {
@@ -137,11 +140,12 @@ function registerAdvancedSearchHandlers(
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Finding duplicates', params);
-      const result = await services.kgSearchService?.findDuplicates(
-        params.entity_type as any,
-        params.properties,
-        params.threshold
-      );
+      // Facade signature: findDuplicates(options: DuplicateSearchOptions, ctx?)
+      const result = await services.kgSearchService?.findDuplicates({
+        entity_type: params.entity_type,
+        properties: params.properties,
+        similarity_threshold: params.threshold,
+      });
       if (!result) {
         return {
           success: false,
@@ -153,27 +157,12 @@ function registerAdvancedSearchHandlers(
     },
   });
 
-  // Quick Search (unified)
-  factory.register({
-    channel: 'kg:search:quick',
-    schema: schemas.search.byName, // Reuse by-name schema
-    rateLimit: { maxRequests: 300, windowMs: 60000 },
-    handler: async (params) => {
-      logger.debug('Quick search', params);
-      const result = await services.kgSearchService?.quickSearch(
-        params.name,
-        params.limit
-      );
-      if (!result) {
-        return {
-          success: false,
-          error: 'Search service not available',
-          code: 'SERVICE_UNAVAILABLE' as const,
-        };
-      }
-      return result;
-    },
-  });
+  // NOTE: Removed `kg:search:quick` endpoint. The handler invoked
+  // `services.kgSearchService.quickSearch(...)` but no such method exists on
+  // SearchServiceFacade — the call would have thrown at runtime. The channel
+  // was not exposed in `src/main/preload.ts`, so no renderer code can invoke
+  // it; removing the endpoint is safe. If a unified quick search is wanted,
+  // wire it through `searchByName` / `fullTextSearch` instead.
 }
 
 function registerDashboardHandlers(

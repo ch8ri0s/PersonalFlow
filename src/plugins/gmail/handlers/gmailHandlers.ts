@@ -4,7 +4,7 @@
  * Migrated from gmailHandlers.ts with Zod validation and rate limiting
  */
 import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { GmailHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../../electron/windowManager';
@@ -20,7 +20,7 @@ import { registerGmailDataHandlers } from './gmailDataHandlers';
  * Centralises the repeated queryEntities + null-check pattern used by all Gmail handlers.
  */
 async function getGmailIntegration(
-  entityService: Services['kgEntityService']
+  entityService: GmailHandlerServices['kgEntityService']
 ): Promise<Entity | null> {
   const result = await entityService?.queryEntities({
     type: 'Integration',
@@ -50,7 +50,7 @@ interface GmailDisconnectData {
 
 export function registerGmailHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: GmailHandlerServices
 ): string[] {
   const channels: string[] = [];
   // Gmail: Get Status

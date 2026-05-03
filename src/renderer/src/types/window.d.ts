@@ -1079,6 +1079,13 @@ declare global {
     kg: KGApi;
     electron: ElectronConnectorAPI;
   }
+
+  // Sonar prefers `globalThis` over `window` for the renderer-side
+  // KG API references. Declaring `var kg: KGApi` at the global scope
+  // is the canonical way to make `globalThis.kg` typed (otherwise TS
+  // emits TS7017 "no index signature on typeof globalThis").
+  var kg: KGApi;
+  var electron: ElectronConnectorAPI;
 }
 
 export {};

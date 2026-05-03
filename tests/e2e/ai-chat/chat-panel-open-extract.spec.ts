@@ -38,12 +38,14 @@ test.describe('AI Chat Panel — Story 38.5 mount @regression @ai-chat', () => {
     // published the chat sub-API. A preload rebuild drift would
     // silently drop it and the panel would render but do nothing.
     const keys = await mainWindow.evaluate(() => {
-      const kg = (window as unknown as { kg?: Record<string, unknown> }).kg;
+      const kg = (globalThis as unknown as { kg?: Record<string, unknown> }).kg;
       return {
         hasChat: typeof kg?.chat === 'object' && kg?.chat !== null,
         chatKeys:
           kg?.chat && typeof kg.chat === 'object'
-            ? Object.keys(kg.chat as Record<string, unknown>).sort()
+            ? Object.keys(kg.chat as Record<string, unknown>).sort((a, b) =>
+                a.localeCompare(b)
+              )
             : [],
       };
     });
@@ -69,7 +71,7 @@ test.describe('AI Chat Panel — Story 38.5 mount @regression @ai-chat', () => {
     // IntelligenceServiceFacade → dedup check → response).
     const result = await mainWindow.evaluate(async () => {
       const kg = (
-        window as unknown as {
+        globalThis as unknown as {
           kg?: { chat?: { extract?: (p: unknown) => Promise<unknown> } };
         }
       ).kg;
@@ -115,7 +117,7 @@ test.describe('AI Chat Panel — Story 38.5 mount @regression @ai-chat', () => {
     // (placeholder used a disabled input).
     await mainWindow.evaluate(() => {
       const store = (
-        window as unknown as {
+        globalThis as unknown as {
           __PF_TEST_HOOK__?: { openChat: () => void };
         }
       ).__PF_TEST_HOOK__;
@@ -133,7 +135,7 @@ test.describe('AI Chat Panel — Story 38.5 mount @regression @ai-chat', () => {
         bubbles: true,
         cancelable: true,
       });
-      window.dispatchEvent(ev);
+      globalThis.dispatchEvent(ev);
     });
 
     // The chat input inside AIContextualChat — not the disabled

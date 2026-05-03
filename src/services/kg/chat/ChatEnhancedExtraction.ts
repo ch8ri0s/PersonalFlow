@@ -61,7 +61,7 @@ export function sanitizeChatMessageForPrompt(message: string): string {
   do {
     prev = out;
     for (const [pattern, replacement] of replacements) {
-      out = out.replace(pattern, replacement);
+      out = out.replaceAll(pattern, replacement);
     }
     passes++;
     if (passes > 8) break;

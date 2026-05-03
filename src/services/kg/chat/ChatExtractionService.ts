@@ -10,7 +10,7 @@
  * Part of Story 38-1: Extraction Engine + Fast Confirmation
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';

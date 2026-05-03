@@ -70,12 +70,50 @@ export function normalizeTagName(name: string): string {
       .normalize('NFC')
       // C0/C1 control chars except tab (which we'll collapse below).
       // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/g, '')
+      .replaceAll(/[\u0000-\u0008\u000A-\u001F\u007F-\u009F]/g, '')
       // Zero-width joiners / non-joiners / BOM
-      .replace(/[\u200B-\u200D\uFEFF]/g, '')
-      .replace(/\s+/g, ' ')
+      .replaceAll(/[\u200B-\u200D\uFEFF]/g, '')
+      .replaceAll(/\s+/g, ' ')
       .trim()
   );
+}
+
+/** Resolve a single tag to its entity id, creating it when needed. */
+async function resolveSingleTag(
+  tag: { name: string; action: string; existing_entity_id?: string },
+  services: Services
+): Promise<string | undefined> {
+  // P-31: normalise here so downstream writes + dedup see a consistent
+  // canonical form regardless of what the LLM produced.
+  const normalizedName = normalizeTagName(tag.name);
+  if (!normalizedName) {
+    logger.warn('Chat: tag name empty after normalization', {
+      raw: tag.name,
+    });
+    return undefined;
+  }
+
+  if (tag.action === 'apply-existing' && tag.existing_entity_id) {
+    return tag.existing_entity_id;
+  }
+  if (tag.action !== 'create-new' || !services.kgEntityService) {
+    return undefined;
+  }
+  try {
+    const createResult = await services.kgEntityService.createEntity('Tag', {
+      name: normalizedName,
+      color: generateTagColor(normalizedName),
+    });
+    if (createResult.success && createResult.data) {
+      return createResult.data.id;
+    }
+  } catch (error) {
+    logger.warn('Chat: Failed to create tag', {
+      name: normalizedName,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return undefined;
 }
 
 /** Resolve tag entity IDs: apply existing or create new tags */
@@ -88,37 +126,7 @@ export async function resolveTagEntityIds(
 
   for (const tag of tags) {
     if (tag.action === 'dismiss') continue;
-    let tagEntityId: string | undefined;
-
-    // P-31: normalise here so downstream writes + dedup see a consistent
-    // canonical form regardless of what the LLM produced.
-    const normalizedName = normalizeTagName(tag.name);
-    if (!normalizedName) {
-      logger.warn('Chat: tag name empty after normalization', {
-        raw: tag.name,
-      });
-      continue;
-    }
-
-    if (tag.action === 'apply-existing' && tag.existing_entity_id) {
-      tagEntityId = tag.existing_entity_id;
-    } else if (tag.action === 'create-new') {
-      try {
-        const createResult = await services.kgEntityService.createEntity(
-          'Tag',
-          { name: normalizedName, color: generateTagColor(normalizedName) }
-        );
-        if (createResult.success && createResult.data) {
-          tagEntityId = createResult.data.id;
-        }
-      } catch (error) {
-        logger.warn('Chat: Failed to create tag', {
-          name: normalizedName,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-
+    const tagEntityId = await resolveSingleTag(tag, services);
     if (tagEntityId) activeTagIds.push(tagEntityId);
   }
   return activeTagIds;

@@ -98,11 +98,12 @@ function persistMessage(sessionId: string, msg: ChatMessageData): void {
     // P-49: swallow rejected promises — session persistence is
     // best-effort and the user will retry by typing. An unhandled
     // rejection here would leak into the app-level handler.
-    if (promise && typeof (promise as Promise<unknown>).catch === 'function') {
-      (promise as Promise<unknown>).catch(() => {
-        /* best-effort */
-      });
-    }
+    // Sonar: avoid coercing a Promise into a boolean conditional;
+    // wrap unconditionally via Promise.resolve so attaching .catch
+    // is always safe even if the IPC layer ever returns a non-thenable.
+    Promise.resolve(promise).catch(() => {
+      /* best-effort */
+    });
   } catch {
     // Fire-and-forget; session persistence is best-effort
   }

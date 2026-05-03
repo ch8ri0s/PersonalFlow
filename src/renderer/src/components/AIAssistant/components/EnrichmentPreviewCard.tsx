@@ -111,7 +111,7 @@ export const EnrichmentPreviewCard: React.FC<EnrichmentPreviewCardProps> = ({
               className="flex justify-between items-center"
             >
               <span className="text-muted-foreground">
-                {rel.relationType.replace(/_/g, ' ')}
+                {rel.relationType.replaceAll('_', ' ')}
               </span>
               <span className="text-foreground font-medium" dir="auto">
                 {rel.targetEntityName}

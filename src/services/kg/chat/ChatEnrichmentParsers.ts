@@ -35,20 +35,32 @@ export interface EnrichmentDriftDetail {
 const KNOWN_TITLE_RE =
   /(?:CEO|CTO|CFO|COO|VP|SVP|EVP|Director|Manager|Engineer|Designer|Founder|Partner|Head|Lead|Principal)/;
 
+// Sonar sonarjs/regex-complexity asked us to drop the inline
+// alternations. We keep KNOWN_TITLE_RE as a shared subpattern but
+// make the leading verb-of-being / article match case-insensitive so
+// the inner alternations collapse from 8 → 4 each.
+const TITLE_VERB_BE = /\b(?:is|as)/i;
+const TITLE_OPT_ARTICLE = /(?:a|an|the)?\s*/i;
+const TITLE_PREP = /\s+(?:at|of|for)\s+/;
+
 const TITLE_PATTERNS = [
   // P-15 + Epic 38 review finding #21: "is/as + optional article +
   // OPTIONAL capitalised adjective(s) + a known title word + at/of/for".
-  // The pattern now REQUIRES the captured phrase to end with a known
+  // The pattern REQUIRES the captured phrase to end with a known
   // title suffix (CEO, Director, Manager, Engineer, ...). That rejects
   // free-text like "Really Great Person" while still allowing "Senior
   // Product Manager" or "Head of Engineering".
   new RegExp(
-    '\\b(?:[Ii]s|[Aa]s)\\s+(?:a|an|the|A|An|The)?\\s*' +
-      '((?:[A-Z][A-Za-z&/-]+\\s+){0,2}' +
+    TITLE_VERB_BE.source +
+      String.raw`\s+` +
+      TITLE_OPT_ARTICLE.source +
+      String.raw`((?:[A-Z][A-Za-z&/-]{1,30}\s+){0,2}` +
       KNOWN_TITLE_RE.source +
-      ')(?:\\s+(?:at|of|for)\\s+)'
+      String.raw`)` +
+      TITLE_PREP.source,
+    'i'
   ),
-  new RegExp('\\b' + KNOWN_TITLE_RE.source + '\\b', 'i'),
+  new RegExp(String.raw`\b${KNOWN_TITLE_RE.source}\b`, 'i'),
   /\btitle\s*(?:is|:)\s*(.+?)(?:\.|,|$)/i,
 ];
 
@@ -70,12 +82,11 @@ const DIRECT_TITLE_CONTEXT_RE = new RegExp(
   // pronoun — followed by up to 2 intervening tokens, then the
   // title. Negative lookahead rejects titles immediately followed by
   // "CEO type", "VP jokes" and friends (modifier usage).
-  '\\b(?:[Ii]s|[Aa]s|am|are|becomes?|became|named|appointed|our|the|my|their|his|her|your)\\s+' +
-    '(?:[A-Za-z]+\\s+){0,2}' +
+  String.raw`\b(?:[Ii]s|[Aa]s|am|are|becomes?|became|named|appointed|our|the|my|their|his|her|your)\s+(?:[A-Za-z]{1,30}\s+){0,2}` +
     KNOWN_TITLE_RE.source +
-    '\\b(?!\\s+' +
+    String.raw`\b(?!\s+` +
     MODIFIER_NOUN_RE.source +
-    '\\b)',
+    String.raw`\b)`,
   'i'
 );
 
@@ -96,7 +107,7 @@ const EMAIL_PATTERN = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/;
  * total across the span (counted via a post-match digit tally) and
  * drops the capture to a simple span; callers should normalise.
  */
-const PHONE_PATTERN = /(\+?(?:[\d][\s()-]?){7,})/;
+const PHONE_PATTERN = /(\+?(?:\d[\s()-]?){7,})/;
 const PHONE_MIN_DIGITS = 7;
 
 const URL_PATTERN = /(https?:\/\/[^\s,]+)/i;
@@ -138,7 +149,7 @@ export function extractPhone(message: string): string | null {
   if (!match) return null;
   // P-15: require PHONE_MIN_DIGITS real digits in the matched span so
   // separator-heavy false positives like "12 (34) 56" are rejected.
-  const digitCount = match[1].replace(/\D/g, '').length;
+  const digitCount = match[1].replaceAll(/\D/g, '').length;
   if (digitCount < PHONE_MIN_DIGITS) return null;
   return match[1].trim();
 }
@@ -148,10 +159,26 @@ export function extractUrl(message: string): string | null {
   return match ? match[1] : null;
 }
 
-/** Treat null, undefined, and empty string as equivalent for drift compare. */
+/**
+ * Treat null, undefined, and empty string as equivalent for drift
+ * compare. Entity properties we compare are always strings/numbers in
+ * practice, but the type is `unknown` — guard non-primitives so they
+ * don't coerce into the useless `"[object Object]"` form (Sonar
+ * flagged this as a maintainability smell).
+ */
 export function normalizeValue(value: unknown): string {
   if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value);
+  // Non-primitive: canonicalise via JSON so objects/arrays still have
+  // a stable string form for drift comparison, and never collapse to
+  // "[object Object]".
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -171,8 +198,13 @@ export function detectDrift(
       drift.push({
         field: update.field,
         staged_current_value: stagedCurrent,
+        // Reuse the same normalizer the comparison used so non-string
+        // property values don't surface as "[object Object]" in the UI
+        // drift report. Normalizer returns '' for null/undefined, which
+        // we map back to undefined to preserve the "no prior value"
+        // signal.
         fresh_current_value:
-          freshValue == null ? undefined : String(freshValue),
+          freshValue == null ? undefined : normalizeValue(freshValue),
       });
     }
   }

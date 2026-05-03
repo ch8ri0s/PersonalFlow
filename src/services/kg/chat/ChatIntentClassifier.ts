@@ -43,8 +43,39 @@ const QUERY_PATTERNS: RegExp[] = [
  * only treat a trailing `?` as a query signal when the message does
  * NOT start with an obvious write verb.
  */
-const WRITE_OPENERS =
-  /^(add|create|new|record|met|saw|remember|note|log|save|put|insert|update|edit|change|rename|remove|delete|tag|untag|link|attach)\b/i;
+// Sonar sonarjs/regex-complexity flagged the original 21-alternation
+// regex (complexity 21 > allowed 20). A Set lookup against the first
+// word is simpler, faster, and easier to extend.
+const WRITE_OPENER_VERBS = new Set([
+  'add',
+  'create',
+  'new',
+  'record',
+  'met',
+  'saw',
+  'remember',
+  'note',
+  'log',
+  'save',
+  'put',
+  'insert',
+  'update',
+  'edit',
+  'change',
+  'rename',
+  'remove',
+  'delete',
+  'tag',
+  'untag',
+  'link',
+  'attach',
+]);
+
+function startsWithWriteVerb(message: string): boolean {
+  const firstWordMatch = /^([a-z]+)\b/i.exec(message);
+  if (!firstWordMatch) return false;
+  return WRITE_OPENER_VERBS.has(firstWordMatch[1].toLowerCase());
+}
 
 /**
  * Query-intent tail patterns — only consulted after WRITE_OPENERS
@@ -75,7 +106,7 @@ export function classifyIntent(message: string): 'query' | 'write' {
   // Finding #25: trailing `?` is only a query signal when the message
   // doesn't start with a write verb. "Add Bob to contacts?" must stay
   // on the write path; "Bob at Acme?" can go to query.
-  if (TRAILING_Q_RE.test(trimmed) && !WRITE_OPENERS.test(trimmed)) {
+  if (TRAILING_Q_RE.test(trimmed) && !startsWithWriteVerb(trimmed)) {
     return 'query';
   }
 

@@ -11,7 +11,7 @@
  * Part of Story 38-3: Multi-Turn Conversation + Enrichment
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type {
   ChatMessageRepository,
@@ -139,9 +139,8 @@ export class ChatSessionService {
     const state = this.sessions.get(session_id);
     if (!state || state.confirmed_entities.length === 0) return [];
 
-    const pronoun = match[1].toLowerCase().replace(/\s+/g, ' ');
-    const latest =
-      state.confirmed_entities[state.confirmed_entities.length - 1];
+    const pronoun = match[1].toLowerCase().replaceAll(/\s+/g, ' ');
+    const latest = state.confirmed_entities.at(-1)!;
 
     if (SINGULAR_PRONOUNS.has(pronoun)) {
       return [latest.entity_id];

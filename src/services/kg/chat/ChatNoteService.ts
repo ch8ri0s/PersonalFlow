@@ -8,9 +8,9 @@
  * Part of Story 38-2: Event Notes + Tags + Batch Extraction
  */
 
-import { randomUUID } from 'crypto';
-import { promises as fs } from 'fs';
-import { dirname, resolve, sep } from 'path';
+import { randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { dirname, resolve, sep } from 'node:path';
 import yaml from 'js-yaml';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -295,7 +295,7 @@ function syncContactsFrontmatter(
     );
     if (alreadyPresent) return doc;
     contacts.push({ name: contact.name, entityId: contact.entity_id });
-    (parsed as Record<string, unknown>).contacts = contacts;
+    parsed.contacts = contacts;
     const rebuilt = yaml.dump(parsed, { lineWidth: -1 }).trim();
     return `---\n${rebuilt}\n---\n${doc.slice(fmMatch[0].length)}`;
   } catch {

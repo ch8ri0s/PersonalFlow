@@ -16,14 +16,7 @@ import { describe, it, expect } from 'vitest';
 import en from '../../../src/renderer/src/i18n/locales/en.json';
 import fr from '../../../src/renderer/src/i18n/locales/fr.json';
 
-const PLURAL_SUFFIXES = [
-  '_zero',
-  '_one',
-  '_two',
-  '_few',
-  '_many',
-  '_other',
-];
+const PLURAL_SUFFIXES = ['_zero', '_one', '_two', '_few', '_many', '_other'];
 
 function stripPluralSuffix(key: string): string {
   for (const suffix of PLURAL_SUFFIXES) {
@@ -40,7 +33,9 @@ function stripPluralSuffix(key: string): string {
 function collectLeafKeys(root: unknown, prefix = ''): Set<string> {
   const out = new Set<string>();
   if (root === null || typeof root !== 'object') return out;
-  for (const [rawKey, value] of Object.entries(root as Record<string, unknown>)) {
+  for (const [rawKey, value] of Object.entries(
+    root as Record<string, unknown>
+  )) {
     const key = stripPluralSuffix(rawKey);
     const path = prefix ? `${prefix}.${key}` : key;
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
@@ -65,8 +60,12 @@ describe('i18n locale parity (chat.*)', () => {
     const enKeys = collectLeafKeys(enChat);
     const frKeys = collectLeafKeys(frChat);
 
-    const missingInFr = [...enKeys].filter((k) => !frKeys.has(k)).sort();
-    const missingInEn = [...frKeys].filter((k) => !enKeys.has(k)).sort();
+    const missingInFr = [...enKeys]
+      .filter((k) => !frKeys.has(k))
+      .sort((a, b) => a.localeCompare(b));
+    const missingInEn = [...frKeys]
+      .filter((k) => !enKeys.has(k))
+      .sort((a, b) => a.localeCompare(b));
 
     expect({ missingInFr, missingInEn }).toEqual({
       missingInFr: [],
@@ -101,8 +100,12 @@ describe('i18n locale parity (chat.*)', () => {
     }
     const enPlural = collectPluralBases(enChat);
     const frPlural = collectPluralBases(frChat);
-    const onlyInEn = [...enPlural].filter((k) => !frPlural.has(k)).sort();
-    const onlyInFr = [...frPlural].filter((k) => !enPlural.has(k)).sort();
+    const onlyInEn = [...enPlural]
+      .filter((k) => !frPlural.has(k))
+      .sort((a, b) => a.localeCompare(b));
+    const onlyInFr = [...frPlural]
+      .filter((k) => !enPlural.has(k))
+      .sort((a, b) => a.localeCompare(b));
     expect({ onlyInEn, onlyInFr }).toEqual({ onlyInEn: [], onlyInFr: [] });
   });
 });

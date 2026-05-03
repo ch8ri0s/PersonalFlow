@@ -22,11 +22,13 @@ import { stripHtmlTags } from '../validators/SanitizationHelpers';
 import { extractWikiLinks } from '../../../utils/wikiLinks';
 import { normalizePhoneToE164 } from '../contacts/phoneNumberUtils';
 import type { EntityService } from '../EntityServiceFacade';
+import type { SearchServiceFacade } from '../SearchServiceFacade';
+import type { RelationshipServiceFacade } from '../RelationshipServiceFacade';
+import type { ContactRelationService } from './ContactRelationService';
 
-// Remaining DI types still use 'any' — narrowed in subsequent phases
-type SearchServiceDep = any;
-type ContactRelationServiceDep = any;
-type RelationshipServiceDep = any;
+type SearchServiceDep = SearchServiceFacade;
+type ContactRelationServiceDep = ContactRelationService;
+type RelationshipServiceDep = RelationshipServiceFacade;
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {

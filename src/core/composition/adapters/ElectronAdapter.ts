@@ -38,7 +38,6 @@ import { ActivityRegistryService } from '../../../services/kg/orchestration/Acti
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
-import type { EntityServiceFacade } from '../../../services/kg/EntityServiceFacade';
 
 import type {
   SharedServices,
@@ -67,10 +66,7 @@ export class ElectronAdapter {
     // Shared security/consent services — created once, reused across phases
     const secureConfigService = new SecureConfigService(db);
     await secureConfigService.initialize();
-    const consentService = new ConsentService(
-      db,
-      entityService as unknown as EntityServiceFacade
-    );
+    const consentService = new ConsentService(db, entityService);
     await consentService.initialize();
 
     // Phase 5: Intelligence (AI)

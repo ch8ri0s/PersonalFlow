@@ -107,7 +107,7 @@ export async function initializeCoreKgServices(
   logger.info('✓ ContactListService initialized (materialized view pattern)');
 
   // Phase 5: Initialize EntityServiceFacade with all dependencies
-  const kgEntityService = new EntityServiceFacade(
+  const kgEntityService: EntityService = new EntityServiceFacade(
     db,
     entityCRUDService,
     entityBatchService,
@@ -115,7 +115,7 @@ export async function initializeCoreKgServices(
     entityCacheService,
     contactListService,
     entityValidationService
-  ) as unknown as EntityService;
+  );
   await kgEntityService.initialize();
   logger.info(
     '✓ EntityServiceFacade initialized (backward compatible with EntityService)'

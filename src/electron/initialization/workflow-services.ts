@@ -23,7 +23,6 @@ import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
-import { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
 
 /**
@@ -102,7 +101,7 @@ export async function initializeWorkflowServices(
 
   const kgContactWorkflowService = new ContactWorkflowService(
     db,
-    kgEntityService as unknown as EntityServiceFacade,
+    kgEntityService,
     kgRelationshipService,
     kgSearchService,
     validationService,
@@ -124,7 +123,7 @@ export async function initializeWorkflowServices(
   const kgDuplicateReviewService = new DuplicateReviewService(
     duplicateGroupRepo,
     deduplicationService,
-    kgEntityService as any as EntityServiceFacade,
+    kgEntityService,
     contactHydrationService
   );
   await kgDuplicateReviewService.initialize();

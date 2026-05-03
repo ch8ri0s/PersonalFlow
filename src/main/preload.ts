@@ -729,7 +729,8 @@ const gmailScanAPI = {
     /** Story 5.12: Stop scanning once this many unique senders have been discovered */
     max_unique_senders?: number;
   }) => ipcRenderer.invoke('gmail:scan:start', params || {}),
-  getProgress: () => ipcRenderer.invoke('gmail:scan:progress', {}),
+  getProgress: () =>
+    transformScanProgressResult(ipcRenderer.invoke('gmail:scan:progress', {})),
   cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
   getStatus: () =>
     transformScanProgressResult(ipcRenderer.invoke('gmail:scan:status', {})),

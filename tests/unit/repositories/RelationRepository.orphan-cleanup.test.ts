@@ -210,7 +210,10 @@ describe('RelationRepository — orphan cleanup helpers', () => {
         ['company-A', 'company-B', 'company-C'],
         'works_at'
       );
-      expect(result.sort()).toEqual(['company-B', 'company-C']);
+      expect(result.sort((a, b) => a.localeCompare(b))).toEqual([
+        'company-B',
+        'company-C',
+      ]);
     });
 
     it('excludes non-current entities (is_current = 0) even if they would otherwise qualify', () => {

@@ -437,6 +437,197 @@ Extract entities from the user_content section above. Return only a JSON array.`
     );
   }
 
+  /**
+   * Story 5.13: Stage-2 Gemma fallback for ambiguous email senders.
+   *
+   * Mirrors `extractEntitiesWithLLM`: tight prompt with `<system_instructions>`
+   * boundaries, JSON-only output, robust regex-based JSON extraction so
+   * surrounding chatter doesn't break parsing. Failures fall back to
+   * `{ classification: 'business_contact', confidence: 0 }` so the call site
+   * can decide what to do (typically: keep stage-1 result).
+   *
+   * The prompt is intentionally short (<200 tokens) — the only signals the
+   * model needs are the email address, optional display name, and a compact
+   * summary of relevant headers. We never feed message bodies.
+   */
+  async classifySenderWithLLM(input: {
+    email: string;
+    displayName?: string;
+    headers?: Record<string, string>;
+  }): Promise<
+    ServiceResult<{
+      classification:
+        | 'personal_contact'
+        | 'business_contact'
+        | 'automated_service'
+        | 'mailing_list';
+      confidence: number;
+    }>
+  > {
+    return safeExecute(
+      async () => {
+        const { email, displayName, headers } = input;
+        const sanitizedEmail = this.sanitizeForPrompt(email || '');
+        const sanitizedDisplayName = displayName
+          ? this.sanitizeForPrompt(displayName)
+          : '';
+        const headerSummary = this.buildSenderHeaderSummary(headers);
+
+        const prompt = `<system_instructions>
+You classify a single email sender into one of: personal_contact, business_contact, automated_service, mailing_list.
+
+Definitions:
+- personal_contact: an individual using a personal email provider (gmail, hotmail, etc.)
+- business_contact: a real human at a company (e.g. cto@stripe.com)
+- automated_service: system / no-reply / transactional / bounce sender
+- mailing_list: newsletter / marketing / bulk distribution
+
+Output ONLY a single JSON object. No prose, no markdown.
+Schema: {"classification": "<one of the four>", "confidence": <0..1>, "reasoning": "<1 short sentence>"}
+</system_instructions>
+
+<sender>
+email: ${sanitizedEmail}
+display_name: ${sanitizedDisplayName || '(none)'}
+${headerSummary}
+</sender>
+
+Return the JSON object now.`;
+
+        const result = await this.generateText(prompt, {
+          max_new_tokens: 120,
+          temperature: 0.1,
+          return_json: true,
+        });
+
+        const fallback = {
+          classification: 'business_contact' as const,
+          confidence: 0,
+        };
+
+        if (!result.success || !result.data) {
+          return fallback;
+        }
+
+        return this.parseSenderClassification(result.data, fallback);
+      },
+      {
+        service: this.serviceName,
+        operation: 'classifySenderWithLLM',
+      }
+    );
+  }
+
+  /**
+   * Story 5.13: parse the JSON returned by Gemma for sender classification.
+   * Resilient to leading/trailing chatter — extracts the first `{...}` block
+   * via regex before parsing. Falls back to `business_contact / 0` on any
+   * parse or schema failure (logged at warn).
+   */
+  private async parseSenderClassification(
+    raw: string,
+    fallback: {
+      classification:
+        | 'personal_contact'
+        | 'business_contact'
+        | 'automated_service'
+        | 'mailing_list';
+      confidence: number;
+    }
+  ): Promise<{
+    classification:
+      | 'personal_contact'
+      | 'business_contact'
+      | 'automated_service'
+      | 'mailing_list';
+    confidence: number;
+  }> {
+    const validClassifications = new Set([
+      'personal_contact',
+      'business_contact',
+      'automated_service',
+      'mailing_list',
+    ]);
+
+    try {
+      // Bound the slice we feed to the parser. LLM outputs for this prompt
+      // should be tiny; anything larger than 4 KiB is truncated junk. Using a
+      // bounded character-walk to find the first balanced `{...}` instead of a
+      // regex avoids any backtracking concern on adversarial outputs.
+      const bounded = raw.slice(0, 4096);
+      const jsonStr = extractFirstJsonObject(bounded) ?? bounded;
+      const parsed = JSON.parse(jsonStr) as {
+        classification?: string;
+        confidence?: unknown;
+      };
+
+      const classification = parsed.classification;
+      if (
+        typeof classification !== 'string' ||
+        !validClassifications.has(classification)
+      ) {
+        const logger = (await import('../../utils/logger')).logger;
+        logger.warn(
+          'classifySenderWithLLM: invalid classification in LLM output',
+          { raw }
+        );
+        return fallback;
+      }
+
+      const confRaw =
+        typeof parsed.confidence === 'number'
+          ? parsed.confidence
+          : Number(parsed.confidence);
+      const confidence =
+        Number.isFinite(confRaw) && confRaw >= 0 && confRaw <= 1
+          ? (confRaw as number)
+          : 0;
+
+      return {
+        classification: classification as
+          | 'personal_contact'
+          | 'business_contact'
+          | 'automated_service'
+          | 'mailing_list',
+        confidence,
+      };
+    } catch (error) {
+      const logger = (await import('../../utils/logger')).logger;
+      logger.warn(
+        'classifySenderWithLLM: failed to parse LLM JSON output',
+        error as Error
+      );
+      return fallback;
+    }
+  }
+
+  /**
+   * Compact summary of classification-relevant headers. Skips empty values
+   * and limits each header value to 200 chars to keep the prompt small.
+   */
+  private buildSenderHeaderSummary(headers?: Record<string, string>): string {
+    if (!headers) return 'headers: (none)';
+    const interesting = [
+      'list-unsubscribe',
+      'precedence',
+      'auto-submitted',
+      'x-auto-response-suppress',
+      'return-path',
+      'from',
+    ];
+    const lines: string[] = [];
+    for (const key of interesting) {
+      const value = headers[key];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        const trimmed = value.trim().slice(0, 200);
+        lines.push(`${key}: ${this.sanitizeForPrompt(trimmed)}`);
+      }
+    }
+    return lines.length === 0
+      ? 'headers: (none of interest)'
+      : `headers:\n${lines.join('\n')}`;
+  }
+
   async generateEntityEmbedding(
     entity: Entity
   ): Promise<ServiceResult<EmbeddingResult>> {
@@ -664,4 +855,62 @@ Are the entities in entity_1 and entity_2 the same? Provide your answer.`;
     this.textGenerationPipeline = null;
     this.initialized = false;
   }
+}
+
+/**
+ * Find the first balanced `{...}` block in `s`, or null if none.
+ * Walks the string in O(n) with a brace counter — no regex, no backtracking.
+ * Tracks string-literal context so braces inside strings don't unbalance the
+ * counter. Used by `parseSenderClassification` to extract a JSON object from
+ * an LLM response that may include surrounding chatter.
+ */
+interface JsonScanState {
+  depth: number;
+  inString: boolean;
+  escaped: boolean;
+  closeIndex: number; // -1 until we close depth back to 0
+}
+
+/** Advance the scanner one character. Mutates `state` in place. */
+function stepJsonScan(state: JsonScanState, ch: string, i: number): void {
+  if (state.escaped) {
+    state.escaped = false;
+    return;
+  }
+  if (state.inString) {
+    if (ch === '\\') state.escaped = true;
+    else if (ch === '"') state.inString = false;
+    return;
+  }
+  if (ch === '"') state.inString = true;
+  else if (ch === '{') state.depth++;
+  else if (ch === '}') {
+    state.depth--;
+    if (state.depth === 0) state.closeIndex = i;
+  }
+}
+
+/**
+ * Find the first balanced `{...}` block in `s`, or null if none.
+ * Walks the string in O(n) with a brace counter — no regex, no backtracking.
+ * Tracks string-literal context so braces inside strings don't unbalance the
+ * counter. Used by `parseSenderClassification` to extract a JSON object from
+ * an LLM response that may include surrounding chatter.
+ */
+function extractFirstJsonObject(s: string): string | null {
+  const start = s.indexOf('{');
+  if (start === -1) return null;
+
+  const state: JsonScanState = {
+    depth: 0,
+    inString: false,
+    escaped: false,
+    closeIndex: -1,
+  };
+
+  for (let i = start; i < s.length; i++) {
+    stepJsonScan(state, s[i], i);
+    if (state.closeIndex !== -1) return s.slice(start, state.closeIndex + 1);
+  }
+  return null;
 }

@@ -708,6 +708,7 @@ const transformScanProgressFromBackend = (raw: any): any => {
     scanRatePerMinute: raw.scan_rate_per_minute,
     rateLimited: raw.rate_limited,
     rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds,
+    noiseFiltered: raw.noise_filtered,
   };
 };
 const transformScanProgressResult = async (

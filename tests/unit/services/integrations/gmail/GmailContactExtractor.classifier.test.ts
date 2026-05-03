@@ -63,7 +63,7 @@ function makeMessage(
 }
 
 function makeCtx(opts: {
-  classifier?: Pick<ContactClassifier, 'classify'>;
+  classifier?: Pick<ContactClassifier, 'classifyWithFallback' | 'classify'>;
   scanProgress?: ScanProgress;
   cache?: Map<string, ClassificationResult>;
 }): ContactExtractionContext {
@@ -82,74 +82,84 @@ const NOISE_RESULT: ClassificationResult = {
   classification: 'automated_service',
   confidence: 0.95,
   should_create_suggestion: false,
+  signals: ['prefix:notifications'],
 };
 
 const HUMAN_RESULT: ClassificationResult = {
   classification: 'business_contact',
   confidence: 0.85,
   should_create_suggestion: true,
+  signals: ['corporate-domain'],
 };
 
 describe('GmailContactExtractor — Story 5.12 classifier filter', () => {
   describe('drops noise senders', () => {
-    let classifier: { classify: ReturnType<typeof vi.fn> };
+    let classifier: { classifyWithFallback: ReturnType<typeof vi.fn> };
     let progress: ScanProgress;
     let ctx: ContactExtractionContext;
     let cache: Map<string, ClassificationResult>;
 
     beforeEach(() => {
-      classifier = { classify: vi.fn().mockReturnValue(NOISE_RESULT) };
+      classifier = {
+        classifyWithFallback: vi.fn().mockResolvedValue(NOISE_RESULT),
+      };
       progress = makeProgress();
       cache = new Map();
       ctx = makeCtx({ classifier, scanProgress: progress, cache });
     });
 
-    it('does NOT add the sender to discoveredContacts when classifier says should_create_suggestion=false', () => {
-      extractContactsFromMessage(makeMessage('notifications@stripe.com'), ctx);
+    it('does NOT add the sender to discoveredContacts when classifier says should_create_suggestion=false', async () => {
+      await extractContactsFromMessage(
+        makeMessage('notifications@stripe.com'),
+        ctx
+      );
       expect(ctx.discoveredContacts.has('notifications@stripe.com')).toBe(
         false
       );
       expect(ctx.discoveredContacts.size).toBe(0);
     });
 
-    it('increments noise_filtered counter on first classifier drop', () => {
-      extractContactsFromMessage(makeMessage('notifications@stripe.com'), ctx);
+    it('increments noise_filtered counter on first classifier drop', async () => {
+      await extractContactsFromMessage(
+        makeMessage('notifications@stripe.com'),
+        ctx
+      );
       expect(progress.noise_filtered).toBe(1);
     });
 
-    it('caches classification result so the same noisy sender across many messages classifies once', () => {
+    it('caches classification result so the same noisy sender across many messages classifies once', async () => {
       // Same sender appears in 5 different messages.
       for (let i = 0; i < 5; i++) {
-        extractContactsFromMessage(
+        await extractContactsFromMessage(
           makeMessage('notifications@stripe.com', String(1700000000000 + i)),
           ctx
         );
       }
-      // classify() called exactly once (cache hit on 2..5).
-      expect(classifier.classify).toHaveBeenCalledTimes(1);
+      // classifyWithFallback() called exactly once (cache hit on 2..5).
+      expect(classifier.classifyWithFallback).toHaveBeenCalledTimes(1);
       // Counter incremented by exactly 1 (per UNIQUE noisy sender).
       expect(progress.noise_filtered).toBe(1);
       expect(ctx.discoveredContacts.size).toBe(0);
     });
 
-    it('counts unique noisy senders separately (one per drop, not per message)', () => {
-      classifier.classify
-        .mockReturnValueOnce(NOISE_RESULT)
-        .mockReturnValueOnce(NOISE_RESULT);
+    it('counts unique noisy senders separately (one per drop, not per message)', async () => {
+      classifier.classifyWithFallback
+        .mockResolvedValueOnce(NOISE_RESULT)
+        .mockResolvedValueOnce(NOISE_RESULT);
 
-      extractContactsFromMessage(makeMessage('notifications@a.com'), ctx);
-      extractContactsFromMessage(makeMessage('newsletter@b.com'), ctx);
+      await extractContactsFromMessage(makeMessage('notifications@a.com'), ctx);
+      await extractContactsFromMessage(makeMessage('newsletter@b.com'), ctx);
 
-      expect(classifier.classify).toHaveBeenCalledTimes(2);
+      expect(classifier.classifyWithFallback).toHaveBeenCalledTimes(2);
       expect(progress.noise_filtered).toBe(2);
       expect(ctx.discoveredContacts.size).toBe(0);
     });
   });
 
   describe('passes through human senders', () => {
-    it('adds the sender to discoveredContacts when classifier says should_create_suggestion=true', () => {
+    it('adds the sender to discoveredContacts when classifier says should_create_suggestion=true', async () => {
       const classifier = {
-        classify: vi.fn().mockReturnValue(HUMAN_RESULT),
+        classifyWithFallback: vi.fn().mockResolvedValue(HUMAN_RESULT),
       };
       const progress = makeProgress();
       const ctx = makeCtx({
@@ -158,16 +168,16 @@ describe('GmailContactExtractor — Story 5.12 classifier filter', () => {
         cache: new Map(),
       });
 
-      extractContactsFromMessage(makeMessage('alice@acme.com'), ctx);
+      await extractContactsFromMessage(makeMessage('alice@acme.com'), ctx);
 
       expect(ctx.discoveredContacts.has('alice@acme.com')).toBe(true);
       expect(ctx.discoveredContacts.size).toBe(1);
       expect(progress.noise_filtered).toBe(0);
     });
 
-    it('does not re-classify the same human sender across messages (cache hit)', () => {
+    it('does not re-classify the same human sender across messages (cache hit)', async () => {
       const classifier = {
-        classify: vi.fn().mockReturnValue(HUMAN_RESULT),
+        classifyWithFallback: vi.fn().mockResolvedValue(HUMAN_RESULT),
       };
       const ctx = makeCtx({
         classifier,
@@ -175,18 +185,18 @@ describe('GmailContactExtractor — Story 5.12 classifier filter', () => {
       });
 
       // Two messages from the same human sender.
-      extractContactsFromMessage(
+      await extractContactsFromMessage(
         makeMessage('alice@acme.com', '1700000000000'),
         ctx
       );
-      extractContactsFromMessage(
+      await extractContactsFromMessage(
         makeMessage('alice@acme.com', '1700000001000'),
         ctx
       );
 
       // upsertDiscoveredContact runs the classifier ONLY on first sighting
       // (the second call hits the existing-contact branch before the classifier).
-      expect(classifier.classify).toHaveBeenCalledTimes(1);
+      expect(classifier.classifyWithFallback).toHaveBeenCalledTimes(1);
       expect(ctx.discoveredContacts.size).toBe(1);
       expect(
         ctx.discoveredContacts.get('alice@acme.com')!.occurrence_count
@@ -195,7 +205,7 @@ describe('GmailContactExtractor — Story 5.12 classifier filter', () => {
   });
 
   describe('classifier-undefined gate', () => {
-    it('does NOT filter when ctx.classifier is undefined (existing call sites stay green)', () => {
+    it('does NOT filter when ctx.classifier is undefined (existing call sites stay green)', async () => {
       const progress = makeProgress();
       const ctx = makeCtx({
         classifier: undefined,
@@ -204,7 +214,10 @@ describe('GmailContactExtractor — Story 5.12 classifier filter', () => {
 
       // Email that the classifier WOULD drop, but with no classifier wired
       // it must pass through.
-      extractContactsFromMessage(makeMessage('notifications@stripe.com'), ctx);
+      await extractContactsFromMessage(
+        makeMessage('notifications@stripe.com'),
+        ctx
+      );
 
       expect(ctx.discoveredContacts.has('notifications@stripe.com')).toBe(true);
       expect(progress.noise_filtered).toBe(0);

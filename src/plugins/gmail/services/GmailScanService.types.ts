@@ -34,6 +34,16 @@ export interface ScanProgress {
   suggestions_created?: number;
   /** Number of contacts filtered as noise by classifier */
   noise_filtered?: number;
+  /**
+   * Story 5.13: number of LLM (Gemma) fallback classification calls made
+   * during the scan. Capped at `GMAIL_LLM_CALL_CAP`.
+   */
+  llm_calls_made?: number;
+  /**
+   * Story 5.13: number of times the per-scan classification cache returned a
+   * hit instead of running stage-1 / stage-2 again.
+   */
+  llm_cache_hits?: number;
 }
 
 /** Scan state for persistence/resume (Story 5.6) */
@@ -98,8 +108,39 @@ export const GMAIL_SCAN_CONFIG = {
   user_id: 'me',
   max_results: 100, // Batch size per API request
   format: 'metadata' as const, // Headers only, no body
-  metadata_headers: ['From', 'To', 'Cc', 'Date'],
+  /**
+   * Story 5.13: extended header set to support deterministic noise
+   * classification. The first four are used to extract addresses (From/To/Cc)
+   * and message timing (Date). The remaining headers are pure classification
+   * signals consumed by `ContactClassifier` (RFC 2369 / RFC 3834 / RFC 5321):
+   *   - List-Unsubscribe         → mailing_list
+   *   - Precedence (bulk|list|junk) → mailing_list
+   *   - Auto-Submitted (auto-*)  → automated_service
+   *   - X-Auto-Response-Suppress → automated_service (vacation/auto-replies)
+   *   - Return-Path: <>          → automated_service (bounce)
+   * Single Gmail API call cost stays the same — the API accepts arbitrary
+   * `metadataHeaders` parameters per request.
+   */
+  metadata_headers: [
+    'From',
+    'To',
+    'Cc',
+    'Date',
+    'List-Unsubscribe',
+    'Precedence',
+    'Auto-Submitted',
+    'X-Auto-Response-Suppress',
+    'Return-Path',
+  ],
 } as const;
+
+/**
+ * Story 5.13: Hard ceiling on LLM fallback calls per scan.
+ * Configurable here, applied in `GmailScanService`. Empirically ≤10% of
+ * unique senders are ambiguous, so a deep scan with thousands of senders is
+ * the only thing that can hit this cap.
+ */
+export const GMAIL_LLM_CALL_CAP = 100 as const;
 
 /** Configuration for rate limit handling */
 export const RATE_LIMIT_CONFIG = {

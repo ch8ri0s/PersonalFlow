@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/* eslint-disable max-lines -- this orchestrator wires together scan
+   lifecycle, classifier, LLM fallback, activity registry, skip cache,
+   suggestion pipeline, and progress emission; splitting would require
+   exposing private state across files. */
 /** GmailScanService - Gmail contact discovery (headers only, privacy-first). */
 import { logger, logError } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
@@ -13,6 +17,7 @@ import type {
   DiscoveredContact,
 } from './GmailScanService.types';
 import { GMAIL_SCAN_CONFIG } from './GmailScanService.types';
+import type { TransformersService } from '../../../services/kg/TransformersService';
 import { fetchMessageList, fetchBatchMetadata } from './gmailApiClient';
 import { CompanyExtractionService } from '../../../services/kg/integrations/CompanyExtractionService';
 import { GmailScanSkipCache, type SkipReason } from './GmailScanSkipCache';
@@ -36,6 +41,10 @@ import {
   ContactClassifier,
   type ClassificationResult,
 } from '../../../services/kg/integrations/ContactClassifier';
+import {
+  buildLlmFallback,
+  type LlmFallbackState,
+} from './GmailScanLlmFallback';
 
 export type { SkipReason };
 export type ScanProgressCallback = (progress: ScanProgress) => void;
@@ -57,9 +66,20 @@ export class GmailScanService {
   /**
    * Story 5.12: Inline classifier + per-scan cache. Cleared on every
    * `startScan` so caches don't leak across scans.
+   * Story 5.13: classifier may be reconstructed with an LLM fallback when
+   * `setLlmFallback` wires a `TransformersService`.
    */
   private contactClassifier = new ContactClassifier();
   private senderClassificationCache = new Map<string, ClassificationResult>();
+  /** Story 5.13: optional Gemma fallback for ambiguous senders. */
+  private transformersService: TransformersService | null = null;
+  /** Story 5.13: per-scan LLM call accounting (managed by the helper). */
+  private llmFallbackState: LlmFallbackState = {
+    callsMade: 0,
+    capWarned: false,
+  };
+  /** Story 5.13: per-scan classification-cache hit counter. */
+  private llmCacheHits = 0;
 
   constructor(
     private gmailService: GmailService,
@@ -77,6 +97,24 @@ export class GmailScanService {
       this.suggestionRepository = opts.suggestionRepository;
     if (opts.dbService) this.dbService = opts.dbService;
     if (opts.auditLogService) this.auditLogService = opts.auditLogService;
+  }
+
+  /**
+   * Story 5.13: wire the optional LLM fallback. When set, ambiguous senders
+   * (stage-1 confidence in [0.5, 0.75]) are re-classified by Gemma 3 1B,
+   * subject to the per-scan call cap.
+   */
+  setLlmFallback(transformersService: TransformersService | null): void {
+    this.transformersService = transformersService;
+    this.contactClassifier = new ContactClassifier({
+      llmFallback: transformersService
+        ? buildLlmFallback({
+            transformersService,
+            state: this.llmFallbackState,
+            getScanProgress: () => this.scanProgress,
+          })
+        : undefined,
+    });
   }
 
   /** Inject ActivityRegistryService (Story 15.1) */
@@ -100,6 +138,10 @@ export class GmailScanService {
       // Story 5.12: Reset per-scan classifier cache so a previous scan's
       // verdicts cannot influence a fresh run.
       this.senderClassificationCache.clear();
+      // Story 5.13: reset LLM call accounting on each scan.
+      this.llmFallbackState.callsMade = 0;
+      this.llmFallbackState.capWarned = false;
+      this.llmCacheHits = 0;
 
       // Get Gmail integration
       const integrationResult = await this.entityService.queryEntities({
@@ -141,6 +183,9 @@ export class GmailScanService {
         started_at: new Date().toISOString(),
         // Story 5.12: counter for senders dropped by the inline classifier.
         noise_filtered: 0,
+        // Story 5.13: stage-2 LLM accounting surfaces.
+        llm_calls_made: 0,
+        llm_cache_hits: 0,
       };
       this.emitProgress();
 
@@ -492,10 +537,19 @@ export class GmailScanService {
       // re-classifying the same sender.
       classifier: this.contactClassifier,
       senderClassificationCache: this.senderClassificationCache,
+      // Story 5.13: track cache hits so we can surface `llm_cache_hits` on
+      // progress events. The counter increments even for stage-1-only hits
+      // because the cache covers both stages — the field name is loose.
+      onClassificationCacheHit: () => {
+        this.llmCacheHits++;
+        if (this.scanProgress) {
+          this.scanProgress.llm_cache_hits = this.llmCacheHits;
+        }
+      },
     };
     for (const metadata of batchMetadata) {
       if (this.cancelled) break;
-      extractContactsFromMessage(metadata, ctx);
+      await extractContactsFromMessage(metadata, ctx);
     }
 
     if (this.scanProgress) {

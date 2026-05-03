@@ -18,32 +18,18 @@
  * Phase 3.1 wider — batch 2.
  */
 
-/**
- * NOTE on the `any | null` typing:
- *
- * Tightening this to `RelationshipService | null` (the interface in
- * RelationshipService.types.ts, now aliased to RelationshipServiceFacade)
- * surfaces several real call-site mismatches in `relationHandlers.ts`:
- *  - `getRelations(...)` is called but does not exist on the facade nor on
- *    the interface (actual runtime bug — call resolves to `undefined` so
- *    the handler always returns SERVICE_UNAVAILABLE for `kg:relation:get`).
- *  - `traverseRelations` is called with `(entityId, depth, relationType,
- *    direction)` but the interface signature is
- *    `(startId, depth, options?: NetworkTraversalOptions)`.
- *  - `getEntityNetwork` is called with `(entityId, depth, options)` but the
- *    interface signature is `(entityId, depth?)` — no options arg.
- *  - `getBatchRelationships` is called with `(entityIds, relationTypes)` but
- *    the interface declares `(relationIds: string[])`.
- *
- * Fixing those bugs and reconciling the interface against the facade is out
- * of scope for the handler-narrowing pass; tracked as a follow-up to audit +
- * align `relationHandlers` against the facade's actual surface. Same approach
- * the entity pilot took (PR #270).
- */
+import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
+
 export interface RelationHandlerServices {
   /**
    * Relationship facade — relation CRUD, query, network traversal, batch
    * lookups. Used by every handler in relationHandlers.ts.
+   *
+   * Typed against the canonical `RelationshipService` (alias for
+   * `RelationshipServiceFacade` since PR #280), so the compiler now catches
+   * call-site drift against the facade's actual surface — including the
+   * non-existent `getRelations` and stale signatures previously called out
+   * here as a follow-up.
    */
-  kgRelationshipService: any | null;
+  kgRelationshipService: RelationshipService | null;
 }

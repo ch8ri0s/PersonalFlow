@@ -51,6 +51,27 @@ interface OAuthState {
   expires_at: Date;
 }
 
+/**
+ * Structural shape of the scan-service surface used by
+ * {@link GmailService.disconnectAndCleanup}. Declared structurally rather
+ * than imported so GmailService stays decoupled from GmailScanService.
+ */
+export interface GmailDisconnectScanServiceLike {
+  getProgress(): {
+    success: boolean;
+    data?: { status: string } | null | undefined;
+  };
+  cancelScan(): Promise<unknown>;
+}
+
+/**
+ * Structural shape of the suggestion-repo surface used by
+ * {@link GmailService.disconnectAndCleanup}.
+ */
+export interface GmailDisconnectSuggestionRepoLike {
+  clearBySource(source: string): Promise<number>;
+}
+
 export class GmailService {
   private entityService: EntityService;
   private settingsService: SettingsService;
@@ -597,6 +618,82 @@ export class GmailService {
           error instanceof Error ? error.message : 'Failed to disconnect Gmail',
       };
     }
+  }
+
+  /**
+   * Disconnect Gmail with full cleanup of related state.
+   *
+   * Wraps {@link disconnect} with two additional steps that the
+   * `gmail:disconnect` IPC handler previously orchestrated inline:
+   *
+   *   1. Cancel any active scan via the optional scan service.
+   *   2. Clear pending Gmail-sourced suggestions via the optional repo.
+   *   3. Standard disconnect — revoke Google token, delete keychain,
+   *      update integration status, revoke consent.
+   *
+   * Each step is best-effort — failures are logged at warn level but do
+   * not abort the sequence. Returns counts useful for surfacing in the UI.
+   *
+   * The two cleanup dependencies are passed per-call rather than via the
+   * constructor so GmailService itself stays decoupled from the suggestion
+   * repository and scan-service types.
+   */
+  async disconnectAndCleanup(
+    integration_id: string,
+    deps: {
+      scanService?: GmailDisconnectScanServiceLike | null;
+      suggestionRepository?: GmailDisconnectSuggestionRepoLike | null;
+    }
+  ): Promise<
+    ServiceResult<{ scan_cancelled: boolean; suggestions_cleared: number }>
+  > {
+    const stats = { scan_cancelled: false, suggestions_cleared: 0 };
+
+    // Step 1: Cancel any active scan
+    if (deps.scanService) {
+      try {
+        const progress = deps.scanService.getProgress();
+        if (progress?.success && progress.data?.status === 'scanning') {
+          await deps.scanService.cancelScan();
+          stats.scan_cancelled = true;
+          logger.info('Active Gmail scan cancelled during disconnect');
+        }
+      } catch (error) {
+        logger.warn(
+          'Failed to cancel scan during disconnect, proceeding:',
+          error as Error
+        );
+      }
+    }
+
+    // Step 2: Clear pending Gmail suggestions
+    if (deps.suggestionRepository) {
+      try {
+        stats.suggestions_cleared =
+          await deps.suggestionRepository.clearBySource('gmail_scan');
+        logger.info(
+          `Cleared ${stats.suggestions_cleared} pending Gmail suggestions`
+        );
+      } catch (error) {
+        logger.warn(
+          'Failed to clear suggestions during disconnect:',
+          error as Error
+        );
+      }
+    }
+
+    // Step 3: Standard disconnect — revoke Google token, delete keychain,
+    // update integration status, revoke consent.
+    const disconnectResult = await this.disconnect(integration_id);
+    if (!disconnectResult.success) {
+      return {
+        success: false,
+        error: disconnectResult.error || 'Failed to disconnect Gmail',
+        data: stats,
+      };
+    }
+
+    return { success: true, data: stats };
   }
 
   // Private helper methods

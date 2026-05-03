@@ -3076,7 +3076,9 @@
         "scanning": "Scanning your email history to find contacts...",
         "findingContacts": "Finding contacts...",
         "contactsFound": "contacts",
-        "companiesFound": "companies"
+        "companiesFound": "companies",
+        "cancel": "Cancel",
+        "continue": "Continue"
       },
       "summary": {
         "title": "Discovery Complete!",

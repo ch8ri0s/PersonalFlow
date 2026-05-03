@@ -60,6 +60,17 @@ export interface ScanOptions {
   incremental?: boolean;
   /** Maximum number of emails to scan (for testing/limiting) */
   max_emails?: number;
+  /**
+   * Story 5.12: ISO datetime; when present, only scan messages newer than this.
+   * Translates to `q=after:<epoch>` on the Gmail API request.
+   * Takes precedence over `incremental` when both are set.
+   */
+  since?: string;
+  /**
+   * Story 5.12: Cap unique senders. Once `discoveredContacts` reaches this count,
+   * the scan stops at the next batch boundary with status='completed'.
+   */
+  max_unique_senders?: number;
 }
 
 /** Gmail API message metadata (headers-only format) */

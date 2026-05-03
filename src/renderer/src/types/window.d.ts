@@ -694,7 +694,7 @@ interface _DataSourceOperations {
   >;
 }
 
-// Gmail scan types (Story 5.2, enhanced Story 5.6)
+// Gmail scan types (Story 5.2, enhanced Story 5.6, extended Story 5.12)
 interface GmailScanProgress {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
   totalEmails: number;
@@ -709,12 +709,18 @@ interface GmailScanProgress {
   /** Story 5.6: Rate limit status */
   rateLimited?: boolean;
   rateLimitRetryInSeconds?: number;
+  /** Story 5.12: Count of senders dropped by inline classifier (noise filter) */
+  noiseFiltered?: number;
 }
 
 interface GmailScanOperations {
   start: (params?: {
     incremental?: boolean;
     max_emails?: number; // snake_case matches backend IPC schema
+    /** Story 5.12: ISO datetime — only scan messages after this point */
+    since?: string;
+    /** Story 5.12: Stop scanning once this many unique senders have been discovered */
+    max_unique_senders?: number;
   }) => Promise<ServiceResult<void>>;
   getProgress: () => Promise<ServiceResult<GmailScanProgress>>;
   cancel: () => Promise<ServiceResult<void>>;

@@ -17,6 +17,7 @@ import type { OAuthTokens } from '../../src/plugins/gmail/services/GmailService'
 import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../src/plugins/core/ElectronConnectorContext';
+import { withGoogleClientIdEnv } from '../helpers/withGoogleClientIdEnv';
 
 // Mock dependencies
 vi.mock('electron', () => ({
@@ -77,17 +78,17 @@ function makeSoonExpiringTokens(): OAuthTokens {
 }
 
 describe('GmailService - Token Lifecycle Integration', () => {
+  // Sets GOOGLE_CLIENT_ID for each test (required by the OAuth-start guard)
+  // and restores the prior value afterwards.
+  withGoogleClientIdEnv();
+
   let gmailService: GmailService;
   let mockEntityService: EntityService;
   let mockSettingsService: SettingsService;
   let mockSecureStorage: SecureStorage;
 
-  const originalClientId = process.env.GOOGLE_CLIENT_ID;
-
   beforeEach(() => {
     vi.clearAllMocks();
-
-    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
 
     mockEntityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -141,8 +142,6 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
-    else process.env.GOOGLE_CLIENT_ID = originalClientId;
   });
 
   // ──────────────────────────────────────────────────────────────────

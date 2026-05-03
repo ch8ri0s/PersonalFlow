@@ -307,6 +307,201 @@ describe('GmailOnboarding — Story 5.12 Cancel/Continue UX', () => {
     }, 10000);
   });
 
+  // ── Story 5.14: Deep-scan pending flag wiring ─────────────────────────────
+
+  describe('Story 5.14: deep-scan pending flag', () => {
+    /**
+     * The component invokes two settings IPCs on summary entry:
+     *   1. `kg:settings:get` for `gmail_deep_scan_completed_at` — a marker
+     *      written by the backend after a deep scan completes. If present,
+     *      the onboarding flow does NOT re-queue the deep scan (AC9).
+     *   2. `kg:settings:update` for `gmail_deep_scan_pending = 'true'` —
+     *      only when the completed_at marker is absent (AC1).
+     */
+    type InvokeArgs =
+      | [string]
+      | [string, { key?: string; value?: unknown } | undefined];
+
+    function lastSettingsUpdateCall(): { key: string; value: unknown } | null {
+      const calls = (window.kg.invoke as ReturnType<typeof vi.fn>).mock
+        .calls as InvokeArgs[];
+      const match = [...calls]
+        .reverse()
+        .find((c) => c[0] === 'kg:settings:update');
+      if (!match) return null;
+      const arg = match[1] as { key?: string; value?: unknown } | undefined;
+      return {
+        key: arg?.key ?? '',
+        value: arg?.value,
+      };
+    }
+
+    function settingsUpdateCallsFor(
+      key: string
+    ): Array<{ key: string; value: unknown }> {
+      const calls = (window.kg.invoke as ReturnType<typeof vi.fn>).mock
+        .calls as InvokeArgs[];
+      return calls
+        .filter(
+          (c) =>
+            c[0] === 'kg:settings:update' &&
+            (c[1] as { key?: string } | undefined)?.key === key
+        )
+        .map((c) => {
+          const arg = c[1] as { key?: string; value?: unknown } | undefined;
+          return { key: arg?.key ?? '', value: arg?.value };
+        });
+    }
+
+    it('reads gmail_deep_scan_completed_at when reaching summary (AC1, AC9)', async () => {
+      // Default invoke mock from resetKgMocks returns `{ success: true }` for
+      // unknown channels; that means completed_at lookup yields no `.value`,
+      // which is treated as "not yet run".
+      render(<GmailOnboarding />);
+      await driveToDiscovery();
+
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-summary')
+        ).toBeInTheDocument();
+      });
+
+      // The completed_at marker is checked at least once.
+      const calls = (window.kg.invoke as ReturnType<typeof vi.fn>).mock
+        .calls as InvokeArgs[];
+      const getCalls = calls.filter(
+        (c) =>
+          c[0] === 'kg:settings:get' &&
+          (c[1] as { key?: string } | undefined)?.key ===
+            'gmail_deep_scan_completed_at'
+      );
+      expect(getCalls.length).toBeGreaterThanOrEqual(1);
+    }, 10000);
+
+    it('writes gmail_deep_scan_pending=true when completed_at is absent (AC1)', async () => {
+      // Override the default invoke mock to return null for completed_at.
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+        (channel: string, args?: { key?: string }) => {
+          if (channel === 'gmail:startOAuth') {
+            return Promise.resolve({
+              success: true,
+              data: { auth_url: 'https://accounts.google.com/...', state: 'a' },
+            });
+          }
+          if (channel === 'gmail:getStatus') {
+            return Promise.resolve({
+              success: true,
+              data: { connected: true, authenticated: true },
+            });
+          }
+          if (channel === 'kg:settings:get') {
+            // completed_at unset → onboarding should queue the pending flag.
+            return Promise.resolve({ success: true, data: null });
+          }
+          if (channel === 'kg:settings:update') {
+            return Promise.resolve({ success: true });
+          }
+          return Promise.resolve({ success: true });
+        }
+      );
+
+      render(<GmailOnboarding />);
+      await driveToDiscovery();
+
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-summary')
+        ).toBeInTheDocument();
+      });
+
+      // Wait for the queueDeepScanPending side-effect to settle.
+      await waitFor(() => {
+        const pendingCalls = settingsUpdateCallsFor('gmail_deep_scan_pending');
+        expect(pendingCalls.length).toBeGreaterThanOrEqual(1);
+      });
+
+      const lastUpdate = lastSettingsUpdateCall();
+      expect(lastUpdate).not.toBeNull();
+      // Sanity: at least one update for the pending key with value 'true'.
+      const pendingCalls = settingsUpdateCallsFor('gmail_deep_scan_pending');
+      expect(pendingCalls[0]?.value).toBe('true');
+    }, 10000);
+
+    it('does NOT write gmail_deep_scan_pending when completed_at already set (AC9)', async () => {
+      // Return a non-null value for completed_at — the deep scan has already
+      // run for this Gmail integration in the past. Re-onboarding must NOT
+      // re-queue the scan.
+      (window.kg.invoke as ReturnType<typeof vi.fn>).mockImplementation(
+        (channel: string) => {
+          if (channel === 'gmail:startOAuth') {
+            return Promise.resolve({
+              success: true,
+              data: { auth_url: 'https://accounts.google.com/...', state: 'a' },
+            });
+          }
+          if (channel === 'gmail:getStatus') {
+            return Promise.resolve({
+              success: true,
+              data: { connected: true, authenticated: true },
+            });
+          }
+          if (channel === 'kg:settings:get') {
+            return Promise.resolve({
+              success: true,
+              data: { value: '2025-01-15T10:00:00.000Z' },
+            });
+          }
+          if (channel === 'kg:settings:update') {
+            return Promise.resolve({ success: true });
+          }
+          return Promise.resolve({ success: true });
+        }
+      );
+
+      render(<GmailOnboarding />);
+      await driveToDiscovery();
+
+      await act(async () => {
+        capturedProgressCallback!({
+          status: 'completed',
+          discoveredContacts: 15,
+          scannedEmails: 500,
+        });
+      });
+
+      await waitFor(() => {
+        expect(
+          screen.getByTestId('gmail-onboarding-summary')
+        ).toBeInTheDocument();
+      });
+
+      // Give the queueDeepScanPending microtask a chance to (not) fire.
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      const pendingCalls = settingsUpdateCallsFor('gmail_deep_scan_pending');
+      expect(pendingCalls).toHaveLength(0);
+    }, 10000);
+  });
+
   // ── Counter updates from progress events ───────────────────────────────────
 
   describe('Progress event counters', () => {

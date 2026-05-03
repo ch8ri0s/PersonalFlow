@@ -227,6 +227,39 @@ export const GmailOnboarding: React.FC = () => {
   }, [t]);
 
   /**
+   * Story 5.14: Mark Gmail-deep-scan as pending so the next AI dedup run
+   * triggers a full-mailbox re-scan. We only set this on the very first
+   * onboarding completion — `gmail_deep_scan_completed_at` is the marker
+   * the backend writes once a deep scan has actually run, and we use its
+   * absence to guard against re-onboarding (disconnect + reconnect)
+   * re-queueing the deep scan unnecessarily.
+   *
+   * Best-effort: any error here is logged but does NOT block the user from
+   * finishing onboarding. The pending flag is a nice-to-have UX hook, not
+   * load-bearing for the rest of onboarding.
+   */
+  const queueDeepScanPending = useCallback(async () => {
+    try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      const completed = await window.kg.invoke('kg:settings:get', {
+        key: 'gmail_deep_scan_completed_at',
+      });
+      if (completed?.success && completed.data?.value) {
+        // Already ran a deep scan once — don't re-queue.
+        return;
+      }
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      await window.kg.invoke('kg:settings:update', {
+        key: 'gmail_deep_scan_pending',
+        value: 'true',
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console -- best-effort, don't block onboarding
+      console.warn('Failed to set gmail_deep_scan_pending flag:', error);
+    }
+  }, []);
+
+  /**
    * Fetch final discovery results after scan completion.
    * Creates suggestions and gets final counts.
    */
@@ -245,12 +278,14 @@ export const GmailOnboarding: React.FC = () => {
       }
 
       setStep('summary');
+      void queueDeepScanPending();
     } catch {
       if (!mountedRef.current) return;
       // Still show summary even if suggestion creation fails
       setStep('summary');
+      void queueDeepScanPending();
     }
-  }, []);
+  }, [queueDeepScanPending]);
 
   /**
    * Story 5.12: Cancel an in-progress discovery scan.

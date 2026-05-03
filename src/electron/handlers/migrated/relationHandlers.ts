@@ -4,13 +4,13 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { RelationHandlerServices } from './relation-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerRelationHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: RelationHandlerServices
 ): void {
   // Relation Create
   factory.register({

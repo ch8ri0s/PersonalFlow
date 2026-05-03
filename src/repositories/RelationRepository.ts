@@ -1060,6 +1060,86 @@ export class RelationRepository
   }
 
   /**
+   * Find distinct to_entity_ids reached from any of the given from_entity_ids
+   * via the specified relation type. Used by orphan-entity cleanup workflows
+   * that need to discover which targets were linked to a set of sources before
+   * those sources were removed.
+   *
+   * Only considers active (non-soft-deleted) relations. Chunks the IN-clause at
+   * 500 IDs per query to stay under SQLite's 999-parameter limit (each id
+   * appears once, plus the relation_type parameter).
+   *
+   * @param fromEntityIds - The source entity IDs to look up (any duplicates ignored)
+   * @param relationType - The relation type to filter by (e.g. 'works_at')
+   * @returns Set of distinct to_entity_ids reachable via active relations
+   */
+  findToEntityIdsByFromIds(
+    fromEntityIds: string[],
+    relationType: string
+  ): Set<string> {
+    const result = new Set<string>();
+    if (fromEntityIds.length === 0) return result;
+
+    const chunkSize = 500;
+    for (let i = 0; i < fromEntityIds.length; i += chunkSize) {
+      const chunk = fromEntityIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ to_entity_id: string }>(
+        `SELECT DISTINCT to_entity_id FROM relations
+         WHERE from_entity_id IN (${placeholders})
+           AND relation_type = ?
+           AND deleted_at IS NULL`,
+        [...chunk, relationType]
+      );
+      for (const row of rows) {
+        result.add(row.to_entity_id);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Filter the given entity IDs down to those that are still current AND have
+   * no active incoming relation of the specified type. Used to find orphans
+   * that can safely be deleted after their last source was removed (e.g. a
+   * Company entity once every contact's `works_at` edge to it has been deleted).
+   *
+   * Returns only entity IDs that pass both checks. Chunks the candidate list at
+   * 500 IDs per query to stay under SQLite's 999-parameter limit.
+   *
+   * @param candidateEntityIds - Entity IDs to check for orphan status
+   * @param relationType - The incoming relation type that must be absent
+   * @returns Array of entity IDs that have no active incoming relation of the type
+   */
+  findOrphanedEntityIds(
+    candidateEntityIds: string[],
+    relationType: string
+  ): string[] {
+    const orphans: string[] = [];
+    if (candidateEntityIds.length === 0) return orphans;
+
+    const chunkSize = 500;
+    for (let i = 0; i < candidateEntityIds.length; i += chunkSize) {
+      const chunk = candidateEntityIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+      const rows = this.executeQuery<{ id: string }>(
+        `SELECT id FROM entities
+         WHERE id IN (${placeholders})
+           AND is_current = 1
+           AND id NOT IN (
+             SELECT DISTINCT to_entity_id FROM relations
+             WHERE relation_type = ? AND deleted_at IS NULL
+           )`,
+        [...chunk, relationType]
+      );
+      for (const row of rows) {
+        orphans.push(row.id);
+      }
+    }
+    return orphans;
+  }
+
+  /**
    * Validate relation data before creation or update
    *
    * Performs comprehensive validation including:

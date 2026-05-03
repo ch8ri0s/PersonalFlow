@@ -17,6 +17,7 @@ import type { EntityService } from '../../../src/services/kg/EntityServiceFacade
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../../src/plugins/core/ElectronConnectorContext';
 import { shell } from 'electron';
+import { withGoogleClientIdEnv } from '../../helpers/withGoogleClientIdEnv';
 
 // Mock dependencies
 vi.mock('electron', () => ({
@@ -47,20 +48,19 @@ vi.mock('../../../src/electron/oauth/OAuthRedirectHandler', () => ({
 global.fetch = vi.fn();
 
 describe('GmailService - OAuth 2.0 Edge Cases', () => {
+  // Sets GOOGLE_CLIENT_ID for each test (required by the OAuth-start guard)
+  // and restores the prior value after each test. client_secret is
+  // intentionally left to its real value so tests targeting the "no secret"
+  // refresh path still exercise that branch.
+  withGoogleClientIdEnv();
+
   let gmailService: GmailService;
   let mockEntityService: EntityService;
   let mockSettingsService: SettingsService;
   let mockSecureStorage: SecureStorage;
 
-  const originalClientId = process.env.GOOGLE_CLIENT_ID;
-
   beforeEach(() => {
     vi.clearAllMocks();
-
-    // Only set client_id — the OAuth-start guard requires it. client_secret is
-    // intentionally left to its real value so tests targeting the "no secret"
-    // refresh path still exercise that branch.
-    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
 
     mockEntityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -96,8 +96,6 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
-    else process.env.GOOGLE_CLIENT_ID = originalClientId;
   });
 
   describe('PKCE (Proof Key for Code Exchange)', () => {

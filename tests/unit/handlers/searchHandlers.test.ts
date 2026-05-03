@@ -54,18 +54,18 @@ describe('Search IPC Handlers', () => {
       expect(factory.register).toHaveBeenCalledTimes(11);
     });
 
-    it('should register kg:search:by-name handler', () => {
-      expect(registeredHandlers.has('kg:search:by-name')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:by-name');
+    it('should register kg:search:byName handler', () => {
+      expect(registeredHandlers.has('kg:search:byName')).toBe(true);
+      const handler = registeredHandlers.get('kg:search:byName');
       expect(handler.rateLimit).toEqual({
         maxRequests: 200,
         windowMs: 60000,
       });
     });
 
-    it('should register kg:search:by-email handler', () => {
-      expect(registeredHandlers.has('kg:search:by-email')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:by-email');
+    it('should register kg:search:byEmail handler', () => {
+      expect(registeredHandlers.has('kg:search:byEmail')).toBe(true);
+      const handler = registeredHandlers.get('kg:search:byEmail');
       expect(handler.rateLimit).toEqual({
         maxRequests: 200,
         windowMs: 60000,
@@ -140,7 +140,7 @@ describe('Search IPC Handlers', () => {
     });
   });
 
-  describe('kg:search:by-name Handler', () => {
+  describe('kg:search:byName Handler', () => {
     it('should search by name', async () => {
       const mockResult = {
         success: true,
@@ -154,7 +154,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
       const result = await handler.handler({
         name: 'John',
       });
@@ -176,7 +176,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
       const result = await handler.handler({
         name: 'John',
         entity_type: 'Contact',
@@ -202,7 +202,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
       const result = await handler.handler({
         name: 'John',
         limit: 10,
@@ -219,7 +219,7 @@ describe('Search IPC Handlers', () => {
       const servicesWithoutSearch = {} as Services;
       registerSearchHandlers(factory, servicesWithoutSearch);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
 
       const result = await handler.handler({ name: 'John' });
       expect(result).toMatchObject({
@@ -230,7 +230,7 @@ describe('Search IPC Handlers', () => {
     });
   });
 
-  describe('kg:search:by-email Handler', () => {
+  describe('kg:search:byEmail Handler', () => {
     it('should search by email', async () => {
       const mockResult = {
         success: true,
@@ -244,7 +244,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-email');
+      const handler = registeredHandlers.get('kg:search:byEmail');
       const result = await handler.handler({
         email: 'john@example.com',
       });
@@ -269,7 +269,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-email');
+      const handler = registeredHandlers.get('kg:search:byEmail');
       const result = await handler.handler({
         email: 'john@example.com',
         include_related: true,
@@ -1062,7 +1062,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Database error'));
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
 
       await expect(handler.handler({ name: 'John' })).rejects.toThrow(
         'Database error'
@@ -1074,7 +1074,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Query failed'));
 
-      const handler = registeredHandlers.get('kg:search:by-email');
+      const handler = registeredHandlers.get('kg:search:byEmail');
 
       await expect(
         handler.handler({ email: 'john@example.com' })
@@ -1108,8 +1108,8 @@ describe('Search IPC Handlers', () => {
 
   describe('Rate Limiting Configuration', () => {
     it('should have moderate rate limits for basic searches', () => {
-      const byNameHandler = registeredHandlers.get('kg:search:by-name');
-      const byEmailHandler = registeredHandlers.get('kg:search:by-email');
+      const byNameHandler = registeredHandlers.get('kg:search:byName');
+      const byEmailHandler = registeredHandlers.get('kg:search:byEmail');
       const byPhoneHandler = registeredHandlers.get('kg:search:byPhone');
 
       expect(byNameHandler.rateLimit.maxRequests).toBe(200);

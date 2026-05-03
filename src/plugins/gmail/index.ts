@@ -34,6 +34,7 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
   private context: ElectronConnectorContext | null = null;
   private _gmailService: GmailService | null = null;
   private _gmailScanService: GmailScanService | null = null;
+  private _connector: GmailConnector | null = null;
 
   /** Exposed for activity retry (reinvokeWorkflow). Null when plugin is unloaded. */
   get scanService(): GmailScanService | null {
@@ -49,79 +50,111 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
 
     logger.info('Gmail plugin loading...');
 
-    // Build GmailService and GmailScanService using IPluginContext services.
-    // These use `import type` only — value imports go through context.
-    this._gmailService = new GmailService(
-      ctx.entityService as any,
-      ctx.settingsService,
-      ctx.secureStorage
-    );
+    try {
+      // Build GmailService and GmailScanService using IPluginContext services.
+      // These use `import type` only — value imports go through context.
+      this._gmailService = new GmailService(
+        ctx.entityService as any,
+        ctx.settingsService,
+        ctx.secureStorage
+      );
 
-    this._gmailScanService = new GmailScanService(
-      this._gmailService,
-      ctx.entityService as any
-    );
+      this._gmailScanService = new GmailScanService(
+        this._gmailService,
+        ctx.entityService as any
+      );
 
-    // Wire optional services that GmailScanService accepts post-construction
-    if (ctx.activityRegistryService) {
-      this._gmailScanService.setActivityRegistry(ctx.activityRegistryService);
-    }
-    this._gmailScanService.setDuplicateDetectionDeps({
-      suggestionRepository: ctx.suggestionRepository ?? undefined,
-      dbService: ctx.db ?? undefined,
-      auditLogService: ctx.auditLogService ?? undefined,
-    });
-
-    // Register GmailConnector on the ConnectorRegistry (IDataConnector layer)
-    // Pass the already-created GmailService so both share one instance (and one refreshPromise map)
-    const connector = new GmailConnector(this._gmailService);
-    ctx.connectorRegistry.register(connector);
-
-    // Build a minimal Services-compatible adapter for the legacy handler API
-    const services = this.buildServicesAdapter(ctx);
-
-    // Register all Gmail IPC handlers via the factory — accumulate returned channel lists
-    this.registeredChannels.push(
-      ...registerGmailHandlers(ctx.ipcFactory, services)
-    );
-
-    // Register data source handlers (scan orchestrator pattern)
-    if (ctx.entityService) {
-      try {
-        const gmailAdapter = new GmailScanAdapter(
-          this._gmailService,
-          ctx.entityService as any
-        );
-        const skipCache = new ScanSkipCache({
-          entityService: ctx.entityService as any,
-          suggestionRepository: ctx.suggestionRepository,
-          dbService: ctx.db,
-        });
-        const orchestrator = new DataSourceScanOrchestrator(gmailAdapter, {
-          skipCache,
-        });
-        if (ctx.activityRegistryService) {
-          orchestrator.setActivityRegistry(ctx.activityRegistryService);
-        }
-        this.registeredChannels.push(
-          ...registerDataSourceHandlers(
-            ctx.ipcFactory,
-            services,
-            'gmail',
-            orchestrator
-          )
-        );
-      } catch (error) {
-        logger.warn(
-          'Gmail plugin: failed to register data source handlers',
-          error as Error
-        );
+      // Wire optional services that GmailScanService accepts post-construction
+      if (ctx.activityRegistryService) {
+        this._gmailScanService.setActivityRegistry(ctx.activityRegistryService);
       }
-    }
+      this._gmailScanService.setDuplicateDetectionDeps({
+        suggestionRepository: ctx.suggestionRepository ?? undefined,
+        dbService: ctx.db ?? undefined,
+        auditLogService: ctx.auditLogService ?? undefined,
+      });
 
-    logger.info(
-      `Gmail plugin loaded — ${this.registeredChannels.length} IPC channels registered`
-    );
+      // Register GmailConnector on the ConnectorRegistry (IDataConnector layer)
+      // Pass the already-created GmailService so both share one instance (and one refreshPromise map)
+      const connector = new GmailConnector(this._gmailService);
+      ctx.connectorRegistry.register(connector);
+      this._connector = connector;
+
+      // Build a minimal Services-compatible adapter for the legacy handler API
+      const services = this.buildServicesAdapter(ctx);
+
+      // Register all Gmail IPC handlers via the factory — accumulate returned channel lists
+      this.registeredChannels.push(
+        ...registerGmailHandlers(ctx.ipcFactory, services)
+      );
+
+      // Register data source handlers (scan orchestrator pattern). The inner
+      // try/catch keeps this block non-fatal — dataSource handlers are an
+      // optional extension; their failure should warn but not abort plugin load.
+      if (ctx.entityService) {
+        try {
+          const gmailAdapter = new GmailScanAdapter(
+            this._gmailService,
+            ctx.entityService as any
+          );
+          const skipCache = new ScanSkipCache({
+            entityService: ctx.entityService as any,
+            suggestionRepository: ctx.suggestionRepository,
+            dbService: ctx.db,
+          });
+          const orchestrator = new DataSourceScanOrchestrator(gmailAdapter, {
+            skipCache,
+          });
+          if (ctx.activityRegistryService) {
+            orchestrator.setActivityRegistry(ctx.activityRegistryService);
+          }
+          this.registeredChannels.push(
+            ...registerDataSourceHandlers(
+              ctx.ipcFactory,
+              services,
+              'gmail',
+              orchestrator
+            )
+          );
+        } catch (error) {
+          logger.warn(
+            'Gmail plugin: failed to register data source handlers',
+            error as Error
+          );
+        }
+      }
+
+      logger.info(
+        `Gmail plugin loaded — ${this.registeredChannels.length} IPC channels registered`
+      );
+    } catch (error) {
+      logger.error('Gmail plugin failed to load', { error });
+      await this.rollbackLoad(ctx);
+      throw error;
+    }
+  }
+
+  /** Rollback partial state if onLoad fails after any registration. */
+  private async rollbackLoad(ctx: ElectronConnectorContext): Promise<void> {
+    try {
+      for (const channel of this.registeredChannels) {
+        ctx.ipcFactory.unregister(channel);
+      }
+      if (this._connector) {
+        ctx.connectorRegistry.unregister(this._connector.metadata.name);
+      }
+      if (this._gmailScanService) {
+        this._gmailScanService.clearProgressCallbacks();
+      }
+    } catch (cleanupError) {
+      logger.warn('Gmail plugin rollback encountered errors', { cleanupError });
+    } finally {
+      this._gmailService = null;
+      this._gmailScanService = null;
+      this._connector = null;
+      this.registeredChannels = [];
+      this.context = null;
+    }
   }
 
   async onUnload(): Promise<void> {
@@ -143,6 +176,7 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
 
     this._gmailService = null;
     this._gmailScanService = null;
+    this._connector = null;
     this.registeredChannels = [];
     this.context = null;
 

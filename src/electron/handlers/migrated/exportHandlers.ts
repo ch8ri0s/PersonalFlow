@@ -8,7 +8,7 @@
 import * as path from 'path';
 import { dialog, app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { ExportHandlerServices } from './export-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
@@ -18,7 +18,7 @@ import { paths } from '../../appSetup';
 
 export function registerExportHandlers(
   factory: IPCHandlerFactory,
-  services: Services,
+  services: ExportHandlerServices,
   getAuditLogService?: () => AuditLogService
 ): void {
   let exportService: ExportService | null = null;

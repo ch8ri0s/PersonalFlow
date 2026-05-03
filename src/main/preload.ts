@@ -686,6 +686,41 @@ const bookmarkAPI = {
 };
 
 // Gmail scan API (Story 5.2: Discover Contacts from Gmail; extended Story 5.12)
+//
+// Backend GmailScanService emits ScanProgress with snake_case keys (KG convention).
+// The renderer's GmailScanProgress type is camelCase. Transform at the IPC boundary
+// here so consumers (onboarding flow, GmailScanProgress component) read the camelCase
+// shape declared in window.d.ts. This mirrors the transformer in
+// src/renderer/src/hooks/integrations/useDataSourceScan.ts (newer datasource hook),
+// which preload cannot import from.
+const transformScanProgressFromBackend = (raw: any): any => {
+  if (!raw || typeof raw !== 'object') return raw;
+  return {
+    status: raw.status,
+    totalEmails: raw.total_emails ?? 0,
+    scannedEmails: raw.scanned_emails ?? 0,
+    discoveredContacts: raw.discovered_contacts ?? 0,
+    discoveredCompanies: raw.discovered_companies ?? 0,
+    duplicatesSkipped: raw.duplicates_skipped ?? 0,
+    startedAt: raw.started_at ?? '',
+    estimatedRemainingSeconds: raw.estimated_remaining_seconds,
+    errorMessage: raw.error_message,
+    scanRatePerMinute: raw.scan_rate_per_minute,
+    rateLimited: raw.rate_limited,
+    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds,
+    noiseFiltered: raw.noise_filtered,
+  };
+};
+const transformScanProgressResult = async (
+  resultPromise: Promise<any>
+): Promise<any> => {
+  const result = await resultPromise;
+  if (result?.success && result.data) {
+    return { ...result, data: transformScanProgressFromBackend(result.data) };
+  }
+  return result;
+};
+
 const gmailScanAPI = {
   start: (params?: {
     incremental?: boolean;
@@ -695,7 +730,8 @@ const gmailScanAPI = {
     /** Story 5.12: Stop scanning once this many unique senders have been discovered */
     max_unique_senders?: number;
   }) => ipcRenderer.invoke('gmail:scan:start', params || {}),
-  getProgress: () => ipcRenderer.invoke('gmail:scan:progress', {}),
+  getProgress: () =>
+    transformScanProgressResult(ipcRenderer.invoke('gmail:scan:progress', {})),
   cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
   getStatus: () =>
     transformScanProgressResult(ipcRenderer.invoke('gmail:scan:status', {})),

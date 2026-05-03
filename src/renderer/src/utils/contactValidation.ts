@@ -8,6 +8,10 @@
  */
 
 import { parsePhoneNumber } from 'libphonenumber-js';
+import {
+  validateEmail as canonicalValidateEmail,
+  validatePhone as canonicalValidatePhone,
+} from '../../../shared/validation/contactFields';
 import { MEETING_VALIDATORS } from './validation/meetingIdValidators';
 import {
   validateContactMethods,
@@ -130,43 +134,30 @@ export const contactValidationRules: Record<string, ValidationRule> = {
 };
 
 // Individual field validators
+//
+// These functions delegate to the canonical validators in
+// `src/shared/validation/contactFields.ts` while preserving the form-layer
+// `{ isValid, message, severity }` shape and "empty input is acceptable"
+// (optional-field) semantics that the contact form relies on. The canonical
+// validators treat empty input as a hard failure (`Email is required` /
+// `Phone number is required`); we short-circuit empty/whitespace input here
+// before delegating so that optional contact-method fields don't surface a
+// "required" error during incremental form editing.
 export function validateEmail(email: string): ValidationResult {
   if (!email || email.trim() === '') {
     return { isValid: true }; // Optional field
   }
 
-  const trimmedEmail = email.trim();
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  if (!emailRegex.test(trimmedEmail)) {
-    return {
-      isValid: false,
-      message: 'Please enter a valid email address',
-      severity: 'error',
-    };
+  const result = canonicalValidateEmail(email);
+  if (result.valid) {
+    return { isValid: true };
   }
 
-  if (trimmedEmail.length > 254) {
-    return {
-      isValid: false,
-      message: 'Email address is too long',
-      severity: 'error',
-    };
-  }
-
-  if (
-    trimmedEmail.includes('..') ||
-    trimmedEmail.startsWith('.') ||
-    trimmedEmail.endsWith('.')
-  ) {
-    return {
-      isValid: false,
-      message: 'Email address format is invalid',
-      severity: 'error',
-    };
-  }
-
-  return { isValid: true };
+  return {
+    isValid: false,
+    message: result.error ?? 'Please enter a valid email address',
+    severity: 'error',
+  };
 }
 
 export function validatePhoneNumber(phone: string): ValidationResult {
@@ -174,33 +165,16 @@ export function validatePhoneNumber(phone: string): ValidationResult {
     return { isValid: true }; // Optional field
   }
 
-  try {
-    const phoneNumber = parsePhoneNumber(phone);
-
-    if (!phoneNumber) {
-      return {
-        isValid: false,
-        message: 'Please enter a valid phone number',
-        severity: 'error',
-      };
-    }
-
-    if (!phoneNumber.isValid()) {
-      return {
-        isValid: false,
-        message: 'Phone number is not valid for the detected country',
-        severity: 'error',
-      };
-    }
-
+  const result = canonicalValidatePhone(phone);
+  if (result.valid) {
     return { isValid: true };
-  } catch {
-    return {
-      isValid: false,
-      message: 'Please enter a valid phone number with country code',
-      severity: 'error',
-    };
   }
+
+  return {
+    isValid: false,
+    message: result.error ?? 'Please enter a valid phone number',
+    severity: 'error',
+  };
 }
 
 export function validateLinkedInUrl(url: string): ValidationResult {

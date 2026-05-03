@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-03 # updated: 5-12 review
+last_updated: 2026-05-03 # updated: 5-13 review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -103,7 +103,7 @@ development_status:
   5-10-generic-ipc-and-frontend: done
   5-11-validate-with-csv-adapter: done
   5-12-gmail-onboarding-quick-scan-and-cancel-continue: review
-  5-13-gmail-sender-filtering-llm: backlog
+  5-13-gmail-sender-filtering-llm: review
   5-14-gmail-deep-scan-on-dedup: backlog
   epic-5-retrospective: done
 

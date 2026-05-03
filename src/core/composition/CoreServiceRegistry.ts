@@ -51,9 +51,6 @@ import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepos
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 
-// Type-only (used for cast)
-import type { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
-
 /**
  * Shared bootstrap orchestrator for PersonalFLOW.
  *
@@ -333,7 +330,7 @@ export class CoreServiceRegistry {
     // ContactWorkflowService
     const contactWorkflowService = new ContactWorkflowService(
       db,
-      entityService as unknown as EntityServiceFacade,
+      entityService,
       relationshipService,
       searchService,
       validationService,
@@ -350,7 +347,7 @@ export class CoreServiceRegistry {
     const duplicateReviewService = new DuplicateReviewService(
       duplicateGroupRepo,
       deduplicationService,
-      entityService as unknown as EntityServiceFacade,
+      entityService,
       contactHydrationService
     );
     await duplicateReviewService.initialize();

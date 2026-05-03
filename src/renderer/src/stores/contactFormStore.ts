@@ -15,6 +15,10 @@ import { devtools } from 'zustand/middleware';
 
 import type { EmailEntry, PhoneEntry, WorkflowOptions } from '../types/domain';
 import type { ValidationErrors } from '../types/ui';
+import {
+  validateEmail,
+  validatePhone,
+} from '../../../shared/validation/contactFields';
 
 // Re-export types for consumers that import from this file
 export type { EmailEntry, PhoneEntry, WorkflowOptions, ValidationErrors };
@@ -149,9 +153,6 @@ const initialState: ContactFormState = {
 // Validation Helpers
 // =============================================================================
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^[+]?[\d\s\-().]+$/;
-
 const validateFormData = (formData: ContactFormData): ValidationErrors => {
   const errors: ValidationErrors = {};
 
@@ -165,21 +166,15 @@ const validateFormData = (formData: ContactFormData): ValidationErrors => {
 
   // Email validation
   formData.emails?.forEach((email, index) => {
-    if (email.value && !EMAIL_REGEX.test(email.value)) {
+    if (email.value && !validateEmail(email.value).valid) {
       errors[`email-${index}`] = 'Invalid email format';
     }
   });
 
   // Phone validation
   formData.phones?.forEach((phone, index) => {
-    if (phone.value) {
-      if (!PHONE_REGEX.test(phone.value)) {
-        errors[`phone-${index}`] = 'Invalid phone format';
-      }
-      const digitsOnly = phone.value.replace(/\D/g, '');
-      if (digitsOnly.length < 7) {
-        errors[`phone-${index}`] = 'Phone number too short';
-      }
+    if (phone.value && !validatePhone(phone.value).valid) {
+      errors[`phone-${index}`] = 'Invalid phone format';
     }
   });
 

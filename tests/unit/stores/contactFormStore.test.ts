@@ -564,7 +564,7 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateField('firstName', 'John');
           useContactFormStore.getState().updateField('lastName', 'Doe');
           useContactFormStore.getState().addPhone();
-          useContactFormStore.getState().updatePhone(0, 'value', '123'); // too short
+          useContactFormStore.getState().updatePhone(0, 'value', '123'); // too short -> invalid
         });
 
         let isValid: boolean;
@@ -574,7 +574,7 @@ describe('contactFormStore', () => {
 
         expect(isValid!).toBe(false);
         expect(useContactFormStore.getState().validationErrors['phone-0']).toBe(
-          'Phone number too short'
+          'Invalid phone format'
         );
       });
 
@@ -603,7 +603,7 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateField('firstName', 'John');
           useContactFormStore.getState().updateField('lastName', 'Doe');
           useContactFormStore.getState().addPhone();
-          // Valid format but only 6 digits (less than 7 minimum)
+          // Only 6 digits, libphonenumber-js rejects as not a valid number
           useContactFormStore.getState().updatePhone(0, 'value', '123-456');
         });
 
@@ -614,7 +614,7 @@ describe('contactFormStore', () => {
 
         expect(isValid!).toBe(false);
         expect(useContactFormStore.getState().validationErrors['phone-0']).toBe(
-          'Phone number too short'
+          'Invalid phone format'
         );
       });
 
@@ -623,7 +623,8 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateField('firstName', 'John');
           useContactFormStore.getState().updateField('lastName', 'Doe');
           useContactFormStore.getState().addPhone();
-          useContactFormStore.getState().updatePhone(0, 'value', '+1 (555) 123-4567');
+          // libphonenumber-js valid: real Twilio test number
+          useContactFormStore.getState().updatePhone(0, 'value', '+1 415-555-2671');
         });
 
         let isValid: boolean;
@@ -1315,7 +1316,7 @@ describe('contactFormStore', () => {
       // 4. Add phone
       act(() => {
         useContactFormStore.getState().addPhone();
-        useContactFormStore.getState().updatePhone(0, 'value', '+1-555-987-6543');
+        useContactFormStore.getState().updatePhone(0, 'value', '+1 415-555-2671');
       });
 
       // 5. Validate
@@ -1349,7 +1350,7 @@ describe('contactFormStore', () => {
         jobTitle: 'CTO',
         companyName: 'Tech Corp',
         emails: [{ value: 'bob@techcorp.com', isPrimary: true, type: 'work' }],
-        phones: [{ value: '+1-555-111-2222', isPrimary: true, type: 'work' }],
+        phones: [{ value: '+1 415-555-2671', isPrimary: true, type: 'work' }],
       };
 
       // 1. Initialize with existing data
@@ -1559,12 +1560,15 @@ describe('contactFormStore', () => {
     });
 
     it('should handle international phone formats', () => {
+      // libphonenumber-js valid numbers: country code required, real subscriber numbers.
+      // The previous loose-regex test fixture mixed locally-formatted and reserved 555
+      // numbers; under canonical validation those are no longer valid.
       const validPhones = [
-        '+1 (555) 123-4567',
+        '+1 415-555-2671',
         '+44 20 7946 0958',
         '+81 3-1234-5678',
-        '(555) 123-4567',
-        '555.123.4567',
+        '+33 1 42 86 82 00',
+        '+49 30 12345678',
       ];
 
       act(() => {

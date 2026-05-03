@@ -55,6 +55,7 @@ import {
   validateUUID,
   truncateString,
 } from '../../../../utils/security';
+import { validateEmail } from '../../../../shared/validation/contactFields';
 
 export type ValidationRule<T> = [(value: T) => boolean, string];
 
@@ -285,7 +286,7 @@ export const secureValidators = {
       return false;
     }
     const sanitized = sanitizeEmail(value);
-    return sanitized.length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitized);
+    return sanitized.length > 0 && validateEmail(sanitized).valid;
   },
 
   /**

@@ -700,6 +700,7 @@ interface GmailScanProgress {
   totalEmails: number;
   scannedEmails: number;
   discoveredContacts: number;
+  discoveredCompanies?: number;
   duplicatesSkipped: number;
   startedAt: string;
   estimatedRemainingSeconds?: number;

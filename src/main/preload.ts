@@ -697,7 +697,8 @@ const gmailScanAPI = {
   }) => ipcRenderer.invoke('gmail:scan:start', params || {}),
   getProgress: () => ipcRenderer.invoke('gmail:scan:progress', {}),
   cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
-  getStatus: () => ipcRenderer.invoke('gmail:scan:status', {}),
+  getStatus: () =>
+    transformScanProgressResult(ipcRenderer.invoke('gmail:scan:status', {})),
   createSuggestions: () =>
     ipcRenderer.invoke('gmail:scan:createSuggestions', {}),
   getContactSuggestions: (params?: { limit?: number; offset?: number }) =>
@@ -705,7 +706,8 @@ const gmailScanAPI = {
   rejectSuggestion: (params: { suggestionId: string; reason?: string }) =>
     ipcRenderer.invoke('gmail:rejectSuggestion', params),
   onProgress: (callback: (progress: any) => void) => {
-    const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
+    const listener = (_: IpcRendererEvent, arg: any) =>
+      callback(transformScanProgressFromBackend(arg));
 
     let channelListeners = listenerRegistry.get('gmail:scan:progress');
     if (!channelListeners) {

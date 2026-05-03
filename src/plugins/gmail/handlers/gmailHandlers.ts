@@ -86,6 +86,24 @@ export function registerGmailHandlers(
         };
       }
 
+      // The Integration entity exists from the moment startOAuthFlow is called
+      // (status: 'pending'). Only handleCallback flips it to 'connected' after
+      // a successful token exchange. Treat anything other than 'connected' as
+      // not connected so the renderer's status poll doesn't race the callback
+      // and prematurely trigger downstream flows like gmailScan.start.
+      const integrationStatus = integration.properties?.status;
+      if (integrationStatus !== 'connected') {
+        return {
+          success: true,
+          data: {
+            connected: false,
+            authenticated: false,
+            reason: `OAuth ${integrationStatus ?? 'pending'}`,
+            integration_id: integration.id,
+          },
+        };
+      }
+
       // Check OAuth tokens and last scan timestamp in parallel
 
       const [authResult, scanTimestampResult] = await Promise.all([

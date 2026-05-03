@@ -52,6 +52,64 @@ export interface ClassificationResult {
 export const LLM_FALLBACK_BAND = { lower: 0.5, upper: 0.75 } as const;
 
 /**
+ * Story 5.13: header-driven classification rules in evaluation order.
+ *
+ * `match(value)` runs against the trimmed lowercased header value. The first
+ * non-empty header whose `match` returns true produces a drop verdict at the
+ * stated `confidence`, with the `signal` recorded for diagnostics.
+ *
+ * Adding a new RFC header rule = one entry; no new if-block.
+ */
+const HEADER_RULES: ReadonlyArray<{
+  header: string;
+  match: (value: string) => boolean;
+  classification: ContactType;
+  confidence: number;
+  signal: string;
+}> = [
+  // RFC 2369 / RFC 8058 — any List-Unsubscribe value means bulk mailing list.
+  {
+    header: 'list-unsubscribe',
+    match: () => true,
+    classification: 'mailing_list',
+    confidence: 0.95,
+    signal: 'list-unsubscribe',
+  },
+  // RFC 5322 — Precedence: bulk | list | junk
+  {
+    header: 'precedence',
+    match: (v) => /^(bulk|list|junk)$/i.test(v),
+    classification: 'mailing_list',
+    confidence: 0.95,
+    signal: 'precedence',
+  },
+  // RFC 3834 — Auto-Submitted: auto-generated | auto-replied | auto-notified
+  {
+    header: 'auto-submitted',
+    match: (v) => /^auto-(generated|replied|notified)/i.test(v),
+    classification: 'automated_service',
+    confidence: 0.95,
+    signal: 'auto-submitted',
+  },
+  // Microsoft / Exchange marker for auto-response loops.
+  {
+    header: 'x-auto-response-suppress',
+    match: () => true,
+    classification: 'automated_service',
+    confidence: 0.9,
+    signal: 'x-auto-response-suppress',
+  },
+  // RFC 5321 — null sender (`<>`) = bounce.
+  {
+    header: 'return-path',
+    match: (v) => v === '<>',
+    classification: 'automated_service',
+    confidence: 0.95,
+    signal: 'return-path-null',
+  },
+];
+
+/**
  * Automated service email prefixes.
  * These contacts are system-generated and should never become suggestions.
  *
@@ -142,6 +200,23 @@ const LIST_PREFIXES = [
   'media',
   'abuse',
   'privacy',
+];
+
+/**
+ * Prefix-rule table consumed by `classifyByPrefixAndDomain`. First match
+ * wins. Adding a new prefix bucket = one entry.
+ */
+const PREFIX_RULES: ReadonlyArray<{
+  patterns: string[];
+  classification: ContactType;
+  confidence: number;
+}> = [
+  {
+    patterns: AUTO_PREFIXES,
+    classification: 'automated_service',
+    confidence: 0.95,
+  },
+  { patterns: LIST_PREFIXES, classification: 'mailing_list', confidence: 0.9 },
 ];
 
 export interface ClassifyOptions {
@@ -287,62 +362,25 @@ export class ContactClassifier {
 
   // ---- private helpers ----
 
-  /** Story 5.13: header-driven verdicts (RFC 2369 / 3834 / 5321). */
+  /** Story 5.13: header-driven verdicts (RFC 2369 / 3834 / 5321).
+   *  Rules are evaluated in order; first match wins. Data-driven so adding
+   *  a new RFC signal is one row, not another if-block. */
   private classifyByHeaders(
     headers?: Record<string, string>
   ): ClassificationResult | null {
     if (!headers) return null;
-
-    const listUnsubscribe = (headers['list-unsubscribe'] ?? '').trim();
-    if (listUnsubscribe.length > 0) {
-      return {
-        classification: 'mailing_list',
-        confidence: 0.95,
-        should_create_suggestion: false,
-        signals: ['list-unsubscribe'],
-      };
+    for (const rule of HEADER_RULES) {
+      const value = (headers[rule.header] ?? '').trim();
+      if (value.length === 0) continue;
+      if (rule.match(value)) {
+        return {
+          classification: rule.classification,
+          confidence: rule.confidence,
+          should_create_suggestion: false,
+          signals: [rule.signal],
+        };
+      }
     }
-
-    const precedence = (headers['precedence'] ?? '').trim();
-    if (/^(bulk|list|junk)$/i.test(precedence)) {
-      return {
-        classification: 'mailing_list',
-        confidence: 0.95,
-        should_create_suggestion: false,
-        signals: ['precedence'],
-      };
-    }
-
-    const autoSubmitted = (headers['auto-submitted'] ?? '').trim();
-    if (/^auto-(generated|replied|notified)/i.test(autoSubmitted)) {
-      return {
-        classification: 'automated_service',
-        confidence: 0.95,
-        should_create_suggestion: false,
-        signals: ['auto-submitted'],
-      };
-    }
-
-    const autoSuppress = (headers['x-auto-response-suppress'] ?? '').trim();
-    if (autoSuppress.length > 0) {
-      return {
-        classification: 'automated_service',
-        confidence: 0.9,
-        should_create_suggestion: false,
-        signals: ['x-auto-response-suppress'],
-      };
-    }
-
-    const returnPath = (headers['return-path'] ?? '').trim();
-    if (returnPath === '<>') {
-      return {
-        classification: 'automated_service',
-        confidence: 0.95,
-        should_create_suggestion: false,
-        signals: ['return-path-null'],
-      };
-    }
-
     return null;
   }
 
@@ -352,42 +390,24 @@ export class ContactClassifier {
     domain: string,
     opts: ClassifyOptions
   ): ClassificationResult {
-    if (this.matchesPrefix(prefix, AUTO_PREFIXES)) {
-      return {
-        classification: 'automated_service',
-        confidence: 0.95,
-        should_create_suggestion: false,
-        signals: [`prefix:${prefix}`],
-      };
+    for (const rule of PREFIX_RULES) {
+      if (this.matchesPrefix(prefix, rule.patterns)) {
+        return {
+          classification: rule.classification,
+          confidence: rule.confidence,
+          should_create_suggestion: false,
+          signals: [`prefix:${prefix}`],
+        };
+      }
     }
 
-    if (this.matchesPrefix(prefix, LIST_PREFIXES)) {
-      return {
-        classification: 'mailing_list',
-        confidence: 0.9,
-        should_create_suggestion: false,
-        signals: [`prefix:${prefix}`],
-      };
-    }
-
-    if (domain && isPublicEmailProvider(domain)) {
-      return this.applyBehavioralSignals(
-        {
-          classification: 'personal_contact',
-          confidence: 0.8,
-          should_create_suggestion: true,
-          signals: ['public-domain'],
-        },
-        opts
-      );
-    }
-
+    const isPublic = domain && isPublicEmailProvider(domain);
     return this.applyBehavioralSignals(
       {
-        classification: 'business_contact',
-        confidence: 0.85,
+        classification: isPublic ? 'personal_contact' : 'business_contact',
+        confidence: isPublic ? 0.8 : 0.85,
         should_create_suggestion: true,
-        signals: ['corporate-domain'],
+        signals: [isPublic ? 'public-domain' : 'corporate-domain'],
       },
       opts
     );

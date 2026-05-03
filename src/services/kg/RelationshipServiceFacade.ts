@@ -383,6 +383,26 @@ export class RelationshipServiceFacade extends BaseService {
     return this.queryService.findOrphanedEntities(entityType);
   }
 
+  async findToEntityIdsByFromIds(
+    fromEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>> {
+    return this.queryService.findToEntityIdsByFromIds(
+      fromEntityIds,
+      relationType
+    );
+  }
+
+  async findOrphanedEntityIds(
+    candidateEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>> {
+    return this.queryService.findOrphanedEntityIds(
+      candidateEntityIds,
+      relationType
+    );
+  }
+
   async findCommonConnections(
     entity1Id: string,
     entity2Id: string,

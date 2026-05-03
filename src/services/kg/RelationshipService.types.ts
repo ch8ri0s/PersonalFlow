@@ -235,6 +235,24 @@ export interface RelationshipService {
     }>
   >;
   findOrphanedEntities(entityType?: string): Promise<ServiceResult<any[]>>;
+  /**
+   * Find distinct to_entity_ids reached from any of the given from_entity_ids
+   * via the specified relation type. Chunks the IN-clause to stay under
+   * SQLite's parameter limit. Used by orphan-cleanup workflows.
+   */
+  findToEntityIdsByFromIds(
+    fromEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>>;
+  /**
+   * Filter the given entity IDs down to those still current AND with no
+   * active incoming relation of the specified type. Returns the IDs that
+   * are now orphans and can safely be deleted.
+   */
+  findOrphanedEntityIds(
+    candidateEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>>;
   findCommonConnections(
     entity1Id: string,
     entity2Id: string,

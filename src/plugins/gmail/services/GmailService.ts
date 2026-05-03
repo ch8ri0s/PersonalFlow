@@ -102,6 +102,18 @@ export class GmailService {
       // Get OAuth config for Gmail
       const config = this.getOAuthConfig(credentials);
 
+      // Fail fast on missing client_id — Vite `define` injects '' when
+      // GOOGLE_CLIENT_ID is unset at build time, which would otherwise produce
+      // a malformed auth URL and Google would reject with "Error 400: invalid_request".
+      if (!config.client_id) {
+        throw new Error(
+          'Gmail OAuth is not configured: GOOGLE_CLIENT_ID is empty. ' +
+            'Create .env.local at the repo root with GOOGLE_CLIENT_ID and ' +
+            'GOOGLE_CLIENT_SECRET, then fully restart `npm run dev` ' +
+            '(Vite injects these at build time).'
+        );
+      }
+
       // Reuse existing Integration entity or create a new one
       let integration: Entity;
       const existing = await this.entityService.queryEntities({

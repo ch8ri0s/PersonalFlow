@@ -52,8 +52,15 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
   let mockSettingsService: SettingsService;
   let mockSecureStorage: SecureStorage;
 
+  const originalClientId = process.env.GOOGLE_CLIENT_ID;
+
   beforeEach(() => {
     vi.clearAllMocks();
+
+    // Only set client_id — the OAuth-start guard requires it. client_secret is
+    // intentionally left to its real value so tests targeting the "no secret"
+    // refresh path still exercise that branch.
+    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
 
     mockEntityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -89,6 +96,8 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = originalClientId;
   });
 
   describe('PKCE (Proof Key for Code Exchange)', () => {
@@ -258,6 +267,29 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
           undefined
         )
       ).rejects.toThrow('PKCE code_verifier is required');
+    });
+  });
+
+  describe('Configuration Guards', () => {
+    it('returns a configuration error when GOOGLE_CLIENT_ID is empty', async () => {
+      delete process.env.GOOGLE_CLIENT_ID;
+
+      const result = await gmailService.startOAuthFlow();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/GOOGLE_CLIENT_ID is empty/);
+      expect(shell.openExternal).not.toHaveBeenCalled();
+    });
+
+    it('honours an explicit client_id even when env is empty', async () => {
+      delete process.env.GOOGLE_CLIENT_ID;
+
+      const result = await gmailService.startOAuthFlow({
+        client_id: 'explicit-id',
+        client_secret: 'explicit-secret',
+      });
+
+      expect(result.success).toBe(true);
     });
   });
 

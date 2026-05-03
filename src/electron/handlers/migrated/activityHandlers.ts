@@ -10,7 +10,7 @@
  * - Progress event forwarding via IPC
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { ActivityHandlerServices } from './activity-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
@@ -69,7 +69,7 @@ function transformActivity(
 }
 
 /** Wire ActivityRegistryService listener to forward progress via IPC */
-function setupActivityProgressListener(services: Services): void {
+function setupActivityProgressListener(services: ActivityHandlerServices): void {
   const registry = services.activityRegistryService;
   if (!registry) return;
 
@@ -86,7 +86,7 @@ function setupActivityProgressListener(services: Services): void {
 /** Re-invoke a workflow by type after retry creates a new pending activity */
 async function reinvokeWorkflow(
   workflowType: string,
-  services: Services
+  services: ActivityHandlerServices
 ): Promise<void> {
   switch (workflowType) {
     case 'gmail_scan': {
@@ -129,7 +129,7 @@ async function reinvokeWorkflow(
 
 export function registerActivityHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ActivityHandlerServices
 ): void {
   // Wire progress listener to IPC
   setupActivityProgressListener(services);

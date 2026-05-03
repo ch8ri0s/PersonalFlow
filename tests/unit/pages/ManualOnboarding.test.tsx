@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
+import { workflowCreateContactSchema } from '../../../src/electron/validation/workflowSchemas';
 
 const mockNavigate = vi.fn();
 const mockCompleteOnboarding = vi.fn().mockResolvedValue(undefined);
@@ -122,6 +123,56 @@ describe('ManualOnboarding page', () => {
           }
         );
       });
+    });
+
+    it('produces an IPC payload that satisfies the workflowCreateContactSchema', async () => {
+      // Defence-in-depth: not only does ManualOnboarding call the right
+      // channel with the right shape (covered above), the captured payload
+      // must also round-trip through the actual main-process Zod schema with
+      // a NON-EMPTY contact_data. This is the assertion that catches drift
+      // like the data-vs-contact_data mismatch fixed in 6e7fcd38 — Zod's
+      // `.strip()` would silently drop the wrong outer key and the schema's
+      // `.default({})` would mask the omission with an empty object.
+      const user = userEvent.setup();
+      render(<ManualOnboarding />);
+
+      await user.type(getField('First Name'), 'Alice');
+      await user.type(getField('Last Name'), 'Anders');
+      await user.type(getField('Email'), 'alice@example.com');
+      await user.type(getField('Company'), 'Acme Corp');
+      await user.type(getField('Job Title'), 'CEO');
+
+      await user.click(screen.getByRole('button', { name: /Save Contact/i }));
+
+      await waitFor(() => {
+        expect(window.kg.invoke).toHaveBeenCalledWith(
+          'kg:workflow:createContact',
+          expect.any(Object)
+        );
+      });
+
+      const invokeMock = window.kg.invoke as ReturnType<typeof vi.fn>;
+      const createCall = invokeMock.mock.calls.find(
+        ([channel]) => channel === 'kg:workflow:createContact'
+      );
+      expect(createCall).toBeDefined();
+      const [, capturedPayload] = createCall!;
+
+      const parseResult =
+        workflowCreateContactSchema.safeParse(capturedPayload);
+      expect(parseResult.success).toBe(true);
+      if (!parseResult.success) return;
+
+      // contact_data MUST be non-empty post-parse — this is the
+      // bug-class-defeating assertion.
+      expect(
+        Object.keys(parseResult.data.contact_data).length
+      ).toBeGreaterThan(0);
+      expect(parseResult.data.contact_data.first_name).toBe('Alice');
+      expect(parseResult.data.contact_data.last_name).toBe('Anders');
+      expect(parseResult.data.contact_data.email).toBe('alice@example.com');
+      expect(parseResult.data.contact_data.company).toBe('Acme Corp');
+      expect(parseResult.data.contact_data.job_title).toBe('CEO');
     });
   });
 

@@ -154,7 +154,7 @@ export const GmailOnboarding: React.FC = () => {
 
         setResults({
           contactsFound: progress.discoveredContacts || 0,
-          companiesFound: 0, // Companies are discovered post-scan
+          companiesFound: progress.discoveredCompanies || 0,
         });
 
         if (progress.status === 'completed') {

@@ -60,11 +60,14 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
+import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 // GmailScanAdapter is now managed by GmailPlugin — no longer imported here
 
 let factory: IPCHandlerFactory | null = null;
+let linkedInTabBrowserService: LinkedInTabBrowserService | null = null;
 
 /**
  * Helper to register and log a handler module
@@ -328,7 +331,7 @@ function registerFactoryHandlers(
  */
 export async function registerHandlersWithFactory(
   services: Services,
-  _window: BrowserWindow
+  mainWindow: BrowserWindow
 ): Promise<void> {
   const startTime = Date.now();
 
@@ -345,6 +348,22 @@ export async function registerHandlersWithFactory(
   // Register all handlers using factory pattern
   try {
     factoryHandlerCount = registerFactoryHandlers(factory, services);
+
+    // Story 44.1: LinkedIn tab handlers depend on the BrowserWindow,
+    // so they live outside the standard `(factory, services)` signature.
+    // The service is instantiated lazily here (one per main window) and
+    // torn down by `shutdownHandlers`.
+    if (!linkedInTabBrowserService) {
+      linkedInTabBrowserService = new LinkedInTabBrowserService();
+    }
+    const beforeLinkedInTab = factory.getMetrics().totalHandlers;
+    registerLinkedInTabHandlers(factory, linkedInTabBrowserService, mainWindow);
+    const linkedInTabCount =
+      factory.getMetrics().totalHandlers - beforeLinkedInTab;
+    logger.info(
+      `  ✓ LinkedIn tab handlers: ${linkedInTabCount} channels registered`
+    );
+    factoryHandlerCount = factory.getMetrics().totalHandlers;
 
     logger.info(`✅ All handlers: ${factoryHandlerCount} total registered`);
   } catch (error) {
@@ -373,6 +392,16 @@ export async function registerHandlersWithFactory(
  * Shutdown handler factory and cleanup
  */
 export async function shutdownHandlers(): Promise<void> {
+  if (linkedInTabBrowserService) {
+    try {
+      linkedInTabBrowserService.destroy();
+    } catch (error) {
+      logger.warn('Failed to destroy LinkedInTabBrowserService', {
+        error: (error as Error).message,
+      });
+    }
+    linkedInTabBrowserService = null;
+  }
   if (factory) {
     factory.unregisterAll();
     factory = null;

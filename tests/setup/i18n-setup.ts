@@ -152,6 +152,26 @@ i18n.use(initReactI18next).init({
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
         },
+        linkedinTab: {
+          tabLabel: 'LinkedIn',
+          connect: {
+            headline: 'Connect your LinkedIn account',
+            explanation:
+              "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",
+            cta: 'Connect LinkedIn',
+            privacyNote:
+              'PersonalFLOW never sees your LinkedIn credentials. You sign in directly with LinkedIn in the embedded window.',
+          },
+          connected: {
+            placeholder:
+              'Connected. Profile loading will be added in the next story.',
+            signOut: 'Sign out of LinkedIn',
+          },
+          errors: {
+            attachFailed: "Couldn't open the LinkedIn tab. Please try again.",
+            signOutFailed: "Couldn't sign out. Please try again.",
+          },
+        },
         companies: {
           title: 'Companies',
           name: 'Company Name',

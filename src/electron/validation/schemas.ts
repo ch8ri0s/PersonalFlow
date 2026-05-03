@@ -166,6 +166,12 @@ export {
   linkedInGetExtensionPathSchema,
   linkedInOpenExtensionFolderSchema,
   linkedInSearchWithManualSelectionSchema,
+  linkedInTabAttachSchema,
+  linkedInTabDetachSchema,
+  linkedInTabDestroySchema,
+  linkedInTabStatusSchema,
+  linkedInTabSignOutSchema,
+  linkedInTabResizeSchema,
   gmailGetStatusSchema,
   gmailStartOAuthSchema,
   gmailCallbackSchema,
@@ -208,6 +214,7 @@ export {
   macContactsRetryFailedWriteBacksSchema,
   analyticsSchemas,
   linkedInSchemas,
+  linkedInTabSchemas,
   gmailSchemas,
   macContactsSchemas,
 } from './integrationSchemas';
@@ -357,6 +364,7 @@ import { intelligenceSchemas, aiSchemas } from './intelligenceSchemas';
 import {
   analyticsSchemas,
   linkedInSchemas,
+  linkedInTabSchemas,
   gmailSchemas,
   macContactsSchemas,
 } from './integrationSchemas';
@@ -405,6 +413,7 @@ export const schemas = {
   intelligence: intelligenceSchemas,
   analytics: analyticsSchemas,
   linkedIn: linkedInSchemas,
+  linkedInTab: linkedInTabSchemas,
   gmail: gmailSchemas,
   macContacts: macContactsSchemas,
   ai: aiSchemas,

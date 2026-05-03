@@ -3217,5 +3217,22 @@
     "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
     "canirunLink": "Vérifier sur CanIRun.ai",
     "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
+  },
+  "linkedinTab": {
+    "tabLabel": "LinkedIn",
+    "connect": {
+      "headline": "Connectez votre compte LinkedIn",
+      "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Vous restez connecté entre les redémarrages.",
+      "cta": "Connecter LinkedIn",
+      "privacyNote": "PersonalFLOW ne voit jamais vos identifiants LinkedIn. Vous vous connectez directement à LinkedIn dans la fenêtre intégrée."
+    },
+    "connected": {
+      "placeholder": "Connecté. Le chargement du profil sera ajouté dans la prochaine story.",
+      "signOut": "Se déconnecter de LinkedIn"
+    },
+    "errors": {
+      "attachFailed": "Impossible d'ouvrir l'onglet LinkedIn. Veuillez réessayer.",
+      "signOutFailed": "Impossible de se déconnecter. Veuillez réessayer."
+    }
   }
 }

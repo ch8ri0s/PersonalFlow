@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * LinkedInTabBrowserService — embedded LinkedIn browser surface (Story 44.1)
+ *
+ * Why `WebContentsView` (not `BrowserView`):
+ * -------------------------------------------------------------------------
+ * PersonalFLOW runs on Electron 41 (see `package.json`). `BrowserView` is
+ * deprecated/superseded by `WebContentsView` since Electron 30. We use
+ * `WebContentsView` exclusively here. The view is attached to the main
+ * window via `window.contentView.addChildView(view)` and removed via
+ * `window.contentView.removeChildView(view)`.
+ *
+ * Why NO `preload` script:
+ * -------------------------------------------------------------------------
+ * The embedded LinkedIn webContents must be a fully isolated, untrusted
+ * renderer. Attaching a preload would expose PersonalFLOW's IPC bridge to
+ * the LinkedIn page, which is unacceptable on every axis: privacy (the
+ * LinkedIn renderer would be able to call `kg:*` channels), security
+ * (a compromised page could exfiltrate the user's local CRM), and policy
+ * (LinkedIn's Terms of Service prohibit automated interaction with the
+ * authenticated DOM). Communication is strictly main-process side: we
+ * read `webContents.getURL()` and listen to navigation events. No
+ * scripts are injected in Story 44.1. (Story 44.3 may use
+ * `executeJavaScript` in the isolated world — explicit opt-in only.)
+ *
+ * Why partition `persist:linkedin-tab`:
+ * -------------------------------------------------------------------------
+ * Cookies, storage, and HTTP cache for the LinkedIn session live in a
+ * dedicated partition that is **persistent** across app restarts (so the
+ * user signs in once) and **scoped** so it never touches the main app
+ * session, the OAuth flow used by the LinkedIn plugin, or any other
+ * webContents. PersonalFLOW never reads or transmits the contents of
+ * this partition — Chromium owns the cookie jar; we only check whether
+ * the `li_at` cookie exists for sign-in detection.
+ *
+ * Story reference: _bmad-output/implementation-artifacts/44-1-linkedin-tab-shell-and-connect-flow.md
+ */
+import { BrowserWindow, Rectangle, WebContentsView, session } from 'electron';
+import { EventEmitter } from 'node:events';
+import { logger } from '../../utils/logger';
+
+const LINKEDIN_PARTITION = 'persist:linkedin-tab';
+const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
+const LINKEDIN_LI_AT_COOKIE = 'li_at';
+
+/**
+ * Pattern matching post-login LinkedIn URLs (per AC5).
+ *
+ * Matches: /feed, /in/<vanity>, /mynetwork, /messaging, /notifications, /jobs.
+ * Excludes login/signup URLs to prevent false positives.
+ */
+const LOGGED_IN_URL_PATTERN =
+  /^https:\/\/(?:www\.)?linkedin\.com\/(?:feed|in\/[^/?#]+|mynetwork|messaging|notifications|jobs)/;
+
+export interface LinkedInTabEvents {
+  'sign-in-detected': (payload: { url: string }) => void;
+  navigation: (payload: { url: string; isInPage: boolean }) => void;
+}
+
+export interface LinkedInTabBrowserServiceLike {
+  attach(window: BrowserWindow, bounds: Rectangle): Promise<void>;
+  detach(): void;
+  destroy(): void;
+  navigate(url: string): Promise<void>;
+  isSignedIn(): Promise<boolean>;
+  signOut(): Promise<void>;
+  getCurrentUrl(): string | null;
+  setBounds(bounds: Rectangle): void;
+  on<E extends keyof LinkedInTabEvents>(
+    event: E,
+    handler: LinkedInTabEvents[E]
+  ): this;
+  off<E extends keyof LinkedInTabEvents>(
+    event: E,
+    handler: LinkedInTabEvents[E]
+  ): this;
+}
+
+/**
+ * Manages the lifecycle of the embedded LinkedIn `WebContentsView` for a
+ * single `BrowserWindow`. One instance is created per window (lazily on
+ * first attach). The view is created once, then attached/detached as the
+ * user navigates between contact-detail tabs. The view is destroyed only
+ * when the contact-detail page unmounts (or the app shuts down) so that
+ * navigation history is preserved across tab switches.
+ */
+export class LinkedInTabBrowserService
+  extends EventEmitter
+  implements LinkedInTabBrowserServiceLike
+{
+  private view: WebContentsView | null = null;
+  private attachedWindow: BrowserWindow | null = null;
+  private currentBounds: Rectangle | null = null;
+  private resizeHandler: (() => void) | null = null;
+  private destroyed = false;
+
+  /**
+   * Attach the embedded LinkedIn view to the given window. Lazily creates
+   * the underlying `WebContentsView` on first call. If the user is not
+   * already signed in (no valid `li_at` cookie), the view navigates to
+   * LinkedIn's login URL.
+   */
+  async attach(window: BrowserWindow, bounds: Rectangle): Promise<void> {
+    if (this.destroyed) {
+      throw new Error(
+        'LinkedInTabBrowserService has been destroyed; create a new instance'
+      );
+    }
+
+    if (!this.view) {
+      this.view = this.createView();
+    }
+
+    this.attachedWindow = window;
+    this.currentBounds = bounds;
+
+    // Add child view if not already in the tree. removeChildView is
+    // idempotent in modern Electron, but addChildView is not — calling
+    // it twice silently leaves a duplicate in the children list.
+    const children = window.contentView.children;
+    if (!children.includes(this.view)) {
+      window.contentView.addChildView(this.view);
+    }
+
+    this.view.setBounds(bounds);
+    this.attachResizeListener(window);
+
+    // If we don't have a current URL, this is the first attach for this
+    // view. Navigate to login or do nothing if the user is already
+    // signed in. We let the renderer drive subsequent navigation.
+    const currentUrl = this.getCurrentUrl();
+    if (!currentUrl) {
+      const signedIn = await this.isSignedIn();
+      const target = signedIn
+        ? 'https://www.linkedin.com/feed/'
+        : LINKEDIN_LOGIN_URL;
+      await this.navigate(target);
+    }
+  }
+
+  /**
+   * Detach the view from its window without destroying it. Navigation
+   * state and cookies are preserved. Use this when the user switches to
+   * a different contact-detail tab.
+   */
+  detach(): void {
+    if (!this.view || !this.attachedWindow) {
+      return;
+    }
+
+    if (!this.attachedWindow.isDestroyed()) {
+      this.attachedWindow.contentView.removeChildView(this.view);
+    }
+
+    this.detachResizeListener();
+    this.attachedWindow = null;
+    this.currentBounds = null;
+  }
+
+  /**
+   * Destroy the underlying `WebContentsView`. After this returns the
+   * service is unusable — callers must create a new instance. Used on
+   * contact-detail page unmount and during app shutdown.
+   */
+  destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+
+    this.detach();
+
+    if (this.view) {
+      try {
+        // webContents.close() releases the underlying renderer process.
+        this.view.webContents.removeAllListeners();
+        this.view.webContents.close();
+      } catch (error) {
+        logger.warn('LinkedInTabBrowserService: failed to close view', {
+          error: (error as Error).message,
+        });
+      }
+      this.view = null;
+    }
+
+    this.removeAllListeners();
+  }
+
+  /**
+   * Navigate the embedded view to the given URL.
+   */
+  async navigate(url: string): Promise<void> {
+    if (!this.view) {
+      throw new Error('LinkedInTabBrowserService: view not attached');
+    }
+    await this.view.webContents.loadURL(url);
+  }
+
+  /**
+   * Check whether a valid `li_at` cookie exists in the LinkedIn
+   * partition. The cookie is HTTP-only, so this is the only place
+   * outside the embedded renderer that knows about the session.
+   */
+  async isSignedIn(): Promise<boolean> {
+    try {
+      const cookies = await session
+        .fromPartition(LINKEDIN_PARTITION)
+        .cookies.get({ name: LINKEDIN_LI_AT_COOKIE });
+      const now = Date.now();
+      return cookies.some((cookie) => {
+        if (!cookie.value) {
+          return false;
+        }
+        // Session cookies (no expirationDate) are still valid for the
+        // life of the partition. Persistent cookies must not be expired.
+        if (cookie.expirationDate === undefined) {
+          return true;
+        }
+        return cookie.expirationDate * 1000 > now;
+      });
+    } catch (error) {
+      logger.error(
+        'LinkedInTabBrowserService.isSignedIn failed',
+        error as Error
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Clear the LinkedIn partition's cookies, then navigate the view back
+   * to the login page (so the user is greeted with a fresh sign-in
+   * prompt). The renderer is responsible for clearing the
+   * `linkedin_session_connected_at` setting; we keep that loose-coupled.
+   */
+  async signOut(): Promise<void> {
+    // LinkedIn persists session-related state in localStorage, IndexedDB,
+    // and service workers in addition to the `li_at` cookie. Clearing only
+    // cookies leaves residue across "sign out → sign in as another user"
+    // flows. We clear all session-scoped storages to make sign-out
+    // privacy-preserving.
+    await session.fromPartition(LINKEDIN_PARTITION).clearStorageData({
+      storages: [
+        'cookies',
+        'localstorage',
+        'indexdb',
+        'shadercache',
+        'serviceworkers',
+      ],
+    });
+
+    if (this.view && !this.view.webContents.isDestroyed()) {
+      try {
+        await this.view.webContents.loadURL(LINKEDIN_LOGIN_URL);
+      } catch (error) {
+        logger.warn(
+          'LinkedInTabBrowserService.signOut: navigate to login failed',
+          { error: (error as Error).message }
+        );
+      }
+    }
+  }
+
+  /**
+   * Return the view's current URL, or `null` if the view has not yet
+   * been created/navigated.
+   */
+  getCurrentUrl(): string | null {
+    if (!this.view || this.view.webContents.isDestroyed()) {
+      return null;
+    }
+    const url = this.view.webContents.getURL();
+    return url && url.length > 0 ? url : null;
+  }
+
+  /**
+   * Update the view's bounds (called on window resize and when the
+   * renderer container's bounding rect changes).
+   */
+  setBounds(bounds: Rectangle): void {
+    this.currentBounds = bounds;
+    if (this.view) {
+      this.view.setBounds(bounds);
+    }
+  }
+
+  // ---- typed EventEmitter overloads ----------------------------------
+
+  on<E extends keyof LinkedInTabEvents>(
+    event: E,
+    handler: LinkedInTabEvents[E]
+  ): this {
+    return super.on(event, handler);
+  }
+
+  off<E extends keyof LinkedInTabEvents>(
+    event: E,
+    handler: LinkedInTabEvents[E]
+  ): this {
+    return super.off(event, handler);
+  }
+
+  // ---- private helpers -----------------------------------------------
+
+  private createView(): WebContentsView {
+    const view = new WebContentsView({
+      webPreferences: {
+        partition: LINKEDIN_PARTITION,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        // NO preload — see top-of-file rationale.
+      },
+    });
+
+    const handleNavigation = (url: string, isInPage: boolean): void => {
+      this.emit('navigation', { url, isInPage });
+      void this.maybeEmitSignInDetected(url);
+    };
+
+    view.webContents.on('did-navigate', (_event, url) => {
+      handleNavigation(url, false);
+    });
+
+    view.webContents.on('did-navigate-in-page', (_event, url) => {
+      handleNavigation(url, true);
+    });
+
+    return view;
+  }
+
+  /**
+   * Emit `sign-in-detected` when the URL matches a logged-in pattern AND
+   * the `li_at` cookie is actually present. Both signals are required to
+   * avoid false positives from public profile pages or login bounces.
+   */
+  private async maybeEmitSignInDetected(url: string): Promise<void> {
+    if (!LOGGED_IN_URL_PATTERN.test(url)) {
+      return;
+    }
+    const signedIn = await this.isSignedIn();
+    if (signedIn) {
+      this.emit('sign-in-detected', { url });
+    }
+  }
+
+  private attachResizeListener(window: BrowserWindow): void {
+    if (this.resizeHandler) {
+      return;
+    }
+    const handler = (): void => {
+      // We don't know the renderer's content rect here; we just keep
+      // whatever bounds the renderer last set. The renderer pushes
+      // updated bounds via `kg:linkedin-tab:resize` after window
+      // resize events, but if those are throttled we re-apply the
+      // last known bounds defensively.
+      if (this.view && this.currentBounds) {
+        this.view.setBounds(this.currentBounds);
+      }
+    };
+    window.on('resize', handler);
+    this.resizeHandler = handler;
+  }
+
+  private detachResizeListener(): void {
+    if (this.attachedWindow && this.resizeHandler) {
+      try {
+        this.attachedWindow.removeListener('resize', this.resizeHandler);
+      } catch {
+        // window may already be destroyed; safe to ignore.
+      }
+    }
+    this.resizeHandler = null;
+  }
+}

@@ -18,6 +18,7 @@
 // Phase 3: Tabs
 // export { ContactDetailTabs } from './ContactDetailTabs';
 export { ContactInfoTab } from './tabs/ContactInfoTab';
+export { LinkedInTab } from './tabs/LinkedInTab';
 export { CompanyTab } from './CompanyTab';
 // export { NotesTab } from './tabs/NotesTab';
 

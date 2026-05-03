@@ -273,6 +273,7 @@ vi.mock('../../../src/renderer/src/components/ContactDetail', () => ({
       )}
     </div>
   ),
+  LinkedInTab: () => <div data-testid="linkedin-tab" />,
 }));
 
 // Mock EntityNotesTab

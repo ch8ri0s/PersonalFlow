@@ -686,12 +686,48 @@ const bookmarkAPI = {
 };
 
 // Gmail scan API (Story 5.2: Discover Contacts from Gmail)
+//
+// Backend GmailScanService emits ScanProgress with snake_case keys (KG convention).
+// The renderer's GmailScanProgress type is camelCase. Transform at the IPC boundary
+// here so consumers (onboarding flow, GmailScanProgress component) read the camelCase
+// shape declared in window.d.ts. This mirrors the transformer in
+// src/renderer/src/hooks/integrations/useDataSourceScan.ts (newer datasource hook),
+// which preload cannot import from.
+const transformScanProgressFromBackend = (raw: any): any => {
+  if (!raw || typeof raw !== 'object') return raw;
+  return {
+    status: raw.status,
+    totalEmails: raw.total_emails ?? 0,
+    scannedEmails: raw.scanned_emails ?? 0,
+    discoveredContacts: raw.discovered_contacts ?? 0,
+    discoveredCompanies: raw.discovered_companies ?? 0,
+    duplicatesSkipped: raw.duplicates_skipped ?? 0,
+    startedAt: raw.started_at ?? '',
+    estimatedRemainingSeconds: raw.estimated_remaining_seconds,
+    errorMessage: raw.error_message,
+    scanRatePerMinute: raw.scan_rate_per_minute,
+    rateLimited: raw.rate_limited,
+    rateLimitRetryInSeconds: raw.rate_limit_retry_in_seconds,
+  };
+};
+const transformScanProgressResult = async (
+  resultPromise: Promise<any>
+): Promise<any> => {
+  const result = await resultPromise;
+  if (result?.success && result.data) {
+    return { ...result, data: transformScanProgressFromBackend(result.data) };
+  }
+  return result;
+};
+
 const gmailScanAPI = {
   start: (params?: { incremental?: boolean; max_emails?: number }) =>
     ipcRenderer.invoke('gmail:scan:start', params || {}),
-  getProgress: () => ipcRenderer.invoke('gmail:scan:progress', {}),
+  getProgress: () =>
+    transformScanProgressResult(ipcRenderer.invoke('gmail:scan:progress', {})),
   cancel: () => ipcRenderer.invoke('gmail:scan:cancel', {}),
-  getStatus: () => ipcRenderer.invoke('gmail:scan:status', {}),
+  getStatus: () =>
+    transformScanProgressResult(ipcRenderer.invoke('gmail:scan:status', {})),
   createSuggestions: () =>
     ipcRenderer.invoke('gmail:scan:createSuggestions', {}),
   getContactSuggestions: (params?: { limit?: number; offset?: number }) =>
@@ -699,7 +735,8 @@ const gmailScanAPI = {
   rejectSuggestion: (params: { suggestionId: string; reason?: string }) =>
     ipcRenderer.invoke('gmail:rejectSuggestion', params),
   onProgress: (callback: (progress: any) => void) => {
-    const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
+    const listener = (_: IpcRendererEvent, arg: any) =>
+      callback(transformScanProgressFromBackend(arg));
 
     let channelListeners = listenerRegistry.get('gmail:scan:progress');
     if (!channelListeners) {

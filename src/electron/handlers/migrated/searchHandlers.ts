@@ -4,13 +4,13 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { SearchHandlerServices } from './search-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 function registerCoreSearchHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SearchHandlerServices
 ): void {
   // Search by Name
   factory.register({
@@ -82,7 +82,7 @@ function registerCoreSearchHandlers(
 
 function registerAdvancedSearchHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SearchHandlerServices
 ): void {
   // Semantic Search
   factory.register({
@@ -178,7 +178,7 @@ function registerAdvancedSearchHandlers(
 
 function registerDashboardHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SearchHandlerServices
 ): void {
   // Company Dashboard - Optimized query for dashboard display
   factory.register({
@@ -203,7 +203,7 @@ function registerDashboardHandlers(
 
 function registerNetworkHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SearchHandlerServices
 ): void {
   // Story 3-5: Find path between two entities in Knowledge Graph
   factory.register({
@@ -319,7 +319,7 @@ function registerNetworkHandlers(
 
 export function registerSearchHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SearchHandlerServices
 ): void {
   registerCoreSearchHandlers(factory, services);
   registerAdvancedSearchHandlers(factory, services);

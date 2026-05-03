@@ -72,7 +72,7 @@ export const ManualOnboarding: React.FC = () => {
     setSaving(true);
     try {
       const result = await workflowContactClient.createContact({
-        data: {
+        contact_data: {
           firstName: formData.firstName.trim(),
           lastName: formData.lastName.trim() || undefined,
           email: formData.email.trim() || undefined,

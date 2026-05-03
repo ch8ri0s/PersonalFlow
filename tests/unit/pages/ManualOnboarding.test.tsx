@@ -112,7 +112,7 @@ describe('ManualOnboarding page', () => {
         expect(window.kg.invoke).toHaveBeenCalledWith(
           'kg:workflow:createContact',
           {
-            data: {
+            contact_data: {
               first_name: 'John',
               last_name: 'Doe',
               email: 'john@example.com',
@@ -141,7 +141,7 @@ describe('ManualOnboarding page', () => {
         expect(window.kg.invoke).toHaveBeenCalledWith(
           'kg:workflow:createContact',
           {
-            data: expect.objectContaining({
+            contact_data: expect.objectContaining({
               first_name: 'Jane',
               company: 'Acme Corp',
               job_title: 'CEO',

@@ -82,8 +82,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
   let mockSettingsService: SettingsService;
   let mockSecureStorage: SecureStorage;
 
+  const originalClientId = process.env.GOOGLE_CLIENT_ID;
+
   beforeEach(() => {
     vi.clearAllMocks();
+
+    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
 
     mockEntityService = {
       createEntity: vi.fn().mockResolvedValue({
@@ -137,6 +141,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = originalClientId;
   });
 
   // ──────────────────────────────────────────────────────────────────

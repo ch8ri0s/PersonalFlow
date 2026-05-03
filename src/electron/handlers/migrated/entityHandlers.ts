@@ -4,13 +4,13 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { EntityHandlerServices } from './entity-services.types';
 import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: EntityHandlerServices
 ): void {
   // Entity Create
   factory.register({

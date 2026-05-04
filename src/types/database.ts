@@ -139,16 +139,10 @@ export interface EntityProperties {
   [key: string]: string | number | boolean | undefined | null;
 }
 
-// Graph entities
-export interface Entity {
-  id: string;
-  type: string;
-  name: string;
-  description?: string | null;
-  properties?: EntityProperties;
-  created_at: string;
-  updated_at: string;
-}
+// `Entity` previously declared here was deleted in Phase 4 A1.2 — the
+// canonical entity shape now lives in `src/types/kg/entity.types.ts`. The 4
+// transformer consumers were migrated in PR #296 (Phase 4 A1.1) and the type
+// had no other importers. See plan: docs/architectural-review/phase-4.
 
 export interface Observation {
   id: string;
@@ -266,12 +260,11 @@ export type Organization = {
   updated_at: string;
 };
 
-// Graph-first company (entity)
-export interface CompanyEntity extends Entity {
-  type: 'Company';
-  // Company-specific properties in the properties JSON field:
-  // domain, industry, sector, size, location, website, linkedin, logo_url, confidence_score
-}
+// `CompanyEntity` previously declared here was also deleted in Phase 4 A1.2.
+// It extended the (now-deleted) database `Entity` and had zero importers —
+// every consumer of the `CompanyEntity` symbol uses the JOIN-result type
+// exported from `src/types/knowledgeGraph.ts:120`, which is structurally
+// different (it composes Organization + Entity records).
 
 export interface DatabaseMetadata {
   key: string;

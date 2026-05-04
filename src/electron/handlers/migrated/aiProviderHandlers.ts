@@ -9,7 +9,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { z } from 'zod';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { AiProviderHandlerServices } from './ai-provider-services.types';
 import { logger } from '../../../utils/logger';
 import { SecureConfigService } from '../../../services/kg/SecureConfigService';
 import { getSharedAuditLogService } from './privacyHandlers';
@@ -172,7 +172,7 @@ async function getDirectorySize(dirPath: string): Promise<number> {
 }
 
 function getSecureConfigService(
-  services: Services
+  services: AiProviderHandlerServices
 ): SecureConfigService | null {
   if (!services.db) {
     return null;
@@ -181,7 +181,7 @@ function getSecureConfigService(
 }
 
 async function hasExternalFallback(
-  services: Services
+  services: AiProviderHandlerServices
 ): Promise<{ available: boolean; fallback_provider?: string }> {
   // Check Ollama first
   try {
@@ -233,7 +233,7 @@ async function hasExternalFallback(
 
 export function registerAiProviderHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: AiProviderHandlerServices
 ): void {
   // AI Provider: Save API Key
   factory.register({

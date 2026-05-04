@@ -1,0 +1,158 @@
+/**
+ * Onboarding Manual Path — full create-contact happy path E2E
+ *
+ * Companion to `onboarding-manual-path.spec.ts`, which only covers the SKIP
+ * escape path. This spec drives the FULL flow: Welcome → "Add Your First
+ * Contact" → fill the form → Save Contact → success step → "Continue to App"
+ * → main app shell. Then asserts the contact actually persisted to the
+ * Knowledge Graph by querying it back over IPC.
+ *
+ * What's exercised end-to-end (real, not mocked):
+ *   - Welcome screen Gmail / LinkedIn / Manual choice rendering
+ *   - Routing from `/welcome` → `/onboarding/manual`
+ *   - ManualOnboarding form (first-name/last-name/email + optional fields)
+ *   - The streamlined contact-create IPC pipeline
+ *     (`contact:streamlined:validate` → `contact:streamlined:create`)
+ *   - Success step rendering with the saved-contact summary
+ *   - completeOnboarding() side effect (sidebar + dashboard render)
+ *   - Knowledge Graph entity persistence (we re-query the contact by name)
+ *
+ * Anti-OAuth assertion: the same one as the skip-path test — no requests
+ * to OAuth hosts during the entire flow.
+ */
+import { test, expect } from '../fixtures/electron-app.fixture';
+
+test.describe('Onboarding manual create-contact full path @regression @workflows @onboarding @manual @contact', () => {
+  test('Welcome → manual → fill form → save → success → main app shell + contact persisted', async ({
+    mainWindow,
+  }) => {
+    // ── Anti-OAuth monitor ──────────────────────────────────────────────
+    const oauthHosts = ['accounts.google.com', 'www.linkedin.com/oauth'];
+    const oauthRequests: string[] = [];
+    mainWindow.on('request', (req) => {
+      const url = req.url();
+      if (oauthHosts.some((host) => url.includes(host))) {
+        oauthRequests.push(url);
+      }
+    });
+
+    // ── Reset onboarding state ──────────────────────────────────────────
+    // Same dance as the other Welcome-bound specs: DB + localStorage + reload.
+    await mainWindow.evaluate(async () => {
+      await globalThis.kg.user.updateOnboarding(0, false);
+      globalThis.localStorage.removeItem('personalflow:onboarding_status');
+    });
+    await mainWindow.reload();
+    await mainWindow.waitForLoadState('domcontentloaded');
+    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+
+    // ── Welcome screen renders ─────────────────────────────────────────
+    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
+    await expect(
+      mainWindow.locator('[data-testid="language-selector"]')
+    ).toBeVisible({ timeout: 15_000 });
+
+    // ── Click the Manual path ──────────────────────────────────────────
+    await mainWindow
+      .getByRole('button', { name: /Add Your First Contact/i })
+      .click();
+    await expect(mainWindow).toHaveURL(/\/onboarding\/manual/, {
+      timeout: 10_000,
+    });
+
+    // ── Form is rendered with the required first-name field ────────────
+    await expect(mainWindow.locator('#onboarding-firstName')).toBeVisible({
+      timeout: 5_000,
+    });
+
+    // ── Fill the form ──────────────────────────────────────────────────
+    // Use a uniquely identifiable name so the post-save KG query is
+    // unambiguous even if the test run reuses an existing user-data dir.
+    const uniqueSuffix = Date.now().toString(36);
+    const firstName = 'Olivia';
+    const lastName = `E2eTest${uniqueSuffix}`;
+    const email = `olivia.${uniqueSuffix}@example.com`;
+    const company = 'PersonalFLOW QA';
+    const jobTitle = 'Senior Test Engineer';
+
+    await mainWindow.locator('#onboarding-firstName').fill(firstName);
+    await mainWindow.locator('#onboarding-lastName').fill(lastName);
+    await mainWindow.locator('#onboarding-email').fill(email);
+    await mainWindow.locator('#onboarding-company').fill(company);
+    await mainWindow.locator('#onboarding-jobTitle').fill(jobTitle);
+
+    // ── Submit ─────────────────────────────────────────────────────────
+    await mainWindow.getByRole('button', { name: /Save Contact/i }).click();
+
+    // ── Success step: "Add Another Contact" + "Continue to App" ────────
+    // The component re-renders into the success branch (lines 188-211 of
+    // ManualOnboarding.tsx). Either button name proves the create
+    // succeeded — assert one explicitly so a failure points at the right
+    // moment in the flow.
+    const continueButton = mainWindow.getByRole('button', {
+      name: /Continue to App/i,
+    });
+    await expect(continueButton).toBeVisible({ timeout: 15_000 });
+    await expect(
+      mainWindow.getByRole('button', { name: /Add Another Contact/i })
+    ).toBeVisible();
+
+    // ── Click Continue → "You're All Set!" completion screen ──────────
+    // After the success step's Continue, the user lands on the
+    // OnboardingComplete page (Story 8.4) with a final "Go to Dashboard"
+    // CTA. One more click to reach the main app shell.
+    await continueButton.click();
+    const goToDashboard = mainWindow.getByRole('button', {
+      name: /Go to Dashboard/i,
+    });
+    await expect(goToDashboard).toBeVisible({ timeout: 15_000 });
+    await goToDashboard.click();
+
+    // ── Main app shell ─────────────────────────────────────────────────
+    const sidebar = mainWindow.locator(
+      '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"]'
+    );
+    await expect(sidebar.first()).toBeVisible({ timeout: 15_000 });
+
+    // ── KG persistence check: list contacts and match the unique suffix ─
+    // Confirms the streamlined create pipeline actually wrote the entity
+    // (not just that the success UI rendered). We list all Contact
+    // entities and match by our unique last-name suffix — that's both
+    // false-positive-proof and independent of which search index is used.
+    const matched = await mainWindow.evaluate(async (suffix) => {
+      const result = await globalThis.kg.invoke('kg:entity:getByType', {
+        type: 'Contact',
+        limit: 200,
+        lightweight: false,
+      });
+      const entities =
+        (result?.data as { entities?: unknown[] } | undefined)?.entities ??
+        (result?.data as unknown[]);
+      const list = Array.isArray(entities) ? entities : [];
+      // The handler returns flattened camelCase entities (firstName /
+      // lastName / email at top level, NOT nested under `properties`).
+      return list.find((e) => {
+        const last = String((e as { lastName?: string }).lastName ?? '');
+        return last.includes(suffix);
+      }) as
+        | {
+            firstName?: string;
+            lastName?: string;
+            email?: string;
+            company?: string;
+            jobTitle?: string;
+          }
+        | undefined;
+    }, uniqueSuffix);
+
+    expect(matched).toBeTruthy();
+    expect(matched?.firstName).toBe(firstName);
+    expect(matched?.lastName).toBe(lastName);
+    expect(matched?.email).toBe(email);
+    expect(matched?.company).toBe(company);
+    expect(matched?.jobTitle).toBe(jobTitle);
+
+    // ── No OAuth side effects ──────────────────────────────────────────
+    expect(oauthRequests).toHaveLength(0);
+  });
+});

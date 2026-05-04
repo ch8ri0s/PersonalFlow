@@ -10,7 +10,7 @@
  */
 
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { MergeFieldSelectionHandlerServices } from './merge-field-selection-services.types';
 import { logger } from '../../../utils/logger';
 import { MergeFieldSelectionService } from '../../../services/kg/workflows/merge/MergeFieldSelectionService';
 import type { DuplicateGroupRepository } from '../../../repositories/DuplicateGroupRepository';
@@ -108,7 +108,7 @@ function entityToMergeCandidate(
 
 export function registerMergeFieldSelectionHandlers(
   factory: IPCHandlerFactory,
-  services: Services,
+  services: MergeFieldSelectionHandlerServices,
   dependencies: MergeFieldSelectionHandlerDependencies
 ): void {
   const { duplicateGroupRepo, mergeFieldSelectionService } = dependencies;

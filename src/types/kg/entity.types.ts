@@ -59,8 +59,13 @@ export interface Entity {
   is_current: number;
 
   // Audit
-  created_at: string;
-  updated_at: string;
+  /**
+   * Persistence timestamps (ISO 8601). Always populated by the repository layer
+   * at runtime; declared optional for forward compatibility with synthetic
+   * entities (e.g. test fixtures, in-memory mocks).
+   */
+  created_at?: string;
+  updated_at?: string;
   deleted_at: string | null;
   created_by?: string;
   updated_by?: string;

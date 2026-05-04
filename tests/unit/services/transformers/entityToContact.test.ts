@@ -10,7 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { transformEntityToContact } from '../../../../src/services/transformers/entityToContact';
-import type { Entity } from '../../../../src/types/database';
+import type { Entity } from '../../../../src/types/kg/entity.types';
 
 // Mock DatabaseService
 const createMockDb = (

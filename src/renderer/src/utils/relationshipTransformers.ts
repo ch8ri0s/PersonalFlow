@@ -78,7 +78,6 @@ export interface FrontendRelation {
   strength?: number;
   confidence?: number;
   source?: string;
-  sourceMetadata?: Record<string, any>;
   validFrom?: Date | string;
   validTo?: Date | string;
   isCurrent?: boolean;
@@ -99,7 +98,6 @@ export interface BackendRelation {
   strength?: number;
   confidence?: number;
   source?: string;
-  source_metadata?: Record<string, any>;
   valid_from?: Date | string;
   valid_to?: Date | string;
   is_current?: boolean | number; // SQLite stores as 0/1
@@ -201,7 +199,6 @@ export function transformRelation(
     strength: backendRelation.strength,
     confidence: backendRelation.confidence,
     source: backendRelation.source,
-    sourceMetadata: backendRelation.source_metadata,
     validFrom: backendRelation.valid_from,
     validTo: backendRelation.valid_to,
     isCurrent:
@@ -229,7 +226,6 @@ export function reverseTransformRelation(
     strength: frontendRelation.strength,
     confidence: frontendRelation.confidence,
     source: frontendRelation.source,
-    source_metadata: frontendRelation.sourceMetadata,
     valid_from: frontendRelation.validFrom,
     valid_to: frontendRelation.validTo,
     // FIX: Preserve undefined to avoid losing information

@@ -4,7 +4,7 @@
  * Converts backend snake_case entities to frontend camelCase contacts
  */
 
-import type { Entity } from '../../types/database';
+import type { Entity } from '../../types/kg/entity.types';
 import { logger } from '../../utils/logger';
 
 /**
@@ -130,7 +130,7 @@ export async function transformEntityToContact(
 
   const computedDisplayName =
     properties.display_name ||
-    entity.name ||
+    (entity.name ?? '') ||
     fullName ||
     primaryEmail ||
     'Unnamed Contact';

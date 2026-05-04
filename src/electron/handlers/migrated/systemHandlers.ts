@@ -240,18 +240,16 @@ export function registerSystemHandlers(
           !params.lightweight
         ) {
           let transformedEntities: any[];
-          // EntityService.queryEntities returns Entity from src/types/kg/entity.types
-          // (name: string | null), but EntityProjectionService.project* expects
-          // Entity from src/types/database (name: string). The legacy `any` typing
-          // on Services.kgEntityService hid this latent mismatch; reconciling the
-          // two Entity shapes is out of scope for this narrow-interface migration.
+          // EntityService.queryEntities and EntityProjectionService.project*
+          // now both consume the canonical KG Entity (src/types/kg/entity.types),
+          // so no cast is needed (Phase 4 A1.1 — Entity-shape unification).
           if (params.type === 'Contact') {
             transformedEntities = await services.entityProjectionService.projectContacts(
-              result.data.entities as any
+              result.data.entities
             );
           } else if (params.type === 'Company') {
             transformedEntities = await services.entityProjectionService.projectCompanies(
-              result.data.entities as any
+              result.data.entities
             );
           } else {
             transformedEntities = result.data.entities;

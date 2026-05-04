@@ -10,7 +10,7 @@
  */
 
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
-import type { Entity } from '../../types/database';
+import type { Entity } from '../../types/kg/entity.types';
 import { transformEntityToContact } from '../transformers/entityToContact';
 import { transformEntityToCompany } from '../transformers/entityToCompany';
 import { RelationRepository } from '../../repositories/RelationRepository';
@@ -61,6 +61,12 @@ export class EntityProjectionService {
       entities.map(async (entity) => {
         if (entity.type === 'Contact') {
           const hydrated = hydratedContacts.get(entity.id) || entity;
+          /**
+           * The `as any` casts on `this.db` bridge IDatabaseAccess →
+           * the transformer's DatabaseService interface. This is a
+           * separate type-debt item from the Entity-shape unification
+           * (Phase 4) and is tracked as a follow-up.
+           */
           return transformEntityToContact(hydrated, this.db as any);
         }
         if (entity.type === 'Company') {

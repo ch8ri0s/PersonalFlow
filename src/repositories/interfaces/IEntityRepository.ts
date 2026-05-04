@@ -13,17 +13,15 @@ export interface EntityData {
   properties: Record<string, any>;
   confidence?: number;
   source?: string;
-  encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
   created_by?: string;
   updated_by?: string;
 }
 
 export interface Entity extends Required<
-  Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>
+  Omit<EntityData, 'id' | 'embedding'>
 > {
   id: string;
-  encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
   is_current: boolean;
   created_at: Date;

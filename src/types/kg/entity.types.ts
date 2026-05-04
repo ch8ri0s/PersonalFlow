@@ -48,7 +48,8 @@ export interface Entity {
   source?: string;
 
   // Encryption
-  encrypted_properties?: Buffer;
+  is_encrypted?: number;
+  encryption_key_id?: string;
 
   // Temporal
   valid_from?: string;

@@ -65,7 +65,6 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         embedding BLOB,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'manual',
-        encrypted_properties TEXT,
         valid_from DATETIME,
         valid_to DATETIME,
         is_current INTEGER DEFAULT 1,

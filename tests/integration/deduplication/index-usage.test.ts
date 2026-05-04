@@ -43,7 +43,6 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
         properties TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'test',
-        encrypted_properties BLOB,
         embedding BLOB,
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL,

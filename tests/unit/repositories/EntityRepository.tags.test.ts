@@ -38,7 +38,6 @@ describe('EntityRepository - Tag Methods', () => {
         source_metadata TEXT DEFAULT '{}',
         is_encrypted INTEGER DEFAULT 0,
         encryption_key_id TEXT DEFAULT '',
-        encrypted_properties BLOB,
         embedding BLOB,
         is_current INTEGER DEFAULT 1,
         deleted_at TEXT,

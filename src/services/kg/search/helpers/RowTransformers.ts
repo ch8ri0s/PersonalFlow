@@ -18,7 +18,6 @@ export class RowTransformers {
       embedding: row.embedding,
       confidence: row.confidence,
       source: row.source,
-      encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from,
       valid_to: row.valid_to,
       is_current: row.is_current,

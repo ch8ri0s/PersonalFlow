@@ -47,7 +47,6 @@ export interface Relation {
   strength?: number;
   confidence?: number;
   source?: string;
-  source_metadata?: Record<string, any>;
 
   // Temporal
   valid_from?: Date;

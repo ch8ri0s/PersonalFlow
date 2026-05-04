@@ -384,11 +384,6 @@ export class EntityBatchService extends BaseDatabaseService {
           embedding: row.embedding,
           confidence: row.confidence,
           source: row.source,
-          source_metadata: row.source_metadata
-            ? JSON.parse(row.source_metadata)
-            : undefined,
-          is_encrypted: row.is_encrypted,
-          encryption_key_id: row.encryption_key_id,
           valid_from: row.valid_from,
           valid_to: row.valid_to,
           is_current: row.is_current,

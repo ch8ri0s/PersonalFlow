@@ -6,7 +6,7 @@
  * closing previous employment and creating new works_at relations.
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactCompanyHandlerServices } from './contact-company-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
@@ -14,7 +14,7 @@ import type { Entity } from '../../../../types/kg';
 
 export function registerContactCompanyHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactCompanyHandlerServices
 ): void {
   // ===== CHANGE COMPANY =====
   // Closes previous employment and creates new works_at relation

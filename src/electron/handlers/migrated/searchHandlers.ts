@@ -14,7 +14,7 @@ function registerCoreSearchHandlers(
 ): void {
   // Search by Name
   factory.register({
-    channel: 'kg:search:by-name',
+    channel: 'kg:search:byName',
     schema: schemas.search.byName,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {
@@ -39,7 +39,7 @@ function registerCoreSearchHandlers(
 
   // Search by Email
   factory.register({
-    channel: 'kg:search:by-email',
+    channel: 'kg:search:byEmail',
     schema: schemas.search.byEmail,
     rateLimit: { maxRequests: 200, windowMs: 60000 },
     handler: async (params) => {

@@ -7,7 +7,7 @@
  * - Get available tags across all contacts
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactTagHandlerServices } from './contact-tag-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
@@ -36,7 +36,7 @@ interface GetAvailableTagsParams {
  */
 export function registerContactTagHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactTagHandlerServices
 ): void {
   // ===== UPDATE CONTACT TAGS =====
   factory.register({

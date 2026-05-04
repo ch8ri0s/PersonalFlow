@@ -52,7 +52,6 @@ export function rowToRelation(row: any): any {
     strength: properties.strength,
     confidence: row.confidence,
     source: row.source,
-    source_metadata: properties.source_metadata,
     valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
     valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
     is_current: Boolean(row.is_current),

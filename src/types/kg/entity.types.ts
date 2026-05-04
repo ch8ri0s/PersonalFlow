@@ -46,7 +46,6 @@ export interface Entity {
   // Knowledge Graph metadata
   confidence: number;
   source?: string;
-  source_metadata?: Record<string, any>;
 
   // Encryption
   is_encrypted?: number;

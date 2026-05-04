@@ -4,7 +4,7 @@
  * Handles entity merging, duplicate detection, and deduplication configuration
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { MergeWorkflowHandlerServices } from './merge-workflow-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { DeduplicationConfigLoader } from '../../../config/deduplication.config';
@@ -12,7 +12,7 @@ import { z } from 'zod';
 
 export function registerMergeWorkflowHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MergeWorkflowHandlerServices
 ): void {
   // ===== MERGE ENTITIES WORKFLOW =====
   factory.register({

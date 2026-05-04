@@ -4,7 +4,7 @@
  * Handles batch operations (batch create, import, export, add contact methods)
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactWorkflowHandlerServices } from '../contact-workflow-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 
@@ -64,7 +64,7 @@ async function batchCreateContacts(
 
 export function registerContactBatchHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactWorkflowHandlerServices
 ): void {
   // ===== BATCH CREATE =====
   factory.register({

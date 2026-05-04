@@ -4,7 +4,7 @@
  * Handles contact creation, updating, and streamlined workflows
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactWorkflowHandlerServices } from '../contact-workflow-services.types';
 import {
   schemas,
   workflowCreateContactSchema,
@@ -26,7 +26,7 @@ type StreamlinedCreateParams = z.infer<typeof workflowStreamlinedCreateSchema>;
 
 export function registerContactCRUDHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactWorkflowHandlerServices
 ): void {
   // ===== CREATE CONTACT WORKFLOW =====
   factory.register({

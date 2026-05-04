@@ -4,7 +4,7 @@
  * Handles contact queries (relationships, validation, duplicate checking)
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactWorkflowHandlerServices } from '../contact-workflow-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 
@@ -169,7 +169,7 @@ function determineRecommendedAction(
 
 export function registerContactQueryHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactWorkflowHandlerServices
 ): void {
   // ===== GET CONTACT RELATIONSHIPS =====
   factory.register({

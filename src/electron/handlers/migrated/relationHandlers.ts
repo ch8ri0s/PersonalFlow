@@ -43,11 +43,14 @@ export function registerRelationHandlers(
     rateLimit: { maxRequests: 500, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Getting relations', params);
-      const result = await services.kgRelationshipService?.getRelations(
-        params.from_entity_id,
-        params.to_entity_id,
-        params.relation_type as any
-      );
+      // Facade exposes queryRelations (options object) — the legacy
+      // getRelations(from, to, type) positional call did not exist on the
+      // service and always fell through to SERVICE_UNAVAILABLE at runtime.
+      const result = await services.kgRelationshipService?.queryRelations({
+        from_entity_id: params.from_entity_id,
+        to_entity_id: params.to_entity_id,
+        relation_type: params.relation_type,
+      });
       if (!result) {
         return {
           success: false,
@@ -172,7 +175,31 @@ export function registerRelationHandlers(
         };
       }
 
-      return await services.kgRelationshipService.queryRelations(params);
+      // The relation:query schema permits `from_entity_id` / `to_entity_id`
+      // as `string | string[]` for forward-compatibility, but the underlying
+      // facade + repository only handle a single id (would fail with a
+      // SqliteError on array binding). All current callers (preload.findRelations,
+      // preload.query) pass single strings. Reject array inputs explicitly so
+      // the handler signature matches the facade.
+      const arrayInput =
+        Array.isArray(params.from_entity_id) ||
+        Array.isArray(params.to_entity_id);
+      if (arrayInput) {
+        return {
+          success: false,
+          error:
+            'Array inputs for from_entity_id/to_entity_id are not yet supported',
+          code: 'INVALID_INPUT' as const,
+        };
+      }
+
+      return await services.kgRelationshipService.queryRelations({
+        from_entity_id: params.from_entity_id as string | undefined,
+        to_entity_id: params.to_entity_id as string | undefined,
+        relation_type: params.relation_type,
+        limit: params.limit,
+        offset: params.offset,
+      });
     },
   });
 

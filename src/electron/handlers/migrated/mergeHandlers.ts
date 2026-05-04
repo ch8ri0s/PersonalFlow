@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { MergeHandlerServices } from './merge-services.types';
 import { logger } from '../../../utils/logger';
 import {
   MergePreviewRequestSchema,
@@ -27,7 +27,7 @@ import {
 
 export function registerMergeHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MergeHandlerServices
 ): void {
   // 1. PREVIEW - Preview merge operation before execution
   factory.register({

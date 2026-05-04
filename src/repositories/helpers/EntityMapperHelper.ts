@@ -21,7 +21,6 @@ export function mapRowToEntity(row: any): Entity {
         : row.properties,
     confidence: row.confidence,
     source: row.source,
-    encrypted_properties: row.encrypted_properties,
     embedding: row.embedding,
     is_current: Boolean(row.is_current),
     created_at: new Date(row.created_at),

@@ -44,7 +44,6 @@ export class EntityRepository
       properties: data.properties,
       confidence: data.confidence ?? 1.0,
       source: data.source ?? 'manual',
-      encrypted_properties: data.encrypted_properties,
       embedding: data.embedding,
       is_current: true,
       created_at: now,
@@ -68,11 +67,11 @@ export class EntityRepository
     const sql = `
       INSERT INTO entities (
         id, type, name, properties, confidence, source,
-        encrypted_properties, embedding,
+        embedding,
         is_current, created_at, updated_at, created_by, updated_by
       ) VALUES (
         ?, ?, ?, ?, ?, ?,
-        ?, ?,
+        ?,
         ?, ?, ?, ?, ?
       )
     `;
@@ -96,7 +95,6 @@ export class EntityRepository
       propertiesJson,
       entity.confidence,
       entity.source,
-      entity.encrypted_properties,
       entity.embedding,
       entity.is_current ? 1 : 0,
       entity.created_at.toISOString(),
@@ -159,7 +157,6 @@ export class EntityRepository
       'properties',
       'confidence',
       'source',
-      'encrypted_properties',
       'embedding',
     ]);
 

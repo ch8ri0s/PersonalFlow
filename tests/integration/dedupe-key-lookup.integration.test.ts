@@ -46,7 +46,6 @@ describe('DedupeKeyService Integration', () => {
         properties TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'test',
-        encrypted_properties BLOB,
         embedding BLOB,
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL,

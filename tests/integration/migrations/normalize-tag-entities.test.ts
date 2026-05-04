@@ -28,8 +28,7 @@ function createSchema(db: Database.Database): void {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       deleted_at DATETIME,
       created_by TEXT,
-      updated_by TEXT,
-      encrypted_properties TEXT
+      updated_by TEXT
     );
 
     CREATE TABLE IF NOT EXISTS relations (

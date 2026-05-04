@@ -213,8 +213,7 @@ async function initializeSchema(db: Database): Promise<void> {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       deleted_at DATETIME,
       created_by TEXT,
-      updated_by TEXT,
-      encrypted_properties TEXT
+      updated_by TEXT
     );
   `);
 
@@ -688,8 +687,7 @@ export function createTestDatabaseService(
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       deleted_at DATETIME,
       created_by TEXT,
-      updated_by TEXT,
-      encrypted_properties TEXT
+      updated_by TEXT
     );
   `);
 

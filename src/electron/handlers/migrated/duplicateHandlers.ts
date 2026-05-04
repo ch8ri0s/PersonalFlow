@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { DuplicateHandlerServices } from './duplicate-services.types';
 import { logger } from '../../../utils/logger';
 import { z } from 'zod';
 import type {
@@ -77,7 +77,7 @@ const SingleContactCheckOptionsSchema = z
 
 export function registerDuplicateHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: DuplicateHandlerServices
 ): void {
   // 1. FIND_ALL - Find all duplicates with detection
   factory.register({

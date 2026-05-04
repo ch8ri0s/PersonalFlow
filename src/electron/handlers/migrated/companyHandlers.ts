@@ -5,7 +5,7 @@
  */
 import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { CompanyHandlerServices } from './company-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { Entity, Relation } from '../../../types/kg';
@@ -99,7 +99,7 @@ function sendToAllWindows(channel: string, data: any): void {
 
 export function registerCompanyHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: CompanyHandlerServices
 ): void {
   // ===== SEARCH COMPANIES =====
   factory.register({

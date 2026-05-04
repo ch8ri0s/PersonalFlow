@@ -18,7 +18,7 @@ import * as path from 'node:path';
 import { app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { logger } from '../../../utils/logger';
-import type { Services } from '../../../types/serviceManager';
+import type { BulkImportHandlerServices } from './bulk-import-services.types';
 import { schemas } from '../../validation/schemas';
 
 /**
@@ -50,7 +50,7 @@ const inflightImports = new Map<string, AbortController>();
 
 export function registerBulkImportHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: BulkImportHandlerServices
 ): void {
   // ============================================================================
   // CSV Upload and Parsing (T026-T029)

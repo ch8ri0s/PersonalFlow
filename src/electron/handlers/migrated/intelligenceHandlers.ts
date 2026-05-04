@@ -5,13 +5,13 @@
  * Contact-specific intelligence handlers are in contactIntelligenceHandlers.ts
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { IntelligenceHandlerServices } from './intelligence-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerIntelligenceHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: IntelligenceHandlerServices
 ): void {
   // ===== GENERATE TEXT =====
   factory.register({
@@ -416,13 +416,16 @@ export function registerIntelligenceHandlers(
 
       const registryChanged = nlQueryServiceRegistry !== services.llmRegistry;
       if (!nlQueryService || registryChanged) {
-        if (!services.kgSearchService || !services.kgRelationshipService) {
+        const searchService = services.kgSearchService;
+        const relationshipService = services.kgRelationshipService;
+        if (!searchService || !relationshipService) {
           return {
             success: false,
             error: 'Search or Relationship service not available',
             code: 'SERVICE_UNAVAILABLE' as const,
           };
         }
+        const llmRegistry = services.llmRegistry;
         if (!nlQueryServiceBuilding || registryChanged) {
           nlQueryServiceBuilding = (async () => {
             const { NLQueryExecutor } =
@@ -431,11 +434,11 @@ export function registerIntelligenceHandlers(
               await import('../../../services/kg/intelligence/NLQueryService');
 
             const executor = new NLQueryExecutor(
-              services.kgSearchService,
-              services.kgRelationshipService
+              searchService,
+              relationshipService
             );
-            nlQueryService = new NLQueryService(services.llmRegistry, executor);
-            nlQueryServiceRegistry = services.llmRegistry;
+            nlQueryService = new NLQueryService(llmRegistry, executor);
+            nlQueryServiceRegistry = llmRegistry;
           })();
         }
         try {

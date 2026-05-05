@@ -16,7 +16,7 @@ import { EntityFactory } from './entity-factory';
 import { RelationshipFactory } from './relationship-factory';
 import { seedEntities, seedRelations } from './test-database';
 import type { Entity } from '../../src/types/kg/entity.types';
-import type { Relation } from '../../src/types/knowledgeGraph';
+import type { Relation } from '../../src/services/kg/RelationshipService.types';
 import * as Database from 'better-sqlite3';
 
 /**

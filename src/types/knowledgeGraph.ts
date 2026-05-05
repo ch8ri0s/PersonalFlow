@@ -6,9 +6,6 @@
 
 import type { Contact, Organization } from './database';
 
-// Type alias for compatibility
-export type Relation = EntityRelation;
-
 // Enum for entity types
 export enum EntityType {
   PERSON = 'person',
@@ -38,8 +35,6 @@ export interface Entity {
 
   // Populated via joins
   observations?: Observation[];
-  relations_from?: EntityRelation[];
-  relations_to?: EntityRelation[];
 }
 
 export interface Observation {
@@ -74,37 +69,6 @@ export interface Observation {
   updated_at: string;
   // Populated via joins
   entity?: Entity;
-}
-
-export interface EntityRelation {
-  id: string;
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  relation_subtype?: string;
-  strength: number;
-  confidence_score: number;
-  is_bidirectional: boolean;
-  start_date?: string;
-  end_date?: string;
-  metadata?: Record<string, any>;
-  source:
-    | 'manual'
-    | 'ai_inference'
-    | 'email_parsing'
-    | 'calendar_analysis'
-    | 'linkedin_scraping'
-    | 'company_tracking';
-  source_reference?: string;
-  interaction_count: number;
-  last_interaction_date?: string;
-  tags?: string;
-  validated_by_user: boolean;
-  created_at: string;
-  updated_at: string;
-  // Populated via joins
-  from_entity?: Entity;
-  to_entity?: Entity;
 }
 
 export interface ContactEntity {
@@ -158,22 +122,6 @@ export interface CreateObservationRequest {
   tags?: string;
 }
 
-export interface CreateEntityRelationRequest {
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  relation_subtype?: string;
-  strength?: number;
-  confidence_score?: number;
-  is_bidirectional?: boolean;
-  start_date?: string;
-  end_date?: string;
-  metadata?: Record<string, any>;
-  source?: EntityRelation['source'];
-  source_reference?: string;
-  tags?: string;
-}
-
 // Query interfaces
 export interface EntityQuery {
   type?: string | string[]; // Allow any string for entity types
@@ -198,37 +146,6 @@ export interface ObservationQuery {
   validated_only?: boolean;
   limit?: number;
   offset?: number;
-}
-
-export interface RelationQuery {
-  from_entity_id?: string;
-  to_entity_id?: string;
-  entity_id?: string; // either from or to
-  relation_type?: string | string[];
-  strength_min?: number;
-  confidence_min?: number;
-  active_only?: boolean; // no end_date
-  include_bidirectional?: boolean;
-  limit?: number;
-  offset?: number;
-}
-
-// Network analysis types
-export interface EntityNetwork {
-  center_entity: Entity;
-  entities: Entity[];
-  relations: EntityRelation[];
-  degrees: number;
-  total_nodes: number;
-  total_edges: number;
-}
-
-export interface RelationshipPath {
-  entities: Entity[];
-  relations: EntityRelation[];
-  path_length: number;
-  total_strength: number;
-  confidence_score: number;
 }
 
 // Analytics types
@@ -256,22 +173,6 @@ export interface ObservationSummary {
   interests: Observation[];
   communication_style: Observation[];
   recent_observations: Observation[];
-}
-
-// AI extraction types
-export interface KnowledgeExtractionResult {
-  entities: CreateEntityRequest[];
-  observations: CreateObservationRequest[];
-  relations: CreateEntityRelationRequest[];
-  confidence_score: number;
-  source_reference?: string;
-}
-
-export interface RelationshipInferenceResult {
-  potential_relations: CreateEntityRelationRequest[];
-  confidence_scores: number[];
-  evidence: string[];
-  requires_validation: boolean;
 }
 
 // Common relation types

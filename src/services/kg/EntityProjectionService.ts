@@ -61,18 +61,12 @@ export class EntityProjectionService {
       entities.map(async (entity) => {
         if (entity.type === 'Contact') {
           const hydrated = hydratedContacts.get(entity.id) || entity;
-          /**
-           * The `as any` casts on `this.db` bridge IDatabaseAccess →
-           * the transformer's DatabaseService interface. This is a
-           * separate type-debt item from the Entity-shape unification
-           * (Phase 4) and is tracked as a follow-up.
-           */
-          return transformEntityToContact(hydrated, this.db as any);
+          return transformEntityToContact(hydrated, this.db);
         }
         if (entity.type === 'Company') {
           return transformEntityToCompany(
             entity,
-            this.db as any,
+            this.db,
             companyCountsMap.get(entity.id) ?? 0
           );
         }
@@ -90,7 +84,7 @@ export class EntityProjectionService {
     return Promise.all(
       entities.map(async (entity) => {
         const hydrated = hydratedContacts.get(entity.id) || entity;
-        return transformEntityToContact(hydrated, this.db as any);
+        return transformEntityToContact(hydrated, this.db);
       })
     );
   }
@@ -108,7 +102,7 @@ export class EntityProjectionService {
         entityToTransform = result.data;
       }
     }
-    return transformEntityToContact(entityToTransform, this.db as any);
+    return transformEntityToContact(entityToTransform, this.db);
   }
 
   /**
@@ -125,7 +119,7 @@ export class EntityProjectionService {
       entities.map(async (entity) =>
         transformEntityToCompany(
           entity,
-          this.db as any,
+          this.db,
           companyCountsMap.get(entity.id) ?? 0
         )
       )
@@ -141,7 +135,7 @@ export class EntityProjectionService {
   ): Promise<any> {
     return transformEntityToCompany(
       entity,
-      this.db as any,
+      this.db,
       preloadedContactCount
     );
   }

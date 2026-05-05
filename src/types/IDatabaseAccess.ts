@@ -35,8 +35,11 @@ export interface IDatabaseAccess {
 
   /**
    * Execute a SQL string returning an array of rows.
+   * The optional generic parameter narrows the row shape for callers that
+   * know their query schema; the runtime impl returns rows untyped, so the
+   * generic is purely a caller-side convenience.
    */
-  all(sql: string, params?: any[]): Promise<any[]>;
+  all<T = any>(sql: string, params?: any[]): Promise<T[]>;
 
   /**
    * Execute a SQL string returning a single row.

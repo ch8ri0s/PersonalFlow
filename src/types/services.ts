@@ -4,29 +4,8 @@
  */
 /* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
-import type {
-  User,
-  Contact,
-  EnhancementResult,
-  Relationship,
-} from './database';
-import type {
-  Entity,
-  Observation,
-  EntityRelation,
-  CreateEntityRequest,
-  CreateObservationRequest,
-  CreateEntityRelationRequest,
-  EntityQuery,
-  ObservationQuery,
-  RelationQuery,
-  EntityNetwork,
-  RelationshipPath,
-  ContactEntity,
-  CompanyEntity,
-  EntityStats,
-  ObservationSummary,
-} from './knowledgeGraph';
+import type { User, Contact, EnhancementResult } from './database';
+import type { Entity } from './knowledgeGraph';
 import type { ServiceResult } from '../utils/ServiceResultBuilder';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import type {
@@ -336,32 +315,6 @@ export interface SettingsService extends BaseService {
   defaultSettings: Record<string, any>;
 }
 
-// AI service types
-export interface AIService extends BaseService {
-  enhanceContact(contact: Contact): Promise<{
-    contact: Contact;
-    changes: EnhancementResult[];
-    relationships: Relationship[];
-    rawOutput: string;
-  }>;
-  generateOutreachTemplate(contact: Contact, purpose: string): Promise<string>;
-  summarizeNotes(contact: Contact, notes: any[]): Promise<string>;
-  clearModelCache(): Promise<void>;
-  initialize(): Promise<void>;
-  shutdown(): Promise<void>;
-  // Add missing method signatures for handler compatibility
-  generateText(prompt: string, options?: any): Promise<{ text: string }>;
-  enrichContact(contactData: any, options?: any): Promise<any>;
-  generateEmailTemplate(templateRequest: any): Promise<{ template: string }>;
-  summarize(content: string, options?: any): Promise<{ summary: string }>;
-  // Opik integration
-  setOpikService(opikService: OpikService | null): void;
-  generateResponse(
-    prompt: string,
-    options?: any
-  ): Promise<ServiceResult<{ text: string }>>;
-}
-
 // Sync service types
 export interface SyncService extends BaseService {
   syncStatus: 'idle' | 'syncing' | 'error';
@@ -455,14 +408,6 @@ export interface AgentManager extends BaseService {
     agentId: string,
     params: Record<string, any>
   ): Promise<Record<string, any>>;
-}
-
-// Contact enhancement service types
-export interface ContactEnhancementService extends BaseService {
-  enhanceContact(
-    contactId: string
-  ): Promise<ServiceResult<EnhancementResult[]>>;
-  getEnhancementHistory(contactId: string): Promise<EnhancementResult[]>;
 }
 
 // Privacy-compliant analytics service types
@@ -819,83 +764,6 @@ export interface Services {
   contactService: ContactService | null; // Legacy contact service
   settingsService: SettingsService | null; // Legacy settings service (use kgSettingsService)
   userService: UserService | null; // Legacy user service (use kgUserService)
-}
-
-// Knowledge Graph Service types
-export interface KnowledgeGraphService extends BaseService {
-  // Core CRUD operations
-  createEntity(entity: CreateEntityRequest): Promise<ServiceResult<Entity>>;
-  getEntity(id: string): Promise<ServiceResult<Entity>>;
-  updateEntity(
-    id: string,
-    updates: Partial<Entity>
-  ): Promise<ServiceResult<Entity>>;
-  deleteEntity(id: string): Promise<ServiceResult<boolean>>;
-  searchEntities(query: EntityQuery): Promise<ServiceResult<Entity[]>>;
-
-  // Observation operations
-  addObservation(
-    observation: CreateObservationRequest
-  ): Promise<ServiceResult<Observation>>;
-  getObservations(
-    query: ObservationQuery
-  ): Promise<ServiceResult<Observation[]>>;
-  updateObservation(
-    id: string,
-    updates: Partial<Observation>
-  ): Promise<ServiceResult<Observation>>;
-  deleteObservation(id: string): Promise<ServiceResult<boolean>>;
-
-  // Relationship operations
-  createRelation(
-    relation: CreateEntityRelationRequest
-  ): Promise<ServiceResult<EntityRelation>>;
-  getRelations(query: RelationQuery): Promise<ServiceResult<EntityRelation[]>>;
-  updateRelation(
-    id: string,
-    updates: Partial<EntityRelation>
-  ): Promise<ServiceResult<EntityRelation>>;
-  deleteRelation(id: string): Promise<ServiceResult<boolean>>;
-
-  // Network analysis
-  getEntityNetwork(
-    entityId: string,
-    degrees?: number
-  ): Promise<ServiceResult<EntityNetwork>>;
-  findRelationshipPath(
-    fromId: string,
-    toId: string,
-    maxDegrees?: number
-  ): Promise<ServiceResult<RelationshipPath[]>>;
-
-  // Integration with existing data
-  linkContactToEntity(
-    contactId: string,
-    entityId: string,
-    isPrimary?: boolean
-  ): Promise<ServiceResult<ContactEntity>>;
-  linkCompanyToEntity(
-    companyId: string,
-    entityId: string,
-    isPrimary?: boolean
-  ): Promise<ServiceResult<CompanyEntity>>;
-
-  // Analytics and insights
-  getEntityStats(): Promise<ServiceResult<EntityStats>>;
-  getObservationSummary(
-    entityId: string
-  ): Promise<ServiceResult<ObservationSummary>>;
-
-  // Convenience methods
-  createPersonFromContact(
-    contact: Contact
-  ): Promise<ServiceResult<{ entity: Entity; observations: Observation[] }>>;
-  getEntityByContactId(
-    contactId: string
-  ): Promise<ServiceResult<Entity | null>>;
-  getEntityByCompanyId(
-    companyId: string
-  ): Promise<ServiceResult<Entity | null>>;
 }
 
 // PostHog Analytics Service interface — dumb pipe (no consent logic)

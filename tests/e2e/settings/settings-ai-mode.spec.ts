@@ -18,7 +18,7 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     settingsPage = new SettingsPage(mainWindow);
     await settingsPage.navigate();
     await settingsPage.assertLoaded();
-    await settingsPage.clickTab('ai');
+    await settingsPage.clickTab('aiProviders');
   });
 
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
@@ -69,7 +69,7 @@ test.describe('Settings — AI Mode Switch @regression @settings @ai', () => {
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.navigateTo('contacts');
     await settingsPage.navigate();
-    await settingsPage.clickTab('ai');
+    await settingsPage.clickTab('aiProviders');
 
     await expect(
       mainWindow.locator(`[data-testid="${PANEL}-section-ollama"]`)

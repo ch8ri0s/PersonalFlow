@@ -230,19 +230,28 @@ test.describe('Contact Edit @regression @contact', () => {
     modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
     await expect(modal).toBeVisible();
 
-    // The edit modal lists emails in the same order they appear in the
-    // contact. We find the row containing the address we want to remove
-    // and click its remove button.
-    const removeRow = modal
-      .locator('div')
-      .filter({ has: modal.locator(`input[value="${removeEmail}"]`) })
-      .first();
-    await removeRow.locator('button[aria-label="Remove email"]').click();
+    // Find the row with removeEmail by checking each input's current value,
+    // then click its sibling remove button via XPath parent traversal.
+    const emailInputs = modal.locator('input[placeholder*="email" i]');
+    for (let i = 0; i < (await emailInputs.count()); i++) {
+      if ((await emailInputs.nth(i).inputValue()) === removeEmail) {
+        await emailInputs
+          .nth(i)
+          .locator('xpath=..')
+          .locator('button[aria-label="Remove email"]')
+          .click();
+        break;
+      }
+    }
 
     // Rename the kept email in place.
-    const keepInput = modal.locator(`input[value="${keepEmail}"]`);
-    await keepInput.clear();
-    await keepInput.fill(renamedEmail);
+    for (let i = 0; i < (await emailInputs.count()); i++) {
+      if ((await emailInputs.nth(i).inputValue()) === keepEmail) {
+        await emailInputs.nth(i).clear();
+        await emailInputs.nth(i).fill(renamedEmail);
+        break;
+      }
+    }
 
     // Add a brand-new email.
     await modal.locator('button:has-text("Add Email")').click();
@@ -279,11 +288,15 @@ test.describe('Contact Edit @regression @contact', () => {
   }) => {
     const { detailPage } = await createAndNavigateToContact(mainWindow);
 
+    // US phones display as "+1 NXX NXX XXXX" in the detail view (libphonenumber formatting)
+    const fmt = (e164: string) =>
+      e164.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1 $2 $3');
+
     const timestamp = Date.now().toString().slice(-6);
     // Use distinctive trailing digits so substring matching cannot
     // accidentally match one phone for another.
-    const keepPhone = `+120255500${timestamp.slice(-2)}1`;
-    const removePhone = `+120255501${timestamp.slice(-2)}2`;
+    const keepPhone = `+1212456${timestamp.slice(-3)}1`;
+    const removePhone = `+1212456${timestamp.slice(-3)}2`;
 
     await detailPage.clickEdit();
     let modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
@@ -311,25 +324,35 @@ test.describe('Contact Edit @regression @contact', () => {
       '[data-testid="contact-methods-list-phones-section"]'
     );
     await expect(phonesSection).toBeVisible({ timeout: 5000 });
-    await expect(phonesSection.getByText(keepPhone)).toBeVisible();
-    await expect(phonesSection.getByText(removePhone)).toBeVisible();
+    await expect(phonesSection.getByText(fmt(keepPhone))).toBeVisible();
+    await expect(phonesSection.getByText(fmt(removePhone))).toBeVisible();
 
-    const renamedPhone = `+120255502${timestamp.slice(-2)}3`;
-    const newPhone = `+120255503${timestamp.slice(-2)}4`;
+    const renamedPhone = `+1212456${timestamp.slice(-3)}3`;
+    const newPhone = `+1212456${timestamp.slice(-3)}4`;
 
     await detailPage.clickEdit();
     modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
     await expect(modal).toBeVisible();
 
-    const removeRow = modal
-      .locator('div')
-      .filter({ has: modal.locator(`input[value="${removePhone}"]`) })
-      .first();
-    await removeRow.locator('button[aria-label="Remove phone"]').click();
+    const phoneInputs = modal.locator('input[placeholder*="phone" i]');
+    for (let i = 0; i < (await phoneInputs.count()); i++) {
+      if ((await phoneInputs.nth(i).inputValue()) === removePhone) {
+        await phoneInputs
+          .nth(i)
+          .locator('xpath=..')
+          .locator('button[aria-label="Remove phone"]')
+          .click();
+        break;
+      }
+    }
 
-    const keepInput = modal.locator(`input[value="${keepPhone}"]`);
-    await keepInput.clear();
-    await keepInput.fill(renamedPhone);
+    for (let i = 0; i < (await phoneInputs.count()); i++) {
+      if ((await phoneInputs.nth(i).inputValue()) === keepPhone) {
+        await phoneInputs.nth(i).clear();
+        await phoneInputs.nth(i).fill(renamedPhone);
+        break;
+      }
+    }
 
     await modal.locator('button:has-text("Add Phone")').click();
     const newPhoneInput = modal
@@ -346,9 +369,9 @@ test.describe('Contact Edit @regression @contact', () => {
     await expect(modal).not.toBeVisible({ timeout: 15000 });
 
     await expect(phonesSection).toBeVisible();
-    await expect(phonesSection.getByText(renamedPhone)).toBeVisible();
-    await expect(phonesSection.getByText(newPhone)).toBeVisible();
-    await expect(phonesSection.getByText(removePhone)).toHaveCount(0);
-    await expect(phonesSection.getByText(keepPhone)).toHaveCount(0);
+    await expect(phonesSection.getByText(fmt(renamedPhone))).toBeVisible();
+    await expect(phonesSection.getByText(fmt(newPhone))).toBeVisible();
+    await expect(phonesSection.getByText(fmt(removePhone))).toHaveCount(0);
+    await expect(phonesSection.getByText(fmt(keepPhone))).toHaveCount(0);
   });
 });

@@ -160,7 +160,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
 
         <TabsContent
           value="aiProviders"
-          data-testid="page-settings-ai-providers-panel"
+          data-testid="page-settings-aiProviders-panel"
         >
           <AIProvidersPanel showMessage={showMessage} />
         </TabsContent>

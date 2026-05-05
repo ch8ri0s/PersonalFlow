@@ -10,7 +10,8 @@ export type SettingsTab =
   | 'profile'
   | 'privacy'
   | 'integrations'
-  | 'ai';
+  | 'ai'
+  | 'aiProviders';
 
 export class SettingsPage extends BasePage {
   constructor(page: Page) {

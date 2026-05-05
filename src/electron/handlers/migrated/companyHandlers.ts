@@ -8,7 +8,8 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { CompanyHandlerServices } from './company-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
-import type { Entity, Relation } from '../../../types/kg';
+import type { Entity } from '../../../types/kg';
+import type { Relation } from '../../../services/kg/RelationshipService.types';
 
 /**
  * Contact with employment data for company view (camelCase for frontend)

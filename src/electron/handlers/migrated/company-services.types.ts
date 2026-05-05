@@ -46,14 +46,6 @@ export interface CompanyHandlerServices {
    * Relationship facade — `queryRelations` (find works_at relations for a
    * company, find existing tagged_with relations), `createRelation`
    * (auto-tag contacts) and `findOrphanedEntities` (orphan-company sweep).
-   *
-   * Kept as `any | null` for now: tightening to the canonical
-   * `RelationshipService` alias surfaces a pre-existing `Relation` shape
-   * mismatch between `services/kg/RelationshipService.types.Relation`
-   * (no `deleted_at`) and `types/kg/entity.types.Relation` (requires it),
-   * which the legacy `any` masked at the boundary where queryRelations
-   * results flow into `transformContactWithEmployment`. Resolving that
-   * Relation-shape drift is out of scope for the handler-narrowing pass.
    */
   kgRelationshipService: any;
 

@@ -4,13 +4,8 @@
  */
 /* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
-<<<<<<< feature/remove-services-map-dead-fields
 import type { User } from './database';
-import type { Entity } from './knowledgeGraph';
-=======
-import type { User, Contact, EnhancementResult } from './database';
 import type { Entity } from './kg/entity.types';
->>>>>>> dev
 import type { ServiceResult } from '../utils/ServiceResultBuilder';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import type {

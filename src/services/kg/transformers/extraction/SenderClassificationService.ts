@@ -140,7 +140,7 @@ Return the JSON object now.`;
           : Number(parsed.confidence);
       const confidence =
         Number.isFinite(confRaw) && confRaw >= 0 && confRaw <= 1
-          ? (confRaw as number)
+          ? confRaw
           : 0;
 
       return {

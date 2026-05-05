@@ -74,9 +74,8 @@ export class VectorSearchService {
           }
         }
 
-        return results
-          .sort((a, b) => b.similarity - a.similarity)
-          .slice(0, limit);
+        results.sort((a, b) => b.similarity - a.similarity);
+        return results.slice(0, limit);
       },
       {
         service: SERVICE_NAME,

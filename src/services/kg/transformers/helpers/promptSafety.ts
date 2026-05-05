@@ -12,6 +12,10 @@
  *   5. backslashes → doubled
  *   6. C0/C1 control chars → stripped
  */
+const ESCAPED_LT = String.raw`\<`;
+const ESCAPED_GT = String.raw`\>`;
+const ESCAPED_BACKSLASH = String.raw`\\`;
+
 export function sanitizeForPrompt(text: string): string {
   if (!text || typeof text !== 'string') {
     return '';
@@ -20,23 +24,26 @@ export function sanitizeForPrompt(text: string): string {
   const maxLength = 2000;
   let sanitized = text.substring(0, maxLength);
 
-  sanitized = sanitized.replace(
+  sanitized = sanitized.replaceAll(
     /\b(ignore|forget|disregard|override|instead|actually|new task)\b/gi,
     '[REMOVED]'
   );
-  sanitized = sanitized.replace(/(system:|assistant:|user:)/gi, '[REMOVED]');
+  sanitized = sanitized.replaceAll(
+    /(system:|assistant:|user:)/gi,
+    '[REMOVED]'
+  );
 
   sanitized = escapeAngleBracketTags(sanitized);
 
-  sanitized = sanitized.replace(/\n{3,}/g, '\n\n');
-  sanitized = sanitized.replace(/[-=]{10,}/g, '---');
+  sanitized = sanitized.replaceAll(/\n{3,}/g, '\n\n');
+  sanitized = sanitized.replaceAll(/[-=]{10,}/g, '---');
 
-  sanitized = sanitized.replace(/\\/g, '\\\\');
+  sanitized = sanitized.replaceAll('\\', ESCAPED_BACKSLASH);
 
   // eslint-disable-next-line no-control-regex
-  sanitized = sanitized.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+  sanitized = sanitized.replaceAll(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
 
-  sanitized = sanitized.replace(/[ \t]+/g, ' ');
+  sanitized = sanitized.replaceAll(/[ \t]+/g, ' ');
 
   return sanitized.trim();
 }
@@ -76,7 +83,7 @@ function escapeAngleBracketTags(text: string): string {
     }
 
     result += text.slice(i, lt);
-    result += '\\<' + text.slice(lt + 1, gt) + '\\>';
+    result += ESCAPED_LT + text.slice(lt + 1, gt) + ESCAPED_GT;
     i = gt + 1;
   }
 

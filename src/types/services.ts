@@ -4,8 +4,13 @@
  */
 /* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
+<<<<<<< feature/remove-services-map-dead-fields
 import type { User } from './database';
 import type { Entity } from './knowledgeGraph';
+=======
+import type { User, Contact, EnhancementResult } from './database';
+import type { Entity } from './kg/entity.types';
+>>>>>>> dev
 import type { ServiceResult } from '../utils/ServiceResultBuilder';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import type {
@@ -552,7 +557,7 @@ import type {
   EntityMergeOptions,
   EntityMergeResult,
 } from '../services/kg/workflows/EntityMergeService';
-// Note: Entity is already imported from './knowledgeGraph' at the top of the file
+// Note: Entity is already imported from './kg/entity.types' at the top of the file
 
 /**
  * Interface for DuplicateReviewService

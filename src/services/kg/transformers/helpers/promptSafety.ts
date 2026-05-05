@@ -26,7 +26,7 @@ export function sanitizeForPrompt(text: string): string {
   );
   sanitized = sanitized.replace(/(system:|assistant:|user:)/gi, '[REMOVED]');
 
-  sanitized = sanitized.replace(/<([^>]+)>/g, '\\<$1\\>');
+  sanitized = escapeAngleBracketTags(sanitized);
 
   sanitized = sanitized.replace(/\n{3,}/g, '\n\n');
   sanitized = sanitized.replace(/[-=]{10,}/g, '---');
@@ -39,4 +39,46 @@ export function sanitizeForPrompt(text: string): string {
   sanitized = sanitized.replace(/[ \t]+/g, ' ');
 
   return sanitized.trim();
+}
+
+/**
+ * Escape every `<inner>` substring as `\<inner\>` — semantic match for
+ * `/<([^>]+)>/g` but implemented as a single-pass scanner so worst-case
+ * inputs (e.g. `"<".repeat(N)` with no closing `>`) stay O(n) instead of
+ * the regex engine's O(n²) backtracking. CWE-1333 mitigation.
+ *
+ * Matches the original regex semantics:
+ *   - requires at least one char between `<` and `>` (so `<>` is left alone)
+ *   - allows nested `<` inside (matches first `>` after the opening `<`)
+ *   - if no closing `>` exists, leaves the rest of the string untouched
+ */
+function escapeAngleBracketTags(text: string): string {
+  let result = '';
+  let i = 0;
+
+  while (i < text.length) {
+    const lt = text.indexOf('<', i);
+    if (lt === -1) {
+      return result + text.slice(i);
+    }
+
+    const gt = text.indexOf('>', lt + 1);
+    if (gt === -1) {
+      return result + text.slice(i);
+    }
+
+    if (gt === lt + 1) {
+      // `<>` — original regex requires `+`, doesn't match. Pass through and
+      // continue scanning AFTER the `>` so we don't loop on the same chars.
+      result += text.slice(i, gt + 1);
+      i = gt + 1;
+      continue;
+    }
+
+    result += text.slice(i, lt);
+    result += '\\<' + text.slice(lt + 1, gt) + '\\>';
+    i = gt + 1;
+  }
+
+  return result;
 }

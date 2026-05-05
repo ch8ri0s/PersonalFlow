@@ -13,6 +13,7 @@
 import type { ServiceResult } from '../../../../types/services';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { extractAssistantReply } from '../../../ai/helpers/TransformersHelpers';
+import { extractFirstJsonValue } from '../helpers/jsonExtractor';
 import type { TextGenerationOptions } from '../TransformersFacade.types';
 import type { TransformersPipelineManager } from '../pipeline/TransformersPipelineManager';
 
@@ -66,12 +67,22 @@ export class TextGenerationService {
     return prompt;
   }
 
+  /**
+   * Pull a balanced JSON value out of an LLM response and validate it parses.
+   *
+   * Uses a single-pass balanced-bracket scanner instead of `/(\[.*\]|\{.*\})/s`
+   * to avoid the regex's O(n²) backtracking on malformed inputs (CWE-1333).
+   * Behavior is preserved for clean inputs (returns the JSON value); for
+   * inputs with multiple JSON-like spans this returns the FIRST balanced
+   * one, which is a strict improvement — the original greedy regex would
+   * span across them and fail downstream `JSON.parse` in callers.
+   */
   private async extractAndValidateJSON(text: string): Promise<string> {
     try {
-      const jsonMatch = text.match(/(\[.*\]|\{.*\})/s);
-      if (jsonMatch) {
-        JSON.parse(jsonMatch[0]);
-        return jsonMatch[0];
+      const jsonValue = extractFirstJsonValue(text);
+      if (jsonValue) {
+        JSON.parse(jsonValue);
+        return jsonValue;
       }
     } catch (error) {
       const logger = (await import('../../../../utils/logger')).logger;

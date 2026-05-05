@@ -114,3 +114,21 @@ export interface CompanyDashboardItem {
  * preserves all existing `import { SearchService } from '...'` consumer paths.
  */
 export type SearchService = SearchServiceFacade;
+
+/**
+ * EntityQuery — query DSL consumed by EntitySearchService.searchByQuery and
+ * the SearchServiceFacade.searchByQuery passthrough. Relocated here from the
+ * deleted `src/types/knowledgeGraph.ts` (Phase 6) so the search subsystem
+ * owns its query shape.
+ */
+export interface EntityQuery {
+  type?: string | string[];
+  name_contains?: string;
+  confidence_min?: number;
+  source?: Entity['source'] | Entity['source'][];
+  has_observations?: boolean;
+  limit?: number;
+  offset?: number;
+  order_by?: 'name' | 'created_at' | 'updated_at' | 'confidence_score';
+  order_direction?: 'ASC' | 'DESC';
+}

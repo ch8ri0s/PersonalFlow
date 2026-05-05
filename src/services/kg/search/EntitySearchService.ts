@@ -2,7 +2,7 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { EntityQuery } from '../../../types/knowledgeGraph';
+import type { EntityQuery } from '../SearchService.types';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';

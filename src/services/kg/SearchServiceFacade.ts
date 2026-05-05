@@ -8,7 +8,7 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
-import type { EntityQuery } from '../../types/knowledgeGraph';
+import type { EntityQuery } from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';

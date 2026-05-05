@@ -46,7 +46,7 @@ export interface ContactWorkflowHandlerServices {
    * facade exposes pre-existing Entity-shape mismatches that the legacy
    * `any | null` masked. Tighten when the upstream drift is resolved.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Relationship facade — `queryRelations` and `updateRelation` for
@@ -82,7 +82,7 @@ export interface ContactWorkflowHandlerServices {
    * out of scope for this narrowing PR — it's a service↔handler shape
    * fix that should ship in its own change.
    */
-  kgContactWorkflowService: any | null;
+  kgContactWorkflowService: any;
 
   /**
    * Contact relation service — `createEmailEntity`, `createPhoneEntity`,

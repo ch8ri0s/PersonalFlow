@@ -37,7 +37,7 @@ export interface SettingsHandlerServices {
    *  `setSetting`, but `SettingOptions` declares `user_id`; and `params.value`
    *  arrives as `unknown` from the Zod union schema). Both are out-of-scope
    *  for this narrow-interface migration; tracked as a separate follow-up. */
-  kgSettingsService: any | null;
+  kgSettingsService: any;
   /** Note-file service — used by `kg:settings:get-notes-path`,
    *  `kg:settings:change-notes-path` (updateNotesDir), and
    *  `kg:settings:show-notes-folder` (getNotesDir). */

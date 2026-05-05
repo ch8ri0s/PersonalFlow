@@ -52,7 +52,7 @@ export interface IntelligenceHandlerServices {
    * Same caveat as `ai-services.types.ts` (batch 5) and
    * `contact-intelligence-services.types.ts` (batch 4).
    */
-  kgIntelligenceService: any | null;
+  kgIntelligenceService: any;
 
   /**
    * EntityService facade — used by `kg:intelligence:embedding:enqueue`
@@ -65,7 +65,7 @@ export interface IntelligenceHandlerServices {
    * facade exposes pre-existing Entity-shape mismatches that are out of
    * scope for the handler-narrowing pass.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * SearchService facade — used by `kg:intelligence:nlQuery` (Story 29.3).
@@ -103,5 +103,5 @@ export interface IntelligenceHandlerServices {
    * `LLMProviderRegistry` class. Tightening would require introducing a
    * stable interface, which is out of scope for the handler-narrowing pass.
    */
-  llmRegistry: any | null;
+  llmRegistry: any;
 }

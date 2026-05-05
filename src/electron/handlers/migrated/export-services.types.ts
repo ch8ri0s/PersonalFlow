@@ -41,7 +41,7 @@ export interface ExportHandlerServices {
    * — out of scope for the handler-narrowing pass; tracked alongside
    * the entity pilot's follow-up (see entity-services.types.ts).
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * RelationshipService facade — used by `ExportService` to read
@@ -54,5 +54,5 @@ export interface ExportHandlerServices {
    * mismatches in sibling handlers that the legacy `any | null` masked.
    * Resolving that drift is out of scope here.
    */
-  kgRelationshipService: any | null;
+  kgRelationshipService: any;
 }

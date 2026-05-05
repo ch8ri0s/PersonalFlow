@@ -47,7 +47,7 @@ export interface EntityHandlerServices {
    * to `EntityServiceFacade | null` (or the completed `EntityService`
    * interface) following the PR #253 pattern.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
   /** Projects Contact/Company entities into frontend-ready shapes. */
   entityProjectionService: EntityProjectionService | null;
 }

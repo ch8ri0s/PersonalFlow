@@ -41,7 +41,7 @@ export interface ContactIntelligenceHandlerServices {
    * Once `enrichEntity` exists on the facade, this should be tightened to
    * `IntelligenceServiceFacade | null`.
    */
-  kgIntelligenceService: any | null;
+  kgIntelligenceService: any;
 
   /**
    * EntityService facade — used by `contact:autoTag` to fetch the contact
@@ -54,5 +54,5 @@ export interface ContactIntelligenceHandlerServices {
    * concrete facade exposes pre-existing Entity-shape mismatches that are
    * out of scope for the handler-narrowing pass.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 }

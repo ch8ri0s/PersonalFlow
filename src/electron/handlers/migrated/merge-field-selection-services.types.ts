@@ -53,7 +53,7 @@ export interface MergeFieldSelectionHandlerServices {
    * call-site drift; resolving it is out of scope for the
    * handler-narrowing pass.
    */
-  kgRelationshipService: any | null;
+  kgRelationshipService: any;
 
   /**
    * Entity merge orchestrator — backs `merge:execute-with-selections`

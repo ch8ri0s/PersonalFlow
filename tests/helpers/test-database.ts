@@ -14,7 +14,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import type { Entity, EntityType } from '../../src/types/kg/entity.types';
-import type { Relation } from '../../src/types/knowledgeGraph';
+import type { Relation } from '../../src/services/kg/RelationshipService.types';
 import type { DatabaseService } from '../../src/types/services';
 import { logger } from '../../src/utils/logger';
 
@@ -346,8 +346,13 @@ export async function seedRelations(
 
   for (const relation of relations) {
     const id = relation.id || randomUUID();
-    const createdAt = relation.created_at || new Date().toISOString();
-    const updatedAt = relation.updated_at || new Date().toISOString();
+    const now = new Date();
+    const createdAtDate = relation.created_at ?? now;
+    const updatedAtDate = relation.updated_at ?? now;
+    // SQLite columns are DATETIME (ISO strings); convert canonical Date back.
+    const createdAtIso = createdAtDate.toISOString();
+    const updatedAtIso = updatedAtDate.toISOString();
+    const isCurrentBool = relation.is_current ?? true;
 
     insertStmt.run(
       id,
@@ -357,11 +362,12 @@ export async function seedRelations(
       JSON.stringify(relation.properties || {}),
       relation.confidence ?? 1.0,
       relation.source || null,
-      relation.is_current ?? 1,
-      createdAt,
-      updatedAt,
+      isCurrentBool ? 1 : 0,
+      createdAtIso,
+      updatedAtIso,
       relation.created_by || null,
-      relation.updated_by || null
+      // updated_by is not part of the canonical Relation shape; pass null.
+      null
     );
 
     created.push({
@@ -369,13 +375,12 @@ export async function seedRelations(
       from_entity_id: relation.from_entity_id!,
       to_entity_id: relation.to_entity_id!,
       relation_type: relation.relation_type!,
-      properties: relation.properties || null,
+      properties: relation.properties || {},
       confidence: relation.confidence ?? 1.0,
       source: relation.source,
-      is_current: relation.is_current ?? 1,
-      created_at: createdAt,
-      updated_at: updatedAt,
-      deleted_at: null,
+      is_current: isCurrentBool,
+      created_at: createdAtDate,
+      updated_at: updatedAtDate,
     });
   }
 
@@ -458,11 +463,10 @@ export function getRelationsByType(
     relation_type: row.relation_type,
     properties: JSON.parse(row.properties),
     confidence: row.confidence,
-    source: row.source,
-    is_current: row.is_current,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    deleted_at: row.deleted_at,
+    source: row.source ?? undefined,
+    is_current: row.is_current === 1,
+    created_at: new Date(row.created_at),
+    updated_at: new Date(row.updated_at),
   }));
 }
 

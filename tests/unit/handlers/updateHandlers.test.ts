@@ -7,35 +7,6 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 
-// Mock electron modules
-vi.mock('electron', () => ({
-  app: {
-    getVersion: vi.fn(() => '1.0.0'),
-    isPackaged: false,
-    getAppPath: vi.fn(() => '/app/path'),
-  },
-  shell: {
-    openExternal: vi.fn(),
-  },
-  BrowserWindow: {
-    getAllWindows: vi.fn(() => []),
-  },
-}));
-
-// Mock electron-updater
-vi.mock('electron-updater', () => ({
-  default: {
-    autoUpdater: {
-      on: vi.fn(),
-      downloadUpdate: vi.fn(),
-      checkForUpdates: vi.fn(),
-      quitAndInstall: vi.fn(),
-      removeAllListeners: vi.fn(),
-      autoDownload: false,
-    },
-  },
-}));
-
 // Mock SimpleVersionCheckService
 vi.mock('../../../src/services/update/SimpleVersionCheckService', () => ({
   SimpleVersionCheckService: vi.fn().mockImplementation(() => ({
@@ -45,9 +16,10 @@ vi.mock('../../../src/services/update/SimpleVersionCheckService', () => ({
   })),
 }));
 
-import { app, shell } from 'electron';
-import electronUpdater from 'electron-updater';
-const { autoUpdater } = electronUpdater;
+// Use the global setup mocks for electron and electron-updater so both this test
+// file and the dynamically-imported updateHandlers.ts share the same mock objects.
+import { shell } from 'electron';
+import { autoUpdater } from 'electron-updater';
 
 describe('Update IPC Handlers', () => {
   let factory: IPCHandlerFactory;

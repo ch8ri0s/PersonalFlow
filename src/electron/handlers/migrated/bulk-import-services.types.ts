@@ -43,7 +43,7 @@ export interface BulkImportHandlerServices {
    * the handler hard-codes the string `'Contact'`. Fixing those is a
    * separate schema-vs-service-shape reconciliation.
    */
-  bulkImportService: any | null;
+  bulkImportService: any;
 
   /**
    * CSVParserService — parses CSV files / content into preview rows.
@@ -63,7 +63,7 @@ export interface BulkImportHandlerServices {
    * Reconciling the schema with the service-layer `ColumnMapping` shape is
    * tracked separately.
    */
-  columnMappingService: any | null;
+  columnMappingService: any;
 
   /**
    * ValidationService — validates transformed contact rows and produces
@@ -77,7 +77,7 @@ export interface BulkImportHandlerServices {
    * valid_count, error_count, duplicate_count, ...). Reconciling the
    * schema is tracked separately.
    */
-  validationService: any | null;
+  validationService: any;
 
   /**
    * Workflow-flavoured DuplicateDetectionService — backs the
@@ -92,7 +92,7 @@ export interface BulkImportHandlerServices {
    * does not need. Tightening it is a separate cleanup tracked under the
    * workflow-services typing thread.
    */
-  duplicateDetectionService: any | null;
+  duplicateDetectionService: any;
 
   /**
    * EntityService facade alias (`Services.entityService`, distinct from
@@ -106,5 +106,5 @@ export interface BulkImportHandlerServices {
    * other handlers consume; tightening it is the same service-layer
    * cleanup tracked under the entity-services narrowing thread.
    */
-  entityService: any | null;
+  entityService: any;
 }

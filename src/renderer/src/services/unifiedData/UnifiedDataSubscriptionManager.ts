@@ -33,9 +33,11 @@ export class UnifiedDataSubscriptionManager {
   private onBackendChange: (change: Change) => void = () => {};
 
   constructor() {
-    this.subscriberId = `frontend-${Date.now()}-${Math.random()
-      .toString(36)
-      .substr(2, 9)}`;
+    // globalThis.crypto.randomUUID() matches the convention in
+    // useStreamlinedContactForm and avoids Sonar S2245 (Math.random is
+    // security-sensitive) — even though this ID is just pub/sub
+    // bookkeeping, not a security token.
+    this.subscriberId = `frontend-${globalThis.crypto.randomUUID()}`;
   }
 
   /**

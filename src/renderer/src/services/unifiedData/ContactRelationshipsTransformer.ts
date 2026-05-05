@@ -139,44 +139,28 @@ export class ContactRelationshipsTransformer {
     const contact = this.entityToContactBase(entity);
     const relations = (relationsByContact[entity.id] || []) as any[];
 
-    contact.emails = relations
-      .filter((r: any) => r.relationType === 'has_email')
-      .map((r: any) => {
-        const emailEntity = entityMap.get(r.toEntityId);
-        if (!emailEntity) return null;
+    contact.emails = this.mapContactInfoRelations({
+      relations,
+      entityMap,
+      relationType: 'has_email',
+      contactId: entity.id,
+      build: (e, props) => ({
+        email: props.address || e.name,
+        type: props.subtype || 'work',
+      }),
+    });
 
-        const emailProps = emailEntity.properties || {};
-        const relationProps = r.properties || {};
-        return {
-          id: emailEntity.id,
-          contact_id: entity.id,
-          email: emailProps.address || emailEntity.name,
-          type: emailProps.subtype || 'work',
-          is_primary: relationProps.isPrimary ?? false,
-          created_at: emailEntity.createdAt,
-        };
-      })
-      .filter(Boolean);
-
-    contact.phones = relations
-      .filter((r: any) => r.relationType === 'has_phone')
-      .map((r: any) => {
-        const phoneEntity = entityMap.get(r.toEntityId);
-        if (!phoneEntity) return null;
-
-        const phoneProps = phoneEntity.properties || {};
-        const relationProps = r.properties || {};
-        return {
-          id: phoneEntity.id,
-          contact_id: entity.id,
-          phone: phoneProps.number || phoneEntity.name,
-          type: phoneProps.subtype || 'work',
-          is_whatsapp: phoneProps.is_whatsapp || false,
-          is_primary: relationProps.isPrimary ?? false,
-          created_at: phoneEntity.createdAt,
-        };
-      })
-      .filter(Boolean);
+    contact.phones = this.mapContactInfoRelations({
+      relations,
+      entityMap,
+      relationType: 'has_phone',
+      contactId: entity.id,
+      build: (e, props) => ({
+        phone: props.number || e.name,
+        type: props.subtype || 'work',
+        is_whatsapp: props.is_whatsapp || false,
+      }),
+    });
 
     const worksAtRelation = relations.find(
       (r: any) => r.relationType === 'works_at'
@@ -202,6 +186,44 @@ export class ContactRelationshipsTransformer {
     }
 
     return contact;
+  }
+
+  /**
+   * Shared mapper for relation-bearing contact info (emails, phones).
+   * Pre-split this was two near-identical 17-line blocks tripping
+   * SonarCloud's CPD; collapsed here so the per-type variation lives
+   * in the `build` callback.
+   */
+  private mapContactInfoRelations({
+    relations,
+    entityMap,
+    relationType,
+    contactId,
+    build,
+  }: {
+    relations: any[];
+    entityMap: Map<string, any>;
+    relationType: string;
+    contactId: string;
+    build: (sourceEntity: any, props: any) => Record<string, any>;
+  }): any[] {
+    return relations
+      .filter((r: any) => r.relationType === relationType)
+      .map((r: any) => {
+        const sourceEntity = entityMap.get(r.toEntityId);
+        if (!sourceEntity) return null;
+
+        const props = sourceEntity.properties || {};
+        const relationProps = r.properties || {};
+        return {
+          id: sourceEntity.id,
+          contact_id: contactId,
+          ...build(sourceEntity, props),
+          is_primary: relationProps.isPrimary ?? false,
+          created_at: sourceEntity.createdAt,
+        };
+      })
+      .filter(Boolean);
   }
 
   /* eslint-disable complexity --

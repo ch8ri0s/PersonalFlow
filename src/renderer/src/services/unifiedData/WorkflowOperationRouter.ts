@@ -86,26 +86,12 @@ export class WorkflowOperationRouter {
       workflowOptions,
     });
 
-    const data = result.data as any;
-    logger.info('Streamlined workflow result:', data);
+    logger.info('Streamlined workflow result:', result.data);
 
-    if (result.success && data) {
-      this.cache.clear('contact');
-      this.subscriptionManager.notify({
-        entityType: 'contact',
-        operation: 'created',
-        entityId: data.contactId,
-        data,
-      });
-
-      return { success: true, data: data as T };
-    }
-
-    return {
-      success: false,
-      data: null as T,
-      error: result.error || 'Streamlined contact creation failed',
-    };
+    return this.respondToContactCreation<T>(
+      result,
+      'Streamlined contact creation failed'
+    );
   }
 
   /* eslint-enable complexity */
@@ -119,27 +105,42 @@ export class WorkflowOperationRouter {
       workflowOptions: query.data.workflowOptions || {},
     });
 
-    const data = result.data as any;
+    return this.respondToContactCreation<T>(
+      result,
+      'Company confirmation failed'
+    );
+  }
 
+  /**
+   * Single envelope for "contact-was-created" responses. Pre-split this
+   * pattern (cache invalidate + subscriber fan-out + success/error
+   * envelope) appeared in both handlers verbatim — collapsed here so
+   * Sonar's CPD doesn't flag the twin blocks. The optional `companyId`
+   * branch is a no-op for the streamlined-create call (no companyId in
+   * its result) and active for the company-confirmation call.
+   */
+  private respondToContactCreation<T>(
+    result: { success: boolean; error?: string; data?: any },
+    errorFallback: string
+  ): QueryResult<T> {
+    const data = result.data;
     if (result.success && data) {
       this.cache.clear('contact');
-      if (data?.companyId) {
+      if (data.companyId) {
         this.cache.clear('company');
       }
       this.subscriptionManager.notify({
         entityType: 'contact',
         operation: 'created',
-        entityId: data?.contactId,
+        entityId: data.contactId,
         data,
       });
-
       return { success: true, data: data as T };
     }
-
     return {
       success: false,
       data: null as T,
-      error: result.error || 'Company confirmation failed',
+      error: result.error || errorFallback,
     };
   }
 }

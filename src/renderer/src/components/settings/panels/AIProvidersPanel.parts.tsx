@@ -98,11 +98,7 @@ export const AIProviderModeSelector: React.FC<ModeSelectorProps> = ({
             return (
               <div
                 key={opt.value}
-                // `value` is used by RadioGroup's cloneElement to wire
-                // onValueChange — the outer RadioGroup overwrites onClick
-                // via cloneElement, so we rely on that instead of a local
-                // handler here.
-                {...{ value: opt.value }}
+                onClick={() => onModeChange(opt.value)}
                 className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                   isSelected
                     ? 'border-primary bg-primary/5'

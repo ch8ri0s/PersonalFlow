@@ -372,5 +372,28 @@ export function registerSettingsHandlers(
     },
   });
 
+  // Set Setting
+  factory.register({
+    channel: 'kg:settings:set',
+    schema: schemas.settings.update,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Setting setting', params);
+      const result = await services.kgSettingsService?.setSetting(
+        params.key,
+        params.value,
+        params.user_id
+      );
+      if (!result) {
+        return {
+          success: false,
+          error: 'Settings service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      return result;
+    },
+  });
+
   logger.info('Settings handlers registered with factory');
 }

@@ -41,7 +41,7 @@ export interface SuggestionHandlerServices {
    * `entity-services.types.ts` applies here. Tightening this is out of
    * scope for the handler-narrowing pass.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Relationship facade — supplied (optionally) to
@@ -53,5 +53,5 @@ export interface SuggestionHandlerServices {
    * `RelationshipService` interface has drifted from the facade in ways
    * that are out of scope for this pass.
    */
-  kgRelationshipService: any | null;
+  kgRelationshipService: any;
 }

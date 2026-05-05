@@ -40,7 +40,7 @@ export interface CompanyHandlerServices {
    * pre-existing Entity-shape mismatches that are out of scope for the
    * handler-narrowing pass.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Relationship facade — `queryRelations` (find works_at relations for a
@@ -55,7 +55,7 @@ export interface CompanyHandlerServices {
    * results flow into `transformContactWithEmployment`. Resolving that
    * Relation-shape drift is out of scope for the handler-narrowing pass.
    */
-  kgRelationshipService: any | null;
+  kgRelationshipService: any;
 
   /**
    * Unified search facade — `searchByName` for the public company search
@@ -70,7 +70,7 @@ export interface CompanyHandlerServices {
    * service-layer / handler-logic change that should ship in its own PR
    * separate from the handler-narrowing pass.
    */
-  kgSearchService: any | null;
+  kgSearchService: any;
 
   /**
    * IntelligenceService facade — `extractEntities` for the bulk-enrichment
@@ -83,5 +83,5 @@ export interface CompanyHandlerServices {
    * service/interface drift is out of scope for the handler-narrowing
    * pass — it's a service-layer fix that should ship separately.
    */
-  kgIntelligenceService: any | null;
+  kgIntelligenceService: any;
 }

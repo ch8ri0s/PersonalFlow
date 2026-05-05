@@ -62,5 +62,5 @@ export interface DuplicateHandlerServices {
    * that other handlers consume; tightening it is a separate service-layer
    * cleanup tracked under the entity-services narrowing thread.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 }

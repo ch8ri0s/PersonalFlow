@@ -43,7 +43,7 @@ export interface AiHandlerServices {
    * scope for the handler-narrowing pass. Same caveat as
    * `contact-intelligence-services.types.ts` (batch 4).
    */
-  kgIntelligenceService: any | null;
+  kgIntelligenceService: any;
 
   /**
    * SettingsService — backs `ai:checkHardware`, `ai:getHardwareProfile`,

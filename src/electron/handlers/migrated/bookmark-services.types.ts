@@ -35,7 +35,7 @@ export interface BookmarkHandlerServices {
    * handler-narrowing pass — see the per-field note in entity-services.types
    * for the same pattern.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
   /**
    * RelationshipService facade — passed to PathBookmarkService's constructor
    * for path-segment relation CRUD (createRelation / deleteRelation /
@@ -47,5 +47,5 @@ export interface BookmarkHandlerServices {
    * union, so the real `RelationshipService` type is not directly assignable
    * to the constructor parameter without an upstream typing fix.
    */
-  kgRelationshipService: any | null;
+  kgRelationshipService: any;
 }

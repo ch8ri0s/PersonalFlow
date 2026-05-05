@@ -43,7 +43,7 @@ export interface ContactBulkOperationsHandlerServices {
    * the legacy `any | null` masked. Tighten when the upstream drift is
    * resolved.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Relationship facade — passed (alongside `db` and `kgEntityService`) to

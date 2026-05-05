@@ -28,13 +28,13 @@ import type { ActivityRegistryService } from '../../../services/kg/orchestration
  */
 export interface GmailHandlerServices {
   /** Gmail OAuth + integration entity manager. */
-  gmailService: any | null;
+  gmailService: any;
   /** Gmail scan orchestrator (used by suggestion + datasource handlers). */
-  gmailScanService: any | null;
+  gmailScanService: any;
   /** Knowledge-graph entity service — needed for Integration entity CRUD. */
-  kgEntityService: any | null;
+  kgEntityService: any;
   /** Knowledge-graph relationship service — needed by data handlers. */
-  kgRelationshipService: any | null;
+  kgRelationshipService: any;
   /** AI suggestion repo — used by scan handlers to persist suggestions. */
   suggestionRepository: AISuggestionRepository | null;
   /** Activity centre registry — optional; null disables activity tracking. */

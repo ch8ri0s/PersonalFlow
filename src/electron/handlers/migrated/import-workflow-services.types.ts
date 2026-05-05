@@ -28,5 +28,5 @@ export interface ImportWorkflowHandlerServices {
    * shape; the underlying class lives at src/services/kg/AIWorkflowService.ts
    * but the Services aggregate intentionally erases its type.
    */
-  kgWorkflowService: any | null;
+  kgWorkflowService: any;
 }

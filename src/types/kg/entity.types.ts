@@ -5,6 +5,8 @@
  * Backend convention: snake_case for database operations
  */
 
+import type { Relation as CanonicalRelation } from '../../services/kg/RelationshipService.types';
+
 export type EntityType =
   // Core entities
   | 'User'
@@ -214,7 +216,7 @@ export interface EntityHistoryEntry {
 
 export interface EntityWithRelations {
   entity: Entity;
-  relations: Relation[];
+  relations: CanonicalRelation[];
 }
 
 // Batch operation types

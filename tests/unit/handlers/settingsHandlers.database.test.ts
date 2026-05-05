@@ -65,7 +65,7 @@ describe('Settings Database IPC Handlers', () => {
     registerSettingsHandlers(factory, mockServices);
   });
 
-  describe('kg:settings:get-database-info', () => {
+  describe('kg:settings:getDatabaseInfo', () => {
     it('should call getDatabaseInfo with the database path', async () => {
       (
         mockServices.kgSettingsService!.getDatabaseInfo as ReturnType<
@@ -80,7 +80,7 @@ describe('Settings Database IPC Handlers', () => {
         },
       });
 
-      const handler = registeredHandlers.get('kg:settings:get-database-info');
+      const handler = registeredHandlers.get('kg:settings:getDatabaseInfo');
       expect(handler).toBeDefined();
 
       const result = await handler.handler();
@@ -106,7 +106,7 @@ describe('Settings Database IPC Handlers', () => {
         error: 'File not found',
       });
 
-      const handler = registeredHandlers.get('kg:settings:get-database-info');
+      const handler = registeredHandlers.get('kg:settings:getDatabaseInfo');
       const result = await handler.handler();
 
       expect(result.success).toBe(false);
@@ -127,7 +127,7 @@ describe('Settings Database IPC Handlers', () => {
 
       registerSettingsHandlers(factory, emptyServices);
 
-      const handler = handlers.get('kg:settings:get-database-info');
+      const handler = handlers.get('kg:settings:getDatabaseInfo');
       const result = await handler.handler();
       expect(result).toMatchObject({
         success: false,
@@ -137,10 +137,10 @@ describe('Settings Database IPC Handlers', () => {
     });
   });
 
-  describe('kg:settings:show-database-folder', () => {
+  describe('kg:settings:showDatabaseFolder', () => {
     it('should call shell.showItemInFolder with database path', async () => {
       const handler = registeredHandlers.get(
-        'kg:settings:show-database-folder'
+        'kg:settings:showDatabaseFolder'
       );
       expect(handler).toBeDefined();
 
@@ -154,13 +154,13 @@ describe('Settings Database IPC Handlers', () => {
 
     it('should have a restrictive rate limit', () => {
       const handler = registeredHandlers.get(
-        'kg:settings:show-database-folder'
+        'kg:settings:showDatabaseFolder'
       );
       expect(handler.rateLimit.maxRequests).toBe(10);
     });
   });
 
-  describe('kg:settings:get-encryption-status', () => {
+  describe('kg:settings:getEncryptionStatus', () => {
     it('should call getEncryptionStatus and return result', async () => {
       (
         mockServices.kgSettingsService!.getEncryptionStatus as ReturnType<
@@ -177,7 +177,7 @@ describe('Settings Database IPC Handlers', () => {
       });
 
       const handler = registeredHandlers.get(
-        'kg:settings:get-encryption-status'
+        'kg:settings:getEncryptionStatus'
       );
       expect(handler).toBeDefined();
 
@@ -206,7 +206,7 @@ describe('Settings Database IPC Handlers', () => {
       });
 
       const handler = registeredHandlers.get(
-        'kg:settings:get-encryption-status'
+        'kg:settings:getEncryptionStatus'
       );
       const result = await handler.handler();
 

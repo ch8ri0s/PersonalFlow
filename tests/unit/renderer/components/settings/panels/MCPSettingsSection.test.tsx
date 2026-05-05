@@ -20,7 +20,7 @@ describe('MCPSettingsSection', () => {
       if (channel === 'kg:settings:get') {
         return { success: true, data: true };
       }
-      if (channel === 'kg:settings:get-database-info') {
+      if (channel === 'kg:settings:getDatabaseInfo') {
         return {
           success: true,
           data: {
@@ -85,7 +85,7 @@ describe('MCPSettingsSection', () => {
       if (channel === 'kg:settings:get') {
         return { success: true, data: false };
       }
-      if (channel === 'kg:settings:get-database-info') {
+      if (channel === 'kg:settings:getDatabaseInfo') {
         return { success: true, data: { database_path: '/test/path.db' } };
       }
       return { success: true, data: null };
@@ -123,7 +123,7 @@ describe('MCPSettingsSection', () => {
       if (channel === 'kg:settings:get') {
         return { success: true, data: false };
       }
-      if (channel === 'kg:settings:get-database-info') {
+      if (channel === 'kg:settings:getDatabaseInfo') {
         return { success: true, data: { database_path: '/test/path.db' } };
       }
       if (channel === 'kg:settings:update') {

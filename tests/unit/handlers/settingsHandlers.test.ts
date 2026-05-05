@@ -66,9 +66,9 @@ describe('Settings IPC Handlers', () => {
       });
     });
 
-    it('should register kg:settings:batch-update handler', () => {
-      expect(registeredHandlers.has('kg:settings:batch-update')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:batch-update');
+    it('should register kg:settings:batchUpdate handler', () => {
+      expect(registeredHandlers.has('kg:settings:batchUpdate')).toBe(true);
+      const handler = registeredHandlers.get('kg:settings:batchUpdate');
       expect(handler.rateLimit).toEqual({
         maxRequests: 50,
         windowMs: 60000,
@@ -84,9 +84,9 @@ describe('Settings IPC Handlers', () => {
       });
     });
 
-    it('should register kg:settings:get-all handler', () => {
-      expect(registeredHandlers.has('kg:settings:get-all')).toBe(true);
-      const handler = registeredHandlers.get('kg:settings:get-all');
+    it('should register kg:settings:getAll handler', () => {
+      expect(registeredHandlers.has('kg:settings:getAll')).toBe(true);
+      const handler = registeredHandlers.get('kg:settings:getAll');
       expect(handler.rateLimit).toEqual({
         maxRequests: 100,
         windowMs: 60000,
@@ -303,7 +303,7 @@ describe('Settings IPC Handlers', () => {
     });
   });
 
-  describe('kg:settings:batch-update Handler', () => {
+  describe('kg:settings:batchUpdate Handler', () => {
     it('should batch update multiple settings', async () => {
       const mockResults = [
         { success: true, data: { key: 'theme', value: 'dark' } },
@@ -317,7 +317,7 @@ describe('Settings IPC Handlers', () => {
         .mockResolvedValueOnce(mockResults[1])
         .mockResolvedValueOnce(mockResults[2]);
 
-      const handler = registeredHandlers.get('kg:settings:batch-update');
+      const handler = registeredHandlers.get('kg:settings:batchUpdate');
       const result = await handler.handler({
         user_id: 'user-123',
         settings: [
@@ -347,7 +347,7 @@ describe('Settings IPC Handlers', () => {
         .mockResolvedValueOnce(mockResults[1])
         .mockResolvedValueOnce(mockResults[2]);
 
-      const handler = registeredHandlers.get('kg:settings:batch-update');
+      const handler = registeredHandlers.get('kg:settings:batchUpdate');
       const result = await handler.handler({
         user_id: 'user-123',
         settings: [
@@ -362,7 +362,7 @@ describe('Settings IPC Handlers', () => {
     });
 
     it('should handle empty settings array', async () => {
-      const handler = registeredHandlers.get('kg:settings:batch-update');
+      const handler = registeredHandlers.get('kg:settings:batchUpdate');
       const result = await handler.handler({
         user_id: 'user-123',
         settings: [],
@@ -417,7 +417,7 @@ describe('Settings IPC Handlers', () => {
     });
   });
 
-  describe('kg:settings:get-all Handler', () => {
+  describe('kg:settings:getAll Handler', () => {
     it('should get all settings for user', async () => {
       const mockResult = {
         success: true,
@@ -433,7 +433,7 @@ describe('Settings IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:settings:get-all');
+      const handler = registeredHandlers.get('kg:settings:getAll');
       const result = await handler.handler({
         user_id: 'user-123',
       });
@@ -457,7 +457,7 @@ describe('Settings IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:settings:get-all');
+      const handler = registeredHandlers.get('kg:settings:getAll');
       const result = await handler.handler({});
 
       expect(result).toEqual(mockResult);
@@ -476,7 +476,7 @@ describe('Settings IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:settings:get-all');
+      const handler = registeredHandlers.get('kg:settings:getAll');
       const result = await handler.handler({
         user_id: 'new-user',
       });
@@ -515,7 +515,7 @@ describe('Settings IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Batch update failed'));
 
-      const handler = registeredHandlers.get('kg:settings:batch-update');
+      const handler = registeredHandlers.get('kg:settings:batchUpdate');
 
       await expect(
         handler.handler({
@@ -542,7 +542,7 @@ describe('Settings IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Query failed'));
 
-      const handler = registeredHandlers.get('kg:settings:get-all');
+      const handler = registeredHandlers.get('kg:settings:getAll');
 
       await expect(handler.handler({ user_id: 'user-123' })).rejects.toThrow(
         'Query failed'
@@ -555,7 +555,7 @@ describe('Settings IPC Handlers', () => {
       const getHandler = registeredHandlers.get('kg:settings:get');
       expect(getHandler.rateLimit.maxRequests).toBe(500);
 
-      const getAllHandler = registeredHandlers.get('kg:settings:get-all');
+      const getAllHandler = registeredHandlers.get('kg:settings:getAll');
       expect(getAllHandler.rateLimit.maxRequests).toBe(100);
     });
 
@@ -565,7 +565,7 @@ describe('Settings IPC Handlers', () => {
     });
 
     it('should have lower rate limits for batch operations', () => {
-      const batchHandler = registeredHandlers.get('kg:settings:batch-update');
+      const batchHandler = registeredHandlers.get('kg:settings:batchUpdate');
       const deleteHandler = registeredHandlers.get('kg:settings:delete');
 
       expect(batchHandler.rateLimit.maxRequests).toBe(50);

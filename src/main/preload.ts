@@ -400,7 +400,7 @@ const settingsAPI = {
   get: (key?: string) => ipcRenderer.invoke('kg:settings:get', { key }),
   set: (key: string, value: any) =>
     ipcRenderer.invoke('kg:settings:set', { key, value }),
-  getAll: () => ipcRenderer.invoke('kg:settings:get-all'),
+  getAll: () => ipcRenderer.invoke('kg:settings:getAll'),
   update: (settings: any) => ipcRenderer.invoke('kg:settings:update', settings),
 };
 

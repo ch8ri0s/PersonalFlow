@@ -133,7 +133,7 @@ export const initializeLanguageFromSettings = async () => {
 
     // Then try to load from database settings (may not be ready yet)
     try {
-      const result = await settingsClient['get-all']();
+      const result = await settingsClient.getAll();
       if (result?.success && result.data?.['app.language']) {
         const language = result.data['app.language'] as string;
         if (Object.keys(SUPPORTED_LANGUAGES).includes(language)) {

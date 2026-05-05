@@ -4,8 +4,13 @@
  */
 /* eslint-disable max-lines -- Service type definitions file contains all service interfaces */
 import type { Database as SqliteDatabase } from 'better-sqlite3-multiple-ciphers';
+<<<<<<< feature/remove-services-map-dead-fields
+import type { User } from './database';
+import type { Entity } from './knowledgeGraph';
+=======
 import type { User, Contact, EnhancementResult } from './database';
 import type { Entity } from './kg/entity.types';
+>>>>>>> dev
 import type { ServiceResult } from '../utils/ServiceResultBuilder';
 import { ServiceResultBuilder } from '../utils/ServiceResultBuilder';
 import type {
@@ -223,73 +228,6 @@ export interface ContactFilter {
   lastContactedBefore?: Date;
 }
 
-// Contact service types
-export interface ContactService extends BaseService {
-  initialize(): Promise<void>;
-  shutdown(): Promise<void>;
-  create(data?: Partial<Contact>): Promise<ServiceResult<Contact>>;
-  getById(id: string): Promise<ServiceResult<Contact | null>>;
-  getAll(filters?: ContactFilter): Promise<ServiceResult<Contact[]>>;
-  getByUser(userId: string): Promise<ServiceResult<Contact[]>>;
-  getByOrg(orgId: string): Promise<ServiceResult<Contact[]>>;
-  search(query: string): Promise<ServiceResult<Contact[]>>;
-  update(
-    id: string,
-    updates: Partial<Contact>
-  ): Promise<ServiceResult<Contact>>;
-  delete(id: string): Promise<ServiceResult<boolean>>;
-  addTag(contactId: string, tagName: string): Promise<ServiceResult<boolean>>;
-  removeTag(
-    contactId: string,
-    tagName: string
-  ): Promise<ServiceResult<boolean>>;
-  getTags(contactId: string): Promise<ServiceResult<string[]>>;
-  updateTags(
-    contactId: string,
-    tags: string[]
-  ): Promise<ServiceResult<boolean>>;
-  getContactTags(contactId: string): Promise<ServiceResult<string[]>>;
-  updateLastContacted(
-    contactId: string,
-    date?: string
-  ): Promise<ServiceResult<boolean>>;
-  // Compatibility methods
-  createContact(data?: Partial<Contact>): Promise<Contact | null>;
-  getContactById(id: string): Promise<Contact | null>;
-  getContacts(
-    filters?: ContactFilter
-  ): Promise<ServiceResult<{ success: boolean; contacts: Contact[] }>>;
-  getContactsByUser(userId: string): Promise<ServiceResult<Contact[]>>;
-  getContactsByOrg(orgId: string): Promise<ServiceResult<Contact[]>>;
-  updateContact(id: string, data: Partial<Contact>): Promise<Contact | null>;
-  deleteContact(id: string): Promise<boolean>;
-  searchContacts(query: string): Promise<ServiceResult<Contact[]>>;
-  // Contact method operations
-  addContactMethod(
-    contactId: string,
-    method: any
-  ): Promise<ServiceResult<string>>;
-  getContactMethods(
-    contactId: string,
-    methodType?: string
-  ): Promise<ServiceResult<any[]>>;
-  updateContactMethod(
-    methodId: string,
-    updates: any
-  ): Promise<ServiceResult<boolean>>;
-  removeContactMethod(methodId: string): Promise<ServiceResult<boolean>>;
-  // Export methods
-  exportContacts(
-    filePath: string,
-    format: string
-  ): Promise<ServiceResult<void>>;
-  exportContactDetails(
-    contactId: string,
-    filePath: string,
-    format: string
-  ): Promise<ServiceResult<void>>;
-}
-
 // Settings service types
 export interface SettingsService extends BaseService {
   db: DatabaseService | null;
@@ -341,19 +279,6 @@ export interface TransformersService extends BaseService {
   getLoadingStatus(): Map<string, any>;
   getCacheInfo(): Array<{ modelId: string; size: number; lastAccessed: Date }>;
   preloadModels(modelIds: string[]): Promise<void>;
-}
-
-// LinkedIn service types
-export interface LinkedInService extends BaseService {
-  enrichContact(
-    contactId: string,
-    linkedInUrl: string
-  ): Promise<
-    ServiceResult<{
-      data: Partial<Contact>;
-      changes: EnhancementResult[];
-    }>
-  >;
 }
 
 // LinkedIn scraper service types
@@ -757,11 +682,9 @@ export interface Services {
   // Integration Services (still in use)
   postHogAnalyticsService: PostHogAnalyticsService | null; // PostHog analytics integration
   gmailService: GmailService | null; // Gmail integration
-  linkedInService: LinkedInService | null; // LinkedIn integration
   analyticsService: AnalyticsService | null; // Analytics service
 
   // Legacy Services (still referenced in code - TODO: migrate to KG services)
-  contactService: ContactService | null; // Legacy contact service
   settingsService: SettingsService | null; // Legacy settings service (use kgSettingsService)
   userService: UserService | null; // Legacy user service (use kgUserService)
 }

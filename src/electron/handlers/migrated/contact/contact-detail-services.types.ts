@@ -38,7 +38,7 @@ export interface ContactDetailHandlerServices {
    * relative to the facade in places, and tightening it is tracked as a
    * separate type-debt thread.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Relationship facade — used to query employment / notes / interaction

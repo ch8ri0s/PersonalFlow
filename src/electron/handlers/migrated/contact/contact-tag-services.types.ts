@@ -37,7 +37,7 @@ export interface ContactTagHandlerServices {
    * relative to the facade in places, and tightening it is tracked as a
    * separate type-debt thread.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Relationship facade — passed to `TagNormalizationService` inside

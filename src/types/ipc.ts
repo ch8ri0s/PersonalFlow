@@ -4,7 +4,6 @@
  * This file defines the contract between the main and renderer processes.
  */
 
-import { Contact, Note, Organization, Settings, User } from './database';
 import { ServiceResult } from './services';
 
 // Unified Knowledge Graph Types
@@ -66,48 +65,6 @@ export interface IpcCommands {
     subscriberId: string;
   }) => Promise<{ success: boolean; error?: string }>;
 
-  // Contact (Legacy - being phased out)
-  'contact:getAll': () => Promise<Contact[]>;
-  'contact:getById': (id: string) => Promise<Contact | null>;
-  'contact:create': (
-    contactData: Partial<Contact>
-  ) => Promise<ServiceResult<Contact>>;
-  'contact:update': (
-    id: string,
-    contactData: Partial<Contact>
-  ) => Promise<ServiceResult<Contact>>;
-  'contact:delete': (id: string) => Promise<ServiceResult<boolean>>;
-  'contact:search': (query: string) => Promise<Contact[]>;
-  'contact:import': (
-    records: any[],
-    mapping: Record<string, string>
-  ) => Promise<ServiceResult<{ successCount: number; errorCount: number }>>;
-  'contact:addTag': (
-    contactId: string,
-    tagName: string
-  ) => Promise<ServiceResult<boolean>>;
-  'contact:removeTag': (
-    contactId: string,
-    tagName: string
-  ) => Promise<ServiceResult<boolean>>;
-
-  // Note
-  'note:getByContactId': (contactId: string) => Promise<Note[]>;
-  'note:save': (note: Partial<Note>) => Promise<ServiceResult<Note>>;
-  'note:delete': (noteId: string) => Promise<ServiceResult<boolean>>;
-
-  // Organization
-  'organization:getAll': () => Promise<Organization[]>;
-  'organization:getById': (id: string) => Promise<Organization | null>;
-  'organization:create': (
-    orgData: Partial<Organization>
-  ) => Promise<ServiceResult<Organization>>;
-  'organization:update': (
-    id: string,
-    orgData: Partial<Organization>
-  ) => Promise<ServiceResult<Organization>>;
-  'organization:delete': (id: string) => Promise<ServiceResult<boolean>>;
-
   // AI
   'ai:generateOutreach': (
     contactId: string,
@@ -118,26 +75,9 @@ export interface IpcCommands {
   'ai:changeModel': (modelId: string) => Promise<boolean>;
   'ai:clearCache': () => Promise<boolean>;
 
-  // Settings - Simple App Configuration (Separate from KG)
-  'settings:get': () => Promise<Settings>;
-  'settings:save': (settings: Settings) => Promise<boolean>;
-  'settings:update': (settings: Partial<Settings>) => Promise<boolean>;
-
   // Sync
   'sync:start': () => Promise<ServiceResult<boolean>>;
   'sync:getStatus': () => Promise<any>;
-
-  // User
-  'user:getCurrent': () => Promise<User | null>;
-  'user:updateProfile': (profileData: Partial<User>) => Promise<boolean>;
-  'user:getOnboarding': () => Promise<{ step: string; completed: boolean }>;
-  'user:updateOnboarding': (
-    step: string,
-    completed: boolean
-  ) => Promise<boolean>;
-  'user:setProfilePicture': (
-    filePath: string
-  ) => Promise<ServiceResult<{ path: string }>>;
 
   // Migration
   'migration:run': () => Promise<boolean>;

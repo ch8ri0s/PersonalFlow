@@ -144,16 +144,6 @@ export interface EntityProperties {
 // transformer consumers were migrated in PR #296 (Phase 4 A1.1) and the type
 // had no other importers. See plan: docs/architectural-review/phase-4.
 
-export interface Observation {
-  id: string;
-  entity_id: string;
-  type: string;
-  content: string;
-  confidence: number;
-  source?: string | null;
-  created_at: string;
-}
-
 export interface RelationProperties {
   is_primary?: boolean;
   role?: string;
@@ -162,16 +152,6 @@ export interface RelationProperties {
   strength?: number;
   notes?: string;
   [key: string]: string | number | boolean | undefined;
-}
-
-export interface Relation {
-  id: string;
-  from_entity_id: string;
-  to_entity_id: string;
-  type: string;
-  properties?: RelationProperties;
-  confidence: number;
-  created_at: string;
 }
 
 export interface ContactPhone {
@@ -266,34 +246,6 @@ export type Organization = {
 // exported from `src/types/knowledgeGraph.ts:120`, which is structurally
 // different (it composes Organization + Entity records).
 
-export interface DatabaseMetadata {
-  key: string;
-  value: string;
-}
-
-export interface DatabaseTableDefinition {
-  name: string;
-  columns: string[];
-  indices?: string[];
-}
-
-export interface EncryptedData {
-  iv: string;
-  data: string;
-}
-
-export interface SyncRecord {
-  id: string;
-  table_name: string;
-  record_id: string;
-  operation: 'create' | 'update' | 'delete';
-  data: string;
-  device_id: string;
-  timestamp: number;
-  synced: boolean;
-  sync_timestamp?: number;
-}
-
 export interface Settings {
   key: string;
   value: string;
@@ -307,37 +259,6 @@ export interface EnhancementResult {
   oldValue: string | null;
   newValue: string | null;
   confidence: number;
-}
-
-export interface Relationship {
-  id: string;
-  type:
-    | 'colleague'
-    | 'former_colleague'
-    | 'manager'
-    | 'report'
-    | 'partner'
-    | string;
-  person: {
-    id?: string;
-    name: string;
-    job_title?: string;
-    company?: string;
-  };
-  confidence: number;
-}
-
-export interface ContactEnrichmentLog {
-  id: string;
-  contact_id: string;
-  enrichment_type: string; // 'social', 'title', 'company', etc.
-  field_updated: string;
-  previous_value: string | null;
-  new_value: string | null;
-  confidence_score: number;
-  source: string | null; // 'linkedin', 'google', 'wikipedia', etc.
-  enrichment_agent: string | null; // 'openai', 'anthropic', 'local-model', 'public-scraper', etc.
-  created_at: string;
 }
 
 export interface Note {

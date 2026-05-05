@@ -7,14 +7,14 @@ import { shell, dialog, app } from 'electron';
 import { join } from 'path';
 import * as fs from 'fs';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { SettingsHandlerServices } from './settings-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
 
 async function exportEncryptedDatabase(
-  services: Services
+  services: SettingsHandlerServices
 ): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
   const dbPath = paths.dbPath;
 
@@ -65,7 +65,7 @@ async function exportEncryptedDatabase(
 
 export function registerSettingsHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SettingsHandlerServices
 ): void {
   // Get Setting
   factory.register({

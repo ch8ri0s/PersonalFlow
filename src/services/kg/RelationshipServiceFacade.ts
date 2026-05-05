@@ -190,6 +190,19 @@ export class RelationshipServiceFacade extends BaseService {
     return this.crudService.updateRelation(id, updates, userId);
   }
 
+  /**
+   * Atomically end a relation as of a given date — sets `valid_to = asOfDate`
+   * and `is_current = 0` in one SQL statement. See
+   * {@link RelationshipCRUDService.endRelation} for full semantics.
+   */
+  async endRelation(
+    id: string,
+    asOfDate: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return this.crudService.endRelation(id, asOfDate, userId);
+  }
+
   async queryRelations(
     options: QueryRelationOptions
   ): Promise<ServiceResult<Relation[]>> {

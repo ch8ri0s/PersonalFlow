@@ -88,6 +88,48 @@ export class RelationDatabaseHelper {
   }
 
   /**
+   * Atomically end a relation as of a given date.
+   *
+   * Sets `valid_to = asOfDate` AND `is_current = 0` AND `updated_at = now()`
+   * in a single SQL statement. This is the canonical "close a temporal range"
+   * primitive — `updateRelation` only writes `valid_to` (without flipping
+   * `is_current`) and `softDelete` only flips `is_current` (without stamping
+   * `valid_to`); neither matches the "ended as of" semantic on its own.
+   *
+   * @param prepare - Statement-cache-aware prepare function (bound from CRUD service)
+   * @param id - Relation ID to end
+   * @param asOfDate - ISO timestamp for `valid_to`
+   * @param userId - Optional user attribution for `created_by`
+   * @returns true if a row was updated, false if no matching row was found
+   */
+  endRelation(
+    prepare: (sql: string) => any,
+    id: string,
+    asOfDate: string,
+    userId?: string
+  ): boolean {
+    const stmt = prepare(`
+      UPDATE relations
+      SET
+        valid_to = ?,
+        is_current = ?,
+        updated_at = ?,
+        created_by = ?
+      WHERE id = ?
+    `);
+
+    const result = stmt.run(
+      asOfDate,
+      0, // is_current = 0
+      new Date().toISOString(),
+      userId || null,
+      id
+    );
+
+    return result.changes > 0;
+  }
+
+  /**
    * Convert database row to Relation object
    */
   rowToRelation(row: any): Relation {

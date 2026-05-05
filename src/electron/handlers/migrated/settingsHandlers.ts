@@ -164,7 +164,7 @@ export function registerSettingsHandlers(
 
   // Batch Update Settings
   factory.register({
-    channel: 'kg:settings:batch-update',
+    channel: 'kg:settings:batchUpdate',
     schema: schemas.settings.batchUpdate,
     rateLimit: { maxRequests: 50, windowMs: 60000 },
     handler: async (params) => {
@@ -211,7 +211,7 @@ export function registerSettingsHandlers(
 
   // Get All Settings
   factory.register({
-    channel: 'kg:settings:get-all',
+    channel: 'kg:settings:getAll',
     schema: schemas.settings.getAll,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
@@ -232,7 +232,7 @@ export function registerSettingsHandlers(
 
   // Get Database Info (path, size, last modified)
   factory.register({
-    channel: 'kg:settings:get-database-info',
+    channel: 'kg:settings:getDatabaseInfo',
     schema: schemas.settings.getAll, // No params needed, reuse empty-ish schema
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
@@ -259,7 +259,7 @@ export function registerSettingsHandlers(
 
   // Show Database Folder in System File Manager
   factory.register({
-    channel: 'kg:settings:show-database-folder',
+    channel: 'kg:settings:showDatabaseFolder',
     schema: schemas.settings.getAll,
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
@@ -277,7 +277,7 @@ export function registerSettingsHandlers(
   // - Complex nested data: transform in handler for consistency
   // See: DataStoragePanel (handler transform) vs EncryptionStatusPanel (hook transform)
   factory.register({
-    channel: 'kg:settings:get-encryption-status',
+    channel: 'kg:settings:getEncryptionStatus',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
@@ -295,7 +295,7 @@ export function registerSettingsHandlers(
 
   // Export Encrypted Database Backup (AC4)
   factory.register({
-    channel: 'kg:settings:export-database',
+    channel: 'kg:settings:exportDatabase',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async () => exportEncryptedDatabase(services),
@@ -303,7 +303,7 @@ export function registerSettingsHandlers(
 
   // Get Notes Storage Path (Story 17.1)
   factory.register({
-    channel: 'kg:settings:get-notes-path',
+    channel: 'kg:settings:getNotesPath',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
@@ -323,7 +323,7 @@ export function registerSettingsHandlers(
 
   // Change Notes Storage Path (Story 17.1)
   factory.register({
-    channel: 'kg:settings:change-notes-path',
+    channel: 'kg:settings:changeNotesPath',
     schema: schemas.settings.getAll, // No params needed — dialog is opened server-side
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
@@ -354,7 +354,7 @@ export function registerSettingsHandlers(
 
   // Show Notes Folder in System File Manager (Story 17.1)
   factory.register({
-    channel: 'kg:settings:show-notes-folder',
+    channel: 'kg:settings:showNotesFolder',
     schema: schemas.settings.getAll, // No params needed
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {

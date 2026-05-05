@@ -122,7 +122,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Track IPC calls - handle both get-all and update
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: { contactsPerPage: 20 },
@@ -168,7 +168,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       const data = generateData(50);
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: { contactsPerPage: 20 },
@@ -214,7 +214,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Simulate IPC failure on update, but allow get-all to work
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: { contactsPerPage: 20 },
@@ -258,7 +258,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Backend has contactsPerPage set to 50
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -277,7 +277,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Verify settings were loaded from backend
       await waitFor(() => {
-        expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
+        expect(invokeSpy).toHaveBeenCalledWith('kg:settings:getAll', {});
       });
 
       // With 100 rows and page size 50 → 2 pages → TopPaginationBar shown (select element)
@@ -293,7 +293,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       const data = generateData(100);
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -330,7 +330,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Backend has newer value
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -362,7 +362,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       const data = generateData(100);
 
       const invokeSpy = vi.fn().mockImplementation((channel, _params) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           // Simulate backend returning the saved value
           return Promise.resolve({
             success: true,
@@ -417,7 +417,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       let savedPageSize = 20;
 
       const invokeSpy = vi.fn().mockImplementation((channel, params) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -490,7 +490,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       let currentPageSize = 20;
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -544,7 +544,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
 
       // Backend uses 'contactsPerPage' (global setting for all contact tables)
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -571,7 +571,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       });
 
       // Verify it loaded the correct setting
-      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
+      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:getAll', {});
     });
   });
 
@@ -582,7 +582,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       const data = generateData(100);
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           // Backend returns empty settings
           return Promise.resolve({
             success: true,
@@ -612,7 +612,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       const data = generateData(100);
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: false,
             error: 'Failed to load settings',
@@ -640,7 +640,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       const data = generateData(100);
 
       const invokeSpy = vi.fn().mockImplementation((channel) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -666,7 +666,7 @@ describe('VirtualizedDataTable - Pagination Persistence', () => {
       });
 
       // Should have called get-all to read settings
-      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:get-all', {});
+      expect(invokeSpy).toHaveBeenCalledWith('kg:settings:getAll', {});
     });
   });
 });

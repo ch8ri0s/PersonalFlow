@@ -36,7 +36,7 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
     off: vi.fn(),
   },
   settingsClient: {
-    'get-all': (...args: any[]) => mockSettingsGetAll(...args),
+    getAll: (...args: any[]) => mockSettingsGetAll(...args),
     update: (...args: any[]) => mockSettingsUpdate(...args),
   },
 }));

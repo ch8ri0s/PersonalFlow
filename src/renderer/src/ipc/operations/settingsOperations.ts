@@ -11,7 +11,7 @@
 import type { ServiceResult } from '../createIPCClient';
 
 /**
- * Database info returned by get-database-info.
+ * Database info returned by getDatabaseInfo.
  * Uses snake_case because settingsClient has case transformation disabled
  * (setting keys are stored verbatim in mixed case).
  */
@@ -47,37 +47,37 @@ export interface SettingsOperations {
   /** Update a setting (single key-value or bulk object). Channel: kg:settings:update */
   update: (params: { key: string; value: unknown } | Record<string, unknown>) => Promise<ServiceResult<void>>;
 
-  /** Batch update multiple settings. Channel: kg:settings:batch-update */
-  'batch-update': (params: {
+  /** Batch update multiple settings. Channel: kg:settings:batchUpdate */
+  batchUpdate: (params: {
     settings: Array<{ key: string; value: unknown }>;
   }) => Promise<ServiceResult<void>>;
 
   /** Delete a setting. Channel: kg:settings:delete */
   delete: (params: { key: string }) => Promise<ServiceResult<void>>;
 
-  /** Get all settings. Channel: kg:settings:get-all */
-  'get-all': () => Promise<ServiceResult<Record<string, unknown>>>;
+  /** Get all settings. Channel: kg:settings:getAll */
+  getAll: () => Promise<ServiceResult<Record<string, unknown>>>;
 
-  /** Get database info. Channel: kg:settings:get-database-info */
-  'get-database-info': () => Promise<ServiceResult<DatabaseInfo>>;
+  /** Get database info. Channel: kg:settings:getDatabaseInfo */
+  getDatabaseInfo: () => Promise<ServiceResult<DatabaseInfo>>;
 
-  /** Show database folder in OS file manager. Channel: kg:settings:show-database-folder */
-  'show-database-folder': () => Promise<ServiceResult<void>>;
+  /** Show database folder in OS file manager. Channel: kg:settings:showDatabaseFolder */
+  showDatabaseFolder: () => Promise<ServiceResult<void>>;
 
-  /** Get encryption status. Channel: kg:settings:get-encryption-status */
-  'get-encryption-status': () => Promise<ServiceResult<EncryptionStatus>>;
+  /** Get encryption status. Channel: kg:settings:getEncryptionStatus */
+  getEncryptionStatus: () => Promise<ServiceResult<EncryptionStatus>>;
 
-  /** Export database. Channel: kg:settings:export-database */
-  'export-database': () => Promise<ServiceResult<{ path: string }>>;
+  /** Export database. Channel: kg:settings:exportDatabase */
+  exportDatabase: () => Promise<ServiceResult<{ path: string }>>;
 
-  /** Get notes storage path. Channel: kg:settings:get-notes-path */
-  'get-notes-path': () => Promise<ServiceResult<{ notes_path: string }>>;
+  /** Get notes storage path. Channel: kg:settings:getNotesPath */
+  getNotesPath: () => Promise<ServiceResult<{ notes_path: string }>>;
 
-  /** Change notes storage path (opens folder picker). Channel: kg:settings:change-notes-path */
-  'change-notes-path': () => Promise<ServiceResult<{ notes_path: string }>>;
+  /** Change notes storage path (opens folder picker). Channel: kg:settings:changeNotesPath */
+  changeNotesPath: () => Promise<ServiceResult<{ notes_path: string }>>;
 
-  /** Show notes folder in OS file manager. Channel: kg:settings:show-notes-folder */
-  'show-notes-folder': () => Promise<ServiceResult<void>>;
+  /** Show notes folder in OS file manager. Channel: kg:settings:showNotesFolder */
+  showNotesFolder: () => Promise<ServiceResult<void>>;
 }
 
 /**

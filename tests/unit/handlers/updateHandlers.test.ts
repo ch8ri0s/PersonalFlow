@@ -57,7 +57,6 @@ describe('Update IPC Handlers', () => {
   beforeEach(async () => {
     // Reset all mocks
     vi.clearAllMocks();
-    vi.resetModules();
 
     // Create a mock factory that stores handlers
     registeredHandlers = new Map();
@@ -77,8 +76,10 @@ describe('Update IPC Handlers', () => {
     mockServices = {} as any;
   });
 
-  afterEach(() => {
-    vi.resetModules();
+  afterEach(async () => {
+    const { cleanupUpdateHandlers } =
+      await import('../../../src/electron/handlers/migrated/updateHandlers');
+    cleanupUpdateHandlers();
   });
 
   describe('Handler Registration', () => {

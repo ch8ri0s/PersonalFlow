@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Public types for the Contact Workflow service facade.
+ *
+ * Relocated from `src/services/kg/workflows/ContactWorkflowService.ts`
+ * (Phase 2.4a). The legacy file re-exports these so existing import paths
+ * keep working unchanged.
+ */
+
+import type { Entity } from '../../EntityService.types';
+import type { Relation } from '../../RelationshipService.types';
+
+// Contact workflow types
+export interface ContactCreationWorkflowOptions {
+  contact_data: {
+    first_name: string;
+    last_name: string;
+    // Email fields - accept both formats
+    email?: string;
+    emails?: Array<{
+      address: string;
+      type?: string;
+      is_primary?: boolean;
+      is_verified?: boolean;
+    }>;
+    // Phone fields - accept both formats
+    phone?: string;
+    phones?: Array<{
+      number: string;
+      type?: string;
+      is_primary?: boolean;
+      country_code?: string;
+    }>;
+    // Video account fields
+    video_accounts?: Array<{
+      platform: 'zoom' | 'teams' | 'google_meet' | 'webex' | 'other';
+      account_id: string;
+      personal_link?: string;
+      display_name?: string;
+      is_primary?: boolean;
+      type?: 'personal' | 'work';
+    }>;
+    // Company field
+    company?: string;
+    company_id?: string;
+    // Title fields - accept both job_title and title
+    title?: string;
+    job_title?: string;
+    // LinkedIn
+    linkedin_url?: string;
+    // Additional fields
+    notes?: string;
+    tags?: string[];
+    meetingIds?: string[];
+    meeting_ids?: string[];
+    // Any other properties passed from frontend
+    properties?: Record<string, any>;
+    [key: string]: any; // Accept any additional fields
+  };
+  auto_deduplicate?: boolean;
+  skip_deduplication?: boolean;
+  auto_merge?: boolean;
+  create_relations?: boolean;
+  /** When true, only run the duplicate check — do NOT create any entities */
+  check_only?: boolean;
+  user_id?: string;
+}
+
+export interface ContactCreationResult {
+  contact: Entity;
+  was_merged: boolean;
+  created_relations: Relation[];
+  duplicates_found: Entity[];
+  warnings: string[];
+  /** Set to true when check_only found duplicates — caller should confirm before creating */
+  requires_confirmation?: boolean;
+}
+
+export interface ContactUpdateOptions {
+  contact_data?: {
+    first_name?: string;
+    last_name?: string;
+    title?: string;
+    job_title?: string;
+    notes?: string;
+    linkedin_url?: string;
+    [key: string]: any;
+  };
+
+  // Email operations
+  add_emails?: Array<{
+    address: string;
+    type?: string;
+    is_primary?: boolean;
+    is_verified?: boolean;
+  }>;
+  remove_emails?: string[]; // Entity IDs to remove
+  update_emails?: Array<{
+    id: string;
+    address?: string;
+    type?: string;
+    is_primary?: boolean;
+  }>;
+
+  // Phone operations
+  add_phones?: Array<{
+    number: string;
+    type?: string;
+    is_primary?: boolean;
+    country_code?: string;
+  }>;
+  remove_phones?: string[]; // Entity IDs to remove
+  update_phones?: Array<{
+    id: string;
+    number?: string;
+    type?: string;
+    is_primary?: boolean;
+  }>;
+
+  // Video account operations
+  add_video_accounts?: Array<{
+    platform: 'zoom' | 'teams' | 'google_meet' | 'webex' | 'other';
+    account_id: string;
+    personal_link?: string;
+    display_name?: string;
+    is_primary?: boolean;
+    type?: 'personal' | 'work';
+  }>;
+  remove_video_accounts?: string[]; // Entity IDs to remove
+  update_video_accounts?: Array<{
+    id: string;
+    personal_link?: string;
+    display_name?: string;
+    is_primary?: boolean;
+    type?: 'personal' | 'work';
+  }>;
+
+  user_id?: string;
+}
+
+export interface ContactUpdateResult {
+  contact: Entity;
+  entities_added: Entity[];
+  entities_removed: string[];
+  entities_updated: string[];
+  relations_added: Relation[];
+  relations_removed: string[];
+  warnings: string[];
+}

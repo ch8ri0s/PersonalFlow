@@ -41,7 +41,7 @@ export interface ContactCompanyHandlerServices {
    * pre-existing Entity-shape mismatches that the legacy `any | null`
    * masked. Tighten when the upstream drift is resolved.
    */
-  kgEntityService: any | null;
+  kgEntityService: any;
 
   /**
    * Contact relation service — `findOrCreateCompany` (deduplicated lookup

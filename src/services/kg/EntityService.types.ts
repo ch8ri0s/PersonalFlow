@@ -22,7 +22,6 @@
 import type {
   EntityType,
   Entity,
-  Relation,
   EntityCreateData,
   EntityUpdateData,
   CreateEntityOptions,
@@ -45,6 +44,7 @@ import type {
   BatchResult,
   DeleteEntityResult,
 } from '../../types/kg/entity.types';
+import type { Relation } from './RelationshipService.types';
 
 import type { ServiceResult } from '../../types/services';
 

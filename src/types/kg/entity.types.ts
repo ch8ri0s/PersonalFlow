@@ -5,7 +5,7 @@
  * Backend convention: snake_case for database operations
  */
 
-import type { Relation as CanonicalRelation } from '../../services/kg/RelationshipService.types';
+import type { Relation } from '../../services/kg/RelationshipService.types';
 
 export type EntityType =
   // Core entities
@@ -69,28 +69,6 @@ export interface Entity {
   deleted_at: string | null;
   created_by?: string;
   updated_by?: string;
-}
-
-export interface Relation {
-  id: string;
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  properties: Record<string, any> | null;
-
-  // Metadata
-  confidence: number;
-  source?: string;
-
-  // Temporal
-  is_current: number;
-  valid_from?: string;
-  valid_to?: string;
-
-  // Audit
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
 }
 
 export interface EntityCreateData {
@@ -216,7 +194,7 @@ export interface EntityHistoryEntry {
 
 export interface EntityWithRelations {
   entity: Entity;
-  relations: CanonicalRelation[];
+  relations: Relation[];
 }
 
 // Batch operation types

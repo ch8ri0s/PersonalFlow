@@ -100,7 +100,7 @@ export class CompanyRelationManager {
    * Trims whitespace and collapses internal whitespace runs.
    */
   private normalizeCompanyName(name: string): string {
-    return name.trim().replace(/\s+/g, ' ');
+    return name.trim().replaceAll(/\s+/g, ' ');
   }
 
   /**
@@ -363,15 +363,10 @@ export class CompanyRelationManager {
     // Build updated properties, preserving existing values where not provided
     const updatedProperties = {
       ...existingProps,
-      start_date:
-        updates.startDate !== undefined
-          ? updates.startDate
-          : existingProps.start_date,
-      end_date: endDate !== undefined ? endDate : existingProps.end_date,
-      is_current:
-        isCurrent !== undefined ? isCurrent : existingProps.is_current,
-      title:
-        updates.jobTitle !== undefined ? updates.jobTitle : existingProps.title,
+      start_date: updates.startDate ?? existingProps.start_date,
+      end_date: endDate ?? existingProps.end_date,
+      is_current: isCurrent ?? existingProps.is_current,
+      title: updates.jobTitle ?? existingProps.title,
     };
 
     // If is_current is true, ensure end_date is cleared

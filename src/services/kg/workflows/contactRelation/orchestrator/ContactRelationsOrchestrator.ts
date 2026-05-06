@@ -23,45 +23,24 @@
 
 import type { Entity } from '../../../EntityService.types';
 import type { Relation } from '../../../RelationshipService.types';
-import type { TransactionManager } from '../../../TransactionManager';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import { generateTagColor } from '../../../utils/tagUtils';
 import { normalizePhoneToE164 } from '../../../contacts/phoneNumberUtils';
 import type { CompanyRelationManager } from '../company/CompanyRelationManager';
-import type { ContactInfoEntityFactory } from '../factories/ContactInfoEntityFactory';
-import type { GenericRelationCrud } from '../crud/GenericRelationCrud';
 import type { ContactRelationsOrchestratorServices } from './ContactRelationsOrchestrator.types';
 
 export class ContactRelationsOrchestrator {
   private readonly entityService: any;
   private readonly relationshipService: any;
   private readonly searchService: any;
-  // Held for parity with the legacy class signature; reserved for the
-  // Phase 2.5b stage decomposition (transactional relation grouping).
-  // Referenced via `void` below to avoid `noUnusedLocals` while keeping
-  // the constructor wiring identical to the other sub-services.
-  private readonly transactionManager?: TransactionManager;
   private readonly companyRelationManager: CompanyRelationManager;
-  // Held for parity / future stage decomposition — kept on the instance
-  // so Phase 2.5b can route email/phone/video creation through the
-  // factory without re-threading dependencies through the constructor.
-  private readonly entityFactory: ContactInfoEntityFactory;
-  private readonly genericCrud: GenericRelationCrud;
 
   constructor(services: ContactRelationsOrchestratorServices) {
     this.entityService = services.entityService;
     this.relationshipService = services.relationshipService;
     this.searchService = services.searchService;
-    this.transactionManager = services.transactionManager;
     this.companyRelationManager = services.companyRelationManager;
-    this.entityFactory = services.entityFactory;
-    this.genericCrud = services.genericCrud;
-    // Suppress noUnusedLocals on Phase-2.5b-reserved deps without
-    // changing constructor wiring or destructuring shape.
-    void this.transactionManager;
-    void this.entityFactory;
-    void this.genericCrud;
   }
 
   /**

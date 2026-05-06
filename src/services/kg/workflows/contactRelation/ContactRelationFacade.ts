@@ -65,10 +65,7 @@ export class ContactRelationFacade extends BaseService {
       entityService,
       relationshipService,
       searchService,
-      transactionManager,
       companyRelationManager: this.companyRelationManager,
-      entityFactory: this.entityFactory,
-      genericCrud: this.genericCrud,
     });
   }
 

@@ -7,22 +7,19 @@
  * monolithic ContactRelationService. Per Sonar S6564, no `type X = any`
  * alias indirection is introduced.
  *
- * The orchestrator also receives the three sibling sub-services so it
- * can delegate company resolution, contact-info entity creation, and
- * generic CRUD calls instead of duplicating the bodies inline.
+ * Only `companyRelationManager` is delegated today (the company branch of
+ * `createContactRelations` calls `findOrCreateCompany`/`createWorksAtRelation`
+ * via the manager). The email/phone/video/tag branches still inline the
+ * `entityService.createEntity` + `relationshipService.createRelation` calls
+ * verbatim from the pre-split monolith — Phase 2.5b will route them
+ * through the sibling sub-services and reintroduce those deps.
  */
 
-import type { TransactionManager } from '../../../TransactionManager';
 import type { CompanyRelationManager } from '../company/CompanyRelationManager';
-import type { ContactInfoEntityFactory } from '../factories/ContactInfoEntityFactory';
-import type { GenericRelationCrud } from '../crud/GenericRelationCrud';
 
 export interface ContactRelationsOrchestratorServices {
   entityService: any;
   relationshipService: any;
   searchService: any;
-  transactionManager?: TransactionManager;
   companyRelationManager: CompanyRelationManager;
-  entityFactory: ContactInfoEntityFactory;
-  genericCrud: GenericRelationCrud;
 }

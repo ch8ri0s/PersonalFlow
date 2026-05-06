@@ -14,6 +14,7 @@ import type {
   DuplicateDetectionServiceInterface,
 } from '../../../../../types/services';
 import type { Entity } from '../../../EntityService.types';
+import type { Relation } from '../../../RelationshipService.types';
 import type { TransactionManager } from '../../../TransactionManager';
 import type { ValidationService } from '../../../ValidationService';
 import type { OpikService } from '../../../integrations/OpikService';
@@ -37,7 +38,7 @@ interface SearchServiceLike {
 }
 
 interface ContactRelationServiceLike {
-  createContactRelations(contact: Entity, userId?: string): Promise<unknown>;
+  createContactRelations(contact: Entity, userId?: string): Promise<Relation[]>;
 }
 
 export class ContactCreationWorkflow {

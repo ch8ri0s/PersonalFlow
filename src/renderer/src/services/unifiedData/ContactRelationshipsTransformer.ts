@@ -32,9 +32,8 @@ export class ContactRelationshipsTransformer {
 
     const firstEntity = entities[0];
     if (
-      firstEntity &&
-      Array.isArray(firstEntity.emails) &&
-      Array.isArray(firstEntity.phones)
+      Array.isArray(firstEntity?.emails) &&
+      Array.isArray(firstEntity?.phones)
     ) {
       // Backend already hydrated — skip the batch fetch entirely
       return entities;
@@ -235,7 +234,7 @@ export class ContactRelationshipsTransformer {
     // Pre-transformed entities (from the backend) come through with
     // top-level firstName/lastName and no `properties` blob — pass them
     // through after backfilling displayName if missing.
-    if (entity && entity.firstName !== undefined && !entity.properties) {
+    if (entity?.firstName !== undefined && !entity.properties) {
       if (!entity.displayName) {
         entity.displayName =
           `${entity.firstName || ''} ${entity.lastName || ''}`.trim() ||
@@ -244,7 +243,7 @@ export class ContactRelationshipsTransformer {
       return entity;
     }
 
-    if (!entity || !entity.properties) {
+    if (!entity?.properties) {
       logger.warn('Invalid entity passed to entityToContactBase:', entity);
       return entity;
     }

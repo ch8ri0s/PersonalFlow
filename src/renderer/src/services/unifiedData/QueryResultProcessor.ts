@@ -30,21 +30,11 @@ export class QueryResultProcessor {
     private readonly contactTransformer: ContactRelationshipsTransformer
   ) {}
 
-  /* eslint-disable complexity, sonarjs/cognitive-complexity --
-     inherited from pre-split UnifiedDataService; the four-step
-     pipeline (unwrap → transform → cache → notify) is at exactly the
-     boundary the rules flag. Named-stage decomposition queued for
-     Phase 2.3b. */
   async process<T>(
     query: UnifiedQuery,
     result: any
   ): Promise<QueryResult<T>> {
-    if (
-      result.success &&
-      result.data &&
-      result.data.entities &&
-      Array.isArray(result.data.entities)
-    ) {
+    if (result.success && Array.isArray(result.data?.entities)) {
       const paginationMeta = {
         total: result.data.total,
         limit: result.data.limit,
@@ -60,11 +50,7 @@ export class QueryResultProcessor {
       query.operation === 'get' &&
       query.entityType === 'contact'
     ) {
-      result.data = Array.isArray(result.data)
-        ? await this.contactTransformer.transformMany(result.data)
-        : result.data.type === 'Contact'
-          ? await this.contactTransformer.transformOne(result.data)
-          : result.data;
+      result.data = await this.transformContactPayload(result.data);
     }
 
     if (query.operation === 'get' && result.success && result.data) {
@@ -78,12 +64,7 @@ export class QueryResultProcessor {
       this.cache.clear(query.entityType);
       this.subscriptionManager.notify({
         entityType: query.entityType,
-        operation:
-          query.operation === 'create'
-            ? 'created'
-            : query.operation === 'update'
-              ? 'updated'
-              : 'deleted',
+        operation: toChangeOperation(query.operation),
         entityId: query.id || result.data?.id,
         data: result.data,
       });
@@ -91,4 +72,31 @@ export class QueryResultProcessor {
 
     return result;
   }
+
+  /**
+   * Hydrate a contact-shaped payload via the batched transformer.
+   * Extracted to keep `process` free of nested ternaries.
+   */
+  private async transformContactPayload(data: any): Promise<any> {
+    if (Array.isArray(data)) {
+      return this.contactTransformer.transformMany(data);
+    }
+    if (data?.type === 'Contact') {
+      return this.contactTransformer.transformOne(data);
+    }
+    return data;
+  }
+}
+
+/**
+ * Map a UnifiedQuery operation to the corresponding Change.operation
+ * verb. Standalone module-scope helper so the ternary cascade isn't
+ * inlined inside `notify(...)`.
+ */
+function toChangeOperation(
+  op: 'create' | 'update' | 'delete' | string
+): 'created' | 'updated' | 'deleted' {
+  if (op === 'create') return 'created';
+  if (op === 'update') return 'updated';
+  return 'deleted';
 }

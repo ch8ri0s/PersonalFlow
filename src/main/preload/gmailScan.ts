@@ -49,8 +49,8 @@ export const gmailScanAPI = {
     ipcRenderer.on('gmail:scan:progress', listener);
     return () => {
       ipcRenderer.removeListener('gmail:scan:progress', listener);
-      channelListeners!.delete(callback);
-      if (channelListeners!.size === 0) {
+      channelListeners.delete(callback);
+      if (channelListeners.size === 0) {
         listenerRegistry.delete('gmail:scan:progress');
       }
     };

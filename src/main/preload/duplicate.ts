@@ -15,9 +15,9 @@ export const duplicateAPI = {
     const payload = {
       entity_type: params?.entityType ?? 'Contact',
       options:
-        params?.similarityThreshold !== undefined
-          ? { threshold: params.similarityThreshold }
-          : undefined,
+        params?.similarityThreshold === undefined
+          ? undefined
+          : { threshold: params.similarityThreshold },
     } as FindAllDuplicatesRequest;
 
     return ipcRenderer.invoke('duplicate:find-all', payload);

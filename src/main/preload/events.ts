@@ -26,8 +26,8 @@ export const eventAPI = {
       ipcRenderer.on(channel, listener);
       return () => {
         ipcRenderer.removeListener(channel, listener);
-        channelListeners!.delete(callback);
-        if (channelListeners!.size === 0) {
+        channelListeners.delete(callback);
+        if (channelListeners.size === 0) {
           listenerRegistry.delete(channel);
         }
       };
@@ -43,8 +43,8 @@ export const eventAPI = {
       const listener = channelListeners?.get(callback);
       if (listener) {
         ipcRenderer.removeListener(channel, listener);
-        channelListeners!.delete(callback);
-        if (channelListeners!.size === 0) {
+        channelListeners.delete(callback);
+        if (channelListeners.size === 0) {
           listenerRegistry.delete(channel);
         }
       } else {

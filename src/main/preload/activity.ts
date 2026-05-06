@@ -30,8 +30,8 @@ export const activityAPI = {
     ipcRenderer.on('activity:progress', listener);
     return () => {
       ipcRenderer.removeListener('activity:progress', listener);
-      channelListeners!.delete(callback);
-      if (channelListeners!.size === 0) {
+      channelListeners.delete(callback);
+      if (channelListeners.size === 0) {
         listenerRegistry.delete('activity:progress');
       }
     };

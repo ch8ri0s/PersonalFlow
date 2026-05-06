@@ -28,15 +28,14 @@ import { stripHtmlTags } from '../../../validators/SanitizationHelpers';
 import { extractWikiLinks } from '../../../../../utils/wikiLinks';
 import type { ContactNoteWorkflowServices } from './ContactNoteWorkflow.types';
 
-// Remaining DI types still use 'any' — narrowed in subsequent phases
-type RelationshipServiceDep = any;
-type SearchServiceDep = any;
+// `relationshipService` and `searchService` stay as `any` until Phase 3.1
+// narrows them to facade types — alias indirection removed per Sonar S6564.
 
 export class ContactNoteWorkflow {
   private readonly entityService: EntityService;
   private readonly transactionManager: TransactionManager;
-  private readonly relationshipService: RelationshipServiceDep;
-  private readonly searchService: SearchServiceDep;
+  private readonly relationshipService: any;
+  private readonly searchService: any;
   private noteFileService: NoteFileService | null = null;
 
   constructor(services: ContactNoteWorkflowServices) {
@@ -221,14 +220,14 @@ export class ContactNoteWorkflow {
 
     // Pre-transaction: verify note exists
     const existing = await this.entityService.getEntity(noteId);
-    if (!existing.success || !existing.data || existing.data.type !== 'Note') {
+    if (!existing.success || existing.data?.type !== 'Note') {
       return { success: false, error: 'Note not found', data: undefined };
     }
 
     const sanitizedContent =
-      params.content !== undefined ? stripHtmlTags(params.content) : undefined;
+      params.content === undefined ? undefined : stripHtmlTags(params.content);
     const sanitizedTitle =
-      params.title !== undefined ? stripHtmlTags(params.title) : undefined;
+      params.title === undefined ? undefined : stripHtmlTags(params.title);
 
     const existingProps = existing.data.properties || {};
     const filePath = existingProps.file_path;
@@ -291,8 +290,7 @@ export class ContactNoteWorkflow {
         }
 
         // Sync references if content changed
-        const finalContent =
-          sanitizedContent !== undefined ? sanitizedContent : oldContent;
+        const finalContent = sanitizedContent ?? oldContent;
         if (sanitizedContent !== undefined && sanitizedContent !== oldContent) {
           await this.syncReferencesRelations(noteId, finalContent);
         }
@@ -302,8 +300,7 @@ export class ContactNoteWorkflow {
           ...updatedEntity,
           properties: {
             ...updatedEntity.properties,
-            content:
-              sanitizedContent !== undefined ? sanitizedContent : oldContent,
+            content: sanitizedContent ?? oldContent,
           },
         };
       });
@@ -321,7 +318,7 @@ export class ContactNoteWorkflow {
           // Best-effort: rename back
           const absNew = this.noteFileService.getAbsolutePath(newFilePath);
           const absOld = this.noteFileService.getAbsolutePath(filePath);
-          const fs = await import('fs');
+          const fs = await import('node:fs');
           fs.renameSync(absNew, absOld);
         } catch (cleanupErr) {
           logger.warn('Failed to revert note file rename', {

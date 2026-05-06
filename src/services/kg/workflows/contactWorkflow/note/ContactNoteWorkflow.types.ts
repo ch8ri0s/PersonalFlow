@@ -12,14 +12,13 @@ import type { TransactionManager } from '../../../TransactionManager';
 import type { NoteFileService } from '../../../NoteFileService';
 import type { EntityService } from '../../../EntityServiceFacade';
 
-// Remaining DI types still use 'any' — narrowed in subsequent phases
-type RelationshipServiceDep = any;
-type SearchServiceDep = any;
+// `relationshipService` and `searchService` stay as `any` until Phase 3.1
+// narrows them to facade types — alias indirection removed per Sonar S6564.
 
 export interface ContactNoteWorkflowServices {
   entityService: EntityService;
   transactionManager: TransactionManager;
-  relationshipService: RelationshipServiceDep;
-  searchService: SearchServiceDep;
+  relationshipService: any;
+  searchService: any;
   noteFileService?: NoteFileService;
 }

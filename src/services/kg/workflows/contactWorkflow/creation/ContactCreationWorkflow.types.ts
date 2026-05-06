@@ -17,16 +17,15 @@ import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { DuplicateDetectionServiceInterface } from '../../../../../types/services';
 import type { EntityService } from '../../../EntityServiceFacade';
 
-// Remaining DI types still use 'any' — narrowed in subsequent phases
-type SearchServiceDep = any;
-type ContactRelationServiceDep = any;
+// `searchService` and `contactRelationService` stay as `any` until Phase 3.1
+// narrows them to facade types — alias indirection removed per Sonar S6564.
 
 export interface ContactCreationWorkflowServices {
   entityService: EntityService;
-  searchService: SearchServiceDep;
+  searchService: any;
   transactionManager: TransactionManager;
   validationService: ValidationService;
-  contactRelationService: ContactRelationServiceDep;
+  contactRelationService: any;
   opikService?: OpikService;
   dedupeKeyService?: DedupeKeyService;
   duplicateDetectionService?: DuplicateDetectionServiceInterface;

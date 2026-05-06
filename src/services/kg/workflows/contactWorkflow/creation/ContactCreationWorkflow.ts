@@ -25,16 +25,15 @@ import type {
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
 
-// Remaining DI types still use 'any' — narrowed in subsequent phases
-type SearchServiceDep = any;
-type ContactRelationServiceDep = any;
+// `searchService` and `contactRelationService` stay as `any` until Phase 3.1
+// narrows them to facade types — alias indirection removed per Sonar S6564.
 
 export class ContactCreationWorkflow {
   private readonly entityService: EntityService;
-  private readonly searchService: SearchServiceDep;
+  private readonly searchService: any;
   private readonly transactionManager: TransactionManager;
   private readonly validationService: ValidationService;
-  private readonly contactRelationService: ContactRelationServiceDep;
+  private readonly contactRelationService: any;
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
   private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;
@@ -48,6 +47,43 @@ export class ContactCreationWorkflow {
     this.opikService = services.opikService;
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
+  }
+
+  /**
+   * Opik trace/span guards. Wraps the optional `opikService` so call sites
+   * never `await` an `undefined` (Sonar S6326 / @typescript-eslint/await-
+   * thenable). When no Opik provider is configured, every helper resolves
+   * to `undefined`/void and downstream span IDs propagate as `undefined`,
+   * which the same helpers safely no-op on.
+   */
+  private async opikStartTrace(
+    name: string,
+    metadata?: Record<string, unknown>
+  ): Promise<string | undefined> {
+    if (!this.opikService) return undefined;
+    return this.opikService.startTrace(name, metadata);
+  }
+
+  private async opikStartSpan(
+    parentTraceId: string | undefined,
+    name: string
+  ): Promise<string | undefined> {
+    if (!this.opikService || !parentTraceId) return undefined;
+    return this.opikService.startSpan(parentTraceId, name);
+  }
+
+  private async opikEndSpan(spanId: string | undefined): Promise<void> {
+    if (!this.opikService || !spanId) return;
+    await this.opikService.endSpan(spanId);
+  }
+
+  private async opikEndTrace(
+    traceId: string | undefined,
+    result?: unknown,
+    error?: string
+  ): Promise<void> {
+    if (!this.opikService || !traceId) return;
+    await this.opikService.endTrace(traceId, result, error);
   }
 
   /**
@@ -71,7 +107,7 @@ export class ContactCreationWorkflow {
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>> {
     // Start Opik trace for contact creation workflow
-    const traceId = await this.opikService?.startTrace(
+    const traceId = await this.opikStartTrace(
       'contact_creation_workflow',
       {
         has_dedup: options.auto_deduplicate ?? true,
@@ -83,8 +119,7 @@ export class ContactCreationWorkflow {
 
     try {
       // Validate input data first using Zod schemas with regional support
-      const validationSpan = await this.opikService?.startSpan(
-        traceId!,
+      const validationSpan = await this.opikStartSpan(traceId,
         'validation'
       );
 
@@ -97,11 +132,10 @@ export class ContactCreationWorkflow {
         }
       );
 
-      await this.opikService?.endSpan(validationSpan!);
+      await this.opikEndSpan(validationSpan);
 
       if (!validationResult.isValid) {
-        await this.opikService?.endTrace(
-          traceId!,
+        await this.opikEndTrace(traceId,
           undefined,
           'Validation failed'
         );
@@ -134,16 +168,14 @@ export class ContactCreationWorkflow {
 
           // 1. Deduplication check (unless explicitly skipped)
           if (auto_deduplicate && !skip_deduplication) {
-            const dedupSpan = await this.opikService?.startSpan(
-              traceId!,
+            const dedupSpan = await this.opikStartSpan(traceId,
               'deduplication'
             );
 
             // 1a. Fast O(1) hash-based duplicate lookup (if DedupeKeyService available)
             let hashMatchFound = false;
             if (this.dedupeKeyService) {
-              const hashSpan = await this.opikService?.startSpan(
-                traceId!,
+              const hashSpan = await this.opikStartSpan(traceId,
                 'hash_lookup'
               );
 
@@ -169,7 +201,7 @@ export class ContactCreationWorkflow {
 
               // Skip if key generation failed
               if (!keysResult.success || !keysResult.data) {
-                await this.opikService?.endSpan(hashSpan!);
+                await this.opikEndSpan(hashSpan);
               } else {
                 // Find matches using O(1) hash lookup
                 const matchResult = await this.dedupeKeyService.findMatches({
@@ -192,8 +224,7 @@ export class ContactCreationWorkflow {
                   // Handle auto-merge for hash matches
                   if (auto_merge && matchedEntities.length > 0) {
                     const bestMatch = matchedEntities[0];
-                    const mergeSpan = await this.opikService?.startSpan(
-                      traceId!,
+                    const mergeSpan = await this.opikStartSpan(traceId,
                       'auto_merge_hash'
                     );
 
@@ -203,14 +234,14 @@ export class ContactCreationWorkflow {
                       userId: user_id,
                     });
 
-                    await this.opikService?.endSpan(mergeSpan!);
+                    await this.opikEndSpan(mergeSpan);
 
                     if (mergeResult.data) {
                       result.contact = mergeResult.data;
                       result.was_merged = true;
-                      await this.opikService?.endSpan(hashSpan!);
-                      await this.opikService?.endSpan(dedupSpan!);
-                      await this.opikService?.endTrace(traceId!, result);
+                      await this.opikEndSpan(hashSpan);
+                      await this.opikEndSpan(dedupSpan);
+                      await this.opikEndTrace(traceId, result);
                       return result;
                     }
                   } else if (matchedEntities.length > 0) {
@@ -219,7 +250,7 @@ export class ContactCreationWorkflow {
                     );
                   }
                 }
-                await this.opikService?.endSpan(hashSpan!);
+                await this.opikEndSpan(hashSpan);
               }
             }
 
@@ -256,8 +287,7 @@ export class ContactCreationWorkflow {
                         : best
                   );
 
-                  const mergeSpan = await this.opikService?.startSpan(
-                    traceId!,
+                  const mergeSpan = await this.opikStartSpan(traceId,
                     'auto_merge'
                   );
 
@@ -270,13 +300,13 @@ export class ContactCreationWorkflow {
                     userId: user_id,
                   });
 
-                  await this.opikService?.endSpan(mergeSpan!);
+                  await this.opikEndSpan(mergeSpan);
 
                   if (mergeResult.data) {
                     result.contact = mergeResult.data;
                     result.was_merged = true;
-                    await this.opikService?.endSpan(dedupSpan!);
-                    await this.opikService?.endTrace(traceId!, result);
+                    await this.opikEndSpan(dedupSpan);
+                    await this.opikEndTrace(traceId, result);
                     return result;
                   }
                 } else {
@@ -288,7 +318,7 @@ export class ContactCreationWorkflow {
               }
             }
 
-            await this.opikService?.endSpan(dedupSpan!);
+            await this.opikEndSpan(dedupSpan);
           }
 
           // check_only mode: return results without creating any entities
@@ -296,13 +326,12 @@ export class ContactCreationWorkflow {
             if (result.duplicates_found.length > 0) {
               result.requires_confirmation = true;
             }
-            await this.opikService?.endTrace(traceId!, result);
+            await this.opikEndTrace(traceId, result);
             return result;
           }
 
           // 2. Create new contact
-          const createSpan = await this.opikService?.startSpan(
-            traceId!,
+          const createSpan = await this.opikStartSpan(traceId,
             'create_entity'
           );
 
@@ -343,7 +372,7 @@ export class ContactCreationWorkflow {
             userId: user_id,
           });
 
-          await this.opikService?.endSpan(createSpan!);
+          await this.opikEndSpan(createSpan);
 
           if (!contactResult.data) {
             logger.error('Failed to create contact entity', {
@@ -369,8 +398,7 @@ export class ContactCreationWorkflow {
 
           // 2b. Generate dedupe keys for the new contact (if DedupeKeyService available)
           if (this.dedupeKeyService && result.contact.id) {
-            const keyGenSpan = await this.opikService?.startSpan(
-              traceId!,
+            const keyGenSpan = await this.opikStartSpan(traceId,
               'generate_dedupe_keys'
             );
 
@@ -388,13 +416,12 @@ export class ContactCreationWorkflow {
               result.warnings.push('Failed to generate dedupe keys');
             }
 
-            await this.opikService?.endSpan(keyGenSpan!);
+            await this.opikEndSpan(keyGenSpan);
           }
 
           // 3. Create related entities and relationships
           if (create_relations) {
-            const relationsSpan = await this.opikService?.startSpan(
-              traceId!,
+            const relationsSpan = await this.opikStartSpan(traceId,
               'create_relations'
             );
             const relations =
@@ -403,14 +430,13 @@ export class ContactCreationWorkflow {
                 user_id
               );
             result.created_relations = relations;
-            await this.opikService?.endSpan(relationsSpan!);
+            await this.opikEndSpan(relationsSpan);
           }
 
           // 4. Run background duplicate detection (Story 4.1, Task 4, Subtask 4.1)
           // This runs asynchronously after contact save to queue potential duplicates
           if (this.duplicateDetectionService && result.contact.id) {
-            const dupCheckSpan = await this.opikService?.startSpan(
-              traceId!,
+            const dupCheckSpan = await this.opikStartSpan(traceId,
               'background_duplicate_check'
             );
 
@@ -447,19 +473,18 @@ export class ContactCreationWorkflow {
                 });
               })
               .finally(async () => {
-                await this.opikService?.endSpan(dupCheckSpan!);
+                await this.opikEndSpan(dupCheckSpan);
               });
           }
 
-          await this.opikService?.endTrace(traceId!, result);
+          await this.opikEndTrace(traceId, result);
           return result;
         }
       );
 
       return { success: true, data: result };
     } catch (error) {
-      await this.opikService?.endTrace(
-        traceId!,
+      await this.opikEndTrace(traceId,
         undefined,
         (error as Error).message
       );

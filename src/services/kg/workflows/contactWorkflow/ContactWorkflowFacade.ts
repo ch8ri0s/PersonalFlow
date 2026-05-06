@@ -17,7 +17,10 @@
  */
 
 import { BaseService } from '../../../BaseService';
-import type { ServiceResult } from '../../../../types/services';
+import type {
+  ServiceResult,
+  DuplicateDetectionServiceInterface,
+} from '../../../../types/services';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
 import { TransactionManager } from '../../TransactionManager';
@@ -25,7 +28,6 @@ import { ValidationService } from '../../ValidationService';
 import type { OpikService } from '../../integrations/OpikService';
 import { logger } from '../../../../utils/logger';
 import type { DedupeKeyService } from '../deduplication/DedupeKeyService';
-import type { DuplicateDetectionServiceInterface } from '../../../../types/services';
 import type { NoteFileService } from '../../NoteFileService';
 import type { EntityService } from '../../EntityServiceFacade';
 import type {
@@ -38,10 +40,9 @@ import { ContactCreationWorkflow } from './creation/ContactCreationWorkflow';
 import { ContactUpdateWorkflow } from './update/ContactUpdateWorkflow';
 import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
 
-// Remaining DI types still use 'any' — narrowed in subsequent phases
-type SearchServiceDep = any;
-type ContactRelationServiceDep = any;
-type RelationshipServiceDep = any;
+// `relationshipService`, `searchService`, and `contactRelationService` stay
+// as `any` until Phase 3.1 narrows them to facade types — alias indirection
+// removed per Sonar typescript:S6564.
 
 export class ContactWorkflowFacade extends BaseService {
   private readonly creationWorkflow: ContactCreationWorkflow;
@@ -52,11 +53,11 @@ export class ContactWorkflowFacade extends BaseService {
   constructor(
     db: IDatabaseAccess,
     entityService: EntityService,
-    relationshipService: RelationshipServiceDep,
-    searchService: SearchServiceDep,
+    relationshipService: any,
+    searchService: any,
     validationService: ValidationService,
     transactionManager: TransactionManager,
-    contactRelationService: ContactRelationServiceDep,
+    contactRelationService: any,
     opikService?: OpikService,
     dedupeKeyService?: DedupeKeyService,
     duplicateDetectionService?: DuplicateDetectionServiceInterface // Story 4.1: Background duplicate detection

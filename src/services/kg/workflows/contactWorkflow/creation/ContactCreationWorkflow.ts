@@ -9,13 +9,15 @@
  * verbatim — this is a structural move only.
  */
 
-import type { ServiceResult } from '../../../../../types/services';
+import type {
+  ServiceResult,
+  DuplicateDetectionServiceInterface,
+} from '../../../../../types/services';
 import type { Entity } from '../../../EntityService.types';
 import type { TransactionManager } from '../../../TransactionManager';
 import type { ValidationService } from '../../../ValidationService';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
-import type { DuplicateDetectionServiceInterface } from '../../../../../types/services';
 import type { EntityService } from '../../../EntityServiceFacade';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
@@ -25,15 +27,25 @@ import type {
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
 
-// `searchService` and `contactRelationService` stay as `any` until Phase 3.1
-// narrows them to facade types — alias indirection removed per Sonar S6564.
+// Minimal structural types matching the methods this workflow actually
+// calls. They give Sonar S6326 / @typescript-eslint/await-thenable a real
+// Promise return type instead of awaiting `any`. The constructor still
+// receives `any` from `ContactCreationWorkflowServices` (Phase 3.1
+// deferral); structural compatibility lets the assignment stay loose.
+interface SearchServiceLike {
+  findDuplicates(options: unknown, context?: unknown): Promise<unknown>;
+}
+
+interface ContactRelationServiceLike {
+  createContactRelations(contact: Entity, userId?: string): Promise<unknown>;
+}
 
 export class ContactCreationWorkflow {
   private readonly entityService: EntityService;
-  private readonly searchService: any;
+  private readonly searchService: SearchServiceLike;
   private readonly transactionManager: TransactionManager;
   private readonly validationService: ValidationService;
-  private readonly contactRelationService: any;
+  private readonly contactRelationService: ContactRelationServiceLike;
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
   private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;

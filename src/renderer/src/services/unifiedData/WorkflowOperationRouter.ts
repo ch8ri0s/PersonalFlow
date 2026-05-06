@@ -86,7 +86,7 @@ export class WorkflowOperationRouter {
       workflowOptions,
     });
 
-    logger.info('Streamlined workflow result:', result.data);
+    logger.info('Streamlined workflow result:', { data: result.data });
 
     return this.respondToContactCreation<T>(
       result,

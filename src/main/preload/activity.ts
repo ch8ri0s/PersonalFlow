@@ -14,9 +14,14 @@ export const activityAPI = {
     ipcRenderer.invoke('activity:cancel', { activity_id: params.activityId }),
   retry: (params: { activityId: string }) =>
     ipcRenderer.invoke('activity:retry', { activity_id: params.activityId }),
-  // TODO(phase-2.7b): activity:progress events skip the snake→camel transform —
-  // silent data loss risk per feedback_preload-ipc-payload-transform.
-  // Pre-existing behavior preserved verbatim by Phase 2.7a structural split.
+  // No preload-side transform needed: the main process emits this channel
+  // ALREADY in camelCase, transformed by `transformProgressEvent()` at
+  // src/electron/handlers/migrated/activityHandlers.ts:24 before
+  // `webContents.send('activity:progress', …)`. Differs intentionally
+  // from `gmail:scan:progress`, which emits raw snake_case from the
+  // main side and is camelCased here in the preload via
+  // `transformScanProgressFromBackend()`. Both patterns are valid;
+  // architectural consolidation (pick one) is Phase 3.x scope.
   onProgress: (callback: (event: any) => void) => {
     const listener = (_: IpcRendererEvent, arg: any) => callback(arg);
 

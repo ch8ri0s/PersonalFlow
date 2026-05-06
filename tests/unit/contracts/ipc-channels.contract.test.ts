@@ -11,20 +11,51 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * Extract all ipcRenderer.invoke() channel names from preload.ts
+ * Extract all ipcRenderer.invoke() channel names from preload.ts and the
+ * per-domain sub-API modules under src/main/preload/.
+ *
+ * Phase 2.7a split the 946-LOC preload monolith into 18 sub-API files plus
+ * helpers. Without this directory walk, channels moved out of preload.ts
+ * become invisible to the contract test (silent runtime failure risk per
+ * feedback_ipc-contract-plugin-dir-scan).
  */
 function extractPreloadChannels(): Set<string> {
   const preloadPath = path.join(__dirname, '../../../src/main/preload.ts');
-  const content = fs.readFileSync(preloadPath, 'utf-8');
+  const preloadDir = path.join(__dirname, '../../../src/main/preload');
+  const channels = new Set<string>();
 
   // Match patterns like: ipcRenderer.invoke('channel:name', ...)
   const invokePattern = /ipcRenderer\.invoke\(['"`]([^'"`]+)['"`]/g;
-  const channels = new Set<string>();
 
-  let match;
-  while ((match = invokePattern.exec(content)) !== null) {
-    channels.add(match[1]);
+  function extractFromContent(content: string) {
+    let match;
+    while ((match = invokePattern.exec(content)) !== null) {
+      channels.add(match[1]);
+    }
+    invokePattern.lastIndex = 0;
   }
+
+  function scanDirectory(dir: string) {
+    if (!fs.existsSync(dir)) return;
+
+    for (const file of fs.readdirSync(dir)) {
+      const fullPath = path.join(dir, file);
+      const stat = fs.statSync(fullPath);
+
+      if (stat.isDirectory()) {
+        scanDirectory(fullPath);
+      } else if (file.endsWith('.ts')) {
+        extractFromContent(fs.readFileSync(fullPath, 'utf-8'));
+      }
+    }
+  }
+
+  // Composition root
+  if (fs.existsSync(preloadPath)) {
+    extractFromContent(fs.readFileSync(preloadPath, 'utf-8'));
+  }
+  // Per-domain sub-APIs
+  scanDirectory(preloadDir);
 
   return channels;
 }

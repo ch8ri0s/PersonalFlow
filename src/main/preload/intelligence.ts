@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Intelligence sub-API: kg:intelligence:* channels.
+ */
+import { ipcRenderer } from 'electron';
+
+export const intelligenceAPI = {
+  generateText: (prompt: string, options?: any) =>
+    ipcRenderer.invoke('kg:intelligence:generateText', { prompt, options }),
+  enrichEntity: (entityId: string, options?: any) =>
+    ipcRenderer.invoke('kg:intelligence:enrichEntity', {
+      entity_id: entityId,
+      options,
+    }),
+  extractEntities: (text: string, options?: any) =>
+    ipcRenderer.invoke('kg:intelligence:extractEntities', { text, options }),
+  generateEmbedding: (text: string) =>
+    ipcRenderer.invoke('kg:intelligence:generateEmbedding', { text }),
+
+  // Extraction queue operations
+  extractionQueueStatus: () =>
+    ipcRenderer.invoke('kg:intelligence:extraction:status'),
+  extractionEnqueue: (params: {
+    text: string;
+    entity_types?: string[];
+    context?: string;
+    priority?: number;
+  }) => ipcRenderer.invoke('kg:intelligence:extraction:enqueue', params),
+  extractionCancel: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:extraction:cancel', params),
+  extractionResult: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:extraction:result', params),
+
+  // Embedding queue operations
+  embeddingQueueStatus: () =>
+    ipcRenderer.invoke('kg:intelligence:embedding:status'),
+  embeddingEnqueue: (params: { entity_id: string; priority?: number }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:enqueue', params),
+  embeddingCancel: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:cancel', params),
+  embeddingResult: (params: { request_id: string }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:result', params),
+  getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
+  nlQuery: (query: string) =>
+    ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
+};

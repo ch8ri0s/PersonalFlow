@@ -241,7 +241,7 @@ export const useLinkedInTabController = (params: {
   // Initial status fetch.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    void (async () => {
       const result = await getLinkedInTabStatus();
       if (cancelled) return;
 

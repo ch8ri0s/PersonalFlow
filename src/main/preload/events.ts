@@ -40,7 +40,11 @@ export const eventAPI = {
   off: (channel: string, callback?: (arg?: any) => void) => {
     if (callback) {
       const channelListeners = listenerRegistry.get(channel);
-      const listener = channelListeners?.get(callback);
+      if (!channelListeners) {
+        log.warn(`No registered listener found for channel: ${channel}`);
+        return;
+      }
+      const listener = channelListeners.get(callback);
       if (listener) {
         ipcRenderer.removeListener(channel, listener);
         channelListeners.delete(callback);

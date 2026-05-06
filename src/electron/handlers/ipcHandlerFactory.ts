@@ -247,16 +247,33 @@ export class IPCHandlerFactory {
           }
 
           // 4. Execute handler with request context
-          const result = await handler(validatedParams, event, requestContext);
+          const rawResult = await handler(
+            validatedParams,
+            event,
+            requestContext
+          );
 
           const duration = Date.now() - startTime;
 
-          // 5. Add metadata to successful result
-          if (result && typeof result === 'object') {
-            (result as any).correlationId = requestContext.correlationId;
-            (result as any).requestId = requestContext.requestId;
-            (result as any).duration = duration;
-          }
+          // 5. Synthesize an error envelope if the handler returned a
+          // non-object value (undefined / null / primitive). Downstream
+          // metrics + logging + the return path all assume a ServiceResult
+          // shape; without this guard, any handler that forgets to return
+          // crashes the factory with `Cannot read properties of undefined`.
+          // The original tracker for this was the `error-scenarios` test
+          // 'should handle undefined service result'.
+          const result =
+            rawResult && typeof rawResult === 'object'
+              ? (rawResult as any)
+              : {
+                  success: false,
+                  error: `Handler for ${channel} returned no result`,
+                  code: 'HANDLER_NO_RESULT',
+                };
+
+          (result as any).correlationId = requestContext.correlationId;
+          (result as any).requestId = requestContext.requestId;
+          (result as any).duration = duration;
 
           // 6. Track IPC metrics
           trackIPCRequest(

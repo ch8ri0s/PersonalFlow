@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Public types for UnifiedDataService.
+ *
+ * Phase 2.3a split — relocated from
+ * `src/renderer/src/services/UnifiedDataService.ts`. Three of the four
+ * types (`EntityType`, `UnifiedQuery`, `QueryResult`) are also part of
+ * the canonical IPC contract in `src/types/ipc.ts`; we re-export them
+ * here rather than duplicating the definitions, so the renderer stays
+ * in lockstep with `IpcCommands['kg:query']` and SonarCloud's CPD has
+ * nothing to flag. `QueryOperation` is the canonical IPC union (which
+ * also includes `'list'` — wider than the pre-split renderer copy, so
+ * adoption is non-breaking). `Change` stays local since it's a
+ * renderer-side notification shape, not part of the IPC contract.
+ */
+
+export type {
+  EntityType,
+  QueryOperation,
+  UnifiedQuery,
+  QueryResult,
+} from '../../../../types/ipc';
+
+import type { EntityType } from '../../../../types/ipc';
+
+export interface Change {
+  entityType: EntityType;
+  operation: 'created' | 'updated' | 'deleted';
+  entityId: string;
+  data?: any;
+}

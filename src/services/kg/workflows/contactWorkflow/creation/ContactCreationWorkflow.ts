@@ -34,7 +34,10 @@ import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.
 // receives `any` from `ContactCreationWorkflowServices` (Phase 3.1
 // deferral); structural compatibility lets the assignment stay loose.
 interface SearchServiceLike {
-  findDuplicates(options: unknown, context?: unknown): Promise<unknown>;
+  findDuplicates(
+    options: unknown,
+    context?: unknown
+  ): Promise<ServiceResult<any[]>>;
 }
 
 interface ContactRelationServiceLike {

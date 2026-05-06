@@ -22,6 +22,17 @@ import {
   checkPhoneMatch,
   calculateMultiStrategyConfidence,
 } from './duplicateMatchStrategies';
+import {
+  maybeRunDeepGmailScan,
+  type DeepScanDeps,
+} from './DuplicateScanDeepGmail';
+
+// Story 5.14: re-export so call sites can import DeepScanDeps from the
+// service without reaching into the helper module.
+export type {
+  DeepScanDeps,
+  GmailScanServiceLike,
+} from './DuplicateScanDeepGmail';
 
 // Database row interface for type safety
 interface DuplicateSuggestionRow {
@@ -38,6 +49,15 @@ interface DuplicateSuggestionRow {
 }
 
 export class DuplicateScanService extends DatabaseServiceBase {
+  /**
+   * Story 5.14: optional dependencies wired in via {@link setDeepScanDeps}.
+   * When all three are present and `gmail_deep_scan_pending === 'true'`,
+   * `runFullScan` triggers a one-time full-mailbox Gmail scan before dedup.
+   * When any are missing, the deep-scan prelude is skipped and the existing
+   * dedup pipeline runs unchanged (AC7 regression behaviour).
+   */
+  private deepScanDeps: DeepScanDeps | null = null;
+
   constructor(db: DatabaseService) {
     super('DuplicateScanService', db);
   }
@@ -47,11 +67,29 @@ export class DuplicateScanService extends DatabaseServiceBase {
   }
 
   /**
+   * Story 5.14: late-bind the dependencies needed for the post-onboarding
+   * deep-scan prelude. Called by {@link DuplicateDetectionService} which
+   * forwards from the service-container wiring.
+   *
+   * Why a setter (not constructor): the GmailScanService is owned by the
+   * GmailPlugin which loads after CSV import services. We pass a getter so
+   * the resolution is deferred until `runFullScan` actually fires.
+   */
+  setDeepScanDeps(deps: DeepScanDeps): void {
+    this.deepScanDeps = deps;
+  }
+
+  /**
    * Run full scan for duplicate detection across all contacts
    */
   async runFullScan(
     options: DuplicateScanOptions = {}
   ): Promise<ServiceResult<DuplicateScanResult>> {
+    // Story 5.14: post-onboarding deep-scan prelude. Awaits Gmail full-scan
+    // completion before falling through to the existing dedup pipeline so
+    // dedup runs against the now-complete contact graph (AC2-AC6, AC8).
+    await maybeRunDeepGmailScan(this.deepScanDeps);
+
     return safeExecute(
       async () => {
         const startTime = Date.now();

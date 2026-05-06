@@ -41,8 +41,7 @@ function createSchema(db: Database.Database): void {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       deleted_at DATETIME,
       created_by TEXT,
-      updated_by TEXT,
-      encrypted_properties TEXT
+      updated_by TEXT
     );
 
     CREATE TABLE IF NOT EXISTS relations (
@@ -87,93 +86,131 @@ function createMockServices(db: Database.Database) {
         .all(type) as Array<{ id: string; name: string; properties: string }>;
       const data = rows.map((r) => ({
         ...r,
-        properties: typeof r.properties === 'string' ? JSON.parse(r.properties) : r.properties,
+        properties:
+          typeof r.properties === 'string'
+            ? JSON.parse(r.properties)
+            : r.properties,
       }));
       return { success: true, data };
     }),
-    createEntity: vi.fn().mockImplementation(({ type, data }: { type: string; data: { name: string; color: string } }) => {
-      const id = `tag-${++tagCounter}`;
-      db.prepare(
-        `INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
+    createEntity: vi
+      .fn()
+      .mockImplementation(
+        ({
+          type,
+          data,
+        }: {
+          type: string;
+          data: { name: string; color: string };
+        }) => {
+          const id = `tag-${++tagCounter}`;
+          db.prepare(
+            `INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
          VALUES (?, ?, ?, ?, 1, datetime('now'), datetime('now'))`
-      ).run(id, type, data.name, JSON.stringify(data));
-      return {
-        success: true,
-        data: { id, type, name: data.name, properties: data },
-      };
-    }),
+          ).run(id, type, data.name, JSON.stringify(data));
+          return {
+            success: true,
+            data: { id, type, name: data.name, properties: data },
+          };
+        }
+      ),
     getEntity: vi.fn().mockImplementation((entityId: string) => {
-      const row = db.prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1').get(entityId) as {
-        id: string;
-        type: string;
-        name: string;
-        properties: string;
-      } | undefined;
+      const row = db
+        .prepare('SELECT * FROM entities WHERE id = ? AND is_current = 1')
+        .get(entityId) as
+        | {
+            id: string;
+            type: string;
+            name: string;
+            properties: string;
+          }
+        | undefined;
       if (!row) return { success: false, error: 'Not found' };
       return {
         success: true,
         data: {
           ...row,
-          properties: typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties,
+          properties:
+            typeof row.properties === 'string'
+              ? JSON.parse(row.properties)
+              : row.properties,
         },
       };
     }),
-    updateEntity: vi.fn().mockImplementation((entityId: string, updates: Record<string, unknown>) => {
-      const row = db.prepare('SELECT properties FROM entities WHERE id = ?').get(entityId) as { properties: string } | undefined;
-      if (!row) return { success: false };
-      const props = typeof row.properties === 'string' ? JSON.parse(row.properties) : row.properties;
-      const merged = { ...props, ...updates };
-      db.prepare('UPDATE entities SET properties = ?, updated_at = datetime(\'now\') WHERE id = ?').run(
-        JSON.stringify(merged),
-        entityId
-      );
-      return { success: true };
-    }),
+    updateEntity: vi
+      .fn()
+      .mockImplementation(
+        (entityId: string, updates: Record<string, unknown>) => {
+          const row = db
+            .prepare('SELECT properties FROM entities WHERE id = ?')
+            .get(entityId) as { properties: string } | undefined;
+          if (!row) return { success: false };
+          const props =
+            typeof row.properties === 'string'
+              ? JSON.parse(row.properties)
+              : row.properties;
+          const merged = { ...props, ...updates };
+          db.prepare(
+            "UPDATE entities SET properties = ?, updated_at = datetime('now') WHERE id = ?"
+          ).run(JSON.stringify(merged), entityId);
+          return { success: true };
+        }
+      ),
   };
 
   const relationshipService = {
-    queryRelations: vi.fn().mockImplementation((query: {
-      from_entity_id?: string;
-      to_entity_id?: string;
-      relation_type?: string;
-      is_current?: boolean;
-    }) => {
-      let sql = 'SELECT * FROM relations WHERE 1=1';
-      const params: unknown[] = [];
-      if (query.from_entity_id) {
-        sql += ' AND from_entity_id = ?';
-        params.push(query.from_entity_id);
-      }
-      if (query.to_entity_id) {
-        sql += ' AND to_entity_id = ?';
-        params.push(query.to_entity_id);
-      }
-      if (query.relation_type) {
-        sql += ' AND relation_type = ?';
-        params.push(query.relation_type);
-      }
-      if (query.is_current !== undefined) {
-        sql += ' AND is_current = ?';
-        params.push(query.is_current ? 1 : 0);
-      }
-      const rows = db.prepare(sql).all(...params);
-      return { success: true, data: rows };
-    }),
-    createRelation: vi.fn().mockImplementation((rel: {
-      from: string;
-      to: string;
-      type: string;
-      properties: Record<string, unknown>;
-    }) => {
-      const id = `rel-${++relationCounter}`;
-      db.prepare(
-        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
+    queryRelations: vi
+      .fn()
+      .mockImplementation(
+        (query: {
+          from_entity_id?: string;
+          to_entity_id?: string;
+          relation_type?: string;
+          is_current?: boolean;
+        }) => {
+          let sql = 'SELECT * FROM relations WHERE 1=1';
+          const params: unknown[] = [];
+          if (query.from_entity_id) {
+            sql += ' AND from_entity_id = ?';
+            params.push(query.from_entity_id);
+          }
+          if (query.to_entity_id) {
+            sql += ' AND to_entity_id = ?';
+            params.push(query.to_entity_id);
+          }
+          if (query.relation_type) {
+            sql += ' AND relation_type = ?';
+            params.push(query.relation_type);
+          }
+          if (query.is_current !== undefined) {
+            sql += ' AND is_current = ?';
+            params.push(query.is_current ? 1 : 0);
+          }
+          const rows = db.prepare(sql).all(...params);
+          return { success: true, data: rows };
+        }
+      ),
+    createRelation: vi
+      .fn()
+      .mockImplementation(
+        (rel: {
+          from: string;
+          to: string;
+          type: string;
+          properties: Record<string, unknown>;
+        }) => {
+          const id = `rel-${++relationCounter}`;
+          db.prepare(
+            `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 1, datetime('now'), datetime('now'))`
-      ).run(id, rel.from, rel.to, rel.type, JSON.stringify(rel.properties));
-      return { success: true, data: { id } };
-    }),
+          ).run(id, rel.from, rel.to, rel.type, JSON.stringify(rel.properties));
+          return { success: true, data: { id } };
+        }
+      ),
     deleteRelation: vi.fn().mockImplementation((relationId: string) => {
-      db.prepare('UPDATE relations SET is_current = 0, updated_at = datetime(\'now\') WHERE id = ?').run(relationId);
+      db.prepare(
+        "UPDATE relations SET is_current = 0, updated_at = datetime('now') WHERE id = ?"
+      ).run(relationId);
       return { success: true };
     }),
   };
@@ -206,7 +243,11 @@ describe('TagNormalizationService runtime flow', () => {
 
     const { entityService, relationshipService } = createMockServices(db);
     const dbService = { db } as any;
-    const service = new TagNormalizationService(dbService, entityService, relationshipService);
+    const service = new TagNormalizationService(
+      dbService,
+      entityService,
+      relationshipService
+    );
     (service as any).initialized = true;
 
     const stats = await service.normalizeAllTags({ batch_size: 10 });
@@ -232,7 +273,9 @@ describe('TagNormalizationService runtime flow', () => {
 
     // Verify tagged_with relations
     const relations = db
-      .prepare("SELECT * FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1")
+      .prepare(
+        "SELECT * FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1"
+      )
       .all() as Array<{ from_entity_id: string; to_entity_id: string }>;
 
     // c1 → VIP, c1 → Sales
@@ -246,7 +289,11 @@ describe('TagNormalizationService runtime flow', () => {
     const vipTag = tags.find((t) => t.name.toLowerCase() === 'vip')!;
     const vipRelations = relations.filter((r) => r.to_entity_id === vipTag.id);
     expect(vipRelations).toHaveLength(3);
-    expect(vipRelations.map((r) => r.from_entity_id).sort()).toEqual(['c1', 'c2', 'comp1']);
+    expect(vipRelations.map((r) => r.from_entity_id).sort()).toEqual([
+      'c1',
+      'c2',
+      'comp1',
+    ]);
   });
 
   it('uses generateTagColor (not default #3B82F6) for runtime-created tags', async () => {
@@ -257,7 +304,11 @@ describe('TagNormalizationService runtime flow', () => {
 
     const { entityService, relationshipService } = createMockServices(db);
     const dbService = { db } as any;
-    const service = new TagNormalizationService(dbService, entityService, relationshipService);
+    const service = new TagNormalizationService(
+      dbService,
+      entityService,
+      relationshipService
+    );
     (service as any).initialized = true;
 
     await service.normalizeAllTags({ batch_size: 10 });
@@ -280,7 +331,11 @@ describe('TagNormalizationService runtime flow', () => {
 
     const { entityService, relationshipService } = createMockServices(db);
     const dbService = { db } as any;
-    const service = new TagNormalizationService(dbService, entityService, relationshipService);
+    const service = new TagNormalizationService(
+      dbService,
+      entityService,
+      relationshipService
+    );
     (service as any).initialized = true;
 
     const stats = await service.normalizeAllTags({ batch_size: 10 });
@@ -288,7 +343,9 @@ describe('TagNormalizationService runtime flow', () => {
     expect(stats.tags_cleaned).toBe(1);
 
     // Verify properties.tags was cleaned
-    const entity = db.prepare('SELECT properties FROM entities WHERE id = ?').get('c1') as { properties: string };
+    const entity = db
+      .prepare('SELECT properties FROM entities WHERE id = ?')
+      .get('c1') as { properties: string };
     const props = JSON.parse(entity.properties);
     // sanitizeTagList removes empty/whitespace, trims, and deduplicates case-insensitively
     expect(props.tags).toEqual(['VIP', 'Sales']);
@@ -302,27 +359,39 @@ describe('TagNormalizationService runtime flow', () => {
 
     const { entityService, relationshipService } = createMockServices(db);
     const dbService = { db } as any;
-    const service = new TagNormalizationService(dbService, entityService, relationshipService);
+    const service = new TagNormalizationService(
+      dbService,
+      entityService,
+      relationshipService
+    );
     (service as any).initialized = true;
 
     // First run
     await service.normalizeAllTags({ batch_size: 10 });
 
     const tagsAfterFirst = db
-      .prepare("SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1")
+      .prepare(
+        "SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1"
+      )
       .get() as { cnt: number };
     const relsAfterFirst = db
-      .prepare("SELECT COUNT(*) as cnt FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1")
+      .prepare(
+        "SELECT COUNT(*) as cnt FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1"
+      )
       .get() as { cnt: number };
 
     // Second run
     await service.normalizeAllTags({ batch_size: 10 });
 
     const tagsAfterSecond = db
-      .prepare("SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1")
+      .prepare(
+        "SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1"
+      )
       .get() as { cnt: number };
     const relsAfterSecond = db
-      .prepare("SELECT COUNT(*) as cnt FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1")
+      .prepare(
+        "SELECT COUNT(*) as cnt FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1"
+      )
       .get() as { cnt: number };
 
     expect(tagsAfterSecond.cnt).toBe(tagsAfterFirst.cnt);
@@ -339,7 +408,11 @@ describe('TagNormalizationService runtime flow', () => {
 
     const { entityService, relationshipService } = createMockServices(db);
     const dbService = { db } as any;
-    const service = new TagNormalizationService(dbService, entityService, relationshipService);
+    const service = new TagNormalizationService(
+      dbService,
+      entityService,
+      relationshipService
+    );
     (service as any).initialized = true;
 
     await service.normalizeAllTags({ batch_size: 10 });
@@ -358,7 +431,9 @@ describe('TagNormalizationService runtime flow', () => {
 
     // tagged_with relation still created
     const relations = db
-      .prepare("SELECT * FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1")
+      .prepare(
+        "SELECT * FROM relations WHERE relation_type = 'tagged_with' AND is_current = 1"
+      )
       .all();
     expect(relations).toHaveLength(1);
   });
@@ -371,7 +446,11 @@ describe('TagNormalizationService runtime flow', () => {
 
     const { entityService, relationshipService } = createMockServices(db);
     const dbService = { db } as any;
-    const service = new TagNormalizationService(dbService, entityService, relationshipService);
+    const service = new TagNormalizationService(
+      dbService,
+      entityService,
+      relationshipService
+    );
     (service as any).initialized = true;
 
     const stats = await service.normalizeAllTags({ batch_size: 10 });

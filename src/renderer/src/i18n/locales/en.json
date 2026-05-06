@@ -1211,7 +1211,10 @@
           "noContacts": "No contacts found in Apple Contacts",
           "possibleDuplicates": "{{count}} possible duplicates were flagged. Review them in Contacts > Duplicates.",
           "reviewDuplicates": "Review Duplicates",
-          "andMore": "and {{count}} more"
+          "andMore": "and {{count}} more",
+          "skippedContactMethods_one": "{{count}} contact method was skipped.",
+          "skippedContactMethods_other": "{{count}} contact methods were skipped.",
+          "skippedContactMethodsHint": "These were values that don't look like email addresses (e.g. legacy Exchange formats or names without an address)."
         },
         "contactsAvailable": "{{count}} contacts available to import",
         "lastImport": "Last import · {{time}}",
@@ -3073,7 +3076,9 @@
         "scanning": "Scanning your email history to find contacts...",
         "findingContacts": "Finding contacts...",
         "contactsFound": "contacts",
-        "companiesFound": "companies"
+        "companiesFound": "companies",
+        "cancel": "Cancel",
+        "continue": "Continue"
       },
       "summary": {
         "title": "Discovery Complete!",

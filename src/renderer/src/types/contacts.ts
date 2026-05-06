@@ -25,12 +25,3 @@ export {
   convertStringArrayToContactPhones,
   convertMeetingIdsToContactMeetingIds as convertMeetingIDsToContactMeetingIds,
 } from './domain/contact';
-
-// Import for AnyEnhancementResult union type
-import type { LinkedInEnhancementResult } from '../services/LinkedInEnhancementService';
-import type { EnhancementResult } from './domain/contact';
-
-// Union type for all enhancement result types
-export type AnyEnhancementResult =
-  | EnhancementResult
-  | LinkedInEnhancementResult;

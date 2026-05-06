@@ -47,7 +47,7 @@ export const createContactFromFormData = async (
   contactData: ContactFormData
 ): Promise<any> => {
   return await workflowContactClient.createContact({
-    data: {
+    contact_data: {
       first_name: contactData.firstName.trim(),
       last_name: contactData.lastName.trim(),
       email: contactData.email.trim(),

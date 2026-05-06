@@ -6,7 +6,7 @@
 
 import { z } from 'zod';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { ConnectorHandlerServices } from './connector-services.types';
 import { logger } from '../../../utils/logger';
 import { connectorRegistry } from '../../../services/kg/integrations/connectors';
 import type { SyncOptions } from '../../../services/kg/integrations/connectors/types';
@@ -53,12 +53,12 @@ const ConnectorSourceTypeSchema = z.object({
 /**
  * Register connector IPC handlers with factory pattern
  * @param factory IPC handler factory
- * @param services Service manager
+ * @param services Narrow service slice — see ConnectorHandlerServices
  */
 
 export function registerConnectorHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ConnectorHandlerServices
 ): void {
   logger.info('Registering connector IPC handlers with factory');
 

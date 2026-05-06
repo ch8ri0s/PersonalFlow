@@ -99,6 +99,23 @@ export async function initializeCSVImportServices(
      * relations. See Story 10.1 post-review C2 fix.
      */
     kgContactRelationService?: import('../services/kg/workflows/ContactRelationService').ContactRelationService;
+    /**
+     * Story 5.14: optional deep-scan deps wired into DuplicateDetectionService
+     * so the first dedup run after Gmail onboarding refreshes the full
+     * mailbox before scanning. Settings + EntityService are already
+     * available at CSV-init time; the Gmail scan service is supplied via a
+     * getter because the GmailPlugin loads on a separate phase and may
+     * resolve null when the plugin is disabled.
+     */
+    kgSettingsService?: SettingsService;
+    /**
+     * Story 5.14: getter that resolves the GmailScanService at run time —
+     * deferred so we capture the instance owned by the GmailPlugin even
+     * though the plugin loads after CSV import services. Returns null when
+     * the plugin is unloaded; the dedup pipeline treats that as "skip the
+     * deep-scan prelude" and proceeds normally.
+     */
+    getGmailScanService?: () => unknown | null;
   }
 ): Promise<{
   csvParserService: CSVParserService;
@@ -114,6 +131,8 @@ export async function initializeCSVImportServices(
     validationService,
     transactionManager,
     kgContactRelationService,
+    kgSettingsService,
+    getGmailScanService,
   } = dependencies;
 
   // All 4 CSV import services are independent - initialize in parallel
@@ -137,6 +156,16 @@ export async function initializeCSVImportServices(
   bulkImportService.setValidationService(validationService);
   if (kgContactRelationService) {
     bulkImportService.setContactRelationService(kgContactRelationService);
+  }
+
+  // Story 5.14: wire deep-scan dependencies. We require all three so partial
+  // wiring (e.g. settings without entity service) doesn't silently misbehave.
+  if (kgSettingsService && kgEntityService && getGmailScanService) {
+    duplicateDetectionService.setDeepScanDeps({
+      settingsService: kgSettingsService as any,
+      entityService: kgEntityService as any,
+      getGmailScanService: getGmailScanService as any,
+    });
   }
 
   await Promise.all([

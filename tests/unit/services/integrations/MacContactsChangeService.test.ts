@@ -83,10 +83,12 @@ describe('MacContactsChangeService', () => {
         updateEntity: vi.fn().mockResolvedValue({ id: 'entity-1' }),
         createEntity: vi.fn().mockResolvedValue({ id: 'company-new' }),
         findByName: vi.fn().mockResolvedValue(null),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
       },
       relationshipService: {
         getRelations: vi.fn().mockResolvedValue([]),
         updateRelation: vi.fn(),
+        endRelation: vi.fn().mockResolvedValue({ success: true }),
         createRelation: vi.fn().mockImplementation((options) => {
           if (typeof options === 'string') {
             throw new Error(
@@ -177,11 +179,15 @@ describe('MacContactsChangeService', () => {
       const result = await service.acceptChange('change-1');
 
       expect(result.success).toBe(true);
-      // Old relationship ended
-      expect(deps.relationshipService.updateRelation).toHaveBeenCalledWith(
+      // Old relationship ended via the canonical endRelation primitive
+      // (atomic valid_to + is_current=0). updateRelation was previously used
+      // here but silently dropped is_current and folded end_date into the
+      // properties JSON — see BUG 2 in .scratch/apple-validity-audit.md.
+      expect(deps.relationshipService.endRelation).toHaveBeenCalledWith(
         'rel-old',
-        expect.objectContaining({ is_current: false })
+        expect.any(String)
       );
+      expect(deps.relationshipService.updateRelation).not.toHaveBeenCalled();
       // New company created
       expect(deps.entityService.createEntity).toHaveBeenCalledWith('Company', {
         name: 'New Corp',
@@ -247,6 +253,61 @@ describe('MacContactsChangeService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('not found');
+    });
+
+    // BUG 1 regression — see .scratch/apple-validity-audit.md.
+    // Previously called updateEntity({ is_current: 0, valid_to }) which was a
+    // silent no-op (those fields are not in EntityRepository.update()'s
+    // allowlist; they got folded into the entity's properties JSON instead).
+    it('should soft-delete entity via deleteEntity for "deleted" change_type', async () => {
+      const change = createPendingChange({
+        change_type: 'deleted',
+        field_diffs: [],
+      });
+      (deps.changeQueueRepo.findById as any).mockResolvedValue(change);
+
+      const result = await service.acceptChange('change-1');
+
+      expect(result.success).toBe(true);
+      expect(deps.entityService.deleteEntity).toHaveBeenCalledWith('entity-1');
+      expect(deps.entityService.updateEntity).not.toHaveBeenCalled();
+    });
+
+    // BUG 2 regression — see .scratch/apple-validity-audit.md.
+    // applyCompanyChange must close the old works_at via endRelation, never
+    // updateRelation (which silently drops is_current and folds extras into
+    // the properties JSON, leaving the relation visibly active).
+    it('should end old works_at via endRelation, never updateRelation', async () => {
+      const change = createPendingChange({
+        change_type: 'company_change',
+        field_diffs: [
+          {
+            field_name: 'organization_name',
+            old_value: 'Old Corp',
+            new_value: 'New Corp',
+            is_company_change: true,
+          },
+        ],
+      });
+      (deps.changeQueueRepo.findById as any).mockResolvedValue(change);
+      (deps.relationshipService.getRelations as any).mockResolvedValue([
+        { id: 'rel-a', is_current: true },
+        { id: 'rel-b', is_current: true },
+      ]);
+
+      const result = await service.acceptChange('change-1');
+
+      expect(result.success).toBe(true);
+      expect(deps.relationshipService.endRelation).toHaveBeenCalledTimes(2);
+      expect(deps.relationshipService.endRelation).toHaveBeenCalledWith(
+        'rel-a',
+        expect.any(String)
+      );
+      expect(deps.relationshipService.endRelation).toHaveBeenCalledWith(
+        'rel-b',
+        expect.any(String)
+      );
+      expect(deps.relationshipService.updateRelation).not.toHaveBeenCalled();
     });
   });
 

@@ -134,9 +134,12 @@ export const gmailRejectSuggestionSchema = z.object({
 });
 
 // Story 5.2: Gmail Scan schemas
+// Story 5.12: Lite scan params (since, max_unique_senders)
 export const gmailScanStartSchema = z.object({
   incremental: z.boolean().optional().default(false),
   max_emails: z.number().int().positive().optional(),
+  since: z.string().datetime().optional(),
+  max_unique_senders: z.number().int().positive().optional(),
 });
 
 export const gmailScanProgressSchema = z.object({});

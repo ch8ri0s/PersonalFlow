@@ -13,7 +13,7 @@
  *  - Welcome screen detection: data-testid="language-selector" (visible only
  *    on the Welcome page) + URL containing "/welcome"
  *  - Gmail path:    button[aria-label="Connect Gmail"]
- *  - LinkedIn path: data-testid="linkedin-path-card" (already in built source)
+ *  - LinkedIn path: data-testid="welcome-path-linkedin"
  *  - Manual path:   button[aria-label="Add Your First Contact"]
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
@@ -58,7 +58,7 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
 
     // Assert LinkedIn path option is visible and enabled.
     const linkedinPath = mainWindow.locator(
-      '[data-testid="linkedin-path-card"]'
+      '[data-testid="welcome-path-linkedin"]'
     );
     await expect(linkedinPath).toBeVisible();
     await expect(linkedinPath).not.toHaveAttribute('aria-disabled', 'true');

@@ -25,6 +25,19 @@ interface DiscoveryResults {
 }
 
 /**
+ * Story 5.12: Minimal subset of GmailScanProgress (defined in
+ * src/renderer/src/types/window.d.ts) used by the discovery step JSX
+ * to drive Cancel vs. Continue button visibility. Kept local because
+ * the ambient interface lives in a `.d.ts` with `export {}` and is
+ * only re-exposed via `window.kg.gmailScan.onProgress` callback typing.
+ */
+interface LatestProgressState {
+  status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
+  discoveredContacts?: number;
+  errorMessage?: string;
+}
+
+/**
  * GmailOnboarding — Multi-step wizard for Gmail-based onboarding.
  * Renders OUTSIDE AppLayout (full-screen, no sidebar).
  *
@@ -47,6 +60,10 @@ export const GmailOnboarding: React.FC = () => {
     contactsFound: 0,
     companiesFound: 0,
   });
+  // Story 5.12: Lift latest progress so the discovery JSX can branch
+  // on status (Cancel button while 'scanning', Continue button on 'completed').
+  const [latestProgress, setLatestProgress] =
+    useState<LatestProgressState | null>(null);
 
   // Ref to track whether the component is still mounted (for async cleanup)
   const mountedRef = useRef(true);
@@ -141,6 +158,9 @@ export const GmailOnboarding: React.FC = () => {
    */
   const startDiscovery = useCallback(async () => {
     setError(null);
+    // Story 5.12: Reset progress on (re)start so a retry doesn't render
+    // a stale Continue button from a previous run.
+    setLatestProgress(null);
 
     try {
       // Subscribe to progress updates
@@ -152,13 +172,27 @@ export const GmailOnboarding: React.FC = () => {
       unsubscribeRef.current = window.kg.gmailScan.onProgress((progress) => {
         if (!mountedRef.current) return;
 
-        setResults({
-          contactsFound: progress.discoveredContacts || 0,
-          companiesFound: 0, // Companies are discovered post-scan
+        // Story 5.12: Lift latest progress to state so render can branch
+        // on status for Cancel/Continue buttons.
+        setLatestProgress({
+          status: progress.status,
+          discoveredContacts: progress.discoveredContacts,
+          errorMessage: progress.errorMessage,
         });
 
-        if (progress.status === 'completed') {
-          // Fetch final counts and transition to summary
+        setResults({
+          contactsFound: progress.discoveredContacts || 0,
+          companiesFound: progress.discoveredCompanies || 0,
+        });
+
+        if (
+          progress.status === 'completed' ||
+          progress.status === 'cancelled'
+        ) {
+          // Fetch final counts and transition to summary.
+          // Story 5.12: 'cancelled' must route the same as 'completed' —
+          // previously the listener ignored 'cancelled' and left the UI
+          // stuck on the spinner.
           fetchFinalResults();
         } else if (progress.status === 'error') {
           setError(
@@ -167,9 +201,18 @@ export const GmailOnboarding: React.FC = () => {
         }
       });
 
+      // Story 5.12: Lite-scan params — cap by 6-month window OR 100 unique
+      // senders, whichever stops first. Compute `since` once per call.
+      const sixMonthsAgoIso = new Date(
+        Date.now() - 1000 * 60 * 60 * 24 * 30 * 6
+      ).toISOString();
+
       // Trigger the scan
       // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const scanResult = await window.kg.gmailScan.start();
+      const scanResult = await window.kg.gmailScan.start({
+        since: sixMonthsAgoIso,
+        max_unique_senders: 100,
+      });
 
       if (!mountedRef.current) return;
 
@@ -182,6 +225,39 @@ export const GmailOnboarding: React.FC = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t]);
+
+  /**
+   * Story 5.14: Mark Gmail-deep-scan as pending so the next AI dedup run
+   * triggers a full-mailbox re-scan. We only set this on the very first
+   * onboarding completion — `gmail_deep_scan_completed_at` is the marker
+   * the backend writes once a deep scan has actually run, and we use its
+   * absence to guard against re-onboarding (disconnect + reconnect)
+   * re-queueing the deep scan unnecessarily.
+   *
+   * Best-effort: any error here is logged but does NOT block the user from
+   * finishing onboarding. The pending flag is a nice-to-have UX hook, not
+   * load-bearing for the rest of onboarding.
+   */
+  const queueDeepScanPending = useCallback(async () => {
+    try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      const completed = await window.kg.invoke('kg:settings:get', {
+        key: 'gmail_deep_scan_completed_at',
+      });
+      if (completed?.success && completed.data?.value) {
+        // Already ran a deep scan once — don't re-queue.
+        return;
+      }
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      await window.kg.invoke('kg:settings:update', {
+        key: 'gmail_deep_scan_pending',
+        value: 'true',
+      });
+    } catch (error) {
+      // eslint-disable-next-line no-console -- best-effort, don't block onboarding
+      console.warn('Failed to set gmail_deep_scan_pending flag:', error);
+    }
+  }, []);
 
   /**
    * Fetch final discovery results after scan completion.
@@ -202,12 +278,41 @@ export const GmailOnboarding: React.FC = () => {
       }
 
       setStep('summary');
+      void queueDeepScanPending();
     } catch {
       if (!mountedRef.current) return;
       // Still show summary even if suggestion creation fails
       setStep('summary');
+      void queueDeepScanPending();
     }
-  }, []);
+  }, [queueDeepScanPending]);
+
+  /**
+   * Story 5.12: Cancel an in-progress discovery scan.
+   * Calls the cancel IPC, then routes to summary with whatever has been
+   * discovered so far. The backend will also emit a final progress event
+   * with status='cancelled' which the listener already handles, but we
+   * call fetchFinalResults() eagerly so the UX is immediate.
+   */
+  const handleCancelDiscovery = useCallback(async () => {
+    try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      await window.kg.gmailScan.cancel();
+    } catch {
+      // Best-effort — proceed to summary regardless
+    }
+    if (!mountedRef.current) return;
+    fetchFinalResults();
+  }, [fetchFinalResults]);
+
+  /**
+   * Story 5.12: User-driven transition from discovery to summary once the
+   * scan has completed. The auto-transition via fetchFinalResults() still
+   * runs from the progress listener; this button is the manual escape.
+   */
+  const handleContinueDiscovery = useCallback(() => {
+    fetchFinalResults();
+  }, [fetchFinalResults]);
 
   /** Cancel OAuth and return to explanation step */
   const handleCancelConnect = useCallback(() => {
@@ -420,6 +525,38 @@ export const GmailOnboarding: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {/*
+            Story 5.12: Cancel button while scan is running, Continue button
+            once it completes (the auto-transition still fires from the
+            progress listener — Continue is the explicit affordance).
+          */}
+          {latestProgress?.status === 'scanning' && (
+            <div className="mt-6 flex justify-center">
+              <button
+                onClick={handleCancelDiscovery}
+                aria-label={t('onboarding.gmail.discovery.cancel')}
+                className="px-6 py-2 rounded-lg border border-border bg-card text-foreground hover:bg-accent transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                data-testid="gmail-discovery-cancel-button"
+              >
+                {t('onboarding.gmail.discovery.cancel')}
+              </button>
+            </div>
+          )}
+
+          {latestProgress?.status === 'completed' && (
+            <div className="mt-6 flex justify-center">
+              <button
+                onClick={handleContinueDiscovery}
+                aria-label={t('onboarding.gmail.discovery.continue')}
+                className="px-6 py-3 rounded-lg text-white hover:opacity-90 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                style={{ background: '#FA9819' }}
+                data-testid="gmail-discovery-continue-button"
+              >
+                {t('onboarding.gmail.discovery.continue')}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -138,6 +138,10 @@ export class ElectronAdapter {
     setContactWorkflowService(workflowResult.kgContactWorkflowService);
 
     // Phase 7: CSV Import
+    // Story 5.14: pass deep-scan deps so the first dedup run after Gmail
+    // onboarding refreshes the full mailbox first. Plugins have already
+    // loaded in Phase 6, so the GmailPlugin's scanService is reachable via
+    // pluginRegistry by the time `runFullScan` actually fires.
     const csvImport = await initializeCSVImportServices(db, {
       repositoryManager,
       kgEntityService: entityService,
@@ -149,6 +153,15 @@ export class ElectronAdapter {
       // Phone, and works_at relations — not just the Contact entity.
       // Story 10.1 C2 fix.
       kgContactRelationService: workflowResult.kgContactRelationService,
+      kgSettingsService: settingsService,
+      getGmailScanService: () => {
+        // Plugin registry resolution is deferred to call time so we always
+        // see the current plugin state — Gmail can be enabled/disabled at
+        // runtime without requiring the dedup service to be re-wired.
+        const entry = integrations.pluginRegistry.getPlugin('gmail');
+        const plugin = entry?.plugin as { scanService?: unknown } | undefined;
+        return plugin?.scanService ?? null;
+      },
     });
 
     return {

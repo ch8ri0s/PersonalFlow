@@ -12,7 +12,7 @@
  * ```
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Dialog, DialogContent } from '../ui';
 import { FormVariant } from './variants/FormVariant';
 import type {
@@ -80,6 +80,17 @@ const ContactModalInternal = (props: ContactModalProps): React.ReactElement => {
     onSubmit,
     isSubmitting,
   } = props;
+
+  const triggerRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      triggerRef.current = document.activeElement;
+    } else if (triggerRef.current instanceof HTMLElement) {
+      triggerRef.current.focus();
+      triggerRef.current = null;
+    }
+  }, [open]);
 
   const handleClose = useCallback(() => {
     if (!isSubmitting) {

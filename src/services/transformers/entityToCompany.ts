@@ -4,7 +4,7 @@
  * Converts backend snake_case entities to frontend camelCase companies
  */
 
-import type { Entity } from '../../types/database';
+import type { Entity } from '../../types/kg/entity.types';
 
 // Define minimal types needed for transformation
 interface DatabaseService {
@@ -68,7 +68,7 @@ export async function transformEntityToCompany(
   // Convert snake_case (backend) to camelCase (frontend)
   const company: Company = {
     id: entity.id,
-    name: entity.name || properties.name || '',
+    name: (entity.name ?? '') || properties.name || '',
     industry: properties.industry || null,
     website: properties.website || null,
     location: properties.location || null,

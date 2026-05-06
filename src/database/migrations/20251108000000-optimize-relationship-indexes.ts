@@ -22,8 +22,12 @@ import type Database from 'better-sqlite3-multiple-ciphers';
  *
  * SCHEMA NOTES:
  * - entities table has: id, type, name, properties, is_current, valid_from, valid_to, deleted_at, ...
- * - relations table has: id, from_entity_id, to_entity_id, relation_type, properties, confidence, deleted_at, ...
- * - relations table does NOT have: is_current, valid_from, valid_to
+ * - relations table has: id, from_entity_id, to_entity_id, relation_type, properties, confidence,
+ *   is_current, valid_from, valid_to, deleted_at, ... (is_current/valid_from/valid_to added in
+ *   migration 20251004000000-add-missing-is-current-column).
+ * - The indexes below intentionally key on `deleted_at IS NULL` for the active-row predicate
+ *   to match existing query patterns in RelationshipService; `is_current` is also available
+ *   if future indexes need stricter active-state filtering.
  */
 
 export async function up(db: Database.Database): Promise<void> {

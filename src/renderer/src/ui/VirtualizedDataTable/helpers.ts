@@ -78,7 +78,7 @@ export const loadBackendSettings = async (
   defaultPageSize: number
 ): Promise<number> => {
   try {
-    const response = await settingsClient['get-all']();
+    const response = await settingsClient.getAll();
     if (response?.success && response.data) {
       return (response.data.contactsPerPage as number) || defaultPageSize;
     }
@@ -98,7 +98,7 @@ export const updateBackendPageSize = async (
   pageSize: number
 ): Promise<void> => {
   try {
-    await settingsClient.update( {
+    await settingsClient.update({
       contactsPerPage: pageSize,
       companiesPerPage: pageSize,
     });

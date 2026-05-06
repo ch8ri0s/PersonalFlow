@@ -107,6 +107,10 @@ const HANDLER_DIR = join(ROOT, 'src/electron/handlers/migrated');
 const PLUGIN_HANDLER_DIR = join(ROOT, 'src/plugins');
 const MAIN_INDEX_PATH = join(ROOT, 'src/main/index.ts');
 const PRELOAD_PATH = join(ROOT, 'src/main/preload.ts');
+const PRELOAD_CHANNELS_HELPER_PATH = join(
+  ROOT,
+  'src/main/preload/helpers/channels.ts'
+);
 
 // Merge factory-registered channels + plugin channels + main-process channels
 const factoryChannels = extractHandlerChannels(HANDLER_DIR);
@@ -217,7 +221,9 @@ describe('IPC Contract Integrity', () => {
 
   describe('registry mirrors preload source', () => {
     it('channel registry prefixes match preload.ts ALLOWED_CHANNEL_PREFIXES', () => {
-      const sourcePrefixes = extractPreloadPrefixesFromSource(PRELOAD_PATH);
+      const sourcePrefixes = extractPreloadPrefixesFromSource(
+        PRELOAD_CHANNELS_HELPER_PATH
+      );
       const registryPrefixes = [...PRELOAD_PREFIXES].sort();
 
       expect(registryPrefixes).toEqual(sourcePrefixes);

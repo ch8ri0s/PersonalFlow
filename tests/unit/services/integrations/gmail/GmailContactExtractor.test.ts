@@ -65,10 +65,10 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
     ctx = makeCtx();
   });
 
-  it('initialises from_count=1, to_count=0 for a From header contact', () => {
+  it('initialises from_count=1, to_count=0 for a From header contact', async () => {
     const msg = makeMessage([{ name: 'From', value: 'alice@example.com' }]);
 
-    extractContactsFromMessage(msg, ctx);
+    await extractContactsFromMessage(msg, ctx);
 
     const contact = ctx.discoveredContacts.get('alice@example.com');
     expect(contact).toBeDefined();
@@ -76,10 +76,10 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
     expect(contact!.to_count).toBe(0);
   });
 
-  it('initialises from_count=0, to_count=1 for a To header contact', () => {
+  it('initialises from_count=0, to_count=1 for a To header contact', async () => {
     const msg = makeMessage([{ name: 'To', value: 'bob@example.com' }]);
 
-    extractContactsFromMessage(msg, ctx);
+    await extractContactsFromMessage(msg, ctx);
 
     const contact = ctx.discoveredContacts.get('bob@example.com');
     expect(contact).toBeDefined();
@@ -87,10 +87,10 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
     expect(contact!.to_count).toBe(1);
   });
 
-  it('initialises from_count=0, to_count=1 for a Cc header contact', () => {
+  it('initialises from_count=0, to_count=1 for a Cc header contact', async () => {
     const msg = makeMessage([{ name: 'Cc', value: 'carol@example.com' }]);
 
-    extractContactsFromMessage(msg, ctx);
+    await extractContactsFromMessage(msg, ctx);
 
     const contact = ctx.discoveredContacts.get('carol@example.com');
     expect(contact).toBeDefined();
@@ -98,7 +98,7 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
     expect(contact!.to_count).toBe(1);
   });
 
-  it('increments from_count on second From encounter', () => {
+  it('increments from_count on second From encounter', async () => {
     const msg1 = makeMessage(
       [{ name: 'From', value: 'alice@example.com' }],
       '1700000000000'
@@ -108,15 +108,15 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
       '1700000001000'
     );
 
-    extractContactsFromMessage(msg1, ctx);
-    extractContactsFromMessage(msg2, ctx);
+    await extractContactsFromMessage(msg1, ctx);
+    await extractContactsFromMessage(msg2, ctx);
 
     const contact = ctx.discoveredContacts.get('alice@example.com');
     expect(contact!.from_count).toBe(2);
     expect(contact!.to_count).toBe(0);
   });
 
-  it('increments to_count on second To encounter', () => {
+  it('increments to_count on second To encounter', async () => {
     const msg1 = makeMessage(
       [{ name: 'To', value: 'bob@example.com' }],
       '1700000000000'
@@ -126,15 +126,15 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
       '1700000001000'
     );
 
-    extractContactsFromMessage(msg1, ctx);
-    extractContactsFromMessage(msg2, ctx);
+    await extractContactsFromMessage(msg1, ctx);
+    await extractContactsFromMessage(msg2, ctx);
 
     const contact = ctx.discoveredContacts.get('bob@example.com');
     expect(contact!.to_count).toBe(2);
     expect(contact!.from_count).toBe(0);
   });
 
-  it('tracks both directions independently for the same address', () => {
+  it('tracks both directions independently for the same address', async () => {
     // alice sent us an email (From), then we replied (To)
     const inbound = makeMessage(
       [{ name: 'From', value: 'alice@example.com' }],
@@ -145,8 +145,8 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
       '1700000001000'
     );
 
-    extractContactsFromMessage(inbound, ctx);
-    extractContactsFromMessage(outbound, ctx);
+    await extractContactsFromMessage(inbound, ctx);
+    await extractContactsFromMessage(outbound, ctx);
 
     const contact = ctx.discoveredContacts.get('alice@example.com');
     expect(contact!.from_count).toBe(1);
@@ -154,9 +154,9 @@ describe('GmailContactExtractor — directionality (38.3)', () => {
     expect(contact!.occurrence_count).toBe(2);
   });
 
-  it('skips user own email and does not create contact', () => {
+  it('skips user own email and does not create contact', async () => {
     const msg = makeMessage([{ name: 'From', value: 'me@test.com' }]);
-    extractContactsFromMessage(msg, ctx);
+    await extractContactsFromMessage(msg, ctx);
     expect(ctx.discoveredContacts.size).toBe(0);
   });
 });

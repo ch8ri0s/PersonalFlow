@@ -975,6 +975,8 @@ i18n.use(initReactI18next).init({
               findingContacts: 'Finding contacts...',
               contactsFound: 'contacts',
               companiesFound: 'companies',
+              cancel: 'Cancel',
+              continue: 'Continue',
             },
             summary: {
               title: 'Discovery Complete!',

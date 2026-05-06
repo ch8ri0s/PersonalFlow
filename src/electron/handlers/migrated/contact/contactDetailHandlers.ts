@@ -6,10 +6,12 @@
  * for the Contact Detail Page.
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactDetailHandlerServices } from './contact-detail-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
-import type { Entity, Relation } from '../../../../types/kg';
+import { isContact } from '../../../../services/kg/entityType';
+import type { Entity } from '../../../../types/kg';
+import type { Relation } from '../../../../services/kg/RelationshipService.types';
 
 /**
  * Company structure (camelCase for frontend) for employment
@@ -268,7 +270,7 @@ function transformToNote(entity: Entity): ContactNote {
  */
 async function fetchBatchLastInteractions(
   contactIds: string[],
-  services: Services
+  services: ContactDetailHandlerServices
 ): Promise<Map<string, LastInteraction>> {
   const result = new Map<string, LastInteraction>();
 
@@ -371,7 +373,7 @@ async function fetchBatchLastInteractions(
  */
 async function fetchLastInteraction(
   contactId: string,
-  services: Services
+  services: ContactDetailHandlerServices
 ): Promise<LastInteraction> {
   // Get all interactions (notes via has_note, meetings/calls via participated_in)
   const interactionRelations =
@@ -433,7 +435,7 @@ async function fetchLastInteraction(
  */
 export function registerContactDetailHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactDetailHandlerServices
 ): void {
   // ===== GET CONTACT DETAIL =====
   factory.register({
@@ -473,7 +475,7 @@ export function registerContactDetailHandlers(
       const contactEntity = contactResult.data;
 
       // Verify it's a Contact type
-      if (contactEntity.type !== 'Contact') {
+      if (!isContact(contactEntity)) {
         return {
           success: false,
           error: 'Entity is not a Contact',

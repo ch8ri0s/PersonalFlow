@@ -57,6 +57,58 @@ export class RelationshipQueryService extends BaseService {
    * // Find orphaned emails (not connected to any contact)
    * const orphans = await relationshipService.findOrphanedEntities('Email');
    */
+  /**
+   * Find distinct to_entity_ids reached from any of the given from_entity_ids
+   * via the specified relation type. Used for orphan-cleanup workflows that
+   * need to discover targets linked to a set of sources before those sources
+   * are removed (e.g. discovering Company entities linked to a set of Contacts
+   * before deleting the Contacts).
+   *
+   * Chunks the IN-clause inside RelationRepository to stay under SQLite's
+   * 999-parameter limit.
+   */
+  async findToEntityIdsByFromIds(
+    fromEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>> {
+    return safeExecute(
+      async () => {
+        const ids = this.relationRepo.findToEntityIdsByFromIds(
+          fromEntityIds,
+          relationType
+        );
+        return [...ids];
+      },
+      {
+        service: this.serviceName,
+        operation: 'findToEntityIdsByFromIds',
+      }
+    );
+  }
+
+  /**
+   * Filter the given entity IDs down to those still current AND with no
+   * active incoming relation of the specified type. Returns the IDs that
+   * are now orphans and can safely be deleted.
+   */
+  async findOrphanedEntityIds(
+    candidateEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>> {
+    return safeExecute(
+      async () => {
+        return this.relationRepo.findOrphanedEntityIds(
+          candidateEntityIds,
+          relationType
+        );
+      },
+      {
+        service: this.serviceName,
+        operation: 'findOrphanedEntityIds',
+      }
+    );
+  }
+
   async findOrphanedEntities(
     entityType?: string
   ): Promise<ServiceResult<any[]>> {
@@ -230,7 +282,6 @@ export class RelationshipQueryService extends BaseService {
       source_metadata: properties.source_metadata,
       is_encrypted: Boolean(row.is_encrypted),
       encryption_key_id: row.encryption_key_id,
-      encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
       is_current: Boolean(row.is_current),

@@ -46,8 +46,8 @@ const MCPSettingsSection: FC = () => {
     const loadState = async () => {
       try {
         const [settingResult, dbInfoResult] = await Promise.all([
-          settingsClient.get( { key: 'mcp_enabled' }),
-          settingsClient['get-database-info'](),
+          settingsClient.get({ key: 'mcp_enabled' }),
+          settingsClient.getDatabaseInfo(),
         ]);
 
         if (!isMounted) return;
@@ -57,7 +57,10 @@ const MCPSettingsSection: FC = () => {
           settingResult.data !== null &&
           settingResult.data !== undefined
         ) {
-          setMcpEnabled((settingResult.data as any) === true || (settingResult.data as any)?.value === true);
+          setMcpEnabled(
+            (settingResult.data as any) === true ||
+              (settingResult.data as any)?.value === true
+          );
         }
 
         if (dbInfoResult?.success && dbInfoResult.data?.database_path) {
@@ -82,7 +85,7 @@ const MCPSettingsSection: FC = () => {
       setIsToggling(true);
       setStatusMessage(null);
       try {
-        const result = await settingsClient.update( {
+        const result = await settingsClient.update({
           key: 'mcp_enabled',
           value: checked,
         });

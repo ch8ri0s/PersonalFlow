@@ -127,7 +127,7 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
 
   const loadSettings = useCallback(async () => {
     try {
-      const result = (await settingsClient['get-all']()) as any;
+      const result = (await settingsClient.getAll()) as any;
       if (!result?.success || !result.data) return;
       const d = result.data;
       if (isAIMode(d['ai.mode'])) setMode(d['ai.mode']);

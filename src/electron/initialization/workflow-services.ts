@@ -102,7 +102,7 @@ export async function initializeWorkflowServices(
 
   const kgContactWorkflowService = new ContactWorkflowService(
     db,
-    kgEntityService,
+    kgEntityService as unknown as EntityServiceFacade,
     kgRelationshipService,
     kgSearchService,
     validationService,

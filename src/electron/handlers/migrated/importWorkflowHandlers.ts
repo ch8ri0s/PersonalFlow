@@ -4,13 +4,13 @@
  * Handles bulk data import and global deduplication operations
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { ImportWorkflowHandlerServices } from './import-workflow-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerImportWorkflowHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ImportWorkflowHandlerServices
 ): void {
   // ===== IMPORT WORKFLOW =====
   factory.register({

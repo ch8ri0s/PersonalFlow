@@ -347,6 +347,81 @@ describe('ConflictDetectionService', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('Sync state not found');
     });
+
+    // Regression for audit follow-up #5: prefer-newest used entity.valid_from
+    // (creation-only, also unmapped from rows -> always undefined) and so the
+    // local side always lost to Apple. The fix sources local time from
+    // entity.updated_at, which is re-stamped on every UPDATE.
+    describe("'newest' strategy", () => {
+      it('should pick local value when entity.updated_at is after apple modification_date', async () => {
+        mockSyncStateRepo.findById.mockResolvedValue(makeSyncState());
+
+        // Local entity was edited AFTER apple's last change.
+        mockEntityService.getEntity.mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-1',
+            properties: { first_name: 'Jonathan' },
+            // ISO string returned from EntityRepository (mapRowToEntity stamps Date,
+            // but production reads from facade which serialises). Test both shapes.
+            updated_at: '2026-04-01T12:00:00.000Z',
+            // valid_from intentionally absent — proves we no longer depend on it.
+          },
+        });
+
+        mockBridge.getById.mockResolvedValue({
+          id: 'APPLE-123',
+          first_name: 'Johnny',
+          modification_date: '2026-03-01T00:00:00.000Z',
+        });
+        mockBridge.update.mockResolvedValue({ id: 'APPLE-123' });
+
+        const result = await service.resolveConflict('sync-1', {
+          resolution_strategy: 'newest',
+          field_name: 'first_name',
+        });
+
+        expect(result.success).toBe(true);
+        // Local wins because updated_at (2026-04-01) > modification_date (2026-03-01)
+        expect(result.applied_value).toBe('Jonathan');
+        expect(mockBridge.update).toHaveBeenCalledWith(
+          'APPLE-123',
+          expect.objectContaining({ first_name: 'Jonathan' })
+        );
+      });
+
+      it('should pick apple value when apple modification_date is after entity.updated_at', async () => {
+        mockSyncStateRepo.findById.mockResolvedValue(makeSyncState());
+
+        mockEntityService.getEntity.mockResolvedValue({
+          success: true,
+          data: {
+            id: 'contact-1',
+            properties: { first_name: 'Jonathan' },
+            updated_at: '2026-01-15T10:00:00.000Z',
+          },
+        });
+
+        mockBridge.getById.mockResolvedValue({
+          id: 'APPLE-123',
+          first_name: 'Johnny',
+          modification_date: '2026-03-01T00:00:00.000Z',
+        });
+        mockBridge.update.mockResolvedValue({ id: 'APPLE-123' });
+
+        const result = await service.resolveConflict('sync-1', {
+          resolution_strategy: 'newest',
+          field_name: 'first_name',
+        });
+
+        expect(result.success).toBe(true);
+        expect(result.applied_value).toBe('Johnny');
+        expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+          'contact-1',
+          expect.objectContaining({ first_name: 'Johnny' })
+        );
+      });
+    });
   });
 
   describe('resolveAllConflicts', () => {

@@ -124,6 +124,10 @@ describe('Gmail IPC Handlers - Zod Schema Validation', () => {
         }),
         forceReloadCredentials: vi.fn().mockResolvedValue({ success: true }),
         disconnect: vi.fn().mockResolvedValue({ success: true }),
+        disconnectAndCleanup: vi.fn().mockResolvedValue({
+          success: true,
+          data: { scan_cancelled: false, suggestions_cleared: 0 },
+        }),
       } as any,
       kgEntityService: {
         queryEntities: vi.fn().mockResolvedValue({

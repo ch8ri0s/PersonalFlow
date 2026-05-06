@@ -22,7 +22,7 @@ import { DataSourceScanOrchestrator } from '../../services/kg/integrations/scann
 import { ScanSkipCache } from '../../services/kg/integrations/scanning/ScanSkipCache';
 import { registerGmailHandlers } from './handlers/gmailHandlers';
 import { registerDataSourceHandlers } from '../../electron/handlers/migrated/dataSourceHandlers';
-import type { Services } from '../../types/serviceManager';
+import type { GmailHandlerServices } from './handlers/handler-services.types';
 
 /**
  * Gmail plugin — loads Gmail service, scan service, connector, IPC handlers,
@@ -80,7 +80,7 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
       ctx.connectorRegistry.register(connector);
       this._connector = connector;
 
-      // Build a minimal Services-compatible adapter for the legacy handler API
+      // Build the narrow GmailHandlerServices object passed to factories
       const services = this.buildServicesAdapter(ctx);
 
       // Register all Gmail IPC handlers via the factory — accumulate returned channel lists
@@ -204,28 +204,22 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
     }
   }
 
-  /** Build a minimal Services-shaped adapter for legacy handler functions. */
   /**
-   * Build a minimal Services-shaped adapter for legacy handler functions.
-   *
-   * The double-cast (as unknown as Services) is intentional: this object is a
-   * purposely partial shim that satisfies only the fields Gmail handlers access.
-   * Missing fields will throw at runtime if a handler ever accesses them — this
-   * is a known trade-off of the migration bridge pattern.
-   *
-   * TODO(Story 34.2): migrate handlers off the Services aggregate type so each
-   * handler receives only its actual dependencies, eliminating this adapter.
+   * Build the narrow {@link GmailHandlerServices} object the handler factories
+   * accept. Replaces the previous `as unknown as Services` adapter — every
+   * field the handlers consume is now type-checked at compile time.
    */
-  private buildServicesAdapter(ctx: ElectronConnectorContext): Services {
+  private buildServicesAdapter(
+    ctx: ElectronConnectorContext
+  ): GmailHandlerServices {
     return {
       gmailService: this._gmailService,
       gmailScanService: this._gmailScanService,
+      kgEntityService: ctx.entityService,
+      kgRelationshipService: ctx.relationshipService,
       suggestionRepository: ctx.suggestionRepository,
       activityRegistryService: ctx.activityRegistryService,
       db: ctx.db,
-      kgEntityService: ctx.entityService as any,
-      kgRelationshipService: ctx.relationshipService as any,
-      kgSearchService: ctx.searchService as any,
-    } as unknown as Services;
+    };
   }
 }

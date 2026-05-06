@@ -7,7 +7,7 @@
  */
 
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { SuggestionHandlerServices } from './suggestion-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
@@ -19,7 +19,7 @@ let suggestionService: SuggestionApprovalService | null = null;
  * Initialize suggestion service lazily
  */
 function getSuggestionService(
-  services: Services
+  services: SuggestionHandlerServices
 ): SuggestionApprovalService | null {
   if (!suggestionService && services.db && services.kgEntityService) {
     suggestionService = new SuggestionApprovalService(services.db, {
@@ -38,7 +38,7 @@ const SERVICE_UNAVAILABLE_RESPONSE = {
 
 export function registerSuggestionHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SuggestionHandlerServices
 ): void {
   // Suggestion: List pending suggestions
   factory.register({

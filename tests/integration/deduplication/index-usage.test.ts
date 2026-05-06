@@ -21,7 +21,10 @@ import {
   QueryPlanAssertions,
   createQueryPlanAssertions,
 } from '../../helpers/queryPlanAssertions';
-import { generateDedupeKey, generatePrimaryDedupeKey } from '../../../src/utils/hashUtils';
+import {
+  generateDedupeKey,
+  generatePrimaryDedupeKey,
+} from '../../../src/utils/hashUtils';
 import { EmailNormalizer } from '../../../src/services/kg/workflows/deduplication/normalization/EmailNormalizer';
 import { PhoneNormalizer } from '../../../src/services/kg/workflows/deduplication/normalization/PhoneNormalizer';
 
@@ -43,7 +46,6 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
         properties TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'test',
-        encrypted_properties BLOB,
         embedding BLOB,
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL,
@@ -95,7 +97,10 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
 
     const emailKey = generateDedupeKey(normalizedEmail);
     const phoneKey = generateDedupeKey(normalizedPhone);
-    const primaryKey = generatePrimaryDedupeKey(normalizedEmail, normalizedPhone);
+    const primaryKey = generatePrimaryDedupeKey(
+      normalizedEmail,
+      normalizedPhone
+    );
 
     const properties = {
       email,
@@ -111,10 +116,12 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
     };
 
     const now = new Date().toISOString();
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
       VALUES (?, 'Contact', ?, ?, 1, ?, ?)
-    `).run(id, name, JSON.stringify(properties), now, now);
+    `
+    ).run(id, name, JSON.stringify(properties), now, now);
 
     testEntityIds.push(id);
     return id;
@@ -215,7 +222,8 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
       }
 
       // Calculate statistics
-      const avgTime = lookupTimes.reduce((a, b) => a + b, 0) / lookupTimes.length;
+      const avgTime =
+        lookupTimes.reduce((a, b) => a + b, 0) / lookupTimes.length;
       const maxTime = Math.max(...lookupTimes);
       const minTime = Math.min(...lookupTimes);
 
@@ -238,7 +246,10 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
       const phoneNormalizer = new PhoneNormalizer();
       const normalizedEmail = emailNormalizer.normalize(email);
       const normalizedPhone = phoneNormalizer.normalize(phone);
-      const primaryKey = generatePrimaryDedupeKey(normalizedEmail, normalizedPhone);
+      const primaryKey = generatePrimaryDedupeKey(
+        normalizedEmail,
+        normalizedPhone
+      );
 
       // Hash-based lookup SQL
       const hashSql = `
@@ -270,8 +281,10 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
         propTimes.push(performance.now() - start);
       }
 
-      const avgHashTime = hashTimes.reduce((a, b) => a + b, 0) / hashTimes.length;
-      const avgPropTime = propTimes.reduce((a, b) => a + b, 0) / propTimes.length;
+      const avgHashTime =
+        hashTimes.reduce((a, b) => a + b, 0) / hashTimes.length;
+      const avgPropTime =
+        propTimes.reduce((a, b) => a + b, 0) / propTimes.length;
 
       console.log(`Performance comparison:`);
       console.log(`  Hash-based avg: ${avgHashTime.toFixed(3)}ms`);
@@ -331,7 +344,10 @@ describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
     });
 
     it('should get raw query plan details', () => {
-      const plan = queryPlan.getQueryPlan('SELECT * FROM entities WHERE id = ?', ['test-id']);
+      const plan = queryPlan.getQueryPlan(
+        'SELECT * FROM entities WHERE id = ?',
+        ['test-id']
+      );
       expect(Array.isArray(plan)).toBe(true);
     });
 

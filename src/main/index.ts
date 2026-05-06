@@ -371,7 +371,7 @@ async function registerServiceHandlers(window: BrowserWindow): Promise<void> {
   logger.info('All IPC handlers registered successfully');
 
   // Notify renderer AFTER handlers are registered (prevents race condition
-  // where renderer calls kg:settings:get-all before handler exists)
+  // where renderer calls kg:settings:getAll before handler exists)
   notifyRendererServicesReady(window);
 
   logger.info('Main window and services initialization complete');

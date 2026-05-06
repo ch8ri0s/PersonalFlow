@@ -5,6 +5,8 @@
  * Backend convention: snake_case for database operations
  */
 
+import type { Relation } from '../../services/kg/RelationshipService.types';
+
 export type EntityType =
   // Core entities
   | 'User'
@@ -46,12 +48,10 @@ export interface Entity {
   // Knowledge Graph metadata
   confidence: number;
   source?: string;
-  source_metadata?: Record<string, any>;
 
   // Encryption
   is_encrypted?: number;
   encryption_key_id?: string;
-  encrypted_properties?: Buffer;
 
   // Temporal
   valid_from?: string;
@@ -59,33 +59,16 @@ export interface Entity {
   is_current: number;
 
   // Audit
-  created_at: string;
-  updated_at: string;
+  /**
+   * Persistence timestamps (ISO 8601). Always populated by the repository layer
+   * at runtime; declared optional for forward compatibility with synthetic
+   * entities (e.g. test fixtures, in-memory mocks).
+   */
+  created_at?: string;
+  updated_at?: string;
   deleted_at: string | null;
   created_by?: string;
   updated_by?: string;
-}
-
-export interface Relation {
-  id: string;
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  properties: Record<string, any> | null;
-
-  // Metadata
-  confidence: number;
-  source?: string;
-
-  // Temporal
-  is_current: number;
-  valid_from?: string;
-  valid_to?: string;
-
-  // Audit
-  created_at: string;
-  updated_at: string;
-  deleted_at: string | null;
 }
 
 export interface EntityCreateData {

@@ -194,34 +194,6 @@ function validateInitializedServices(services: Services | null): boolean {
 }
 
 /**
- * Log Apple Contacts integration status (macOS only)
- */
-async function logAppleContactsStatus(services: Services): Promise<void> {
-  if (process.platform !== 'darwin' || !services.appleSyncService) {
-    return;
-  }
-
-  try {
-    const appleStatus = await services.appleSyncService.getStatus();
-    if (appleStatus.success && appleStatus.data) {
-      logger.info('Apple Contacts integration status:', {
-        connected: appleStatus.data.connected,
-        available: appleStatus.data.available,
-        permission: appleStatus.data.permission,
-        lastSync: appleStatus.data.lastSync,
-        reason: appleStatus.data.reason,
-      });
-    } else {
-      logger.warn('Failed to get Apple Contacts status:', appleStatus.error);
-    }
-  } catch (error) {
-    logger.warn('Error checking Apple Contacts status:', {
-      error: error as Error,
-    });
-  }
-}
-
-/**
  * Notify renderer that services are ready
  */
 function notifyRendererServicesReady(mainWindow: BrowserWindow): void {
@@ -307,9 +279,6 @@ async function initializeServicesAndHandlers(
         // Don't fail startup if connectors fail to initialize
       }
     }
-
-    // Phase 5: Log platform-specific status (non-blocking — don't delay handler registration)
-    void logAppleContactsStatus(services!);
 
     // Ensure deferred initialization completes before we finish
     await deferredInitPromise;

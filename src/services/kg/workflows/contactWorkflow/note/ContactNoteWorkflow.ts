@@ -221,7 +221,8 @@ export class ContactNoteWorkflow {
 
     // Pre-transaction: verify note exists
     const existing = await this.entityService.getEntity(noteId);
-    if (!existing.success || !isNote(existing.data)) {
+    const existingData = existing.data;
+    if (!existing.success || !existingData || !isNote(existingData)) {
       return { success: false, error: 'Note not found', data: undefined };
     }
 
@@ -230,7 +231,7 @@ export class ContactNoteWorkflow {
     const sanitizedTitle =
       params.title === undefined ? undefined : stripHtmlTags(params.title);
 
-    const existingProps = existing.data.properties || {};
+    const existingProps = existingData.properties || {};
     const filePath = existingProps.file_path;
 
     // Read old content for backlink diffing

@@ -277,7 +277,9 @@ describe('TagNormalizationService runtime flow', () => {
       .all() as Array<{ id: string; name: string; properties: string }>;
 
     expect(tags).toHaveLength(4);
-    const tagNames = tags.map((t) => t.name.toLowerCase()).sort();
+    const tagNames = tags
+      .map((t) => t.name.toLowerCase())
+      .sort((a, b) => a.localeCompare(b));
     expect(tagNames).toEqual(['marketing', 'partner', 'sales', 'vip']);
 
     // Verify tagged_with relations
@@ -298,11 +300,11 @@ describe('TagNormalizationService runtime flow', () => {
     const vipTag = tags.find((t) => t.name.toLowerCase() === 'vip')!;
     const vipRelations = relations.filter((r) => r.to_entity_id === vipTag.id);
     expect(vipRelations).toHaveLength(3);
-    expect(vipRelations.map((r) => r.from_entity_id).sort()).toEqual([
-      'c1',
-      'c2',
-      'comp1',
-    ]);
+    expect(
+      vipRelations
+        .map((r) => r.from_entity_id)
+        .sort((a, b) => a.localeCompare(b))
+    ).toEqual(['c1', 'c2', 'comp1']);
   });
 
   it('uses generateTagColor (not default #3B82F6) for runtime-created tags', async () => {

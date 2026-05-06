@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Public facade for the settings surface. Composes three sub-services
+ * (AppSettings, UserPreferences, GdprConsent) and delegates each public
+ * method to the right one. Four methods stay on the facade itself
+ * because they cross sub-bucket boundaries or have no dependencies:
+ *   - exportUserData / deleteUserData: aggregate all three buckets for
+ *     GDPR access/erasure flows.
+ *   - getDatabaseInfo: pure fs/path inspection, no service deps.
+ *   - getEncryptionStatus: needs `appSettings.getSetting(...)` for the
+ *     `encryption_enabled_date` lookup, so it lives here to keep the
+ *     cross-bucket call explicit.
+ *
+ * Phase 2.6a split — replaces the monolithic `SettingsService` class
+ * (1307 LOC) with a thin facade + per-concern modules. The legacy file
+ * `src/services/kg/SettingsService.ts` re-exports this class as
+ * `SettingsService` so the 25 existing import sites (production + tests)
+ * keep resolving unchanged.
+ *
+ * The `safeExecute`/telemetry service-name string `'SettingsService'`
+ * is preserved at the facade level for continuity; each sub-service uses
+ * its own name internally.
+ */
+
+import fs from 'fs';
+import * as path from 'path';
+import { BaseService } from '../../BaseService';
+import type { ServiceResult } from '../../../types/services';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import { logger } from '../../../utils/logger';
+import { safeExecute } from '../../../utils/modernErrorHandling';
+import { DatabaseEncryptionService } from '../../database/security/DatabaseEncryptionService';
+import { paths } from '../../../electron/appSetup';
+import { AppSettingsService } from './appSettings/AppSettingsService';
+import { UserPreferencesService } from './preferences/UserPreferencesService';
+import { GdprConsentService } from './gdpr/GdprConsentService';
+import { extractEntities } from './helpers/extractEntities';
+import type {
+  SettingEntity,
+  SettingOptions,
+} from './appSettings/AppSettingsService.types';
+import type {
+  PreferenceEntity,
+  PreferenceOptions,
+} from './preferences/UserPreferencesService.types';
+import type {
+  ConsentEntity,
+  ConsentOptions,
+} from './gdpr/GdprConsentService.types';
+
+// `entityService` and `transactionManager` stay as `any` until Phase 3.1
+// narrows them to the proper facade types — alias indirection removed
+// per Sonar typescript:S6564.
+
+export interface DatabaseInfo {
+  database_path: string;
+  file_size_bytes: number;
+  last_modified: string;
+  mcp_server_path?: string;
+}
+
+export interface EncryptionStatus {
+  is_encrypted: boolean;
+  encryption_method: string | null;
+  cipher_version: string | null;
+  enabled_date: string | null;
+}
+
+export class SettingsServiceFacade extends BaseService {
+  private readonly appSettings: AppSettingsService;
+  private readonly userPreferences: UserPreferencesService;
+  private readonly gdprConsent: GdprConsentService;
+  // Held on the facade as well so cross-bucket flows
+  // (`deleteUserData`) can enumerate-and-delete entities directly,
+  // matching the monolithic `SettingsService` behavior verbatim.
+  private readonly entityService: any;
+
+  constructor(
+    db: IDatabaseAccess,
+    entityService: any, // Will be injected
+    transactionManager?: any // Optional for now to maintain backward compatibility
+  ) {
+    super('SettingsService', db as any);
+    this.entityService = entityService;
+
+    this.appSettings = new AppSettingsService(db, {
+      entityService,
+      transactionManager,
+    });
+
+    this.userPreferences = new UserPreferencesService(db, {
+      entityService,
+    });
+
+    this.gdprConsent = new GdprConsentService(db, {
+      entityService,
+    });
+  }
+
+  protected async initializeService(): Promise<void> {
+    // Defer default-settings seeding to AppSettingsService.initializeService
+    await this.appSettings.initialize();
+  }
+
+  // -------------------------------------------------------------------
+  // App Settings — delegate to AppSettingsService
+  // -------------------------------------------------------------------
+
+  /**
+   * Get a setting value by key
+   */
+  getSetting(key: string, userId?: string): Promise<ServiceResult<unknown>> {
+    return this.appSettings.getSetting(key, userId);
+  }
+
+  /**
+   * Set a setting value
+   */
+  setSetting(options: SettingOptions): Promise<ServiceResult<SettingEntity>> {
+    return this.appSettings.setSetting(options);
+  }
+
+  /**
+   * Get all settings for a category
+   */
+  getSettingsByCategory(
+    category: string,
+    userId?: string
+  ): Promise<ServiceResult<SettingEntity[]>> {
+    return this.appSettings.getSettingsByCategory(category, userId);
+  }
+
+  /**
+   * Get all settings as a key-value map
+   * Filters out internal OAuth state keys
+   */
+  getAllSettings(
+    userId?: string
+  ): Promise<ServiceResult<Record<string, any>>> {
+    return this.appSettings.getAllSettings(userId);
+  }
+
+  /**
+   * Update multiple settings at once (bulk update)
+   * Uses Unit of Work pattern for atomicity if TransactionManager is available
+   */
+  updateSettings(
+    settings: Record<string, any>,
+    userId?: string
+  ): Promise<ServiceResult<Record<string, any>>> {
+    return this.appSettings.updateSettings(settings, userId);
+  }
+
+  /**
+   * Delete a setting
+   */
+  deleteSetting(key: string, userId?: string): Promise<ServiceResult<void>> {
+    return this.appSettings.deleteSetting(key, userId);
+  }
+
+  // -------------------------------------------------------------------
+  // User Preferences — delegate to UserPreferencesService
+  // -------------------------------------------------------------------
+
+  /**
+   * Set user preferences for a category
+   */
+  setPreferences(
+    options: PreferenceOptions
+  ): Promise<ServiceResult<PreferenceEntity>> {
+    return this.userPreferences.setPreferences(options);
+  }
+
+  /**
+   * Get user preferences for a category
+   */
+  getPreferences(
+    category: string,
+    userId: string
+  ): Promise<ServiceResult<Record<string, any>>> {
+    return this.userPreferences.getPreferences(category, userId);
+  }
+
+  /**
+   * Get all user preferences
+   */
+  getAllPreferences(
+    userId: string
+  ): Promise<ServiceResult<Record<string, Record<string, any>>>> {
+    return this.userPreferences.getAllPreferences(userId);
+  }
+
+  // -------------------------------------------------------------------
+  // GDPR Consent — delegate to GdprConsentService
+  // -------------------------------------------------------------------
+
+  /**
+   * Record user consent
+   */
+  recordConsent(
+    options: ConsentOptions
+  ): Promise<ServiceResult<ConsentEntity>> {
+    return this.gdprConsent.recordConsent(options);
+  }
+
+  /**
+   * Check if user has granted specific consent
+   */
+  hasConsent(
+    consentType: string,
+    userId: string
+  ): Promise<ServiceResult<boolean>> {
+    return this.gdprConsent.hasConsent(consentType, userId);
+  }
+
+  /**
+   * Get all consent records for a user
+   */
+  getUserConsents(userId: string): Promise<ServiceResult<ConsentEntity[]>> {
+    return this.gdprConsent.getUserConsents(userId);
+  }
+
+  /**
+   * Revoke consent
+   */
+  revokeConsent(
+    consentType: string,
+    userId: string
+  ): Promise<ServiceResult<void>> {
+    return this.gdprConsent.revokeConsent(consentType, userId);
+  }
+
+  // -------------------------------------------------------------------
+  // Facade-owned: cross-bucket GDPR aggregation
+  // -------------------------------------------------------------------
+
+  /**
+   * Export all user data (for GDPR compliance)
+   */
+  async exportUserData(
+    userId: string
+  ): Promise<ServiceResult<Record<string, any>>> {
+    return safeExecute(
+      async () => {
+        const userData: Record<string, any> = {};
+
+        // Get all settings for user
+        const settingsResult = await this.getAllSettings(userId);
+        userData.settings = settingsResult.data || {};
+
+        // Get all preferences for user
+        const preferencesResult = await this.getAllPreferences(userId);
+        userData.preferences = preferencesResult.data || {};
+
+        // Get all consent records
+        const consentsResult = await this.getUserConsents(userId);
+        userData.consents = consentsResult.data || [];
+
+        return userData;
+      },
+      {
+        service: this.serviceName,
+        operation: 'exportUserData',
+      }
+    );
+  }
+
+  /**
+   * Delete all user data (for GDPR compliance)
+   */
+  async deleteUserData(userId: string): Promise<ServiceResult<void>> {
+    return safeExecute(
+      async () => {
+        // Delete all user settings
+        const settingsResult = await this.entityService.queryEntities(
+          {
+            type: 'Setting',
+            properties: { user_id: userId },
+          },
+          {
+            service: this.serviceName,
+            operation: 'deleteUserData',
+          }
+        );
+
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const settingsEntities = extractEntities(settingsResult);
+        for (const setting of settingsEntities) {
+          await this.entityService.deleteEntity(setting.id, userId);
+        }
+
+        // Delete all user preferences
+        const preferencesResult = await this.entityService.queryEntities(
+          {
+            type: 'Preference',
+            properties: { user_id: userId },
+          },
+          {
+            service: this.serviceName,
+            operation: 'operation',
+          }
+        );
+
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const preferencesEntities = extractEntities(preferencesResult);
+        for (const preference of preferencesEntities) {
+          await this.entityService.deleteEntity(preference.id, userId);
+        }
+
+        // Delete all user consent records
+        const consentsResult = await this.entityService.queryEntities({
+          type: 'Consent',
+          properties: { user_id: userId },
+        });
+
+        // Use extractEntities helper to properly handle EntityQueryResult structure
+        const consentsEntities = extractEntities(consentsResult);
+        for (const consent of consentsEntities) {
+          await this.entityService.deleteEntity(consent.id, userId);
+        }
+      },
+      {
+        service: this.serviceName,
+        operation: 'deleteUserData',
+      }
+    );
+  }
+
+  // -------------------------------------------------------------------
+  // Facade-owned: pure-fs and cross-bucket helpers
+  // -------------------------------------------------------------------
+
+  /**
+   * Get database file path and size information
+   */
+  async getDatabaseInfo(
+    dbPath: string,
+    mcpServerPath?: string
+  ): Promise<ServiceResult<DatabaseInfo>> {
+    return safeExecute(
+      async () => {
+        // Validate path to prevent path traversal
+        const resolvedPath = path.resolve(dbPath);
+        if (
+          !resolvedPath.endsWith('.db') &&
+          !resolvedPath.endsWith('.sqlite')
+        ) {
+          throw new Error(
+            'Invalid database path: must be a .db or .sqlite file'
+          );
+        }
+        const stats = await fs.promises.stat(resolvedPath);
+        return {
+          database_path: resolvedPath,
+          file_size_bytes: stats.size,
+          last_modified: stats.mtime.toISOString(),
+          ...(mcpServerPath ? { mcp_server_path: mcpServerPath } : {}),
+        };
+      },
+      { service: this.serviceName, operation: 'getDatabaseInfo' }
+    );
+  }
+
+  /**
+   * Get encryption status of the database
+   * Uses DatabaseEncryptionService header-based detection (cipher-agnostic)
+   */
+  async getEncryptionStatus(): Promise<ServiceResult<EncryptionStatus>> {
+    return safeExecute(
+      async () => {
+        try {
+          const encryptionEnabled =
+            DatabaseEncryptionService.isEncryptionEnabled();
+
+          if (!encryptionEnabled) {
+            return {
+              is_encrypted: false,
+              encryption_method: null,
+              cipher_version: null,
+              enabled_date: null,
+            };
+          }
+
+          // Check actual file header to determine encryption status
+          const encryptionService = DatabaseEncryptionService.getInstance();
+          const isEncrypted = await encryptionService.isDatabaseEncrypted(
+            paths.dbPath
+          );
+
+          if (isEncrypted) {
+            const dateResult = await this.getSetting('encryption_enabled_date');
+            const enabledDate =
+              dateResult.success && dateResult.data
+                ? String(dateResult.data)
+                : null;
+            return {
+              is_encrypted: true,
+              encryption_method: 'AES-256-CBC (SQLite3MultipleCiphers)',
+              cipher_version: null,
+              enabled_date: enabledDate,
+            };
+          }
+
+          return {
+            is_encrypted: false,
+            encryption_method: null,
+            cipher_version: null,
+            enabled_date: null,
+          };
+        } catch (error) {
+          logger.debug('Encryption status check failed', { error });
+          return {
+            is_encrypted: false,
+            encryption_method: null,
+            cipher_version: null,
+            enabled_date: null,
+          };
+        }
+      },
+      { service: this.serviceName, operation: 'getEncryptionStatus' }
+    );
+  }
+
+  protected async execute<T>(
+    operation: () => Promise<T> | T,
+    operationName: string
+  ): Promise<ServiceResult<T>> {
+    return this.withErrorHandling(async () => operation(), operationName);
+  }
+}

@@ -70,7 +70,7 @@ export class GdprConsentService extends BaseService {
           granted,
           purpose,
           granted_at: granted ? now.toISOString() : undefined,
-          revoked_at: !granted ? now.toISOString() : undefined,
+          revoked_at: granted ? undefined : now.toISOString(),
           expires_at: expires_at?.toISOString(),
           metadata,
           legal_basis: 'explicit_consent',

@@ -22,8 +22,8 @@
  * its own name internally.
  */
 
-import fs from 'fs';
-import * as path from 'path';
+import fs from 'node:fs';
+import * as path from 'node:path';
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
@@ -390,8 +390,8 @@ export class SettingsServiceFacade extends BaseService {
           if (isEncrypted) {
             const dateResult = await this.getSetting('encryption_enabled_date');
             const enabledDate =
-              dateResult.success && dateResult.data
-                ? String(dateResult.data)
+              dateResult.success && typeof dateResult.data === 'string'
+                ? dateResult.data
                 : null;
             return {
               is_encrypted: true,

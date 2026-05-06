@@ -77,11 +77,9 @@ async function invokeKg<T>(
   channel: string,
   params: Record<string, unknown> | undefined
 ): Promise<ServiceResult<T>> {
-  if (
-    typeof globalThis.window === 'undefined' ||
-    !globalThis.window.kg ||
-    typeof globalThis.window.kg.invoke !== 'function'
-  ) {
+  const kg =
+    typeof globalThis.window !== 'undefined' ? globalThis.window.kg : undefined;
+  if (!kg || typeof kg.invoke !== 'function') {
     return {
       success: false,
       error: 'Knowledge Graph API is not available',
@@ -90,10 +88,9 @@ async function invokeKg<T>(
   }
 
   try {
-    const response = (await globalThis.window.kg.invoke(
-      channel,
-      params ?? {}
-    )) as ServiceResult<T> | undefined;
+    const response = await (kg.invoke(channel, params ?? {}) as Promise<
+      ServiceResult<T> | undefined
+    >);
 
     if (response && typeof response === 'object' && 'success' in response) {
       return response;
@@ -181,11 +178,9 @@ export function resizeLinkedInTab(
 export function onLinkedInTabSignInDetected(
   callback: (payload: LinkedInTabSignInDetectedPayload) => void
 ): () => void {
-  if (
-    typeof globalThis.window === 'undefined' ||
-    !globalThis.window.kg ||
-    typeof globalThis.window.kg.on !== 'function'
-  ) {
+  const kg =
+    typeof globalThis.window !== 'undefined' ? globalThis.window.kg : undefined;
+  if (!kg || typeof kg.on !== 'function') {
     return () => {};
   }
 
@@ -197,23 +192,17 @@ export function onLinkedInTabSignInDetected(
     }
   };
 
-  const off = globalThis.window.kg.on(
-    LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL,
-    wrapped
-  );
+  const off = kg.on(LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL, wrapped) as unknown;
 
   if (typeof off === 'function') {
-    return off;
+    return off as () => void;
   }
 
   // Fallback when `on` does not return an unsubscribe function (older
   // preload versions): fall back to `off` if available.
   return () => {
-    if (
-      globalThis.window?.kg &&
-      typeof globalThis.window.kg.off === 'function'
-    ) {
-      globalThis.window.kg.off(
+    if (typeof kg.off === 'function') {
+      kg.off(
         LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL,
         wrapped as (arg?: unknown) => void
       );

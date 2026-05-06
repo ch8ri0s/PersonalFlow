@@ -363,8 +363,8 @@ describe('LinkedInTabBrowserService', () => {
       handler!({}, 'https://www.linkedin.com/feed/');
 
       // sign-in-detected emission is async (awaits isSignedIn).
-      await new Promise((r) => setTimeout(r, 0));
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(onSignIn).toHaveBeenCalledWith({
         url: 'https://www.linkedin.com/feed/',
@@ -388,8 +388,8 @@ describe('LinkedInTabBrowserService', () => {
       expect(handler).not.toBeNull();
       handler!({}, 'https://www.linkedin.com/in/johndoe');
 
-      await new Promise((r) => setTimeout(r, 0));
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(onSignIn).toHaveBeenCalledWith({
         url: 'https://www.linkedin.com/in/johndoe',
@@ -410,7 +410,7 @@ describe('LinkedInTabBrowserService', () => {
       service.on('sign-in-detected', onSignIn);
 
       electronMockState.navigationHandlers.didNavigate!({}, LOGIN_URL);
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(onSignIn).not.toHaveBeenCalled();
     });
@@ -427,8 +427,8 @@ describe('LinkedInTabBrowserService', () => {
         {},
         'https://www.linkedin.com/feed/'
       );
-      await new Promise((r) => setTimeout(r, 0));
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(onSignIn).not.toHaveBeenCalled();
     });

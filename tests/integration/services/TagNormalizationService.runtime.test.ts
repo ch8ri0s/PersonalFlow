@@ -8,6 +8,15 @@
  * deduplication, and tag cleaning.
  */
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+
+function safeJsonParse(raw: string): unknown {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+}
+
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
@@ -88,7 +97,7 @@ function createMockServices(db: Database.Database) {
         ...r,
         properties:
           typeof r.properties === 'string'
-            ? JSON.parse(r.properties)
+            ? safeJsonParse(r.properties)
             : r.properties,
       }));
       return { success: true, data };
@@ -132,7 +141,7 @@ function createMockServices(db: Database.Database) {
           ...row,
           properties:
             typeof row.properties === 'string'
-              ? JSON.parse(row.properties)
+              ? safeJsonParse(row.properties)
               : row.properties,
         },
       };
@@ -147,7 +156,7 @@ function createMockServices(db: Database.Database) {
           if (!row) return { success: false };
           const props =
             typeof row.properties === 'string'
-              ? JSON.parse(row.properties)
+              ? safeJsonParse(row.properties)
               : row.properties;
           const merged = { ...props, ...updates };
           db.prepare(
@@ -318,7 +327,7 @@ describe('TagNormalizationService runtime flow', () => {
       .all() as Array<{ properties: string }>;
 
     expect(tags).toHaveLength(1);
-    const props = JSON.parse(tags[0].properties);
+    const props = safeJsonParse(tags[0].properties) as Record<string, unknown>;
     // Runtime should use generateTagColor, not migration default #3B82F6
     expect(props.color).toBe(generateTagColor('TestTag'));
   });
@@ -346,7 +355,7 @@ describe('TagNormalizationService runtime flow', () => {
     const entity = db
       .prepare('SELECT properties FROM entities WHERE id = ?')
       .get('c1') as { properties: string };
-    const props = JSON.parse(entity.properties);
+    const props = safeJsonParse(entity.properties) as Record<string, unknown>;
     // sanitizeTagList removes empty/whitespace, trims, and deduplicates case-insensitively
     expect(props.tags).toEqual(['VIP', 'Sales']);
   });
@@ -426,7 +435,7 @@ describe('TagNormalizationService runtime flow', () => {
     expect(tags[0].id).toBe('t-existing');
 
     // Original color preserved
-    const props = JSON.parse(tags[0].properties);
+    const props = safeJsonParse(tags[0].properties) as Record<string, unknown>;
     expect(props.color).toBe('#4ECDC4');
 
     // tagged_with relation still created

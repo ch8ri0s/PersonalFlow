@@ -77,7 +77,10 @@ test.describe('LinkedIn tab — persistent session @regression', () => {
         return { ok: false, reason: 'window.kg.invoke missing' };
       }
       try {
-        const r = await kg.invoke('kg:linkedin-tab:status', {});
+        const r = await (kg.invoke(
+          'kg:linkedin-tab:status',
+          {}
+        ) as Promise<unknown>);
         return { ok: true, result: r };
       } catch (error) {
         return { ok: false, reason: (error as Error).message };

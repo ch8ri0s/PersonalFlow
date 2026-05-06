@@ -110,6 +110,7 @@ export class LinkedInTabBrowserService
     if (!this.view) {
       this.view = this.createView();
     }
+    const view = this.view;
 
     this.attachedWindow = window;
     this.currentBounds = bounds;
@@ -118,11 +119,11 @@ export class LinkedInTabBrowserService
     // idempotent in modern Electron, but addChildView is not — calling
     // it twice silently leaves a duplicate in the children list.
     const children = window.contentView.children;
-    if (!children.includes(this.view)) {
-      window.contentView.addChildView(this.view);
+    if (!children.includes(view)) {
+      window.contentView.addChildView(view);
     }
 
-    this.view.setBounds(bounds);
+    view.setBounds(bounds);
     this.attachResizeListener(window);
 
     // If we don't have a current URL, this is the first attach for this
@@ -193,7 +194,8 @@ export class LinkedInTabBrowserService
     if (!this.view) {
       throw new Error('LinkedInTabBrowserService: view not attached');
     }
-    await this.view.webContents.loadURL(url);
+    const view = this.view;
+    await view.webContents.loadURL(url);
   }
 
   /**
@@ -249,9 +251,10 @@ export class LinkedInTabBrowserService
       ],
     });
 
-    if (this.view && !this.view.webContents.isDestroyed()) {
+    const view = this.view;
+    if (view && !view.webContents.isDestroyed()) {
       try {
-        await this.view.webContents.loadURL(LINKEDIN_LOGIN_URL);
+        await view.webContents.loadURL(LINKEDIN_LOGIN_URL);
       } catch (error) {
         logger.warn(
           'LinkedInTabBrowserService.signOut: navigate to login failed',

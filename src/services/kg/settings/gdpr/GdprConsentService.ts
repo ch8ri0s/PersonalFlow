@@ -33,6 +33,12 @@ export class GdprConsentService extends BaseService {
     this.entityService = services.entityService;
   }
 
+  // No boot-time work — the Facade owns initializeDefaultSettings via
+  // AppSettingsService. This stub satisfies BaseService's abstract member.
+  protected async initializeService(): Promise<void> {
+    /* noop */
+  }
+
   /**
    * Record user consent
    */

@@ -39,6 +39,12 @@ export class UserPreferencesService extends BaseService {
     this.entityService = services.entityService;
   }
 
+  // No boot-time work — the Facade owns initializeDefaultSettings via
+  // AppSettingsService. This stub satisfies BaseService's abstract member.
+  protected async initializeService(): Promise<void> {
+    /* noop */
+  }
+
   /**
    * Parse properties from an entity, handling corrupted data gracefully
    * @private

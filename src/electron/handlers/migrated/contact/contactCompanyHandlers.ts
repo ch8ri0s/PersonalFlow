@@ -10,6 +10,7 @@ import type { ContactCompanyHandlerServices } from './contact-company-services.t
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
+import { isCompany, isContact } from '../../../../services/kg/entityType';
 import type { Entity } from '../../../../types/kg';
 
 export function registerContactCompanyHandlers(
@@ -60,7 +61,7 @@ export function registerContactCompanyHandlers(
         };
       }
 
-      if (contactResult.data.type !== 'Contact') {
+      if (!isContact(contactResult.data)) {
         return {
           success: false,
           error: 'Entity is not a Contact',
@@ -79,7 +80,7 @@ export function registerContactCompanyHandlers(
         }
         companyEntity = companyResult.data;
 
-        if (companyResult.data.type !== 'Company') {
+        if (!isCompany(companyResult.data)) {
           return {
             success: false,
             error: 'Entity is not a Company',

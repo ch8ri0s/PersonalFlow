@@ -23,6 +23,7 @@ import type { Entity } from '../../../EntityService.types';
 import type { Relation } from '../../../RelationshipService.types';
 import type { TransactionManager } from '../../../TransactionManager';
 import { logger } from '../../../../../utils/logger';
+import { isCompany } from '../../../entityType';
 import type { CompanyRelationManagerServices } from './CompanyRelationManager.types';
 
 export class CompanyRelationManager {
@@ -58,7 +59,7 @@ export class CompanyRelationManager {
       const companyResult = await this.entityService.getEntity(
         companyData.company_id
       );
-      if (companyResult.data?.type === 'Company') {
+      if (isCompany(companyResult.data)) {
         logger.info('Using company selected by user', {
           contactId: contact.id,
           companyId: companyData.company_id,

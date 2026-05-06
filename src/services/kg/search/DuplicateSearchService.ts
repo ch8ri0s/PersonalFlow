@@ -17,6 +17,7 @@ import { trackSearchOperation } from '../../../utils/metrics';
 import { logService, structuredLogger } from '../../../utils/logging';
 import { StringSimilarityHelper, EntityQueryHelper } from './helpers';
 import { RelationRepository } from '../../../repositories/RelationRepository';
+import { isContact } from '../entityType';
 
 export interface DuplicateSearchOptions {
   entity_type: EntityType;
@@ -406,7 +407,7 @@ export class DuplicateSearchService extends BaseService {
 
           if (
             contactEntity &&
-            contactEntity.type === 'Contact' &&
+            isContact(contactEntity) &&
             !duplicates.find((d) => d.entity.id === contactEntity.id)
           ) {
             logger.debug('[findDuplicateContacts] Adding contact as duplicate');
@@ -451,7 +452,7 @@ export class DuplicateSearchService extends BaseService {
           );
           if (
             contactEntity &&
-            contactEntity.type === 'Contact' &&
+            isContact(contactEntity) &&
             !duplicates.find((d) => d.entity.id === contactEntity.id)
           ) {
             duplicates.push({

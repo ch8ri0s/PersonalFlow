@@ -20,6 +20,7 @@ import type { InsightGeneration } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
+import { isCompany, isContact, isMeeting } from '../entityType';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
@@ -63,9 +64,9 @@ export class InsightsService extends BaseService {
         const network = networkResult.data;
 
         // Generate entity-type specific insights
-        if (entity.type === 'Contact') {
+        if (isContact(entity)) {
           this.generateContactInsights(entity_id, entity, network, insights);
-        } else if (entity.type === 'Company') {
+        } else if (isCompany(entity)) {
           this.generateCompanyInsights(entity_id, entity, network, insights);
         }
 
@@ -176,8 +177,8 @@ export class InsightsService extends BaseService {
     network: any,
     insights: InsightGeneration[]
   ): void {
-    const meetings = network.connected_entities.filter(
-      (e: any) => e.type === 'Meeting'
+    const meetings = network.connected_entities.filter((e: any) =>
+      isMeeting(e)
     );
 
     if (meetings.length > 5) {

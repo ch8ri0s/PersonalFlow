@@ -9,6 +9,7 @@ import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
+import { isContact } from '../../../../services/kg/entityType';
 
 /**
  * Concurrency limit for parallel batch operations
@@ -172,7 +173,7 @@ export function registerContactBulkOperationsHandlers(
           }
 
           const contact = entityResult.data;
-          if (contact.type !== 'Contact') {
+          if (!isContact(contact)) {
             return {
               id: contactId,
               success: false,

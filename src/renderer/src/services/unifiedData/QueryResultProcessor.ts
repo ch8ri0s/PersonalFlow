@@ -15,6 +15,8 @@
  *
  * Phase 2.3a split — extracted from UnifiedDataService.ts.
  */
+import { isContact } from '../../../../services/kg/entityType';
+
 import type {
   QueryResult,
   UnifiedQuery,
@@ -81,7 +83,7 @@ export class QueryResultProcessor {
     if (Array.isArray(data)) {
       return this.contactTransformer.transformMany(data);
     }
-    if (data?.type === 'Contact') {
+    if (isContact(data)) {
       return this.contactTransformer.transformOne(data);
     }
     return data;

@@ -9,6 +9,7 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import type { ContactDetailHandlerServices } from './contact-detail-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
+import { isContact } from '../../../../services/kg/entityType';
 import type { Entity } from '../../../../types/kg';
 import type { Relation } from '../../../../services/kg/RelationshipService.types';
 
@@ -474,7 +475,7 @@ export function registerContactDetailHandlers(
       const contactEntity = contactResult.data;
 
       // Verify it's a Contact type
-      if (contactEntity.type !== 'Contact') {
+      if (!isContact(contactEntity)) {
         return {
           success: false,
           error: 'Entity is not a Contact',

@@ -7,6 +7,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { EntityHandlerServices } from './entity-services.types';
 import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { isCompany, isContact } from '../../../services/kg/entityType';
 
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
@@ -82,7 +83,7 @@ export function registerEntityHandlers(
 
       // Transform Contact/Company entities to frontend-ready shapes
       if (result.success && result.data && services.entityProjectionService) {
-        if (result.data.type === 'Contact') {
+        if (isContact(result.data)) {
           return {
             ...result,
             data: await services.entityProjectionService.projectContact(
@@ -90,7 +91,7 @@ export function registerEntityHandlers(
             ),
           };
         }
-        if (result.data.type === 'Company') {
+        if (isCompany(result.data)) {
           return {
             ...result,
             data: await services.entityProjectionService.projectCompany(

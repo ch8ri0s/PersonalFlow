@@ -16,6 +16,7 @@ import { useUIStore } from '../../stores/uiStore';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { CommandItem } from './CommandPaletteItems';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
+import { isCompany, isContact } from '../../../../services/kg/entityType';
 
 // Available commands when user types "/"
 export const COMMANDS: CommandItem[] = [
@@ -392,12 +393,12 @@ export const useCommandPaletteLogic = (
 
   // Split results by entity type for unified search
   const contactResults = React.useMemo(
-    () => results.filter((r) => r.entity.type === 'Contact'),
+    () => results.filter((r) => isContact(r.entity)),
     [results]
   );
 
   const companyResults = React.useMemo(
-    () => results.filter((r) => r.entity.type === 'Company'),
+    () => results.filter((r) => isCompany(r.entity)),
     [results]
   );
 

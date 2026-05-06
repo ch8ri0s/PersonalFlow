@@ -2,6 +2,7 @@
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { DuplicateHandlerServices } from './duplicate-services.types';
 import { logger } from '../../../utils/logger';
+import { isCompany, isContact } from '../../../services/kg/entityType';
 import { z } from 'zod';
 import type {
   DuplicateScanOptions,
@@ -181,10 +182,7 @@ export function registerDuplicateHandlers(
         }
 
         // Validate entity type is supported
-        if (
-          entityResult.data.type !== 'Contact' &&
-          entityResult.data.type !== 'Company'
-        ) {
+        if (!isContact(entityResult.data) && !isCompany(entityResult.data)) {
           return {
             success: false,
             error: `Entity type ${entityResult.data.type} not supported for duplicate detection`,

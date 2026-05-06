@@ -14,6 +14,11 @@ import {
   removeInsignificantHubs,
   applyGraphFiltersWithCenter,
 } from '../graphFilters';
+import {
+  isCompany,
+  isContact,
+  isTag,
+} from '../../../../../../services/kg/entityType';
 import type { GraphNode, GraphEdge } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -87,7 +92,7 @@ describe('graphFilters', () => {
         const result = applyGraphFilters(ALL_NODES, ALL_EDGES, {
           filterByRelationType: ['works_at'],
         });
-        expect(result.nodes.some((n) => n.type === 'Tag')).toBe(false);
+        expect(result.nodes.some(isTag)).toBe(false);
       });
 
       it('keeps Contact and Company nodes', () => {
@@ -123,7 +128,7 @@ describe('graphFilters', () => {
         const result = applyGraphFilters(ALL_NODES, ALL_EDGES, {
           filterByRelationType: ['tagged_with'],
         });
-        expect(result.nodes.some((n) => n.type === 'Company')).toBe(false);
+        expect(result.nodes.some(isCompany)).toBe(false);
       });
 
       it('keeps Contact and Tag nodes', () => {
@@ -203,7 +208,7 @@ describe('graphFilters', () => {
         'c1'
       );
       expect(result.edges.every((e) => e.type === 'works_at')).toBe(true);
-      expect(result.nodes.some((n) => n.type === 'Tag')).toBe(false);
+      expect(result.nodes.some(isTag)).toBe(false);
     });
   });
 
@@ -334,14 +339,14 @@ describe('graphFilters', () => {
 
       // No filter → preserve all contacts
       const contactIds = new Set(
-        filtered.nodes.filter((n) => n.type === 'Contact').map((n) => n.id)
+        filtered.nodes.filter(isContact).map((n) => n.id)
       );
       const result = removeOrphanedNodes(
         filtered.nodes,
         filtered.edges,
         contactIds
       );
-      expect(result.filter((n) => n.type === 'Contact')).toHaveLength(3);
+      expect(result.filter(isContact)).toHaveLength(3);
     });
 
     it('removes contacts without tagged_with edges when tagged_with filter is active', () => {
@@ -356,7 +361,7 @@ describe('graphFilters', () => {
       const result = removeOrphanedNodes(filtered.nodes, filtered.edges);
       expect(result.find((n) => n.id === 'c4')).toBeUndefined();
       // c1, c2, c3 all have tagged_with edges
-      expect(result.filter((n) => n.type === 'Contact')).toHaveLength(3);
+      expect(result.filter(isContact)).toHaveLength(3);
     });
   });
 

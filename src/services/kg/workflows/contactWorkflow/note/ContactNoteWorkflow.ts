@@ -26,6 +26,7 @@ import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import { stripHtmlTags } from '../../../validators/SanitizationHelpers';
 import { extractWikiLinks } from '../../../../../utils/wikiLinks';
+import { isNote } from '../../../entityType';
 import type { ContactNoteWorkflowServices } from './ContactNoteWorkflow.types';
 
 // `relationshipService` and `searchService` stay as `any` until Phase 3.1
@@ -220,7 +221,7 @@ export class ContactNoteWorkflow {
 
     // Pre-transaction: verify note exists
     const existing = await this.entityService.getEntity(noteId);
-    if (!existing.success || existing.data?.type !== 'Note') {
+    if (!existing.success || !isNote(existing.data)) {
       return { success: false, error: 'Note not found', data: undefined };
     }
 

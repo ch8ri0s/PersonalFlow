@@ -15,6 +15,7 @@ import { transformEntityToContact } from '../transformers/entityToContact';
 import { transformEntityToCompany } from '../transformers/entityToCompany';
 import { RelationRepository } from '../../repositories/RelationRepository';
 import { logger } from '../../utils/logger';
+import { isCompany, isContact } from './entityType';
 
 /**
  * Minimal interface for the ContactHydrationService dependency.
@@ -46,12 +47,10 @@ export class EntityProjectionService {
    * frontend-ready camelCase shapes. Unknown types pass through unchanged.
    */
   async projectMixed(entities: Entity[]): Promise<any[]> {
-    const contactEntities = entities.filter((e) => e.type === 'Contact');
+    const contactEntities = entities.filter(isContact);
     const hydratedContacts = await this.hydrateContactBatch(contactEntities);
 
-    const companyIds = entities
-      .filter((e) => e.type === 'Company')
-      .map((e) => e.id);
+    const companyIds = entities.filter(isCompany).map((e) => e.id);
     const companyCountsMap = await this.relationRepo.batchCountRelatedEntities(
       companyIds,
       'Contact'
@@ -59,11 +58,11 @@ export class EntityProjectionService {
 
     return Promise.all(
       entities.map(async (entity) => {
-        if (entity.type === 'Contact') {
+        if (isContact(entity)) {
           const hydrated = hydratedContacts.get(entity.id) || entity;
           return transformEntityToContact(hydrated, this.db);
         }
-        if (entity.type === 'Company') {
+        if (isCompany(entity)) {
           return transformEntityToCompany(
             entity,
             this.db,

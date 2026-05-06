@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity -- createContactRelations is a 542-LOC orchestrator with email/phone/video/tag/company branches; named-stage decomposition is queued for Phase 2.5b */
+/* eslint-disable max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity --
+   Phase 2.5b decomposed createContactRelations into 5 named stage
+   methods (addEmail/Phone/VideoAccount/Tag/Company), but each stage's
+   inner filter+normalize+entity-create+relation-create+log loop still
+   trips max-lines-per-function (151-152 vs 150), complexity (23-33 vs
+   15), and cognitive-complexity (28-31 vs 15). The file itself slightly
+   exceeds max-lines (545 vs 500). Phase 2.5c will decompose individual
+   stages (e.g. extract findOrCreateEmailEntity + linkEmailRelation
+   helpers) to retire these suppressions one-by-one. */
 /**
  * Contact Relations Orchestrator sub-service.
  *
- * Owns the single 542-LOC `createContactRelations` method extracted from
- * the monolithic `ContactRelationService` in Phase 2.5a. Walks the
- * incoming `contact.properties` payload and creates Email / Phone /
- * Video / Tag / Company entities + their relationships in order, with
- * the Company step running last so domain-extracted suggestions are
- * logged before the user-supplied company linkage is attempted.
+ * Owns `createContactRelations`, extracted from the monolithic
+ * `ContactRelationService` in Phase 2.5a and decomposed into named
+ * private stage methods in Phase 2.5b. Walks the incoming
+ * `contact.properties` payload and creates Email / Phone /
+ * VideoConferenceAccount / Tag / Company entities + their relationships
+ * in order. The Company step runs last so domain-extracted suggestions
+ * from the email branch are logged before the user-supplied company
+ * linkage is attempted.
  *
  * Behavior, logging, error wrapping, and the in-line TODO for
- * domain-extracted company suggestions are preserved verbatim — this
- * is a structural move only. `entityService`, `relationshipService`,
- * and `searchService` stay as `any` until Phase 3.1 narrows them to
- * facade types.
+ * domain-extracted company suggestions are preserved verbatim from the
+ * pre-decomposition implementation. `entityService`,
+ * `relationshipService`, and `searchService` stay as `any` until
+ * Phase 3.1 narrows them to facade types.
  *
  * The orchestrator does NOT extend BaseService — telemetry continuity
  * is preserved at the Facade level, which keeps the original
@@ -52,6 +62,29 @@ export class ContactRelationsOrchestrator {
     userId?: string
   ): Promise<Relation[]> {
     const createdRelations: Relation[] = [];
+    await this.addEmailRelations(contact, createdRelations, userId);
+    await this.addPhoneRelations(contact, createdRelations, userId);
+    await this.addVideoAccountRelations(contact, createdRelations, userId);
+    this.processLegacyMeetingIds(contact);
+    await this.addTagRelations(contact, createdRelations, userId);
+    await this.addCompanyRelation(contact, createdRelations, userId);
+    return createdRelations;
+  }
+
+  /**
+   * Stage 1 — Email relationships.
+   *
+   * Handles both the modern `properties.emails[]` array and the legacy
+   * single `properties.email` string (kept for backward compatibility).
+   * For each entry: looks up an existing Email entity by address, creates
+   * one if missing, then creates a `has_email` relation. Throws
+   * DatabaseError on entity- or relation-creation failure.
+   */
+  private async addEmailRelations(
+    contact: Entity,
+    createdRelations: Relation[],
+    userId?: string
+  ): Promise<void> {
     const props = contact.properties || {};
 
     // Email relationships
@@ -211,6 +244,23 @@ export class ContactRelationsOrchestrator {
         );
       }
     }
+  }
+
+  /**
+   * Stage 2 — Phone relationships.
+   *
+   * Handles both the modern `properties.phones[]` array and the legacy
+   * single `properties.phone` string (kept for backward compatibility).
+   * For each entry: normalizes the number to E.164 when possible, creates
+   * a Phone entity, then creates a `has_phone` relation. Throws
+   * DatabaseError on entity- or relation-creation failure.
+   */
+  private async addPhoneRelations(
+    contact: Entity,
+    createdRelations: Relation[],
+    userId?: string
+  ): Promise<void> {
+    const props = contact.properties || {};
 
     // Phone relationships
     if (props.phones && Array.isArray(props.phones)) {
@@ -364,6 +414,22 @@ export class ContactRelationsOrchestrator {
         );
       }
     }
+  }
+
+  /**
+   * Stage 3 — Video conference account relationships.
+   *
+   * For each entry in `properties.video_accounts[]`: creates a
+   * VideoConferenceAccount entity, then creates a `has_video_account`
+   * relation. Throws DatabaseError on entity- or relation-creation
+   * failure.
+   */
+  private async addVideoAccountRelations(
+    contact: Entity,
+    createdRelations: Relation[],
+    userId?: string
+  ): Promise<void> {
+    const props = contact.properties || {};
 
     // Video account relationships (if provided in video_accounts array)
     if (props.video_accounts && Array.isArray(props.video_accounts)) {
@@ -439,6 +505,19 @@ export class ContactRelationsOrchestrator {
         }
       }
     }
+  }
+
+  /**
+   * Stage 3.5 — Legacy meeting IDs no-op.
+   *
+   * The pre-decomposition monolith iterated `properties.meetingIds[]`
+   * but contained no body inside the loop (a placeholder for legacy
+   * meeting-relation support). Preserved verbatim so behavior is
+   * identical: presence of a non-empty array is read but otherwise
+   * has no observable effect.
+   */
+  private processLegacyMeetingIds(contact: Entity): void {
+    const props = contact.properties || {};
 
     // Meeting relationships (legacy support for meetingIds array)
     if (props.meetingIds && Array.isArray(props.meetingIds)) {
@@ -447,6 +526,24 @@ export class ContactRelationsOrchestrator {
         // Create relationship to existing meeting
       }
     }
+  }
+
+  /**
+   * Stage 4 — Tag relationships.
+   *
+   * For each entry in `properties.tags[]`: searches for an existing Tag
+   * entity by EXACT case-insensitive name match (to prevent reusing the
+   * wrong tag when prefix-search returns near-matches), creates a new
+   * Tag entity if no exact match exists, then creates a `tagged_with`
+   * relation. Skips entries silently when tag-entity creation fails (no
+   * throw, matches pre-decomposition behavior).
+   */
+  private async addTagRelations(
+    contact: Entity,
+    createdRelations: Relation[],
+    userId?: string
+  ): Promise<void> {
+    const props = contact.properties || {};
 
     // Tag relationships
     if (props.tags && Array.isArray(props.tags)) {
@@ -532,6 +629,27 @@ export class ContactRelationsOrchestrator {
         }
       }
     }
+  }
+
+  /**
+   * Stage 5 — Company relationship (ALWAYS RUNS LAST).
+   *
+   * If no `properties.company` is supplied, first attempts to extract
+   * a company domain from the primary email address (preferring
+   * `is_primary`/`isPrimary` flagged entries, falling back to the first
+   * email in the array, then the legacy single-email field). Domain
+   * matches are logged as suggestions but NOT auto-attached — see TODO.
+   *
+   * Then delegates to `companyRelationManager.createCompanyRelation`
+   * which honors priority `company_id > company name > skip` and creates
+   * the `works_at` relation when applicable.
+   */
+  private async addCompanyRelation(
+    contact: Entity,
+    createdRelations: Relation[],
+    userId?: string
+  ): Promise<void> {
+    const props = contact.properties || {};
 
     // Company extraction from email domain (if no company provided)
     let extractedCompanyDomain: string | null = null;
@@ -588,7 +706,5 @@ export class ContactRelationsOrchestrator {
     if (companyRelation) {
       createdRelations.push(companyRelation);
     }
-
-    return createdRelations;
   }
 }

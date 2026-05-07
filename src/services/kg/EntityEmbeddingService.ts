@@ -46,7 +46,7 @@ export class EntityEmbeddingService
   extends BaseService
   implements IEntityEmbeddingService
 {
-  private provider?: IEmbeddingProvider;
+  private readonly provider?: IEmbeddingProvider;
   private vectorRepository?: IVectorRepository;
   private entityRepository?: IEntityRepository;
   private embeddingQueue: Map<string, QueuedEmbeddingItem> = new Map();

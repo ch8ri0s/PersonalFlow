@@ -15,6 +15,7 @@ import { TransformersService } from '../../services/kg/TransformersService';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
 import { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
+import { TransformersEmbeddingProvider } from '../../services/kg/embedding/providers/TransformersEmbeddingProvider';
 import { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { AIProcessManager } from '../../services/ai/AIProcessManager';
@@ -147,10 +148,15 @@ export async function initializeIntelligenceServices(
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
 
-  // Initialize EntityEmbeddingService
+  // Initialize EntityEmbeddingService with a TransformersEmbeddingProvider
+  // adapter wrapping TransformersService (Story 45.2 — provider abstraction).
+  // Future epics can swap in OllamaEmbeddingProvider per Story 2.4 fallback chain.
+  const embeddingProvider = new TransformersEmbeddingProvider(
+    transformersService
+  );
   const entityEmbeddingService = new EntityEmbeddingService(
     db,
-    transformersService,
+    embeddingProvider,
     vectorRepository || undefined,
     entityRepository
   );

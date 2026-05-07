@@ -8,7 +8,7 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
-import type { TransformersService } from './TransformersService';
+import type { IEmbeddingProvider } from './embedding/providers/IEmbeddingProvider';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
@@ -46,7 +46,7 @@ export class EntityEmbeddingService
   extends BaseService
   implements IEntityEmbeddingService
 {
-  private transformersService?: TransformersService;
+  private provider?: IEmbeddingProvider;
   private vectorRepository?: IVectorRepository;
   private entityRepository?: IEntityRepository;
   private embeddingQueue: Map<string, QueuedEmbeddingItem> = new Map();
@@ -66,12 +66,12 @@ export class EntityEmbeddingService
   private readonly MAX_WORKERS: number;
   constructor(
     db: IDatabaseAccess,
-    transformersService?: TransformersService,
+    provider?: IEmbeddingProvider,
     vectorRepository?: IVectorRepository,
     entityRepository?: IEntityRepository
   ) {
     super('EntityEmbeddingService', db as any);
-    this.transformersService = transformersService;
+    this.provider = provider;
     this.vectorRepository = vectorRepository;
     this.entityRepository = entityRepository;
     this.MAX_WORKERS = this.queueConfig.maxConcurrency;
@@ -82,12 +82,12 @@ export class EntityEmbeddingService
   }
   protected async initializeService(): Promise<void> {
     logger.info('EntityEmbeddingService initialized', {
-      hasTransformersService: !!this.transformersService,
+      hasProvider: !!this.provider,
       hasVectorRepository: !!this.vectorRepository,
     });
   }
   isAvailable(): boolean {
-    return !!this.transformersService && !!this.vectorRepository;
+    return !!this.provider && !!this.vectorRepository;
   }
   shouldGenerateEmbedding(entityType: EntityType): boolean {
     const embeddableTypes: EntityType[] = [
@@ -126,20 +126,26 @@ export class EntityEmbeddingService
         entityType: entity.type,
         textLength: text.length,
       });
-      const embeddingResult =
-        await this.transformersService!.generateEmbedding(text);
-      if (!embeddingResult.success || !embeddingResult.data) {
-        return handleEmbeddingFailure(result, entity, embeddingResult.error);
+      let embedding: Float32Array;
+      try {
+        embedding = await this.provider!.generateEmbedding(text);
+      } catch (error) {
+        return handleEmbeddingFailure(
+          result,
+          entity,
+          error instanceof Error ? error.message : String(error)
+        );
       }
       await storeEmbeddingBuffer(
         entity,
-        embeddingResult.data,
+        embedding,
+        this.provider!,
         this.entityRepository!
       );
       logger.info('Embedding generated and stored successfully', {
         entityId: entity.id,
         entityType: entity.type,
-        dimensions: embeddingResult.data.dimensions,
+        dimensions: this.provider!.dimensions,
       });
       return {
         success: true,
@@ -205,24 +211,27 @@ export class EntityEmbeddingService
   private async processQueueItem(item: QueuedEmbeddingItem): Promise<void> {
     try {
       await this.updateEmbeddingStatus(item.entityId, 'pending');
-      const embeddingResult = await this.transformersService!.generateEmbedding(
-        item.text
-      );
-      if (embeddingResult.success && embeddingResult.data) {
-        await storeQueuedEmbedding(
-          item,
-          embeddingResult.data,
-          this.entityRepository!
-        );
-        await this.updateEmbeddingStatus(item.entityId, 'ready');
-        this.embeddingQueue.delete(item.id);
-        logger.info('Queue embedding generated successfully', {
-          entityId: item.entityId,
-          attempts: item.attempts,
-        });
-      } else {
-        await this.handleQueueItemFailure(item, embeddingResult.error);
+      let embedding: Float32Array;
+      try {
+        embedding = await this.provider!.generateEmbedding(item.text);
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        await this.handleQueueItemFailure(item, errorMessage);
+        return;
       }
+      await storeQueuedEmbedding(
+        item,
+        embedding,
+        this.provider!,
+        this.entityRepository!
+      );
+      await this.updateEmbeddingStatus(item.entityId, 'ready');
+      this.embeddingQueue.delete(item.id);
+      logger.info('Queue embedding generated successfully', {
+        entityId: item.entityId,
+        attempts: item.attempts,
+      });
     } catch (error) {
       await this.handleQueueItemFailure(item, (error as Error).message);
     }
@@ -332,7 +341,7 @@ export class EntityEmbeddingService
     const { performHealthCheck } =
       await import('./embedding/EmbeddingHealthCheck');
     return performHealthCheck(
-      this.transformersService,
+      this.provider,
       this.vectorRepository,
       this.entityRepository
     );

@@ -82,9 +82,15 @@ I want a typed provider abstraction over embedding generation,
 So that Story 2.4's fallback chain (Ollama-primary → Transformers.js-fallback) can ship for embeddings the same way it shipped for text-gen via `AIProviderManager`, without retrofitting consumers when new providers arrive.
 
 **FRs covered:** FR-SE4 (typed `IEmbeddingProvider` interface), FR-SE6 (provenance: model id + version exposed on provider)
-**Depends on:** None (pure type/adapter work, no behavior change)
+**Depends on:** Schema prerequisite — Phase 0 verification (2026-05-07) confirmed that 4 columns referenced by `EntityRepository.updateEmbeddingFull` (`embedding_model`, `embedding_version`, `embedding_dimensions`, `embedding_generated_at`) do NOT exist in production migrations. Test setup masks the gap by manually creating the schema. The provenance ACs below cannot ship until a migration adds these columns. The migration is included in this story's PR (not carved out as a separate story since it is intrinsically part of the provenance feature).
 
 **Acceptance Criteria:**
+
+**Given** the production schema before Story 45.2 ships
+**When** the migration `20260507XXXXXX-add-embedding-metadata-columns.ts` is added (intrinsic prerequisite)
+**Then** `entities.embedding_model TEXT`, `entities.embedding_version TEXT`, `entities.embedding_dimensions INTEGER`, and `entities.embedding_generated_at INTEGER` columns are added via `ALTER TABLE entities ADD COLUMN ...`
+**And** existing rows have `NULL` values for these new columns (acceptable — they get backfilled by Story 45.5 when their embeddings get regenerated)
+**And** the integration test at `tests/integration/kg/IntelligenceServiceFacade.test.ts` is updated to exercise actual migrations instead of manually creating the schema (closes the test-mask gap that hid the missing columns from the audit)
 
 **Given** the embedding subsystem is initialized
 **When** `EntityEmbeddingService` is constructed
@@ -131,7 +137,7 @@ So that semantic duplicate detection and semantic search work without me ever to
 **When** the `'created'` event fires
 **Then** the embedding service enqueues a job for that entity (FR-SE5)
 **And** within ~3 seconds the entity row's `embedding` column is populated (Story 2.3 AC: BLOB storage)
-**And** `embedding_status = 'complete'` is set on the entity row (Story 2.3 AC vocabulary)
+**And** `embedding_status = 'ready'` is set on the entity row (matches the canonical values defined by migration `20251104000000-add-embedding-status.ts`: `none` / `pending` / `ready` / `failed`. Story 2.3's literal AC text says `'complete'` but the implemented vocabulary is `'ready'` — Epic 45 honors the implementation; aligning Story 2.3's literal text is a follow-up doc edit if desired)
 
 **Given** a Contact's `name`, `company`, or `notes` field is updated
 **When** the `'updated'` event fires
@@ -221,7 +227,7 @@ So that semantic duplicate detection works against my full dataset, not just new
 **Given** the app is closed mid-backfill
 **When** the app restarts
 **Then** backfill resumes from where it left off (FR-SE10)
-**And** entities with `embedding_status = 'complete'` or `'pending'` are skipped (idempotency)
+**And** entities with `embedding_status = 'ready'` or `'pending'` are skipped (idempotency)
 **And** entities with `embedding_status = 'failed'` are NOT auto-retried (avoid retry storms on broken models; user-triggered manual retry from settings is a follow-up epic)
 
 **Given** the dataset is large (e.g. 5,000+ contacts after a major CSV import)

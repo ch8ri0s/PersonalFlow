@@ -14,7 +14,7 @@
  * the handler error came from.
  */
 
-import { EventEmitter } from 'events';
+import { EventEmitter } from 'node:events';
 import { logger } from '../../../utils/logger';
 
 export type TypedEventHandler<TPayload> = (

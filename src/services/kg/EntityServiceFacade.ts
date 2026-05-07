@@ -68,7 +68,7 @@ export class EntityServiceFacade extends BaseService {
     private entityQuery: EntityQueryBuilder,
     private entityCache: EntityCacheService,
     private contactList: ContactListService,
-    private entityValidation: EntityValidationService,
+    private readonly entityValidation: EntityValidationService,
     entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
   ) {
     super('EntityServiceFacade', db as any);

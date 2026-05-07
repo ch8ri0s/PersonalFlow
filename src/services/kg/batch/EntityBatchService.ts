@@ -11,6 +11,7 @@ import type {
   UpdateEntityOptions,
 } from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
+import { EntityEventEmitter } from '../events/EntityEventEmitter';
 
 export interface BatchCreateResult {
   total: number;
@@ -37,10 +38,15 @@ export interface BatchDeleteResult {
 
 export class EntityBatchService extends BaseDatabaseService {
   private validationService: ValidationService;
+  private readonly entityEventEmitter: EntityEventEmitter;
 
-  constructor(db: IDatabaseAccess) {
+  constructor(
+    db: IDatabaseAccess,
+    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
+  ) {
     super('EntityBatchService', db as any);
     this.validationService = new ValidationService();
+    this.entityEventEmitter = entityEventEmitter;
   }
 
   protected async initializeService(): Promise<void> {
@@ -100,6 +106,16 @@ export class EntityBatchService extends BaseDatabaseService {
         );
 
         transaction(entities);
+
+        // Emit one 'created' event per successfully-committed entity (Story 45.1).
+        // AFTER the transaction commits — never for rolled-back entities (FR-SE2).
+        // Use void to avoid blocking the batch response (NFR-SE1).
+        for (const entity of result.entities) {
+          void this.entityEventEmitter.emitAsync('created', {
+            entity,
+            timestamp: new Date(),
+          });
+        }
 
         return result;
       },

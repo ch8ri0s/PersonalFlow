@@ -28,6 +28,11 @@ import type {
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
+  EntityEventEmitter,
+  type EntityEventHandler,
+  type EntityEventType,
+} from './events/EntityEventEmitter';
+import {
   EntityBatchService,
   BatchCreateResult,
   BatchUpdateResult,
@@ -53,6 +58,7 @@ import { EntityRepository } from '../../repositories/EntityRepository';
 
 export class EntityServiceFacade extends BaseService {
   private entityRepository: EntityRepository;
+  private readonly entityEventEmitter: EntityEventEmitter;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
@@ -62,10 +68,20 @@ export class EntityServiceFacade extends BaseService {
     private entityQuery: EntityQueryBuilder,
     private entityCache: EntityCacheService,
     private contactList: ContactListService,
-    private entityValidation: EntityValidationService
+    private readonly entityValidation: EntityValidationService,
+    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
   ) {
     super('EntityServiceFacade', db as any);
     this.entityRepository = new EntityRepository(db);
+    this.entityEventEmitter = entityEventEmitter;
+  }
+
+  /**
+   * Subscribe to entity lifecycle events ('created' | 'updated' | 'deleted').
+   * Used by EntityEmbeddingService (Story 45.3) and future consumers.
+   */
+  onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
+    this.entityEventEmitter.on(event, handler);
   }
 
   protected async initializeService(): Promise<void> {
@@ -90,17 +106,33 @@ export class EntityServiceFacade extends BaseService {
     // Support both signatures:
     // 1. createEntity(type, data) - new signature
     // 2. createEntity({ type, name, data, userId, confidence, source }) - legacy signature
+    let result: ServiceResult<Entity>;
     if (typeof typeOrOptions === 'string') {
       // New signature: createEntity(type, data)
-      return this.entityCRUD.create(typeOrOptions, data!);
+      result = await this.entityCRUD.create(typeOrOptions, data!);
     } else {
       // Legacy signature: createEntity({ type, name, data, userId })
-      return this.entityCRUD.create(typeOrOptions.type, typeOrOptions.data, {
-        userId: typeOrOptions.userId,
-        confidence: typeOrOptions.confidence,
-        source: typeOrOptions.source,
+      result = await this.entityCRUD.create(
+        typeOrOptions.type,
+        typeOrOptions.data,
+        {
+          userId: typeOrOptions.userId,
+          confidence: typeOrOptions.confidence,
+          source: typeOrOptions.source,
+        }
+      );
+    }
+
+    // Emit after successful create (Story 45.1 / FR-SE1, FR-SE2 post-commit semantics).
+    // Use void — emit must not block the IPC response (NFR-SE1).
+    if (result.success && result.data) {
+      void this.entityEventEmitter.emitAsync('created', {
+        entity: result.data,
+        timestamp: new Date(),
       });
     }
+
+    return result;
   }
 
   /**
@@ -143,23 +175,48 @@ export class EntityServiceFacade extends BaseService {
     // Support both signatures:
     // 1. updateEntity(id, updates) - new signature
     // 2. updateEntity({ id, data, userId }) - legacy signature
+
+    // Normalize to (id, updateData, options) regardless of call signature so that
+    // we can fetch the pre-update snapshot once and share the emit logic.
+    let id: string;
+    let updateData: EntityUpdateData;
+    let updateOptions: { userId?: string } | undefined;
+
     if (typeof idOrOptions === 'string') {
-      // New signature: updateEntity(id, updates)
-      // Wrap direct properties into EntityUpdateData structure if needed
-      const updateData: EntityUpdateData = updates!.properties
+      id = idOrOptions;
+      updateData = updates!.properties
         ? updates!
         : { properties: updates as any };
-      return this.entityCRUD.update(idOrOptions, updateData);
+      updateOptions = undefined;
     } else {
-      // Legacy signature: updateEntity({ id, data, userId })
-      // Wrap direct properties into EntityUpdateData structure if needed
-      const updateData: EntityUpdateData = idOrOptions.data.properties
+      id = idOrOptions.id;
+      updateData = idOrOptions.data.properties
         ? idOrOptions.data
         : { properties: idOrOptions.data as any };
-      return this.entityCRUD.update(idOrOptions.id, updateData, {
-        userId: idOrOptions.userId,
+      updateOptions = { userId: idOrOptions.userId };
+    }
+
+    // Snapshot pre-update state for the 'updated' event payload (Story 45.1).
+    // Fetched before delegating so subscribers can compare old vs new field values.
+    const beforeResult = await this.getEntity(id);
+    const oldEntity =
+      beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
+
+    const result = await this.entityCRUD.update(id, updateData, updateOptions);
+
+    // Emit after successful update (Story 45.1 / FR-SE1).
+    // Use void — emit must not block the IPC response (NFR-SE1).
+    // Triple guard: ServiceResult.data is optional even on success paths
+    // (memory rule: service-result-not-discriminated).
+    if (result.success && result.data && oldEntity) {
+      void this.entityEventEmitter.emitAsync('updated', {
+        entity: result.data,
+        oldEntity,
+        timestamp: new Date(),
       });
     }
+
+    return result;
   }
 
   async deleteEntity(

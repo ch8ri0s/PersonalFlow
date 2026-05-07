@@ -55,7 +55,7 @@ This is the **canonical entry point** for PersonalFlow's epic and story breakdow
 
 **Why sharded:** keeps each epic file under ~1,000 lines for editor/diff/LLM ergonomics, allows parallel edits without merge conflicts, and lets each epic carry its own status and dependencies in frontmatter.
 
-**Coverage:** 39 product epics (numbers 1–44, with intentional gaps at 17, 18, 30, 31, 33) plus an Architecture Remediation appendix (A1–A5 = 5 epics). Total: 44 work units.
+**Coverage:** 40 product epics (numbers 1–45, with intentional gaps at 17, 18, 30, 31, 33) plus an Architecture Remediation appendix (A1–A5 = 5 epics). Total: 45 work units.
 
 ## FR Namespacing Convention
 
@@ -69,6 +69,7 @@ The original source files used bare `FR1`, `FR2`, … numbering, which caused **
 | AI Chat                          | epics-ai-chat.md             | `FR-AC1`–`FR-AC16`       |
 | Activity Center                  | (Epic 15)                    | `FR-WO1`–`FR-WO6`        |
 | LinkedIn Profile Tab             | (Epic 44)                    | `FR-LT1`–`FR-LT12`       |
+| Semantic Embedding Substrate     | (Epic 45)                    | `FR-SE1`–`FR-SE10`       |
 
 ⚠️ **Note:** Per-epic files in this folder still reference the **bare FR numbers** as they appeared in the source files (e.g. `epic-19-network-identity-registration.md` references `FR1`, `FR2`, … from its own track). The prefixed form is used **only in this index** to distinguish tracks. If you re-author a per-epic file, you may either (a) keep the bare local IDs and rely on the file's `sourceFile` frontmatter for context, or (b) migrate to the prefixed form for a future cleanup pass.
 
@@ -415,6 +416,12 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 → Authored 2026-04-26. Full inventory inline in `epic-44-linkedin-profile-tab.md`. Distinct from Epic 12 (LinkedIn Enrichment via public-data API) and Epic 35 (LinkedIn Plugin Extraction).
 
+### FR-SE: Semantic Embedding Substrate Requirements (Epic 45)
+
+10 functional requirements (`FR-SE1` … `FR-SE10`) covering: typed `EntityEventEmitter` on entity CRUD with post-commit emit semantics and handler isolation (FR-SE1–FR-SE3), `IEmbeddingProvider` interface with model-id/version provenance to support Story 2.4's Ollama-primary fallback chain for embeddings (FR-SE4, FR-SE6), event-driven embedding generation that consumes the bus from Story 45.1 (FR-SE5), `embedding_similar` match-reason population in dedup with cosine-similarity threshold and human-readable UI label (FR-SE7–FR-SE8), and idempotent on-launch backfill for entities created before this epic shipped (FR-SE9–FR-SE10). 7 NFRs covering async-by-default UX, graceful degradation per Story 2.4 silent-fallback, dedup performance preservation (Story 4.1's 30s/1k-entities bar), i18n, snake_case/camelCase boundary, additive substrate semantics, and embedding provenance for future model swaps.
+
+→ Authored 2026-05-07 from architectural audit + brainstorming session. Full inventory inline in `epic-45-semantic-embedding-substrate.md`. Implementation reference: `docs/superpowers/specs/2026-05-07-semantic-dedup-substrate-mvp-design.md`. Depends on Epic 02 (Stories 2.3 substrate, 2.4 fallback chain) and Epic 04 (Story 4.1 dedup pipeline).
+
 ---
 
 ## Epic List
@@ -495,6 +502,10 @@ The following requirement sets came from supplemental epic files. Their full tex
 ### Contact Detail Enhancements
 
 - [Epic 44: LinkedIn Profile Tab in Contact Details](./epic-44-linkedin-profile-tab.md) — _draft_ (3 stories, embedded BrowserView, opt-in diff)
+
+### Semantic Intelligence
+
+- [Epic 45: Semantic Embedding Substrate + Dedup MVP](./epic-45-semantic-embedding-substrate.md) — _draft_ (6 stories, event bus + provider abstraction + dedup integration + backfill + cleanup; depends on Epic 02 substrate + Epic 04 consumer)
 
 ### Appendix A: Architecture Remediation
 

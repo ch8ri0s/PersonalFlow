@@ -10,11 +10,21 @@ import type { IEntityRepository } from '../../../repositories/interfaces/IEntity
 
 export async function storeQueuedEmbedding(
   item: QueuedEmbeddingItem,
-  embeddingData: { embedding: Float32Array },
+  embedding: Float32Array,
+  provider: {
+    readonly modelId: string;
+    readonly modelVersion: string;
+    readonly dimensions: number;
+  },
   entityRepository: IEntityRepository
 ): Promise<void> {
-  const buffer = Buffer.from(embeddingData.embedding.buffer as ArrayBuffer);
-  await entityRepository.updateEmbedding(item.entityId, buffer);
+  const buffer = Buffer.from(embedding.buffer as ArrayBuffer);
+  entityRepository.updateEmbeddingFull(item.entityId, {
+    embedding: buffer,
+    embeddingModel: provider.modelId,
+    embeddingVersion: provider.modelVersion,
+    embeddingDimensions: provider.dimensions,
+  });
 }
 
 export function getNextQueueItem(

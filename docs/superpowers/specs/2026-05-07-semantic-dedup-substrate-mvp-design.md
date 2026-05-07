@@ -1,31 +1,52 @@
-# Semantic Deduplication Substrate + MVP
+# Epic 45 — Semantic Embedding Substrate + Dedup MVP
 
 **Date**: 2026-05-07
-**Status**: Design approved (brainstormed via superpowers brainstorming skill)
-**Scope**: Implementation layer connecting BMAD Story 2.3 (compute embeddings) + Story 2.4 (provider fallback chain) + Story 4.1 (AI-powered dedup) into a working semantic-dedup MVP. Substrate is provider-agnostic to support future Ollama-embeddings, semantic search (Story 3.2), and suggestion ranking (Epic 11) without rework.
+**Status**: Design approved (brainstormed via superpowers brainstorming skill); awaiting Epic 45 file authoring (Phase 0a)
+**Scope**: Wire the existing-but-unconnected embedding infrastructure into entity CRUD via an event bus, add a typed `IEmbeddingProvider` abstraction, and use the resulting embeddings in dedup as a new `embedding_similar` match reason. Substrate is provider-agnostic to support future Ollama-embeddings, semantic search (Epic 03 / Story 3.2), and suggestion ranking (Epic 11) without rework.
 
 ---
 
 ## 1. BMAD alignment
 
-This is **NOT a new epic**. It's the implementation layer for three already-validated BMAD stories that have specified the *capabilities* but not the *architecture* connecting them.
+Per the project's BMAD convention (one-file-per-epic, see `_bmad-output/planning-artifacts/epics/index.md`), this is a **new Epic 45 — Semantic Embedding Substrate + Dedup MVP** (next number after `epic-44-linkedin-profile-tab.md`). It does NOT modify the closed/validated Epics 02 or 04 — instead it depends on their already-specified capabilities and extends them.
 
-| Story | Epic | Specifies | Status today |
-|---|---|---|---|
-| **Story 2.3** — Compute Entity Similarity Embeddings | 02 (Local AI Infrastructure) | 384-dim MiniLM, BLOB storage, `embedding_status = 'complete'` marking, regen on key-field updates | Not implemented (infrastructure exists, never wired) |
-| **Story 2.4** — AI Provider Fallback Chain | 02 | Ollama-primary + Transformers.js-fallback with silent fallback semantics | Implemented for text-gen via `AIProviderManager`, not for embeddings |
-| **Story 4.1** — AI-Powered Duplicate Detection | 04 (Duplicate Detection & Merge) | Match-reason + confidence-score on duplicates; 30s scan ceiling for 1,000 entities | Implemented for fuzzy/phonetic; semantic branch is dead (`case 'embedding_similar': break;`) |
+### 1.1 Dependencies + relationships
 
-### 1.1 Proposed BMAD story additions
+| Existing epic / story | What it specifies | Relationship to Epic 45 |
+|---|---|---|
+| **Epic 02 / Story 2.3** — *Compute Entity Similarity Embeddings* | 384-dim MiniLM, BLOB storage, `embedding_status = 'complete'` marking, regen on key-field updates | Epic 45 **implements** these ACs — Story 2.3 specified the *what*, Epic 45 specifies the *how* via event-driven triggers + provider abstraction. Capability previously had no wiring. |
+| **Epic 02 / Story 2.4** — *AI Provider Fallback Chain* | Ollama-primary + Transformers.js-fallback with silent fallback semantics | Epic 45 **lays the typed `IEmbeddingProvider` interface** that makes the embedding-side fallback chain explicit and extensible. MVP ships only `TransformersEmbeddingProvider`; Ollama provider is a future epic. |
+| **Epic 04 / Story 4.1** — *AI-Powered Duplicate Detection* | Match-reason + confidence-score on duplicates; 30s scan ceiling for 1,000 entities | Epic 45 **populates the `embedding_similar` match reason** that Story 4.1 declared but never implemented (`case 'embedding_similar': break;` at `DuplicateScanService.ts:318`; weight 0.8 already at `duplicateMatchStrategies.ts:101`). |
+| **Appendix A / Story A4.3** — source hygiene | Removal of legacy stubs and example scaffolding from production paths | Epic 45 **completes** by deleting the dead `injectEntityEmbeddingService` setter and `EmbeddingCoordinator` stub (Story 45.6). |
 
-A separate small artifact PR (Phase 0a) inserts these into the relevant epic markdown files using the existing `### Story X.Y` Given/When/Then format:
+Epic 45 frontmatter (for the future `epic-45-semantic-embedding-substrate.md` file):
 
-- **Story 2.3a** — *Wire Entity Embedding Generation via Event Emitter* (refines Story 2.3 with explicit trigger architecture)
-- **Story 2.7** — *Backfill Embeddings for Existing Entities on App Start* (new story under Epic 02; addresses the gap "what about entities created before embedding infrastructure existed")
-- **Story 4.1a** — *Populate `embedding_similar` Match Reason in Dedup Strategies* (refines Story 4.1 with the missing implementation detail)
-- **Sub-task A4.3.x** — *Remove dead embedding-coordinator stubs* (under Appendix A's source-hygiene Story A4.3)
+```yaml
+---
+epicNumber: 45
+title: 'Semantic Embedding Substrate + Dedup MVP'
+status: 'draft'
+dependencies:
+  - 2  # Local AI Infrastructure — Stories 2.3, 2.4 substrate
+  - 4  # Duplicate Detection & Merge — Story 4.1 consumer
+relatedEpics:
+  - 3  # Search & Discovery — Story 3.2 future consumer of substrate
+  - 11 # Relationship Intelligence — future consumer
+sourceFile: 'authored 2026-05-07 from architectural audit + brainstorming session'
+authoredAt: '2026-05-07'
+---
+```
 
-The verbatim Given/When/Then text for these story additions is captured in §11 below.
+### 1.2 Epic 45 stories (full Given/When/Then text in §11; epic file authored in Phase 0a)
+
+| Story | Title | PR phase |
+|---|---|---|
+| **45.1** | Entity Event Emitter Infrastructure | Phase 1 |
+| **45.2** | IEmbeddingProvider Interface + Transformers Adapter | Phase 2 (part 1) |
+| **45.3** | Wire Embedding Generation on Entity Events | Phase 2 (part 2) |
+| **45.4** | Populate `embedding_similar` Match Reason in Dedup | Phase 3 |
+| **45.5** | Backfill Embeddings for Existing Entities on App Start | Phase 4 |
+| **45.6** | Remove Dead Embedding-Coordinator Stubs | Phase 5 |
 
 ## 2. Context & motivation
 
@@ -54,8 +75,8 @@ The user's framing during brainstorming was **strategic differentiator** — emb
 | When to compute | Queued async via existing `EntityEmbeddingService` queue/workers/rate-limiter | Story 2.3 AC: *"processing happens in the background without blocking UI"* |
 | Entity types | Contact + Company | Story 2.3: *"a new entity is created or modified"* — embeddable types per `shouldGenerateEmbedding` |
 | Dedup integration | Additive `embedding_similar` match reason on existing fuzzy candidate pairs | Story 4.1 AC: *"the match reason is recorded (similar name, same email, etc.)"* |
-| Backfill | Background backfill on first launch | New Story 2.7 |
-| Wiring | Event emitter on `EntityServiceFacade` (mirror `RelationshipEventEmitter`) | New Story 2.3a |
+| Backfill | Background backfill on first launch | Story 45.5 |
+| Wiring | Event emitter on `EntityServiceFacade` (mirror `RelationshipEventEmitter`) | Story 45.1 + 45.3 |
 | Apple Silicon acceleration | CPU MVP, design substrate around typed `IEmbeddingProvider` interface | Story 2.4 AC: *"the system automatically falls back to Transformers.js"* |
 
 ## 3. Architecture
@@ -237,63 +258,173 @@ The user's framing during brainstorming was **strategic differentiator** — emb
 | Phase | PR | Scope | Verify before next |
 |---|---|---|---|
 | **0** | n/a | Verify in scratch worktree: (a) `TransformersService.generateEmbedding` returns real Float32Array(384); (b) sqlite-vec extension loads in dev AND packaged Electron build; (c) `EntityRepository.updateEmbedding` writes BLOB roundtrip; (d) MiniLM-L6 cold-start latency acceptable (<5s); (e) `entities.embedding_model`, `entities.embedding_version`, AND `entities.embedding_status` columns exist (Story 2.3 AC); (f) `entityToSearchableText` returns sane text for Contact + Company | Findings inform whether spec scope changes |
-| **0a** | sem-dedup-bmad | **BMAD source-of-truth PR**: insert Story 2.3a, Story 2.7, Story 4.1a, Sub-task A4.3.x into the relevant epic markdown files using the verbatim Given/When/Then text from §11. Tiny PR (~150 lines added across 3 files). Lands the AC bar BEFORE implementation. | Phase 0 green |
-| **1** | sem-dedup-1 | **Implements Story 2.3a (event emitter half).** Build `EntityEventEmitter` + integrate into `EntityCrudService` + `EntityBatchService`. Add `onEntityEvent` to `EntityServiceFacade`. Tests for event emission. **No embedding-related changes yet.** | Phase 0a merged |
-| **2** | sem-dedup-2 | **Implements Story 2.3 + Story 2.4 + Story 2.3a (embedding half).** Build `IEmbeddingProvider` + `TransformersEmbeddingProvider`. Refactor `EntityEmbeddingService` constructor to take provider. Wire `registerEntityEventListeners` at composition root. Delete dead `injectEntityEmbeddingService` (Sub-task A4.3.x partial). End-to-end test: create-contact → `embedding_status='complete'`. | Phase 1 merged |
-| **3** | sem-dedup-3 | **Implements Story 4.1a.** Add `checkEmbeddingSimilar` to `duplicateMatchStrategies.ts`. Replace dead `case 'embedding_similar': break;` in `DuplicateScanService.ts:318`. Tests with mocked vector repo. End-to-end test: 2 near-dupe contacts → dedup surfaces them with `embedding_similar` reason. Performance test: 1,000-entity scan completes in <30s (Story 4.1 AC). | Phase 2 merged |
-| **4** | sem-dedup-4 | **Implements Story 2.7.** Build `EmbeddingBackfillService` + wire into app start. Tests for idempotency (skip status='complete' / 'failed'). Manual smoke on 50-contact dataset with intentional near-dupes. | Phase 3 merged |
-| **5** | sem-dedup-5 | **Completes Sub-task A4.3.x.** Delete `EmbeddingCoordinator` stub + theater contract test. | Phase 4 merged |
+| **0a** | epic-45-author | **Author Epic 45 file.** Create `_bmad-output/planning-artifacts/epics/epic-45-semantic-embedding-substrate.md` with frontmatter from §1.1 + intro + 6 stories using verbatim text from §11. Update `_bmad-output/planning-artifacts/epics/index.md` to reference Epic 45 (42 product epics now, gaps unchanged). Tiny PR (~250 lines new file + ~5-line index entry). Lands the AC bar BEFORE implementation. | Phase 0 green |
+| **1** | epic-45-story-1 | **Implements Story 45.1.** Build `EntityEventEmitter` + integrate into `EntityCrudService` + `EntityBatchService`. Add `onEntityEvent` to `EntityServiceFacade`. Tests for event emission. **No embedding-related changes yet.** | Phase 0a merged |
+| **2** | epic-45-story-2-3 | **Implements Stories 45.2 + 45.3.** Build `IEmbeddingProvider` + `TransformersEmbeddingProvider` (45.2). Refactor `EntityEmbeddingService` constructor to take provider. Wire `registerEntityEventListeners` at composition root (45.3). End-to-end test: create-contact → `embedding_status='complete'`. | Phase 1 merged |
+| **3** | epic-45-story-4 | **Implements Story 45.4.** Add `checkEmbeddingSimilar` to `duplicateMatchStrategies.ts`. Replace dead `case 'embedding_similar': break;` in `DuplicateScanService.ts:318`. Tests with mocked vector repo. End-to-end test: 2 near-dupe contacts → dedup surfaces them with `embedding_similar` reason. Performance test: 1,000-entity scan completes in <30s (Story 4.1 AC bar preserved). | Phase 2 merged |
+| **4** | epic-45-story-5 | **Implements Story 45.5.** Build `EmbeddingBackfillService` + wire into app start. Tests for idempotency (skip status='complete' / 'failed'). Manual smoke on 50-contact dataset with intentional near-dupes. | Phase 3 merged |
+| **5** | epic-45-story-6 | **Implements Story 45.6.** Delete dead `injectEntityEmbeddingService` setter, `EmbeddingCoordinator` stub, theater contract test. | Phase 4 merged |
 
 7 PRs total (Phase 0 verification + Phase 0a BMAD + Phases 1-5). Estimated 6-10 hours of focused implementation work + reviews + Phase 0 (~30 min) + Phase 0a (~15 min).
 
-## 11. Proposed BMAD story additions (verbatim text for Phase 0a PR)
+## 11. Verbatim Epic 45 file content (for Phase 0a PR)
 
-### 11.1 Add to `epic-02-local-ai-infrastructure.md` (after Story 2.3)
+The Phase 0a PR creates `_bmad-output/planning-artifacts/epics/epic-45-semantic-embedding-substrate.md` with the following content. Format mirrors `epic-44-linkedin-profile-tab.md`'s frontmatter + intro + per-story Given/When/Then structure.
 
 ```markdown
-### Story 2.3a: Wire Entity Embedding Generation via Event Emitter
+---
+epicNumber: 45
+title: 'Semantic Embedding Substrate + Dedup MVP'
+status: 'draft'
+dependencies:
+  - 2  # Local AI Infrastructure — Stories 2.3, 2.4 substrate
+  - 4  # Duplicate Detection & Merge — Story 4.1 consumer
+relatedEpics:
+  - 3  # Search & Discovery — Story 3.2 future consumer of substrate
+  - 11 # Relationship Intelligence — future consumer
+sourceFile: 'authored 2026-05-07 from architectural audit + brainstorming session'
+authoredAt: '2026-05-07'
+---
+
+## Epic 45: Semantic Embedding Substrate + Dedup MVP
+
+This epic wires the existing-but-unconnected embedding infrastructure (the real `EntityEmbeddingService` with queue + workers + rate limiter, the `TransformersService` MiniLM-L6-v2 model, the `entities.embedding` BLOB column, the `SqliteVecRepository`) into the entity CRUD path, then uses the resulting embeddings as a new `embedding_similar` match reason in deduplication. The substrate is provider-agnostic — only `TransformersEmbeddingProvider` ships in MVP, but Stories 2.4 (AI Provider Fallback Chain) and future Ollama work can drop in additional providers without changing consumers.
+
+**Why now:** Story 2.3 specified the *what* (compute embeddings on entity create/update) and Story 4.1 declared `embedding_similar` as a match reason with weight 0.8, but the implementation was never wired. The 2026-05-06 architectural audit verified five layers of dead code (`case 'embedding_similar': break;`, broken `setEntityEmbeddingService` defensive check, stub `EmbeddingCoordinator`). This epic ships the working substrate + first proof-of-value consumer (semantic dedup) as a coherent, reviewable unit.
+
+**FRs covered:** FR29 (entity similarity computation, from Epic 02), FR30 (provider fallback, from Epic 02), FR32 (AI-powered dedup, from Epic 04 — semantic branch).
+
+**Implementation reference:** `docs/superpowers/specs/2026-05-07-semantic-dedup-substrate-mvp-design.md`.
+
+### Story 45.1: Entity Event Emitter Infrastructure
 
 As a developer maintaining the Knowledge Graph,
-I want entity create/update operations to emit typed events that the embedding service subscribes to,
-So that embedding generation is triggered consistently from every entity-creation entry point (manual save, CSV import, LinkedIn capture, Apple sync, batch operations) without each caller needing explicit knowledge of the embedding service.
+I want entity create/update operations to emit typed events,
+So that subscribers (embedding service today; semantic search indexer + suggestion ranker tomorrow) can react to entity lifecycle without each caller needing explicit knowledge of every consumer.
 
 **Acceptance Criteria:**
 
 **Given** EntityCrudService.createEntity successfully persists an entity
 **When** the SQL transaction commits
 **Then** an EntityEventEmitter emits `'created'` with the entity payload
-**And** EntityEmbeddingService (subscribed via registerEntityEventListeners) enqueues an embedding job
-**And** the IPC response is NOT blocked by embedding generation
+**And** the IPC response is NOT blocked by subscriber work
 
 **Given** EntityCrudService.updateEntity successfully persists an entity update
 **When** the SQL transaction commits
 **Then** an EntityEventEmitter emits `'updated'` with `{entity, oldEntity}` payload
-**And** EntityEmbeddingService re-enqueues only if `hasSearchableFieldsChanged(entity, oldEntity)` returns true (per Story 2.3 AC: regen on key-field change)
 
 **Given** EntityBatchService.batchCreate successfully commits a transaction of N entities
 **When** the transaction commits
 **Then** the emitter emits `'created'` once per successfully-created entity
 **And** zero events are emitted if the transaction rolls back
 
-**Given** the embedding provider is unavailable (Story 2.4 fallback chain exhausted)
-**When** an event is emitted
+**Given** EntityServiceFacade exposes the bus to consumers
+**When** a consumer calls `entityService.onEntityEvent(event, handler)`
+**Then** the handler is invoked on every matching emit
+**And** errors thrown by one handler do NOT prevent other handlers from being invoked
+**And** the API mirrors the existing RelationshipEventEmitter pattern
+
+---
+
+### Story 45.2: IEmbeddingProvider Interface + Transformers Adapter
+
+As a developer evolving PersonalFLOW's AI capabilities,
+I want a typed provider abstraction over embedding generation,
+So that Story 2.4's fallback chain (Ollama-primary → Transformers.js-fallback) can ship for embeddings the same way it shipped for text-gen, without retrofitting consumers when new providers arrive.
+
+**Acceptance Criteria:**
+
+**Given** the embedding subsystem is initialized
+**When** `EntityEmbeddingService` is constructed
+**Then** it accepts an `IEmbeddingProvider` instead of a concrete `TransformersService`
+**And** `IEmbeddingProvider` exposes `isAvailable()`, `generateEmbedding(text)`, `dimensions`, `modelId`, `modelVersion`
+
+**Given** the MVP ships only one provider
+**When** the composition root builds the embedding subsystem
+**Then** `TransformersEmbeddingProvider` (a thin adapter wrapping the existing `TransformersService`) is instantiated
+**And** its `dimensions` returns 384, `modelId` returns the MiniLM-L6 identifier, `modelVersion` returns the bundled version
+
+**Given** a consumer needs to record provenance
+**When** an embedding is persisted
+**Then** `entities.embedding_model` and `entities.embedding_version` are populated from `provider.modelId` and `provider.modelVersion`
+**And** future model swaps can be detected by comparing stored values to current provider values
+
+---
+
+### Story 45.3: Wire Embedding Generation on Entity Events
+
+As a user creating or updating a contact,
+I want an embedding to be generated automatically in the background,
+So that semantic duplicate detection and semantic search work without me ever touching an "Generate Embeddings" button (per Story 2.3's "background, no UI block" AC).
+
+**Acceptance Criteria:**
+
+**Given** EntityEmbeddingService and EntityServiceFacade are wired at the composition root
+**When** initialization completes
+**Then** `embeddingService.registerEntityEventListeners(entityService)` has been called
+**And** the existing dead `injectEntityEmbeddingService` setter check in serviceManager.ts is removed
+
+**Given** a Contact or Company entity is created
+**When** the `'created'` event fires
+**Then** the embedding service enqueues a job for that entity
+**And** within ~3 seconds the entity row's embedding column is populated and `embedding_status = 'complete'` (Story 2.3 AC)
+
+**Given** a Contact's name, company, or notes field is updated
+**When** the `'updated'` event fires
+**Then** `hasSearchableFieldsChanged(entity, oldEntity)` returns true
+**And** the embedding is regenerated (Story 2.3 AC: regen on key-field change)
+
+**Given** the provider is unavailable (Story 2.4 fallback chain exhausted; e.g., Transformers.js failed to load)
+**When** an event fires
 **Then** the embedding job is logged but no-op'd
+**And** the user sees no error
 **And** entity CRUD operations are NOT impacted (silent fallback per Story 2.4)
 
 ---
 
-### Story 2.7: Backfill Embeddings for Existing Entities on App Start
+### Story 45.4: Populate `embedding_similar` Match Reason in Dedup
 
-As a user upgrading PersonalFLOW from a prior version,
+As a user reviewing potential duplicates,
+I want the system to flag pairs that are SEMANTICALLY similar even when their names/emails differ,
+So that I catch duplicates like "Bob Smith" and "Robert Smith @ Acme" that string-based matching misses.
+
+**Acceptance Criteria:**
+
+**Given** the duplicate detection scan compares two contacts as candidate pairs (Story 4.1)
+**When** both contacts have computed embeddings
+**Then** cosine similarity is computed between their embedding vectors
+**And** if similarity ≥ 0.85, an `embedding_similar` match reason is added to the pair
+**And** the reason's score contributes weight 0.8 × cosine to the pair's confidence score (matching the existing weight at `duplicateMatchStrategies.ts:101`)
+
+**Given** one or both contacts in a candidate pair lack a computed embedding
+**When** the embedding-similar check runs
+**Then** the check skips silently (no reason added)
+**And** other match reasons (similar name, same email, phone match) still apply normally
+**And** the pair is re-evaluated on the next dedup pass when embeddings land
+
+**Given** the duplicate review queue displays a flagged pair (Story 4.2)
+**When** the pair includes an `embedding_similar` reason
+**Then** the UI surfaces a human-readable label (e.g., "Semantic similarity: 92%") alongside other reasons
+
+**Given** the dedup scan runs on a dataset of up to 1,000 entities
+**When** the embedding-similar check is added to each candidate pair
+**Then** the scan still completes within 30 seconds (Story 4.1 performance AC preserved)
+**And** the additional cost is bounded by the candidate-pair count from blocking, NOT entity count squared
+
+---
+
+### Story 45.5: Backfill Embeddings for Existing Entities on App Start
+
+As a user upgrading PersonalFLOW from a version without semantic dedup,
 I want my existing contacts and companies to receive embeddings without me doing anything,
-So that semantic duplicate detection and semantic search work against my full dataset, not just newly-added entities.
+So that semantic duplicate detection works against my full dataset, not just newly-added entities.
 
 **Acceptance Criteria:**
 
 **Given** the app starts and EntityEmbeddingService is initialized
 **When** EmbeddingBackfillService runs
-**Then** it queries entities of type Contact or Company where embedding IS NULL and embedding_status is null or not in ('failed')
-**And** enqueues each via EntityEmbeddingService.queueEmbeddingGeneration
+**Then** it queries entities of type Contact or Company where `embedding IS NULL` and `embedding_status` is null or NOT in ('failed')
+**And** enqueues each via `EntityEmbeddingService.queueEmbeddingGeneration`
 **And** processes them through the existing 3-worker queue with 10/sec rate limit
 
 **Given** backfill is in progress
@@ -304,54 +435,32 @@ So that semantic duplicate detection and semantic search work against my full da
 
 **Given** the app is closed mid-backfill
 **When** the app restarts
-**Then** backfill resumes from where it left off (skips entities with embedding_status = 'complete')
-**And** entities with embedding_status = 'failed' are NOT auto-retried (avoid retry storms on broken model)
-```
+**Then** backfill resumes from where it left off (skips entities with `embedding_status = 'complete'` or `'pending'`)
+**And** entities with `embedding_status = 'failed'` are NOT auto-retried (avoid retry storms on broken model; user-triggered manual retry from settings is a follow-up epic)
 
-### 11.2 Add to `epic-04-duplicate-detection-merge.md` (after Story 4.1)
+---
 
-```markdown
-### Story 4.1a: Populate `embedding_similar` Match Reason in Dedup Strategies
+### Story 45.6: Remove Dead Embedding-Coordinator Stubs
 
-As a user reviewing potential duplicates,
-I want the system to flag pairs that are SEMANTICALLY similar even when their names/emails differ,
-So that I catch duplicates like "Bob Smith" and "Robert Smith @ Acme" that string-based matching misses.
+As a developer maintaining the codebase,
+I want the dead embedding-related stubs removed once Stories 45.1-45.5 ship,
+So that the source tree honestly reflects what runs in production (per Appendix A / Story A4.3 source-hygiene goals).
 
 **Acceptance Criteria:**
 
-**Given** the duplicate detection scan compares two contacts as candidate pairs (Story 4.1)
-**When** both contacts have computed embeddings (per Story 2.3)
-**Then** cosine similarity is computed between their embedding vectors
-**And** if similarity ≥ 0.85, an `embedding_similar` match reason is added to the pair
-**And** the reason's score contributes weight 0.8 × cosine to the pair's confidence score
+**Given** Stories 45.3 (event-driven embedding wiring) and 45.5 (backfill) are merged and verified working
+**When** Story 45.6 ships
+**Then** `src/electron/serviceManager.ts:215-227` (the dead `injectEntityEmbeddingService` setter check) is deleted
+**And** `src/electron/services/EmbeddingCoordinator.ts` (stub whose only consumer was deleted in Epic A3c) is deleted
+**And** `tests/unit/electron/services/EmbeddingCoordinator.test.ts` (theater contract test that mocks the entire module) is deleted
 
-**Given** one or both contacts in a candidate pair lack a computed embedding
-**When** the embedding-similar check runs
-**Then** the check skips silently (no reason added)
-**And** other match reasons (similar name, same email) still apply normally
-**And** the pair is re-evaluated on the next dedup pass when embeddings land
-
-**Given** the duplicate review queue displays a flagged pair
-**When** the pair includes an `embedding_similar` reason
-**Then** the UI surfaces a human-readable label (e.g., "Semantic similarity: 92%") alongside other reasons
-
-**Given** the dedup scan runs on a dataset of up to 1,000 entities (Story 4.1 performance bar)
-**When** the embedding-similar check is added to each candidate pair
-**Then** the scan still completes within 30 seconds
-**And** the additional cost is bounded by the candidate-pair count from blocking, NOT entity count squared
+**Given** the cleanup PR is opened
+**When** typecheck and tests run
+**Then** no other production code or test imports the deleted symbols (verified via grep)
+**And** the changes are pure deletions (no behavior changes)
 ```
 
-### 11.3 Add to `appendix-a-architecture-remediation.md` (sub-task under Story A4.3)
-
-```markdown
-**Sub-task A4.3.x: Remove dead embedding-coordinator stubs**
-
-After Story 2.3a + 2.7 + 4.1a ship and the new substrate is verified working:
-
-- Delete `src/electron/serviceManager.ts:215-227` — `injectEntityEmbeddingService` setter check (the `setEntityEmbeddingService` method it checks for never existed)
-- Delete `src/electron/services/EmbeddingCoordinator.ts` — stub whose only consumer (`initializeEmbeddings` in main/index.ts) was deleted in Epic A3c
-- Delete `tests/unit/electron/services/EmbeddingCoordinator.test.ts` — theater contract test that mocks the entire module
-```
+A second small change in Phase 0a updates `_bmad-output/planning-artifacts/epics/index.md` to count Epic 45 in the coverage line (currently *"39 product epics (numbers 1–44)"*, becomes *"40 product epics (numbers 1–45)"*) and adds a one-line summary to the index's epic table.
 
 ## 12. Testing strategy
 

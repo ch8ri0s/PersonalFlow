@@ -436,6 +436,65 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
 
       expect(result.data?.source).toBe('csv_import');
     });
+
+    it('emits a "created" event after createEntity success with the new entity in the payload', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('created', handler);
+
+      const result = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Test',
+        last_name: 'User',
+      });
+
+      expect(result.success).toBe(true);
+      // Allow the post-commit emit + Promise.allSettled chain to flush
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler.mock.calls[0][0].entity.id).toBe(result.data!.id);
+      expect(handler.mock.calls[0][0].entity.type).toBe('Contact');
+      expect(handler.mock.calls[0][0].timestamp).toBeInstanceOf(Date);
+    });
+
+    it('does NOT emit "created" when createEntity fails (e.g., database error)', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('created', handler);
+
+      // Close the database to force a failure
+      db.close();
+
+      const result = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Should',
+        last_name: 'Fail',
+      });
+
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
+    });
   });
 
   // ==================== CRUD OPERATIONS - READ ====================

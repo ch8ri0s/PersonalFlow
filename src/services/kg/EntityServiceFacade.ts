@@ -106,17 +106,33 @@ export class EntityServiceFacade extends BaseService {
     // Support both signatures:
     // 1. createEntity(type, data) - new signature
     // 2. createEntity({ type, name, data, userId, confidence, source }) - legacy signature
+    let result: ServiceResult<Entity>;
     if (typeof typeOrOptions === 'string') {
       // New signature: createEntity(type, data)
-      return this.entityCRUD.create(typeOrOptions, data!);
+      result = await this.entityCRUD.create(typeOrOptions, data!);
     } else {
       // Legacy signature: createEntity({ type, name, data, userId })
-      return this.entityCRUD.create(typeOrOptions.type, typeOrOptions.data, {
-        userId: typeOrOptions.userId,
-        confidence: typeOrOptions.confidence,
-        source: typeOrOptions.source,
+      result = await this.entityCRUD.create(
+        typeOrOptions.type,
+        typeOrOptions.data,
+        {
+          userId: typeOrOptions.userId,
+          confidence: typeOrOptions.confidence,
+          source: typeOrOptions.source,
+        }
+      );
+    }
+
+    // Emit after successful create (Story 45.1 / FR-SE1, FR-SE2 post-commit semantics).
+    // Use void — emit must not block the IPC response (NFR-SE1).
+    if (result.success && result.data) {
+      void this.entityEventEmitter.emitAsync('created', {
+        entity: result.data,
+        timestamp: new Date(),
       });
     }
+
+    return result;
   }
 
   /**

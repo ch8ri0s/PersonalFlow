@@ -107,28 +107,6 @@ process.on(
 let mainWindow: BrowserWindow | null = null;
 
 /**
- * Initialize embeddings for contacts
- */
-async function initializeEmbeddings(): Promise<void> {
-  const servicesAny = getServices();
-  if (!servicesAny) {
-    logger.warn('Services not initialized, skipping embeddings initialization');
-    return;
-  }
-  const entityService = servicesAny.kgEntityService;
-  if (entityService && typeof entityService.findByType === 'function') {
-    const { EmbeddingCoordinator } =
-      await import('../electron/services/EmbeddingCoordinator');
-    // Get all Contact entities from the Knowledge Graph
-    const contactsResult = await entityService.findByType('Contact');
-    if (contactsResult.success && contactsResult.data) {
-      // Smart backfill that skips contacts that already have embeddings
-      void EmbeddingCoordinator.backfillThrottled(contactsResult.data);
-    }
-  }
-}
-
-/**
  * Set up macOS dock icon for development mode
  */
 function setupDevelopmentDockIcon(): void {
@@ -509,23 +487,6 @@ app.whenReady().then(async () => {
     // Initialize services in background (non-blocking for faster UI startup)
     logger.info('Starting service initialization in background...');
     initializeServicesInBackground(mainWindow!);
-
-    // Defer embeddings backfill until after UI is loaded to prevent startup delay
-    // Only run embeddings in production or when explicitly enabled
-    const shouldRunEmbeddings =
-      process.env.NODE_ENV === 'production' ||
-      process.env.ENABLE_EMBEDDINGS === 'true';
-
-    if (shouldRunEmbeddings) {
-      // Use void to ignore the promise and avoid nesting
-      setTimeout(() => {
-        void initializeEmbeddings();
-      }, 10000); // Extended delay to allow UI to fully load first
-    } else {
-      logger.info(
-        'Embeddings backfill skipped (development mode - set ENABLE_EMBEDDINGS=true to enable)'
-      );
-    }
 
     // System info handler
     ipcMain.handle('system:getAppInfo', () => {

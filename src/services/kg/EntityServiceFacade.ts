@@ -28,6 +28,11 @@ import type {
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
+  EntityEventEmitter,
+  type EntityEventHandler,
+  type EntityEventType,
+} from './events/EntityEventEmitter';
+import {
   EntityBatchService,
   BatchCreateResult,
   BatchUpdateResult,
@@ -53,6 +58,7 @@ import { EntityRepository } from '../../repositories/EntityRepository';
 
 export class EntityServiceFacade extends BaseService {
   private entityRepository: EntityRepository;
+  private readonly entityEventEmitter: EntityEventEmitter;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
@@ -62,10 +68,20 @@ export class EntityServiceFacade extends BaseService {
     private entityQuery: EntityQueryBuilder,
     private entityCache: EntityCacheService,
     private contactList: ContactListService,
-    private entityValidation: EntityValidationService
+    private entityValidation: EntityValidationService,
+    entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
   ) {
     super('EntityServiceFacade', db as any);
     this.entityRepository = new EntityRepository(db);
+    this.entityEventEmitter = entityEventEmitter;
+  }
+
+  /**
+   * Subscribe to entity lifecycle events ('created' | 'updated' | 'deleted').
+   * Used by EntityEmbeddingService (Story 45.3) and future consumers.
+   */
+  onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
+    this.entityEventEmitter.on(event, handler);
   }
 
   protected async initializeService(): Promise<void> {

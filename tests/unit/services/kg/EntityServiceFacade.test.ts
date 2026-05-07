@@ -14,6 +14,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { EntityEventEmitter } from '../../../../src/services/kg/events/EntityEventEmitter';
 
 // Unmock better-sqlite3 for repository tests - we need the real implementation
 vi.unmock('better-sqlite3');
@@ -235,6 +236,25 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(facade).toHaveProperty('entityCache');
       expect(facade).toHaveProperty('contactList');
       expect(facade).toHaveProperty('entityValidation');
+    });
+
+    it('exposes onEntityEvent as a passthrough to the underlying emitter', () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('created', handler);
+
+      expect(emitter.getHandlerCount('created')).toBe(1);
     });
   });
 

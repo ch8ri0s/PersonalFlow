@@ -45,6 +45,10 @@ import type {
   DeleteEntityResult,
 } from '../../types/kg/entity.types';
 import type { Relation } from './RelationshipService.types';
+import type {
+  EntityEventHandler,
+  EntityEventType,
+} from './events/EntityEventEmitter';
 
 import type { ServiceResult } from '../../types/services';
 
@@ -151,6 +155,12 @@ export interface EntityService {
     type: EntityType,
     data: Record<string, any>
   ): Promise<ServiceResult<ValidationResult>>;
+
+  /**
+   * Subscribe to entity lifecycle events ('created' | 'updated' | 'deleted').
+   * Used by EntityEmbeddingService (Story 45.3) and future consumers.
+   */
+  onEntityEvent?(event: EntityEventType, handler: EntityEventHandler): void;
 }
 
 /**

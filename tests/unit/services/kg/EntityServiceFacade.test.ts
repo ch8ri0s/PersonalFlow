@@ -720,6 +720,75 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.data?.properties.email).toBe('partial@example.com');
       expect(result.data?.properties.bio).toBe('Updated bio only');
     });
+
+    it('emits an "updated" event after updateEntity success with {entity, oldEntity} payload', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+
+      // Seed an entity
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Original',
+        last_name: 'Name',
+      });
+      expect(created.success).toBe(true);
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const updated = await facadeWithEmitter.updateEntity(created.data!.id, {
+        first_name: 'Renamed',
+      });
+      expect(updated.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      const payload = handler.mock.calls[0][0];
+      expect(payload.entity.id).toBe(created.data!.id);
+      // The new entity reflects the update
+      expect(
+        payload.entity.properties?.first_name ?? payload.entity.first_name
+      ).toBe('Renamed');
+      // The old entity reflects the pre-update state
+      expect(payload.oldEntity).toBeDefined();
+      expect(
+        payload.oldEntity.properties?.first_name ?? payload.oldEntity.first_name
+      ).toBe('Original');
+      expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('does NOT emit "updated" when updateEntity fails', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.updateEntity('non-existent-id', {
+        first_name: 'X',
+      });
+
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
+    });
   });
 
   // ==================== CRUD OPERATIONS - DELETE ====================

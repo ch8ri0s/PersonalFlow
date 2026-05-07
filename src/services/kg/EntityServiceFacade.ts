@@ -175,23 +175,48 @@ export class EntityServiceFacade extends BaseService {
     // Support both signatures:
     // 1. updateEntity(id, updates) - new signature
     // 2. updateEntity({ id, data, userId }) - legacy signature
+
+    // Normalize to (id, updateData, options) regardless of call signature so that
+    // we can fetch the pre-update snapshot once and share the emit logic.
+    let id: string;
+    let updateData: EntityUpdateData;
+    let updateOptions: { userId?: string } | undefined;
+
     if (typeof idOrOptions === 'string') {
-      // New signature: updateEntity(id, updates)
-      // Wrap direct properties into EntityUpdateData structure if needed
-      const updateData: EntityUpdateData = updates!.properties
+      id = idOrOptions;
+      updateData = updates!.properties
         ? updates!
         : { properties: updates as any };
-      return this.entityCRUD.update(idOrOptions, updateData);
+      updateOptions = undefined;
     } else {
-      // Legacy signature: updateEntity({ id, data, userId })
-      // Wrap direct properties into EntityUpdateData structure if needed
-      const updateData: EntityUpdateData = idOrOptions.data.properties
+      id = idOrOptions.id;
+      updateData = idOrOptions.data.properties
         ? idOrOptions.data
         : { properties: idOrOptions.data as any };
-      return this.entityCRUD.update(idOrOptions.id, updateData, {
-        userId: idOrOptions.userId,
+      updateOptions = { userId: idOrOptions.userId };
+    }
+
+    // Snapshot pre-update state for the 'updated' event payload (Story 45.1).
+    // Fetched before delegating so subscribers can compare old vs new field values.
+    const beforeResult = await this.getEntity(id);
+    const oldEntity =
+      beforeResult.success && beforeResult.data ? beforeResult.data : undefined;
+
+    const result = await this.entityCRUD.update(id, updateData, updateOptions);
+
+    // Emit after successful update (Story 45.1 / FR-SE1).
+    // Use void — emit must not block the IPC response (NFR-SE1).
+    // Triple guard: ServiceResult.data is optional even on success paths
+    // (memory rule: service-result-not-discriminated).
+    if (result.success && result.data && oldEntity) {
+      void this.entityEventEmitter.emitAsync('updated', {
+        entity: result.data,
+        oldEntity,
+        timestamp: new Date(),
       });
     }
+
+    return result;
   }
 
   async deleteEntity(

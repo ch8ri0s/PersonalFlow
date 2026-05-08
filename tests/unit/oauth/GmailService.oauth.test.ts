@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GmailService } from '../../../src/plugins/gmail/services/GmailService';
 import {
   buildAuthUrl,
+  buildGmailOAuthConfig,
   exchangeCodeForTokens,
   generateCodeChallenge,
   generateCodeVerifier,
@@ -294,7 +295,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
   describe('Loopback Interface Redirect URI', () => {
     it('should use loopback interface (127.0.0.1) not localhost', async () => {
-      const config = (gmailService as any).oauth.getOAuthConfig();
+      const config = buildGmailOAuthConfig();
 
       // Should not have localhost
       expect(config.redirect_uri).not.toContain('localhost');

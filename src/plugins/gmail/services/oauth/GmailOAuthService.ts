@@ -2,10 +2,12 @@
 /* eslint-disable max-lines -- The OAuth lifecycle (start, callback, refresh
    coordination, expiry math, keychain I/O, consent records, revocation) is
    one cohesive concern and exceeds the 500-LOC ceiling. Phase C lifted
-   `performGmailTokenRefresh` out as a pure helper; future phases could move
-   `getOAuthConfig` (env-reading) and the storeOAuthState/retrieveOAuthState/
-   deleteOAuthState trio if SecureStorage gets injected into the helpers
-   module. Until then, those stay here for cohesion. */
+   `performGmailTokenRefresh` and Phase D lifted `buildGmailOAuthConfig` out
+   as pure helpers. The remaining `this`-using state trio
+   (storeOAuthState/retrieveOAuthState/deleteOAuthState) is gated on
+   injecting SecureStorage + SettingsService into the helpers module — or,
+   more cleanly, on a small `GmailOAuthStateStore` class — and stays here
+   for cohesion until that design is settled. */
 /**
  * Gmail OAuth Service — stateful sub-service extracted from GmailService.
  *
@@ -34,6 +36,7 @@ import type { SecureStorage } from '../../../core/ElectronConnectorContext';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
 import {
   buildAuthUrl,
+  buildGmailOAuthConfig,
   exchangeCodeForTokens,
   generateCodeChallenge,
   generateCodeVerifier,
@@ -99,7 +102,7 @@ export class GmailOAuthService {
   > {
     try {
       // Get OAuth config for Gmail
-      const config = this.getOAuthConfig(credentials);
+      const config = buildGmailOAuthConfig(credentials);
 
       // Fail fast on missing client_id — Vite `define` injects '' when
       // GOOGLE_CLIENT_ID is unset at build time, which would otherwise produce
@@ -287,7 +290,7 @@ export class GmailOAuthService {
         'personalflow-gmail-client-secret',
         stateData.integration_id
       );
-      const config = this.getOAuthConfig({
+      const config = buildGmailOAuthConfig({
         client_id: props.client_id,
         client_secret: clientSecret || undefined,
         redirect_uri: props.redirect_uri,
@@ -389,7 +392,7 @@ export class GmailOAuthService {
         'personalflow-gmail-client-secret',
         integration_id
       );
-      const config = this.getOAuthConfig({
+      const config = buildGmailOAuthConfig({
         client_id: props.client_id,
         client_secret: clientSecret || undefined,
       });
@@ -578,35 +581,6 @@ export class GmailOAuthService {
         }
       );
     }
-  }
-
-  private getOAuthConfig(credentials?: {
-    client_id?: string;
-    client_secret?: string;
-    redirect_uri?: string;
-  }): OAuthConfig {
-    // Google Desktop app OAuth configuration
-    // Google requires loopback interface (http://127.0.0.1:PORT)
-    // Custom URI schemes are NOT supported by Google
-    //
-    // Note: While RFC 8252 Section 8.5 says native apps MUST NOT use client_secret,
-    // Google's Desktop app OAuth clients expect it to be sent in token exchange
-
-    return {
-      provider: 'gmail',
-      client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
-      client_secret:
-        credentials?.client_secret || process.env.GOOGLE_CLIENT_SECRET || '',
-      redirect_uri: credentials?.redirect_uri || '', // Will be set dynamically to http://127.0.0.1:PORT
-      scopes: [
-        'https://www.googleapis.com/auth/gmail.readonly',
-        'https://www.googleapis.com/auth/contacts.readonly',
-        'https://www.googleapis.com/auth/calendar.readonly',
-        'https://www.googleapis.com/auth/userinfo.email',
-      ],
-      auth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
-      token_url: 'https://oauth2.googleapis.com/token',
-    };
   }
 
   private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {

@@ -166,6 +166,15 @@ export async function initializeIntelligenceServices(
       (vectorRepository ? ' with vector search support' : '')
   );
 
+  // Story 45.3 — wire EntityEmbeddingService as a listener on EntityServiceFacade
+  // events. Single integration point that activates the
+  // event → queue → provider → embedding-write pipeline (Stories 45.1 + 45.2).
+  // Until this call, every entity create/update event emitted into the void.
+  entityEmbeddingService.registerEntityEventListeners(kgEntityService);
+  logger.info(
+    'EntityEmbeddingService subscribed to EntityServiceFacade events (created, updated)'
+  );
+
   // Initialize IntelligenceServiceFacade
   const kgIntelligenceService = new IntelligenceServiceFacade(
     db,

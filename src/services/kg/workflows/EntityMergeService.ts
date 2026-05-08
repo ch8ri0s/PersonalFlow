@@ -166,6 +166,22 @@ export class EntityMergeService extends BaseService {
           // Create merge history ID for linking snapshots
           const mergeHistoryId = randomUUID();
 
+          // Create merge history record FIRST so the FK target
+          // (merge_history.id) exists before snapshot rows reference it.
+          // SQLite enforces FK on INSERT, so creating snapshots first
+          // would silently fail and break undo.
+          const historyResult =
+            await this.historyService.createMergeHistoryRecord({
+              mergeHistoryId,
+              primary,
+              primary_entity_id,
+              duplicate_entity_ids,
+              custom_properties,
+              merge_relations,
+              merge_strategy,
+              user_id,
+            });
+
           // Create pre-merge snapshots
           await this.snapshotService.createMergeSnapshots(
             primary,
@@ -223,18 +239,8 @@ export class EntityMergeService extends BaseService {
           result.deleted_entities = deleteResults.deleted;
           result.warnings.push(...deleteResults.warnings);
 
-          // Create merge history record
-          const historyResult =
-            await this.historyService.createMergeHistoryRecord({
-              mergeHistoryId,
-              primary,
-              primary_entity_id,
-              duplicate_entity_ids,
-              custom_properties,
-              merge_relations,
-              merge_strategy,
-              user_id,
-            });
+          // Propagate merge_history_id and warnings from the record created
+          // earlier (before snapshots, see comment above).
           if (historyResult.merge_history_id) {
             result.merge_history_id = historyResult.merge_history_id;
           }
@@ -490,6 +496,25 @@ export class EntityMergeService extends BaseService {
           );
 
           const mergeHistoryId = randomUUID();
+
+          // Build update data first so we can record the field selections
+          // in the merge_history record below.
+          const updateData = this.buildFieldUpdateData(field_selections);
+
+          // Create merge history record FIRST so the FK target
+          // (merge_history.id) exists before snapshot rows reference it.
+          // SQLite enforces FK on INSERT, so creating snapshots first
+          // would silently fail and break undo.
+          await this.historyService.createMergeHistoryRecord({
+            mergeHistoryId,
+            primary: representative,
+            primary_entity_id: representative_entity_id,
+            duplicate_entity_ids,
+            custom_properties: updateData,
+            merge_relations: true,
+            merge_strategy: 'manual',
+          });
+
           await this.snapshotService.createMergeSnapshots(
             representative,
             duplicates,
@@ -497,7 +522,6 @@ export class EntityMergeService extends BaseService {
           );
 
           // Apply field selections to representative
-          const updateData = this.buildFieldUpdateData(field_selections);
           const updateResult = await this.entityService.updateEntity({
             id: representative_entity_id,
             data: updateData,
@@ -519,16 +543,6 @@ export class EntityMergeService extends BaseService {
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
           const deletedEntityCount =
             await this.softDeleteDuplicates(duplicates);
-
-          await this.historyService.createMergeHistoryRecord({
-            mergeHistoryId,
-            primary: representative,
-            primary_entity_id: representative_entity_id,
-            duplicate_entity_ids,
-            custom_properties: updateData,
-            merge_relations: true,
-            merge_strategy: 'manual',
-          });
 
           logger.info('Merge with field selections completed', {
             representative_entity_id,

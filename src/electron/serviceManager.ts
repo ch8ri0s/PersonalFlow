@@ -13,8 +13,6 @@ import { Services } from '../types/serviceManager';
 import { paths } from './appSetup';
 
 // Import only types needed for serviceManager
-import type { EntityService } from '../services/kg/EntityService.types';
-import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
 import { initializeAIConfig } from '../config/ai.config';
 
 // Composition root
@@ -217,26 +215,6 @@ function logInitializationSuccess(): void {
 }
 
 /**
- * Inject EntityEmbeddingService into EntityService after initialization
- */
-function injectEntityEmbeddingService(
-  kgEntityService: EntityService,
-  entityEmbeddingService: EntityEmbeddingService
-): void {
-  if (
-    typeof (kgEntityService as any).setEntityEmbeddingService === 'function'
-  ) {
-    (kgEntityService as any).setEntityEmbeddingService(entityEmbeddingService);
-  } else {
-    // Fallback for EntityServiceFacade (doesn't have setter yet)
-    (kgEntityService as any).entityEmbeddingService = entityEmbeddingService;
-    logger.info(
-      'EntityEmbeddingService injected into EntityService (fallback mode)'
-    );
-  }
-}
-
-/**
  * Initialize all services in proper order
  */
 async function initializeAllServices(): Promise<Services> {
@@ -265,12 +243,6 @@ async function initializeAllServices(): Promise<Services> {
   const electron = await adapter.bootstrap(shared, {
     notesPath: paths.notesPath,
   });
-
-  // Phase 4.5: Inject EntityEmbeddingService (after intelligence init)
-  injectEntityEmbeddingService(
-    electron.kgCore.entityService,
-    electron.intelligence.entityEmbeddingService
-  );
 
   // Phase 5.5/5.6: Hardware compatibility check (Story 23.0)
   await applyHardwareProfile(

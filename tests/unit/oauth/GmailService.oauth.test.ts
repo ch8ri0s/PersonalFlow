@@ -13,6 +13,13 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GmailService } from '../../../src/plugins/gmail/services/GmailService';
+import {
+  buildAuthUrl,
+  exchangeCodeForTokens,
+  generateCodeChallenge,
+  generateCodeVerifier,
+  generateSecureToken,
+} from '../../../src/plugins/gmail/services/oauth/gmailOAuthHelpers';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../../src/plugins/core/ElectronConnectorContext';
@@ -101,8 +108,8 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
   describe('PKCE (Proof Key for Code Exchange)', () => {
     it('should generate cryptographically secure code_verifier', async () => {
       // Access private method via casting
-      const verifier1 = (gmailService as any).generateCodeVerifier();
-      const verifier2 = (gmailService as any).generateCodeVerifier();
+      const verifier1 = generateCodeVerifier();
+      const verifier2 = generateCodeVerifier();
 
       // Should be different each time
       expect(verifier1).not.toBe(verifier2);
@@ -116,7 +123,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
     it('should generate S256 code_challenge from code_verifier', async () => {
       const verifier = 'test-verifier-string';
-      const challenge = await (gmailService as any).generateCodeChallenge(
+      const challenge = await generateCodeChallenge(
         verifier
       );
 
@@ -126,7 +133,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       expect(challenge).toMatch(/^[A-Za-z0-9_-]+$/);
 
       // Same verifier should produce same challenge
-      const challenge2 = await (gmailService as any).generateCodeChallenge(
+      const challenge2 = await generateCodeChallenge(
         verifier
       );
       expect(challenge).toBe(challenge2);
@@ -227,7 +234,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         }),
       });
 
-      const tokens = await (gmailService as any).exchangeCodeForTokens(
+      const tokens = await exchangeCodeForTokens(
         'auth_code',
         config,
         'code_verifier_123'
@@ -259,7 +266,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       };
 
       await expect(
-        (gmailService as any).exchangeCodeForTokens(
+        exchangeCodeForTokens(
           'auth_code',
           config,
           undefined
@@ -334,7 +341,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         token_url: 'https://oauth2.googleapis.com/token',
       };
 
-      const authUrl = (gmailService as any).buildAuthUrl(
+      const authUrl = buildAuthUrl(
         config,
         'state123',
         'challenge123'
@@ -350,8 +357,8 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
   describe('State Parameter Validation', () => {
     it('should generate cryptographically secure state parameter', () => {
-      const state1 = (gmailService as any).generateSecureToken();
-      const state2 = (gmailService as any).generateSecureToken();
+      const state1 = generateSecureToken();
+      const state2 = generateSecureToken();
 
       expect(state1).not.toBe(state2);
       expect(state1.length).toBeGreaterThanOrEqual(43); // 32 bytes in base64url
@@ -655,7 +662,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
 
       // exchangeCodeForTokens should throw an error with message from response
       await expect(
-        (gmailService as any).exchangeCodeForTokens(
+        exchangeCodeForTokens(
           'code',
           {
             provider: 'gmail',

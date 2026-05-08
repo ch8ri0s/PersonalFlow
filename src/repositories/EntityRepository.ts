@@ -469,12 +469,24 @@ export class EntityRepository
     }>(sql);
   }
 
+  /**
+   * Find entities lacking an embedding that are eligible for (re-)generation.
+   * Excludes entities whose embedding_status is 'pending', 'ready', or
+   * 'failed' so backfill loops (Story 45.5) are idempotent across app
+   * restarts: pending = already enqueued, ready = somehow has a non-NULL
+   * status without a BLOB (defensive), failed = exhausted retries (do not
+   * retry storms on a broken model).
+   */
   async findWithoutEmbeddings(
     type?: string,
     limit: number = 100
   ): Promise<Entity[]> {
-    let whereConditions = ['is_current = 1', 'embedding IS NULL'];
-    let params: any[] = [];
+    const whereConditions = [
+      'is_current = 1',
+      'embedding IS NULL',
+      "(embedding_status IS NULL OR embedding_status NOT IN ('pending','ready','failed'))",
+    ];
+    const params: any[] = [];
 
     if (type) {
       whereConditions.push('type = ?');

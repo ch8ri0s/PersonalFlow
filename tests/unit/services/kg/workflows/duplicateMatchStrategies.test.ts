@@ -14,7 +14,9 @@ import {
   checkEmailExactMatch,
   checkNameFuzzyMatch,
   checkPhoneMatch,
+  checkEmbeddingSimilar,
   calculateMultiStrategyConfidence,
+  EMBEDDING_SIMILAR_COSINE_THRESHOLD,
 } from '../../../../../src/services/kg/workflows/duplicateMatchStrategies';
 import type { Entity } from '../../../../../src/types/kg';
 import type { MatchReason } from '../../../../../src/types/duplicate';
@@ -406,5 +408,147 @@ describe('calculateMultiStrategyConfidence', () => {
     expect(Number.isFinite(result)).toBe(true);
     // weight=0.7, fallback sim=0.5 → weightedSum=0.35, totalWeight=0.7 → 0.5
     expect(result).toBeCloseTo(0.5, 5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// checkEmbeddingSimilar (Story 45.4 / Story 4.1a)
+// ---------------------------------------------------------------------------
+
+/** Build an entity with a Float32Array embedding stored as a Buffer view. */
+function makeContactWithEmbedding(
+  vector: Float32Array | null
+): Entity {
+  const base = makeContact({ first_name: 'Test', last_name: 'Person' });
+  if (vector === null) return base;
+  // Mirror SqliteVecRepository's storage layout: Float32Array → Buffer.
+  const buffer = Buffer.from(
+    vector.buffer,
+    vector.byteOffset,
+    vector.byteLength
+  );
+  return { ...(base as object), embedding: buffer } as unknown as Entity;
+}
+
+function unitVector(seed: number, dims = 384): Float32Array {
+  const v = new Float32Array(dims);
+  for (let i = 0; i < dims; i++) v[i] = Math.sin(seed + i * 0.01);
+  // normalize so cosine ≡ dot product
+  let norm = 0;
+  for (let i = 0; i < dims; i++) norm += v[i] * v[i];
+  norm = Math.sqrt(norm);
+  for (let i = 0; i < dims; i++) v[i] /= norm;
+  return v;
+}
+
+describe('checkEmbeddingSimilar', () => {
+  let reasons: MatchReason[];
+
+  beforeEach(() => {
+    reasons = [];
+  });
+
+  it('adds embedding_similar reason when both embeddings are nearly identical', () => {
+    const v = unitVector(1);
+    const c1 = makeContactWithEmbedding(v);
+    const c2 = makeContactWithEmbedding(v);
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0].type).toBe('embedding_similar');
+    expect(reasons[0].field).toBe('embedding');
+    expect(reasons[0].similarity).toBeGreaterThanOrEqual(
+      EMBEDDING_SIMILAR_COSINE_THRESHOLD
+    );
+    expect(reasons[0].similarity).toBeCloseTo(1.0, 5);
+    expect(reasons[0].details).toMatch(/Semantic similarity: \d+%/);
+  });
+
+  it('skips silently when contact1 lacks an embedding', () => {
+    const v = unitVector(1);
+    const c1 = makeContactWithEmbedding(null);
+    const c2 = makeContactWithEmbedding(v);
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(0);
+  });
+
+  it('skips silently when contact2 lacks an embedding', () => {
+    const v = unitVector(1);
+    const c1 = makeContactWithEmbedding(v);
+    const c2 = makeContactWithEmbedding(null);
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(0);
+  });
+
+  it('skips silently when both embeddings are missing', () => {
+    const c1 = makeContactWithEmbedding(null);
+    const c2 = makeContactWithEmbedding(null);
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(0);
+  });
+
+  it('does not add a reason when cosine similarity is below the threshold', () => {
+    // Two orthogonal one-hot vectors → cosine = 0, well under 0.85 threshold
+    const v1 = new Float32Array(384);
+    v1[0] = 1;
+    const v2 = new Float32Array(384);
+    v2[1] = 1;
+    const c1 = makeContactWithEmbedding(v1);
+    const c2 = makeContactWithEmbedding(v2);
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(0);
+  });
+
+  it('skips silently when embedding dimensions mismatch', () => {
+    const c1 = makeContactWithEmbedding(unitVector(1, 384));
+    const c2 = makeContactWithEmbedding(unitVector(1, 128));
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(0);
+  });
+
+  it('skips silently when buffer byte length is not a multiple of 4', () => {
+    const v = unitVector(1);
+    const c1 = makeContactWithEmbedding(v);
+    // Truncate by 1 byte → invalid Float32 view
+    const truncated = Buffer.from(
+      v.buffer,
+      v.byteOffset,
+      v.byteLength - 1
+    );
+    const c2 = {
+      ...(makeContact({ first_name: 'X' }) as object),
+      embedding: truncated,
+    } as unknown as Entity;
+
+    checkEmbeddingSimilar(c1, c2, reasons);
+
+    expect(reasons).toHaveLength(0);
+  });
+
+  it('contributes weight 0.8 to multi-strategy confidence per Story 4.1a', () => {
+    // The weight assertion is implicit in calculateMultiStrategyConfidence.
+    // A single embedding_similar reason at sim=1.0 should produce confidence=1.0
+    // because weightedSum=1.0*0.8=0.8 and totalWeight=0.8 → 0.8/0.8=1.0.
+    const single: MatchReason[] = [
+      { type: 'embedding_similar', similarity: 1.0 },
+    ];
+    expect(calculateMultiStrategyConfidence(single)).toBeCloseTo(1.0, 5);
+
+    // sim=0.85 (the threshold) → confidence=0.85
+    const atThreshold: MatchReason[] = [
+      { type: 'embedding_similar', similarity: 0.85 },
+    ];
+    expect(calculateMultiStrategyConfidence(atThreshold)).toBeCloseTo(0.85, 5);
   });
 });

@@ -51,7 +51,7 @@ export class GmailOAuthService {
   private entityService: EntityService;
   private secureStorage: SecureStorage;
   private redirectHandler: OAuthRedirectHandler;
-  private oauthStateStore: GmailOAuthStateStore;
+  private readonly oauthStateStore: GmailOAuthStateStore;
   private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
     new Map();
 

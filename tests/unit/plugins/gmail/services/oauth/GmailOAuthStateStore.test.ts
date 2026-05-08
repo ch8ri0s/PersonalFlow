@@ -85,8 +85,7 @@ describe('GmailOAuthStateStore', () => {
       await store.store('state-A', data);
 
       expect(settingsService.setSetting).toHaveBeenCalledTimes(1);
-      const arg = (settingsService.setSetting as ReturnType<typeof vi.fn>).mock
-        .calls[0][0];
+      const arg = vi.mocked(settingsService.setSetting).mock.calls[0][0];
       expect(arg.key).toBe('oauth_state_state-A');
       // The settings entry must not contain the secret — it lives in keychain.
       expect(arg.value.code_verifier).toBeUndefined();
@@ -106,9 +105,9 @@ describe('GmailOAuthStateStore', () => {
 
     it('propagates keychain failures (caller decides whether to retry / abort)', async () => {
       const { store, secureStorage } = buildHarness();
-      (
-        secureStorage.setPassword as ReturnType<typeof vi.fn>
-      ).mockRejectedValueOnce(new Error('keychain locked'));
+      vi.mocked(secureStorage.setPassword).mockRejectedValueOnce(
+        new Error('keychain locked')
+      );
 
       await expect(
         store.store('state-A', makeState({ code_verifier: 'v' }))
@@ -129,9 +128,7 @@ describe('GmailOAuthStateStore', () => {
 
     it('returns null when settings.success is true but data is empty', async () => {
       const { store, settingsService } = buildHarness();
-      (
-        settingsService.getSetting as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      vi.mocked(settingsService.getSetting).mockResolvedValueOnce({
         success: true,
         data: null,
       });
@@ -141,9 +138,7 @@ describe('GmailOAuthStateStore', () => {
     it('returns null AND wipes the keychain entry when expires_at is past', async () => {
       const { store, settingsService, secureStorage } = buildHarness();
       const expired = new Date(Date.now() - 60 * 1000); // 1 minute ago
-      (
-        settingsService.getSetting as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      vi.mocked(settingsService.getSetting).mockResolvedValueOnce({
         success: true,
         data: {
           integration_id: 'int-123',
@@ -165,9 +160,7 @@ describe('GmailOAuthStateStore', () => {
     it('joins the keychain code_verifier into the returned record on success', async () => {
       const { store, settingsService, secureStorage } = buildHarness();
       const future = new Date(Date.now() + 5 * 60 * 1000);
-      (
-        settingsService.getSetting as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      vi.mocked(settingsService.getSetting).mockResolvedValueOnce({
         success: true,
         data: {
           integration_id: 'int-123',
@@ -175,15 +168,15 @@ describe('GmailOAuthStateStore', () => {
           expires_at: future,
         },
       });
-      (
-        secureStorage.getPassword as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce('fetched-verifier');
+      vi.mocked(secureStorage.getPassword).mockResolvedValueOnce(
+        'fetched-verifier'
+      );
 
       const result = await store.retrieve('valid-state');
 
       expect(result).not.toBeNull();
-      expect(result!.integration_id).toBe('int-123');
-      expect(result!.code_verifier).toBe('fetched-verifier');
+      expect(result?.integration_id).toBe('int-123');
+      expect(result?.code_verifier).toBe('fetched-verifier');
       expect(secureStorage.getPassword).toHaveBeenCalledWith(
         KEYCHAIN_SERVICE,
         'valid-state'
@@ -192,9 +185,7 @@ describe('GmailOAuthStateStore', () => {
 
     it('returns code_verifier=undefined when the keychain has nothing for this state', async () => {
       const { store, settingsService, secureStorage } = buildHarness();
-      (
-        settingsService.getSetting as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      vi.mocked(settingsService.getSetting).mockResolvedValueOnce({
         success: true,
         data: {
           integration_id: 'int-123',
@@ -202,14 +193,12 @@ describe('GmailOAuthStateStore', () => {
           expires_at: new Date(Date.now() + 60 * 1000),
         },
       });
-      (
-        secureStorage.getPassword as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce(null);
+      vi.mocked(secureStorage.getPassword).mockResolvedValueOnce(null);
 
       const result = await store.retrieve('partial-state');
 
       expect(result).not.toBeNull();
-      expect(result!.code_verifier).toBeUndefined();
+      expect(result?.code_verifier).toBeUndefined();
     });
 
     it('parses ISO-string dates back into Date instances', async () => {
@@ -218,9 +207,7 @@ describe('GmailOAuthStateStore', () => {
       const { store, settingsService, secureStorage } = buildHarness();
       const futureIso = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       const initiatedIso = new Date(Date.now() - 60 * 1000).toISOString();
-      (
-        settingsService.getSetting as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      vi.mocked(settingsService.getSetting).mockResolvedValueOnce({
         success: true,
         data: {
           integration_id: 'int-123',
@@ -228,17 +215,15 @@ describe('GmailOAuthStateStore', () => {
           expires_at: futureIso,
         },
       });
-      (
-        secureStorage.getPassword as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce('v');
+      vi.mocked(secureStorage.getPassword).mockResolvedValueOnce('v');
 
       const result = await store.retrieve('iso-state');
 
       expect(result).not.toBeNull();
-      expect(result!.expires_at).toBeInstanceOf(Date);
-      expect(result!.initiated_at).toBeInstanceOf(Date);
-      expect(result!.expires_at.toISOString()).toBe(futureIso);
-      expect(result!.initiated_at.toISOString()).toBe(initiatedIso);
+      expect(result?.expires_at).toBeInstanceOf(Date);
+      expect(result?.initiated_at).toBeInstanceOf(Date);
+      expect(result?.expires_at.toISOString()).toBe(futureIso);
+      expect(result?.initiated_at.toISOString()).toBe(initiatedIso);
     });
 
     it('parses an ISO-string expires_at when checking expiry (not a string-vs-Date comparison)', async () => {
@@ -247,9 +232,7 @@ describe('GmailOAuthStateStore', () => {
       // expiry path through the ISO branch.
       const { store, settingsService, secureStorage } = buildHarness();
       const expiredIso = new Date(Date.now() - 60 * 1000).toISOString();
-      (
-        settingsService.getSetting as ReturnType<typeof vi.fn>
-      ).mockResolvedValueOnce({
+      vi.mocked(settingsService.getSetting).mockResolvedValueOnce({
         success: true,
         data: {
           integration_id: 'int-123',

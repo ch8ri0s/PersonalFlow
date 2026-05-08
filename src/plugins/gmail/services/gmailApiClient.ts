@@ -54,11 +54,22 @@ export async function fetchMessageList(
   );
 
   if (!response.ok) {
+    let errorDetail = '';
+    try {
+      const body = await response.json();
+      errorDetail = body?.error?.message || body?.error?.status || '';
+      logger.error('Gmail API error response', {
+        status: response.status,
+        error: body?.error,
+      });
+    } catch {
+      // ignore parse failure
+    }
     throw Object.assign(
       new Error(
         response.status === 429
           ? 'Rate limit exceeded'
-          : `Gmail API error: ${response.status} ${response.statusText}`
+          : `Gmail API error: ${response.status} ${response.statusText}${errorDetail ? ` — ${errorDetail}` : ''}`
       ),
       { status: response.status }
     );

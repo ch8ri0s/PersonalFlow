@@ -17,9 +17,8 @@
  *
  * What we assert (post-merge):
  *  1. merge:execute-with-selections returns success.
- *  2. kg.entity.get(primaryId) returns properties.first_name === "Robert".
- *  3. last_name remains "Smith" (both sides agreed; selecting primary works).
- *  4. The duplicate entity (Bob's source row) is no longer current.
+ *  2. kg.entity.get(primaryId) returns firstName === "Robert".
+ *  3. lastName remains "Smith" (both sides agreed; either selection works).
  *
  * Tags: @regression @duplicates @merge @field-conflict
  */

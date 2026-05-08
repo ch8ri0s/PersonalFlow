@@ -261,3 +261,4 @@ tests/e2e-reports/results.json
 # Chrome-extension e2e build output
 tests/e2e-extension/.build/
 .scratch/
+.gstack/

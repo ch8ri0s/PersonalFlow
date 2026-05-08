@@ -7,7 +7,6 @@
  * Uses platform keystore (via keychain utility) for OAuth tokens
  */
 
-import * as crypto from 'crypto';
 import { shell } from 'electron';
 import { logger } from '../../../utils/logger.js';
 import type { ServiceResult } from '../../../types/services';
@@ -18,31 +17,27 @@ import type {
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../core/ElectronConnectorContext';
 import { OAuthRedirectHandler } from '../../../electron/oauth/OAuthRedirectHandler.js';
+import {
+  buildAuthUrl,
+  exchangeCodeForTokens,
+  generateCodeChallenge,
+  generateCodeVerifier,
+  generateSecureToken,
+  getGmailUserInfo,
+} from './oauth/gmailOAuthHelpers';
 
-export interface OAuthConfig {
-  provider: 'gmail';
-  client_id: string;
-  /**
-   * Google-specific: Desktop app OAuth clients include client_secret
-   * While RFC 8252 Section 8.5 says native apps MUST NOT use client_secret,
-   * Google's implementation expects it even for Desktop app clients
-   * The client_secret is "optional" in Google's docs but practically required
-   */
-  client_secret?: string;
-  redirect_uri: string;
-  scopes: string[];
-  auth_url: string;
-  token_url: string;
-}
-
-export interface OAuthTokens {
-  access_token: string;
-  refresh_token?: string;
-  token_type: string;
-  expires_in?: number;
-  expires_at?: Date;
-  scope?: string;
-}
+// Re-export OAuth types from the canonical source so existing importers of
+// these symbols from `GmailService` continue to resolve. The actual
+// declarations live in `./oauth/gmailOAuthTypes` to break the would-be
+// circular dependency between GmailService and its pure helpers.
+export type {
+  OAuthConfig,
+  OAuthTokens,
+} from './oauth/gmailOAuthTypes';
+import type {
+  OAuthConfig,
+  OAuthTokens,
+} from './oauth/gmailOAuthTypes';
 
 interface OAuthState {
   integration_id: string;
@@ -170,9 +165,9 @@ export class GmailService {
       }
 
       // Generate secure state and PKCE (RFC 8252 Section 8.1)
-      const state = this.generateSecureToken();
-      const codeVerifier = this.generateCodeVerifier();
-      const codeChallenge = await this.generateCodeChallenge(codeVerifier);
+      const state = generateSecureToken();
+      const codeVerifier = generateCodeVerifier();
+      const codeChallenge = await generateCodeChallenge(codeVerifier);
 
       // Store state in temporary Setting entity
       await this.storeOAuthState(state, {
@@ -218,7 +213,7 @@ export class GmailService {
       });
 
       // Build OAuth URL with PKCE
-      const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
+      const authUrl = buildAuthUrl(rfc8252Config, state, codeChallenge);
 
       // RFC 8252 Section 8.12: Open in external browser (not embedded webview)
       try {
@@ -317,7 +312,7 @@ export class GmailService {
 
       // Exchange code for tokens
       logger.debug('Exchanging code for tokens...');
-      const tokens = await this.exchangeCodeForTokens(
+      const tokens = await exchangeCodeForTokens(
         code,
         config,
         stateData.code_verifier
@@ -331,7 +326,7 @@ export class GmailService {
 
       // Get user info
       logger.debug('Fetching user info from Google...');
-      const userInfo = await this.getUserInfo(tokens.access_token);
+      const userInfo = await getGmailUserInfo(tokens.access_token);
       logger.debug('User info received', { email: userInfo.email });
 
       // Update Integration entity with metadata only (no tokens!)
@@ -877,138 +872,6 @@ export class GmailService {
       'PersonalFlow-Gmail-OAuth-State',
       state
     );
-  }
-
-  private generateSecureToken(): string {
-    return crypto.randomBytes(32).toString('base64url');
-  }
-
-  private generateCodeVerifier(): string {
-    return crypto.randomBytes(64).toString('base64url');
-  }
-
-  private async generateCodeChallenge(verifier: string): Promise<string> {
-    const hash = crypto.createHash('sha256');
-    hash.update(verifier);
-    return hash.digest('base64url');
-  }
-
-  private buildAuthUrl(
-    config: OAuthConfig,
-    state: string,
-    codeChallenge: string
-  ): string {
-    const params = new URLSearchParams({
-      client_id: config.client_id,
-      redirect_uri: config.redirect_uri,
-      response_type: 'code',
-      scope: config.scopes.join(' '),
-      state,
-      code_challenge: codeChallenge,
-      code_challenge_method: 'S256',
-      access_type: 'offline',
-      prompt: 'consent',
-    });
-
-    return `${config.auth_url}?${params.toString()}`;
-  }
-
-  private async exchangeCodeForTokens(
-    code: string,
-    config: OAuthConfig,
-    codeVerifier?: string
-  ): Promise<OAuthTokens> {
-    // Google Desktop app OAuth token exchange
-    // Includes client_secret even though RFC 8252 says native apps shouldn't use it
-    const params = new URLSearchParams({
-      code,
-      client_id: config.client_id,
-      redirect_uri: config.redirect_uri,
-      grant_type: 'authorization_code',
-    });
-
-    // Add client_secret if provided (required by Google Desktop app OAuth)
-    if (config.client_secret) {
-      params.append('client_secret', config.client_secret);
-    }
-
-    // PKCE code_verifier for additional security
-    if (codeVerifier) {
-      params.append('code_verifier', codeVerifier);
-    } else {
-      throw new Error('PKCE code_verifier is required (RFC 8252)');
-    }
-
-    // Debug: Log non-sensitive token exchange metadata
-    logger.debug('Token exchange request details', {
-      token_url: config.token_url,
-      has_code: !!code,
-      has_code_verifier: !!codeVerifier,
-      has_client_secret: !!config.client_secret,
-    });
-
-    const response = await fetch(config.token_url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params.toString(),
-    });
-
-    logger.debug('Token exchange response received', {
-      status: response.status,
-      ok: response.ok,
-      statusText: response.statusText,
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      logger.error('Token exchange failed', {
-        status: response.status,
-        error_response: error,
-        client_id_prefix: config.client_id.substring(0, 20) + '...',
-      });
-      throw new Error('Token exchange failed');
-    }
-
-    const tokens = await response.json();
-
-    return {
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token,
-      token_type: tokens.token_type || 'Bearer',
-      expires_in: tokens.expires_in,
-      expires_at: tokens.expires_in
-        ? new Date(Date.now() + tokens.expires_in * 1000)
-        : undefined,
-      scope: tokens.scope,
-    };
-  }
-
-  private async getUserInfo(accessToken: string): Promise<{
-    email: string;
-    id: string;
-    name?: string;
-  }> {
-    const response = await fetch(
-      'https://www.googleapis.com/oauth2/v2/userinfo',
-      {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Failed to get user info');
-    }
-
-    const data = await response.json();
-    return {
-      email: data.email,
-      id: data.id,
-      name: data.name,
-    };
   }
 
   private async storeTokens(

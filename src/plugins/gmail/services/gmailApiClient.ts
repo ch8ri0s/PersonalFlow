@@ -18,6 +18,32 @@ export interface MessageListResult {
 }
 
 /**
+ * Build a typed Error for a non-OK Gmail API response, parsing the body
+ * for a message/status detail when available. Logs the body on parse
+ * success. Extracted from fetchMessageList to keep that function below
+ * the complexity ceiling.
+ */
+async function buildGmailApiError(response: Response): Promise<Error> {
+  let errorDetail = '';
+  try {
+    const body = await response.json();
+    errorDetail = body?.error?.message || body?.error?.status || '';
+    logger.error('Gmail API error response', {
+      status: response.status,
+      error: body?.error,
+    });
+  } catch {
+    // ignore parse failure — fall through with empty detail
+  }
+  const detailSuffix = errorDetail ? ` — ${errorDetail}` : '';
+  const message =
+    response.status === 429
+      ? 'Rate limit exceeded'
+      : `Gmail API error: ${response.status} ${response.statusText}${detailSuffix}`;
+  return Object.assign(new Error(message), { status: response.status });
+}
+
+/**
  * Fetch message list from Gmail API (IDs only)
  */
 export async function fetchMessageList(
@@ -54,25 +80,7 @@ export async function fetchMessageList(
   );
 
   if (!response.ok) {
-    let errorDetail = '';
-    try {
-      const body = await response.json();
-      errorDetail = body?.error?.message || body?.error?.status || '';
-      logger.error('Gmail API error response', {
-        status: response.status,
-        error: body?.error,
-      });
-    } catch {
-      // ignore parse failure
-    }
-    throw Object.assign(
-      new Error(
-        response.status === 429
-          ? 'Rate limit exceeded'
-          : `Gmail API error: ${response.status} ${response.statusText}${errorDetail ? ` — ${errorDetail}` : ''}`
-      ),
-      { status: response.status }
-    );
+    throw await buildGmailApiError(response);
   }
 
   return response.json() as Promise<MessageListResult>;

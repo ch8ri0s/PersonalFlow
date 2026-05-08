@@ -12,6 +12,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   buildAuthUrl,
+  buildGmailOAuthConfig,
   exchangeCodeForTokens,
   generateCodeChallenge,
   generateCodeVerifier,
@@ -398,5 +399,112 @@ describe('performGmailTokenRefresh', () => {
     });
     const result = await performGmailTokenRefresh('rt', baseConfig);
     expect(result.scope).toBe('gmail.readonly contacts.readonly');
+  });
+});
+
+describe('buildGmailOAuthConfig', () => {
+  // Save/restore the env vars the helper reads. Tests below mutate them
+  // freely; afterEach restores so cross-test pollution is impossible.
+  let originalClientId: string | undefined;
+  let originalClientSecret: string | undefined;
+
+  beforeEach(() => {
+    originalClientId = process.env.GOOGLE_CLIENT_ID;
+    originalClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  });
+
+  afterEach(() => {
+    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = originalClientId;
+    if (originalClientSecret === undefined)
+      delete process.env.GOOGLE_CLIENT_SECRET;
+    else process.env.GOOGLE_CLIENT_SECRET = originalClientSecret;
+  });
+
+  it('returns the canonical Google Desktop-app OAuth defaults', () => {
+    process.env.GOOGLE_CLIENT_ID = 'env-id';
+    const config = buildGmailOAuthConfig();
+    expect(config.provider).toBe('gmail');
+    expect(config.auth_url).toBe(
+      'https://accounts.google.com/o/oauth2/v2/auth'
+    );
+    expect(config.token_url).toBe('https://oauth2.googleapis.com/token');
+    expect(config.scopes).toEqual([
+      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/contacts.readonly',
+      'https://www.googleapis.com/auth/calendar.readonly',
+      'https://www.googleapis.com/auth/userinfo.email',
+    ]);
+  });
+
+  it('returns a fresh scopes array each call (callers can mutate without leaking)', () => {
+    const a = buildGmailOAuthConfig();
+    const b = buildGmailOAuthConfig();
+    expect(a.scopes).not.toBe(b.scopes);
+    a.scopes.push('extra');
+    expect(b.scopes).not.toContain('extra');
+  });
+
+  it('defaults redirect_uri to empty string (caller sets the loopback URI dynamically)', () => {
+    process.env.GOOGLE_CLIENT_ID = 'env-id';
+    const config = buildGmailOAuthConfig();
+    expect(config.redirect_uri).toBe('');
+  });
+
+  it('uses credentials.client_id over GOOGLE_CLIENT_ID', () => {
+    process.env.GOOGLE_CLIENT_ID = 'env-id';
+    const config = buildGmailOAuthConfig({ client_id: 'override-id' });
+    expect(config.client_id).toBe('override-id');
+  });
+
+  it('uses credentials.client_secret over GOOGLE_CLIENT_SECRET', () => {
+    process.env.GOOGLE_CLIENT_SECRET = 'env-secret';
+    const config = buildGmailOAuthConfig({ client_secret: 'override-secret' });
+    expect(config.client_secret).toBe('override-secret');
+  });
+
+  it('uses credentials.redirect_uri when provided', () => {
+    const config = buildGmailOAuthConfig({
+      redirect_uri: 'http://127.0.0.1:54321/callback',
+    });
+    expect(config.redirect_uri).toBe('http://127.0.0.1:54321/callback');
+  });
+
+  it('falls back to GOOGLE_CLIENT_ID when credentials.client_id is missing', () => {
+    process.env.GOOGLE_CLIENT_ID = 'env-id';
+    const config = buildGmailOAuthConfig({ client_secret: 'override-secret' });
+    expect(config.client_id).toBe('env-id');
+  });
+
+  it('falls back to GOOGLE_CLIENT_SECRET when credentials.client_secret is missing', () => {
+    process.env.GOOGLE_CLIENT_SECRET = 'env-secret';
+    const config = buildGmailOAuthConfig({ client_id: 'override-id' });
+    expect(config.client_secret).toBe('env-secret');
+  });
+
+  it('returns empty client_id when both credentials and env are missing (Vite-define guard)', () => {
+    // The startOAuthFlow guard relies on `config.client_id === ''` to surface
+    // the "GOOGLE_CLIENT_ID is empty" error message. This test pins that
+    // contract so a future refactor cannot accidentally substitute undefined.
+    delete process.env.GOOGLE_CLIENT_ID;
+    const config = buildGmailOAuthConfig();
+    expect(config.client_id).toBe('');
+  });
+
+  it('returns empty client_secret when both credentials and env are missing', () => {
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    const config = buildGmailOAuthConfig();
+    expect(config.client_secret).toBe('');
+  });
+
+  it("treats credentials.client_id === '' as missing and falls back to env (Vite-empty-define behavior)", () => {
+    // The vite-define-empty-env memory: Vite's define replaces unset env
+    // with ''. The `||` fallback chain in buildGmailOAuthConfig must promote
+    // env over an empty-string credentials field, otherwise a build with
+    // missing GOOGLE_CLIENT_ID at the renderer-side would lock '' even when
+    // Node had it. This test pins that semantics.
+    process.env.GOOGLE_CLIENT_ID = 'env-id';
+    const config = buildGmailOAuthConfig({ client_id: '' });
+    expect(config.client_id).toBe('env-id');
   });
 });

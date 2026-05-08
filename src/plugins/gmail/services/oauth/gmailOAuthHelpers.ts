@@ -3,14 +3,59 @@
  * Gmail OAuth pure-function helpers.
  *
  * Originally extracted in Phase A of the GmailService split; Phase C
- * (this file's most recent additions) lifted `performGmailTokenRefresh`
- * out of `GmailOAuthService` once the stateful sub-service was in place.
+ * lifted `performGmailTokenRefresh` and Phase D added
+ * `buildGmailOAuthConfig` once the stateful sub-service was in place.
  * These functions have NO instance state and NO `this` dependencies, so
  * each is independently testable from the OAuth lifecycle that calls them.
  */
 import * as crypto from 'node:crypto';
 import { logger } from '../../../../utils/logger.js';
 import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
+
+/** Google Desktop-app OAuth scopes PersonalFLOW requests. */
+const GMAIL_OAUTH_SCOPES: readonly string[] = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/contacts.readonly',
+  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/userinfo.email',
+];
+
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+/**
+ * Build the Gmail OAuth config from optional caller-provided credentials,
+ * falling back to `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` from
+ * `process.env`. Either source can fill in any individual field.
+ *
+ * Renamed from `getOAuthConfig` on the way out of `GmailOAuthService` —
+ * `buildGmailOAuthConfig` reads unambiguously at module scope and matches
+ * Phase A's renaming convention (`getUserInfo` → `getGmailUserInfo`).
+ *
+ * Notes:
+ * - `redirect_uri` defaults to '' because the caller (startOAuthFlow) sets
+ *   the actual `http://127.0.0.1:PORT` URI dynamically via the loopback
+ *   server before calling `buildAuthUrl`.
+ * - While RFC 8252 Section 8.5 says native apps MUST NOT use client_secret,
+ *   Google's Desktop-app OAuth clients expect it sent in token exchange,
+ *   which is why the helper plumbs it through rather than dropping it.
+ */
+export function buildGmailOAuthConfig(credentials?: {
+  client_id?: string;
+  client_secret?: string;
+  redirect_uri?: string;
+}): OAuthConfig {
+  return {
+    provider: 'gmail',
+    client_id: credentials?.client_id || process.env.GOOGLE_CLIENT_ID || '',
+    client_secret:
+      credentials?.client_secret || process.env.GOOGLE_CLIENT_SECRET || '',
+    redirect_uri: credentials?.redirect_uri || '',
+    scopes: [...GMAIL_OAUTH_SCOPES],
+    auth_url: GOOGLE_AUTH_URL,
+    token_url: GOOGLE_TOKEN_URL,
+  };
+}
 
 /**
  * Generate a cryptographically secure random state token (base64url-encoded

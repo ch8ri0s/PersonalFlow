@@ -104,7 +104,7 @@ export function useExport(): UseExportReturn {
         } else {
           response = await exportClient.toCsv({
             contactIds,
-            fields: selectedFields,
+            selectedFields,
           });
         }
 

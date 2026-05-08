@@ -6,7 +6,7 @@
  * status='pending', it stops appearing in subsequent findWithoutEmbeddings
  * results. This is what makes the backfill loop terminate naturally.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   EmbeddingBackfillService,
   type EmbeddingEnqueuer,
@@ -230,7 +230,7 @@ describe('EmbeddingBackfillService.backfillAll', () => {
     expect(enqueuer.queueEmbeddingGeneration).toHaveBeenCalledTimes(1);
     const queuedEntity = (
       enqueuer.queueEmbeddingGeneration as ReturnType<typeof vi.fn>
-    ).mock.calls[0][0] as Entity;
+    ).mock.calls[0][0];
     expect(queuedEntity.id).toBe('c-fresh');
   });
 });

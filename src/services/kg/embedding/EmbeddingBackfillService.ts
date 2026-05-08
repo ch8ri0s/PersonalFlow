@@ -23,7 +23,8 @@
 import { logger } from '../../../utils/logger';
 import type { Entity, EntityType } from '../EntityService.types';
 import type { IEntityRepository } from '../../../repositories/interfaces/IEntityRepository';
-import type { EntityEmbeddingService } from '../EntityEmbeddingService';
+
+export type { EntityEmbeddingService } from '../EntityEmbeddingService';
 
 /**
  * Minimal subscriber surface that the backfill needs from
@@ -157,5 +158,3 @@ export class EmbeddingBackfillService {
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-
-export type { EntityEmbeddingService };

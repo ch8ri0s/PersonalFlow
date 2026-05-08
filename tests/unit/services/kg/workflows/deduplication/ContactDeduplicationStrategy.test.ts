@@ -388,6 +388,133 @@ describe('ContactDeduplicationStrategy - TDD', () => {
       expect(similarity.overall).toBeLessThan(0.85);
     });
 
+    // Regression guard for the "Olivier Schaer × 2" production bug:
+    // a user imported 2325 Apple contacts, two of which had the exact
+    // same first+last name but different emails (personal vs. work).
+    // Find Duplicates returned 0 candidates because the 0.35-weight
+    // email field scored 0.0 (different) and dragged the weighted
+    // average below 0.85 even with perfect first+last name match.
+    // See ContactDeduplicationStrategy.calculateSimilarity, the
+    // "Same-full-name + different-emails bonus" block.
+    it('should cluster identical-name contacts with different emails (personal+work case)', () => {
+      const olivier1: Entity = {
+        id: 'contact-olivier-personal',
+        type: 'Contact',
+        name: 'Olivier Schaer',
+        properties: {
+          first_name: 'Olivier',
+          last_name: 'Schaer',
+          email: 'olivier@personalflow.ai',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const olivier2: Entity = {
+        id: 'contact-olivier-work',
+        type: 'Contact',
+        name: 'Olivier Schaer',
+        properties: {
+          first_name: 'Olivier',
+          last_name: 'Schaer',
+          email: 'olivier@schaer.id',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(olivier1, olivier2);
+
+      expect(similarity.fieldScores.email).toBe(0.0); // Emails differ
+      expect(similarity.fieldScores.firstName).toBe(1.0);
+      expect(similarity.fieldScores.lastName).toBe(1.0);
+      // The new bonus surfaces this pair just above threshold (0.87)
+      // for manual review. Without it, overall ~ 0.68 → silently dropped.
+      expect(similarity.overall).toBeGreaterThanOrEqual(0.85);
+    });
+
+    // Inverse guard: when emails match perfectly the existing
+    // email-exact bonus (0.95) still wins. The new same-full-name
+    // bonus must not regress that high-confidence path.
+    it('should keep email-exact-match high-confidence score when both bonuses could apply', () => {
+      const a: Entity = {
+        id: 'contact-a',
+        type: 'Contact',
+        name: 'Olivier Schaer',
+        properties: {
+          first_name: 'Olivier',
+          last_name: 'Schaer',
+          email: 'olivier@example.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const b: Entity = {
+        id: 'contact-b',
+        type: 'Contact',
+        name: 'Olivier Schaer',
+        properties: {
+          first_name: 'Olivier',
+          last_name: 'Schaer',
+          email: 'olivier@example.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(a, b);
+      expect(similarity.fieldScores.email).toBe(1.0);
+      // Email-exact bonus boosts to ~0.95; new bonus only sets 0.87.
+      // Since we use Math.max, 0.95 must survive.
+      expect(similarity.overall).toBeGreaterThanOrEqual(0.95);
+    });
+
+    // Inverse guard: fuzzy (not exact) full-name match + different
+    // emails must NOT trigger the new bonus. Only fullNameScore === 1.0
+    // qualifies — "Olivier Schaer" vs "Oliver Schaer" stays on the
+    // standard scoring path.
+    it('should NOT cluster fuzzy-name (typo) contacts with different emails', () => {
+      const olivier: Entity = {
+        id: 'contact-olivier-typo-1',
+        type: 'Contact',
+        name: 'Olivier Schaer',
+        properties: {
+          first_name: 'Olivier',
+          last_name: 'Schaer',
+          email: 'olivier@a.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const oliver: Entity = {
+        id: 'contact-olivier-typo-2',
+        type: 'Contact',
+        name: 'Oliver Schaer',
+        properties: {
+          first_name: 'Oliver', // missing 'i' — fuzzy, not exact
+          last_name: 'Schaer',
+          email: 'oliver@b.com',
+        },
+        is_current: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const similarity = strategy.calculateSimilarity(olivier, oliver);
+      expect(similarity.fieldScores.email).toBe(0.0);
+      // fuzzy first_name match (Olivier vs Oliver) means fullNameScore
+      // is high but not 1.0; new bonus does not apply, score stays
+      // below threshold.
+      expect(similarity.overall).toBeLessThan(0.85);
+    });
+
     it('should detect exact phone match', () => {
       const contact1: Entity = {
         id: 'contact-14',

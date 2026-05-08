@@ -20,6 +20,7 @@ import {
   checkEmailExactMatch,
   checkNameFuzzyMatch,
   checkPhoneMatch,
+  checkEmbeddingSimilar,
   calculateMultiStrategyConfidence,
 } from './duplicateMatchStrategies';
 import {
@@ -316,6 +317,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
           checkPhoneMatch(contact1, contact2, reasons);
           break;
         case 'embedding_similar':
+          checkEmbeddingSimilar(contact1, contact2, reasons);
           break;
       }
     }

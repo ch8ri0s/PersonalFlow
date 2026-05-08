@@ -2,10 +2,11 @@
 /**
  * Gmail OAuth pure-function helpers.
  *
- * Phase A of the GmailService split — see plan file. These functions have
- * NO instance state and NO `this` dependencies; extracting them shrinks
- * GmailService.ts and makes them independently testable. Phase B will
- * extract the stateful OAuth methods into a `GmailOAuthService` class.
+ * Originally extracted in Phase A of the GmailService split; Phase C
+ * (this file's most recent additions) lifted `performGmailTokenRefresh`
+ * out of `GmailOAuthService` once the stateful sub-service was in place.
+ * These functions have NO instance state and NO `this` dependencies, so
+ * each is independently testable from the OAuth lifecycle that calls them.
  */
 import * as crypto from 'node:crypto';
 import { logger } from '../../../../utils/logger.js';
@@ -165,5 +166,76 @@ export async function getGmailUserInfo(accessToken: string): Promise<{
     email: data.email,
     id: data.id,
     name: data.name,
+  };
+}
+
+/**
+ * Refresh a Google OAuth token pair using the stored refresh_token.
+ *
+ * Renamed from `performTokenRefresh` on the way out of GmailOAuthService —
+ * unqualified `performTokenRefresh` reads ambiguously at module scope, the
+ * same way Phase A renamed `getUserInfo` to `getGmailUserInfo`.
+ *
+ * Throws `OAUTH_REAUTH_REQUIRED` when Google returns `invalid_grant` (the
+ * refresh token has been revoked or expired and the user must redo the OAuth
+ * flow). Any other non-OK response surfaces as a generic
+ * `Token refresh failed: <body>` error so the caller can log it without
+ * losing the upstream payload.
+ */
+export async function performGmailTokenRefresh(
+  refresh_token: string,
+  config: OAuthConfig
+): Promise<OAuthTokens> {
+  // Google Desktop app OAuth token refresh
+  const params = new URLSearchParams({
+    refresh_token,
+    client_id: config.client_id,
+    grant_type: 'refresh_token',
+  });
+
+  // Add client_secret if provided (required by Google Desktop app OAuth)
+  if (config.client_secret) {
+    params.append('client_secret', config.client_secret);
+  }
+
+  const response = await fetch(config.token_url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: params.toString(),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    // Parse Google's error response to detect revoked/expired grants
+    try {
+      const errorJson = JSON.parse(errorText);
+      if (errorJson.error === 'invalid_grant') {
+        throw new Error('OAUTH_REAUTH_REQUIRED');
+      }
+    } catch (parseError) {
+      if (
+        parseError instanceof Error &&
+        parseError.message === 'OAUTH_REAUTH_REQUIRED'
+      ) {
+        throw parseError;
+      }
+      // Not JSON, fall through to generic error
+    }
+    throw new Error(`Token refresh failed: ${errorText}`);
+  }
+
+  const tokens = await response.json();
+
+  return {
+    access_token: tokens.access_token,
+    refresh_token: tokens.refresh_token || refresh_token,
+    token_type: tokens.token_type || 'Bearer',
+    expires_in: tokens.expires_in,
+    expires_at: tokens.expires_in
+      ? new Date(Date.now() + tokens.expires_in * 1000)
+      : undefined,
+    scope: tokens.scope,
   };
 }

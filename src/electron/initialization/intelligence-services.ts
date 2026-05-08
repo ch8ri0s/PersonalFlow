@@ -16,6 +16,7 @@ import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
 import { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 import { TransformersEmbeddingProvider } from '../../services/kg/embedding/providers/TransformersEmbeddingProvider';
+import { EmbeddingBackfillService } from '../../services/kg/embedding/EmbeddingBackfillService';
 import { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { AIProcessManager } from '../../services/ai/AIProcessManager';
@@ -175,6 +176,27 @@ export async function initializeIntelligenceServices(
   logger.info(
     'EntityEmbeddingService subscribed to EntityServiceFacade events (created, updated)'
   );
+
+  // Story 45.5 — backfill embeddings for existing Contact/Company entities
+  // that were created before Story 45.3's pipeline existed. Fire-and-forget;
+  // the backfill yields between chunks and uses 'low' priority so foreground
+  // create/update events from EntityServiceFacade always win the queue.
+  // Idempotent across restarts via embedding_status filter in
+  // EntityRepository.findWithoutEmbeddings.
+  if (entityRepository) {
+    const backfill = new EmbeddingBackfillService(
+      entityRepository,
+      entityEmbeddingService
+    );
+    void backfill.backfillAll().catch((error) => {
+      logger.warn('Embedding backfill failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+    logger.info(
+      'Embedding backfill scheduled (Contact + Company entities lacking an embedding)'
+    );
+  }
 
   // Initialize IntelligenceServiceFacade
   const kgIntelligenceService = new IntelligenceServiceFacade(

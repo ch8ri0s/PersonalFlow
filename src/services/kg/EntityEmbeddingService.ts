@@ -8,6 +8,11 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
+import type {
+  EntityEventHandler,
+  EntityEventPayload,
+  EntityEventType,
+} from './events/EntityEventEmitter';
 import type { IEmbeddingProvider } from './embedding/providers/IEmbeddingProvider';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
@@ -41,6 +46,16 @@ import type {
   QueuedEmbeddingItem,
   QueueConfig,
 } from './EntityEmbeddingService.types';
+
+/**
+ * Minimal subscriber surface that EntityEmbeddingService needs from
+ * EntityServiceFacade. Narrow-by-design so a future emit-shape change
+ * trips the compiler at the call site instead of silently zombie-ing
+ * the listener.
+ */
+export interface EntityEventSubscriber {
+  onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void;
+}
 
 export class EntityEmbeddingService
   extends BaseService
@@ -346,25 +361,30 @@ export class EntityEmbeddingService
       this.entityRepository
     );
   }
-  registerEntityEventListeners(entityService: any): void {
-    entityService.onEntityEvent('created', async (entity: Entity) => {
-      try {
-        await this.handleEntityCreated(entity);
-      } catch (error) {
-        logger.error('Error handling entity created event for embedding', {
-          entityId: entity.id,
-          error: error instanceof Error ? error.message : String(error),
-        });
+  registerEntityEventListeners(entityService: EntityEventSubscriber): void {
+    entityService.onEntityEvent(
+      'created',
+      async (payload: EntityEventPayload) => {
+        try {
+          await this.handleEntityCreated(payload.entity);
+        } catch (error) {
+          logger.error('Error handling entity created event for embedding', {
+            entityId: payload.entity?.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
       }
-    });
+    );
     entityService.onEntityEvent(
       'updated',
-      async (event: { entity: Entity; oldEntity: Entity }) => {
+      async (payload: EntityEventPayload) => {
+        // updateEntity always emits oldEntity; defensive guard only.
+        if (!payload.oldEntity) return;
         try {
-          await this.handleEntityUpdated(event.entity, event.oldEntity);
+          await this.handleEntityUpdated(payload.entity, payload.oldEntity);
         } catch (error) {
           logger.error('Error handling entity updated event for embedding', {
-            entityId: event.entity.id,
+            entityId: payload.entity?.id,
             error: error instanceof Error ? error.message : String(error),
           });
         }

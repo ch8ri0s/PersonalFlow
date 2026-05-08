@@ -159,8 +159,9 @@ export interface EntityService {
   /**
    * Subscribe to entity lifecycle events ('created' | 'updated' | 'deleted').
    * Used by EntityEmbeddingService (Story 45.3) and future consumers.
+   * Required: EntityServiceFacade always provides this (Story 45.1).
    */
-  onEntityEvent?(event: EntityEventType, handler: EntityEventHandler): void;
+  onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void;
 }
 
 /**

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
+import { sqliteToBool } from '../../../../utils/sqliteBooleans';
 
 /**
  * Shared row transformation utilities for search services
@@ -46,7 +47,7 @@ export class RowTransformers {
       source: row.source,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
+      is_current: sqliteToBool(row.is_current),
       created_at: row.created_at ? new Date(row.created_at) : undefined,
       updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
       created_by: row.created_by,

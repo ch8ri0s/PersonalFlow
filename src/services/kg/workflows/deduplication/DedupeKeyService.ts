@@ -16,6 +16,7 @@ import type {
 } from '../../../../types/services';
 import type { Entity } from '../../../../types/kg';
 import { logger } from '../../../../utils/logger';
+import { sqliteToBool } from '../../../../utils/sqliteBooleans';
 import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,
@@ -535,7 +536,7 @@ export class DedupeKeyService extends DatabaseService {
         typeof row.properties === 'string'
           ? JSON.parse(row.properties)
           : row.properties,
-      is_current: row.is_current ? 1 : 0,
+      is_current: sqliteToBool(row.is_current),
       deleted_at: row.deleted_at || null,
       created_by: row.created_by || '',
       updated_by: row.updated_by || '',

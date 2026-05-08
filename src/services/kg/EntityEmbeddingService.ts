@@ -30,7 +30,9 @@ import {
   storeEmbeddingBuffer,
 } from './embedding/EmbeddingGenerationHelpers';
 import {
+  calculateRetryDelay,
   computeQueueStats,
+  getNextQueueItem,
   storeQueuedEmbedding,
   type QueueStats,
 } from './embedding/EmbeddingQueueHelpers';
@@ -252,7 +254,6 @@ export class EntityEmbeddingService
     }
   }
   private getNextQueueItem(): QueuedEmbeddingItem | null {
-    const { getNextQueueItem } = require('./embedding/EmbeddingQueueHelpers');
     return getNextQueueItem(this.embeddingQueue);
   }
   private async handleQueueItemFailure(
@@ -286,9 +287,6 @@ export class EntityEmbeddingService
   private async scheduleQueueItemRetry(
     item: QueuedEmbeddingItem
   ): Promise<void> {
-    const {
-      calculateRetryDelay,
-    } = require('./embedding/EmbeddingQueueHelpers');
     const delay = calculateRetryDelay(
       item.attempts,
       this.queueConfig.retryDelayMs,

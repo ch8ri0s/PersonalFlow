@@ -35,10 +35,11 @@ async function buildGmailApiError(response: Response): Promise<Error> {
   } catch {
     // ignore parse failure — fall through with empty detail
   }
+  const detailSuffix = errorDetail ? ` — ${errorDetail}` : '';
   const message =
     response.status === 429
       ? 'Rate limit exceeded'
-      : `Gmail API error: ${response.status} ${response.statusText}${errorDetail ? ` — ${errorDetail}` : ''}`;
+      : `Gmail API error: ${response.status} ${response.statusText}${detailSuffix}`;
   return Object.assign(new Error(message), { status: response.status });
 }
 

@@ -16,6 +16,7 @@ import {
 } from './interfaces/IEntityRepository';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
+import { boolToSqlite } from '../utils/sqliteBooleans';
 import { SecurityValidator } from '../utils/securityValidation';
 import { ValidationError } from '../utils/errors';
 import * as EmbeddingHelper from './helpers/EntityEmbeddingHelper';
@@ -96,7 +97,7 @@ export class EntityRepository
       entity.confidence,
       entity.source,
       entity.embedding,
-      entity.is_current ? 1 : 0,
+      boolToSqlite(entity.is_current),
       entity.created_at.toISOString(),
       entity.updated_at.toISOString(),
       entity.created_by,

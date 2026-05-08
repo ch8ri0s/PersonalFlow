@@ -3,6 +3,7 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { sqliteToBool } from '../../../utils/sqliteBooleans';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 
 // Import types from RelationshipService.types
@@ -284,7 +285,7 @@ export class RelationshipQueryService extends BaseService {
       encryption_key_id: row.encryption_key_id,
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-      is_current: Boolean(row.is_current),
+      is_current: sqliteToBool(row.is_current),
       created_at: row.created_at ? new Date(row.created_at) : undefined,
       updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
       created_by: row.created_by,

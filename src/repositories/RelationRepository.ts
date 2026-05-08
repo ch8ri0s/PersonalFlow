@@ -42,6 +42,7 @@ import {
 } from './interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { logger } from '../utils/logger';
+import { boolToSqlite } from '../utils/sqliteBooleans';
 import { validateRelationData } from './helpers/RelationValidationHelper';
 import { validateBothEntitiesExist } from './helpers/RelationEntityHelper';
 import {
@@ -141,7 +142,7 @@ export class RelationRepository
       JSON.stringify(relation.properties),
       relation.confidence,
       relation.source,
-      relation.is_current ? 1 : 0,
+      boolToSqlite(relation.is_current),
       relation.created_at.toISOString(),
       relation.updated_at.toISOString(),
       relation.created_by,
@@ -216,7 +217,7 @@ export class RelationRepository
       JSON.stringify(relation.properties),
       relation.confidence,
       relation.source,
-      relation.is_current ? 1 : 0,
+      boolToSqlite(relation.is_current),
       relation.created_at.toISOString(),
       relation.updated_at.toISOString(),
       relation.created_by,

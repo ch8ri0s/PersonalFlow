@@ -3,6 +3,7 @@ import { DatabaseService as BaseDatabaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { boolToSqlite } from '../../../utils/sqliteBooleans';
 import { v4 as uuidv4 } from 'uuid';
 import type {
   Entity,
@@ -161,7 +162,7 @@ export class EntityBatchService extends BaseDatabaseService {
         JSON.stringify(entity.properties),
         entity.confidence,
         entity.source || null,
-        entity.is_current ? 1 : 0,
+        boolToSqlite(entity.is_current),
         now,
         now,
         entity.created_by || null,

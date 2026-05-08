@@ -17,6 +17,7 @@ import {
   generateCodeVerifier,
   generateSecureToken,
   getGmailUserInfo,
+  performGmailTokenRefresh,
 } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthHelpers';
 import type { OAuthConfig } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthTypes';
 
@@ -225,5 +226,177 @@ describe('getGmailUserInfo', () => {
     const info = await getGmailUserInfo('access');
     expect(info.name).toBeUndefined();
     expect(info.email).toBe('minimal@example.com');
+  });
+});
+
+describe('performGmailTokenRefresh', () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    globalThis.fetch = fetchMock;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('POSTs refresh_token, client_id, grant_type, and client_secret to token_url', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        access_token: 'rotated',
+        token_type: 'Bearer',
+        expires_in: 3600,
+      }),
+    });
+
+    await performGmailTokenRefresh('rt-old', baseConfig);
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(baseConfig.token_url);
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe(
+      'application/x-www-form-urlencoded'
+    );
+    const body = init.body as string;
+    expect(body).toContain('refresh_token=rt-old');
+    expect(body).toContain(
+      `client_id=${encodeURIComponent(baseConfig.client_id)}`
+    );
+    expect(body).toContain('grant_type=refresh_token');
+    expect(body).toContain('client_secret=test-secret');
+  });
+
+  it('omits client_secret from body when absent on config', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        access_token: 'rotated',
+        token_type: 'Bearer',
+        expires_in: 3600,
+      }),
+    });
+    const config: OAuthConfig = { ...baseConfig, client_secret: undefined };
+    await performGmailTokenRefresh('rt', config);
+    const body = fetchMock.mock.calls[0][1].body as string;
+    expect(body).not.toContain('client_secret=');
+  });
+
+  it('computes expires_at from expires_in (Date math)', async () => {
+    const before = Date.now();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        access_token: 'a',
+        token_type: 'Bearer',
+        expires_in: 1234, // seconds
+      }),
+    });
+
+    const result = await performGmailTokenRefresh('rt', baseConfig);
+
+    expect(result.expires_at).toBeInstanceOf(Date);
+    const expiresAtMs = (result.expires_at as Date).getTime();
+    expect(expiresAtMs).toBeGreaterThanOrEqual(before + 1234 * 1000);
+    expect(expiresAtMs).toBeLessThanOrEqual(Date.now() + 1234 * 1000 + 100);
+  });
+
+  it('leaves expires_at undefined when Google does not return expires_in', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ access_token: 'a', token_type: 'Bearer' }),
+    });
+    const result = await performGmailTokenRefresh('rt', baseConfig);
+    expect(result.expires_at).toBeUndefined();
+    expect(result.expires_in).toBeUndefined();
+  });
+
+  it("falls back token_type to 'Bearer' when Google omits it", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ access_token: 'a', expires_in: 60 }),
+    });
+    const result = await performGmailTokenRefresh('rt', baseConfig);
+    expect(result.token_type).toBe('Bearer');
+  });
+
+  it('falls back to the original refresh_token when Google omits it', async () => {
+    // Google may return only access_token + expires_in on subsequent
+    // refreshes, expecting clients to keep using the original refresh_token.
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        access_token: 'a',
+        token_type: 'Bearer',
+        expires_in: 60,
+      }),
+    });
+    const result = await performGmailTokenRefresh('original-rt', baseConfig);
+    expect(result.refresh_token).toBe('original-rt');
+  });
+
+  it('uses the new refresh_token when Google rotates it', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        access_token: 'a',
+        refresh_token: 'rotated-rt',
+        token_type: 'Bearer',
+        expires_in: 60,
+      }),
+    });
+    const result = await performGmailTokenRefresh('original-rt', baseConfig);
+    expect(result.refresh_token).toBe('rotated-rt');
+  });
+
+  it('throws OAUTH_REAUTH_REQUIRED on invalid_grant JSON error', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      text: async () =>
+        JSON.stringify({
+          error: 'invalid_grant',
+          error_description: 'Token has been expired or revoked.',
+        }),
+    });
+    await expect(
+      performGmailTokenRefresh('revoked-rt', baseConfig)
+    ).rejects.toThrow('OAUTH_REAUTH_REQUIRED');
+  });
+
+  it('throws generic "Token refresh failed" with the body on non-JSON error', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      text: async () => 'Internal Server Error',
+    });
+    await expect(performGmailTokenRefresh('rt', baseConfig)).rejects.toThrow(
+      /Token refresh failed: Internal Server Error/
+    );
+  });
+
+  it('throws generic on a JSON error that is not invalid_grant', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      text: async () =>
+        JSON.stringify({ error: 'invalid_request', error_description: 'bad' }),
+    });
+    await expect(performGmailTokenRefresh('rt', baseConfig)).rejects.toThrow(
+      /Token refresh failed/
+    );
+  });
+
+  it('preserves the scope field from the response when present', async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        access_token: 'a',
+        token_type: 'Bearer',
+        expires_in: 60,
+        scope: 'gmail.readonly contacts.readonly',
+      }),
+    });
+    const result = await performGmailTokenRefresh('rt', baseConfig);
+    expect(result.scope).toBe('gmail.readonly contacts.readonly');
   });
 });

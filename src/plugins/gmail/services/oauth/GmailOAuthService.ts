@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-/* eslint-disable max-lines -- Phase B god-class split. The OAuth lifecycle
-   (start, callback, refresh, expiry math, keychain I/O, consent records,
-   revocation) is one cohesive concern and exceeds the 500-LOC ceiling. A
-   future phase can lift the remaining `this`-free privates (performTokenRefresh,
-   getOAuthConfig, the storeOAuthState/retrieveOAuthState/deleteOAuthState trio
-   if SecureStorage gets injected to gmailOAuthHelpers) out as pure helpers. */
+/* eslint-disable max-lines -- The OAuth lifecycle (start, callback, refresh
+   coordination, expiry math, keychain I/O, consent records, revocation) is
+   one cohesive concern and exceeds the 500-LOC ceiling. Phase C lifted
+   `performGmailTokenRefresh` out as a pure helper; future phases could move
+   `getOAuthConfig` (env-reading) and the storeOAuthState/retrieveOAuthState/
+   deleteOAuthState trio if SecureStorage gets injected into the helpers
+   module. Until then, those stay here for cohesion. */
 /**
  * Gmail OAuth Service — stateful sub-service extracted from GmailService.
  *
@@ -38,6 +39,7 @@ import {
   generateCodeVerifier,
   generateSecureToken,
   getGmailUserInfo,
+  performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
 import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
 
@@ -393,7 +395,7 @@ export class GmailOAuthService {
       });
 
       // Refresh tokens
-      const newTokens = await this.performTokenRefresh(
+      const newTokens = await performGmailTokenRefresh(
         currentTokens.refresh_token,
         config
       );
@@ -761,64 +763,6 @@ export class GmailOAuthService {
       logger.error('Failed to parse tokens from keychain:', error as Error);
       return null;
     }
-  }
-
-  private async performTokenRefresh(
-    refresh_token: string,
-    config: OAuthConfig
-  ): Promise<OAuthTokens> {
-    // Google Desktop app OAuth token refresh
-    const params = new URLSearchParams({
-      refresh_token,
-      client_id: config.client_id,
-      grant_type: 'refresh_token',
-    });
-
-    // Add client_secret if provided (required by Google Desktop app OAuth)
-    if (config.client_secret) {
-      params.append('client_secret', config.client_secret);
-    }
-
-    const response = await fetch(config.token_url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: params.toString(),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      // Parse Google's error response to detect revoked/expired grants
-      try {
-        const errorJson = JSON.parse(errorText);
-        if (errorJson.error === 'invalid_grant') {
-          throw new Error('OAUTH_REAUTH_REQUIRED');
-        }
-      } catch (parseError) {
-        if (
-          parseError instanceof Error &&
-          parseError.message === 'OAUTH_REAUTH_REQUIRED'
-        ) {
-          throw parseError;
-        }
-        // Not JSON, fall through to generic error
-      }
-      throw new Error(`Token refresh failed: ${errorText}`);
-    }
-
-    const tokens = await response.json();
-
-    return {
-      access_token: tokens.access_token,
-      refresh_token: tokens.refresh_token || refresh_token,
-      token_type: tokens.token_type || 'Bearer',
-      expires_in: tokens.expires_in,
-      expires_at: tokens.expires_in
-        ? new Date(Date.now() + tokens.expires_in * 1000)
-        : undefined,
-      scope: tokens.scope,
-    };
   }
 
   private async createConsentEntity(scopes: string[]): Promise<void> {

@@ -27,6 +27,7 @@ import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 /**
  * Initialize AI and intelligence services
  */
+// eslint-disable-next-line max-lines-per-function -- Composition root over 150 LOC after Story 45.2/45.3 wiring; extract `initializeEmbeddingPipeline` helper in a follow-up cleanup story (Epic 45 finish).
 export async function initializeIntelligenceServices(
   db: IDatabaseAccess,
   dependencies: {

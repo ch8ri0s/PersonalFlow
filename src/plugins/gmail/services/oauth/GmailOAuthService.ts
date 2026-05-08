@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /* eslint-disable max-lines -- The OAuth lifecycle (start, callback, refresh
-   coordination, expiry math, keychain I/O, consent records, revocation) is
-   one cohesive concern and exceeds the 500-LOC ceiling. Phase C lifted
-   `performGmailTokenRefresh` and Phase D lifted `buildGmailOAuthConfig` out
-   as pure helpers. The remaining `this`-using state trio
-   (storeOAuthState/retrieveOAuthState/deleteOAuthState) is gated on
-   injecting SecureStorage + SettingsService into the helpers module — or,
-   more cleanly, on a small `GmailOAuthStateStore` class — and stays here
-   for cohesion until that design is settled. */
+   coordination, expiry math, keychain I/O for tokens, consent records,
+   revocation) is one cohesive concern and exceeds the 500-LOC ceiling.
+   The split is now complete: Phase A/C/D lifted pure helpers (PKCE,
+   token-refresh HTTP, config builder) into `gmailOAuthHelpers`; Phase E
+   composed in `GmailOAuthStateStore` for in-flight state. What remains
+   here is the keychain-bound token store + refresh coordinator +
+   integration-entity + consent lifecycle — all of which share the same
+   `this` deps and live together by design. */
 /**
  * Gmail OAuth Service — stateful sub-service extracted from GmailService.
  *
@@ -45,19 +45,13 @@ import {
   performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
 import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
-
-interface OAuthState {
-  integration_id: string;
-  code_verifier?: string;
-  initiated_at: Date;
-  expires_at: Date;
-}
+import { GmailOAuthStateStore } from './GmailOAuthStateStore';
 
 export class GmailOAuthService {
   private entityService: EntityService;
-  private settingsService: SettingsService;
   private secureStorage: SecureStorage;
   private redirectHandler: OAuthRedirectHandler;
+  private oauthStateStore: GmailOAuthStateStore;
   private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
     new Map();
 
@@ -72,9 +66,12 @@ export class GmailOAuthService {
       throw new Error('SettingsService is required for GmailOAuthService');
 
     this.entityService = entityService;
-    this.settingsService = settingsService;
     this.secureStorage = secureStorage;
     this.redirectHandler = OAuthRedirectHandler.getInstance();
+    this.oauthStateStore = new GmailOAuthStateStore(
+      secureStorage,
+      settingsService
+    );
   }
 
   /**
@@ -156,7 +153,7 @@ export class GmailOAuthService {
       const codeChallenge = await generateCodeChallenge(codeVerifier);
 
       // Store state in temporary Setting entity
-      await this.storeOAuthState(state, {
+      await this.oauthStateStore.store(state, {
         integration_id: integration.id,
         code_verifier: codeVerifier,
         initiated_at: new Date(),
@@ -263,7 +260,7 @@ export class GmailOAuthService {
       });
 
       // Validate and retrieve state
-      const stateData = await this.retrieveOAuthState(state);
+      const stateData = await this.oauthStateStore.retrieve(state);
       if (!stateData) {
         throw new Error('Invalid or expired OAuth state');
       }
@@ -332,7 +329,7 @@ export class GmailOAuthService {
       logger.debug('Consent entity created');
 
       // Clean up temporary state
-      await this.deleteOAuthState(state);
+      await this.oauthStateStore.delete(state);
       logger.debug('OAuth state cleaned up');
 
       return {
@@ -608,96 +605,6 @@ export class GmailOAuthService {
     }
 
     return result.data;
-  }
-
-  private async storeOAuthState(
-    state: string,
-    data: OAuthState
-  ): Promise<void> {
-    // SECURITY: Store PKCE code_verifier in platform keystore (short-lived, expires in 10min)
-    if (data.code_verifier) {
-      await this.secureStorage.setPassword(
-        'PersonalFlow-Gmail-OAuth-State',
-        state,
-        data.code_verifier
-      );
-    }
-
-    // Store state metadata in settings (without sensitive code_verifier)
-    const dataToStore = {
-      integration_id: data.integration_id,
-      initiated_at: data.initiated_at,
-      expires_at: data.expires_at,
-      // code_verifier stored separately in keystore
-    };
-
-    await this.settingsService.setSetting({
-      key: `oauth_state_${state}`,
-      value: dataToStore,
-    });
-  }
-
-  private async retrieveOAuthState(state: string): Promise<OAuthState | null> {
-    const result = await this.settingsService.getSetting(
-      `oauth_state_${state}`
-    );
-    if (!result.success || !result.data) {
-      logger.warn('OAuth state not found in settings', {
-        state: state.substring(0, 10) + '...',
-      });
-      return null;
-    }
-
-    const stateData = result.data as Omit<OAuthState, 'code_verifier'>;
-
-    // Convert date strings to Date objects if needed
-    const expiresAt =
-      typeof stateData.expires_at === 'string'
-        ? new Date(stateData.expires_at)
-        : stateData.expires_at;
-
-    const initiatedAt =
-      typeof stateData.initiated_at === 'string'
-        ? new Date(stateData.initiated_at)
-        : stateData.initiated_at;
-
-    if (new Date() > expiresAt) {
-      logger.warn('OAuth state expired', {
-        state: state.substring(0, 10) + '...',
-        expiresAt,
-        now: new Date(),
-      });
-      // Clean up expired code_verifier from keystore
-      await this.secureStorage.deletePassword(
-        'PersonalFlow-Gmail-OAuth-State',
-        state
-      );
-      return null;
-    }
-
-    // SECURITY: Retrieve PKCE code_verifier from platform keystore
-    const codeVerifier = await this.secureStorage.getPassword(
-      'PersonalFlow-Gmail-OAuth-State',
-      state
-    );
-
-    return {
-      ...stateData,
-      code_verifier: codeVerifier || undefined,
-      expires_at: expiresAt,
-      initiated_at: initiatedAt,
-    };
-  }
-
-  private async deleteOAuthState(state: string): Promise<void> {
-    // Delete state metadata from settings
-    await this.settingsService.deleteSetting(`oauth_state_${state}`);
-
-    // Delete code_verifier from keystore
-    await this.secureStorage.deletePassword(
-      'PersonalFlow-Gmail-OAuth-State',
-      state
-    );
   }
 
   private async storeTokens(

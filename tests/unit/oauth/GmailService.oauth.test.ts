@@ -140,7 +140,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       const state = 'test-state';
       const codeVerifier = 'secret-code-verifier';
 
-      await (gmailService as any).oauth.storeOAuthState(state, {
+      await (gmailService as any).oauth.oauthStateStore.store(state, {
         integration_id: 'int-123',
         code_verifier: codeVerifier,
         initiated_at: new Date(),
@@ -186,9 +186,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         codeVerifier
       );
 
-      const stateData = await (gmailService as any).oauth.retrieveOAuthState(
-        state
-      );
+      const stateData = await (
+        gmailService as any
+      ).oauth.oauthStateStore.retrieve(state);
 
       expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         'PersonalFlow-Gmail-OAuth-State',
@@ -204,7 +204,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
       );
 
       await expect(
-        (gmailService as any).oauth.storeOAuthState('state', {
+        (gmailService as any).oauth.oauthStateStore.store('state', {
           integration_id: 'int-123',
           code_verifier: 'verifier',
           initiated_at: new Date(),
@@ -370,9 +370,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         },
       });
 
-      const stateData = await (gmailService as any).oauth.retrieveOAuthState(
-        state
-      );
+      const stateData = await (
+        gmailService as any
+      ).oauth.oauthStateStore.retrieve(state);
 
       expect(stateData).toBeNull(); // Expired state should return null
     });
@@ -391,9 +391,9 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         },
       });
 
-      const stateData = await (gmailService as any).oauth.retrieveOAuthState(
-        state
-      );
+      const stateData = await (
+        gmailService as any
+      ).oauth.oauthStateStore.retrieve(state);
 
       expect(stateData).toBeTruthy();
       expect(stateData.integration_id).toBe('int-123');

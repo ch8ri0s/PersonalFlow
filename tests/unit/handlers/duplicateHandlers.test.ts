@@ -153,7 +153,10 @@ describe('Duplicate IPC Handlers', () => {
       ).toHaveBeenCalledWith({
         entity_type: 'Contact',
         threshold: 0.85,
-        detection_method: 'vector',
+        // Hardcoded by the handler — DuplicateReviewService runs the
+        // rules-based pipeline regardless. detection_method was removed
+        // from the IPC schema (vector lives on duplicate:run-scan).
+        detection_method: 'fuzzy',
         create_groups: true,
       });
     });
@@ -178,7 +181,6 @@ describe('Duplicate IPC Handlers', () => {
         entity_type: 'Company',
         options: {
           threshold: 0.9,
-          detection_method: 'fuzzy',
           create_groups: false,
         },
       });
@@ -189,41 +191,16 @@ describe('Duplicate IPC Handlers', () => {
       ).toHaveBeenCalledWith({
         entity_type: 'Company',
         threshold: 0.9,
+        // detection_method always 'fuzzy' — see default-options test above.
         detection_method: 'fuzzy',
         create_groups: false,
       });
     });
 
-    it('should convert manual detection method to vector', async () => {
-      const mockResult = {
-        success: true,
-        data: {
-          duplicate_groups: [],
-          total_groups: 0,
-          total_entities_affected: 0,
-          detection_time_ms: 30,
-        },
-      };
-
-      mockServices.kgDuplicateReviewService!.detectDuplicates = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('duplicate:find-all');
-      await handler.handler({
-        options: {
-          detection_method: 'manual',
-        },
-      });
-
-      expect(
-        mockServices.kgDuplicateReviewService!.detectDuplicates
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({
-          detection_method: 'vector',
-        })
-      );
-    });
+    // Removed: 'should convert manual detection method to vector'
+    // The detection_method option was dropped from the IPC schema; the
+    // handler now hardcodes 'fuzzy'. The 'manual' → 'vector' conversion
+    // it tested no longer has a code path.
 
     it('should return error when service not available', async () => {
       const servicesWithoutDuplicate = {} as Services;

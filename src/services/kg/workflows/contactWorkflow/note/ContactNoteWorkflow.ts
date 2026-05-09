@@ -32,14 +32,11 @@ import { extractWikiLinks } from '../../../../../utils/wikiLinks';
 import { isNote } from '../../../entityType';
 import type { ContactNoteWorkflowServices } from './ContactNoteWorkflow.types';
 
-// `relationshipService` and `searchService` stay as `any` until Phase 3.1
-// narrows them to facade types — alias indirection removed per Sonar S6564.
-
 export class ContactNoteWorkflow {
   private readonly entityService: EntityService;
   private readonly transactionManager: TransactionManager;
-  private readonly relationshipService: any;
-  private readonly searchService: any;
+  private readonly relationshipService: ContactNoteWorkflowServices['relationshipService'];
+  private readonly searchService: ContactNoteWorkflowServices['searchService'];
   private noteFileService: NoteFileService | null = null;
 
   constructor(services: ContactNoteWorkflowServices) {

@@ -26,13 +26,10 @@ import type {
 } from '../ContactWorkflowFacade.types';
 import type { ContactUpdateWorkflowServices } from './ContactUpdateWorkflow.types';
 
-// `contactRelationService` stays as `any` until Phase 3.1 narrows it to
-// the facade type — alias indirection removed per Sonar S6564.
-
 export class ContactUpdateWorkflow {
   private readonly entityService: EntityService;
   private readonly transactionManager: TransactionManager;
-  private readonly contactRelationService: any;
+  private readonly contactRelationService: ContactUpdateWorkflowServices['contactRelationService'];
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
 

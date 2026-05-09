@@ -5,9 +5,9 @@
  * declares the exact set of services it touches, so the composition root
  * can pass only what's required and tests can stub minimally.
  *
- * `SearchServiceDep`/`ContactRelationServiceDep` remain `any` here because
- * they are pre-existing Phase 3.1 deferrals carried across from the
- * monolithic ContactWorkflowService.
+ * Phase 3.1 narrowed `searchService` and `contactRelationService` from
+ * `any` to `Pick`-derived `Like` types defined in
+ * `ContactWorkflowFacade.types.ts`.
  */
 
 import type { TransactionManager } from '../../../TransactionManager';
@@ -16,16 +16,17 @@ import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { DuplicateDetectionServiceInterface } from '../../../../../types/services';
 import type { EntityService } from '../../../EntityServiceFacade';
-
-// `searchService` and `contactRelationService` stay as `any` until Phase 3.1
-// narrows them to facade types — alias indirection removed per Sonar S6564.
+import type {
+  SearchServiceLike,
+  ContactRelationServiceLike,
+} from '../ContactWorkflowFacade.types';
 
 export interface ContactCreationWorkflowServices {
   entityService: EntityService;
-  searchService: any;
+  searchService: SearchServiceLike;
   transactionManager: TransactionManager;
   validationService: ValidationService;
-  contactRelationService: any;
+  contactRelationService: ContactRelationServiceLike;
   opikService?: OpikService;
   dedupeKeyService?: DedupeKeyService;
   duplicateDetectionService?: DuplicateDetectionServiceInterface;

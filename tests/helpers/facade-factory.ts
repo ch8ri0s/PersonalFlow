@@ -279,15 +279,15 @@ export function createContactWorkflowService(
   );
 
   // Create ContactWorkflowService
-  return new ContactWorkflowService(
-    dbWrapper,
+  return new ContactWorkflowService({
+    db: dbWrapper,
     entityService,
     relationshipService,
     searchService,
     validationService,
     transactionManager,
-    contactRelationService
-  );
+    contactRelationService,
+  });
 }
 
 /**

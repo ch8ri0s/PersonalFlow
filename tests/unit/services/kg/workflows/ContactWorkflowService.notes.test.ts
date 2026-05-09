@@ -99,15 +99,15 @@ describe('ContactWorkflowService - Note Operations', () => {
 
     mockContactRelationService = {};
 
-    service = new ContactWorkflowService(
-      { db: {} } as any, // db (unused in note methods)
-      mockEntityService,
-      mockRelationshipService,
-      mockSearchService,
-      mockValidationService,
-      mockTransactionManager,
-      mockContactRelationService
-    );
+    service = new ContactWorkflowService({
+      db: { db: {} } as any, // db (unused in note methods)
+      entityService: mockEntityService,
+      relationshipService: mockRelationshipService,
+      searchService: mockSearchService,
+      validationService: mockValidationService,
+      transactionManager: mockTransactionManager,
+      contactRelationService: mockContactRelationService,
+    });
   });
 
   // ═══════════════════════════════════════════════════════════════════════════

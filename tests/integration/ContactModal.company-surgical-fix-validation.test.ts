@@ -68,15 +68,15 @@ describe('ContactModal Company Surgical Fix - Integration Tests', () => {
       searchService
     );
 
-    contactWorkflowService = new ContactWorkflowService(
-      dbService,
+    contactWorkflowService = new ContactWorkflowService({
+      db: dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
-      contactRelationService
-    );
+      contactRelationService,
+    });
     await contactWorkflowService.initialize();
   });
 

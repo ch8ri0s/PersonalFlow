@@ -22,11 +22,10 @@
  */
 
 import type { DuplicateReviewService } from '../../../services/kg/workflows/DuplicateReviewService';
-import type { DuplicateDetectionServiceInterface } from '../../../types/services';
 
 export interface DuplicateHandlerServices {
   /**
-   * DuplicateReviewService — backs the legacy `duplicate:find-all`,
+   * DuplicateReviewService — backs the `duplicate:find-all`,
    * `duplicate:find-for-entity`, `duplicate:get-groups`, `duplicate:get-group`,
    * `duplicate:create-batch`, `duplicate:get-batch-queue`,
    * `duplicate:mark-reviewed`, and `duplicate:dismiss` channels.
@@ -37,19 +36,6 @@ export interface DuplicateHandlerServices {
    * already public on the facade.
    */
   kgDuplicateReviewService: DuplicateReviewService | null;
-
-  /**
-   * DuplicateDetectionService — backs the Story 4.1 channels
-   * `duplicate:run-scan`, `duplicate:get-suggestions`, and
-   * `duplicate:check-single` (full-scan, suggestion list, on-demand single
-   * contact check).
-   *
-   * Typed as `DuplicateDetectionServiceInterface` to match the existing
-   * narrowed type already used in `Services.kgDuplicateDetectionService`
-   * (src/types/serviceManager.ts:42). Switching to the concrete class would
-   * require pulling in `BaseService` plumbing that this handler does not use.
-   */
-  kgDuplicateDetectionService: DuplicateDetectionServiceInterface | null;
 
   /**
    * EntityService facade — the `duplicate:find-for-entity` channel calls

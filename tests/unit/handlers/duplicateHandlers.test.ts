@@ -48,8 +48,11 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 11 duplicate handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(11);
+    it('should register all 8 duplicate handlers', () => {
+      // Story 4.1's run-scan / check-single / get-suggestions handlers
+      // were removed (preload never exposed them; underlying service is
+      // still consumed in-process by ContactCreationWorkflow + MCP).
+      expect(factory.register).toHaveBeenCalledTimes(8);
     });
 
     it('should register duplicate:find-all handler', () => {

@@ -7,14 +7,16 @@
  *  3. canUndo(merge_history_id) returns true (proves snapshots exist).
  *  4. undo(merge_history_id) succeeds (proves restoration runs).
  *  5. canUndo(merge_history_id) returns false (marked as undone).
- *  6. The duplicate that was soft-deleted at merge time is now active again
- *     (verifiable via getEntity — its is_current flag is restored).
+ *  6. The source entity that was soft-deleted at merge time is back at
+ *     is_current=1 with its ORIGINAL UUID (not a clone with a new ID).
+ *  7. Net contact count returns to the pre-merge total (4, not 3) — the
+ *     merge target stays alive, source is restored alongside it.
  *
- * NOTE: undoMerge currently restores the *duplicate* entity from its
- * snapshot AND soft-deletes the merged primary. Net contact count stays
- * the same after undo (3, not 4) — the primary's pre-merge state isn't
- * restored. That's a separate product concern; this test validates that
- * the snapshot infrastructure works correctly.
+ * Background: prior to the proper-undo fix, undoMerge restored sources
+ * by createEntity (clones with new UUIDs) and soft-deleted the target as
+ * a workaround. Net count stayed at 3, IDs changed, FK references to the
+ * original source entity were left orphaned. This test guards against
+ * regression to that behavior.
  *
  * Tags: @regression @duplicates @merge @undo
  */
@@ -155,13 +157,20 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
         `undo returned failure: ${undoResult.value.error ?? 'unknown'}`
       );
     }
-    // Undo response should include restored_entities (the source duplicates
-    // re-materialized from snapshots) and the deleted_entity_id (the primary
-    // that was the merge target).
+    // Undo response includes restored_entities (the source duplicates
+    // brought back is_current=1 by EntityLifecycleService.restore) and the
+    // deleted_entity_id field (now semantically misleading: it names the
+    // merge target whose properties were reverted, NOT a deleted entity).
     expect(undoResult.value?.data?.restored_entities?.length).toBeGreaterThan(
       0
     );
     expect(undoResult.value?.data?.deleted_entity_id).toBe(primaryId);
+    // Restored entities preserve their original UUIDs — no clones, no
+    // fresh IDs. This is the core proper-undo invariant.
+    const restoredIds = (undoResult.value?.data?.restored_entities ?? []).map(
+      (e) => (e as { id?: string }).id
+    );
+    expect(restoredIds).toContain(duplicateId);
 
     // 7. canUndo should now return false (merge is marked undone).
     const canUndoAfter = await mainWindow.evaluate(
@@ -174,14 +183,25 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
     );
     expect(canUndoAfter?.can_undo).toBe(false);
 
-    // 8. Net contact count remains 3: undo replaces the soft-deleted
-    //    duplicate (originally Robert) with a freshly-created entity from
-    //    the snapshot, and soft-deletes the merge target (Bob). The
-    //    undoMerge implementation creates new entities rather than
-    //    flipping is_current on the originals, so contact count is steady.
+    // 8. Net contact count returns to 4 (the pre-merge total). Both source
+    //    entities are present at their original IDs: the merge target
+    //    (primaryId) had its properties reverted but stays current; the
+    //    soft-deleted duplicate (duplicateId) is back at is_current=1.
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
     await expect(allNameCells.first()).toBeVisible({ timeout: 10_000 });
-    expect(await allNameCells.count()).toBe(3);
+    expect(await allNameCells.count()).toBe(4);
+
+    // 9. The original primary entity is still the live row at primaryId
+    //    (proper undo does NOT soft-delete it — just reverts properties).
+    const primaryAfterUndo = await mainWindow.evaluate(
+      async (id: string): Promise<unknown> => {
+        const kg = (window as unknown as { kg?: any }).kg;
+        const r = await kg.entity.get({ id });
+        return r?.data ?? r;
+      },
+      primaryId
+    );
+    expect(primaryAfterUndo).toBeTruthy();
   });
 });

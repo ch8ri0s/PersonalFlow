@@ -162,6 +162,19 @@ export interface EntityService {
    * Required: EntityServiceFacade always provides this (Story 45.1).
    */
   onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void;
+
+  /**
+   * Restore the most-recently soft-deleted row for an entity by ID alone,
+   * without requiring the caller to know the exact `deletedAt` timestamp.
+   * Used by undo flows (e.g. MergeSnapshotService.restoreEntityFromSnapshot)
+   * where the caller knows an entity was just soft-deleted but doesn't have
+   * its lifecycle metadata in hand. Cascades to relations soft-deleted at
+   * the same timestamp.
+   */
+  restoreSoftDeletedEntityById(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>>;
 }
 
 /**

@@ -740,7 +740,7 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
     // When both hold, we surface the pair just above threshold (0.87)
     // rather than at high-confidence 0.95. The user reviews and confirms
     // or dismisses — the previous behavior silently dropped these.
-    if (fullNameScore === 1.0 && fieldScores.email === 0.0) {
+    if (fullNameScore === 1 && fieldScores.email === 0) {
       overall = Math.max(overall, 0.87);
     }
 

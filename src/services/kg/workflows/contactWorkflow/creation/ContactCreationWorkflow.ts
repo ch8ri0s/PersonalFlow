@@ -436,9 +436,16 @@ export class ContactCreationWorkflow {
       return null;
     }
 
-    // Auto-merge with highest similarity duplicate
-    const bestMatch = duplicateSearch.data.reduce((best: any, current: any) =>
-      (current.similarity || 0) > (best.similarity || 0) ? current : best
+    // Auto-merge with highest similarity duplicate. The earlier
+    // `length === 0` guard means `data` is non-empty, so seeding the
+    // reduce with `data[0]` matches the verbatim semantics of the
+    // original no-seed call while satisfying Sonar S6959 (reduce
+    // without initial value is a runtime hazard if the array becomes
+    // empty under future refactors).
+    const bestMatch = duplicateSearch.data.reduce(
+      (best: any, current: any) =>
+        (current.similarity || 0) > (best.similarity || 0) ? current : best,
+      duplicateSearch.data[0]
     );
 
     return await this.applyAutoMerge(

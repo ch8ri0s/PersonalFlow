@@ -262,3 +262,4 @@ tests/e2e-reports/results.json
 tests/e2e-extension/.build/
 .scratch/
 .gstack/
+.context/

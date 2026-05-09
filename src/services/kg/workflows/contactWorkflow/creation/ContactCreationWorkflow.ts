@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable complexity, sonarjs/cognitive-complexity, max-lines-per-function, max-depth -- createContact orchestrates dedupe + creation + relations + background checks; named-stage decomposition is queued for Phase 2.4b */
 /**
  * Contact creation sub-service.
  *
  * Owns `createContact` (the deduplication-aware contact creation pipeline)
  * extracted from the monolithic `ContactWorkflowService` in Phase 2.4a.
- * Behaviour, logging, span/trace names, and error semantics are preserved
- * verbatim — this is a structural move only.
+ * Phase 2.4b decomposed the god-method into named private stages
+ * (`runValidation`, `runDeduplication` → `tryHashBasedDedup` /
+ * `trySimilarityDedup` / `applyAutoMerge`, `createContactEntity`,
+ * `generateDedupeKeysIfPossible`, `createRelations`,
+ * `runBackgroundDuplicateCheck`) wired by a slim orchestrator.
+ * Behaviour, logging, span/trace names, and error semantics are
+ * preserved verbatim — this is structural only.
  */
 
 import type {
@@ -42,6 +46,26 @@ interface SearchServiceLike {
 
 interface ContactRelationServiceLike {
   createContactRelations(contact: Entity, userId?: string): Promise<Relation[]>;
+}
+
+/**
+ * Mutable context threaded through every stage of `createContact`.
+ * Owns the destructured options and the accumulating `result`. Stages
+ * read whatever inputs they need from `contactData` and write outcomes
+ * (merged contact, warnings, relations) into `result`. `hashMatchFound`
+ * is the only inter-stage signal — set by the hash-dedup sub-stage so
+ * the similarity-dedup sub-stage knows to skip.
+ */
+interface CreationContext {
+  contactData: ContactCreationWorkflowOptions['contact_data'];
+  autoDeduplicate: boolean;
+  skipDeduplication: boolean;
+  autoMerge: boolean;
+  createRelationsFlag: boolean;
+  checkOnly: boolean;
+  userId: string | undefined;
+  result: ContactCreationResult;
+  hashMatchFound: boolean;
 }
 
 export class ContactCreationWorkflow {
@@ -122,388 +146,54 @@ export class ContactCreationWorkflow {
   async createContact(
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>> {
-    // Start Opik trace for contact creation workflow
-    const traceId = await this.opikStartTrace(
-      'contact_creation_workflow',
-      {
-        has_dedup: options.auto_deduplicate ?? true,
-        skip_dedup: options.skip_deduplication || false,
-        auto_merge: options.auto_merge || false,
-        create_relations: options.create_relations ?? true,
-      }
-    );
+    const traceId = await this.opikStartTrace('contact_creation_workflow', {
+      has_dedup: options.auto_deduplicate ?? true,
+      skip_dedup: options.skip_deduplication || false,
+      auto_merge: options.auto_merge || false,
+      create_relations: options.create_relations ?? true,
+    });
 
     try {
-      // Validate input data first using Zod schemas with regional support
-      const validationSpan = await this.opikStartSpan(traceId,
-        'validation'
-      );
-
-      const validationResult = await this.validationService.validateContactForm(
-        options.contact_data,
-        {
-          region: this.validationService.getRegion(),
-          skipDeduplication: options.skip_deduplication || false,
-          allowPartialData: false,
-        }
-      );
-
-      await this.opikEndSpan(validationSpan);
-
-      if (!validationResult.isValid) {
-        await this.opikEndTrace(traceId,
-          undefined,
-          'Validation failed'
-        );
-        return {
-          success: false,
-          error: validationResult.errors.map((e) => e.message).join(', '),
-          data: undefined,
-        };
-      }
+      const validationFailure = await this.runValidation(traceId, options);
+      if (validationFailure) return validationFailure;
 
       const result = await this.transactionManager.withTransaction(
         async (_tx) => {
-          const {
-            contact_data,
-            auto_deduplicate = true,
-            skip_deduplication = false,
-            auto_merge = false,
-            create_relations = true,
-            check_only = false,
-            user_id,
-          } = options;
+          const ctx = ContactCreationWorkflow.buildCreationContext(options);
 
-          const result: ContactCreationResult = {
-            contact: {} as Entity,
-            was_merged: false,
-            created_relations: [],
-            duplicates_found: [],
-            warnings: [],
-          };
+          // 1. Deduplication (may short-circuit with auto-merge)
+          const dedupShortCircuit = await this.runDeduplication(traceId, ctx);
+          if (dedupShortCircuit) return dedupShortCircuit;
 
-          // 1. Deduplication check (unless explicitly skipped)
-          if (auto_deduplicate && !skip_deduplication) {
-            const dedupSpan = await this.opikStartSpan(traceId,
-              'deduplication'
-            );
-
-            // 1a. Fast O(1) hash-based duplicate lookup (if DedupeKeyService available)
-            let hashMatchFound = false;
-            if (this.dedupeKeyService) {
-              const hashSpan = await this.opikStartSpan(traceId,
-                'hash_lookup'
-              );
-
-              // Collect all emails and phones for key generation
-              const primaryEmail = contact_data.email || '';
-              const primaryPhone = contact_data.phone || '';
-              const allEmails = [
-                primaryEmail,
-                ...(contact_data.emails?.map((e) => e.address) || []),
-              ].filter(Boolean);
-              const allPhones = [
-                primaryPhone,
-                ...(contact_data.phones?.map((p) => p.number) || []),
-              ].filter(Boolean);
-
-              // Generate dedupe keys for the new contact
-              const keysResult = this.dedupeKeyService.generateKeys({
-                primaryEmail,
-                primaryPhone,
-                allEmails,
-                allPhones,
-              });
-
-              // Skip if key generation failed
-              if (!keysResult.success || !keysResult.data) {
-                await this.opikEndSpan(hashSpan);
-              } else {
-                // Find matches using O(1) hash lookup
-                const matchResult = await this.dedupeKeyService.findMatches({
-                  keys: keysResult.data,
-                  limit: 10,
-                });
-
-                const hasMatches =
-                  matchResult.success &&
-                  matchResult.data &&
-                  matchResult.data.matchedEntityIds.length > 0;
-
-                if (hasMatches) {
-                  hashMatchFound = true;
-                  const matchedIds = matchResult.data!.matchedEntityIds;
-                  const matchedEntities =
-                    await this.fetchEntitiesByIds(matchedIds);
-                  result.duplicates_found = matchedEntities;
-
-                  // Handle auto-merge for hash matches
-                  if (auto_merge && matchedEntities.length > 0) {
-                    const bestMatch = matchedEntities[0];
-                    const mergeSpan = await this.opikStartSpan(traceId,
-                      'auto_merge_hash'
-                    );
-
-                    const mergeResult = await this.entityService.updateEntity({
-                      id: bestMatch.id,
-                      data: { ...contact_data, ...bestMatch.properties },
-                      userId: user_id,
-                    });
-
-                    await this.opikEndSpan(mergeSpan);
-
-                    if (mergeResult.data) {
-                      result.contact = mergeResult.data;
-                      result.was_merged = true;
-                      await this.opikEndSpan(hashSpan);
-                      await this.opikEndSpan(dedupSpan);
-                      await this.opikEndTrace(traceId, result);
-                      return result;
-                    }
-                  } else if (matchedEntities.length > 0) {
-                    result.warnings.push(
-                      `Found ${matchedEntities.length} exact duplicate(s) via hash match`
-                    );
-                  }
-                }
-                await this.opikEndSpan(hashSpan);
-              }
+          // 1.5. check_only mode: return without creating any entities
+          if (ctx.checkOnly) {
+            if (ctx.result.duplicates_found.length > 0) {
+              ctx.result.requires_confirmation = true;
             }
-
-            // 1b. Fallback to slower similarity-based search if no hash match found
-            if (!hashMatchFound) {
-              const duplicateSearchData = {
-                first_name: contact_data.first_name,
-                last_name: contact_data.last_name,
-                email: contact_data.email,
-                emails: contact_data.emails,
-                phone: contact_data.phone,
-                phones: contact_data.phones,
-              };
-
-              const duplicateSearch = await this.searchService.findDuplicates({
-                entity_type: 'Contact',
-                properties: duplicateSearchData,
-                similarity_threshold: 0.7,
-                max_results: 10,
-              });
-
-              if (duplicateSearch.data && duplicateSearch.data.length > 0) {
-                // Extract entities from search results (format: { entity, similarity })
-                result.duplicates_found = duplicateSearch.data.map(
-                  (r: any) => r.entity
-                );
-
-                if (auto_merge) {
-                  // Auto-merge with highest similarity duplicate
-                  const bestMatch = duplicateSearch.data.reduce(
-                    (best: any, current: any) =>
-                      (current.similarity || 0) > (best.similarity || 0)
-                        ? current
-                        : best
-                  );
-
-                  const mergeSpan = await this.opikStartSpan(traceId,
-                    'auto_merge'
-                  );
-
-                  const mergeResult = await this.entityService.updateEntity({
-                    id: bestMatch.entity.id,
-                    data: {
-                      ...contact_data,
-                      ...bestMatch.entity.properties,
-                    },
-                    userId: user_id,
-                  });
-
-                  await this.opikEndSpan(mergeSpan);
-
-                  if (mergeResult.data) {
-                    result.contact = mergeResult.data;
-                    result.was_merged = true;
-                    await this.opikEndSpan(dedupSpan);
-                    await this.opikEndTrace(traceId, result);
-                    return result;
-                  }
-                } else {
-                  // Return duplicate warning but continue with creation
-                  result.warnings.push(
-                    `Found ${duplicateSearch.data.length} potential duplicate(s)`
-                  );
-                }
-              }
-            }
-
-            await this.opikEndSpan(dedupSpan);
+            await this.opikEndTrace(traceId, ctx.result);
+            return ctx.result;
           }
 
-          // check_only mode: return results without creating any entities
-          if (check_only) {
-            if (result.duplicates_found.length > 0) {
-              result.requires_confirmation = true;
-            }
-            await this.opikEndTrace(traceId, result);
-            return result;
-          }
+          // 2. Create new contact (mutates ctx.result.contact)
+          await this.createContactEntity(traceId, ctx);
 
-          // 2. Create new contact
-          const createSpan = await this.opikStartSpan(traceId,
-            'create_entity'
-          );
-
-          // Normalize field names - accept data as-is from frontend
-          const contactProperties = {
-            first_name: contact_data.first_name,
-            last_name: contact_data.last_name,
-            // Accept both email formats (backward compatibility)
-            email: contact_data.email,
-            emails: contact_data.emails,
-            phone: contact_data.phone,
-            phones: contact_data.phones,
-            // Video accounts
-            video_accounts: contact_data.video_accounts,
-            // Accept job_title OR title (frontend uses job_title, some legacy code uses title)
-            title: contact_data.title || contact_data.job_title,
-            job_title: contact_data.job_title || contact_data.title,
-            company: contact_data.company,
-            company_id: contact_data.company_id,
-            linkedin_url: contact_data.linkedin_url,
-            // LinkedIn extension fields
-            location: contact_data.location,
-            profile_photo_url: contact_data.profile_photo_url,
-            company_logo_url: contact_data.company_logo_url,
-            headline: contact_data.headline,
-            source: contact_data.source,
-            // Pass through any additional fields from frontend
-            notes: contact_data.notes,
-            tags: contact_data.tags,
-            meetingIds: contact_data.meetingIds || contact_data.meeting_ids,
-            // Spread any other properties
-            ...contact_data.properties,
-          };
-
-          const contactResult = await this.entityService.createEntity({
-            type: 'Contact',
-            data: contactProperties,
-            userId: user_id,
-          });
-
-          await this.opikEndSpan(createSpan);
-
-          if (!contactResult.data) {
-            logger.error('Failed to create contact entity', {
-              contactData: contact_data,
-              operation: 'createContact',
-              error: contactResult.error,
-              fullResult: contactResult,
-            });
-            throw new DatabaseError(
-              `Failed to create contact entity: ${contactResult.error || 'Unknown error'}`,
-              {
-                contactData: {
-                  firstName: contact_data.first_name,
-                  lastName: contact_data.last_name,
-                },
-                operation: 'createContact',
-                error: contactResult.error,
-              }
-            );
-          }
-
-          result.contact = contactResult.data;
-
-          // 2b. Generate dedupe keys for the new contact (if DedupeKeyService available)
-          if (this.dedupeKeyService && result.contact.id) {
-            const keyGenSpan = await this.opikStartSpan(traceId,
-              'generate_dedupe_keys'
-            );
-
-            const keyGenResult =
-              await this.dedupeKeyService.generateAndSaveKeys(
-                result.contact.id
-              );
-
-            if (!keyGenResult.success) {
-              // Log warning but don't fail the creation
-              logger.warn('Failed to generate dedupe keys for new contact', {
-                contactId: result.contact.id,
-                error: keyGenResult.error,
-              });
-              result.warnings.push('Failed to generate dedupe keys');
-            }
-
-            await this.opikEndSpan(keyGenSpan);
-          }
+          // 2b. Generate dedupe keys for the new contact
+          await this.generateDedupeKeysIfPossible(traceId, ctx);
 
           // 3. Create related entities and relationships
-          if (create_relations) {
-            const relationsSpan = await this.opikStartSpan(traceId,
-              'create_relations'
-            );
-            const relations =
-              await this.contactRelationService.createContactRelations(
-                result.contact,
-                user_id
-              );
-            result.created_relations = relations;
-            await this.opikEndSpan(relationsSpan);
-          }
+          await this.createRelations(traceId, ctx);
 
-          // 4. Run background duplicate detection (Story 4.1, Task 4, Subtask 4.1)
-          // This runs asynchronously after contact save to queue potential duplicates
-          if (this.duplicateDetectionService && result.contact.id) {
-            const dupCheckSpan = await this.opikStartSpan(traceId,
-              'background_duplicate_check'
-            );
+          // 4. Background duplicate detection (fire-and-forget)
+          this.runBackgroundDuplicateCheck(traceId, ctx);
 
-            // Run in background - don't block contact creation
-            this.duplicateDetectionService
-              .checkSingleContact({
-                contact_id: result.contact.id,
-                skip_recent_check: true, // Always check new contacts
-                time_window_days: 90, // Check last 90 days of contacts
-              })
-              .then((dupResult) => {
-                if (
-                  dupResult.success &&
-                  dupResult.data &&
-                  dupResult.data.duplicates_found > 0
-                ) {
-                  // Subtask 4.4: Event emission for new duplicates
-                  logger.info('Background duplicate check found matches', {
-                    contactId: result.contact.id,
-                    duplicatesFound: dupResult.data.duplicates_found,
-                  });
-                  // Event system can listen to this log or we can emit an event here
-                  // TODO: Emit event when event system is implemented
-                }
-              })
-              .catch((error: Error) => {
-                // Don't fail contact creation if background check fails
-                // Code Review Fix: Track errors for monitoring
-                logger.error('Background duplicate check failed', {
-                  contactId: result.contact.id,
-                  error: error.message,
-                  stack: error.stack,
-                  operation: 'background_duplicate_check',
-                });
-              })
-              .finally(async () => {
-                await this.opikEndSpan(dupCheckSpan);
-              });
-          }
-
-          await this.opikEndTrace(traceId, result);
-          return result;
+          await this.opikEndTrace(traceId, ctx.result);
+          return ctx.result;
         }
       );
 
       return { success: true, data: result };
     } catch (error) {
-      await this.opikEndTrace(traceId,
-        undefined,
-        (error as Error).message
-      );
+      await this.opikEndTrace(traceId, undefined, (error as Error).message);
       logger.error('Contact creation workflow failed:', error as Error);
       return {
         success: false,
@@ -511,5 +201,470 @@ export class ContactCreationWorkflow {
         data: undefined,
       };
     }
+  }
+
+  /**
+   * Stage 0: Validate input data using Zod schemas with regional support.
+   * Returns a `ServiceResult` failure to short-circuit the orchestrator
+   * when validation fails, or `null` when the pipeline can proceed.
+   */
+  private async runValidation(
+    traceId: string | undefined,
+    options: ContactCreationWorkflowOptions
+  ): Promise<ServiceResult<ContactCreationResult> | null> {
+    const validationSpan = await this.opikStartSpan(traceId, 'validation');
+
+    const validationResult = await this.validationService.validateContactForm(
+      options.contact_data,
+      {
+        region: this.validationService.getRegion(),
+        skipDeduplication: options.skip_deduplication || false,
+        allowPartialData: false,
+      }
+    );
+
+    await this.opikEndSpan(validationSpan);
+
+    if (validationResult.isValid) return null;
+
+    await this.opikEndTrace(traceId, undefined, 'Validation failed');
+    return {
+      success: false,
+      error: validationResult.errors.map((e) => e.message).join(', '),
+      data: undefined,
+    };
+  }
+
+  /**
+   * Collect primary + secondary emails and phones for dedupe-key
+   * generation. Extracted from `tryHashBasedDedup` so the hash dedup
+   * method's cyclomatic complexity stays inside the project budget —
+   * each `?.` and `||` counts as a branch.
+   */
+  private static gatherDedupeKeyInput(
+    contactData: ContactCreationWorkflowOptions['contact_data']
+  ): {
+    primaryEmail: string;
+    primaryPhone: string;
+    allEmails: string[];
+    allPhones: string[];
+  } {
+    const primaryEmail = contactData.email || '';
+    const primaryPhone = contactData.phone || '';
+    const allEmails = [
+      primaryEmail,
+      ...(contactData.emails?.map((e) => e.address) || []),
+    ].filter(Boolean);
+    const allPhones = [
+      primaryPhone,
+      ...(contactData.phones?.map((p) => p.number) || []),
+    ].filter(Boolean);
+    return { primaryEmail, primaryPhone, allEmails, allPhones };
+  }
+
+  /**
+   * Build the mutable creation context from caller options. Defaults
+   * (auto_deduplicate=true, create_relations=true) are applied here so
+   * downstream stages can rely on every flag being a concrete boolean.
+   */
+  private static buildCreationContext(
+    options: ContactCreationWorkflowOptions
+  ): CreationContext {
+    const {
+      contact_data,
+      auto_deduplicate = true,
+      skip_deduplication = false,
+      auto_merge = false,
+      create_relations = true,
+      check_only = false,
+      user_id,
+    } = options;
+
+    return {
+      contactData: contact_data,
+      autoDeduplicate: auto_deduplicate,
+      skipDeduplication: skip_deduplication,
+      autoMerge: auto_merge,
+      createRelationsFlag: create_relations,
+      checkOnly: check_only,
+      userId: user_id,
+      result: {
+        contact: {} as Entity,
+        was_merged: false,
+        created_relations: [],
+        duplicates_found: [],
+        warnings: [],
+      },
+      hashMatchFound: false,
+    };
+  }
+
+  /**
+   * Stage 1: Deduplication check. Tries the fast O(1) hash-based path
+   * first; falls back to slower similarity-based search when no hash
+   * match is found. Either branch may short-circuit with auto-merge —
+   * returning the final `ContactCreationResult` instead of `null` so
+   * the orchestrator skips creation.
+   */
+  private async runDeduplication(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): Promise<ContactCreationResult | null> {
+    if (!ctx.autoDeduplicate || ctx.skipDeduplication) return null;
+
+    const dedupSpan = await this.opikStartSpan(traceId, 'deduplication');
+
+    const hashMerged = await this.tryHashBasedDedup(traceId, ctx);
+    if (hashMerged) {
+      await this.opikEndSpan(dedupSpan);
+      return hashMerged;
+    }
+
+    if (!ctx.hashMatchFound) {
+      const simMerged = await this.trySimilarityDedup(traceId, ctx);
+      if (simMerged) {
+        await this.opikEndSpan(dedupSpan);
+        return simMerged;
+      }
+    }
+
+    await this.opikEndSpan(dedupSpan);
+    return null;
+  }
+
+  /**
+   * Stage 1a: Fast O(1) hash-based duplicate lookup using
+   * `DedupeKeyService`. Sets `ctx.hashMatchFound` so the similarity
+   * fallback is skipped when this branch found anything (matches were
+   * either auto-merged or surfaced as a warning).
+   */
+  private async tryHashBasedDedup(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): Promise<ContactCreationResult | null> {
+    if (!this.dedupeKeyService) return null;
+
+    const hashSpan = await this.opikStartSpan(traceId, 'hash_lookup');
+
+    const keysResult = this.dedupeKeyService.generateKeys(
+      ContactCreationWorkflow.gatherDedupeKeyInput(ctx.contactData)
+    );
+
+    if (!keysResult.success || !keysResult.data) {
+      await this.opikEndSpan(hashSpan);
+      return null;
+    }
+
+    const matchResult = await this.dedupeKeyService.findMatches({
+      keys: keysResult.data,
+      limit: 10,
+    });
+
+    const hasMatches =
+      matchResult.success &&
+      matchResult.data &&
+      matchResult.data.matchedEntityIds.length > 0;
+
+    if (!hasMatches) {
+      await this.opikEndSpan(hashSpan);
+      return null;
+    }
+
+    ctx.hashMatchFound = true;
+    const matchedEntities = await this.fetchEntitiesByIds(
+      matchResult.data!.matchedEntityIds
+    );
+    ctx.result.duplicates_found = matchedEntities;
+
+    let merged: ContactCreationResult | null = null;
+    if (ctx.autoMerge && matchedEntities.length > 0) {
+      merged = await this.applyAutoMerge(
+        traceId,
+        ctx,
+        matchedEntities[0],
+        matchedEntities[0].properties || {},
+        'auto_merge_hash'
+      );
+    } else if (matchedEntities.length > 0) {
+      ctx.result.warnings.push(
+        `Found ${matchedEntities.length} exact duplicate(s) via hash match`
+      );
+    }
+
+    await this.opikEndSpan(hashSpan);
+    return merged;
+  }
+
+  /**
+   * Stage 1b: Slower similarity-based duplicate search via
+   * `searchService.findDuplicates`. Only runs when the hash lookup
+   * found nothing; the highest-similarity match wins for auto-merge.
+   */
+  private async trySimilarityDedup(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): Promise<ContactCreationResult | null> {
+    const duplicateSearchData = {
+      first_name: ctx.contactData.first_name,
+      last_name: ctx.contactData.last_name,
+      email: ctx.contactData.email,
+      emails: ctx.contactData.emails,
+      phone: ctx.contactData.phone,
+      phones: ctx.contactData.phones,
+    };
+
+    const duplicateSearch = await this.searchService.findDuplicates({
+      entity_type: 'Contact',
+      properties: duplicateSearchData,
+      similarity_threshold: 0.7,
+      max_results: 10,
+    });
+
+    if (!duplicateSearch.data || duplicateSearch.data.length === 0) {
+      return null;
+    }
+
+    // Extract entities from search results (format: { entity, similarity })
+    ctx.result.duplicates_found = duplicateSearch.data.map(
+      (r: any) => r.entity
+    );
+
+    if (!ctx.autoMerge) {
+      ctx.result.warnings.push(
+        `Found ${duplicateSearch.data.length} potential duplicate(s)`
+      );
+      return null;
+    }
+
+    // Auto-merge with highest similarity duplicate. The earlier
+    // `length === 0` guard means `data` is non-empty, so seeding the
+    // reduce with `data[0]` matches the verbatim semantics of the
+    // original no-seed call while satisfying Sonar S6959 (reduce
+    // without initial value is a runtime hazard if the array becomes
+    // empty under future refactors).
+    const bestMatch = duplicateSearch.data.reduce(
+      (best: any, current: any) =>
+        (current.similarity || 0) > (best.similarity || 0) ? current : best,
+      duplicateSearch.data[0]
+    );
+
+    return await this.applyAutoMerge(
+      traceId,
+      ctx,
+      bestMatch.entity,
+      bestMatch.entity.properties || {},
+      'auto_merge'
+    );
+  }
+
+  /**
+   * Run `entityService.updateEntity` to merge incoming `contactData`
+   * onto an existing entity, populate the result envelope, and end the
+   * outer dedup trace. Returns the merged result on success, `null`
+   * when the update returned no data (caller falls back to creating).
+   * Shared by both hash and similarity branches — the only difference
+   * is the Opik span name.
+   */
+  private async applyAutoMerge(
+    traceId: string | undefined,
+    ctx: CreationContext,
+    bestMatchEntity: Entity,
+    bestMatchProperties: Record<string, unknown>,
+    spanName: string
+  ): Promise<ContactCreationResult | null> {
+    const mergeSpan = await this.opikStartSpan(traceId, spanName);
+
+    const mergeResult = await this.entityService.updateEntity({
+      id: bestMatchEntity.id,
+      data: { ...ctx.contactData, ...bestMatchProperties },
+      userId: ctx.userId,
+    });
+
+    await this.opikEndSpan(mergeSpan);
+
+    if (!mergeResult.data) return null;
+
+    ctx.result.contact = mergeResult.data;
+    ctx.result.was_merged = true;
+    await this.opikEndTrace(traceId, ctx.result);
+    return ctx.result;
+  }
+
+  /**
+   * Stage 2: Persist the new contact via `entityService.createEntity`.
+   * Mutates `ctx.result.contact`. Throws `DatabaseError` on failure so
+   * the orchestrator's transaction rolls back cleanly.
+   */
+  private async createContactEntity(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): Promise<void> {
+    const createSpan = await this.opikStartSpan(traceId, 'create_entity');
+
+    // Normalize field names - accept data as-is from frontend
+    const contactProperties = {
+      first_name: ctx.contactData.first_name,
+      last_name: ctx.contactData.last_name,
+      // Accept both email formats (backward compatibility)
+      email: ctx.contactData.email,
+      emails: ctx.contactData.emails,
+      phone: ctx.contactData.phone,
+      phones: ctx.contactData.phones,
+      // Video accounts
+      video_accounts: ctx.contactData.video_accounts,
+      // Accept job_title OR title (frontend uses job_title, some legacy code uses title)
+      title: ctx.contactData.title || ctx.contactData.job_title,
+      job_title: ctx.contactData.job_title || ctx.contactData.title,
+      company: ctx.contactData.company,
+      company_id: ctx.contactData.company_id,
+      linkedin_url: ctx.contactData.linkedin_url,
+      // LinkedIn extension fields
+      location: ctx.contactData.location,
+      profile_photo_url: ctx.contactData.profile_photo_url,
+      company_logo_url: ctx.contactData.company_logo_url,
+      headline: ctx.contactData.headline,
+      source: ctx.contactData.source,
+      // Pass through any additional fields from frontend
+      notes: ctx.contactData.notes,
+      tags: ctx.contactData.tags,
+      meetingIds: ctx.contactData.meetingIds || ctx.contactData.meeting_ids,
+      // Spread any other properties
+      ...ctx.contactData.properties,
+    };
+
+    const contactResult = await this.entityService.createEntity({
+      type: 'Contact',
+      data: contactProperties,
+      userId: ctx.userId,
+    });
+
+    await this.opikEndSpan(createSpan);
+
+    if (!contactResult.data) {
+      logger.error('Failed to create contact entity', {
+        contactData: ctx.contactData,
+        operation: 'createContact',
+        error: contactResult.error,
+        fullResult: contactResult,
+      });
+      throw new DatabaseError(
+        `Failed to create contact entity: ${contactResult.error || 'Unknown error'}`,
+        {
+          contactData: {
+            firstName: ctx.contactData.first_name,
+            lastName: ctx.contactData.last_name,
+          },
+          operation: 'createContact',
+          error: contactResult.error,
+        }
+      );
+    }
+
+    ctx.result.contact = contactResult.data;
+  }
+
+  /**
+   * Stage 2b: Generate dedupe keys for the new contact when
+   * `DedupeKeyService` is wired. Failures are logged + appended to
+   * `ctx.result.warnings`; they do NOT fail the creation.
+   */
+  private async generateDedupeKeysIfPossible(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): Promise<void> {
+    if (!this.dedupeKeyService || !ctx.result.contact.id) return;
+
+    const keyGenSpan = await this.opikStartSpan(
+      traceId,
+      'generate_dedupe_keys'
+    );
+
+    const keyGenResult = await this.dedupeKeyService.generateAndSaveKeys(
+      ctx.result.contact.id
+    );
+
+    if (!keyGenResult.success) {
+      // Log warning but don't fail the creation
+      logger.warn('Failed to generate dedupe keys for new contact', {
+        contactId: ctx.result.contact.id,
+        error: keyGenResult.error,
+      });
+      ctx.result.warnings.push('Failed to generate dedupe keys');
+    }
+
+    await this.opikEndSpan(keyGenSpan);
+  }
+
+  /**
+   * Stage 3: Create related entities and relationships when
+   * `create_relations` is true (default). Mutates
+   * `ctx.result.created_relations`.
+   */
+  private async createRelations(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): Promise<void> {
+    if (!ctx.createRelationsFlag) return;
+
+    const relationsSpan = await this.opikStartSpan(traceId, 'create_relations');
+    const relations = await this.contactRelationService.createContactRelations(
+      ctx.result.contact,
+      ctx.userId
+    );
+    ctx.result.created_relations = relations;
+    await this.opikEndSpan(relationsSpan);
+  }
+
+  /**
+   * Stage 4 (Story 4.1, Task 4, Subtask 4.1): Background duplicate
+   * detection. Runs asynchronously after contact save to queue
+   * potential duplicates without blocking the creation transaction.
+   * Errors are caught and logged for monitoring (Subtask 4.4).
+   */
+  private runBackgroundDuplicateCheck(
+    traceId: string | undefined,
+    ctx: CreationContext
+  ): void {
+    if (!this.duplicateDetectionService || !ctx.result.contact.id) return;
+
+    const dupCheckSpanPromise = this.opikStartSpan(
+      traceId,
+      'background_duplicate_check'
+    );
+
+    this.duplicateDetectionService
+      .checkSingleContact({
+        contact_id: ctx.result.contact.id,
+        skip_recent_check: true, // Always check new contacts
+        time_window_days: 90, // Check last 90 days of contacts
+      })
+      .then((dupResult) => {
+        if (
+          dupResult.success &&
+          dupResult.data &&
+          dupResult.data.duplicates_found > 0
+        ) {
+          // Subtask 4.4: Event emission for new duplicates
+          logger.info('Background duplicate check found matches', {
+            contactId: ctx.result.contact.id,
+            duplicatesFound: dupResult.data.duplicates_found,
+          });
+          // Event system can listen to this log or we can emit an event here
+          // TODO: Emit event when event system is implemented
+        }
+      })
+      .catch((error: Error) => {
+        // Don't fail contact creation if background check fails
+        // Code Review Fix: Track errors for monitoring
+        logger.error('Background duplicate check failed', {
+          contactId: ctx.result.contact.id,
+          error: error.message,
+          stack: error.stack,
+          operation: 'background_duplicate_check',
+        });
+      })
+      .finally(async () => {
+        await this.opikEndSpan(await dupCheckSpanPromise);
+      });
   }
 }

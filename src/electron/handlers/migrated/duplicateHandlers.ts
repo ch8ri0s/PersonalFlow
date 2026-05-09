@@ -92,7 +92,6 @@ export function registerDuplicateHandlers(
       logger.debug('Finding all duplicates', {
         entity_type: entityType,
         threshold: params.options?.threshold,
-        detection_method: params.options?.detection_method,
       });
 
       if (!services.kgDuplicateReviewService) {
@@ -104,17 +103,14 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        // Filter out 'manual' detection method as it's not supported by service
-        const detectionMethod =
-          params.options?.detection_method === 'manual'
-            ? 'vector'
-            : (params.options?.detection_method ?? 'vector');
-
         const result = await services.kgDuplicateReviewService.detectDuplicates(
           {
             entity_type: entityType,
             threshold: params.options?.threshold ?? 0.85,
-            detection_method: detectionMethod,
+            // detection_method is hardcoded — DuplicateReviewService runs the
+            // rules-based pipeline regardless. The value only tags the row.
+            // Vector detection is on a separate IPC (duplicate:run-scan).
+            detection_method: 'fuzzy',
             create_groups: params.options?.create_groups ?? true,
           }
         );
@@ -189,18 +185,13 @@ export function registerDuplicateHandlers(
           };
         }
 
-        // Filter out 'manual' detection method as it's not supported by service
-        const detectionMethod =
-          params.options?.detection_method === 'manual'
-            ? 'vector'
-            : (params.options?.detection_method ?? 'vector');
-
-        // Detect duplicates for the entity type
+        // Detect duplicates for the entity type. detection_method is
+        // hardcoded — see find-all handler comment above.
         const detectResult =
           await services.kgDuplicateReviewService.detectDuplicates({
             entity_type: entityResult.data.type,
             threshold: params.options?.threshold ?? 0.8,
-            detection_method: detectionMethod,
+            detection_method: 'fuzzy',
             create_groups: false, // Don't create groups, just detect
           });
 

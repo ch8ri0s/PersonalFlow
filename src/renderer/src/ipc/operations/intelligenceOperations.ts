@@ -126,6 +126,25 @@ export interface IntelligenceDirectOperations {
   }) => Promise<ServiceResult<unknown>>;
 
   /**
+   * Get embedding coverage statistics by entity type
+   * Uses: window.kg.intelligence.embeddingCoverage
+   */
+  embeddingCoverage: (params?: {
+    entity_types?: string[];
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Trigger an on-demand embedding backfill for entities lacking embeddings
+   * Uses: window.kg.intelligence.embeddingBackfill
+   */
+  embeddingBackfill: (params?: {
+    entity_types?: string[];
+    batch_size?: number;
+    max_total?: number;
+    priority?: number;
+  }) => Promise<ServiceResult<unknown>>;
+
+  /**
    * Get the current AI model status and availability
    * Uses: window.kg.intelligence.getAIStatus
    */

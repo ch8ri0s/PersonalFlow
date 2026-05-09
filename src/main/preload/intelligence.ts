@@ -40,6 +40,14 @@ export const intelligenceAPI = {
     ipcRenderer.invoke('kg:intelligence:embedding:cancel', params),
   embeddingResult: (params: { request_id: string }) =>
     ipcRenderer.invoke('kg:intelligence:embedding:result', params),
+  embeddingCoverage: (params?: { entity_types?: string[] }) =>
+    ipcRenderer.invoke('kg:intelligence:embedding:coverage', params),
+  embeddingBackfill: (params?: {
+    entity_types?: string[];
+    batch_size?: number;
+    max_total?: number;
+    priority?: number;
+  }) => ipcRenderer.invoke('kg:intelligence:embedding:backfill', params),
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
   nlQuery: (query: string) =>
     ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),

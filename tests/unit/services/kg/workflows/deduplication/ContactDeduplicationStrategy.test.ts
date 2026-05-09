@@ -427,9 +427,9 @@ describe('ContactDeduplicationStrategy - TDD', () => {
 
       const similarity = strategy.calculateSimilarity(olivier1, olivier2);
 
-      expect(similarity.fieldScores.email).toBe(0.0); // Emails differ
-      expect(similarity.fieldScores.firstName).toBe(1.0);
-      expect(similarity.fieldScores.lastName).toBe(1.0);
+      expect(similarity.fieldScores.email).toBe(0); // Emails differ
+      expect(similarity.fieldScores.firstName).toBe(1);
+      expect(similarity.fieldScores.lastName).toBe(1);
       // The new bonus surfaces this pair just above threshold (0.87)
       // for manual review. Without it, overall ~ 0.68 → silently dropped.
       expect(similarity.overall).toBeGreaterThanOrEqual(0.85);
@@ -468,7 +468,7 @@ describe('ContactDeduplicationStrategy - TDD', () => {
       };
 
       const similarity = strategy.calculateSimilarity(a, b);
-      expect(similarity.fieldScores.email).toBe(1.0);
+      expect(similarity.fieldScores.email).toBe(1);
       // Email-exact bonus boosts to ~0.95; new bonus only sets 0.87.
       // Since we use Math.max, 0.95 must survive.
       expect(similarity.overall).toBeGreaterThanOrEqual(0.95);
@@ -508,7 +508,7 @@ describe('ContactDeduplicationStrategy - TDD', () => {
       };
 
       const similarity = strategy.calculateSimilarity(olivier, oliver);
-      expect(similarity.fieldScores.email).toBe(0.0);
+      expect(similarity.fieldScores.email).toBe(0);
       // fuzzy first_name match (Olivier vs Oliver) means fullNameScore
       // is high but not 1.0; new bonus does not apply, score stays
       // below threshold.

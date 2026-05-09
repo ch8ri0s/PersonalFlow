@@ -292,9 +292,7 @@ export class UserService extends BaseService {
   validateSession(
     token: string
   ): Promise<ServiceResult<{ user: UserEntity; session: SessionEntity }>> {
-    return this.sessions.validateSession(token) as Promise<
-      ServiceResult<{ user: UserEntity; session: SessionEntity }>
-    >;
+    return this.sessions.validateSession(token);
   }
 
   /** Delete a session (delegated). */

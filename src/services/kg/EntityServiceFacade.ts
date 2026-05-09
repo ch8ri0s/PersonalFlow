@@ -90,9 +90,32 @@ export class EntityServiceFacade extends BaseService {
 
   // ==================== CRUD Operations ====================
 
+  // Overloads reflect the runtime reality: callers pass either
+  // (type, data) or the legacy options-bag {type, data, ...}.
+  // The wider `string` overload exists because some plugin-side callers
+  // (typed via the narrow EntityServiceLike) pass `string` rather than
+  // the strict EntityType union — the facade still routes through
+  // EntityCRUD.create which accepts both at runtime.
+  async createEntity(
+    type: EntityType,
+    data: EntityCreateData
+  ): Promise<ServiceResult<Entity>>;
+  async createEntity(
+    type: string,
+    data: Record<string, unknown>
+  ): Promise<ServiceResult<Entity>>;
+  async createEntity(options: {
+    type: EntityType;
+    name?: string;
+    data: EntityCreateData;
+    userId?: string;
+    confidence?: number;
+    source?: string;
+  }): Promise<ServiceResult<Entity>>;
   async createEntity(
     typeOrOptions:
       | EntityType
+      | string
       | {
           type: EntityType;
           name?: string;
@@ -101,15 +124,21 @@ export class EntityServiceFacade extends BaseService {
           confidence?: number;
           source?: string;
         },
-    data?: EntityCreateData
+    data?: EntityCreateData | Record<string, unknown>
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
     // 1. createEntity(type, data) - new signature
     // 2. createEntity({ type, name, data, userId, confidence, source }) - legacy signature
     let result: ServiceResult<Entity>;
     if (typeof typeOrOptions === 'string') {
-      // New signature: createEntity(type, data)
-      result = await this.entityCRUD.create(typeOrOptions, data!);
+      // New signature: createEntity(type, data). Cast at the boundary
+      // because the loose `string` overload accepts any string at the
+      // public API (see overload comment above), while EntityCRUD.create
+      // requires the strict EntityType union internally.
+      result = await this.entityCRUD.create(
+        typeOrOptions as EntityType,
+        data as EntityCreateData
+      );
     } else {
       // Legacy signature: createEntity({ type, name, data, userId })
       result = await this.entityCRUD.create(
@@ -166,11 +195,30 @@ export class EntityServiceFacade extends BaseService {
     return this.entityCRUD.getById(id);
   }
 
+  // Overloads reflect the auto-wrap behavior at runtime: passing a raw
+  // property bag (e.g. { first_name: 'John' }) is accepted and wrapped
+  // into { properties: {...} } by the implementation below. Many plugin
+  // callers (apple-contacts, gmail OAuth, linkedin) rely on this; the
+  // type system should declare it explicitly rather than have callers
+  // discover it at runtime.
+  async updateEntity(
+    id: string,
+    updates: EntityUpdateData
+  ): Promise<ServiceResult<Entity>>;
+  async updateEntity(
+    id: string,
+    updates: Record<string, unknown>
+  ): Promise<ServiceResult<Entity>>;
+  async updateEntity(options: {
+    id: string;
+    data: EntityUpdateData;
+    userId?: string;
+  }): Promise<ServiceResult<Entity>>;
   async updateEntity(
     idOrOptions:
       | string
       | { id: string; data: EntityUpdateData; userId?: string },
-    updates?: EntityUpdateData
+    updates?: EntityUpdateData | Record<string, unknown>
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:
     // 1. updateEntity(id, updates) - new signature

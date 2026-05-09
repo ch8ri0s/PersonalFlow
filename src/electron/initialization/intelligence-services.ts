@@ -24,11 +24,12 @@ import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceService
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
+import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 
 /**
  * Initialize AI and intelligence services
  */
-// eslint-disable-next-line max-lines-per-function -- Composition root over 150 LOC after Story 45.2/45.3 wiring; extract `initializeEmbeddingPipeline` helper in a follow-up cleanup story (Epic 45 finish).
 export async function initializeIntelligenceServices(
   db: IDatabaseAccess,
   dependencies: {
@@ -150,53 +151,12 @@ export async function initializeIntelligenceServices(
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
 
-  // Initialize EntityEmbeddingService with a TransformersEmbeddingProvider
-  // adapter wrapping TransformersService (Story 45.2 — provider abstraction).
-  // Future epics can swap in OllamaEmbeddingProvider per Story 2.4 fallback chain.
-  const embeddingProvider = new TransformersEmbeddingProvider(
-    transformersService
-  );
-  const entityEmbeddingService = new EntityEmbeddingService(
-    db,
-    embeddingProvider,
-    vectorRepository || undefined,
-    entityRepository
-  );
-  await entityEmbeddingService.initialize();
-  logger.info(
-    'EntityEmbeddingService initialized' +
-      (vectorRepository ? ' with vector search support' : '')
-  );
-
-  // Story 45.3 — wire EntityEmbeddingService as a listener on EntityServiceFacade
-  // events. Single integration point that activates the
-  // event → queue → provider → embedding-write pipeline (Stories 45.1 + 45.2).
-  // Until this call, every entity create/update event emitted into the void.
-  entityEmbeddingService.registerEntityEventListeners(kgEntityService);
-  logger.info(
-    'EntityEmbeddingService subscribed to EntityServiceFacade events (created, updated)'
-  );
-
-  // Story 45.5 — backfill embeddings for existing Contact/Company entities
-  // that were created before Story 45.3's pipeline existed. Fire-and-forget;
-  // the backfill yields between chunks and uses 'low' priority so foreground
-  // create/update events from EntityServiceFacade always win the queue.
-  // Idempotent across restarts via embedding_status filter in
-  // EntityRepository.findWithoutEmbeddings.
-  if (entityRepository) {
-    const backfill = new EmbeddingBackfillService(
-      entityRepository,
-      entityEmbeddingService
-    );
-    void backfill.backfillAll().catch((error) => {
-      logger.warn('Embedding backfill failed', {
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
-    logger.info(
-      'Embedding backfill scheduled (Contact + Company entities lacking an embedding)'
-    );
-  }
+  const entityEmbeddingService = await initializeEmbeddingPipeline(db, {
+    transformersService,
+    entityRepository,
+    vectorRepository,
+    kgEntityService,
+  });
 
   // Initialize IntelligenceServiceFacade
   const kgIntelligenceService = new IntelligenceServiceFacade(
@@ -233,4 +193,72 @@ export async function initializeIntelligenceServices(
     repositoryManager,
     llmRegistry,
   };
+}
+
+/**
+ * Build the embedding pipeline: provider → service → wired listeners → backfill.
+ */
+async function initializeEmbeddingPipeline(
+  db: IDatabaseAccess,
+  deps: {
+    transformersService: TransformersService;
+    entityRepository: IEntityRepository;
+    vectorRepository: IVectorRepository | null;
+    kgEntityService: EntityService;
+  }
+): Promise<EntityEmbeddingService> {
+  const {
+    transformersService,
+    entityRepository,
+    vectorRepository,
+    kgEntityService,
+  } = deps;
+
+  // Initialize EntityEmbeddingService with a TransformersEmbeddingProvider
+  // adapter wrapping TransformersService (Story 45.2 — provider abstraction).
+  // Future epics can swap in OllamaEmbeddingProvider per Story 2.4 fallback chain.
+  const embeddingProvider = new TransformersEmbeddingProvider(
+    transformersService
+  );
+  const entityEmbeddingService = new EntityEmbeddingService(
+    db,
+    embeddingProvider,
+    vectorRepository ?? undefined,
+    entityRepository
+  );
+  await entityEmbeddingService.initialize();
+  logger.info(
+    'EntityEmbeddingService initialized' +
+      (vectorRepository ? ' with vector search support' : '')
+  );
+
+  // Story 45.3 — wire EntityEmbeddingService as a listener on EntityServiceFacade
+  // events. Single integration point that activates the
+  // event → queue → provider → embedding-write pipeline (Stories 45.1 + 45.2).
+  // Until this call, every entity create/update event emitted into the void.
+  entityEmbeddingService.registerEntityEventListeners(kgEntityService);
+  logger.info(
+    'EntityEmbeddingService subscribed to EntityServiceFacade events (created, updated)'
+  );
+
+  // Story 45.5 — backfill embeddings for existing Contact/Company entities
+  // that were created before Story 45.3's pipeline existed. Fire-and-forget;
+  // the backfill yields between chunks and uses 'low' priority so foreground
+  // create/update events from EntityServiceFacade always win the queue.
+  // Idempotent across restarts via embedding_status filter in
+  // EntityRepository.findWithoutEmbeddings.
+  const backfill = new EmbeddingBackfillService(
+    entityRepository,
+    entityEmbeddingService
+  );
+  void backfill.backfillAll().catch((error) => {
+    logger.warn('Embedding backfill failed', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+  logger.info(
+    'Embedding backfill scheduled (Contact + Company entities lacking an embedding)'
+  );
+
+  return entityEmbeddingService;
 }

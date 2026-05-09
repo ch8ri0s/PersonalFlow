@@ -180,6 +180,17 @@ export class EntityCRUDFacade extends BaseService {
   ): Promise<ServiceResult<boolean>> {
     return this.lifecycleService.restore(id, deletedAt, options);
   }
+
+  /**
+   * Restore the most-recently soft-deleted row for an entity by ID alone.
+   * See EntityLifecycleService.restoreSoftDeletedById for details.
+   */
+  async restoreSoftDeletedById(
+    id: string,
+    options?: EntityLifecycleOptions
+  ): Promise<ServiceResult<boolean>> {
+    return this.lifecycleService.restoreSoftDeletedById(id, options);
+  }
 }
 
 /**

@@ -290,6 +290,19 @@ export class EntityServiceFacade extends BaseService {
     return this.entityCRUD.restore(id, deletedAt, { userId });
   }
 
+  /**
+   * Restore the most-recently soft-deleted row for an entity by ID alone,
+   * without requiring the caller to know the exact `deletedAt` timestamp.
+   * Used by undo flows (e.g. MergeSnapshotService) where the caller knows
+   * an entity was just soft-deleted but doesn't have its lifecycle metadata.
+   */
+  async restoreSoftDeletedEntityById(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>> {
+    return this.entityCRUD.restoreSoftDeletedById(id, { userId });
+  }
+
   async entityExists(id: string): Promise<ServiceResult<boolean>> {
     return this.entityCRUD.exists(id);
   }

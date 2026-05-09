@@ -106,12 +106,17 @@ export const DuplicateGroupSchema = z.object({
  *
  * Detect all duplicates for a given entity type
  */
+// detection_method was removed from this schema (and find-for-entity below)
+// because the underlying DuplicateReviewService pipeline is rules-only — it
+// never dispatched on the value, only persisted it as a tag. Vector-based
+// detection lives on the separate `duplicate:run-scan` / `duplicate:check-single`
+// IPCs (DuplicateScanService) which use the `embedding_similar` strategy.
+// Groups produced by find-all are now uniformly tagged 'fuzzy' at insertion.
 export const FindAllDuplicatesRequestSchema = z.object({
   entity_type: z.enum(['Contact', 'Company']).optional(), // Optional - defaults to 'Contact' in handler
   options: z
     .object({
       threshold: z.number().min(0).max(1).optional().default(0.85),
-      detection_method: DetectionMethodSchema.optional().default('vector'),
       use_blocking: z.boolean().optional().default(true),
       max_candidates: z.number().int().optional().default(1000),
       create_groups: z.boolean().optional().default(true), // Automatically create duplicate_groups
@@ -140,7 +145,6 @@ export const FindDuplicatesForEntityRequestSchema = z.object({
   options: z
     .object({
       threshold: z.number().min(0).max(1).default(0.85),
-      detection_method: DetectionMethodSchema.default('vector'),
       max_results: z.number().int().default(10),
     })
     .optional(),

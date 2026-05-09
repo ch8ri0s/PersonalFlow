@@ -7,8 +7,40 @@
  * keep working unchanged.
  */
 
+import type { DuplicateDetectionServiceInterface } from '../../../../types/services';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
+import type { TransactionManager } from '../../TransactionManager';
+import type { ValidationService } from '../../ValidationService';
+import type { OpikService } from '../../integrations/OpikService';
+import type { DedupeKeyService } from '../deduplication/DedupeKeyService';
+import type { EntityService } from '../../EntityServiceFacade';
+
+/**
+ * Constructor dependencies for {@link ContactWorkflowFacade} — Phase 2.4b
+ * options-object refactor of the original 10-positional-parameter signature.
+ * Optional fields preserve the previous defaults: omitting `opikService`,
+ * `dedupeKeyService`, or `duplicateDetectionService` leaves those
+ * capabilities disabled (the facade and its sub-services no-op safely).
+ *
+ * `relationshipService`, `searchService`, and `contactRelationService` stay
+ * `any` until Phase 3.1 narrows them to facade types — alias indirection
+ * removed per Sonar typescript:S6564.
+ */
+export interface ContactWorkflowFacadeServices {
+  db: IDatabaseAccess;
+  entityService: EntityService;
+  relationshipService: any;
+  searchService: any;
+  validationService: ValidationService;
+  transactionManager: TransactionManager;
+  contactRelationService: any;
+  opikService?: OpikService;
+  dedupeKeyService?: DedupeKeyService;
+  /** Story 4.1: Background duplicate detection. Omit to disable. */
+  duplicateDetectionService?: DuplicateDetectionServiceInterface;
+}
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {

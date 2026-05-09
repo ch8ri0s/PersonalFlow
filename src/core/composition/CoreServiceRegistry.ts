@@ -331,15 +331,15 @@ export class CoreServiceRegistry {
     await contactRelationService.initialize();
 
     // ContactWorkflowService
-    const contactWorkflowService = new ContactWorkflowService(
+    const contactWorkflowService = new ContactWorkflowService({
       db,
-      entityService as unknown as EntityServiceFacade,
+      entityService: entityService as unknown as EntityServiceFacade,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
-      contactRelationService
-    );
+      contactRelationService,
+    });
     await contactWorkflowService.initialize();
 
     const duplicateGroupRepo = new DuplicateGroupRepository(db);

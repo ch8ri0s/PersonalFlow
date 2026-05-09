@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-params -- constructor preserves the original 10-parameter signature so 15+ existing call sites (production + tests) keep working unchanged; options-object refactor is queued for Phase 2.4b */
 /**
  * Public facade for the contact workflow surface. Composes three
  * sub-services (Creation, Update, Note) and delegates each public method
@@ -8,8 +7,10 @@
  * Phase 2.4a split — replaces the monolithic `ContactWorkflowService`
  * class (1397 LOC) with a thin facade + per-concern modules. The legacy
  * file `src/services/kg/workflows/ContactWorkflowService.ts` re-exports
- * this class as `ContactWorkflowService` so the 15+ existing import sites
- * (production + tests) keep resolving unchanged.
+ * this class as `ContactWorkflowService` so the existing import sites
+ * (production + tests) keep resolving unchanged. Phase 2.4b replaced the
+ * 10-positional-parameter constructor with an options object
+ * (`ContactWorkflowFacadeServices`).
  *
  * The `safeExecute`/telemetry service-name string `'ContactWorkflowService'`
  * is preserved at the facade level for continuity; each sub-service uses
@@ -17,78 +18,55 @@
  */
 
 import { BaseService } from '../../../BaseService';
-import type {
-  ServiceResult,
-  DuplicateDetectionServiceInterface,
-} from '../../../../types/services';
-import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
+import type { ServiceResult } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
-import { TransactionManager } from '../../TransactionManager';
-import { ValidationService } from '../../ValidationService';
-import type { OpikService } from '../../integrations/OpikService';
 import { logger } from '../../../../utils/logger';
-import type { DedupeKeyService } from '../deduplication/DedupeKeyService';
 import type { NoteFileService } from '../../NoteFileService';
-import type { EntityService } from '../../EntityServiceFacade';
 import type {
   ContactCreationWorkflowOptions,
   ContactCreationResult,
   ContactUpdateOptions,
   ContactUpdateResult,
+  ContactWorkflowFacadeServices,
 } from './ContactWorkflowFacade.types';
 import { ContactCreationWorkflow } from './creation/ContactCreationWorkflow';
 import { ContactUpdateWorkflow } from './update/ContactUpdateWorkflow';
 import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
 
-// `relationshipService`, `searchService`, and `contactRelationService` stay
-// as `any` until Phase 3.1 narrows them to facade types — alias indirection
-// removed per Sonar typescript:S6564.
-
 export class ContactWorkflowFacade extends BaseService {
   private readonly creationWorkflow: ContactCreationWorkflow;
   private readonly updateWorkflow: ContactUpdateWorkflow;
   private readonly noteWorkflow: ContactNoteWorkflow;
-  private readonly validationService: ValidationService;
+  private readonly validationService: ContactWorkflowFacadeServices['validationService'];
 
-  constructor(
-    db: IDatabaseAccess,
-    entityService: EntityService,
-    relationshipService: any,
-    searchService: any,
-    validationService: ValidationService,
-    transactionManager: TransactionManager,
-    contactRelationService: any,
-    opikService?: OpikService,
-    dedupeKeyService?: DedupeKeyService,
-    duplicateDetectionService?: DuplicateDetectionServiceInterface // Story 4.1: Background duplicate detection
-  ) {
-    super('ContactWorkflowService', db as any);
-    this.validationService = validationService;
+  constructor(services: ContactWorkflowFacadeServices) {
+    super('ContactWorkflowService', services.db as any);
+    this.validationService = services.validationService;
 
     this.creationWorkflow = new ContactCreationWorkflow({
-      entityService,
-      searchService,
-      transactionManager,
-      validationService,
-      contactRelationService,
-      opikService,
-      dedupeKeyService,
-      duplicateDetectionService,
+      entityService: services.entityService,
+      searchService: services.searchService,
+      transactionManager: services.transactionManager,
+      validationService: services.validationService,
+      contactRelationService: services.contactRelationService,
+      opikService: services.opikService,
+      dedupeKeyService: services.dedupeKeyService,
+      duplicateDetectionService: services.duplicateDetectionService,
     });
 
     this.updateWorkflow = new ContactUpdateWorkflow({
-      entityService,
-      transactionManager,
-      contactRelationService,
-      opikService,
-      dedupeKeyService,
+      entityService: services.entityService,
+      transactionManager: services.transactionManager,
+      contactRelationService: services.contactRelationService,
+      opikService: services.opikService,
+      dedupeKeyService: services.dedupeKeyService,
     });
 
     this.noteWorkflow = new ContactNoteWorkflow({
-      entityService,
-      transactionManager,
-      relationshipService,
-      searchService,
+      entityService: services.entityService,
+      transactionManager: services.transactionManager,
+      relationshipService: services.relationshipService,
+      searchService: services.searchService,
     });
   }
 

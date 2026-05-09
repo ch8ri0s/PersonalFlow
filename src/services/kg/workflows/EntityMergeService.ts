@@ -388,6 +388,9 @@ export class EntityMergeService extends BaseService {
             );
           const snapshots =
             await this.snapshotService.loadUndoSnapshots(mergeHistoryId);
+          // Step 1: restore the source entities (the duplicates that were
+          // soft-deleted by the merge). After this they're current again
+          // with their original IDs and (cascade-restored) relations.
           const restoredEntities =
             await this.snapshotService.restoreEntitiesFromSnapshots(
               mergeHistory.source_entity_ids,
@@ -396,20 +399,21 @@ export class EntityMergeService extends BaseService {
               mergeHistoryId
             );
 
-          const deleteResult = await this.entityService.deleteEntity(
-            mergeHistory.target_entity_id
+          // Step 2: revert the target's properties to its pre-merge
+          // snapshot. The merge mutated the target to incorporate field
+          // selections from the duplicates; undo rolls those mutations
+          // back so the target is exactly as it was pre-merge.
+          //
+          // The target is NOT soft-deleted (the prior implementation did
+          // soft-delete it as a workaround for createEntity-based
+          // restoration producing clones with new IDs). Net effect of
+          // undo is now: pre-merge entity count restored, source IDs
+          // preserved, target identity preserved.
+          await this.snapshotService.revertTargetPropertiesFromSnapshot(
+            mergeHistory.target_entity_id,
+            snapshots,
+            userId
           );
-          if (!deleteResult.success) {
-            throw new DatabaseError(
-              `Failed to delete merged entity ${mergeHistory.target_entity_id}`,
-              {
-                targetEntityId: mergeHistory.target_entity_id,
-                mergeHistoryId,
-                operation: 'undoMerge',
-                error: deleteResult.error,
-              }
-            );
-          }
 
           await this.mergeHistoryRepo.markAsUndone(
             mergeHistoryId,
@@ -418,6 +422,10 @@ export class EntityMergeService extends BaseService {
           );
           return {
             restored_entities: restoredEntities,
+            // deleted_entity_id retains the API field name for backward
+            // compatibility with callers (notification UI etc.) that key
+            // off it. Semantically it's now the "merge target" whose
+            // properties were reverted, NOT a deleted entity.
             deleted_entity_id: mergeHistory.target_entity_id,
           };
         });

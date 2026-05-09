@@ -34,6 +34,15 @@ export interface EntityServiceLike {
     userId?: string
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
   getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
+  /**
+   * Flip is_current=1 on the most recent soft-deleted row for this entity ID.
+   * Used by undoMerge to restore source entities to their original UUIDs
+   * (rather than creating clones via createEntity).
+   */
+  restoreSoftDeletedEntityById(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>>;
 }
 
 /** Minimal interface for RelationshipService dependency */

@@ -23,13 +23,34 @@ export interface SnapshotRelation {
   properties?: Record<string, unknown>;
 }
 
-/** Minimal interface for entity creation during restore */
+/** Minimal interface for entity operations during snapshot/restore */
 interface EntityServiceLike {
   createEntity(
     type: string,
     data: Record<string, unknown>,
     options?: any
   ): Promise<ServiceResult<Entity>>;
+  /**
+   * Flip is_current=1 on the most recent soft-deleted row for this entity ID.
+   * Used by undo to restore the ORIGINAL entity (preserving its ID and FKs)
+   * rather than creating a fresh clone with a new UUID.
+   */
+  restoreSoftDeletedEntityById(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>>;
+  /** Look up an entity by ID (live row only). */
+  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
+  /**
+   * Update an entity's properties. Used by undo to revert the merge target
+   * back to its pre-merge property values from snapshot. Accepts the legacy
+   * options-bag signature so the service can pass userId through.
+   */
+  updateEntity(args: {
+    id: string;
+    data: { properties?: Record<string, unknown> };
+    userId?: string;
+  }): Promise<ServiceResult<Entity>>;
 }
 
 /** Minimal interface for relationship operations during snapshot/restore */
@@ -167,20 +188,34 @@ export class MergeSnapshotService {
   }
 
   /**
-   * Restore entity from snapshot
+   * Restore an entity that was soft-deleted by a merge.
+   *
+   * Flips is_current=1 on the ORIGINAL row (preserving its UUID and any
+   * external FK references) rather than creating a fresh clone with a new
+   * UUID. The previous implementation used createEntity, which orphaned
+   * the original soft-deleted row and produced a different ID — see the
+   * notes in tests/e2e/duplicates/merge-undo.spec.ts for the user-visible
+   * symptom.
+   *
+   * EntityLifecycleService.restore() also restores relations soft-deleted
+   * at the same timestamp, so emails/phones/works_at relations come back
+   * automatically when the merge soft-deleted them in the same transaction.
+   *
+   * If the merge didn't actually soft-delete the entity (e.g. snapshot
+   * created but merge aborted), restoreSoftDeletedEntityById returns a
+   * failure ServiceResult; we surface that as a DatabaseError so the
+   * surrounding transaction rolls back.
    */
   async restoreEntityFromSnapshot(
     snapshot: ContactSnapshot,
     userId: string
   ): Promise<Entity> {
-    const restoreResult = await this.entityService.createEntity(
-      snapshot.entity_type,
-      snapshot.snapshot_data,
-      { userId }
+    const restoreResult = await this.entityService.restoreSoftDeletedEntityById(
+      snapshot.entity_id,
+      userId
     );
-
-    if (!restoreResult.data) {
-      logger.error('Failed to restore entity from snapshot', {
+    if (!restoreResult.success || !restoreResult.data) {
+      logger.error('Failed to restore soft-deleted entity', {
         entityId: snapshot.entity_id,
         snapshotId: snapshot.id,
         operation: 'undoMerge',
@@ -197,7 +232,71 @@ export class MergeSnapshotService {
       );
     }
 
-    return restoreResult.data;
+    // Read back the restored entity so callers get the live row.
+    const fetched = await this.entityService.getEntity(snapshot.entity_id);
+    if (!fetched.success || !fetched.data) {
+      throw new DatabaseError(
+        `Restored entity ${snapshot.entity_id} could not be re-fetched`,
+        {
+          entityId: snapshot.entity_id,
+          operation: 'undoMerge',
+          error: fetched.error,
+        }
+      );
+    }
+    return fetched.data;
+  }
+
+  /**
+   * Revert a merge target's properties to its pre-merge snapshot.
+   *
+   * The merge process modifies the target (representative) entity's
+   * properties to incorporate field selections from the duplicates. Undo
+   * needs to roll those property changes back so the target is exactly
+   * as it was pre-merge. The target itself is NOT soft-deleted (it stays
+   * as a current entity in the graph), only its properties revert.
+   *
+   * Silently no-ops if the target snapshot wasn't captured (defensive —
+   * pre-merge snapshot creation can fail per createMergeSnapshots'
+   * try/catch logging).
+   */
+  async revertTargetPropertiesFromSnapshot(
+    targetEntityId: string,
+    snapshots: ContactSnapshot[],
+    userId: string
+  ): Promise<void> {
+    const targetSnapshot = snapshots.find(
+      (s) => s.entity_id === targetEntityId
+    );
+    if (!targetSnapshot) {
+      logger.warn('Target snapshot missing — cannot revert target properties', {
+        targetEntityId,
+        operation: 'undoMerge',
+      });
+      return;
+    }
+    const updateResult = await this.entityService.updateEntity({
+      id: targetEntityId,
+      data: { properties: targetSnapshot.snapshot_data },
+      userId,
+    });
+    if (!updateResult.success) {
+      logger.error('Failed to revert target properties from snapshot', {
+        targetEntityId,
+        snapshotId: targetSnapshot.id,
+        operation: 'undoMerge',
+        error: updateResult.error,
+      });
+      throw new DatabaseError(
+        `Failed to revert target ${targetEntityId} properties from snapshot`,
+        {
+          targetEntityId,
+          snapshotId: targetSnapshot.id,
+          operation: 'undoMerge',
+          error: updateResult.error,
+        }
+      );
+    }
   }
 
   /**

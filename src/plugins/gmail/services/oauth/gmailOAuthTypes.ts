@@ -32,3 +32,22 @@ export interface OAuthTokens {
   expires_at?: Date;
   scope?: string;
 }
+
+/**
+ * In-flight OAuth state — created when `startOAuthFlow` opens the loopback
+ * server, retrieved during `handleCallback`, and cleaned up afterwards.
+ * Owned by `GmailOAuthStateStore` (Phase E); split out of `GmailOAuthService`
+ * here so both the store and the sub-service can import the shape without
+ * a circular dependency between them.
+ *
+ * `code_verifier` is the PKCE secret — stored in the OS keychain, not in
+ * the settings entry — and is therefore optional on this shape: callers
+ * never pass it without one (see `store`), but `retrieve` may return a
+ * record with a missing verifier if the keychain entry has been wiped.
+ */
+export interface OAuthState {
+  integration_id: string;
+  code_verifier?: string;
+  initiated_at: Date;
+  expires_at: Date;
+}

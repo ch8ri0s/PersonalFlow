@@ -30,6 +30,15 @@ import type {
   CreateSuggestionInput,
 } from './AISuggestion.types';
 
+/**
+ * Subset of {@link AuditAction} values that share the
+ * "approve / dismiss" review shape (eligible-from `pending|deferred`,
+ * audit row carries `original.payload`, identical warn message on
+ * stale transitions). `defer` is intentionally not in this set — its
+ * eligibility window and audit shape differ.
+ */
+type ReviewAction = 'approved' | 'dismissed';
+
 export class AISuggestionCRUDRepository extends BaseRepository<
   AISuggestionRow,
   CreateSuggestionInput,
@@ -194,32 +203,40 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
-   * Approve a suggestion
+   * Shared workflow body for {@link approve} and {@link dismiss}. Both
+   * methods used to be ~30-line copy-pastes that differed only in the
+   * status literal — Phase 2.8 CPD remediation pulls the common shape
+   * (get original → guarded UPDATE → audit row with payload → return
+   * updated entity) into this helper. Defer keeps its own
+   * implementation because its eligibility window
+   * (`status = 'pending'` only) and warn message diverge.
    */
-  async approve(id: string, userId: string): Promise<AISuggestion | null> {
+  private async applyReview(
+    id: string,
+    userId: string,
+    action: ReviewAction
+  ): Promise<AISuggestion | null> {
     const now = new Date().toISOString();
 
-    // Get original suggestion for audit trail
     const original = await this.findById(id);
     if (!original) return null;
 
     const sql = `
       UPDATE ai_suggestions
-      SET status = 'approved', reviewed_at = ?, reviewed_by = ?, updated_at = ?
+      SET status = ?, reviewed_at = ?, reviewed_by = ?, updated_at = ?
       WHERE id = ? AND status IN ('pending', 'deferred')
     `;
 
-    const result = this.executeStatement(sql, [now, userId, now, id]);
+    const result = this.executeStatement(sql, [action, now, userId, now, id]);
 
     if (result.changes === 0) {
       logger.warn('Suggestion not found or already processed', { id });
       return null;
     }
 
-    // Create audit entry
     this.audit.createAuditEntrySync(
       id,
-      'approved',
+      action,
       userId,
       undefined,
       original.payload
@@ -229,38 +246,17 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
+   * Approve a suggestion
+   */
+  async approve(id: string, userId: string): Promise<AISuggestion | null> {
+    return this.applyReview(id, userId, 'approved');
+  }
+
+  /**
    * Dismiss a suggestion
    */
   async dismiss(id: string, userId: string): Promise<AISuggestion | null> {
-    const now = new Date().toISOString();
-
-    // Get original suggestion for audit trail
-    const original = await this.findById(id);
-    if (!original) return null;
-
-    const sql = `
-      UPDATE ai_suggestions
-      SET status = 'dismissed', reviewed_at = ?, reviewed_by = ?, updated_at = ?
-      WHERE id = ? AND status IN ('pending', 'deferred')
-    `;
-
-    const result = this.executeStatement(sql, [now, userId, now, id]);
-
-    if (result.changes === 0) {
-      logger.warn('Suggestion not found or already processed', { id });
-      return null;
-    }
-
-    // Create audit entry
-    this.audit.createAuditEntrySync(
-      id,
-      'dismissed',
-      userId,
-      undefined,
-      original.payload
-    );
-
-    return this.findByIdAsEntity(id);
+    return this.applyReview(id, userId, 'dismissed');
   }
 
   /**
@@ -289,30 +285,45 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
-   * Bulk approve suggestions
+   * Shared workflow body for {@link bulkApprove} and
+   * {@link bulkDismiss}. Both methods used to be ~30-line
+   * copy-pastes that differed only in the status literal — Phase 2.8
+   * CPD remediation pulls the common shape (guarded UPDATE → re-query
+   * actually-updated rows → per-row audit entry → return changed
+   * count) into this helper.
    */
-  async bulkApprove(ids: string[], userId: string): Promise<number> {
+  private async applyBulkReview(
+    ids: string[],
+    userId: string,
+    action: ReviewAction
+  ): Promise<number> {
     if (ids.length === 0) return 0;
 
     const now = new Date().toISOString();
     const placeholders = ids.map(() => '?').join(', ');
 
-    const sql = `
+    const updateSql = `
       UPDATE ai_suggestions
-      SET status = 'approved', reviewed_at = ?, reviewed_by = ?, updated_at = ?
+      SET status = ?, reviewed_at = ?, reviewed_by = ?, updated_at = ?
       WHERE id IN (${placeholders}) AND status IN ('pending', 'deferred')
     `;
 
-    const result = this.executeStatement(sql, [now, userId, now, ...ids]);
+    const result = this.executeStatement(updateSql, [
+      action,
+      now,
+      userId,
+      now,
+      ...ids,
+    ]);
 
     // Only create audit entries for IDs that were actually updated
     if (result.changes > 0) {
       const updatedRows = this.executeQuery<{ id: string }>(
-        `SELECT id FROM ai_suggestions WHERE id IN (${placeholders}) AND status = 'approved' AND reviewed_at = ?`,
-        [...ids, now]
+        `SELECT id FROM ai_suggestions WHERE id IN (${placeholders}) AND status = ? AND reviewed_at = ?`,
+        [...ids, action, now]
       );
       for (const row of updatedRows) {
-        await this.audit.createAuditEntry(row.id, 'approved', userId);
+        await this.audit.createAuditEntry(row.id, action, userId);
       }
     }
 
@@ -320,34 +331,17 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
+   * Bulk approve suggestions
+   */
+  async bulkApprove(ids: string[], userId: string): Promise<number> {
+    return this.applyBulkReview(ids, userId, 'approved');
+  }
+
+  /**
    * Bulk dismiss suggestions
    */
   async bulkDismiss(ids: string[], userId: string): Promise<number> {
-    if (ids.length === 0) return 0;
-
-    const now = new Date().toISOString();
-    const placeholders = ids.map(() => '?').join(', ');
-
-    const sql = `
-      UPDATE ai_suggestions
-      SET status = 'dismissed', reviewed_at = ?, reviewed_by = ?, updated_at = ?
-      WHERE id IN (${placeholders}) AND status IN ('pending', 'deferred')
-    `;
-
-    const result = this.executeStatement(sql, [now, userId, now, ...ids]);
-
-    // Only create audit entries for IDs that were actually updated
-    if (result.changes > 0) {
-      const updatedRows = this.executeQuery<{ id: string }>(
-        `SELECT id FROM ai_suggestions WHERE id IN (${placeholders}) AND status = 'dismissed' AND reviewed_at = ?`,
-        [...ids, now]
-      );
-      for (const row of updatedRows) {
-        await this.audit.createAuditEntry(row.id, 'dismissed', userId);
-      }
-    }
-
-    return result.changes;
+    return this.applyBulkReview(ids, userId, 'dismissed');
   }
 
   /**

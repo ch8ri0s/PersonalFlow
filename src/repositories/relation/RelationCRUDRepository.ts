@@ -111,7 +111,7 @@ export class RelationCRUDRepository extends BaseRepository<
       to_entity_id: data.to_entity_id,
       relation_type: data.relation_type,
       properties: data.properties ?? {},
-      confidence: data.confidence ?? 1.0,
+      confidence: data.confidence ?? 1,
       source: data.source ?? 'manual',
       is_current: true,
       created_at: now,

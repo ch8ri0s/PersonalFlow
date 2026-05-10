@@ -160,10 +160,7 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
     const rows = this.executeQuery<any>(sql, params);
 
     // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
-    const filtered = filterCurrentRows(
-      rows,
-      options.is_current !== undefined ? options.is_current : true
-    );
+    const filtered = filterCurrentRows(rows, options.is_current ?? true);
 
     return filtered.map((row) => mapRowToRelationHelper(row));
   }

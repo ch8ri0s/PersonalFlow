@@ -76,7 +76,9 @@ export async function parseCsvFromSession(
     throw new Error('CSV content not found in session');
   }
   if (typeof csvContent !== 'string') {
-    throw new Error(`CSV content is not a string, got ${typeof csvContent}`);
+    throw new TypeError(
+      `CSV content is not a string, got ${typeof csvContent}`
+    );
   }
 
   let filename: string;

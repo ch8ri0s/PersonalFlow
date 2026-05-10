@@ -10,7 +10,10 @@
  *  - `bulk-import:cancel-import` (Story 10.1 W3): fire the
  *    AbortController registered by execute.
  *
- * Phase 2.10 split — extracted verbatim from `bulkImportHandlers.ts`.
+ * Phase 2.10 split — extracted from `bulkImportHandlers.ts`. The
+ * session-CSV-parse + mapping-transform pipeline lives in
+ * `bulkImportHelpers` (shared with `validationHandlers`).
+ *
  * The `inflightImports` Map is module-local because cancellation only
  * makes sense within a single Electron main-process lifetime —
  * restarting the app naturally drops any pending imports. The three
@@ -21,6 +24,7 @@ import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
+import { applyColumnMappings, parseCsvFromSession } from './bulkImportHelpers';
 
 /**
  * Story 10.1 post-review W3: track in-flight bulk imports so the
@@ -74,73 +78,21 @@ export function registerBulkImportExecutionHandlers(
         };
       }
 
-      // 1. Retrieve session entity to get stored CSV content
-      const sessionResult = await services.entityService.getEntity(
-        params.session_id
-      );
+      // 1. Load session + re-parse full CSV (execute is strict — no
+      //    fallback filename; helper throws if missing).
+      const { rows } = await parseCsvFromSession(services, params.session_id);
 
-      if (!sessionResult.success || !sessionResult.data) {
-        throw new Error(sessionResult.error || 'Session not found');
-      }
+      // 2. Apply column mappings → contact records
+      const transformedData = applyColumnMappings(rows, params.mappings);
 
-      const csvContent = sessionResult.data.properties?.csv_content;
-      const filename = sessionResult.data.properties?.filename;
-
-      if (!csvContent) {
-        throw new Error('CSV content not found in session');
-      }
-
-      if (typeof csvContent !== 'string') {
-        throw new Error(
-          `CSV content is not a string, got ${typeof csvContent}`
-        );
-      }
-
-      if (!filename || typeof filename !== 'string') {
-        throw new Error('Filename not found in session');
-      }
-
-      // 2. Re-parse CSV with all rows (no limit)
-      const csvContentString = String(csvContent);
-
-      const parseResult = await services.csvParserService.parseCSVContent(
-        csvContentString,
-        filename,
-        9999999 // No preview limit - parse all rows
-      );
-
-      if (!parseResult.success || !parseResult.data) {
-        throw new Error(parseResult.error || 'Failed to parse CSV');
-      }
-
-      const allRows = parseResult.data.preview_rows;
-
-      // 3. Apply column mappings to transform CSV rows to contact data
-      const transformedData: any[] = [];
-      for (const row of allRows) {
-        const contactData: any = {};
-        let hasData = false;
-
-        for (const mapping of params.mappings) {
-          if (mapping.mapped_to_field && row[mapping.csv_column_name]) {
-            contactData[mapping.mapped_to_field] = row[mapping.csv_column_name];
-            hasData = true;
-          }
-        }
-
-        if (hasData) {
-          transformedData.push(contactData);
-        }
-      }
-
-      // 4. Transform to BulkImportItem[] format
+      // 3. Transform to BulkImportItem[] format
       const items = transformedData.map((data) => ({
         entity_type: 'Contact',
         data,
         source: `csv_import_${params.session_id}`,
       }));
 
-      // 5. Execute bulk import with cancellation wiring (W3).
+      // 4. Execute bulk import with cancellation wiring (W3).
       //    Register an AbortController keyed by session_id so the
       //    `bulk-import:cancel-import` handler can abort us between
       //    batches. The finally-block guarantees cleanup whether the

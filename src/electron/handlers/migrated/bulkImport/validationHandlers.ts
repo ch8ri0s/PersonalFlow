@@ -8,14 +8,20 @@
  *  - `bulk-import:generate-error-report` (T071): export a CSV-style
  *    error report from a previously-computed validation result.
  *
- * Phase 2.10 split — extracted verbatim from `bulkImportHandlers.ts`.
+ * Phase 2.10 split — extracted from `bulkImportHandlers.ts`. The
+ * session-CSV-parse + mapping-transform pipeline lives in
+ * `bulkImportHelpers` (shared with `executionHandlers`).
  */
 
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
 import { logger } from '../../../../utils/logger';
 import { schemas } from '../../../validation/schemas';
 import type { BulkImportHandlerServices } from '../bulk-import-services.types';
-import { assertPathWithinHome } from './bulkImportHelpers';
+import {
+  applyColumnMappings,
+  assertPathWithinHome,
+  parseCsvFromSession,
+} from './bulkImportHelpers';
 
 export function registerBulkImportValidationHandlers(
   factory: IPCHandlerFactory,
@@ -68,55 +74,16 @@ export function registerBulkImportValidationHandlers(
         };
       }
 
-      // 1. Get session to retrieve CSV content
-      const sessionResult = await services.entityService.getEntity(
-        params.session_id
-      );
-      if (!sessionResult.success || !sessionResult.data) {
-        throw new Error('Session not found');
-      }
+      // 1. Load session + re-parse full CSV (helper accepts a fallback
+      //    filename because validate uses it only as a parser hint).
+      const { rows } = await parseCsvFromSession(services, params.session_id, {
+        filenameFallback: 'unknown.csv',
+      });
 
-      const session = sessionResult.data;
-      const csvContent = session.properties?.csv_content;
+      // 2. Apply column mappings → contact records
+      const transformedData = applyColumnMappings(rows, params.mappings);
 
-      if (!csvContent) {
-        throw new Error('CSV content not found in session');
-      }
-
-      // 2. Re-parse the full CSV file
-      const csvContentString = String(csvContent);
-
-      const parseResult = await services.csvParserService.parseCSVContent(
-        csvContentString,
-        session.properties?.filename || 'unknown.csv',
-        9999999 // No preview limit - parse all rows
-      );
-
-      if (!parseResult.success || !parseResult.data) {
-        throw new Error(parseResult.error || 'Failed to re-parse CSV');
-      }
-
-      const allRows = parseResult.data.preview_rows;
-
-      // 3. Apply column mappings to transform CSV rows to contact data
-      const transformedData: any[] = [];
-      for (const row of allRows) {
-        const contactData: any = {};
-        let hasData = false;
-
-        for (const mapping of params.mappings) {
-          if (mapping.mapped_to_field && row[mapping.csv_column_name]) {
-            contactData[mapping.mapped_to_field] = row[mapping.csv_column_name];
-            hasData = true;
-          }
-        }
-
-        if (hasData) {
-          transformedData.push(contactData);
-        }
-      }
-
-      // 4. Validate all transformed contacts
+      // 3. Validate all transformed contacts
       const result = await services.validationService.validateBatchContacts(
         transformedData,
         {
@@ -128,7 +95,7 @@ export function registerBulkImportValidationHandlers(
         throw new Error(result.error || 'Validation failed');
       }
 
-      // 5. Save validation result
+      // 4. Save validation result
       result.data.session_id = params.session_id;
       await services.bulkImportService.saveValidationResult(
         params.session_id,

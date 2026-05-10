@@ -7,11 +7,9 @@
  * `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
-import { BaseRepository } from '../BaseRepository';
+import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
-  RelationCreateData,
-  RelationUpdateData,
   EntityWithRelations,
 } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -24,11 +22,7 @@ import {
 import * as SearchHelper from '../helpers/RelationSearchHelper';
 import { mapRowToRelation as mapRowToRelationHelper } from '../helpers/RelationMapperHelper';
 
-export class RelationGraphRepository extends BaseRepository<
-  Relation,
-  RelationCreateData,
-  RelationUpdateData
-> {
+export class RelationGraphRepository extends BaseRelationSliceRepository {
   constructor(db: IDatabaseAccess) {
     super(db, 'relations');
   }
@@ -43,7 +37,7 @@ export class RelationGraphRepository extends BaseRepository<
       entityId1,
       entityId2,
       bidirectional,
-      this.mapRowToRelation.bind(this)
+      mapRowToRelationHelper
     );
   }
 
@@ -270,45 +264,5 @@ export class RelationGraphRepository extends BaseRepository<
     }
 
     return relations;
-  }
-
-  private mapRowToRelation(row: any): Relation {
-    return mapRowToRelationHelper(row);
-  }
-
-  // ────── Stubs for BaseRepository abstract methods ──────
-  // This sub-repository owns only a slice of the IRelationRepository
-  // surface; the facade routes other concerns to sibling sub-repos.
-  // These stubs satisfy the BaseRepository abstract contract and are
-  // unreachable in practice — calls always arrive via the facade.
-  async create(): Promise<Relation> {
-    throw new Error(
-      'create() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async createMany(): Promise<Relation[]> {
-    throw new Error(
-      'createMany() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async findById(): Promise<Relation | null> {
-    throw new Error(
-      'findById() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async findByIds(): Promise<Relation[]> {
-    throw new Error(
-      'findByIds() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async update(): Promise<Relation | null> {
-    throw new Error(
-      'update() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async delete(): Promise<boolean> {
-    throw new Error(
-      'delete() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
   }
 }

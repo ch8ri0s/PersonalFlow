@@ -54,66 +54,7 @@ export class RelationCRUDRepository extends BaseRepository<
    * ```
    */
   async create(data: RelationCreateData): Promise<Relation> {
-    // ✅ VALIDATION: Check data validity
-    const validation = validateRelationData(data);
-    if (!validation.valid) {
-      throw new Error(
-        `Relation validation failed: ${validation.errors.join(', ')}`
-      );
-    }
-
-    // ✅ FOREIGN KEY VALIDATION: Ensure both entities exist
-    validateBothEntitiesExist(
-      this.executeQueryOne.bind(this),
-      data.from_entity_id,
-      data.to_entity_id
-    );
-
-    const id = uuidv4();
-    const now = new Date();
-
-    const relation: Relation = {
-      id,
-      from_entity_id: data.from_entity_id,
-      to_entity_id: data.to_entity_id,
-      relation_type: data.relation_type,
-      properties: data.properties ?? {},
-      confidence: data.confidence ?? 1.0,
-      source: data.source ?? 'manual',
-      is_current: true,
-      created_at: now,
-      updated_at: now,
-      created_by: data.created_by ?? '',
-      updated_by: data.updated_by ?? '',
-    };
-
-    const sql = `
-      INSERT INTO relations (
-        id, from_entity_id, to_entity_id, relation_type, properties,
-        confidence, source, is_current,
-        created_at, updated_at, created_by, updated_by
-      ) VALUES (
-        ?, ?, ?, ?, ?,
-        ?, ?, ?,
-        ?, ?, ?, ?
-      )
-    `;
-
-    const params = [
-      relation.id,
-      relation.from_entity_id,
-      relation.to_entity_id,
-      relation.relation_type,
-      JSON.stringify(relation.properties),
-      relation.confidence,
-      relation.source,
-      boolToSqlite(relation.is_current),
-      relation.created_at.toISOString(),
-      relation.updated_at.toISOString(),
-      relation.created_by,
-      relation.updated_by,
-    ];
-
+    const { relation, sql, params } = this.prepareRelationCreate(data);
     try {
       this.executeStatement(sql, params);
     } catch (error) {
@@ -121,7 +62,6 @@ export class RelationCRUDRepository extends BaseRepository<
         error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to create relation: ${errorMessage}`);
     }
-
     return relation;
   }
 
@@ -129,6 +69,24 @@ export class RelationCRUDRepository extends BaseRepository<
    * Internal synchronous create method for use within transactions
    */
   private createSync(data: RelationCreateData): Relation {
+    const { relation, sql, params } = this.prepareRelationCreate(data);
+    this.executeStatement(sql, params);
+    return relation;
+  }
+
+  /**
+   * Shared validation + entity-FK check + INSERT-payload preparation
+   * for {@link create} and {@link createSync}. Returns the persisted-
+   * shape `relation` plus the prepared SQL + params; the caller chooses
+   * whether to wrap `executeStatement` in try/catch (async path) or
+   * call it sync inside a transaction. Pulls ~60 lines of pre-existing
+   * duplication into a single source of truth.
+   */
+  private prepareRelationCreate(data: RelationCreateData): {
+    relation: Relation;
+    sql: string;
+    params: unknown[];
+  } {
     // ✅ VALIDATION: Check data validity
     const validation = validateRelationData(data);
     if (!validation.valid) {
@@ -189,8 +147,7 @@ export class RelationCRUDRepository extends BaseRepository<
       relation.updated_by,
     ];
 
-    this.executeStatement(sql, params);
-    return relation;
+    return { relation, sql, params };
   }
 
   /**

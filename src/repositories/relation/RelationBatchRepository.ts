@@ -7,22 +7,14 @@
  * Composed by `RelationRepositoryFacade`. Phase 2.6 split.
  */
 
-import { BaseRepository } from '../BaseRepository';
-import type {
-  Relation,
-  RelationCreateData,
-  RelationUpdateData,
-} from '../interfaces/IRelationRepository';
+import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
+import type { Relation } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { mapRowToRelation as mapRowToRelationHelper } from '../helpers/RelationMapperHelper';
 import { filterCurrentRows } from '../helpers/CurrentStateFilterHelper';
 
-export class RelationBatchRepository extends BaseRepository<
-  Relation,
-  RelationCreateData,
-  RelationUpdateData
-> {
+export class RelationBatchRepository extends BaseRelationSliceRepository {
   // Each entity ID appears twice in params (once per UNION branch),
   // so chunk at 499 to stay under SQLite's 999-parameter limit.
   private static readonly BATCH_CHUNK_SIZE = 499;
@@ -114,7 +106,7 @@ export class RelationBatchRepository extends BaseRepository<
       grouped[entityId] = [];
     }
     for (const row of filteredRows) {
-      const relation = this.mapRowToRelation(row);
+      const relation = mapRowToRelationHelper(row);
       if (!grouped[relation.from_entity_id]) {
         grouped[relation.from_entity_id] = [];
       }
@@ -153,7 +145,7 @@ export class RelationBatchRepository extends BaseRepository<
       const filtered = filterCurrentRows(rows);
 
       for (const row of filtered) {
-        const relation = this.mapRowToRelation(row);
+        const relation = mapRowToRelationHelper(row);
         for (const id of [
           row.from_entity_id as string,
           row.to_entity_id as string,
@@ -246,45 +238,5 @@ export class RelationBatchRepository extends BaseRepository<
       }
     }
     return orphans;
-  }
-
-  private mapRowToRelation(row: any): Relation {
-    return mapRowToRelationHelper(row);
-  }
-
-  // ────── Stubs for BaseRepository abstract methods ──────
-  // This sub-repository owns only a slice of the IRelationRepository
-  // surface; the facade routes other concerns to sibling sub-repos.
-  // These stubs satisfy the BaseRepository abstract contract and are
-  // unreachable in practice — calls always arrive via the facade.
-  async create(): Promise<Relation> {
-    throw new Error(
-      'create() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async createMany(): Promise<Relation[]> {
-    throw new Error(
-      'createMany() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async findById(): Promise<Relation | null> {
-    throw new Error(
-      'findById() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async findByIds(): Promise<Relation[]> {
-    throw new Error(
-      'findByIds() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async update(): Promise<Relation | null> {
-    throw new Error(
-      'update() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
-  }
-  async delete(): Promise<boolean> {
-    throw new Error(
-      'delete() not supported on this sub-repository — call via RelationRepositoryFacade'
-    );
   }
 }

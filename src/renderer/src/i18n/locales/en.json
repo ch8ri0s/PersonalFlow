@@ -3084,7 +3084,7 @@
         "title": "Discovery Complete!",
         "contacts": "Contacts Found",
         "companies": "Companies Found",
-        "continue": "Continue to Dashboard"
+        "continue": "Review Suggestions"
       },
       "error": {
         "title": "Connection Failed",

@@ -11,7 +11,7 @@
  * the migration hasn't run); each method logs and degrades gracefully.
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import { logger } from '../../../../utils/logger';
 

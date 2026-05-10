@@ -74,18 +74,21 @@ export class SuggestionWorkflowService {
           throw new Error(`Suggestion already processed: ${suggestion.status}`);
         }
 
-        // Wrap all mutations in a transaction to prevent partial data on failure
-        await this.db?.beginTransaction();
+        // Wrap all mutations in a transaction to prevent partial data on failure.
+        // The IDatabaseAccess transaction methods are synchronous (return `void`)
+        // — the legacy code had `await` keywords here as a defensive idiom; they
+        // were no-ops and Sonar flagged them on this PR's new code surface.
+        this.db?.beginTransaction();
         try {
           const result = await this.executeApproval(
             suggestion,
             suggestionId,
             userId
           );
-          await this.db?.commitTransaction();
+          this.db?.commitTransaction();
           return result;
         } catch (error) {
-          await this.db?.rollbackTransaction();
+          this.db?.rollbackTransaction();
           throw error;
         }
       },

@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * AI suggestion query sub-repository — owns read-only listing /
+ * filtering / staleness / counting against the `ai_suggestions` table.
+ *
+ * Phase 2.8 split — extracted verbatim from the monolithic
+ * `AISuggestionRepository`. The CRUD slice retains writes;
+ * `archiveStale` lives here despite being a write because it operates on
+ * the staleness-window vocabulary the rest of this slice owns
+ * (`findStale`, `findPendingWithStaleness`).
+ */
+
+import { BaseAISuggestionSliceRepository } from './BaseAISuggestionSliceRepository';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
+import { logger } from '../../utils/logger';
+import type {
+  AISuggestion,
+  AISuggestionRow,
+  SuggestionQueryOptions,
+  SuggestionStatus,
+} from './AISuggestion.types';
+
+export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository {
+  constructor(db: IDatabaseAccess) {
+    super(db, 'ai_suggestions');
+  }
+
+  /**
+   * Find pending suggestions sorted by confidence
+   */
+  async findPending(limit = 50): Promise<AISuggestion[]> {
+    const sql = `
+      SELECT * FROM ai_suggestions
+      WHERE status = 'pending'
+      ORDER BY confidence DESC, created_at ASC
+      LIMIT ?
+    `;
+    const rows = this.executeQuery<AISuggestionRow>(sql, [limit]);
+    return rows.map((row) => this.toEntity(row));
+  }
+
+  /**
+   * Find suggestions with query options
+   */
+  async findWithOptions(
+    options: SuggestionQueryOptions
+  ): Promise<AISuggestion[]> {
+    const conditions: string[] = [];
+    const params: (string | number)[] = [];
+
+    // Status filter
+    if (options.status) {
+      const statuses = Array.isArray(options.status)
+        ? options.status
+        : [options.status];
+      const placeholders = statuses.map(() => '?').join(', ');
+      conditions.push(`status IN (${placeholders})`);
+      params.push(...statuses);
+    }
+
+    // Type filter
+    if (options.suggestionType) {
+      const types = Array.isArray(options.suggestionType)
+        ? options.suggestionType
+        : [options.suggestionType];
+      const placeholders = types.map(() => '?').join(', ');
+      conditions.push(`suggestion_type IN (${placeholders})`);
+      params.push(...types);
+    }
+
+    // Source context filter
+    if (options.sourceContext) {
+      conditions.push('source_context = ?');
+      params.push(options.sourceContext);
+    }
+
+    // Confidence filters
+    if (options.minConfidence !== undefined) {
+      conditions.push('confidence >= ?');
+      params.push(options.minConfidence);
+    }
+    if (options.maxConfidence !== undefined) {
+      conditions.push('confidence <= ?');
+      params.push(options.maxConfidence);
+    }
+
+    const whereClause =
+      conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const ALLOWED_ORDER_BY: Record<string, string> = {
+      confidence: 'confidence',
+      created_at: 'created_at',
+      updated_at: 'updated_at',
+    };
+    const orderByColumn =
+      ALLOWED_ORDER_BY[options.orderBy || 'confidence'] || 'confidence';
+    const orderDir = options.orderDirection === 'ASC' ? 'ASC' : 'DESC';
+
+    const sql = `
+      SELECT * FROM ai_suggestions
+      ${whereClause}
+      ORDER BY ${orderByColumn} ${orderDir}
+      LIMIT ? OFFSET ?
+    `;
+
+    params.push(options.limit || 50);
+    params.push(options.offset || 0);
+
+    const rows = this.executeQuery<AISuggestionRow>(sql, params);
+    return rows.map((row) => this.toEntity(row));
+  }
+
+  /**
+   * Get count by status
+   */
+  async getCountByStatus(): Promise<Record<SuggestionStatus, number>> {
+    const sql = `
+      SELECT status, COUNT(*) as count
+      FROM ai_suggestions
+      GROUP BY status
+    `;
+
+    const rows = this.executeQuery<{ status: SuggestionStatus; count: number }>(
+      sql,
+      []
+    );
+
+    const result: Record<SuggestionStatus, number> = {
+      pending: 0,
+      approved: 0,
+      dismissed: 0,
+      deferred: 0,
+      archived: 0,
+    };
+
+    for (const row of rows) {
+      result[row.status] = row.count;
+    }
+
+    return result;
+  }
+
+  /**
+   * Archive stale suggestions older than the specified days
+   *
+   * @implements P1 fix for adversarial finding #12 - Suggestion expiration
+   */
+  async archiveStale(
+    daysOld: number = 30,
+    reason: string = 'auto_expired'
+  ): Promise<number> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    const cutoffIso = cutoffDate.toISOString();
+    const now = new Date().toISOString();
+
+    const sql = `
+      UPDATE ai_suggestions
+      SET status = 'archived', archived_at = ?, archive_reason = ?, updated_at = ?
+      WHERE status = 'pending'
+      AND created_at < ?
+    `;
+
+    const result = this.executeStatement(sql, [now, reason, now, cutoffIso]);
+
+    if (result.changes > 0) {
+      logger.info(
+        `Archived ${result.changes} stale suggestions older than ${daysOld} days`
+      );
+    }
+
+    return result.changes;
+  }
+
+  /**
+   * Find stale suggestions (pending older than X days)
+   */
+  async findStale(
+    daysOld: number = 7,
+    limit: number = 50
+  ): Promise<AISuggestion[]> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+    const cutoffIso = cutoffDate.toISOString();
+
+    const sql = `
+      SELECT * FROM ai_suggestions
+      WHERE status = 'pending'
+      AND created_at < ?
+      ORDER BY created_at ASC
+      LIMIT ?
+    `;
+
+    const rows = this.executeQuery<AISuggestionRow>(sql, [cutoffIso, limit]);
+    return rows.map((row) => this.toEntity(row));
+  }
+
+  /**
+   * Get suggestions with staleness indicator
+   */
+  async findPendingWithStaleness(
+    limit: number = 50,
+    staleDays: number = 7
+  ): Promise<(AISuggestion & { isStale: boolean })[]> {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - staleDays);
+    const cutoffIso = cutoffDate.toISOString();
+
+    const sql = `
+      SELECT *,
+        CASE WHEN created_at < ? THEN 1 ELSE 0 END as is_stale
+      FROM ai_suggestions
+      WHERE status = 'pending'
+      ORDER BY confidence DESC, created_at ASC
+      LIMIT ?
+    `;
+
+    const rows = this.executeQuery<AISuggestionRow & { is_stale: number }>(
+      sql,
+      [cutoffIso, limit]
+    );
+
+    return rows.map((row) => ({
+      ...this.toEntity(row),
+      isStale: row.is_stale === 1,
+    }));
+  }
+}

@@ -1506,13 +1506,14 @@ describe('Deduplication and Merge Integration Tests', () => {
       if (result.data!.duplicate_groups.length > 0) {
         const group = result.data!.duplicate_groups[0];
 
-        // Verify the group has the required minimum of 2 entities
-        expect(group.entity_ids).toBeDefined();
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        // Members live in the duplicate_group_members table; fetch via repo.
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
 
         // Verify our test contacts are in the group
-        const hasContact1 = group.entity_ids.includes(contact1.id);
-        const hasContact2 = group.entity_ids.includes(contact2.id);
+        const memberEntityIds = members.map((m) => m.entity_id);
+        const hasContact1 = memberEntityIds.includes(contact1.id);
+        const hasContact2 = memberEntityIds.includes(contact2.id);
         expect(hasContact1 || hasContact2).toBe(true);
       }
     });
@@ -1705,8 +1706,10 @@ describe('Deduplication and Merge Integration Tests', () => {
           'skipped',
           'dismissed',
         ]).toContain(group.status);
-        expect(group.entity_ids).toBeDefined();
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+
+        // Members live in the duplicate_group_members table; fetch via repo.
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
 
@@ -1745,9 +1748,7 @@ describe('Deduplication and Merge Integration Tests', () => {
       for (const group of pendingGroups) {
         expect(group.status).toBe('pending');
         // Verify group has entity members
-        const members = await context.duplicateGroupRepo.findGroupMembers(
-          group.id
-        );
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
         expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
@@ -1827,9 +1828,7 @@ describe('Deduplication and Merge Integration Tests', () => {
         const group = result.data!.duplicate_groups[0];
 
         // Retrieve group members from repository
-        const members = await context.duplicateGroupRepo.findGroupMembers(
-          group.id
-        );
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
 
         expect(members).toBeDefined();
         expect(members.length).toBeGreaterThanOrEqual(2);

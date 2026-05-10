@@ -1437,7 +1437,7 @@
     "manifest.gmail.notAccessed.drafts": "Draft emails",
     "manifest.gmail.notAccessed.draftsDesc": "We never access your draft emails",
     "manifest.gmail.dataFlow": "Gmail data flows one-way into PersonalFlow. We use read-only access and never modify your Gmail data.",
-    "manifest.gmail.learnMore": "PersonalFlow connects to Gmail using OAuth 2.0 with read-only scopes (gmail.readonly, contacts.readonly, calendar.readonly). Only email metadata (headers) is processed to discover contacts and build your relationship graph. Email body content, attachments, and drafts are never accessed. All discovered data is stored locally on your device and is never sent to any external server. You can revoke access at any time from this settings page or from your Google Account security settings.",
+    "manifest.gmail.learnMore": "PersonalFlow connects to Gmail using OAuth 2.0 with the narrowest read-only scopes (gmail.metadata, contacts.readonly, calendar.events.readonly). Only email metadata (headers) is processed to discover contacts and build your relationship graph; the gmail.metadata scope grants no access to email bodies, attachments, or drafts. All discovered data is stored locally on your device and is never sent to any external server. You can revoke access at any time from this settings page or from your Google Account security settings.",
     "manifest.macContacts.displayName": "Mac Contacts",
     "manifest.macContacts.summary": "Syncs contacts between PersonalFlow and your macOS Contacts app",
     "manifest.macContacts.accessed.contactNames": "Contact names",

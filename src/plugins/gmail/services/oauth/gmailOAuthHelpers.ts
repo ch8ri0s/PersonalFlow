@@ -12,11 +12,19 @@ import * as crypto from 'node:crypto';
 import { logger } from '../../../../utils/logger.js';
 import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
 
-/** Google Desktop-app OAuth scopes PersonalFLOW requests. */
+/**
+ * Google Desktop-app OAuth scopes PersonalFLOW requests.
+ *
+ * Narrowed from `gmail.readonly` → `gmail.metadata` and
+ * `calendar.readonly` → `calendar.events.readonly` to match actual
+ * runtime access patterns (header-only Gmail reads via `format=metadata`
+ * and primary-calendar event reads with no calendar list call). This
+ * keeps the OAuth consent prompt honest and shortens Google verification.
+ */
 const GMAIL_OAUTH_SCOPES: readonly string[] = [
-  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.metadata',
   'https://www.googleapis.com/auth/contacts.readonly',
-  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.events.readonly',
   'https://www.googleapis.com/auth/userinfo.email',
 ];
 

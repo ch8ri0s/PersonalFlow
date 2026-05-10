@@ -56,7 +56,7 @@ function makeTokens(overrides: Partial<OAuthTokens> = {}): OAuthTokens {
     token_type: 'Bearer',
     expires_in: 3600,
     expires_at: new Date(Date.now() + 3600 * 1000),
-    scope: 'https://www.googleapis.com/auth/gmail.readonly',
+    scope: 'https://www.googleapis.com/auth/gmail.metadata',
     ...overrides,
   };
 }

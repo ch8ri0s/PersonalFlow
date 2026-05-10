@@ -327,7 +327,9 @@ export async function fetchRecentEmails(
 
 /**
  * Fetch upcoming calendar events from Google Calendar API.
- * Requires `calendar.readonly` OAuth scope.
+ * Requires `calendar.events.readonly` OAuth scope (narrower than the legacy
+ * `calendar.readonly` since this only reads events on a known calendar id
+ * — no calendar-list discovery).
  */
 export async function fetchUpcomingEvents(
   accessToken: string,

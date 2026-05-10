@@ -201,8 +201,11 @@ export const GmailOnboarding: React.FC = () => {
         }
       });
 
-      // Story 5.12: Lite-scan params — cap by 6-month window OR 100 unique
-      // senders, whichever stops first. Compute `since` once per call.
+      // Story 5.12: Lite-scan params — bounded by FIRST of:
+      //   • 6-month window (`since`)
+      //   • 50 unique HUMAN senders (`max_unique_senders`, post-noise-classifier)
+      //   • 2000 raw emails processed (`max_emails`) — runtime safety net for
+      //     noise-heavy inboxes where the sender cap may take many pages to fire
       const sixMonthsAgoIso = new Date(
         Date.now() - 1000 * 60 * 60 * 24 * 30 * 6
       ).toISOString();
@@ -211,7 +214,8 @@ export const GmailOnboarding: React.FC = () => {
       // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const scanResult = await window.kg.gmailScan.start({
         since: sixMonthsAgoIso,
-        max_unique_senders: 100,
+        max_unique_senders: 50,
+        max_emails: 2000,
       });
 
       if (!mountedRef.current) return;
@@ -271,39 +275,65 @@ export const GmailOnboarding: React.FC = () => {
       if (!mountedRef.current) return;
 
       if (suggestionsResult?.success && suggestionsResult.data) {
-        setResults({
-          contactsFound: suggestionsResult.data.suggestions_created || 0,
-          companiesFound: 0, // Companies are derived from contact data
-        });
+        // Preserve the live discovery counter when `suggestions_created` is
+        // lower (e.g. duplicate filtering, race with cancel, or pre-existing
+        // suggestions). Showing 0 after the user just watched the count climb
+        // to N reads as a regression.
+        const created = suggestionsResult.data.suggestions_created || 0;
+        setResults((prev) => ({
+          contactsFound: Math.max(prev.contactsFound, created),
+          companiesFound: prev.companiesFound, // derived from contacts
+        }));
       }
 
       setStep('summary');
-      void queueDeepScanPending();
+      queueDeepScanPending().catch(() => {});
     } catch {
       if (!mountedRef.current) return;
       // Still show summary even if suggestion creation fails
       setStep('summary');
-      void queueDeepScanPending();
+      queueDeepScanPending().catch(() => {});
     }
   }, [queueDeepScanPending]);
 
   /**
    * Story 5.12: Cancel an in-progress discovery scan.
-   * Calls the cancel IPC, then routes to summary with whatever has been
-   * discovered so far. The backend will also emit a final progress event
-   * with status='cancelled' which the listener already handles, but we
-   * call fetchFinalResults() eagerly so the UX is immediate.
+   *
+   * UX: flip to summary IMMEDIATELY so the click feels responsive, then
+   * fire-and-forget the cancel IPC + suggestion creation in the background.
+   * Awaiting `createSuggestions()` (which iterates every discovered contact
+   * through the pipeline) made the UI appear frozen for many seconds when a
+   * noise-heavy inbox had buffered thousands of contacts before cancel.
    */
-  const handleCancelDiscovery = useCallback(async () => {
-    try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.gmailScan.cancel();
-    } catch {
-      // Best-effort — proceed to summary regardless
-    }
-    if (!mountedRef.current) return;
-    fetchFinalResults();
-  }, [fetchFinalResults]);
+  const handleCancelDiscovery = useCallback(() => {
+    setStep('summary');
+    queueDeepScanPending().catch(() => {});
+    (async () => {
+      try {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+        await window.kg.gmailScan.cancel();
+      } catch {
+        // Best-effort — backend cancel may race with auto-completion.
+      }
+      try {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+        const suggestionsResult = await window.kg.gmailScan.createSuggestions();
+        if (
+          mountedRef.current &&
+          suggestionsResult?.success &&
+          suggestionsResult.data
+        ) {
+          const created = suggestionsResult.data.suggestions_created || 0;
+          setResults((prev) => ({
+            contactsFound: Math.max(prev.contactsFound, created),
+            companiesFound: prev.companiesFound,
+          }));
+        }
+      } catch {
+        // Suggestion creation failure must NOT bounce the user out of summary.
+      }
+    })().catch(() => {});
+  }, [queueDeepScanPending]);
 
   /**
    * Story 5.12: User-driven transition from discovery to summary once the
@@ -351,14 +381,18 @@ export const GmailOnboarding: React.FC = () => {
     navigate('/dashboard');
   }, [completeOnboarding, navigate]);
 
-  /** Continue to completion page after summary */
+  /**
+   * Continue from summary → AI Suggestions review.
+   * Onboarding is marked complete first so the route guard doesn't bounce
+   * the user back to /welcome.
+   */
   const handleContinue = useCallback(async () => {
     try {
       await completeOnboarding();
     } catch {
       // Best-effort — navigate even if backend fails
     }
-    navigate('/dashboard');
+    navigate('/suggestions');
   }, [completeOnboarding, navigate]);
 
   /** Go back to welcome */

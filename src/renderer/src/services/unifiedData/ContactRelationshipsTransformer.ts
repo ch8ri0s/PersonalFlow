@@ -21,90 +21,30 @@ import {
 } from '../../ipc/clients';
 
 export class ContactRelationshipsTransformer {
-  /* eslint-disable complexity, sonarjs/cognitive-complexity --
-     inherited from pre-split UnifiedDataService; named-stage
-     decomposition (validate, fetchRelations, fetchEntities, hydrate,
-     enrichWithLastInteractions) is queued for Phase 2.3b. */
   async transformMany(entities: any[]): Promise<any[]> {
-    if (!entities || entities.length === 0) {
-      return [];
-    }
-
-    const firstEntity = entities[0];
-    if (
-      Array.isArray(firstEntity?.emails) &&
-      Array.isArray(firstEntity?.phones)
-    ) {
-      // Backend already hydrated — skip the batch fetch entirely
-      return entities;
-    }
+    const shortCircuit =
+      ContactRelationshipsTransformer.checkAlreadyHydrated(entities);
+    if (shortCircuit) return shortCircuit;
 
     const contactIds = entities.map((e) => e.id);
 
     try {
-      const relationResult = await kgRelationClient.getBatch({
-        entity_ids: contactIds,
-        relation_types: ['has_email', 'has_phone', 'works_at'],
-      });
-
-      if (!relationResult?.success) {
-        logger.warn('Batch relation fetch failed, falling back to empty data');
+      const relationsByContact = await this.fetchRelationsBatch(contactIds);
+      if (!relationsByContact) {
         return entities.map((entity) => this.fallbackEmpty(entity));
       }
 
-      const relationsByContact = relationResult.data || {};
-
-      const entityIdsToFetch = new Set<string>();
-      for (const relations of Object.values(relationsByContact)) {
-        for (const relation of relations as any[]) {
-          entityIdsToFetch.add(relation.toEntityId);
-        }
-      }
-
-      const entityMap = new Map<string, any>();
-
-      if (entityIdsToFetch.size > 0) {
-        const entitiesResult = await kgEntityClient.getBatch({
-          ids: Array.from(entityIdsToFetch),
-        });
-
-        if (!entitiesResult?.success) {
-          logger.warn('Batch entity fetch failed, falling back to empty data');
-          return entities.map((entity) => this.fallbackEmpty(entity));
-        }
-
-        for (const entity of entitiesResult.data || []) {
-          entityMap.set(entity.id, entity);
-        }
+      const entityMap =
+        await this.fetchRelatedEntitiesBatch(relationsByContact);
+      if (!entityMap) {
+        return entities.map((entity) => this.fallbackEmpty(entity));
       }
 
       const transformedContacts = entities.map((entity) =>
         this.hydrateContact(entity, relationsByContact, entityMap)
       );
 
-      // Story 3-4, Task 4: batch-fetch last interactions
-      try {
-        const lastInteractionsResult =
-          await contactClient.batchLastInteractions({ contactIds });
-
-        if (
-          lastInteractionsResult?.success &&
-          lastInteractionsResult.data
-        ) {
-          for (const contact of transformedContacts) {
-            const interaction = lastInteractionsResult.data[contact.id];
-            if (interaction) {
-              contact.lastInteraction = interaction;
-            }
-          }
-        }
-      } catch (interactionError) {
-        logger.warn(
-          'Failed to fetch last interactions for contacts:',
-          interactionError as Record<string, any>
-        );
-        // Non-fatal: contacts still display, just without last interaction
-      }
+      await this.enrichWithLastInteractions(transformedContacts, contactIds);
 
       return transformedContacts;
     } catch (error) {
@@ -116,7 +56,105 @@ export class ContactRelationshipsTransformer {
     }
   }
 
-  /* eslint-enable complexity, sonarjs/cognitive-complexity */
+  /**
+   * Stage 1 — short-circuit checks: empty input → []; backend-already-
+   * hydrated input (first entity has populated `emails`/`phones`
+   * arrays) → return the entities untouched. Returns `null` when the
+   * orchestrator should proceed with the batch fetch.
+   */
+  private static checkAlreadyHydrated(entities: any[]): any[] | null {
+    if (!entities || entities.length === 0) return [];
+    const firstEntity = entities[0];
+    if (
+      Array.isArray(firstEntity?.emails) &&
+      Array.isArray(firstEntity?.phones)
+    ) {
+      return entities;
+    }
+    return null;
+  }
+
+  /**
+   * Stage 2 — single batched relation fetch (1 IPC call). Returns the
+   * `relationsByContact` map on success, or `null` when the batch
+   * call failed (caller falls back to empty data per contact).
+   */
+  private async fetchRelationsBatch(
+    contactIds: string[]
+  ): Promise<Record<string, any> | null> {
+    const relationResult = await kgRelationClient.getBatch({
+      entity_ids: contactIds,
+      relation_types: ['has_email', 'has_phone', 'works_at'],
+    });
+    if (!relationResult?.success) {
+      logger.warn('Batch relation fetch failed, falling back to empty data');
+      return null;
+    }
+    return relationResult.data || {};
+  }
+
+  /**
+   * Stage 3 — single batched entity fetch for every related entity
+   * referenced by the relation map (1 IPC call). Returns an empty
+   * Map when there are no related entities, the populated Map on
+   * success, or `null` when the batch call failed.
+   */
+  private async fetchRelatedEntitiesBatch(
+    relationsByContact: Record<string, any>
+  ): Promise<Map<string, any> | null> {
+    const entityIdsToFetch = new Set<string>();
+    for (const relations of Object.values(relationsByContact)) {
+      for (const relation of relations as any[]) {
+        entityIdsToFetch.add(relation.toEntityId);
+      }
+    }
+
+    const entityMap = new Map<string, any>();
+    if (entityIdsToFetch.size === 0) return entityMap;
+
+    const entitiesResult = await kgEntityClient.getBatch({
+      ids: Array.from(entityIdsToFetch),
+    });
+    if (!entitiesResult?.success) {
+      logger.warn('Batch entity fetch failed, falling back to empty data');
+      return null;
+    }
+    for (const entity of entitiesResult.data || []) {
+      entityMap.set(entity.id, entity);
+    }
+    return entityMap;
+  }
+
+  /**
+   * Stage 5 — Story 3-4, Task 4: batched last-interaction enrichment
+   * (1 IPC call). Mutates the contacts in place. Non-fatal: logs and
+   * swallows errors so a failure here doesn't prevent contact
+   * display.
+   */
+  private async enrichWithLastInteractions(
+    transformedContacts: any[],
+    contactIds: string[]
+  ): Promise<void> {
+    try {
+      const lastInteractionsResult = await contactClient.batchLastInteractions({
+        contactIds,
+      });
+      if (lastInteractionsResult?.success && lastInteractionsResult.data) {
+        for (const contact of transformedContacts) {
+          const interaction = lastInteractionsResult.data[contact.id];
+          if (interaction) {
+            contact.lastInteraction = interaction;
+          }
+        }
+      }
+    } catch (interactionError) {
+      logger.warn(
+        'Failed to fetch last interactions for contacts:',
+        interactionError as Record<string, any>
+      );
+      // Non-fatal: contacts still display, just without last interaction
+    }
+  }
 
   async transformOne(entity: any): Promise<any> {
     const contacts = await this.transformMany([entity]);
@@ -225,46 +263,82 @@ export class ContactRelationshipsTransformer {
       .filter(Boolean);
   }
 
-  /* eslint-disable complexity --
-     inherited from pre-split UnifiedDataService; the cascade of
-     property fallbacks (display_name → entity.name → first+last →
-     'Unnamed Contact') is load-bearing across legacy fixtures.
-     Named-stage decomposition queued for Phase 2.3b. */
   private entityToContactBase(entity: any): any {
-    // Pre-transformed entities (from the backend) come through with
-    // top-level firstName/lastName and no `properties` blob — pass them
-    // through after backfilling displayName if missing.
-    if (entity?.firstName !== undefined && !entity.properties) {
-      if (!entity.displayName) {
-        entity.displayName =
-          `${entity.firstName || ''} ${entity.lastName || ''}`.trim() ||
-          'Unnamed Contact';
-      }
-      return entity;
-    }
+    // Pre-transformed entities pass through after backfilling displayName.
+    const pretransformed =
+      ContactRelationshipsTransformer.passThroughPretransformedEntity(entity);
+    if (pretransformed) return pretransformed;
 
     if (!entity?.properties) {
       logger.warn('Invalid entity passed to entityToContactBase:', entity);
       return entity;
     }
 
-    const props = entity.properties;
+    return ContactRelationshipsTransformer.buildContactFromProperties(entity);
+  }
 
+  /**
+   * Pre-transformed pass-through: backend may emit Contacts with
+   * top-level `firstName`/`lastName` and no `properties` blob. Returns
+   * the entity (with `displayName` backfilled when missing) on the
+   * pre-transformed shape, or `null` when the orchestrator should fall
+   * through to the property-based builder. Return type is plain `any`
+   * (not `any | null`) per Sonar typescript:S6571 — `any` already
+   * subsumes `null`, so the union is redundant.
+   */
+  private static passThroughPretransformedEntity(entity: any): any {
+    if (entity?.firstName === undefined || entity.properties) return null;
+    if (!entity.displayName) {
+      entity.displayName = ContactRelationshipsTransformer.resolveDisplayName(
+        undefined,
+        undefined,
+        entity.firstName,
+        entity.lastName
+      );
+    }
+    return entity;
+  }
+
+  /**
+   * Resolve the display name via the legacy fallback cascade:
+   * `display_name` → `entity.name` → `${first} ${last}`.trim() →
+   * `'Unnamed Contact'`. Centralized so both the pretransformed
+   * pass-through and the property-based builder share the exact same
+   * fallback semantics (load-bearing for legacy fixtures).
+   */
+  private static resolveDisplayName(
+    displayName: string | undefined,
+    entityName: string | undefined,
+    firstName: string | undefined,
+    lastName: string | undefined
+  ): string {
+    return (
+      displayName ||
+      entityName ||
+      `${firstName || ''} ${lastName || ''}`.trim() ||
+      'Unnamed Contact'
+    );
+  }
+
+  /**
+   * Build a camelCase contact object from a snake_case
+   * `entity.properties` blob. The 11 `prop || null` mappings are
+   * the snake→camel boundary; per-field branching is intrinsic.
+   */
+  private static buildContactFromProperties(entity: any): any {
+    const props = entity.properties;
     const firstName = props.first_name || '';
     const lastName = props.last_name || '';
-
-    const displayName =
-      props.display_name ||
-      entity.name ||
-      `${firstName} ${lastName}`.trim() ||
-      'Unnamed Contact';
-
-    // Convert snake_case (backend) to camelCase (frontend)
     return {
       id: entity.id,
       firstName,
       lastName,
-      displayName,
+      displayName: ContactRelationshipsTransformer.resolveDisplayName(
+        props.display_name,
+        entity.name,
+        firstName,
+        lastName
+      ),
       email: props.email || null,
       phone: props.phone || null,
       company: props.company || null,
@@ -277,5 +351,4 @@ export class ContactRelationshipsTransformer {
       userId: props.user_id || null,
     };
   }
-  /* eslint-enable complexity */
 }

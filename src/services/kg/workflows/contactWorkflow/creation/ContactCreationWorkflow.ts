@@ -18,7 +18,6 @@ import type {
   DuplicateDetectionServiceInterface,
 } from '../../../../../types/services';
 import type { Entity } from '../../../EntityService.types';
-import type { Relation } from '../../../RelationshipService.types';
 import type { TransactionManager } from '../../../TransactionManager';
 import type { ValidationService } from '../../../ValidationService';
 import type { OpikService } from '../../../integrations/OpikService';
@@ -29,24 +28,15 @@ import { DatabaseError } from '../../../../../utils/errors';
 import type {
   ContactCreationWorkflowOptions,
   ContactCreationResult,
+  SearchServiceLike,
+  ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
 
-// Minimal structural types matching the methods this workflow actually
-// calls. They give Sonar S6326 / @typescript-eslint/await-thenable a real
-// Promise return type instead of awaiting `any`. The constructor still
-// receives `any` from `ContactCreationWorkflowServices` (Phase 3.1
-// deferral); structural compatibility lets the assignment stay loose.
-interface SearchServiceLike {
-  findDuplicates(
-    options: unknown,
-    context?: unknown
-  ): Promise<ServiceResult<any[]>>;
-}
-
-interface ContactRelationServiceLike {
-  createContactRelations(contact: Entity, userId?: string): Promise<Relation[]>;
-}
+// Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
+// imported from `../ContactWorkflowFacade.types` (single source of truth
+// shared by all sub-services). They derive their method signatures from
+// the concrete facade classes via `Pick<...>`.
 
 /**
  * Mutable context threaded through every stage of `createContact`.

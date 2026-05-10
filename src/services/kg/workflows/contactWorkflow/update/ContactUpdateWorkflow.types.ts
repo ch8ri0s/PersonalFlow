@@ -3,23 +3,21 @@
  * Narrow dependency slice for `ContactUpdateWorkflow`. See sibling
  * Creation/Note workflows for the same pattern.
  *
- * `ContactRelationServiceDep` remains `any` here because it is a
- * pre-existing Phase 3.1 deferral carried across from the monolithic
- * ContactWorkflowService.
+ * Phase 3.1 narrowed `contactRelationService` from `any` to the
+ * `Pick`-derived `ContactRelationServiceLike` defined in
+ * `ContactWorkflowFacade.types.ts`.
  */
 
 import type { TransactionManager } from '../../../TransactionManager';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
-
-// `contactRelationService` stays as `any` until Phase 3.1 narrows it to
-// the facade type — alias indirection removed per Sonar S6564.
+import type { ContactRelationServiceLike } from '../ContactWorkflowFacade.types';
 
 export interface ContactUpdateWorkflowServices {
   entityService: EntityService;
   transactionManager: TransactionManager;
-  contactRelationService: any;
+  contactRelationService: ContactRelationServiceLike;
   opikService?: OpikService;
   dedupeKeyService?: DedupeKeyService;
 }

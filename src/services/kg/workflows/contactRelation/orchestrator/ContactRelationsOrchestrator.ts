@@ -1,13 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines-per-function, max-lines, complexity, sonarjs/cognitive-complexity --
-   Phase 2.5b decomposed createContactRelations into 5 named stage
-   methods (addEmail/Phone/VideoAccount/Tag/Company), but each stage's
-   inner filter+normalize+entity-create+relation-create+log loop still
-   trips max-lines-per-function (151-152 vs 150), complexity (23-33 vs
-   15), and cognitive-complexity (28-31 vs 15). The file itself slightly
-   exceeds max-lines (545 vs 500). Phase 2.5c will decompose individual
-   stages (e.g. extract findOrCreateEmailEntity + linkEmailRelation
-   helpers) to retire these suppressions one-by-one. */
 /**
  * Contact Relations Orchestrator sub-service.
  *
@@ -87,163 +78,138 @@ export class ContactRelationsOrchestrator {
   ): Promise<void> {
     const props = contact.properties || {};
 
-    // Email relationships
+    // Modern array form: properties.emails[]
     if (props.emails && Array.isArray(props.emails)) {
       for (const emailData of props.emails) {
-        // Create or find Email entity
-        let emailEntity: Entity;
-        const existingEmailResult = await this.searchService.findByEmail(
-          emailData.address
+        const emailEntity = await this.findOrCreateEmailEntity(
+          emailData,
+          contact.id,
+          userId
         );
-
-        if (existingEmailResult.data && existingEmailResult.data.length > 0) {
-          emailEntity = existingEmailResult.data[0];
-        } else {
-          const emailResult = await this.entityService.createEntity({
-            type: 'Email',
-            data: {
-              address: emailData.address,
-              type: emailData.type || 'work',
-              is_verified: emailData.is_verified || false,
-            },
-            userId,
-          });
-
-          if (emailResult.data) {
-            emailEntity = emailResult.data;
-          } else {
-            logger.error(
-              'Failed to create email entity during contact creation',
-              {
-                contactId: contact.id,
-                emailAddress: emailData.address,
-                emailType: emailData.type,
-                operation: 'createContactRelations',
-                error: emailResult.error,
-              }
-            );
-            throw new DatabaseError(
-              `Failed to create email entity: ${emailResult.error || 'Unknown error'}`,
-              {
-                contactId: contact.id,
-                emailAddress: emailData.address,
-                operation: 'createContactRelations',
-              }
-            );
-          }
-        }
-
-        // Create relationship
-        const relationResult = await this.relationshipService.createRelation({
-          from: contact.id,
-          to: emailEntity.id,
-          type: 'has_email',
-          properties: {
-            is_primary: emailData.is_primary || false,
-            type: emailData.type || 'work',
-          },
+        await this.linkEmailRelation(
+          contact.id,
+          emailEntity.id,
+          emailData,
           userId,
-        });
-
-        if (relationResult.data) {
-          createdRelations.push(relationResult.data);
-        } else {
-          logger.error(
-            'Failed to create email relationship during contact creation',
-            {
-              contactId: contact.id,
-              emailEntityId: emailEntity.id,
-              emailAddress: emailData.address,
-              operation: 'createContactRelations',
-              error: relationResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create email relationship: ${relationResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              emailEntityId: emailEntity.id,
-              operation: 'createContactRelations',
-            }
-          );
-        }
+          createdRelations
+        );
       }
     }
 
-    // Single email (for backward compatibility)
+    // Legacy single-email form: properties.email (string)
     if (props.email && typeof props.email === 'string') {
-      const existingEmailResult = await this.searchService.findByEmail(
-        props.email
+      const emailData = {
+        address: props.email,
+        type: 'work',
+        is_verified: false,
+        is_primary: true,
+      };
+      const emailEntity = await this.findOrCreateEmailEntity(
+        emailData,
+        contact.id,
+        userId
       );
-      let emailEntity: Entity;
-
-      if (existingEmailResult.data && existingEmailResult.data.length > 0) {
-        emailEntity = existingEmailResult.data[0];
-      } else {
-        const emailResult = await this.entityService.createEntity({
-          type: 'Email',
-          data: {
-            address: props.email,
-            type: 'work',
-            is_verified: false,
-          },
-          userId,
-        });
-
-        if (emailResult.data) {
-          emailEntity = emailResult.data;
-        } else {
-          logger.error(
-            'Failed to create email entity for single email during contact creation',
-            {
-              contactId: contact.id,
-              emailAddress: props.email,
-              operation: 'createContactRelations',
-              error: emailResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create email entity for single email: ${emailResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              emailAddress: props.email,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      }
-
-      const relationResult = await this.relationshipService.createRelation({
-        from: contact.id,
-        to: emailEntity.id,
-        type: 'has_email',
-        properties: { is_primary: true, type: 'work' },
+      await this.linkEmailRelation(
+        contact.id,
+        emailEntity.id,
+        emailData,
         userId,
-      });
-
-      if (relationResult.data) {
-        createdRelations.push(relationResult.data);
-      } else {
-        logger.error(
-          'Failed to create single email relationship during contact creation',
-          {
-            contactId: contact.id,
-            emailEntityId: emailEntity.id,
-            emailAddress: props.email,
-            operation: 'createContactRelations',
-            error: relationResult.error,
-          }
-        );
-        throw new DatabaseError(
-          `Failed to create single email relationship: ${relationResult.error || 'Unknown error'}`,
-          {
-            contactId: contact.id,
-            emailEntityId: emailEntity.id,
-            operation: 'createContactRelations',
-          }
-        );
-      }
+        createdRelations
+      );
     }
+  }
+
+  /**
+   * Stage 1 helper — search for an existing Email entity by address;
+   * create a new one if not found. Throws DatabaseError on
+   * create-failure (callers expect creation to either succeed or abort
+   * the surrounding transaction).
+   */
+  private async findOrCreateEmailEntity(
+    emailData: {
+      address: string;
+      type?: string;
+      is_verified?: boolean;
+    },
+    contactId: string,
+    userId?: string
+  ): Promise<Entity> {
+    const existing = await this.searchService.findByEmail(emailData.address);
+    if (existing.data && existing.data.length > 0) {
+      return existing.data[0];
+    }
+    const result = await this.entityService.createEntity({
+      type: 'Email',
+      data: {
+        address: emailData.address,
+        type: emailData.type || 'work',
+        is_verified: emailData.is_verified || false,
+      },
+      userId,
+    });
+    if (!result.data) {
+      logger.error('Failed to create email entity during contact creation', {
+        contactId,
+        emailAddress: emailData.address,
+        emailType: emailData.type,
+        operation: 'createContactRelations',
+        error: result.error,
+      });
+      throw new DatabaseError(
+        `Failed to create email entity: ${result.error || 'Unknown error'}`,
+        {
+          contactId,
+          emailAddress: emailData.address,
+          operation: 'createContactRelations',
+        }
+      );
+    }
+    return result.data;
+  }
+
+  /**
+   * Stage 1 helper — create a `has_email` relation; push it to the
+   * accumulator on success. Throws DatabaseError on relation-create
+   * failure to abort the surrounding transaction.
+   */
+  private async linkEmailRelation(
+    contactId: string,
+    emailEntityId: string,
+    emailData: { address: string; type?: string; is_primary?: boolean },
+    userId: string | undefined,
+    createdRelations: Relation[]
+  ): Promise<void> {
+    const result = await this.relationshipService.createRelation({
+      from: contactId,
+      to: emailEntityId,
+      type: 'has_email',
+      properties: {
+        is_primary: emailData.is_primary || false,
+        type: emailData.type || 'work',
+      },
+      userId,
+    });
+    if (!result.data) {
+      logger.error(
+        'Failed to create email relationship during contact creation',
+        {
+          contactId,
+          emailEntityId,
+          emailAddress: emailData.address,
+          operation: 'createContactRelations',
+          error: result.error,
+        }
+      );
+      throw new DatabaseError(
+        `Failed to create email relationship: ${result.error || 'Unknown error'}`,
+        {
+          contactId,
+          emailEntityId,
+          operation: 'createContactRelations',
+        }
+      );
+    }
+    createdRelations.push(result.data);
   }
 
   /**
@@ -262,158 +228,140 @@ export class ContactRelationsOrchestrator {
   ): Promise<void> {
     const props = contact.properties || {};
 
-    // Phone relationships
+    // Modern array form: properties.phones[]
     if (props.phones && Array.isArray(props.phones)) {
       for (const phoneData of props.phones) {
-        const normalized = normalizePhoneToE164(
-          phoneData.number,
-          phoneData.country_code
+        const phoneEntity = await this.createPhoneEntity(
+          phoneData,
+          contact.id,
+          userId
         );
-        const phoneNumber = normalized?.e164 ?? phoneData.number;
-        const phoneCountry = normalized?.country ?? phoneData.country_code;
-        const phoneResult = await this.entityService.createEntity({
-          type: 'Phone',
-          data: {
-            number: phoneNumber,
-            type: phoneData.type || 'work',
-            country: phoneCountry ?? undefined,
-            country_code: phoneCountry ?? undefined,
-            original_number:
-              normalized && normalized.e164 !== phoneData.number
-                ? phoneData.number
-                : undefined,
-          },
+        await this.linkPhoneRelation(
+          contact.id,
+          phoneEntity.id,
+          phoneData,
           userId,
-        });
-
-        if (phoneResult.data) {
-          const relationResult = await this.relationshipService.createRelation({
-            from: contact.id,
-            to: phoneResult.data.id,
-            type: 'has_phone',
-            properties: {
-              is_primary: phoneData.is_primary || false,
-              type: phoneData.type || 'work',
-            },
-            userId,
-          });
-
-          if (relationResult.data) {
-            createdRelations.push(relationResult.data);
-          } else {
-            logger.error(
-              'Failed to create phone relationship during contact creation',
-              {
-                contactId: contact.id,
-                phoneEntityId: phoneResult.data.id,
-                phoneNumber: phoneData.number,
-                operation: 'createContactRelations',
-                error: relationResult.error,
-              }
-            );
-            throw new DatabaseError(
-              `Failed to create phone relationship: ${relationResult.error || 'Unknown error'}`,
-              {
-                contactId: contact.id,
-                phoneEntityId: phoneResult.data.id,
-                operation: 'createContactRelations',
-              }
-            );
-          }
-        } else {
-          logger.error(
-            'Failed to create phone entity during contact creation',
-            {
-              contactId: contact.id,
-              phoneNumber: phoneData.number,
-              phoneType: phoneData.type,
-              operation: 'createContactRelations',
-              error: phoneResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create phone entity: ${phoneResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              phoneNumber: phoneData.number,
-              operation: 'createContactRelations',
-            }
-          );
-        }
+          createdRelations
+        );
       }
     }
 
-    // Single phone (for backward compatibility)
+    // Legacy single-phone form: properties.phone (string)
     if (props.phone && typeof props.phone === 'string') {
-      const normalized = normalizePhoneToE164(props.phone);
-      const phoneNumber = normalized?.e164 ?? props.phone;
-      const phoneCountry = normalized?.country;
-      const phoneResult = await this.entityService.createEntity({
-        type: 'Phone',
-        data: {
-          number: phoneNumber,
-          type: 'work',
-          country: phoneCountry ?? undefined,
-          country_code: phoneCountry ?? undefined,
-          original_number:
-            normalized && normalized.e164 !== props.phone
-              ? props.phone
-              : undefined,
-        },
+      const phoneData = { number: props.phone, type: 'work', is_primary: true };
+      const phoneEntity = await this.createPhoneEntity(
+        phoneData,
+        contact.id,
+        userId
+      );
+      await this.linkPhoneRelation(
+        contact.id,
+        phoneEntity.id,
+        phoneData,
         userId,
-      });
-
-      if (phoneResult.data) {
-        const relationResult = await this.relationshipService.createRelation({
-          from: contact.id,
-          to: phoneResult.data.id,
-          type: 'has_phone',
-          properties: { is_primary: true, type: 'work' },
-          userId,
-        });
-
-        if (relationResult.data) {
-          createdRelations.push(relationResult.data);
-        } else {
-          logger.error(
-            'Failed to create single phone relationship during contact creation',
-            {
-              contactId: contact.id,
-              phoneEntityId: phoneResult.data.id,
-              phoneNumber: props.phone,
-              operation: 'createContactRelations',
-              error: relationResult.error,
-            }
-          );
-          throw new DatabaseError(
-            `Failed to create single phone relationship: ${relationResult.error || 'Unknown error'}`,
-            {
-              contactId: contact.id,
-              phoneEntityId: phoneResult.data.id,
-              operation: 'createContactRelations',
-            }
-          );
-        }
-      } else {
-        logger.error(
-          'Failed to create single phone entity during contact creation',
-          {
-            contactId: contact.id,
-            phoneNumber: props.phone,
-            operation: 'createContactRelations',
-            error: phoneResult.error,
-          }
-        );
-        throw new DatabaseError(
-          `Failed to create single phone entity: ${phoneResult.error || 'Unknown error'}`,
-          {
-            contactId: contact.id,
-            phoneNumber: props.phone,
-            operation: 'createContactRelations',
-          }
-        );
-      }
+        createdRelations
+      );
     }
+  }
+
+  /**
+   * Stage 2 helper — normalize the phone number to E.164 (when
+   * possible) and create a Phone entity. Throws DatabaseError on
+   * create-failure to abort the surrounding transaction. Phones are
+   * NOT deduplicated by lookup — each call creates a fresh entity
+   * (preserving the pre-existing behavior of `addPhoneRelations`).
+   */
+  private async createPhoneEntity(
+    phoneData: { number: string; type?: string; country_code?: string },
+    contactId: string,
+    userId?: string
+  ): Promise<Entity> {
+    const normalized = normalizePhoneToE164(
+      phoneData.number,
+      // country_code arrives as a free-form string from JSON properties; the
+      // libphonenumber wrapper accepts the wider input and returns undefined
+      // when it can't be matched to a CountryCode.
+      phoneData.country_code as Parameters<typeof normalizePhoneToE164>[1]
+    );
+    const phoneNumber = normalized?.e164 ?? phoneData.number;
+    const phoneCountry = normalized?.country ?? phoneData.country_code;
+    const result = await this.entityService.createEntity({
+      type: 'Phone',
+      data: {
+        number: phoneNumber,
+        type: phoneData.type || 'work',
+        country: phoneCountry ?? undefined,
+        country_code: phoneCountry ?? undefined,
+        original_number:
+          normalized && normalized.e164 !== phoneData.number
+            ? phoneData.number
+            : undefined,
+      },
+      userId,
+    });
+    if (!result.data) {
+      logger.error('Failed to create phone entity during contact creation', {
+        contactId,
+        phoneNumber: phoneData.number,
+        phoneType: phoneData.type,
+        operation: 'createContactRelations',
+        error: result.error,
+      });
+      throw new DatabaseError(
+        `Failed to create phone entity: ${result.error || 'Unknown error'}`,
+        {
+          contactId,
+          phoneNumber: phoneData.number,
+          operation: 'createContactRelations',
+        }
+      );
+    }
+    return result.data;
+  }
+
+  /**
+   * Stage 2 helper — create a `has_phone` relation; push it to the
+   * accumulator on success. Throws DatabaseError on relation-create
+   * failure to abort the surrounding transaction.
+   */
+  private async linkPhoneRelation(
+    contactId: string,
+    phoneEntityId: string,
+    phoneData: { number: string; type?: string; is_primary?: boolean },
+    userId: string | undefined,
+    createdRelations: Relation[]
+  ): Promise<void> {
+    const result = await this.relationshipService.createRelation({
+      from: contactId,
+      to: phoneEntityId,
+      type: 'has_phone',
+      properties: {
+        is_primary: phoneData.is_primary || false,
+        type: phoneData.type || 'work',
+      },
+      userId,
+    });
+    if (!result.data) {
+      logger.error(
+        'Failed to create phone relationship during contact creation',
+        {
+          contactId,
+          phoneEntityId,
+          phoneNumber: phoneData.number,
+          operation: 'createContactRelations',
+          error: result.error,
+        }
+      );
+      throw new DatabaseError(
+        `Failed to create phone relationship: ${result.error || 'Unknown error'}`,
+        {
+          contactId,
+          phoneEntityId,
+          operation: 'createContactRelations',
+        }
+      );
+    }
+    createdRelations.push(result.data);
   }
 
   /**
@@ -544,90 +492,91 @@ export class ContactRelationsOrchestrator {
     userId?: string
   ): Promise<void> {
     const props = contact.properties || {};
+    if (!props.tags || !Array.isArray(props.tags)) return;
 
-    // Tag relationships
-    if (props.tags && Array.isArray(props.tags)) {
-      for (const tagName of props.tags) {
-        // Find or create tag with EXACT name matching
-        const tagSearch = await this.searchService.searchByName(tagName, 'Tag');
+    for (const tagName of props.tags) {
+      const tagEntity = await this.findOrCreateTagEntity(
+        tagName,
+        contact.id,
+        userId
+      );
+      // Skip when tag-create failed (mirrors pre-2.5c `continue` behavior:
+      // tags are best-effort; failures don't abort contact creation).
+      if (!tagEntity) continue;
+      await this.linkTagRelation(
+        contact.id,
+        tagEntity.id,
+        userId,
+        createdRelations
+      );
+    }
+  }
 
-        let tagEntity: Entity;
-        if (tagSearch.data && tagSearch.data.length > 0) {
-          // Filter for exact matches (case-insensitive) to prevent wrong tag reuse
-          const exactMatches = tagSearch.data.filter((tag: Entity) => {
-            const tagProps = tag.properties || {};
-            return (
-              tagProps.name?.toLowerCase().trim() ===
-              tagName.toLowerCase().trim()
-            );
-          });
-
-          if (exactMatches.length > 0) {
-            // Use existing tag with exact name match
-            tagEntity = exactMatches[0];
-            logger.debug('Reusing existing tag', {
-              tagName,
-              tagId: tagEntity.id,
-              contactId: contact.id,
-            });
-          } else {
-            // No exact match found - create new tag
-            const tagResult = await this.entityService.createEntity({
-              type: 'Tag',
-              data: {
-                name: tagName,
-                color: generateTagColor(tagName),
-              },
-              userId,
-            });
-
-            if (tagResult.data) {
-              tagEntity = tagResult.data;
-              logger.debug('Created new tag (no exact match)', {
-                tagName,
-                tagId: tagEntity.id,
-                contactId: contact.id,
-              });
-            } else {
-              continue;
-            }
-          }
-        } else {
-          // No tags found - create new tag
-          const tagResult = await this.entityService.createEntity({
-            type: 'Tag',
-            data: {
-              name: tagName,
-              color: generateTagColor(tagName),
-            },
-            userId,
-          });
-
-          if (tagResult.data) {
-            tagEntity = tagResult.data;
-            logger.debug('Created new tag', {
-              tagName,
-              tagId: tagEntity.id,
-              contactId: contact.id,
-            });
-          } else {
-            continue;
-          }
-        }
-
-        // Create tag relationship
-        const relationResult = await this.relationshipService.createRelation({
-          from: contact.id,
-          to: tagEntity.id,
-          type: 'tagged_with',
-          properties: {},
-          userId,
+  /**
+   * Stage 4 helper — case-insensitive exact-match lookup for a Tag
+   * entity by name; create one if no exact match found. Returns
+   * `null` on create-failure (does NOT throw — tags are best-effort
+   * and the surrounding loop simply skips when this returns null).
+   */
+  private async findOrCreateTagEntity(
+    tagName: string,
+    contactId: string,
+    userId?: string
+  ): Promise<Entity | null> {
+    const tagSearch = await this.searchService.searchByName(tagName, 'Tag');
+    if (tagSearch.data && tagSearch.data.length > 0) {
+      const exactMatches = tagSearch.data.filter((tag: Entity) => {
+        const tagProps = tag.properties || {};
+        return (
+          tagProps.name?.toLowerCase().trim() === tagName.toLowerCase().trim()
+        );
+      });
+      if (exactMatches.length > 0) {
+        logger.debug('Reusing existing tag', {
+          tagName,
+          tagId: exactMatches[0].id,
+          contactId,
         });
-
-        if (relationResult.data) {
-          createdRelations.push(relationResult.data);
-        }
+        return exactMatches[0];
       }
+    }
+    // No exact match — create new tag
+    const tagResult = await this.entityService.createEntity({
+      type: 'Tag',
+      data: { name: tagName, color: generateTagColor(tagName) },
+      userId,
+    });
+    if (tagResult.data) {
+      logger.debug('Created new tag', {
+        tagName,
+        tagId: tagResult.data.id,
+        contactId,
+      });
+      return tagResult.data;
+    }
+    return null;
+  }
+
+  /**
+   * Stage 4 helper — create a `tagged_with` relation. Best-effort
+   * (per pre-2.5c semantics): silently skips push when the relation
+   * create returns no data, never throws.
+   */
+  private async linkTagRelation(
+    contactId: string,
+    tagId: string,
+    userId: string | undefined,
+    createdRelations: Relation[]
+  ): Promise<void> {
+    const result = await this.relationshipService.createRelation({
+      from: contactId,
+      to: tagId,
+      type: 'tagged_with',
+      properties: {},
+      userId,
+    });
+    if (result.data) {
+      createdRelations.push(result.data);
     }
   }
 

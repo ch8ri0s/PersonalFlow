@@ -5,7 +5,6 @@
  */
 
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
 import type {
@@ -16,19 +15,11 @@ import type {
 import type { IEmbeddingProvider } from './embedding/providers/IEmbeddingProvider';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
-import type { IEntityEmbeddingService } from './interfaces/IEntityEmbeddingService';
 import { logger } from '../../utils/logger';
 import {
   entityToSearchableText,
   hasSearchableFieldsChanged,
 } from '../../utils/entityTextUtils';
-import {
-  validateEmbeddingGeneration,
-  validateEmbeddingText,
-  handleEmbeddingFailure,
-  handleEmbeddingError,
-  storeEmbeddingBuffer,
-} from './embedding/EmbeddingGenerationHelpers';
 import {
   calculateRetryDelay,
   computeQueueStats,
@@ -44,7 +35,6 @@ export type {
   QueueConfig,
 } from './EntityEmbeddingService.types';
 import type {
-  EmbeddingGenerationResult,
   QueuedEmbeddingItem,
   QueueConfig,
 } from './EntityEmbeddingService.types';
@@ -59,10 +49,7 @@ export interface EntityEventSubscriber {
   onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void;
 }
 
-export class EntityEmbeddingService
-  extends BaseService
-  implements IEntityEmbeddingService
-{
+export class EntityEmbeddingService extends BaseService {
   private readonly provider?: IEmbeddingProvider;
   private vectorRepository?: IVectorRepository;
   private entityRepository?: IEntityRepository;
@@ -119,62 +106,6 @@ export class EntityEmbeddingService
   }
   entityToSearchableText(entity: Entity): string {
     return entityToSearchableText(entity);
-  }
-  async generateAndStoreEmbedding(
-    entity: Entity
-  ): Promise<ServiceResult<EmbeddingGenerationResult>> {
-    const result: EmbeddingGenerationResult = {
-      entityId: entity.id,
-      success: false,
-      embeddingGenerated: false,
-    };
-    try {
-      const checkResult = validateEmbeddingGeneration(
-        entity,
-        this.isAvailable(),
-        this.shouldGenerateEmbedding.bind(this)
-      );
-      if (checkResult) return checkResult;
-      const text = this.entityToSearchableText(entity);
-      const textValidation = validateEmbeddingText(text, entity);
-      if (textValidation) return textValidation;
-      logger.debug('Generating embedding', {
-        entityId: entity.id,
-        entityType: entity.type,
-        textLength: text.length,
-      });
-      let embedding: Float32Array;
-      try {
-        embedding = await this.provider!.generateEmbedding(text);
-      } catch (error) {
-        return handleEmbeddingFailure(
-          result,
-          entity,
-          error instanceof Error ? error.message : String(error)
-        );
-      }
-      await storeEmbeddingBuffer(
-        entity,
-        embedding,
-        this.provider!,
-        this.entityRepository!
-      );
-      logger.info('Embedding generated and stored successfully', {
-        entityId: entity.id,
-        entityType: entity.type,
-        dimensions: this.provider!.dimensions,
-      });
-      return {
-        success: true,
-        data: {
-          ...result,
-          success: true,
-          embeddingGenerated: true,
-        },
-      };
-    } catch (error) {
-      return handleEmbeddingError(result, entity, error as Error);
-    }
   }
   async queueEmbeddingGeneration(
     entity: Entity,
@@ -342,22 +273,6 @@ export class EntityEmbeddingService
       );
     }
     logger.info('Queue configuration updated', this.queueConfig);
-  }
-  async isHealthy(): Promise<{
-    available: boolean;
-    transformersHealthy: boolean;
-    vectorRepoHealthy: boolean;
-    entityRepoHealthy: boolean;
-    modelLoaded: boolean;
-    details: string;
-  }> {
-    const { performHealthCheck } =
-      await import('./embedding/EmbeddingHealthCheck');
-    return performHealthCheck(
-      this.provider,
-      this.vectorRepository,
-      this.entityRepository
-    );
   }
   registerEntityEventListeners(entityService: EntityEventSubscriber): void {
     entityService.onEntityEvent(

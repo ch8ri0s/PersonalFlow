@@ -6,15 +6,17 @@
  * Phase 2.8 split — extracted verbatim from the monolithic
  * `AISuggestionRepository`. CRUD operations on suggestions
  * (`approve` / `dismiss` / `defer` / `bulkApprove` / `bulkDismiss` /
- * `create` / `createMany`) compose this repo via constructor injection so
- * each workflow step writes its audit trail through a single source of
- * truth. The async `createAuditEntry` wrapper preserves the legacy public
- * signature; `createAuditEntrySync` is the load-bearing path used inside
- * the synchronous batch transaction in `AISuggestionCRUDRepository`.
+ * `create` / `createMany`) compose this repo via constructor injection
+ * so each workflow step writes its audit trail through a single source
+ * of truth. The async `createAuditEntry` wrapper preserves the legacy
+ * public signature; `createAuditEntrySync` is the load-bearing path
+ * used inside the synchronous batch transaction in
+ * `AISuggestionCRUDRepository`.
  */
 
 import { v4 as uuidv4 } from 'uuid';
 import { BaseAISuggestionSliceRepository } from './BaseAISuggestionSliceRepository';
+import { safeParseSuggestionJson } from './AISuggestionMapper';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { AISuggestionAudit, AuditAction } from './AISuggestion.types';
 
@@ -99,7 +101,7 @@ export class AISuggestionAuditRepository extends BaseAISuggestionSliceRepository
       userId: row.user_id ?? undefined,
       entityId: row.entity_id ?? undefined,
       originalPayload: row.original_payload
-        ? this.safeParseJson(row.original_payload, row.id)
+        ? safeParseSuggestionJson(row.original_payload, row.id)
         : undefined,
       createdAt: row.created_at,
     }));

@@ -5,12 +5,13 @@
  *
  * Phase 2.8 split — extracted verbatim from the monolithic
  * `AISuggestionRepository`. The CRUD slice retains writes;
- * `archiveStale` lives here despite being a write because it operates on
- * the staleness-window vocabulary the rest of this slice owns
+ * `archiveStale` lives here despite being a write because it operates
+ * on the staleness-window vocabulary the rest of this slice owns
  * (`findStale`, `findPendingWithStaleness`).
  */
 
 import { BaseAISuggestionSliceRepository } from './BaseAISuggestionSliceRepository';
+import { aiSuggestionRowToEntity } from './AISuggestionMapper';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import type {
@@ -36,7 +37,7 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
       LIMIT ?
     `;
     const rows = this.executeQuery<AISuggestionRow>(sql, [limit]);
-    return rows.map((row) => this.toEntity(row));
+    return rows.map(aiSuggestionRowToEntity);
   }
 
   /**
@@ -107,7 +108,7 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
     params.push(options.offset || 0);
 
     const rows = this.executeQuery<AISuggestionRow>(sql, params);
-    return rows.map((row) => this.toEntity(row));
+    return rows.map(aiSuggestionRowToEntity);
   }
 
   /**
@@ -192,7 +193,7 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
     `;
 
     const rows = this.executeQuery<AISuggestionRow>(sql, [cutoffIso, limit]);
-    return rows.map((row) => this.toEntity(row));
+    return rows.map(aiSuggestionRowToEntity);
   }
 
   /**
@@ -221,7 +222,7 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
     );
 
     return rows.map((row) => ({
-      ...this.toEntity(row),
+      ...aiSuggestionRowToEntity(row),
       isStale: row.is_stale === 1,
     }));
   }

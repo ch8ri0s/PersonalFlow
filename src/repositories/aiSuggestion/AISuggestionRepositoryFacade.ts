@@ -19,11 +19,11 @@
  */
 
 import { BaseRepository } from '../BaseRepository';
-import { logger } from '../../utils/logger';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { AISuggestionAuditRepository } from './AISuggestionAuditRepository';
 import { AISuggestionCRUDRepository } from './AISuggestionCRUDRepository';
 import { AISuggestionQueryRepository } from './AISuggestionQueryRepository';
+import { aiSuggestionRowToEntity } from './AISuggestionMapper';
 import type {
   AISuggestion,
   AISuggestionAudit,
@@ -185,41 +185,14 @@ export class AISuggestionRepositoryFacade extends BaseRepository<
   }
 
   /**
-   * Convert database row to entity (snake_case → camelCase, JSON parse).
-   *
-   * Kept private but reachable via bracket-notation (`repo['toEntity']`)
-   * because `SuggestionApprovalService.createSuggestion` /
-   * `createSuggestions` reach in for the row→entity mapping after
-   * `repo.create()` / `repo.createMany()`. The legacy class exposed this
-   * implicitly; the facade preserves it explicitly.
+   * Row → entity mapper exposed for bracket-notation access. The
+   * `SuggestionApprovalService.createSuggestion` / `createSuggestions`
+   * paths reach in via `repo['toEntity'](row)` after `repo.create()` /
+   * `repo.createMany()`. The legacy class made this Just Work; the
+   * facade preserves the hook explicitly by forwarding to the
+   * `AISuggestionMapper` pure function.
    */
   private toEntity(row: AISuggestionRow): AISuggestion {
-    return {
-      id: row.id,
-      suggestionType: row.suggestion_type,
-      payload: this.safeParseJson(row.payload, row.id) ?? {},
-      confidence: row.confidence,
-      status: row.status,
-      sourceContext: row.source_context ?? undefined,
-      parentOperationId: row.parent_operation_id ?? undefined,
-      reviewedAt: row.reviewed_at ?? undefined,
-      reviewedBy: row.reviewed_by ?? undefined,
-      archivedAt: row.archived_at ?? undefined,
-      archiveReason: row.archive_reason ?? undefined,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
-  }
-
-  private safeParseJson(
-    json: string,
-    contextId: string
-  ): Record<string, unknown> | undefined {
-    try {
-      return JSON.parse(json);
-    } catch {
-      logger.warn('Failed to parse audit original_payload', { contextId });
-      return undefined;
-    }
+    return aiSuggestionRowToEntity(row);
   }
 }

@@ -21,6 +21,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from '../BaseRepository';
 import { logger } from '../../utils/logger';
+import { aiSuggestionRowToEntity } from './AISuggestionMapper';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { AISuggestionAuditRepository } from './AISuggestionAuditRepository';
 import type {
@@ -42,20 +43,24 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
-   * Create a new suggestion
+   * Shared INSERT payload builder for {@link create} and the inline
+   * sync loop in {@link createMany}. Pulls ~25 lines of duplication
+   * into a single source of truth without changing behaviour.
    */
-  async create(input: CreateSuggestionInput): Promise<AISuggestionRow> {
+  private buildInsertPayload(input: CreateSuggestionInput): {
+    id: string;
+    sql: string;
+    params: unknown[];
+  } {
     const id = uuidv4();
     const now = new Date().toISOString();
-
     const sql = `
       INSERT INTO ai_suggestions (
         id, suggestion_type, payload, confidence, status,
         source_context, parent_operation_id, created_at, updated_at
       ) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)
     `;
-
-    this.executeStatement(sql, [
+    const params = [
       id,
       input.suggestionType,
       JSON.stringify(input.payload),
@@ -64,7 +69,16 @@ export class AISuggestionCRUDRepository extends BaseRepository<
       input.parentOperationId || null,
       now,
       now,
-    ]);
+    ];
+    return { id, sql, params };
+  }
+
+  /**
+   * Create a new suggestion
+   */
+  async create(input: CreateSuggestionInput): Promise<AISuggestionRow> {
+    const { id, sql, params } = this.buildInsertPayload(input);
+    this.executeStatement(sql, params);
 
     // Create audit entry for creation
     await this.audit.createAuditEntry(id, 'created');
@@ -80,10 +94,10 @@ export class AISuggestionCRUDRepository extends BaseRepository<
    * Create multiple suggestions (batch).
    *
    * Inlines the create SQL inside a synchronous transaction (better-
-   * sqlite3 transaction callbacks must be sync). The audit row is written
-   * via `audit.createAuditEntrySync` — semantically identical to the
-   * legacy inline `INSERT INTO ai_suggestion_audit` block, just routed
-   * through a single audit-write source of truth.
+   * sqlite3 transaction callbacks must be sync). The audit row is
+   * written via `audit.createAuditEntrySync` — semantically identical
+   * to the legacy inline `INSERT INTO ai_suggestion_audit` block, just
+   * routed through a single audit-write source of truth.
    */
   async createMany(
     inputs: CreateSuggestionInput[]
@@ -93,24 +107,8 @@ export class AISuggestionCRUDRepository extends BaseRepository<
     const db = this.db.db;
     const transaction = db.transaction(() => {
       for (const input of inputs) {
-        const id = uuidv4();
-        const now = new Date().toISOString();
-        const sql = `
-          INSERT INTO ai_suggestions (
-            id, suggestion_type, payload, confidence, status,
-            source_context, parent_operation_id, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?)
-        `;
-        this.executeStatement(sql, [
-          id,
-          input.suggestionType,
-          JSON.stringify(input.payload),
-          input.confidence,
-          input.sourceContext || null,
-          input.parentOperationId || null,
-          now,
-          now,
-        ]);
+        const { id, sql, params } = this.buildInsertPayload(input);
+        this.executeStatement(sql, params);
         this.audit.createAuditEntrySync(id, 'created');
         const row = this.executeQueryOne<AISuggestionRow>(
           `SELECT * FROM ai_suggestions WHERE id = ?`,
@@ -137,7 +135,7 @@ export class AISuggestionCRUDRepository extends BaseRepository<
    */
   async findByIdAsEntity(id: string): Promise<AISuggestion | null> {
     const row = await this.findById(id);
-    return row ? this.toEntity(row) : null;
+    return row ? aiSuggestionRowToEntity(row) : null;
   }
 
   /**
@@ -372,42 +370,5 @@ export class AISuggestionCRUDRepository extends BaseRepository<
     }
 
     return result.changes;
-  }
-
-  /**
-   * Convert database row to entity (snake_case → camelCase, JSON parse).
-   * Duplicated here from `BaseAISuggestionSliceRepository.toEntity`
-   * because this sub-repo extends `BaseRepository` directly (it owns the
-   * six abstract methods). Helper kept private so callers stay on the
-   * facade surface.
-   */
-  private toEntity(row: AISuggestionRow): AISuggestion {
-    return {
-      id: row.id,
-      suggestionType: row.suggestion_type,
-      payload: this.safeParseJson(row.payload, row.id) ?? {},
-      confidence: row.confidence,
-      status: row.status,
-      sourceContext: row.source_context ?? undefined,
-      parentOperationId: row.parent_operation_id ?? undefined,
-      reviewedAt: row.reviewed_at ?? undefined,
-      reviewedBy: row.reviewed_by ?? undefined,
-      archivedAt: row.archived_at ?? undefined,
-      archiveReason: row.archive_reason ?? undefined,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
-  }
-
-  private safeParseJson(
-    json: string,
-    contextId: string
-  ): Record<string, unknown> | undefined {
-    try {
-      return JSON.parse(json);
-    } catch {
-      logger.warn('Failed to parse audit original_payload', { contextId });
-      return undefined;
-    }
   }
 }

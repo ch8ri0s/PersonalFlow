@@ -127,14 +127,17 @@ describe('GmailOnboarding — Story 5.12 Cancel/Continue UX', () => {
   // ── AC1: Lite scan params (since + max_unique_senders) ────────────────────
 
   describe('AC1: lite-scan params on gmailScan.start', () => {
-    it('passes { since: <ISO>, max_unique_senders: 100 } to gmailScan.start', async () => {
+    it('passes { since: <ISO>, max_unique_senders: 50, max_emails: 2000 } to gmailScan.start', async () => {
       render(<GmailOnboarding />);
       await driveToDiscovery();
 
       expect(window.kg.gmailScan.start).toHaveBeenCalledTimes(1);
       const callArgs = (window.kg.gmailScan.start as ReturnType<typeof vi.fn>)
         .mock.calls[0][0];
-      expect(callArgs).toMatchObject({ max_unique_senders: 100 });
+      expect(callArgs).toMatchObject({
+        max_unique_senders: 50,
+        max_emails: 2000,
+      });
       expect(typeof callArgs.since).toBe('string');
       // ISO datetime parses to ~6 months ago.
       const sinceMs = Date.parse(callArgs.since);

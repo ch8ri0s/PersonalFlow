@@ -18,7 +18,6 @@ import type {
   MergeFieldSelections,
   MergePreview,
   ValidationError,
-  GetMergeCandidatesResponse,
 } from '../../../../../../specs/004-merge-field-selection/contracts/merge-field-selection.contract';
 
 interface UseMergeFieldSelectionProps {
@@ -120,8 +119,7 @@ export function useMergeFieldSelection({
     setError(null);
 
     try {
-      const response: GetMergeCandidatesResponse =
-        (await mergeDirectClient.getCandidates(duplicateGroupId)) as any;
+      const response = await mergeDirectClient.getCandidates(duplicateGroupId);
 
       if (!response.success || !response.data) {
         setError(response.error || 'Failed to fetch merge candidates');
@@ -182,7 +180,7 @@ export function useMergeFieldSelection({
 
       setIsPreviewLoading(true);
       try {
-        const response: any = await mergeDirectClient.previewWithSelections({
+        const response = await mergeDirectClient.previewWithSelections({
           duplicateGroupId,
           fieldSelections: selections,
         });

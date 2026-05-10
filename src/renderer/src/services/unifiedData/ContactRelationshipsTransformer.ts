@@ -282,9 +282,11 @@ export class ContactRelationshipsTransformer {
    * top-level `firstName`/`lastName` and no `properties` blob. Returns
    * the entity (with `displayName` backfilled when missing) on the
    * pre-transformed shape, or `null` when the orchestrator should fall
-   * through to the property-based builder.
+   * through to the property-based builder. Return type is plain `any`
+   * (not `any | null`) per Sonar typescript:S6571 — `any` already
+   * subsumes `null`, so the union is redundant.
    */
-  private static passThroughPretransformedEntity(entity: any): any | null {
+  private static passThroughPretransformedEntity(entity: any): any {
     if (entity?.firstName === undefined || entity.properties) return null;
     if (!entity.displayName) {
       entity.displayName = ContactRelationshipsTransformer.resolveDisplayName(

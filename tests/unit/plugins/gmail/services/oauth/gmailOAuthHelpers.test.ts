@@ -27,7 +27,7 @@ const baseConfig: OAuthConfig = {
   client_id: 'test-client-id-1234567890.apps.googleusercontent.com',
   client_secret: 'test-secret',
   redirect_uri: 'http://127.0.0.1:54321/callback',
-  scopes: ['https://www.googleapis.com/auth/gmail.readonly', 'profile'],
+  scopes: ['https://www.googleapis.com/auth/gmail.metadata', 'profile'],
   auth_url: 'https://accounts.google.com/o/oauth2/v2/auth',
   token_url: 'https://oauth2.googleapis.com/token',
 };
@@ -124,7 +124,7 @@ describe('exchangeCodeForTokens', () => {
         refresh_token: 'refresh-1',
         token_type: 'Bearer',
         expires_in: 3600,
-        scope: 'gmail.readonly',
+        scope: 'gmail.metadata',
       }),
     });
 
@@ -394,11 +394,11 @@ describe('performGmailTokenRefresh', () => {
         access_token: 'a',
         token_type: 'Bearer',
         expires_in: 60,
-        scope: 'gmail.readonly contacts.readonly',
+        scope: 'gmail.metadata contacts.readonly',
       }),
     });
     const result = await performGmailTokenRefresh('rt', baseConfig);
-    expect(result.scope).toBe('gmail.readonly contacts.readonly');
+    expect(result.scope).toBe('gmail.metadata contacts.readonly');
   });
 });
 
@@ -430,9 +430,9 @@ describe('buildGmailOAuthConfig', () => {
     );
     expect(config.token_url).toBe('https://oauth2.googleapis.com/token');
     expect(config.scopes).toEqual([
-      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.metadata',
       'https://www.googleapis.com/auth/contacts.readonly',
-      'https://www.googleapis.com/auth/calendar.readonly',
+      'https://www.googleapis.com/auth/calendar.events.readonly',
       'https://www.googleapis.com/auth/userinfo.email',
     ]);
   });

@@ -75,6 +75,7 @@ export class ElectronAdapter {
 
     // Phase 5: Intelligence (AI)
     const intelligenceResult = await initializeIntelligenceServices(db, {
+      repositoryManager,
       kgEntityService: entityService,
       kgRelationshipService: relationshipService,
       kgSearchService: searchService,

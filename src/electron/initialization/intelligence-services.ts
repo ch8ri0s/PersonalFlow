@@ -17,7 +17,7 @@ import { StructuredOutputValidator } from '../../services/kg/StructuredOutputVal
 import { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 import { TransformersEmbeddingProvider } from '../../services/kg/embedding/providers/TransformersEmbeddingProvider';
 import { EmbeddingBackfillService } from '../../services/kg/embedding/EmbeddingBackfillService';
-import { RepositoryManager } from '../../repositories/RepositoryManager';
+import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { AIProcessManager } from '../../services/ai/AIProcessManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
@@ -33,6 +33,7 @@ import type { IVectorRepository } from '../../repositories/interfaces/IVectorRep
 export async function initializeIntelligenceServices(
   db: IDatabaseAccess,
   dependencies: {
+    repositoryManager: RepositoryManager;
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
     kgSearchService: SearchService;
@@ -48,10 +49,10 @@ export async function initializeIntelligenceServices(
   aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceServiceFacade;
-  repositoryManager: RepositoryManager;
   llmRegistry: LLMProviderRegistry | null;
 }> {
   const {
+    repositoryManager,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
@@ -143,11 +144,6 @@ export async function initializeIntelligenceServices(
     });
   logger.info('✓ AIProcessManager initialized (worker spawning in background)');
 
-  // Initialize RepositoryManager
-  const repositoryManager = new RepositoryManager(db);
-  await repositoryManager.initialize();
-  logger.info('RepositoryManager initialized');
-
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
 
@@ -190,7 +186,6 @@ export async function initializeIntelligenceServices(
     aiProcessManager,
     entityEmbeddingService,
     kgIntelligenceService,
-    repositoryManager,
     llmRegistry,
   };
 }

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable complexity -- updateWorksAtRelation branches across optional fields (startDate/endDate/isCurrent/jobTitle) plus the AC #3 cross-coupling; named-stage decomposition is queued for Phase 2.5b */
 /**
  * Company Relation Manager sub-service.
  *
@@ -314,6 +313,11 @@ export class CompanyRelationManager {
    * Update an existing works_at relationship
    * Story 1.8: Edit employment dates and job title (AC #2)
    * AC #3: If endDate is set and isCurrent is not explicitly true, set is_current = false
+   *
+   * Phase 2.5b decomposed the property-merge logic into two static
+   * helpers (`validateDateRange`, `buildWorksAtUpdates`) so the
+   * orchestrator stays inside the project ESLint complexity budget.
+   * Behaviour, logging, and error semantics are preserved verbatim.
    */
   async updateWorksAtRelation(
     relationId: string,
@@ -325,25 +329,8 @@ export class CompanyRelationManager {
     },
     _userId?: string
   ): Promise<{ success: boolean; data?: Relation; error?: string }> {
-    // Validate date range if both dates provided
-    if (updates.startDate && updates.endDate) {
-      const start = new Date(updates.startDate);
-      const end = new Date(updates.endDate);
-      if (end < start) {
-        return {
-          success: false,
-          error: 'End date must be after start date',
-        };
-      }
-    }
-
-    // AC #3: If endDate is set and isCurrent is not explicitly true, set is_current = false
-    let isCurrent = updates.isCurrent;
-    if (updates.endDate && updates.isCurrent !== true) {
-      isCurrent = false;
-    }
-    // If isCurrent is true, clear end_date
-    const endDate = isCurrent === true ? undefined : updates.endDate;
+    const validationFailure = CompanyRelationManager.validateDateRange(updates);
+    if (validationFailure) return validationFailure;
 
     // Fetch the existing relation to merge properties
     const existingResult =
@@ -359,21 +346,10 @@ export class CompanyRelationManager {
       };
     }
 
-    const existingProps = existingResult.data.properties || {};
-
-    // Build updated properties, preserving existing values where not provided
-    const updatedProperties = {
-      ...existingProps,
-      start_date: updates.startDate ?? existingProps.start_date,
-      end_date: endDate ?? existingProps.end_date,
-      is_current: isCurrent ?? existingProps.is_current,
-      title: updates.jobTitle ?? existingProps.title,
-    };
-
-    // If is_current is true, ensure end_date is cleared
-    if (updatedProperties.is_current === true) {
-      updatedProperties.end_date = undefined;
-    }
+    const updatedProperties = CompanyRelationManager.buildWorksAtUpdates(
+      updates,
+      existingResult.data.properties || {}
+    );
 
     const result = await this.relationshipService.updateRelation(relationId, {
       properties: updatedProperties,
@@ -397,5 +373,66 @@ export class CompanyRelationManager {
       error: result.error,
     });
     return { success: false, error: result.error };
+  }
+
+  /**
+   * Validate that `startDate` precedes `endDate` when both are
+   * supplied. Returns the failure envelope to short-circuit the
+   * orchestrator, or `null` when the range is valid (or one/both
+   * dates are absent).
+   */
+  private static validateDateRange(updates: {
+    startDate?: string;
+    endDate?: string;
+  }): { success: false; error: string } | null {
+    if (!updates.startDate || !updates.endDate) return null;
+    const start = new Date(updates.startDate);
+    const end = new Date(updates.endDate);
+    if (end < start) {
+      return {
+        success: false,
+        error: 'End date must be after start date',
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Build the merged property payload for `updateRelation`. Encodes
+   * AC #3 (when `endDate` is set and `isCurrent` is not explicitly
+   * true, derive `is_current = false`; when `isCurrent` is true, clear
+   * `end_date`) and preserves existing values where the caller didn't
+   * supply a new one. Pure function — no I/O.
+   */
+  private static buildWorksAtUpdates(
+    updates: {
+      startDate?: string;
+      endDate?: string;
+      isCurrent?: boolean;
+      jobTitle?: string;
+    },
+    existingProps: Record<string, any>
+  ): Record<string, any> {
+    // AC #3: If endDate is set and isCurrent is not explicitly true, set is_current = false
+    let isCurrent = updates.isCurrent;
+    if (updates.endDate && updates.isCurrent !== true) {
+      isCurrent = false;
+    }
+    // If isCurrent is true, clear end_date
+    const endDate = isCurrent === true ? undefined : updates.endDate;
+
+    const merged: Record<string, any> = {
+      ...existingProps,
+      start_date: updates.startDate ?? existingProps.start_date,
+      end_date: endDate ?? existingProps.end_date,
+      is_current: isCurrent ?? existingProps.is_current,
+      title: updates.jobTitle ?? existingProps.title,
+    };
+
+    // If is_current is true, ensure end_date is cleared (defense in depth)
+    if (merged.is_current === true) {
+      merged.end_date = undefined;
+    }
+    return merged;
   }
 }

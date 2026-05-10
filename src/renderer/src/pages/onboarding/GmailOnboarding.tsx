@@ -287,12 +287,12 @@ export const GmailOnboarding: React.FC = () => {
       }
 
       setStep('summary');
-      void queueDeepScanPending();
+      queueDeepScanPending().catch(() => {});
     } catch {
       if (!mountedRef.current) return;
       // Still show summary even if suggestion creation fails
       setStep('summary');
-      void queueDeepScanPending();
+      queueDeepScanPending().catch(() => {});
     }
   }, [queueDeepScanPending]);
 
@@ -307,8 +307,8 @@ export const GmailOnboarding: React.FC = () => {
    */
   const handleCancelDiscovery = useCallback(() => {
     setStep('summary');
-    void queueDeepScanPending();
-    void (async () => {
+    queueDeepScanPending().catch(() => {});
+    (async () => {
       try {
         // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         await window.kg.gmailScan.cancel();
@@ -332,7 +332,7 @@ export const GmailOnboarding: React.FC = () => {
       } catch {
         // Suggestion creation failure must NOT bounce the user out of summary.
       }
-    })();
+    })().catch(() => {});
   }, [queueDeepScanPending]);
 
   /**

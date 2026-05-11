@@ -142,7 +142,7 @@
     "test:perf:baseline": "npm run test:perf && node -e \"console.log('Baselines updated in tests/performance/baselines/')\"",
     "test:debug": "vitest --inspect-brk",
     "test:ci": "node scripts/rebuild-native.cjs node && vitest run --coverage",
-    "test:ci:unit": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vitest run --exclude='**/performance-benchmarks.test.ts' --reporter=verbose tests/unit",
+    "test:ci:unit": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vitest run --exclude='**/performance-benchmarks.test.ts' --reporter=verbose tests/unit 'src/**/*.{test,spec}.{js,ts,jsx,tsx}'",
     "test:ci:full": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vitest run --reporter=verbose",
     "test:ci:coverage": "vitest run --coverage --reporter=verbose --pool=threads",
     "test:update-snapshots": "vitest run --update-snapshots",

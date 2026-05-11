@@ -18,7 +18,7 @@ import {
   isCompany,
   isContact,
   isTag,
-} from '../../../../../../services/kg/entityType';
+} from '../../../../../services/kg/entityType';
 import type { GraphNode, GraphEdge } from '../types';
 
 // ---------------------------------------------------------------------------

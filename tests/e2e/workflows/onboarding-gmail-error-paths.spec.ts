@@ -66,6 +66,28 @@ async function mockChannel(
   );
 }
 
+/**
+ * Reset onboarding state, reload the app to land on /welcome, then click
+ * the Gmail onboarding entry and wait for the explanation step to be
+ * visible. Shared across all 5 tests in this suite.
+ */
+async function resetAndEnterGmailOnboarding(
+  mainWindow: import('@playwright/test').Page
+) {
+  await mainWindow.evaluate(async () => {
+    await globalThis.kg.user.updateOnboarding(0, false);
+    globalThis.localStorage.removeItem('personalflow:onboarding_status');
+  });
+  await mainWindow.reload();
+  await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+  await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
+
+  await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
+  await expect(
+    mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
+  ).toBeVisible({ timeout: 10_000 });
+}
+
 /* ─── Test 1: OAuth start fails → error overlay ─────────────────── */
 
 test.describe('Gmail onboarding error paths', () => {
@@ -79,20 +101,7 @@ test.describe('Gmail onboarding error paths', () => {
       result: { success: false, error: 'Gmail service not available' },
     });
 
-    /* Reset → land on Welcome */
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
-
-    /* Navigate into Gmail onboarding */
-    await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
-    await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
-    ).toBeVisible({ timeout: 10_000 });
+    await resetAndEnterGmailOnboarding(mainWindow);
 
     /* Click Connect → error */
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
@@ -127,20 +136,7 @@ test.describe('Gmail onboarding error paths', () => {
       result: { success: false, error: 'Gmail service not available' },
     });
 
-    /* Reset → Welcome */
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
-
-    /* Enter Gmail onboarding */
-    await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
-    await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
-    ).toBeVisible({ timeout: 10_000 });
+    await resetAndEnterGmailOnboarding(mainWindow);
 
     /* First click → error */
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
@@ -186,19 +182,7 @@ test.describe('Gmail onboarding error paths', () => {
       },
     });
 
-    /* Reset → Welcome → Gmail onboarding */
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
-
-    await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
-    await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
-    ).toBeVisible({ timeout: 10_000 });
+    await resetAndEnterGmailOnboarding(mainWindow);
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
 
     /* Scan start fails */
@@ -319,19 +303,7 @@ test.describe('Gmail onboarding error paths', () => {
       result: { success: true },
     });
 
-    /* Reset → Welcome → Gmail onboarding */
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
-
-    await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
-    await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
-    ).toBeVisible({ timeout: 10_000 });
+    await resetAndEnterGmailOnboarding(mainWindow);
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
 
     /* Wait for discovery to appear, then cancel */
@@ -386,20 +358,7 @@ test.describe('Gmail onboarding error paths', () => {
       tailRepeats: true,
     });
 
-    /* Reset → Welcome → Gmail onboarding */
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
-
-    /* Enter Gmail onboarding */
-    await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
-    await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
-    ).toBeVisible({ timeout: 10_000 });
+    await resetAndEnterGmailOnboarding(mainWindow);
 
     /* Click Connect → connecting step */
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();

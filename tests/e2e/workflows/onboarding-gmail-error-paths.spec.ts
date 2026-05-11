@@ -66,6 +66,52 @@ async function mockChannel(
   );
 }
 
+/* Shared mock fixtures — `gmail:startOAuth` and `gmail:getStatus` returns
+ * are reused verbatim across tests 3, 4, 5 (OAuth success) and tests 1, 2
+ * (OAuth fail). Hoisted out so each test reads as its own intent rather
+ * than 20 lines of identical JSON. */
+const OAUTH_FAIL_SPEC: MockSpec = {
+  kind: 'static',
+  result: { success: false, error: 'Gmail service not available' },
+};
+
+const OAUTH_SUCCESS_SPEC: MockSpec = {
+  kind: 'static',
+  result: {
+    success: true,
+    data: {
+      auth_url: 'https://mock.invalid/oauth',
+      state: 's',
+      integration_id: 'i',
+    },
+  },
+};
+
+const STATUS_CONNECTED_SPEC: MockSpec = {
+  kind: 'static',
+  result: {
+    success: true,
+    data: {
+      connected: true,
+      authenticated: true,
+      integration_id: 'i',
+      email: 't@e.com',
+    },
+  },
+};
+
+/**
+ * Set up the standard "OAuth succeeds + Gmail already connected" handshake
+ * mocks. Used by tests 3 and 4 — both immediately exercise the post-connect
+ * flow rather than the connect-flow itself.
+ */
+async function mockGmailHandshakeOk(
+  electronApp: import('@playwright/test').ElectronApplication
+) {
+  await mockChannel(electronApp, 'gmail:startOAuth', OAUTH_SUCCESS_SPEC);
+  await mockChannel(electronApp, 'gmail:getStatus', STATUS_CONNECTED_SPEC);
+}
+
 /**
  * Reset onboarding state, reload the app to land on /welcome, then click
  * the Gmail onboarding entry and wait for the explanation step to be
@@ -96,10 +142,7 @@ test.describe('Gmail onboarding error paths', () => {
     mainWindow,
   }) => {
     /* Mock: OAuth fails */
-    await mockChannel(electronApp, 'gmail:startOAuth', {
-      kind: 'static',
-      result: { success: false, error: 'Gmail service not available' },
-    });
+    await mockChannel(electronApp, 'gmail:startOAuth', OAUTH_FAIL_SPEC);
 
     await resetAndEnterGmailOnboarding(mainWindow);
 
@@ -131,10 +174,7 @@ test.describe('Gmail onboarding error paths', () => {
   }) => {
     /* Both attempts fail with the same error — the in-helper counter in
      * the previous implementation was incremented but never read. */
-    await mockChannel(electronApp, 'gmail:startOAuth', {
-      kind: 'static',
-      result: { success: false, error: 'Gmail service not available' },
-    });
+    await mockChannel(electronApp, 'gmail:startOAuth', OAUTH_FAIL_SPEC);
 
     await resetAndEnterGmailOnboarding(mainWindow);
 
@@ -158,29 +198,7 @@ test.describe('Gmail onboarding error paths', () => {
     mainWindow,
   }) => {
     /* OAuth success + connected immediately */
-    await mockChannel(electronApp, 'gmail:startOAuth', {
-      kind: 'static',
-      result: {
-        success: true,
-        data: {
-          auth_url: 'https://mock.invalid/oauth',
-          state: 's',
-          integration_id: 'i',
-        },
-      },
-    });
-    await mockChannel(electronApp, 'gmail:getStatus', {
-      kind: 'static',
-      result: {
-        success: true,
-        data: {
-          connected: true,
-          authenticated: true,
-          integration_id: 'i',
-          email: 't@e.com',
-        },
-      },
-    });
+    await mockGmailHandshakeOk(electronApp);
 
     await resetAndEnterGmailOnboarding(mainWindow);
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
@@ -214,29 +232,7 @@ test.describe('Gmail onboarding error paths', () => {
     mainWindow,
   }) => {
     /* OAuth success + connected */
-    await mockChannel(electronApp, 'gmail:startOAuth', {
-      kind: 'static',
-      result: {
-        success: true,
-        data: {
-          auth_url: 'https://mock.invalid/oauth',
-          state: 's',
-          integration_id: 'i',
-        },
-      },
-    });
-    await mockChannel(electronApp, 'gmail:getStatus', {
-      kind: 'static',
-      result: {
-        success: true,
-        data: {
-          connected: true,
-          authenticated: true,
-          integration_id: 'i',
-          email: 't@e.com',
-        },
-      },
-    });
+    await mockGmailHandshakeOk(electronApp);
 
     /* Scan: side-effecting handler emitting steady "scanning" progress
      * events until the test clicks cancel. Inlined directly (not via
@@ -332,17 +328,7 @@ test.describe('Gmail onboarding error paths', () => {
   }) => {
     /* OAuth succeeds; getStatus stays "connecting" for the first 3 polls,
      * then switches to a stable "disconnected" forever (tailRepeats). */
-    await mockChannel(electronApp, 'gmail:startOAuth', {
-      kind: 'static',
-      result: {
-        success: true,
-        data: {
-          auth_url: 'https://mock.invalid/oauth',
-          state: 's',
-          integration_id: 'i',
-        },
-      },
-    });
+    await mockChannel(electronApp, 'gmail:startOAuth', OAUTH_SUCCESS_SPEC);
 
     const pending = {
       success: true,

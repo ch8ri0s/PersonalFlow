@@ -164,12 +164,53 @@ jobs:
       - name: Verify packaged mac bundle
         run: node scripts/verify-packaged-mac-app.cjs
 
+  # --- Playwright e2e (macOS — full electron + chrome-extension projects) ---
+  # Gates PR + dev merges so test-only regressions like the mockChannel
+  # function-serialization bug in onboarding-gmail-error-paths can't ship
+  # silently again. Runs the same suite as `npm run test:e2e` locally.
+  e2e:
+    name: E2E
+    runs-on: macos-latest
+    needs: [preflight, quality]
+    if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # `npm ci` (no --ignore-scripts) runs the project's postinstall:
+      # `electron-builder install-app-deps && rebuild-native.cjs electron`.
+      # Required so Playwright can launch the real electron binary.
+      - run: npm ci --prefer-offline
+      - run: npx playwright install --with-deps chromium
+      - run: npx electron-vite build
+      # Visual-regression tests (@visual tag) are excluded from CI for now
+      # because the toHaveScreenshot baselines were captured on local macOS
+      # and don't match GitHub's `macos-latest` runner's pixel output
+      # (font hinting, GPU, system theme). They still run locally via
+      # `npm run test:e2e`. Tracked for refresh-from-CI follow-up.
+      - name: Run e2e
+        run: npm run test:e2e:ci
+        env:
+          CI: true
+          NODE_ENV: test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results
+          path: |
+            tests/e2e-results/
+            playwright-report/
+          retention-days: 7
+
   # --- Release (only on published release) ---
   release:
     name: Release ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
-    needs: [tests, build]
-    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && needs.build.result == 'success'
+    needs: [tests, build, e2e]
+    if: always() && github.event_name == 'release' && (needs.tests.result == 'success' || needs.tests.result == 'skipped') && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && needs.build.result == 'success'
     strategy:
       matrix:
         include:

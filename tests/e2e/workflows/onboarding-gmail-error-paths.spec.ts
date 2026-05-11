@@ -4,9 +4,12 @@
  * Covers all actionable error states in GmailOnboarding.tsx and the
  * corresponding IPC handler failure returns.
  *
- * Mock pattern: unregister real handlers via `removeIfRegistered`, then
- * `ipcMain.handle` with deterministic stubs. Same pattern as
- * onboarding-gmail-happy-path.spec.ts.
+ * Mock pattern: per project memory, mock electron IPC by inlining handler
+ * logic inside `electronApp.evaluate`. We can't pass a function from the
+ * test-runner context to the main process — Playwright structured-clones
+ * the second arg and functions aren't cloneable. So instead the helper
+ * accepts a serializable spec (static result, or a sequence of results
+ * keyed by call count) and reconstructs the handler in main-process scope.
  *
  * Error paths tested:
  *   1. OAuth start fails          → error overlay with retry / tryManual / skip
@@ -20,18 +23,47 @@ import { test, expect } from '../fixtures/electron-app.fixture';
 /* ─── helpers ─────────────────────────────────────────────────────── */
 
 /**
- * Remove any existing handler (real or stub) and register a new stub.
- * Single call keeps the test noise down.
+ * Serializable handler spec.
+ *
+ * `static`: every call returns `result`.
+ * `sequence`: call N returns `results[N]`. When N exceeds the array,
+ *   `tailRepeats: true` (default) returns the last entry forever; otherwise
+ *   undefined is returned.
  */
+type MockSpec =
+  | { kind: 'static'; result: unknown }
+  | { kind: 'sequence'; results: unknown[]; tailRepeats?: boolean };
+
 async function mockChannel(
   electronApp: import('@playwright/test').ElectronApplication,
   channel: string,
-  handler: () => Promise<unknown> | unknown,
+  spec: MockSpec
 ) {
-  await electronApp.evaluate(async ({ ipcMain }, payload: { channel: string; handler: () => Promise<unknown> | unknown }) => {
-    try { ipcMain.removeHandler(payload.channel); } catch { /* already absent */ }
-    ipcMain.handle(payload.channel, payload.handler);
-  }, { channel, handler });
+  await electronApp.evaluate(
+    async ({ ipcMain }, payload: { channel: string; spec: MockSpec }) => {
+      try {
+        ipcMain.removeHandler(payload.channel);
+      } catch {
+        /* already absent */
+      }
+
+      if (payload.spec.kind === 'static') {
+        const result = payload.spec.result;
+        ipcMain.handle(payload.channel, async () => result);
+        return;
+      }
+
+      const results = payload.spec.results;
+      const tailRepeats = payload.spec.tailRepeats !== false;
+      let i = 0;
+      ipcMain.handle(payload.channel, async () => {
+        const idx = tailRepeats ? Math.min(i, results.length - 1) : i;
+        i++;
+        return results[idx];
+      });
+    },
+    { channel, spec }
+  );
 }
 
 /* ─── Test 1: OAuth start fails → error overlay ─────────────────── */
@@ -42,10 +74,10 @@ test.describe('Gmail onboarding error paths', () => {
     mainWindow,
   }) => {
     /* Mock: OAuth fails */
-    await mockChannel(electronApp, 'gmail:startOAuth', async () => ({
-      success: false,
-      error: 'Gmail service not available',
-    }));
+    await mockChannel(electronApp, 'gmail:startOAuth', {
+      kind: 'static',
+      result: { success: false, error: 'Gmail service not available' },
+    });
 
     /* Reset → land on Welcome */
     await mainWindow.evaluate(async () => {
@@ -59,7 +91,7 @@ test.describe('Gmail onboarding error paths', () => {
     /* Navigate into Gmail onboarding */
     await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 10_000 });
 
     /* Click Connect → error */
@@ -67,13 +99,19 @@ test.describe('Gmail onboarding error paths', () => {
 
     /* Assert error overlay */
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-error"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-error"]')
     ).toBeVisible({ timeout: 5_000 });
 
     /* Assert buttons */
-    await expect(mainWindow.getByRole('button', { name: /Retry/i })).toBeVisible();
-    await expect(mainWindow.getByRole('button', { name: /Try Manual/i })).toBeVisible();
-    await expect(mainWindow.getByRole('button', { name: /Skip/i })).toBeVisible();
+    await expect(
+      mainWindow.getByRole('button', { name: /Retry/i })
+    ).toBeVisible();
+    await expect(
+      mainWindow.getByRole('button', { name: /Try Manual/i })
+    ).toBeVisible();
+    await expect(
+      mainWindow.getByRole('button', { name: /Skip/i })
+    ).toBeVisible();
   });
 
   /* ─── Test 2: Retry after OAuth failure ──────────────────────── */
@@ -82,10 +120,11 @@ test.describe('Gmail onboarding error paths', () => {
     electronApp,
     mainWindow,
   }) => {
-    let attempt = 0;
-    await mockChannel(electronApp, 'gmail:startOAuth', async () => {
-      attempt++;
-      return { success: false, error: 'Gmail service not available' };
+    /* Both attempts fail with the same error — the in-helper counter in
+     * the previous implementation was incremented but never read. */
+    await mockChannel(electronApp, 'gmail:startOAuth', {
+      kind: 'static',
+      result: { success: false, error: 'Gmail service not available' },
     });
 
     /* Reset → Welcome */
@@ -100,19 +139,19 @@ test.describe('Gmail onboarding error paths', () => {
     /* Enter Gmail onboarding */
     await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 10_000 });
 
     /* First click → error */
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-error"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-error"]')
     ).toBeVisible({ timeout: 5_000 });
 
     /* Retry → second error */
     await mainWindow.getByRole('button', { name: /Retry/i }).click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-error"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-error"]')
     ).toBeVisible({ timeout: 5_000 });
   });
 
@@ -123,14 +162,29 @@ test.describe('Gmail onboarding error paths', () => {
     mainWindow,
   }) => {
     /* OAuth success + connected immediately */
-    await mockChannel(electronApp, 'gmail:startOAuth', async () => ({
-      success: true,
-      data: { auth_url: 'https://mock.invalid/oauth', state: 's', integration_id: 'i' },
-    }));
-    await mockChannel(electronApp, 'gmail:getStatus', async () => ({
-      success: true,
-      data: { connected: true, authenticated: true, integration_id: 'i', email: 't@e.com' },
-    }));
+    await mockChannel(electronApp, 'gmail:startOAuth', {
+      kind: 'static',
+      result: {
+        success: true,
+        data: {
+          auth_url: 'https://mock.invalid/oauth',
+          state: 's',
+          integration_id: 'i',
+        },
+      },
+    });
+    await mockChannel(electronApp, 'gmail:getStatus', {
+      kind: 'static',
+      result: {
+        success: true,
+        data: {
+          connected: true,
+          authenticated: true,
+          integration_id: 'i',
+          email: 't@e.com',
+        },
+      },
+    });
 
     /* Reset → Welcome → Gmail onboarding */
     await mainWindow.evaluate(async () => {
@@ -143,27 +197,29 @@ test.describe('Gmail onboarding error paths', () => {
 
     await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 10_000 });
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
 
     /* Scan start fails */
-    await mockChannel(electronApp, 'gmail:scan:start', async () => ({
-      success: false,
-      error: 'Scan service unavailable',
-    }));
+    await mockChannel(electronApp, 'gmail:scan:start', {
+      kind: 'static',
+      result: { success: false, error: 'Scan service unavailable' },
+    });
 
     /* Poll handlers the mock still needs */
-    await mockChannel(electronApp, 'gmail:scan:status', async () => ({
-      success: true, data: { status: 'idle' },
-    }));
-    await mockChannel(electronApp, 'gmail:scan:progress', async () => ({
-      success: true, data: { status: 'idle' },
-    }));
+    await mockChannel(electronApp, 'gmail:scan:status', {
+      kind: 'static',
+      result: { success: true, data: { status: 'idle' } },
+    });
+    await mockChannel(electronApp, 'gmail:scan:progress', {
+      kind: 'static',
+      result: { success: true, data: { status: 'idle' } },
+    });
 
     /* Wait for connecting → discovery transition, then assert error */
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-error"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-error"]')
     ).toBeVisible({ timeout: 8_000 });
   });
 
@@ -174,46 +230,94 @@ test.describe('Gmail onboarding error paths', () => {
     mainWindow,
   }) => {
     /* OAuth success + connected */
-    await mockChannel(electronApp, 'gmail:startOAuth', async () => ({
-      success: true,
-      data: { auth_url: 'https://mock.invalid/oauth', state: 's', integration_id: 'i' },
-    }));
-    await mockChannel(electronApp, 'gmail:getStatus', async () => ({
-      success: true,
-      data: { connected: true, authenticated: true, integration_id: 'i', email: 't@e.com' },
-    }));
-
-    /* Scan: 3 ticks then cancelled */
-    await mockChannel(electronApp, 'gmail:scan:start', async () => {
-      const win = (await import('electron')).BrowserWindow.getAllWindows()[0];
-      if (!win) return { success: true };
-
-      let scanned = 0;
-      const tick = () => {
-        if (win.isDestroyed()) return;
-        scanned += 5;
-        win.webContents.send('gmail:scan:progress', {
-          status: scanned >= 15 ? 'cancelled' : 'scanning',
-          total_emails: 100,
-          scanned_emails: Math.min(scanned, 15),
-          discovered_contacts: Math.floor(scanned / 2),
-          discovered_companies: 0,
-          duplicates_skipped: 0,
-          noise_filtered: 0,
-          started_at: new Date().toISOString(),
-          scan_rate_per_minute: 600,
-          estimated_remaining_seconds: 0,
-        });
-        if (scanned < 15) setTimeout(tick, 200);
-      };
-      setTimeout(tick, 150);
-      return { success: true };
+    await mockChannel(electronApp, 'gmail:startOAuth', {
+      kind: 'static',
+      result: {
+        success: true,
+        data: {
+          auth_url: 'https://mock.invalid/oauth',
+          state: 's',
+          integration_id: 'i',
+        },
+      },
+    });
+    await mockChannel(electronApp, 'gmail:getStatus', {
+      kind: 'static',
+      result: {
+        success: true,
+        data: {
+          connected: true,
+          authenticated: true,
+          integration_id: 'i',
+          email: 't@e.com',
+        },
+      },
     });
 
-    await mockChannel(electronApp, 'gmail:scan:createSuggestions', async () => ({
-      success: true,
-      data: { total_discovered: 7, suggestions_created: 7 },
-    }));
+    /* Scan: side-effecting handler emitting steady "scanning" progress
+     * events until the test clicks cancel. Inlined directly (not via
+     * mockChannel) because the handler emits webContents.send events on
+     * a timer; that side-effect cannot be expressed as a serializable
+     * spec. Originally this auto-emitted a "cancelled" status after 3
+     * ticks, which made the renderer skip discovery view and jump
+     * straight to summary before the test could observe it — now the
+     * test drives the cancel via the UI button. */
+    await electronApp.evaluate(async ({ ipcMain, BrowserWindow }) => {
+      try {
+        ipcMain.removeHandler('gmail:scan:start');
+      } catch {
+        /* already absent */
+      }
+      ipcMain.handle('gmail:scan:start', async () => {
+        const win = BrowserWindow.getAllWindows()[0];
+        if (!win) return { success: true };
+
+        let scanned = 0;
+        const tick = () => {
+          if (win.isDestroyed()) return;
+          scanned += 5;
+          win.webContents.send('gmail:scan:progress', {
+            status: 'scanning',
+            total_emails: 100,
+            scanned_emails: Math.min(scanned, 100),
+            discovered_contacts: Math.floor(scanned / 2),
+            discovered_companies: 0,
+            duplicates_skipped: 0,
+            noise_filtered: 0,
+            started_at: new Date().toISOString(),
+            scan_rate_per_minute: 600,
+            estimated_remaining_seconds: 0,
+          });
+          if (scanned < 100) setTimeout(tick, 200);
+        };
+        // ≥150ms delay so the renderer has time to subscribe.
+        setTimeout(tick, 150);
+        return { success: true };
+      });
+    });
+
+    await mockChannel(electronApp, 'gmail:scan:createSuggestions', {
+      kind: 'static',
+      result: {
+        success: true,
+        data: { total_discovered: 7, suggestions_created: 7 },
+      },
+    });
+
+    /* Renderer polls scan:status and scan:progress during discovery; cancel
+     * click invokes scan:cancel. Match the happy-path mock set. */
+    await mockChannel(electronApp, 'gmail:scan:status', {
+      kind: 'static',
+      result: { success: true, data: { status: 'scanning' } },
+    });
+    await mockChannel(electronApp, 'gmail:scan:progress', {
+      kind: 'static',
+      result: { success: true, data: { status: 'scanning' } },
+    });
+    await mockChannel(electronApp, 'gmail:scan:cancel', {
+      kind: 'static',
+      result: { success: true },
+    });
 
     /* Reset → Welcome → Gmail onboarding */
     await mainWindow.evaluate(async () => {
@@ -226,23 +330,25 @@ test.describe('Gmail onboarding error paths', () => {
 
     await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 10_000 });
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
 
     /* Wait for discovery to appear, then cancel */
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-discovery"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-discovery"]')
     ).toBeVisible({ timeout: 10_000 });
 
-    await mainWindow.locator('[data-testid="gmail-discovery-cancel-button"]').click();
+    await mainWindow
+      .locator('[data-testid="gmail-discovery-cancel-button"]')
+      .click();
 
     /* Summary with partial count */
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-summary"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-summary"]')
     ).toBeVisible({ timeout: 10_000 });
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-summary"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-summary"]')
     ).toContainText(/[0-9]/);
   });
 
@@ -252,23 +358,32 @@ test.describe('Gmail onboarding error paths', () => {
     electronApp,
     mainWindow,
   }) => {
-    /* OAuth succeeds but getStatus stays disconnected */
-    let connectCount = 0;
-    await mockChannel(electronApp, 'gmail:startOAuth', async () => ({
+    /* OAuth succeeds; getStatus stays "connecting" for the first 3 polls,
+     * then switches to a stable "disconnected" forever (tailRepeats). */
+    await mockChannel(electronApp, 'gmail:startOAuth', {
+      kind: 'static',
+      result: {
+        success: true,
+        data: {
+          auth_url: 'https://mock.invalid/oauth',
+          state: 's',
+          integration_id: 'i',
+        },
+      },
+    });
+
+    const pending = {
       success: true,
-      data: { auth_url: 'https://mock.invalid/oauth', state: 's', integration_id: 'i' },
-    }));
-    await mockChannel(electronApp, 'gmail:getStatus', async () => {
-      connectCount++;
-      if (connectCount <= 3) {
-        // First few polls: still connecting
-        return {
-          success: true,
-          data: { connected: false, authenticated: false, reason: 'oauth_pending' },
-        };
-      }
-      // After cancel, stop polling — just return idle
-      return { success: true, data: { connected: false, authenticated: false, reason: 'disconnected' } };
+      data: { connected: false, authenticated: false, reason: 'oauth_pending' },
+    };
+    const disconnected = {
+      success: true,
+      data: { connected: false, authenticated: false, reason: 'disconnected' },
+    };
+    await mockChannel(electronApp, 'gmail:getStatus', {
+      kind: 'sequence',
+      results: [pending, pending, pending, disconnected],
+      tailRepeats: true,
     });
 
     /* Reset → Welcome → Gmail onboarding */
@@ -283,13 +398,13 @@ test.describe('Gmail onboarding error paths', () => {
     /* Enter Gmail onboarding */
     await mainWindow.locator('[data-testid="welcome-path-gmail"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 10_000 });
 
     /* Click Connect → connecting step */
     await mainWindow.locator('[data-testid="gmail-connect-button"]').click();
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-connecting"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-connecting"]')
     ).toBeVisible({ timeout: 10_000 });
 
     /* Cancel during connecting */
@@ -297,17 +412,19 @@ test.describe('Gmail onboarding error paths', () => {
 
     /* Back to explanation */
     await expect(
-      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]'),
+      mainWindow.locator('[data-testid="gmail-onboarding-explanation"]')
     ).toBeVisible({ timeout: 5_000 });
 
     /* Back to Welcome → verify state unchanged */
-    const backButton = mainWindow.getByRole('button', { name: /Back to Welcome/i });
+    const backButton = mainWindow.getByRole('button', {
+      name: /Back to Welcome/i,
+    });
     await expect(backButton).toBeVisible({ timeout: 5_000 });
     await backButton.click();
     await mainWindow.waitForURL(/\/welcome/, { timeout: 10_000 });
 
     const status = await mainWindow.evaluate(async () =>
-      globalThis.kg.user.getOnboarding(),
+      globalThis.kg.user.getOnboarding()
     );
     expect(status.data?.completed).toBe(false);
   });

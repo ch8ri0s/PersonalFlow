@@ -236,6 +236,15 @@ export const Welcome: React.FC = () => {
             />
           </div>
           <div className="text-center">
+            <span
+              className="inline-block text-xs font-medium px-2 py-0.5 rounded-full mb-2"
+              style={{
+                background: 'rgba(250, 152, 25, 0.15)',
+                color: '#B36B00',
+              }}
+            >
+              {t('onboarding.welcome.gmailPath.recommended')}
+            </span>
             <h2
               className="text-lg font-semibold mb-1"
               style={{ color: '#1E3D59' }}

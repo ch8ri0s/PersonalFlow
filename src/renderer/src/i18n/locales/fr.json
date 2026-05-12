@@ -3005,18 +3005,19 @@
   "onboarding": {
     "welcome": {
       "title": "Bienvenue dans PersonalFLOW",
-      "subtitle": "Votre CRM privé et local. Choisissez comment vous souhaitez commencer.",
+      "subtitle": "Connectez Gmail pour découvrir automatiquement votre réseau — cela prend environ 2 minutes et rien ne quitte votre Mac.",
       "gmailPath": {
         "title": "Connecter Gmail",
-        "description": "Découvrez automatiquement vos contacts à partir de votre historique d'e-mails"
+        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés.",
+        "recommended": "Recommandé"
       },
       "manualPath": {
-        "title": "Ajouter votre premier contact",
-        "description": "Commencez en saisissant manuellement vos contacts principaux"
+        "title": "Ajouter des contacts manuellement",
+        "description": "Commencez avec quelques contacts importants. Vous pourrez connecter Gmail ou LinkedIn plus tard depuis les Paramètres."
       },
       "linkedinPath": {
-        "title": "Extension LinkedIn Chrome",
-        "description": "Capturez des profils LinkedIn avec notre extension Chrome",
+        "title": "Utiliser l'extension LinkedIn",
+        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc.",
         "compatibility": "Compatible avec Chrome, Edge, Brave et Arc"
       },
       "skip": "Passer pour l'instant",

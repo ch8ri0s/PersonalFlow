@@ -137,7 +137,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/onboarding/gmail"
         element={
-          isCompleted ? (
+          isCompleted && !devBypass ? (
             <Navigate to="/dashboard" replace />
           ) : (
             <RouteErrorBoundary routeName="Gmail Onboarding">
@@ -152,7 +152,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/onboarding/linkedin"
         element={
-          isCompleted ? (
+          isCompleted && !devBypass ? (
             <Navigate to="/dashboard" replace />
           ) : (
             <RouteErrorBoundary routeName="LinkedIn Onboarding">
@@ -166,7 +166,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/onboarding/manual"
         element={
-          isCompleted ? (
+          isCompleted && !devBypass ? (
             <Navigate to="/dashboard" replace />
           ) : (
             <RouteErrorBoundary routeName="Manual Onboarding">
@@ -181,7 +181,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/onboarding/complete"
         element={
-          isCompleted ? (
+          isCompleted && !devBypass ? (
             <Navigate to="/dashboard" replace />
           ) : (
             <RouteErrorBoundary routeName="Onboarding Complete">

@@ -210,24 +210,28 @@ export const Welcome: React.FC = () => {
 
       {/* Path Cards */}
       <div className="flex flex-col sm:flex-row flex-wrap justify-center gap-4 w-full max-w-3xl">
-        {/* Gmail Path */}
+        {/* Gmail Path — primary recommended action */}
         <button
           onClick={handleGmail}
           aria-label={t('onboarding.welcome.gmailPath.title')}
           data-testid="welcome-path-gmail"
-          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
+          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border-2 backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
           style={{
-            background: 'rgba(255, 255, 255, 0.65)',
-            borderColor: 'rgba(30, 61, 89, 0.12)',
+            background:
+              'color-mix(in srgb, var(--action-primary) 6%, transparent)',
+            borderColor: 'var(--action-primary)',
           }}
         >
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(250, 152, 25, 0.15)' }}
+            style={{
+              background:
+                'color-mix(in srgb, var(--action-primary) 15%, transparent)',
+            }}
           >
             <Mail
               className="w-7 h-7"
-              style={{ color: '#FA9819' }}
+              style={{ color: 'var(--action-primary)' }}
               aria-hidden="true"
             />
           </div>

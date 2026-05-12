@@ -31,5 +31,22 @@ export {
 export { EntityRepository } from './EntityRepository';
 export { RelationRepository } from './RelationRepository';
 
+// Observation & CRDT repositories
+export {
+  ObservationRepository,
+  type ObservationCreateData,
+  type CrdtObservation,
+  type StoredObservation,
+} from './ObservationRepository';
+export {
+  SourceCursorRepository,
+  type SourceCursor,
+  type SourceCursorKey,
+} from './SourceCursorRepository';
+export {
+  EntityFieldProvenanceRepository,
+  type FieldProvenance,
+} from './EntityFieldProvenanceRepository';
+
 // Manager
 export { RepositoryManager } from './RepositoryManager';

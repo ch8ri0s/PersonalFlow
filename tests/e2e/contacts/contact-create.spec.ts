@@ -116,7 +116,7 @@ test.describe('Contact Create @regression @contact', () => {
     await contactsPage.clickCreateContact();
     const modal = await fillContactModal(mainWindow, firstName, lastName, {
       email: `createfull${timestamp}@example.com`,
-      phone: '+1-555-9999',
+      phone: '+14155552671',
     });
     await completeWizard(mainWindow, modal);
 

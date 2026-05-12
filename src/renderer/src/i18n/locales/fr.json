@@ -909,7 +909,10 @@
           "noContacts": "Aucun contact trouvé dans Contacts Apple",
           "possibleDuplicates": "{{count}} doublons possibles ont été signalés. Vérifiez-les dans Contacts > Doublons.",
           "reviewDuplicates": "Voir les doublons",
-          "andMore": "et {{count}} de plus"
+          "andMore": "et {{count}} de plus",
+          "skippedContactMethods_one": "{{count}} coordonnée a été ignorée.",
+          "skippedContactMethods_other": "{{count}} coordonnées ont été ignorées.",
+          "skippedContactMethodsHint": "Il s'agissait de valeurs qui ne ressemblent pas à des adresses e-mail (par ex. anciens formats Exchange ou noms sans adresse)."
         },
         "contactsAvailable": "{{count}} contacts disponibles à l'importation",
         "lastImport": "Dernière importation · {{time}}",
@@ -1132,7 +1135,7 @@
     "manifest.gmail.notAccessed.drafts": "Brouillons d'e-mails",
     "manifest.gmail.notAccessed.draftsDesc": "Nous n'accédons jamais à vos brouillons",
     "manifest.gmail.dataFlow": "Les données Gmail sont importées à sens unique dans PersonalFlow. Nous utilisons un accès en lecture seule et ne modifions jamais vos données Gmail.",
-    "manifest.gmail.learnMore": "PersonalFlow se connecte à Gmail via OAuth 2.0 avec des portées en lecture seule (gmail.readonly, contacts.readonly, calendar.readonly). Seules les métadonnées des e-mails (en-têtes) sont traitées pour découvrir les contacts et construire votre graphe relationnel. Le contenu des e-mails, les pièces jointes et les brouillons ne sont jamais consultés. Toutes les données découvertes sont stockées localement sur votre appareil et ne sont jamais envoyées à un serveur externe. Vous pouvez révoquer l'accès à tout moment depuis cette page de paramètres ou depuis les paramètres de sécurité de votre compte Google.",
+    "manifest.gmail.learnMore": "PersonalFlow se connecte à Gmail via OAuth 2.0 avec les portées en lecture seule les plus restreintes (gmail.metadata, contacts.readonly, calendar.events.readonly). Seules les métadonnées des e-mails (en-têtes) sont traitées pour découvrir les contacts et construire votre graphe relationnel ; la portée gmail.metadata n'accorde aucun accès au corps des e-mails, aux pièces jointes ou aux brouillons. Toutes les données découvertes sont stockées localement sur votre appareil et ne sont jamais envoyées à un serveur externe. Vous pouvez révoquer l'accès à tout moment depuis cette page de paramètres ou depuis les paramètres de sécurité de votre compte Google.",
     "manifest.macContacts.displayName": "Contacts Mac",
     "manifest.macContacts.summary": "Synchronise les contacts entre PersonalFlow et votre application Contacts macOS",
     "manifest.macContacts.accessed.contactNames": "Noms des contacts",
@@ -3071,13 +3074,15 @@
         "scanning": "Analyse de votre historique d'e-mails pour trouver des contacts...",
         "findingContacts": "Recherche de contacts...",
         "contactsFound": "contacts",
-        "companiesFound": "entreprises"
+        "companiesFound": "entreprises",
+        "cancel": "Annuler",
+        "continue": "Continuer"
       },
       "summary": {
         "title": "Découverte terminée !",
         "contacts": "Contacts trouvés",
         "companies": "Entreprises trouvées",
-        "continue": "Continuer vers le tableau de bord"
+        "continue": "Examiner les suggestions"
       },
       "error": {
         "title": "Échec de la connexion",
@@ -3217,5 +3222,22 @@
     "errorRateLimited": "Trop de requêtes. Veuillez patienter une minute avant de réessayer.",
     "canirunLink": "Vérifier sur CanIRun.ai",
     "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
+  },
+  "linkedinTab": {
+    "tabLabel": "LinkedIn",
+    "connect": {
+      "headline": "Connectez votre compte LinkedIn",
+      "explanation": "Consultez le profil LinkedIn de ce contact directement dans l'application. Votre session reste active entre les redémarrages.",
+      "cta": "Connecter LinkedIn",
+      "privacyNote": "PersonalFLOW ne voit jamais vos identifiants LinkedIn. Vous vous connectez directement à LinkedIn dans la fenêtre intégrée."
+    },
+    "connected": {
+      "placeholder": "Connecté. Le chargement du profil sera ajouté dans la prochaine étape.",
+      "signOut": "Se déconnecter de LinkedIn"
+    },
+    "errors": {
+      "attachFailed": "Impossible d'ouvrir l'onglet LinkedIn. Veuillez réessayer.",
+      "signOutFailed": "Impossible de se déconnecter. Veuillez réessayer."
+    }
   }
 }

@@ -235,6 +235,44 @@ export class EntityLifecycleService extends BaseServiceDB {
   }
 
   /**
+   * Restore the most-recently soft-deleted row for an entity by ID alone,
+   * without requiring the caller to know the exact `deletedAt` timestamp.
+   *
+   * Used by undo flows (e.g. MergeSnapshotService) where we know an entity
+   * was just soft-deleted but don't have its lifecycle metadata in hand.
+   * Looks up the latest is_current=0 history row and delegates to restore().
+   *
+   * Restoration cascades to relations soft-deleted at the same timestamp
+   * (existing restore() behavior).
+   */
+  async restoreSoftDeletedById(
+    id: string,
+    options?: EntityLifecycleOptions
+  ): Promise<ServiceResult<boolean>> {
+    if (!uuidValidate(id)) {
+      return {
+        success: false,
+        error: `Invalid entity id: ${id}`,
+      };
+    }
+    const rows = this.executeQuery<{ valid_to: string | null }>(
+      `SELECT valid_to FROM entities
+       WHERE id = ? AND is_current = 0 AND valid_to IS NOT NULL
+       ORDER BY valid_to DESC
+       LIMIT 1`,
+      [id]
+    );
+    const validTo = rows[0]?.valid_to;
+    if (!validTo) {
+      return {
+        success: false,
+        error: `No soft-deleted history row found for entity ${id}`,
+      };
+    }
+    return await this.restore(id, validTo, options);
+  }
+
+  /**
    * Invalidate cache for entity
    */
   private invalidateCache(id: string): void {

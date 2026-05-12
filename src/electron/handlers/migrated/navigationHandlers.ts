@@ -11,13 +11,13 @@
  * - Remove specific entry
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { NavigationHandlerServices } from './navigation-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerNavigationHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: NavigationHandlerServices
 ): void {
   // Track Visit
   factory.register({

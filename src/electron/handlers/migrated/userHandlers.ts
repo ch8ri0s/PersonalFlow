@@ -4,13 +4,13 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { UserHandlerServices } from './user-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 
 export function registerUserHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: UserHandlerServices
 ): void {
   // ===== GET CURRENT USER =====
   factory.register({

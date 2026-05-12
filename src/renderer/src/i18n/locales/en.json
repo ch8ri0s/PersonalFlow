@@ -1211,7 +1211,10 @@
           "noContacts": "No contacts found in Apple Contacts",
           "possibleDuplicates": "{{count}} possible duplicates were flagged. Review them in Contacts > Duplicates.",
           "reviewDuplicates": "Review Duplicates",
-          "andMore": "and {{count}} more"
+          "andMore": "and {{count}} more",
+          "skippedContactMethods_one": "{{count}} contact method was skipped.",
+          "skippedContactMethods_other": "{{count}} contact methods were skipped.",
+          "skippedContactMethodsHint": "These were values that don't look like email addresses (e.g. legacy Exchange formats or names without an address)."
         },
         "contactsAvailable": "{{count}} contacts available to import",
         "lastImport": "Last import · {{time}}",
@@ -1434,7 +1437,7 @@
     "manifest.gmail.notAccessed.drafts": "Draft emails",
     "manifest.gmail.notAccessed.draftsDesc": "We never access your draft emails",
     "manifest.gmail.dataFlow": "Gmail data flows one-way into PersonalFlow. We use read-only access and never modify your Gmail data.",
-    "manifest.gmail.learnMore": "PersonalFlow connects to Gmail using OAuth 2.0 with read-only scopes (gmail.readonly, contacts.readonly, calendar.readonly). Only email metadata (headers) is processed to discover contacts and build your relationship graph. Email body content, attachments, and drafts are never accessed. All discovered data is stored locally on your device and is never sent to any external server. You can revoke access at any time from this settings page or from your Google Account security settings.",
+    "manifest.gmail.learnMore": "PersonalFlow connects to Gmail using OAuth 2.0 with the narrowest read-only scopes (gmail.metadata, contacts.readonly, calendar.events.readonly). Only email metadata (headers) is processed to discover contacts and build your relationship graph; the gmail.metadata scope grants no access to email bodies, attachments, or drafts. All discovered data is stored locally on your device and is never sent to any external server. You can revoke access at any time from this settings page or from your Google Account security settings.",
     "manifest.macContacts.displayName": "Mac Contacts",
     "manifest.macContacts.summary": "Syncs contacts between PersonalFlow and your macOS Contacts app",
     "manifest.macContacts.accessed.contactNames": "Contact names",
@@ -3073,13 +3076,15 @@
         "scanning": "Scanning your email history to find contacts...",
         "findingContacts": "Finding contacts...",
         "contactsFound": "contacts",
-        "companiesFound": "companies"
+        "companiesFound": "companies",
+        "cancel": "Cancel",
+        "continue": "Continue"
       },
       "summary": {
         "title": "Discovery Complete!",
         "contacts": "Contacts Found",
         "companies": "Companies Found",
-        "continue": "Continue to Dashboard"
+        "continue": "Review Suggestions"
       },
       "error": {
         "title": "Connection Failed",
@@ -3219,5 +3224,22 @@
     "errorRateLimited": "Too many requests. Please wait a minute before trying again.",
     "canirunLink": "Check on CanIRun.ai",
     "canirunTooltip": "See detailed hardware compatibility for our AI model"
+  },
+  "linkedinTab": {
+    "tabLabel": "LinkedIn",
+    "connect": {
+      "headline": "Connect your LinkedIn account",
+      "explanation": "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",
+      "cta": "Connect LinkedIn",
+      "privacyNote": "PersonalFLOW never sees your LinkedIn credentials. You sign in directly with LinkedIn in the embedded window."
+    },
+    "connected": {
+      "placeholder": "Connected. Profile loading will be added in the next story.",
+      "signOut": "Sign out of LinkedIn"
+    },
+    "errors": {
+      "attachFailed": "Couldn't open the LinkedIn tab. Please try again.",
+      "signOutFailed": "Couldn't sign out. Please try again."
+    }
   }
 }

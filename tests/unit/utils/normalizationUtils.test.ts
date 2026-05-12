@@ -359,6 +359,89 @@ describe('normalizationUtils - TDD', () => {
         const keys = generateBlockingKeys(contact, 'Contact');
         expect(keys).not.toContain('phone_area:');
       });
+
+      // Regression for the Apple-import dedup gap: ContactHydrationService
+      // populates properties.emails[]/.phones[] from has_email/has_phone
+      // relations, but generateEmailBlockingKeys / generatePhoneBlockingKeys
+      // previously only read the singular .email/.phone fields. So
+      // Apple-imported contacts (which never have singular fields) lost
+      // email_domain and phone_area blocking entirely — leaving only
+      // lastname_initial, which destroys cross-domain blocking at scale.
+      it('should generate email_domain key from properties.emails (hydrated array)', () => {
+        const contact = {
+          type: 'Contact',
+          properties: {
+            first_name: 'Olivier',
+            last_name: 'Schaer',
+            // No singular .email — only the hydrated array form.
+            emails: [
+              {
+                address: 'olivier@personalflow.ai',
+                is_primary: true,
+                type: 'work',
+              },
+              { address: 'olivier@schaer.id', is_primary: false, type: 'home' },
+            ],
+          },
+        };
+        const keys = generateBlockingKeys(contact, 'Contact');
+        expect(keys).toContain('email_domain:personalflow.ai');
+        expect(keys).toContain('email_domain:schaer.id');
+      });
+
+      it('should generate phone_area key from properties.phones (hydrated array)', () => {
+        const contact = {
+          type: 'Contact',
+          properties: {
+            first_name: 'Olivier',
+            last_name: 'Schaer',
+            // No singular .phone — only the hydrated array.
+            phones: [
+              { number: '+1-480-287-2334', is_primary: true, type: 'mobile' },
+            ],
+          },
+        };
+        const keys = generateBlockingKeys(contact, 'Contact');
+        expect(keys).toContain('phone_area:480');
+      });
+
+      it('should deduplicate domains across singular and plural sources', () => {
+        const contact = {
+          type: 'Contact',
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+            emails: [
+              { address: 'john@example.com', is_primary: true },
+              { address: 'john@other.com', is_primary: false },
+            ],
+          },
+        };
+        const keys = generateBlockingKeys(contact, 'Contact');
+        // example.com appears once in both sources — must not duplicate.
+        const exampleHits = keys.filter(
+          (k) => k === 'email_domain:example.com'
+        ).length;
+        expect(exampleHits).toBe(1);
+        expect(keys).toContain('email_domain:other.com');
+      });
+
+      it('should tolerate legacy { value: ... } and string-only entries in plural arrays', () => {
+        const contact = {
+          type: 'Contact',
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            emails: [{ value: 'a@legacy.com', isPrimary: true }, 'b@plain.com'],
+            phones: [{ value: '+1-555-123-9999', isPrimary: true }],
+          },
+        };
+        const keys = generateBlockingKeys(contact, 'Contact');
+        expect(keys).toContain('email_domain:legacy.com');
+        expect(keys).toContain('email_domain:plain.com');
+        expect(keys).toContain('phone_area:555');
+      });
     });
 
     describe('Company blocking keys', () => {

@@ -30,7 +30,10 @@ import type {
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { normalizeEmail } from '../../../utils/validationUtils';
 import * as fuzz from 'fuzzball';
-import { DuplicateScanService } from './DuplicateScanService';
+import {
+  DuplicateScanService,
+  type DeepScanDeps,
+} from './DuplicateScanService';
 
 export class DuplicateDetectionService extends BaseService {
   private searchService: any;
@@ -501,6 +504,15 @@ export class DuplicateDetectionService extends BaseService {
     options: DuplicateScanOptions = {}
   ): Promise<ServiceResult<DuplicateScanResult>> {
     return this.scanService.runFullScan(options);
+  }
+
+  /**
+   * Story 5.14: forward deep-scan dependencies to the underlying scan
+   * service. Wired by the service-container after Gmail plugin load so the
+   * first dedup pass can refresh the full mailbox before scanning.
+   */
+  setDeepScanDeps(deps: DeepScanDeps): void {
+    this.scanService.setDeepScanDeps(deps);
   }
 
   async getDuplicateSuggestions(

@@ -41,7 +41,7 @@ export function useDataStorage(): UseDataStorageReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await settingsClient['get-database-info']();
+      const result = await settingsClient.getDatabaseInfo();
       if (result?.success && result.data) {
         setDatabaseInfo(formatCamelCase(result.data));
       } else {
@@ -61,7 +61,7 @@ export function useDataStorage(): UseDataStorageReturn {
   const showInFolder = useCallback(async () => {
     setActionError(null);
     try {
-      const result = await settingsClient['show-database-folder']();
+      const result = await settingsClient.showDatabaseFolder();
       if (result && !result.success) {
         setActionError(result.error || 'Failed to open folder');
       }

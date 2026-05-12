@@ -5,7 +5,7 @@
  */
 import { app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { AiHandlerServices } from './ai-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { HardwareCompatibilityService } from '../../../services/ai/HardwareCompatibilityService';
@@ -14,7 +14,7 @@ import { consumePendingHardwareRecommendation } from '../../serviceManager';
 
 export function registerAiHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: AiHandlerServices
 ): void {
   // AI: Get Local Model Info
   factory.register({

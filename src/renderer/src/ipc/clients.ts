@@ -289,13 +289,29 @@ export const mergeClient = createIPCClient<MergeOperations>(
 );
 
 /**
+ * Merge client config: outgoing camelCase params get transformed to snake_case
+ * for the backend, but responses come back snake_case verbatim. The merge
+ * handlers (`merge:get-candidates`, `merge:execute-with-selections`, …) and
+ * every consumer hook (useMergeFieldSelection, useMergeExecution, useMergeUndo,
+ * useMergePreview, useMergeHistory, useMergeSnapshots, NWayMergeView,
+ * Duplicates page) read snake_case keys. Auto camelCase transform was
+ * silently zeroing every multi-word field — see ContractType
+ * GetMergeCandidatesResponse in specs/004-merge-field-selection/.
+ */
+const mergeDirectConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: true,
+  transformToCamelCase: false,
+};
+
+/**
  * Merge Direct Client
  *
  * Provides direct access to window.kg.merge methods.
  */
 export const mergeDirectClient = createDirectIPCClient<MergeDirectOperations>(
   'merge',
-  defaultConfig
+  mergeDirectConfig
 );
 
 /**

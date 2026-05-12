@@ -103,10 +103,13 @@ export function useOnboarding() {
   }, []);
 
   const fetchStatus = useCallback(async () => {
-    if (cachedStatus) {
-      setState({ ...cachedStatus, loading: false });
-      return;
-    }
+    // Always re-fetch on mount, even on a cache hit. The cache exists to
+    // give the FIRST render a synchronous value (see the useState
+    // initializer above) — it's not authoritative. Without this re-fetch
+    // the cache becomes permanent: server-side changes (a dev-time
+    // onboarding reset, a future cross-device sync, anything that
+    // mutates the User entity outside this renderer) never propagate
+    // until the user clears localStorage by hand.
     try {
       const result = await userDirectClient.getOnboarding();
       if (result.success && result.data) {

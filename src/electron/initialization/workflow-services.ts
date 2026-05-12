@@ -100,16 +100,16 @@ export async function initializeWorkflowServices(
   await kgContactRelationService.initialize();
   logger.info('ContactRelationService initialized');
 
-  const kgContactWorkflowService = new ContactWorkflowService(
+  const kgContactWorkflowService = new ContactWorkflowService({
     db,
-    kgEntityService,
-    kgRelationshipService,
-    kgSearchService,
+    entityService: kgEntityService as unknown as EntityServiceFacade,
+    relationshipService: kgRelationshipService,
+    searchService: kgSearchService,
     validationService,
     transactionManager,
-    kgContactRelationService,
-    opikService
-  );
+    contactRelationService: kgContactRelationService,
+    opikService,
+  });
   await kgContactWorkflowService.initialize();
   logger.info('ContactWorkflowService initialized');
 

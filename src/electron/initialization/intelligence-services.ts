@@ -15,13 +15,17 @@ import { TransformersService } from '../../services/kg/TransformersService';
 import { HTMLParserService } from '../../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../../services/kg/StructuredOutputValidator';
 import { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
-import { RepositoryManager } from '../../repositories/RepositoryManager';
+import { TransformersEmbeddingProvider } from '../../services/kg/embedding/providers/TransformersEmbeddingProvider';
+import { EmbeddingBackfillService } from '../../services/kg/embedding/EmbeddingBackfillService';
+import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
 import { AIProcessManager } from '../../services/ai/AIProcessManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
 import type { ConsentService } from '../../services/kg/privacy/ConsentService';
+import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
+import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
 
 /**
  * Initialize AI and intelligence services
@@ -29,6 +33,7 @@ import type { ConsentService } from '../../services/kg/privacy/ConsentService';
 export async function initializeIntelligenceServices(
   db: IDatabaseAccess,
   dependencies: {
+    repositoryManager: RepositoryManager;
     kgEntityService: EntityService;
     kgRelationshipService: RelationshipService;
     kgSearchService: SearchService;
@@ -44,10 +49,10 @@ export async function initializeIntelligenceServices(
   aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceServiceFacade;
-  repositoryManager: RepositoryManager;
   llmRegistry: LLMProviderRegistry | null;
 }> {
   const {
+    repositoryManager,
     kgEntityService,
     kgRelationshipService,
     kgSearchService,
@@ -139,26 +144,15 @@ export async function initializeIntelligenceServices(
     });
   logger.info('✓ AIProcessManager initialized (worker spawning in background)');
 
-  // Initialize RepositoryManager
-  const repositoryManager = new RepositoryManager(db);
-  await repositoryManager.initialize();
-  logger.info('RepositoryManager initialized');
-
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
 
-  // Initialize EntityEmbeddingService
-  const entityEmbeddingService = new EntityEmbeddingService(
-    db,
+  const entityEmbeddingService = await initializeEmbeddingPipeline(db, {
     transformersService,
-    vectorRepository || undefined,
-    entityRepository
-  );
-  await entityEmbeddingService.initialize();
-  logger.info(
-    'EntityEmbeddingService initialized' +
-      (vectorRepository ? ' with vector search support' : '')
-  );
+    entityRepository,
+    vectorRepository,
+    kgEntityService,
+  });
 
   // Initialize IntelligenceServiceFacade
   const kgIntelligenceService = new IntelligenceServiceFacade(
@@ -192,7 +186,74 @@ export async function initializeIntelligenceServices(
     aiProcessManager,
     entityEmbeddingService,
     kgIntelligenceService,
-    repositoryManager,
     llmRegistry,
   };
+}
+
+/**
+ * Build the embedding pipeline: provider → service → wired listeners → backfill.
+ */
+async function initializeEmbeddingPipeline(
+  db: IDatabaseAccess,
+  deps: {
+    transformersService: TransformersService;
+    entityRepository: IEntityRepository;
+    vectorRepository: IVectorRepository | null;
+    kgEntityService: EntityService;
+  }
+): Promise<EntityEmbeddingService> {
+  const {
+    transformersService,
+    entityRepository,
+    vectorRepository,
+    kgEntityService,
+  } = deps;
+
+  // Initialize EntityEmbeddingService with a TransformersEmbeddingProvider
+  // adapter wrapping TransformersService (Story 45.2 — provider abstraction).
+  // Future epics can swap in OllamaEmbeddingProvider per Story 2.4 fallback chain.
+  const embeddingProvider = new TransformersEmbeddingProvider(
+    transformersService
+  );
+  const entityEmbeddingService = new EntityEmbeddingService(
+    db,
+    embeddingProvider,
+    vectorRepository ?? undefined,
+    entityRepository
+  );
+  await entityEmbeddingService.initialize();
+  logger.info(
+    'EntityEmbeddingService initialized' +
+      (vectorRepository ? ' with vector search support' : '')
+  );
+
+  // Story 45.3 — wire EntityEmbeddingService as a listener on EntityServiceFacade
+  // events. Single integration point that activates the
+  // event → queue → provider → embedding-write pipeline (Stories 45.1 + 45.2).
+  // Until this call, every entity create/update event emitted into the void.
+  entityEmbeddingService.registerEntityEventListeners(kgEntityService);
+  logger.info(
+    'EntityEmbeddingService subscribed to EntityServiceFacade events (created, updated)'
+  );
+
+  // Story 45.5 — backfill embeddings for existing Contact/Company entities
+  // that were created before Story 45.3's pipeline existed. Fire-and-forget;
+  // the backfill yields between chunks and uses 'low' priority so foreground
+  // create/update events from EntityServiceFacade always win the queue.
+  // Idempotent across restarts via embedding_status filter in
+  // EntityRepository.findWithoutEmbeddings.
+  const backfill = new EmbeddingBackfillService(
+    entityRepository,
+    entityEmbeddingService
+  );
+  void backfill.backfillAll().catch((error) => {
+    logger.warn('Embedding backfill failed', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  });
+  logger.info(
+    'Embedding backfill scheduled (Contact + Company entities lacking an embedding)'
+  );
+
+  return entityEmbeddingService;
 }

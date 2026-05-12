@@ -4,7 +4,7 @@
  * Migrated from gmailHandlers.ts with Zod validation and rate limiting
  */
 import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { GmailHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../../electron/windowManager';
@@ -20,7 +20,7 @@ import { registerGmailDataHandlers } from './gmailDataHandlers';
  * Centralises the repeated queryEntities + null-check pattern used by all Gmail handlers.
  */
 async function getGmailIntegration(
-  entityService: Services['kgEntityService']
+  entityService: GmailHandlerServices['kgEntityService']
 ): Promise<Entity | null> {
   const result = await entityService?.queryEntities({
     type: 'Integration',
@@ -50,7 +50,7 @@ interface GmailDisconnectData {
 
 export function registerGmailHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: GmailHandlerServices
 ): string[] {
   const channels: string[] = [];
   // Gmail: Get Status
@@ -82,6 +82,24 @@ export function registerGmailHandlers(
             connected: false,
             authenticated: false,
             reason: 'No integration configured',
+          },
+        };
+      }
+
+      // The Integration entity exists from the moment startOAuthFlow is called
+      // (status: 'pending'). Only handleCallback flips it to 'connected' after
+      // a successful token exchange. Treat anything other than 'connected' as
+      // not connected so the renderer's status poll doesn't race the callback
+      // and prematurely trigger downstream flows like gmailScan.start.
+      const integrationStatus = integration.properties?.status;
+      if (integrationStatus !== 'connected') {
+        return {
+          success: true,
+          data: {
+            connected: false,
+            authenticated: false,
+            reason: `OAuth ${integrationStatus ?? 'pending'}`,
+            integration_id: integration.id,
           },
         };
       }
@@ -284,11 +302,6 @@ export function registerGmailHandlers(
       success: boolean;
       data: GmailDisconnectData;
     }> => {
-      const gmailService = services.gmailService;
-      const gmailScanService = services.gmailScanService;
-      const suggestionRepo = services.suggestionRepository;
-
-      // Find Gmail integration entity
       const integration = await getGmailIntegration(services.kgEntityService);
 
       if (!integration) {
@@ -298,85 +311,63 @@ export function registerGmailHandlers(
         };
       }
 
-      let suggestions_cleared = 0;
-      let scan_cancelled = false;
-
-      // 1. Cancel any active scan
-      if (gmailScanService) {
-        try {
-          const progress = gmailScanService.getProgress();
-          if (progress?.success && progress.data?.status === 'scanning') {
-            await gmailScanService.cancelScan();
-            scan_cancelled = true;
-            logger.info('Active Gmail scan cancelled during disconnect');
-          }
-        } catch (error) {
-          logger.warn(
-            'Failed to cancel scan during disconnect, proceeding:',
-            error as Error
-          );
-        }
-      }
-
-      // 2. Clear pending Gmail suggestions
-      if (suggestionRepo) {
-        try {
-          suggestions_cleared =
-            await suggestionRepo.clearBySource('gmail_scan');
-          logger.info(
-            `Cleared ${suggestions_cleared} pending Gmail suggestions`
-          );
-        } catch (error) {
-          logger.warn(
-            'Failed to clear suggestions during disconnect:',
-            error as Error
-          );
-        }
-      }
-
-      // 3. Delete OAuth tokens via GmailService (uses keychain) and revoke consent
+      // Primary path: full cleanup orchestration lives on the service.
+      const gmailService = services.gmailService;
       if (gmailService) {
-        try {
-          await gmailService.disconnect(integration.id);
-          logger.info('Gmail OAuth tokens deleted and consent revoked');
-        } catch (error) {
-          logger.warn(
-            'GmailService disconnect failed, proceeding with manual cleanup:',
-            error as Error
-          );
-          // Fallback: update integration status directly
-          await services.kgEntityService?.updateEntity(integration.id, {
-            status: 'disconnected',
-            disconnected_at: new Date(),
-          });
-        }
-      } else {
-        // Fallback if gmailService not available
-        // Clean up OAuth state Setting entities
-        const tokenSettings = await services.kgEntityService?.queryEntities({
-          type: 'Setting',
-          properties: {
-            integration_id: integration.id,
-            category: 'oauth',
-          },
-        });
-
-        if (tokenSettings?.success && tokenSettings.data?.entities?.length) {
-          for (const setting of tokenSettings.data.entities) {
-            await services.kgEntityService?.deleteEntity(setting.id);
+        const cleanupResult = await gmailService.disconnectAndCleanup(
+          integration.id,
+          {
+            scanService: services.gmailScanService,
+            suggestionRepository: services.suggestionRepository,
           }
-        }
+        );
+        const stats = cleanupResult.data ?? {
+          scan_cancelled: false,
+          suggestions_cleared: 0,
+        };
 
-        await services.kgEntityService?.updateEntity(integration.id, {
-          status: 'disconnected',
-          disconnected_at: new Date(),
+        logger.info('Gmail integration disconnected', {
+          integration_id: integration.id,
+          suggestions_cleared: stats.suggestions_cleared,
+          scan_cancelled: stats.scan_cancelled,
         });
+
+        return {
+          success: true,
+          data: {
+            disconnected: true,
+            integration_id: integration.id,
+            suggestions_cleared: stats.suggestions_cleared,
+            scan_cancelled: stats.scan_cancelled,
+          },
+        };
       }
 
-      logger.info('Gmail integration disconnected', {
+      // Fallback: gmailService unavailable. After Story 34.2 onLoad always
+      // constructs it, so this branch should be unreachable in practice —
+      // kept as a safety net to ensure the integration entity is at least
+      // marked disconnected if GmailService is somehow null.
+      const tokenSettings = await services.kgEntityService?.queryEntities({
+        type: 'Setting',
+        properties: {
+          integration_id: integration.id,
+          category: 'oauth',
+        },
+      });
+
+      if (tokenSettings?.success && tokenSettings.data?.entities?.length) {
+        for (const setting of tokenSettings.data.entities) {
+          await services.kgEntityService?.deleteEntity(setting.id);
+        }
+      }
+
+      await services.kgEntityService?.updateEntity(integration.id, {
+        status: 'disconnected',
+        disconnected_at: new Date(),
+      });
+
+      logger.info('Gmail integration disconnected via fallback', {
         integration_id: integration.id,
-        suggestions_cleared,
-        scan_cancelled,
       });
 
       return {
@@ -384,8 +375,8 @@ export function registerGmailHandlers(
         data: {
           disconnected: true,
           integration_id: integration.id,
-          suggestions_cleared: suggestions_cleared,
-          scan_cancelled: scan_cancelled,
+          suggestions_cleared: 0,
+          scan_cancelled: false,
         },
       };
     },

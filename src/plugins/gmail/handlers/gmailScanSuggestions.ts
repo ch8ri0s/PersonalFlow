@@ -6,7 +6,7 @@
  * Story 5.7: Enhanced with smart scoring, name parsing, and contact classification.
  */
 import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { GmailHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../../electron/windowManager';
@@ -30,8 +30,8 @@ const pipeline = new ContactSuggestionPipeline();
 
 /** Create contact suggestions from the most recent Gmail scan results. */
 export async function createSuggestionsFromScan(
-  gmailScanService: NonNullable<Services['gmailScanService']>,
-  suggestionRepo: NonNullable<Services['suggestionRepository']>
+  gmailScanService: NonNullable<GmailHandlerServices['gmailScanService']>,
+  suggestionRepo: NonNullable<GmailHandlerServices['suggestionRepository']>
 ): Promise<SuggestionCreationResult> {
   const contactsResult = gmailScanService.getDiscoveredContacts();
   logger.info('createSuggestionsFromScan', {
@@ -55,8 +55,8 @@ export async function createSuggestionsFromScan(
  * is somehow emitted more than once for the same scan.
  */
 function setupScanProgressListener(
-  gmailScanService: NonNullable<Services['gmailScanService']>,
-  services: Services
+  gmailScanService: NonNullable<GmailHandlerServices['gmailScanService']>,
+  services: GmailHandlerServices
 ): void {
   const mainWindow = getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -98,7 +98,7 @@ function setupScanProgressListener(
 /** Register Gmail scan-related IPC handlers (extracted from registerGmailHandlers). */
 export function registerGmailScanHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: GmailHandlerServices
 ): string[] {
   // Story 15.3: Wire activity registry into suggestion pipeline
   if (services.activityRegistryService) {
@@ -119,6 +119,8 @@ export function registerGmailScanHandlers(
       return await gmailScanService.startScan({
         incremental: params.incremental,
         max_emails: params.max_emails,
+        since: params.since,
+        max_unique_senders: params.max_unique_senders,
       });
     },
   });

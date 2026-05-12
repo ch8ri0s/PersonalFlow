@@ -19,6 +19,12 @@ import type {
   InferredRelation,
 } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import {
+  isCompany,
+  isContact,
+  isEmail,
+  isPhone,
+} from '../entityType';
 
 export class RelationshipInferenceService extends BaseService {
   constructor(
@@ -53,11 +59,11 @@ export class RelationshipInferenceService extends BaseService {
         const entity = entityResult.data;
         const inferences: InferredRelation[] = [];
 
-        if (entity.type === 'Contact') {
+        if (isContact(entity)) {
           await this.inferContactRelationships(entity, inferences);
-        } else if (entity.type === 'Company') {
+        } else if (isCompany(entity)) {
           await this.inferCompanyRelationships(entity, inferences);
-        } else if (entity.type === 'Email') {
+        } else if (isEmail(entity)) {
           await this.inferEmailRelationships(entity, inferences);
         }
 
@@ -92,7 +98,7 @@ export class RelationshipInferenceService extends BaseService {
     if (!emailEntities.data) return;
 
     emailEntities.data.forEach((emailEntity: any) => {
-      if (emailEntity.type === 'Email' && emailEntity.id !== entity.id) {
+      if (isEmail(emailEntity) && emailEntity.id !== entity.id) {
         inferences.push({
           from_entity_id: entity.id,
           to_entity_id: emailEntity.id,
@@ -153,7 +159,7 @@ export class RelationshipInferenceService extends BaseService {
     if (!phoneSearch.data) return;
 
     phoneSearch.data.forEach((phoneEntity: any) => {
-      if (phoneEntity.type === 'Phone' && phoneEntity.id !== entity.id) {
+      if (isPhone(phoneEntity) && phoneEntity.id !== entity.id) {
         inferences.push({
           from_entity_id: entity.id,
           to_entity_id: phoneEntity.id,

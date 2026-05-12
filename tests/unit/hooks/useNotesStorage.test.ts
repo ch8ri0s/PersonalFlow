@@ -52,7 +52,7 @@ describe('useNotesStorage', () => {
     expect(result.current.isLoading).toBe(false);
     expect(result.current.notesInfo).toEqual({ notesPath: mockNotesPath });
     expect(result.current.error).toBeNull();
-    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:get-notes-path', {});
+    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:getNotesPath', {});
   });
 
   it('should set error when fetch fails', async () => {
@@ -108,7 +108,7 @@ describe('useNotesStorage', () => {
     expect(result.current.notesInfo?.notesPath).toBe(newPath);
     expect(result.current.actionError).toBeNull();
     expect(mockInvoke).toHaveBeenCalledWith(
-      'kg:settings:change-notes-path',
+      'kg:settings:changeNotesPath',
       {}
     );
   });
@@ -196,7 +196,7 @@ describe('useNotesStorage', () => {
     });
 
     expect(mockInvoke).toHaveBeenCalledWith(
-      'kg:settings:show-notes-folder',
+      'kg:settings:showNotesFolder',
       {}
     );
     expect(result.current.actionError).toBeNull();

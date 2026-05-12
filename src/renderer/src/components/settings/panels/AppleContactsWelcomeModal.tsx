@@ -27,6 +27,9 @@ interface ImportResult {
   updated: number;
   conflicts: number;
   errors: number;
+  skippedContactMethods?: {
+    invalidEmails: number;
+  };
 }
 
 const conflictCount = (c: number | unknown[]) =>
@@ -82,11 +85,15 @@ export const AppleContactsWelcomeModal: React.FC<
 
       if (result.success && result.data) {
         const d = result.data;
+        const invalidEmails = d.skipped_contact_methods?.invalid_emails ?? 0;
         const stats: ImportResult = {
           created: d.created,
           updated: d.updated,
           conflicts: conflictCount(d.conflicts),
           errors: errorCount(d.errors),
+          ...(invalidEmails > 0 && {
+            skippedContactMethods: { invalidEmails },
+          }),
         };
 
         // Save import timestamp and stats
@@ -304,6 +311,23 @@ export const AppleContactsWelcomeModal: React.FC<
                 )}
               </p>
             )}
+
+            {/* Skipped contact methods (invalid emails) — non-blocking informational */}
+            {importResult.skippedContactMethods &&
+              importResult.skippedContactMethods.invalidEmails > 0 && (
+                <p
+                  className="text-xs text-muted-foreground"
+                  data-testid="welcome-modal-skipped-contact-methods"
+                >
+                  {t(
+                    'settings.integrations.macContacts.welcome.skippedContactMethods',
+                    { count: importResult.skippedContactMethods.invalidEmails }
+                  )}{' '}
+                  {t(
+                    'settings.integrations.macContacts.welcome.skippedContactMethodsHint'
+                  )}
+                </p>
+              )}
           </div>
         )}
 

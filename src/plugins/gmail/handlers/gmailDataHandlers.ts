@@ -4,7 +4,7 @@
  * Split from gmailHandlers.ts for max-lines compliance
  */
 import { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { GmailHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { Entity } from '../../../services/kg/EntityService.types';
@@ -15,7 +15,7 @@ import {
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 
 async function getGmailIntegration(
-  entityService: Services['kgEntityService']
+  entityService: GmailHandlerServices['kgEntityService']
 ): Promise<Entity | null> {
   const result = await entityService?.queryEntities({
     type: 'Integration',
@@ -27,7 +27,7 @@ async function getGmailIntegration(
 
 export function registerGmailDataHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: GmailHandlerServices
 ): string[] {
   const channels: string[] = [];
   // Gmail: Get Contact Suggestions

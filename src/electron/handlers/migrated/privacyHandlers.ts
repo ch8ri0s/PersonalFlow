@@ -11,7 +11,7 @@
  * and network allowlist verification.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { PrivacyHandlerServices } from './privacy-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ConsentService } from '../../../services/kg/privacy/ConsentService';
@@ -54,7 +54,7 @@ export function getSharedTelemetryService(): Promise<TelemetryService> {
 
 export function registerPrivacyHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: PrivacyHandlerServices
 ): void {
   // Lazily create services from available services
   let consentService: ConsentService | null = null;

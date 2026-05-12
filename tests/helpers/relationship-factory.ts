@@ -8,7 +8,7 @@
  */
 
 import { faker } from '@faker-js/faker';
-import type { Relation } from '../../src/types/knowledgeGraph';
+import type { Relation } from '../../src/services/kg/RelationshipService.types';
 import type { Entity } from '../../src/types/kg/entity.types';
 
 export interface RelationFactoryOptions {
@@ -56,8 +56,9 @@ export class RelationshipFactory {
       properties: options.properties || {},
       confidence: 1.0,
       source: 'test',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      // created_at / updated_at are DB-managed (DEFAULT CURRENT_TIMESTAMP)
+      // and the canonical Relation shape expects Date | undefined here, not
+      // string. Drop them from the factory; seedRelations supplies its own.
     };
   }
 

@@ -162,16 +162,16 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
     );
     await contactRelationService.initialize();
 
-    workflowService = new ContactWorkflowService(
-      dbService,
+    workflowService = new ContactWorkflowService({
+      db: dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
       contactRelationService,
-      mockOpikService
-    );
+      opikService: mockOpikService,
+    });
 
     await workflowService.initialize();
   }

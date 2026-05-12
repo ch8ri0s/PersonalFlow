@@ -1,0 +1,625 @@
+/**
+ * GmailOAuthService — focused unit tests on the stateful sub-service.
+ *
+ * Phase B added a `GmailOAuthService` class that owns the OAuth lifecycle
+ * (refresh-promise dedup, expiry math, keychain I/O). These tests exercise
+ * invariants that were previously locked behind `GmailService`'s public
+ * surface — most notably the single-flight refresh promise, which used to
+ * require sequencing two `gmailService.refreshTokens()` calls through the
+ * facade and inferring sharing from network-fetch counts. Going through
+ * the sub-service directly lets each test target one invariant.
+ *
+ * Out of scope here (covered by GmailService.oauth.test.ts and
+ * GmailService.token-lifecycle.test.ts):
+ *   - Full OAuth start flow / callback handling
+ *   - PKCE code-verifier <-> code-challenge plumbing
+ *   - keychain serialization round-trips
+ */
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { GmailOAuthService } from '../../../../../../src/plugins/gmail/services/oauth/GmailOAuthService';
+import type { OAuthTokens } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthTypes';
+import type { EntityService } from '../../../../../../src/services/kg/EntityServiceFacade';
+import type { SettingsService } from '../../../../../../src/services/kg/SettingsService';
+import type { SecureStorage } from '../../../../../../src/plugins/core/ElectronConnectorContext';
+import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
+
+vi.mock('electron', () => ({
+  shell: { openExternal: vi.fn().mockResolvedValue(undefined) },
+  safeStorage: {
+    isEncryptionAvailable: vi.fn().mockReturnValue(true),
+    encryptString: vi.fn((s: string) => Buffer.from(s)),
+    decryptString: vi.fn((b: Buffer) => b.toString()),
+  },
+}));
+
+vi.mock('../../../../../../src/electron/oauth/OAuthRedirectHandler', () => ({
+  OAuthRedirectHandler: {
+    getInstance: vi.fn().mockReturnValue({
+      startLoopbackServer: vi.fn(),
+      registerCallback: vi.fn(),
+      unregisterCallback: vi.fn(),
+      stopLoopbackServer: vi.fn(),
+    }),
+  },
+}));
+
+global.fetch = vi.fn();
+
+const INTEGRATION_ID = 'integration-phase-b';
+const KEYCHAIN_SERVICE = 'personalflow-gmail-oauth';
+
+function makeTokens(overrides: Partial<OAuthTokens> = {}): OAuthTokens {
+  return {
+    access_token: 'ya29.access',
+    refresh_token: '1//refresh',
+    token_type: 'Bearer',
+    expires_in: 3600,
+    expires_at: new Date(Date.now() + 3600 * 1000),
+    scope: 'https://www.googleapis.com/auth/gmail.readonly',
+    ...overrides,
+  };
+}
+
+interface Harness {
+  service: GmailOAuthService;
+  entityService: EntityService;
+  settingsService: SettingsService;
+  secureStorage: SecureStorage;
+}
+
+function buildHarness(): Harness {
+  const entityService = {
+    createEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: { id: INTEGRATION_ID, properties: {} },
+    }),
+    getEntity: vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        id: INTEGRATION_ID,
+        properties: {
+          provider: 'gmail',
+          status: 'connected',
+          client_id: 'test-client-id',
+          redirect_uri: 'http://127.0.0.1:54321/callback',
+        },
+      },
+    }),
+    updateEntity: vi.fn().mockResolvedValue({ success: true }),
+    queryEntities: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { entities: [] } }),
+    deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+  } as unknown as EntityService;
+
+  const settingsService = {
+    getSetting: vi.fn().mockResolvedValue({ success: false }),
+    setSetting: vi.fn().mockResolvedValue({ success: true }),
+    deleteSetting: vi.fn().mockResolvedValue({ success: true }),
+  } as unknown as SettingsService;
+
+  const secureStorage: SecureStorage = {
+    setPassword: vi.fn().mockResolvedValue(undefined),
+    getPassword: vi.fn().mockResolvedValue(null),
+    deletePassword: vi.fn().mockResolvedValue(true),
+  };
+
+  return {
+    service: new GmailOAuthService(
+      entityService,
+      settingsService,
+      secureStorage
+    ),
+    entityService,
+    settingsService,
+    secureStorage,
+  };
+}
+
+/** Stub the keychain to return given tokens for the test integration. */
+function primeKeychainTokens(
+  secureStorage: SecureStorage,
+  tokens: OAuthTokens
+): void {
+  (secureStorage.getPassword as ReturnType<typeof vi.fn>).mockImplementation(
+    async (service: string, account: string) => {
+      if (service === KEYCHAIN_SERVICE && account === INTEGRATION_ID) {
+        return JSON.stringify(tokens);
+      }
+      return null;
+    }
+  );
+}
+
+describe('GmailOAuthService', () => {
+  withGoogleClientIdEnv();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Constructor invariants
+  // ──────────────────────────────────────────────────────────────────────
+  describe('constructor', () => {
+    it('throws when entityService is missing', () => {
+      const settingsService = {} as SettingsService;
+      const secureStorage = {} as SecureStorage;
+      expect(
+        () =>
+          new GmailOAuthService(
+            null as unknown as EntityService,
+            settingsService,
+            secureStorage
+          )
+      ).toThrow(/EntityService is required/);
+    });
+
+    it('throws when settingsService is missing', () => {
+      const entityService = {} as EntityService;
+      const secureStorage = {} as SecureStorage;
+      expect(
+        () =>
+          new GmailOAuthService(
+            entityService,
+            null as unknown as SettingsService,
+            secureStorage
+          )
+      ).toThrow(/SettingsService is required/);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // isAuthenticated — 5-minute expiry buffer
+  // ──────────────────────────────────────────────────────────────────────
+  describe('isAuthenticated', () => {
+    it('returns false when no tokens in keychain', async () => {
+      const { service } = buildHarness();
+      // Default getPassword returns null → no tokens
+      await expect(service.isAuthenticated(INTEGRATION_ID)).resolves.toBe(
+        false
+      );
+    });
+
+    it('returns true when expires_at is far in the future', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({ expires_at: new Date(Date.now() + 60 * 60 * 1000) })
+      );
+      await expect(service.isAuthenticated(INTEGRATION_ID)).resolves.toBe(true);
+    });
+
+    it('returns false when expires_at is within the 5-minute buffer', async () => {
+      const { service, secureStorage } = buildHarness();
+      // 4 minutes in the future — inside the 5-minute buffer
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({ expires_at: new Date(Date.now() + 4 * 60 * 1000) })
+      );
+      await expect(service.isAuthenticated(INTEGRATION_ID)).resolves.toBe(
+        false
+      );
+    });
+
+    it('returns false when expires_at is already past', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({ expires_at: new Date(Date.now() - 60 * 1000) })
+      );
+      await expect(service.isAuthenticated(INTEGRATION_ID)).resolves.toBe(
+        false
+      );
+    });
+
+    it('returns true when no expires_at field is present (assume valid)', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({ expires_at: undefined, expires_in: undefined })
+      );
+      await expect(service.isAuthenticated(INTEGRATION_ID)).resolves.toBe(true);
+    });
+
+    it('returns false when access_token is empty even with future expires_at', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: '',
+          expires_at: new Date(Date.now() + 60 * 60 * 1000),
+        })
+      );
+      await expect(service.isAuthenticated(INTEGRATION_ID)).resolves.toBe(
+        false
+      );
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // getValidAccessToken — refresh decision matrix
+  // ──────────────────────────────────────────────────────────────────────
+  describe('getValidAccessToken refresh decision', () => {
+    it('returns the cached access_token without refreshing when expires_at is in the future', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'still-valid',
+          expires_at: new Date(Date.now() + 30 * 60 * 1000),
+        })
+      );
+
+      const result = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('still-valid');
+      // No refresh attempt — fetch must not be called
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('refreshes when expires_at is past and returns the new access_token', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'expired',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'fresh',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      const result = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('fresh');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes when expires_at is missing but refresh_token is present', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'unknown-expiry',
+          refresh_token: 'rt',
+          expires_at: undefined,
+          expires_in: undefined,
+        })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'rotated',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      const result = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('rotated');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT refresh when expires_at is missing and refresh_token is also missing', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'lone-access',
+          refresh_token: undefined,
+          expires_at: undefined,
+          expires_in: undefined,
+        })
+      );
+
+      const result = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('lone-access');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Single-flight refresh — the headline Phase B invariant
+  // ──────────────────────────────────────────────────────────────────────
+  describe('single-flight refresh promise', () => {
+    it('coalesces concurrent getValidAccessToken calls into one network refresh', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'expired',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      // Hold the fetch open until we've launched all three callers, then
+      // resolve. If the in-flight promise is shared, only one fetch ever
+      // starts; if it's not, three fetches kick off in parallel.
+      let resolveFetch: ((value: unknown) => void) | undefined;
+      (global.fetch as ReturnType<typeof vi.fn>).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          })
+      );
+
+      const p1 = service.getValidAccessToken(INTEGRATION_ID);
+      const p2 = service.getValidAccessToken(INTEGRATION_ID);
+      const p3 = service.getValidAccessToken(INTEGRATION_ID);
+
+      // All three should be pending; only one fetch in flight.
+      // Yield once so the in-flight refresh attempts can start.
+      await new Promise((r) => setImmediate(r));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      resolveFetch!({
+        ok: true,
+        json: async () => ({
+          access_token: 'shared',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
+      expect(r1.data).toBe('shared');
+      expect(r2.data).toBe('shared');
+      expect(r3.data).toBe('shared');
+      // Still only one HTTP call total
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears the in-flight entry on success so a later call refreshes again', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'expired',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'first-rotation',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'second-rotation',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        });
+
+      const r1 = await service.getValidAccessToken(INTEGRATION_ID);
+      const r2 = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(r1.data).toBe('first-rotation');
+      expect(r2.data).toBe('second-rotation');
+      // Two distinct HTTP refreshes — the cache was cleared between calls
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('clears the in-flight entry on failure so a retry can attempt a fresh refresh', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'expired',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      // First refresh: 500 error → triggers the catch branch.
+      // Second refresh: success → proves the failed promise was evicted.
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          ok: false,
+          text: async () => 'transient server error',
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'recovered',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        });
+
+      const r1 = await service.getValidAccessToken(INTEGRATION_ID);
+      expect(r1.success).toBe(false);
+
+      const r2 = await service.getValidAccessToken(INTEGRATION_ID);
+      expect(r2.success).toBe(true);
+      expect(r2.data).toBe('recovered');
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('isolates refresh state per integration_id', async () => {
+      const { service, secureStorage } = buildHarness();
+      // Two different integrations, both with expired tokens
+      (
+        secureStorage.getPassword as ReturnType<typeof vi.fn>
+      ).mockImplementation(async (svc: string, account: string) => {
+        if (svc !== KEYCHAIN_SERVICE) return null;
+        if (account === 'a' || account === 'b') {
+          return JSON.stringify(
+            makeTokens({
+              access_token: `expired-${account}`,
+              refresh_token: `rt-${account}`,
+              expires_at: new Date(Date.now() - 60 * 1000),
+            })
+          );
+        }
+        return null;
+      });
+
+      (global.fetch as ReturnType<typeof vi.fn>)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'fresh-a',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'fresh-b',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        });
+
+      const [ra, rb] = await Promise.all([
+        service.getValidAccessToken('a'),
+        service.getValidAccessToken('b'),
+      ]);
+
+      expect(ra.data).toBe('fresh-a');
+      expect(rb.data).toBe('fresh-b');
+      // Two integrations → two refreshes (no cross-integration coalescing)
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Refresh error mapping
+  // ──────────────────────────────────────────────────────────────────────
+  describe('refresh error mapping', () => {
+    it('surfaces OAUTH_REAUTH_REQUIRED when Google returns invalid_grant', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: false,
+        text: async () =>
+          JSON.stringify({
+            error: 'invalid_grant',
+            error_description: 'Token expired or revoked',
+          }),
+      });
+
+      const result = await service.refreshTokens(INTEGRATION_ID);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('OAUTH_REAUTH_REQUIRED');
+    });
+
+    it('returns generic failure for non-JSON error responses', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: false,
+        text: async () => 'Internal Server Error',
+      });
+
+      const result = await service.refreshTokens(INTEGRATION_ID);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Internal Server Error');
+    });
+
+    it('rejects refresh when no refresh_token is stored', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          refresh_token: undefined,
+          expires_at: new Date(Date.now() - 60 * 1000),
+        })
+      );
+
+      const result = await service.refreshTokens(INTEGRATION_ID);
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No refresh token');
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // Disconnect — tokens deleted from keychain, integration status updated
+  // ──────────────────────────────────────────────────────────────────────
+  describe('disconnect', () => {
+    it('deletes tokens from keychain and marks integration disconnected', async () => {
+      const { service, entityService, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({ refresh_token: 'rt-to-revoke' })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+      });
+
+      const result = await service.disconnect(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(secureStorage.deletePassword).toHaveBeenCalledWith(
+        KEYCHAIN_SERVICE,
+        INTEGRATION_ID
+      );
+      expect(entityService.updateEntity).toHaveBeenCalledWith(
+        INTEGRATION_ID,
+        expect.objectContaining({
+          status: 'disconnected',
+          disconnected_at: expect.any(Date),
+        })
+      );
+    });
+
+    it('still completes disconnect when Google revoke endpoint fails (best-effort)', async () => {
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(secureStorage, makeTokens({ refresh_token: 'rt' }));
+      (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new Error('network down')
+      );
+
+      const result = await service.disconnect(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      // Tokens were still deleted locally
+      expect(secureStorage.deletePassword).toHaveBeenCalledWith(
+        KEYCHAIN_SERVICE,
+        INTEGRATION_ID
+      );
+    });
+  });
+});

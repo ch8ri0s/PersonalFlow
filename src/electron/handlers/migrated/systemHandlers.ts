@@ -6,15 +6,16 @@
 import { shell, app } from 'electron';
 import * as path from 'path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { SystemHandlerServices } from './system-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { DatabaseEncryptionService } from '../../../services/database/security/DatabaseEncryptionService';
+import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
 
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: SystemHandlerServices
 ): void {
   // ===== OPEN EXTERNAL URL =====
   factory.register({
@@ -151,7 +152,7 @@ export function registerSystemHandlers(
         // For Company + contact_count sort, use a dedicated SQL query with JOIN
         // because EntityQueryBuilder can't sort by computed aggregates
         if (
-          params.type === 'Company' &&
+          isCompany(params) &&
           sortField === 'contact_count' &&
           services.db &&
           !params.lightweight
@@ -240,11 +241,14 @@ export function registerSystemHandlers(
           !params.lightweight
         ) {
           let transformedEntities: any[];
-          if (params.type === 'Contact') {
+          // EntityService.queryEntities and EntityProjectionService.project*
+          // now both consume the canonical KG Entity (src/types/kg/entity.types),
+          // so no cast is needed (Phase 4 A1.1 — Entity-shape unification).
+          if (isContact(params)) {
             transformedEntities = await services.entityProjectionService.projectContacts(
               result.data.entities
             );
-          } else if (params.type === 'Company') {
+          } else if (isCompany(params)) {
             transformedEntities = await services.entityProjectionService.projectCompanies(
               result.data.entities
             );

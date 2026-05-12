@@ -92,14 +92,14 @@ describe('Settings Export Database Handler (AC4)', () => {
     registerSettingsHandlers(factory, mockServices);
   });
 
-  describe('kg:settings:export-database', () => {
+  describe('kg:settings:exportDatabase', () => {
     it('should be registered as a handler', () => {
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       expect(handler).toBeDefined();
     });
 
     it('should have a restrictive rate limit', () => {
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       expect(handler.rateLimit.maxRequests).toBe(5);
     });
 
@@ -111,7 +111,7 @@ describe('Settings Export Database Handler (AC4)', () => {
       mockFs.existsSync.mockReturnValue(false); // No WAL file
       mockFs.copyFileSync.mockReturnValue(undefined);
 
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       const result = await handler.handler();
 
       expect(result.success).toBe(true);
@@ -144,7 +144,7 @@ describe('Settings Export Database Handler (AC4)', () => {
       } as unknown as IPCHandlerFactory;
       registerSettingsHandlers(factory, mockServices);
 
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       const result = await handler.handler();
 
       expect(result.success).toBe(true);
@@ -163,7 +163,7 @@ describe('Settings Export Database Handler (AC4)', () => {
         filePath: undefined as any,
       });
 
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       const result = await handler.handler();
 
       expect(result.success).toBe(false);
@@ -179,7 +179,7 @@ describe('Settings Export Database Handler (AC4)', () => {
         throw new Error('Permission denied');
       });
 
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       const result = await handler.handler();
 
       expect(result.success).toBe(false);
@@ -194,7 +194,7 @@ describe('Settings Export Database Handler (AC4)', () => {
       mockFs.existsSync.mockReturnValue(false);
       mockFs.copyFileSync.mockReturnValue(undefined);
 
-      const handler = registeredHandlers.get('kg:settings:export-database');
+      const handler = registeredHandlers.get('kg:settings:exportDatabase');
       await handler.handler();
 
       // The key assertion: we use copyFileSync which copies raw bytes

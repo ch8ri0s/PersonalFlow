@@ -41,7 +41,7 @@ export function useEncryption(): UseEncryptionReturn {
     setIsLoading(true);
     setError(null);
     try {
-      const result = await settingsClient['get-encryption-status']();
+      const result = await settingsClient.getEncryptionStatus();
       if (result?.success && result.data) {
         setEncryptionInfo(formatCamelCase(result.data as any));
       } else {

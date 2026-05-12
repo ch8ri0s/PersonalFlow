@@ -7,7 +7,7 @@
  */
 import { z } from 'zod';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { TagHandlerServices } from './tag-services.types';
 import { logger } from '../../../utils/logger';
 import { EntityRepository } from '../../../repositories/EntityRepository';
 
@@ -21,7 +21,7 @@ type TagListParams = z.infer<typeof tagListSchema>;
 
 export function registerTagHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: TagHandlerServices
 ): void {
   factory.register({
     channel: 'tag:list',

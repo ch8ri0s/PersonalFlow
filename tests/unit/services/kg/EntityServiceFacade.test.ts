@@ -14,6 +14,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { EntityEventEmitter } from '../../../../src/services/kg/events/EntityEventEmitter';
 
 // Unmock better-sqlite3 for repository tests - we need the real implementation
 vi.unmock('better-sqlite3');
@@ -65,7 +66,6 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         embedding BLOB,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'manual',
-        encrypted_properties TEXT,
         valid_from DATETIME,
         valid_to DATETIME,
         is_current INTEGER DEFAULT 1,
@@ -236,6 +236,25 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(facade).toHaveProperty('entityCache');
       expect(facade).toHaveProperty('contactList');
       expect(facade).toHaveProperty('entityValidation');
+    });
+
+    it('exposes onEntityEvent as a passthrough to the underlying emitter', () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('created', handler);
+
+      expect(emitter.getHandlerCount('created')).toBe(1);
     });
   });
 
@@ -416,6 +435,65 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       });
 
       expect(result.data?.source).toBe('csv_import');
+    });
+
+    it('emits a "created" event after createEntity success with the new entity in the payload', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('created', handler);
+
+      const result = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Test',
+        last_name: 'User',
+      });
+
+      expect(result.success).toBe(true);
+      // Allow the post-commit emit + Promise.allSettled chain to flush
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(handler.mock.calls[0][0].entity.id).toBe(result.data!.id);
+      expect(handler.mock.calls[0][0].entity.type).toBe('Contact');
+      expect(handler.mock.calls[0][0].timestamp).toBeInstanceOf(Date);
+    });
+
+    it('does NOT emit "created" when createEntity fails (e.g., database error)', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('created', handler);
+
+      // Close the database to force a failure
+      db.close();
+
+      const result = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Should',
+        last_name: 'Fail',
+      });
+
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
     });
   });
 
@@ -641,6 +719,75 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.data?.properties.last_name).toBe('Update');
       expect(result.data?.properties.email).toBe('partial@example.com');
       expect(result.data?.properties.bio).toBe('Updated bio only');
+    });
+
+    it('emits an "updated" event after updateEntity success with {entity, oldEntity} payload', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+
+      // Seed an entity
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Original',
+        last_name: 'Name',
+      });
+      expect(created.success).toBe(true);
+
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const updated = await facadeWithEmitter.updateEntity(created.data!.id, {
+        first_name: 'Renamed',
+      });
+      expect(updated.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      const payload = handler.mock.calls[0][0];
+      expect(payload.entity.id).toBe(created.data!.id);
+      // The new entity reflects the update
+      expect(
+        payload.entity.properties?.first_name ?? payload.entity.first_name
+      ).toBe('Renamed');
+      // The old entity reflects the pre-update state
+      expect(payload.oldEntity).toBeDefined();
+      expect(
+        payload.oldEntity.properties?.first_name ?? payload.oldEntity.first_name
+      ).toBe('Original');
+      expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('does NOT emit "updated" when updateEntity fails', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('updated', handler);
+
+      const result = await facadeWithEmitter.updateEntity('non-existent-id', {
+        first_name: 'X',
+      });
+
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
     });
   });
 

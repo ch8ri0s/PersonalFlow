@@ -91,7 +91,7 @@ export const NWayMergeView: React.FC<NWayMergeViewProps> = ({
         .filter((c) => c.entity_id !== representativeEntityId)
         .map((c) => c.entity_id);
 
-      const response: any = await mergeDirectClient.executeWithSelections({
+      const response = await mergeDirectClient.executeWithSelections({
         duplicateGroupId,
         representativeEntityId,
         duplicateEntityIds,

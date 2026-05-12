@@ -299,7 +299,7 @@ describe('Preload API Integration Tests', () => {
       // settings.getAll
       kg.settings.getAll();
       expect(mockIpcRenderer.invoke).toHaveBeenCalledWith(
-        'kg:settings:get-all'
+        'kg:settings:getAll'
       );
 
       mockIpcRenderer.invoke.mockClear();

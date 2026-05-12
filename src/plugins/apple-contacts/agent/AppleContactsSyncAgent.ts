@@ -7,6 +7,7 @@
 
 import { logger } from '../../../utils/logger';
 import type { Entity } from '../../../services/kg/EntityService.types';
+import { validateEmail } from '../../../shared/validation/contactFields';
 import type { AppleContact } from '../services/AppleContactsSyncService';
 
 export interface SyncEnrichmentResult {
@@ -110,6 +111,11 @@ export class ContactValidationAgent implements IAgent {
 
   /**
    * Validate email formats
+   *
+   * Skips empty entries (the canonical `validateEmail` rejects empty
+   * strings as `{ valid: false, error: 'Email is required' }`, which
+   * would surface as a confusing "Invalid email format: " warning for
+   * Apple Contacts that legitimately have an empty email slot).
    */
   private validateEmailFormats(
     contact: AppleContact,
@@ -118,7 +124,8 @@ export class ContactValidationAgent implements IAgent {
     if (!contact.emailAddresses) return;
 
     for (const email of contact.emailAddresses) {
-      if (!this.isValidEmail(email.value)) {
+      if (!email.value) continue;
+      if (!validateEmail(email.value).valid) {
         warnings.push(`Invalid email format: ${email.value}`);
       }
     }
@@ -138,11 +145,6 @@ export class ContactValidationAgent implements IAgent {
 
   getConfidence(): number {
     return 0.95;
-  }
-
-  private isValidEmail(email: string): boolean {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
   }
 }
 

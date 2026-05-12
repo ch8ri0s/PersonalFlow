@@ -41,8 +41,7 @@ export const KG_SCHEMA = `
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted_at DATETIME,
     created_by TEXT,
-    updated_by TEXT,
-    encrypted_properties TEXT
+    updated_by TEXT
   );
 
   CREATE TABLE IF NOT EXISTS relations (
@@ -217,15 +216,15 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   await contactRelationService.initialize();
 
   // Initialize workflow services with all required dependencies
-  const contactWorkflowService = new ContactWorkflowService(
-    dbService,
+  const contactWorkflowService = new ContactWorkflowService({
+    db: dbService,
     entityService,
     relationshipService,
     searchService,
     validationService,
     transactionManager,
-    contactRelationService
-  );
+    contactRelationService,
+  });
   await contactWorkflowService.initialize();
 
   // Create repositories for EntityMergeService

@@ -73,15 +73,15 @@ describe('Contact Creation - Comprehensive Database Validation', () => {
       searchService
     );
 
-    contactWorkflowService = new ContactWorkflowService(
-      dbService,
+    contactWorkflowService = new ContactWorkflowService({
+      db: dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
-      contactRelationService
-    );
+      contactRelationService,
+    });
     await contactWorkflowService.initialize();
   });
 

@@ -595,51 +595,41 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
   }
 
-  /** Collect company IDs linked to contacts via works_at relations */
-  private collectLinkedCompanyIds(contactIds: string[]): Set<string> {
-    const companyIds = new Set<string>();
-    for (let i = 0; i < contactIds.length; i += 500) {
-      const chunk = contactIds.slice(i, i + 500);
-      const placeholders = chunk.map(() => '?').join(',');
-      const rows = this.executeQuery<{ to_entity_id: string }>(
-        `SELECT DISTINCT to_entity_id FROM relations
-         WHERE from_entity_id IN (${placeholders})
-           AND relation_type = 'works_at'
-           AND deleted_at IS NULL`,
-        chunk
-      );
-      for (const row of rows) {
-        companyIds.add(row.to_entity_id);
-      }
-    }
-    return companyIds;
+  /**
+   * Collect company IDs linked to contacts via works_at relations.
+   * Delegates to RelationshipService so the chunked-IN query stays inside
+   * the repository layer instead of bypassing it with raw SQL.
+   */
+  private async collectLinkedCompanyIds(
+    contactIds: string[]
+  ): Promise<Set<string>> {
+    const result = await this.relationshipService.findToEntityIdsByFromIds(
+      contactIds,
+      'works_at'
+    );
+    return new Set(result.success && result.data ? result.data : []);
   }
 
-  /** Find and delete orphan companies with no active works_at relations */
+  /**
+   * Find and delete orphan companies with no active works_at relations.
+   * Delegates to RelationshipService for the orphan-detection query so the
+   * chunked-IN logic lives in the repository layer.
+   */
   private async deleteOrphanCompanies(
     companyIds: Set<string>
   ): Promise<number> {
+    if (companyIds.size === 0) return 0;
+    const orphanResult = await this.relationshipService.findOrphanedEntityIds(
+      [...companyIds],
+      'works_at'
+    );
+    const orphanIds =
+      orphanResult.success && orphanResult.data ? orphanResult.data : [];
+
     let count = 0;
-    const companyIdList = [...companyIds];
-    for (let i = 0; i < companyIdList.length; i += 500) {
-      const chunk = companyIdList.slice(i, i + 500);
-      const placeholders = chunk.map(() => '?').join(',');
-      const orphans = this.executeQuery<{ id: string }>(
-        `SELECT id FROM entities
-         WHERE id IN (${placeholders})
-           AND is_current = 1
-           AND id NOT IN (
-             SELECT DISTINCT to_entity_id FROM relations
-             WHERE relation_type = 'works_at' AND deleted_at IS NULL
-           )`,
-        chunk
-      );
-      for (const orphan of orphans) {
-        const r = await this.entityService
-          .deleteEntity(orphan.id)
-          .catch(() => null);
-        if (r?.success) count++;
-      }
+    for (const id of orphanIds) {
+      const r = await this.entityService.deleteEntity(id).catch(() => null);
+      if (r?.success) count++;
     }
     return count;
   }
@@ -658,7 +648,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
         const contactIds = await this.syncStateRepo.deleteAll();
         const companyIds =
           contactIds.length > 0
-            ? this.collectLinkedCompanyIds(contactIds)
+            ? await this.collectLinkedCompanyIds(contactIds)
             : new Set<string>();
 
         // Soft-delete contact entities (cascades relations)

@@ -58,6 +58,15 @@ export interface AppleImportResult {
   errors: number | string[];
   processing_time_ms?: number;
   processingTimeMs?: number;
+  /**
+   * Counts of raw values skipped because they failed format validation
+   * (e.g. Exchange Legacy DNs in the email field). Optional for
+   * backwards-compatibility with stored result snapshots that pre-date this.
+   */
+  skipped_contact_methods?: {
+    invalid_emails: number;
+    invalid_phones: number;
+  };
 }
 
 export interface AppleSyncStateRaw {

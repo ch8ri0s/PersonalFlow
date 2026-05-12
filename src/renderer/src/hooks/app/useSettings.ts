@@ -177,7 +177,7 @@ export const useSettings = (
   const loadSettings = useCallback(async () => {
     try {
       setIsLoading(true);
-      const result = await settingsClient['get-all']();
+      const result = await settingsClient.getAll();
 
       if (result.success && result.data) {
         const mappedSettings = mapBackendToUI(result.data);

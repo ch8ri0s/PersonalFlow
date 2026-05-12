@@ -12,6 +12,7 @@ import { Users, Building2 } from 'lucide-react';
 import { formatRelativeTime } from '../../utils/dateFormatters';
 import type { RecentEntity } from '../../hooks/domain/useRecentEntities';
 import { useTranslation } from '../../hooks';
+import { isContact } from '../../../../services/kg/entityType';
 
 interface RecentEntitiesListProps {
   /**
@@ -39,10 +40,11 @@ interface EntityListItemProps {
 }
 
 const EntityListItem: React.FC<EntityListItemProps> = ({ entity, onClick }) => {
-  const Icon = entity.type === 'Contact' ? Users : Building2;
-  const iconAriaLabel = entity.type === 'Contact' ? 'Contact' : 'Company';
+  const isContactEntity = isContact(entity);
+  const Icon = isContactEntity ? Users : Building2;
+  const iconAriaLabel = isContactEntity ? 'Contact' : 'Company';
 
-  const entityTypeLabel = entity.type === 'Contact' ? 'contact' : 'company';
+  const entityTypeLabel = isContactEntity ? 'contact' : 'company';
 
   return (
     <li
@@ -111,10 +113,9 @@ export const RecentEntitiesList: React.FC<RecentEntitiesListProps> = ({
   const { tAccessibility } = useTranslation();
 
   const handleEntityClick = (entity: RecentEntity) => {
-    const path =
-      entity.type === 'Contact'
-        ? `/contacts/${entity.id}`
-        : `/companies/${entity.id}`;
+    const path = isContact(entity)
+      ? `/contacts/${entity.id}`
+      : `/companies/${entity.id}`;
     navigate(path);
   };
 

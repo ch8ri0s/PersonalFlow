@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle2, AlertCircle, UserPlus } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { workflowContactClient } from '../../ipc/clients';
+import { validateEmail } from '../../../../shared/validation/contactFields';
 
 type FormState = 'form' | 'success' | 'error';
 
@@ -28,8 +29,6 @@ const INITIAL_FORM_DATA: FormData = {
   company: '',
   jobTitle: '',
 };
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
  * ManualOnboarding page — renders OUTSIDE AppLayout (no sidebar, no header).
@@ -60,7 +59,10 @@ export const ManualOnboarding: React.FC = () => {
       newErrors.firstName = t('onboarding.manual.validation.nameRequired');
     }
 
-    if (formData.email.trim() && !EMAIL_REGEX.test(formData.email.trim())) {
+    if (
+      formData.email.trim() &&
+      !validateEmail(formData.email.trim()).valid
+    ) {
       newErrors.email = t('onboarding.manual.validation.emailInvalid');
     }
 
@@ -72,7 +74,7 @@ export const ManualOnboarding: React.FC = () => {
     setSaving(true);
     try {
       const result = await workflowContactClient.createContact({
-        data: {
+        contact_data: {
           firstName: formData.firstName.trim(),
           lastName: formData.lastName.trim() || undefined,
           email: formData.email.trim() || undefined,

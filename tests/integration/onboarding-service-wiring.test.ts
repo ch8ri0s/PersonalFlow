@@ -153,15 +153,15 @@ async function createTestServices(): Promise<TestServices> {
   );
   await contactRelationService.initialize();
 
-  const contactWorkflowService = new ContactWorkflowService(
-    dbService,
+  const contactWorkflowService = new ContactWorkflowService({
+    db: dbService,
     entityService,
     relationshipService,
     searchService,
     validationService,
     transactionManager,
-    contactRelationService
-  );
+    contactRelationService,
+  });
   await contactWorkflowService.initialize();
 
   return {

@@ -35,8 +35,8 @@ describe('Search IPC Handlers', () => {
         findByEmail: vi.fn(),
         findByPhone: vi.fn(),
         semanticSearch: vi.fn(),
+        fullTextSearch: vi.fn(),
         findDuplicates: vi.fn(),
-        quickSearch: vi.fn(),
         getCompanyDashboard: vi.fn(),
         findPath: vi.fn(),
         findAllPaths: vi.fn(),
@@ -50,22 +50,22 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 12 search handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(12);
+    it('should register all 11 search handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(11);
     });
 
-    it('should register kg:search:by-name handler', () => {
-      expect(registeredHandlers.has('kg:search:by-name')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:by-name');
+    it('should register kg:search:byName handler', () => {
+      expect(registeredHandlers.has('kg:search:byName')).toBe(true);
+      const handler = registeredHandlers.get('kg:search:byName');
       expect(handler.rateLimit).toEqual({
         maxRequests: 200,
         windowMs: 60000,
       });
     });
 
-    it('should register kg:search:by-email handler', () => {
-      expect(registeredHandlers.has('kg:search:by-email')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:by-email');
+    it('should register kg:search:byEmail handler', () => {
+      expect(registeredHandlers.has('kg:search:byEmail')).toBe(true);
+      const handler = registeredHandlers.get('kg:search:byEmail');
       expect(handler.rateLimit).toEqual({
         maxRequests: 200,
         windowMs: 60000,
@@ -108,13 +108,8 @@ describe('Search IPC Handlers', () => {
       });
     });
 
-    it('should register kg:search:quick handler', () => {
-      expect(registeredHandlers.has('kg:search:quick')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:quick');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 300,
-        windowMs: 60000,
-      });
+    it('should NOT register kg:search:quick handler (removed — facade has no quickSearch method)', () => {
+      expect(registeredHandlers.has('kg:search:quick')).toBe(false);
     });
 
     it('should register kg:search:companyDashboard handler', () => {
@@ -145,7 +140,7 @@ describe('Search IPC Handlers', () => {
     });
   });
 
-  describe('kg:search:by-name Handler', () => {
+  describe('kg:search:byName Handler', () => {
     it('should search by name', async () => {
       const mockResult = {
         success: true,
@@ -159,7 +154,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
       const result = await handler.handler({
         name: 'John',
       });
@@ -167,7 +162,6 @@ describe('Search IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
         'John',
-        undefined,
         undefined
       );
     });
@@ -182,7 +176,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
       const result = await handler.handler({
         name: 'John',
         entity_type: 'Contact',
@@ -191,12 +185,14 @@ describe('Search IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
         'John',
-        'Contact',
-        undefined
+        'Contact'
       );
     });
 
-    it('should search by name with limit', async () => {
+    it('should accept limit param (schema-validated, ignored at facade)', async () => {
+      // The schema accepts `limit` for forward compatibility but the facade's
+      // `searchByName(name, entityType?)` does not take a limit — the
+      // underlying EntitySearchService applies its own cap.
       const mockResult = {
         success: true,
         data: [{ id: 'entity-1', type: 'Contact', name: 'John Doe' }],
@@ -206,7 +202,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
       const result = await handler.handler({
         name: 'John',
         limit: 10,
@@ -215,8 +211,7 @@ describe('Search IPC Handlers', () => {
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.searchByName).toHaveBeenCalledWith(
         'John',
-        undefined,
-        10
+        undefined
       );
     });
 
@@ -224,7 +219,7 @@ describe('Search IPC Handlers', () => {
       const servicesWithoutSearch = {} as Services;
       registerSearchHandlers(factory, servicesWithoutSearch);
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
 
       const result = await handler.handler({ name: 'John' });
       expect(result).toMatchObject({
@@ -235,7 +230,7 @@ describe('Search IPC Handlers', () => {
     });
   });
 
-  describe('kg:search:by-email Handler', () => {
+  describe('kg:search:byEmail Handler', () => {
     it('should search by email', async () => {
       const mockResult = {
         success: true,
@@ -249,19 +244,18 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-email');
+      const handler = registeredHandlers.get('kg:search:byEmail');
       const result = await handler.handler({
         email: 'john@example.com',
       });
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalledWith(
-        'john@example.com',
-        undefined
+        'john@example.com'
       );
     });
 
-    it('should search by email with related entities', async () => {
+    it('should accept include_related (schema-validated, ignored at facade)', async () => {
       const mockResult = {
         success: true,
         data: {
@@ -275,16 +269,17 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockResult);
 
-      const handler = registeredHandlers.get('kg:search:by-email');
+      const handler = registeredHandlers.get('kg:search:byEmail');
       const result = await handler.handler({
         email: 'john@example.com',
         include_related: true,
       });
 
       expect(result).toEqual(mockResult);
+      // include_related is dropped — facade's findByEmail returns related
+      // entities by default; the second arg is RequestContext, not boolean.
       expect(mockServices.kgSearchService!.findByEmail).toHaveBeenCalledWith(
-        'john@example.com',
-        true
+        'john@example.com'
       );
     });
   });
@@ -310,12 +305,11 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.findByPhone).toHaveBeenCalledWith(
-        '+1234567890',
-        undefined
+        '+1234567890'
       );
     });
 
-    it('should search by phone with related entities', async () => {
+    it('should accept include_related (schema-validated, ignored at facade)', async () => {
       const mockResult = {
         success: true,
         data: {
@@ -336,9 +330,10 @@ describe('Search IPC Handlers', () => {
       });
 
       expect(result).toEqual(mockResult);
+      // include_related is dropped — facade's findByPhone returns related
+      // entities by default; the second arg is RequestContext, not boolean.
       expect(mockServices.kgSearchService!.findByPhone).toHaveBeenCalledWith(
-        '+1234567890',
-        true
+        '+1234567890'
       );
     });
   });
@@ -374,10 +369,12 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.semanticSearch).toHaveBeenCalledWith(
-        'software developer',
-        undefined,
-        undefined,
-        undefined
+        {
+          query: 'software developer',
+          entity_types: undefined,
+          limit: undefined,
+          similarity_threshold: undefined,
+        }
       );
     });
 
@@ -406,10 +403,12 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.semanticSearch).toHaveBeenCalledWith(
-        'software developer',
-        ['Contact'],
-        undefined,
-        undefined
+        {
+          query: 'software developer',
+          entity_types: ['Contact'],
+          limit: undefined,
+          similarity_threshold: undefined,
+        }
       );
     });
 
@@ -439,10 +438,12 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.semanticSearch).toHaveBeenCalledWith(
-        'software developer',
-        undefined,
-        5,
-        0.8
+        {
+          query: 'software developer',
+          entity_types: undefined,
+          limit: 5,
+          similarity_threshold: 0.8,
+        }
       );
     });
   });
@@ -523,9 +524,11 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
-        'Contact',
-        undefined,
-        undefined
+        {
+          entity_type: 'Contact',
+          properties: undefined,
+          similarity_threshold: undefined,
+        }
       );
     });
 
@@ -565,11 +568,11 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
-        'Contact',
         {
-          email: 'john@example.com',
-        },
-        undefined
+          entity_type: 'Contact',
+          properties: { email: 'john@example.com' },
+          similarity_threshold: undefined,
+        }
       );
     });
 
@@ -591,63 +594,18 @@ describe('Search IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(mockServices.kgSearchService!.findDuplicates).toHaveBeenCalledWith(
-        'Contact',
-        undefined,
-        0.9
+        {
+          entity_type: 'Contact',
+          properties: undefined,
+          similarity_threshold: 0.9,
+        }
       );
     });
   });
 
-  describe('kg:search:quick Handler', () => {
-    it('should perform quick search', async () => {
-      const mockResult = {
-        success: true,
-        data: [
-          { id: 'entity-1', type: 'Contact', name: 'John Doe' },
-          { id: 'entity-2', type: 'Company', name: 'John Doe Inc' },
-          { id: 'email-1', type: 'Email', address: 'john@example.com' },
-        ],
-      };
-
-      mockServices.kgSearchService!.quickSearch = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:quick');
-      const result = await handler.handler({
-        name: 'john',
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.quickSearch).toHaveBeenCalledWith(
-        'john',
-        undefined
-      );
-    });
-
-    it('should perform quick search with limit', async () => {
-      const mockResult = {
-        success: true,
-        data: [{ id: 'entity-1', type: 'Contact', name: 'John Doe' }],
-      };
-
-      mockServices.kgSearchService!.quickSearch = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('kg:search:quick');
-      const result = await handler.handler({
-        name: 'john',
-        limit: 5,
-      });
-
-      expect(result).toEqual(mockResult);
-      expect(mockServices.kgSearchService!.quickSearch).toHaveBeenCalledWith(
-        'john',
-        5
-      );
-    });
-  });
+  // NOTE: `kg:search:quick` handler was removed — the facade has no
+  // `quickSearch` method (call would have thrown at runtime), the channel
+  // was never exposed in preload, and no renderer code invoked it.
 
   describe('kg:search:findPath Handler (Story 3-5)', () => {
     it('should find path between two entities', async () => {
@@ -1104,7 +1062,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Database error'));
 
-      const handler = registeredHandlers.get('kg:search:by-name');
+      const handler = registeredHandlers.get('kg:search:byName');
 
       await expect(handler.handler({ name: 'John' })).rejects.toThrow(
         'Database error'
@@ -1116,7 +1074,7 @@ describe('Search IPC Handlers', () => {
         .fn()
         .mockRejectedValue(new Error('Query failed'));
 
-      const handler = registeredHandlers.get('kg:search:by-email');
+      const handler = registeredHandlers.get('kg:search:byEmail');
 
       await expect(
         handler.handler({ email: 'john@example.com' })
@@ -1149,14 +1107,9 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('Rate Limiting Configuration', () => {
-    it('should have higher rate limits for quick search', () => {
-      const handler = registeredHandlers.get('kg:search:quick');
-      expect(handler.rateLimit.maxRequests).toBe(300);
-    });
-
     it('should have moderate rate limits for basic searches', () => {
-      const byNameHandler = registeredHandlers.get('kg:search:by-name');
-      const byEmailHandler = registeredHandlers.get('kg:search:by-email');
+      const byNameHandler = registeredHandlers.get('kg:search:byName');
+      const byEmailHandler = registeredHandlers.get('kg:search:byEmail');
       const byPhoneHandler = registeredHandlers.get('kg:search:byPhone');
 
       expect(byNameHandler.rateLimit.maxRequests).toBe(200);

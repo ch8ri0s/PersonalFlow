@@ -19,7 +19,6 @@ CREATE TABLE IF NOT EXISTS entities (
   is_current INTEGER DEFAULT 1,
   is_encrypted INTEGER DEFAULT 0,
   encryption_key_id TEXT DEFAULT '',
-  encrypted_properties TEXT,
   valid_from DATETIME,
   valid_to DATETIME,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

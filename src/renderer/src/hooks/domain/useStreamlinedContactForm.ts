@@ -5,6 +5,10 @@ import type {
   WorkflowOptions,
 } from '../../types/streamlinedContact';
 import type { EmailEntry, PhoneEntry } from '../../types/domain/contact';
+import {
+  validateEmail,
+  validatePhone,
+} from '../../../../shared/validation/contactFields';
 
 export interface ValidationErrors {
   [key: string]: string;
@@ -73,9 +77,8 @@ const validateFormData = (
 
   // Email validation
   if (formData.emails?.length) {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     formData.emails.forEach((email: EmailEntry, index: number) => {
-      if (email.value && !emailRegex.test(email.value)) {
+      if (email.value && !validateEmail(email.value).valid) {
         errors[`email-${index}`] = 'Invalid email format';
       }
     });
@@ -83,16 +86,9 @@ const validateFormData = (
 
   // Phone validation
   if (formData.phones?.length) {
-    const phoneRegex = /^[+]?[\d\s\-().]+$/;
     formData.phones.forEach((phone: PhoneEntry, index: number) => {
-      if (phone.value) {
-        if (!phoneRegex.test(phone.value)) {
-          errors[`phone-${index}`] = 'Invalid phone format';
-        }
-        const digitsOnly = phone.value.replace(/\D/g, '');
-        if (digitsOnly.length < 7) {
-          errors[`phone-${index}`] = 'Phone number too short';
-        }
+      if (phone.value && !validatePhone(phone.value).valid) {
+        errors[`phone-${index}`] = 'Invalid phone format';
       }
     });
   }

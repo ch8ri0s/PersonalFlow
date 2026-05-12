@@ -38,8 +38,7 @@ function createTestDb(): Database.Database {
       updated_at TEXT DEFAULT (datetime('now')),
       deleted_at TEXT,
       created_by TEXT,
-      updated_by TEXT,
-      encrypted_properties TEXT
+      updated_by TEXT
     )
   `);
 

@@ -2,7 +2,7 @@
 /* eslint-disable max-lines-per-function */
 /* Route configuration file with necessary length for all app routes */
 
-import React, { Suspense, lazy, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -71,16 +71,36 @@ const PageLoading = () => (
   </div>
 );
 
+/**
+ * DEV-only: returns true when ?dev-welcome is in the URL or was previously
+ * set in this tab's sessionStorage. Persists the bypass across sub-route
+ * navigation so clicking Gmail/LinkedIn/Manual on the welcome screen works
+ * without the param being re-appended. Clears automatically on tab close.
+ * Compiles to a constant `false` return in production builds.
+ */
+function useDevWelcomeBypass(): boolean {
+  const location = useLocation();
+  const hasParam =
+    process.env.NODE_ENV === 'development' &&
+    new URLSearchParams(location.search).has('dev-welcome');
+
+  useEffect(() => {
+    if (hasParam) {
+      window.sessionStorage.setItem('dev-welcome', '1');
+    }
+  }, [hasParam]);
+
+  return (
+    process.env.NODE_ENV === 'development' &&
+    (hasParam || window.sessionStorage.getItem('dev-welcome') === '1')
+  );
+}
+
 export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
   const viewMode = useUIStore(selectViewMode);
   const { isCompleted, loading: onboardingLoading } = useOnboarding();
-  const location = useLocation();
-  // DEV-only: ?dev-welcome bypasses the onboarding guard so you can
-  // preview the welcome screen without resetting the database.
-  const devBypass =
-    process.env.NODE_ENV === 'development' &&
-    new URLSearchParams(location.search).has('dev-welcome');
+  const devBypass = useDevWelcomeBypass();
 
   // Shared element for / and /dashboard — avoids duplication
   const dashboardOrWelcome = useMemo(

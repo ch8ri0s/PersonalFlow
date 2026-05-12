@@ -3,7 +3,7 @@
 /* Route configuration file with necessary length for all app routes */
 
 import React, { Suspense, lazy, useMemo } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RouteErrorBoundary } from '../components/ErrorBoundary';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
@@ -75,6 +75,12 @@ export const AppRoutes: React.FC = () => {
   const { themeMode, setThemeMode } = useTheme();
   const viewMode = useUIStore(selectViewMode);
   const { isCompleted, loading: onboardingLoading } = useOnboarding();
+  const location = useLocation();
+  // DEV-only: ?dev-welcome bypasses the onboarding guard so you can
+  // preview the welcome screen without resetting the database.
+  const devBypass =
+    process.env.NODE_ENV === 'development' &&
+    new URLSearchParams(location.search).has('dev-welcome');
 
   // Shared element for / and /dashboard — avoids duplication
   const dashboardOrWelcome = useMemo(
@@ -116,7 +122,7 @@ export const AppRoutes: React.FC = () => {
       <Route
         path="/welcome"
         element={
-          isCompleted ? (
+          isCompleted && !devBypass ? (
             <Navigate to="/dashboard" replace />
           ) : (
             <RouteErrorBoundary routeName="Welcome">

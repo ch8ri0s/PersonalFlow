@@ -118,7 +118,7 @@ export const Welcome: React.FC = () => {
             aria-label={t('onboarding.welcome.languageSelector')}
             aria-expanded={dropdownOpen}
             aria-haspopup="listbox"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 backdrop-blur-sm"
+            className="inline-flex items-center gap-2 px-3 min-h-[44px] rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 backdrop-blur-sm"
             style={{
               background: 'rgba(255, 255, 255, 0.5)',
               borderColor: 'rgba(30, 61, 89, 0.12)',
@@ -324,7 +324,7 @@ export const Welcome: React.FC = () => {
         <button
           onClick={handleSkip}
           aria-label={t('onboarding.welcome.skipAriaLabel')}
-          className="text-sm underline-offset-4 hover:underline transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 rounded"
+          className="min-h-[44px] px-4 text-sm underline-offset-4 hover:underline transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 rounded inline-flex items-center"
           style={{ color: 'rgba(30, 61, 89, 0.5)' }}
         >
           {t('onboarding.welcome.skip')}

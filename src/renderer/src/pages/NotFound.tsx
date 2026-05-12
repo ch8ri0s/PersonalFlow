@@ -3,6 +3,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import PageHeader from '../components/molecules/PageHeader';
+import { Button } from '../ui';
 
 const NotFound: React.FC = () => {
   const { t } = useTranslation();
@@ -21,13 +22,9 @@ const NotFound: React.FC = () => {
         className="flex flex-col items-center justify-center flex-1"
         data-testid="page-not-found-content"
       >
-        <Link
-          to="/"
-          className="mt-4 px-4 py-2 rounded-md bg-indigo-600 text-white hover:bg-indigo-500"
-          data-testid="page-not-found-home-link"
-        >
-          {t('notFound.goHome')}
-        </Link>
+        <Button asChild className="mt-4" data-testid="page-not-found-home-link">
+          <Link to="/">{t('notFound.goHome')}</Link>
+        </Button>
       </div>
     </div>
   );

@@ -198,6 +198,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           variant="ghost"
           size="sm"
           onClick={onDismiss}
+          disabled={isApplying}
           data-testid="linkedin-tab-check-updates-dismiss"
         >
           {t('linkedinTab.checkUpdates.preview.dismissCta')}

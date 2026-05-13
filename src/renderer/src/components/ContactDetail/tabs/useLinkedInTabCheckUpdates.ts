@@ -166,7 +166,13 @@ export const useLinkedInTabCheckUpdates = (params: {
     // If the diff was empty, record the no-changes timestamp
     // observation (AC6). Otherwise just close the preview without
     // writing anything (AC9: no auto-save).
+    //
+    // Transition to `'applying'` BEFORE awaiting so a rapid double-
+    // click of the Dismiss button doesn't dispatch a second concurrent
+    // no-changes IPC: the second invocation sees state === 'applying'
+    // and skips straight to the reset block.
     if (state === 'preview' && diff.length === 0) {
+      setState('applying');
       try {
         const result = await applyLinkedInDiff({ contactId });
         if (!result.success) {

@@ -53,7 +53,12 @@ export const LINKEDIN_PROFILE_SELECTORS: LinkedInProfileSelectors = {
     '[data-test-id="profile-current-job-title"]',
     'main h1.top-card-layout__title',
     'main .pv-text-details__left-panel h1',
-    'main .top-card__headline',
+    // NOTE: `top-card__headline` deliberately omitted. On LinkedIn, the
+    // "headline" element is the user's free-form tagline (e.g. "Helping
+    // startups scale via AI"), NOT their current job title. Including it
+    // here would silently compare a tagline against the stored
+    // `works_at.properties.job_title` (a category error) AND would
+    // breach the privacy boundary stated in this module's header.
     'main section[data-section="experience"] .experience-item--current h4',
   ],
 } as const;

@@ -41,9 +41,12 @@ describe('LINKEDIN_PROFILE_SELECTORS', () => {
       ...LINKEDIN_PROFILE_SELECTORS.jobTitle,
     ].join(' ');
     // Narrow privacy boundary — Story 44.3 reads ONLY company + jobTitle.
+    // Headline is the user's free-form tagline on LinkedIn, NOT a job
+    // title — the guard catches the bare substring rather than the
+    // looser `headline-summary` that the first review accepted.
     expect(allSelectors).not.toMatch(/email/i);
     expect(allSelectors).not.toMatch(/phone/i);
-    expect(allSelectors).not.toMatch(/headline-summary/i);
+    expect(allSelectors).not.toMatch(/headline/i);
     expect(allSelectors).not.toMatch(/activity/i);
     expect(allSelectors).not.toMatch(/connection/i);
     expect(allSelectors).not.toMatch(/education/i);

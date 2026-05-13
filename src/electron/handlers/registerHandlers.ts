@@ -368,7 +368,7 @@ export async function registerHandlersWithFactory(
       ? new ObservationRepository(services.db)
       : null;
     const linkedInTabTransactionManager = services.db
-      ? new TransactionManager(services.db as never)
+      ? new TransactionManager(services.db)
       : null;
     registerAndLog(
       'LinkedIn tab handlers',

@@ -3,7 +3,7 @@
  * Transaction Manager for Knowledge Graph operations
  * Handles atomic operations across entities, relations, and observations
  */
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { DatabaseError } from '../../utils/errors';
 import { SecurityValidator } from '../../utils/securityValidation';
@@ -27,7 +27,14 @@ export interface TransactionOptions {
 }
 
 export class TransactionManager {
-  constructor(private db: MainDatabaseService | any) {}
+  // Accepts any IDatabaseAccess implementation (notably MainDatabaseService).
+  // Previously this was `MainDatabaseService | any` to accommodate the pre-
+  // commit 368383cf/36dd9967 era where callers passed `db as any`. The
+  // refactor that landed IDatabaseAccess deliberately threaded the interface
+  // through ~70 call sites — TransactionManager is the last gap. Narrowing
+  // here lets callers like the LinkedIn-tab handler wiring drop their
+  // `services.db as never` casts.
+  constructor(private db: IDatabaseAccess) {}
 
   /**
    * Execute a function within a database transaction with automatic retry

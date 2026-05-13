@@ -86,13 +86,13 @@ function useDevWelcomeBypass(): boolean {
 
   useEffect(() => {
     if (hasParam) {
-      window.sessionStorage.setItem('dev-welcome', '1');
+      globalThis.sessionStorage.setItem('dev-welcome', '1');
     }
   }, [hasParam]);
 
   return (
     process.env.NODE_ENV === 'development' &&
-    (hasParam || window.sessionStorage.getItem('dev-welcome') === '1')
+    (hasParam || globalThis.sessionStorage.getItem('dev-welcome') === '1')
   );
 }
 

@@ -9,6 +9,7 @@
  * tests need no SQLite or Electron setup.
  */
 import type { Entity } from '../../types/kg/entity.types';
+import type { Relation } from '../../services/kg/RelationshipService.types';
 import type { ContactRelationsMap } from '../../services/kg/contacts/ContactHydrationService';
 import type { ServiceResult } from '../../types/services';
 import { logger } from '../../utils/logger';
@@ -25,10 +26,36 @@ export interface ContactRelationsLookupLike {
   ): Promise<ServiceResult<Map<string, ContactRelationsMap>>>;
 }
 
+/**
+ * Narrow surface needed by Story 44.3's diff resolver — `works_at`
+ * relation query. Returns active relations only; the resolver picks the
+ * one with the most-recent `valid_from`.
+ */
+export interface RelationQueryLookupLike {
+  queryRelations(options: {
+    from_entity_id: string;
+    relation_type: string;
+    is_current: true;
+  }): Promise<ServiceResult<Relation[]>>;
+}
+
 export interface LinkedInTabResolverDeps {
   entityService: EntityLookupLike;
   /** Optional: when null, the resolver skips the company lookup. */
   hydrationService: ContactRelationsLookupLike | null;
+}
+
+/**
+ * Story 44.3 — the contact's current employment as needed by the
+ * opt-in diff. `relationId` is the `works_at` row ID; `company` is the
+ * resolved company entity (looked up via `entityService.getEntity`);
+ * `jobTitle` is sourced from the relation's `properties.job_title` (the
+ * canonical location, not the hydrated company.position field).
+ */
+export interface CurrentEmployment {
+  relationId: string;
+  company: { id: string; name: string };
+  jobTitle: string | null;
 }
 
 export type LinkedInNavigationTarget =
@@ -132,4 +159,79 @@ async function readCurrentCompanyName(
     );
     return null;
   }
+}
+
+/**
+ * Story 44.3 — resolve the contact's current employment for diffing.
+ *
+ * Pure orchestration over a relation query + a company-entity lookup.
+ * Returns `null` when the contact has no active `works_at` relation
+ * (which the caller maps to "no diff possible — show inline note"
+ * rather than a hard error).
+ *
+ * Tiebreak when multiple `is_current=true` relations exist (rare but
+ * valid): the one with the most recent `valid_from` wins. This matches
+ * the spec's AC4 "most-recent active employment" requirement and is
+ * stable under the `valid_from` ordering already used elsewhere in the
+ * KG layer.
+ */
+export async function readCurrentEmployment(
+  contactId: string,
+  deps: {
+    entityService: EntityLookupLike;
+    relationService: RelationQueryLookupLike;
+  }
+): Promise<CurrentEmployment | null> {
+  let relations: Relation[] = [];
+  try {
+    const result = await deps.relationService.queryRelations({
+      from_entity_id: contactId,
+      relation_type: 'works_at',
+      is_current: true,
+    });
+    if (!result.success || !result.data) {
+      return null;
+    }
+    relations = result.data;
+  } catch (error) {
+    logger.warn(
+      'linkedinTabContactResolver.readCurrentEmployment: relation query failed',
+      { contactId, error: (error as Error).message }
+    );
+    return null;
+  }
+
+  if (relations.length === 0) {
+    return null;
+  }
+
+  // Tiebreak — most-recent valid_from wins.
+  const sorted = [...relations].sort((a, b) => {
+    const aTime = a.valid_from ? new Date(a.valid_from).getTime() : 0;
+    const bTime = b.valid_from ? new Date(b.valid_from).getTime() : 0;
+    return bTime - aTime;
+  });
+  const chosen = sorted[0];
+
+  const companyResult = await deps.entityService.getEntity(chosen.to_entity_id);
+  if (!companyResult.success || !companyResult.data) {
+    return null;
+  }
+  const companyEntity = companyResult.data;
+  const companyName =
+    readString(
+      (companyEntity.properties as Record<string, unknown> | undefined)?.name
+    ) ?? readString(companyEntity.name);
+  if (!companyName) {
+    return null;
+  }
+
+  const props = (chosen.properties ?? {}) as Record<string, unknown>;
+  const jobTitle = readString(props.job_title);
+
+  return {
+    relationId: chosen.id,
+    company: { id: companyEntity.id, name: companyName },
+    jobTitle,
+  };
 }

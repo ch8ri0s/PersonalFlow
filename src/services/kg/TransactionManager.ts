@@ -34,7 +34,7 @@ export class TransactionManager {
   // through ~70 call sites — TransactionManager is the last gap. Narrowing
   // here lets callers like the LinkedIn-tab handler wiring drop their
   // `services.db as never` casts.
-  constructor(private db: IDatabaseAccess) {}
+  constructor(private readonly db: IDatabaseAccess) {}
 
   /**
    * Execute a function within a database transaction with automatic retry

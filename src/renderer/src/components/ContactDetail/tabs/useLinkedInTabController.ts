@@ -27,6 +27,7 @@ import {
   onLinkedInTabSignInDetected,
   resizeLinkedInTab,
   signOutLinkedInTab,
+  type LinkedInDiffEntry,
   type LinkedInTabBounds,
 } from '../../../ipc/operations/linkedinTabOperations';
 import {
@@ -38,7 +39,6 @@ import {
   type CheckUpdatesState,
   type DiffField,
 } from './useLinkedInTabCheckUpdates';
-import type { LinkedInDiffEntry } from '../../../ipc/operations/linkedinTabOperations';
 
 export type LinkedInTabState = 'loading' | 'empty' | 'connected';
 

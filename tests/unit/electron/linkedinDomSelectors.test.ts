@@ -10,7 +10,7 @@
  * LinkedIn page.
  */
 import { describe, it, expect } from 'vitest';
-import { runInNewContext } from 'vm';
+import { runInNewContext } from 'node:vm';
 import {
   LINKEDIN_PROFILE_SELECTORS,
   buildProfileExtractionScript,
@@ -18,10 +18,9 @@ import {
 
 describe('LINKEDIN_PROFILE_SELECTORS', () => {
   it('exposes exactly two selector categories: company and jobTitle', () => {
-    expect(Object.keys(LINKEDIN_PROFILE_SELECTORS).sort()).toEqual([
-      'company',
-      'jobTitle',
-    ]);
+    expect(
+      Object.keys(LINKEDIN_PROFILE_SELECTORS).sort((a, b) => a.localeCompare(b))
+    ).toEqual(['company', 'jobTitle']);
   });
 
   it('each category has at least one non-empty selector', () => {

@@ -55,9 +55,9 @@ const CheckButtonRow: React.FC<CheckButtonRowProps> = ({
       onClick={onCheck}
       disabled={isChecking || !onProfileUrl}
       title={
-        !onProfileUrl
-          ? t('linkedinTab.checkUpdates.disabled.notProfile')
-          : undefined
+        onProfileUrl
+          ? undefined
+          : t('linkedinTab.checkUpdates.disabled.notProfile')
       }
       data-testid="linkedin-tab-check-updates-button"
     >

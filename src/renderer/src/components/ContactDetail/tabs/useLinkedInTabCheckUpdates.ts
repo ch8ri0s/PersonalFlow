@@ -175,12 +175,12 @@ export const useLinkedInTabCheckUpdates = (params: {
       setState('applying');
       try {
         const result = await applyLinkedInDiff({ contactId });
-        if (!result.success) {
+        if (result.success) {
+          onContactRefreshed?.();
+        } else {
           logger.warn('LinkedInTab.applyDiff no-changes observation failed', {
             error: result.error,
           });
-        } else {
-          onContactRefreshed?.();
         }
       } catch (error) {
         logger.warn('LinkedInTab.applyDiff no-changes observation threw', {

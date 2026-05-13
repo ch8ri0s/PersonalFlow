@@ -268,7 +268,7 @@ function recordNoChangesObservation(
     category: OBSERVATION_CATEGORY,
     content: `linkedin_diff_checked_at = ${now}`,
     properties: {},
-    confidence: 1.0,
+    confidence: 1,
     source,
   });
 }
@@ -296,7 +296,7 @@ export async function applyProfileDiff(
       return {
         success: false,
         error: 'LINKEDIN_TAB_APPLY_DIFF_FAILED',
-      } as ServiceResult<ApplyDiffResult>;
+      };
     });
 }
 
@@ -333,18 +333,26 @@ async function runApplyDiff(
   let relationsChanged = 0;
   let appliedRelationId = current.relationId;
 
-  const companyChanged =
-    applyCompany !== null && !equalsCI(applyCompany, current.company.name);
-  const titleChanged =
-    applyJobTitle !== null && !equalsCI(applyJobTitle, current.jobTitle);
+  // Narrow the change deltas into local `string` values where applicable.
+  // Naming the narrowed values lets TS propagate the non-null type into
+  // each branch without per-call `!` assertions (which Sonar S4325
+  // flags as unnecessary anyway).
+  const companyDelta =
+    applyCompany !== null && !equalsCI(applyCompany, current.company.name)
+      ? applyCompany
+      : null;
+  const titleDelta =
+    applyJobTitle !== null && !equalsCI(applyJobTitle, current.jobTitle)
+      ? applyJobTitle
+      : null;
 
-  if (companyChanged) {
+  if (companyDelta !== null) {
     const result = await rotateCompanyRelation({
       deps,
       contactId: params.contactId,
       current,
-      applyCompany: applyCompany!,
-      applyJobTitle,
+      applyCompany: companyDelta,
+      applyJobTitle: titleDelta,
       now,
       source,
     });
@@ -352,19 +360,19 @@ async function runApplyDiff(
     appliedRelationId = result.appliedRelationId;
     observationsCreated += result.observationsCreated;
     relationsChanged = 1;
-  } else if (titleChanged) {
-    const result = await updateJobTitleOnly(deps, current, applyJobTitle!);
+  } else if (titleDelta !== null) {
+    const result = await updateJobTitleOnly(deps, current, titleDelta);
     if (!result.success) return { success: false, error: result.error };
     relationsChanged = 1;
   }
 
-  if (titleChanged) {
+  if (titleDelta !== null) {
     observationsCreated += emitFieldAppliedObservations({
       contactId: params.contactId,
       relationId: appliedRelationId,
       field: 'job_title',
       prior: current.jobTitle,
-      next: applyJobTitle!,
+      next: titleDelta,
       source,
       observationRepository: deps.observationRepository,
     });
@@ -398,7 +406,7 @@ function emitFieldAppliedObservations(
     source,
     observationRepository,
   } = params;
-  const priorRendered = prior === null ? '(unset)' : prior;
+  const priorRendered = prior ?? '(unset)';
   const content = `linkedin_diff applied: ${field}: "${priorRendered}" -> "${next}"`;
   const properties: Record<string, unknown> = {
     field,
@@ -412,7 +420,7 @@ function emitFieldAppliedObservations(
     category: OBSERVATION_CATEGORY,
     content,
     properties,
-    confidence: 1.0,
+    confidence: 1,
     source,
   });
   observationRepository.create({
@@ -422,7 +430,7 @@ function emitFieldAppliedObservations(
     category: OBSERVATION_CATEGORY,
     content,
     properties,
-    confidence: 1.0,
+    confidence: 1,
     source,
   });
   return 2;
@@ -433,7 +441,7 @@ async function findOrCreateCompany(
   entityService: EntityWriteServiceLike
 ): Promise<ServiceResult<Entity>> {
   const queryResult = await entityService.queryEntities(
-    { type: 'Company' as EntityType, properties: { name } },
+    { type: 'Company', properties: { name } },
     { limit: 1 }
   );
   if (
@@ -444,7 +452,7 @@ async function findOrCreateCompany(
     return { success: true, data: queryResult.data.entities[0] };
   }
   return entityService.createEntity({
-    type: 'Company' as EntityType,
+    type: 'Company',
     name,
     data: { name },
     source: 'linkedin_diff',

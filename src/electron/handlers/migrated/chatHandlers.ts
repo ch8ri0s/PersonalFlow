@@ -26,6 +26,18 @@ import {
   createEventNoteWithRelations,
 } from './chatHandlerHelpers';
 
+// Several handlers below access a 3rd `context` argument that the factory
+// passes as `requestContext` at runtime (ipcHandlerFactory.ts: handler(params, event, requestContext)).
+// `HandlerConfig.handler` is typed as `(params) => Promise<...>` and does not
+// expose the 3rd arg, so we cast with `as ContextualHandler`. This is safe —
+// the factory always provides the context — but the cast should be replaced
+// once HandlerConfig gains an optional ctx overload (tracked separately).
+type ContextualHandler = (
+  params: any,
+  event: any,
+  context: { userId: string }
+) => Promise<any>;
+
 export function registerChatHandlers(
   factory: IPCHandlerFactory,
   services: Services
@@ -185,7 +197,7 @@ export function registerChatHandlers(
       } else {
         return await svc.dismissSuggestion(params.suggestion_id, userId);
       }
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== CONFIRM BATCH (Story 38-2) =====
@@ -291,7 +303,7 @@ export function registerChatHandlers(
           tags_applied: activeTagIds.length,
         },
       };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== ENRICHMENT (Story 38-3) =====
@@ -369,7 +381,7 @@ export function registerChatHandlers(
         params.target_entity_id,
         { session_id: params.session_id, user_id: userId }
       );
-    }) as any,
+    }) as ContextualHandler,
   });
 
   factory.register({
@@ -410,6 +422,11 @@ export function registerChatHandlers(
         };
       }
 
+      // applyEnrichment owns the not-found guard: it calls getStagedEnrichment
+      // internally and returns { success: false, error: 'Enrichment not found
+      // or expired' } when the enrichment is missing or expired. No duplicate
+      // guard is needed here (ChatEnrichmentService.ts:454-456).
+      //
       // P-3: pass the caller-supplied target, not the staged one. The
       // service verifies they match and rejects mismatches — without this,
       // a malformed/malicious renderer could apply staged updates to a
@@ -425,7 +442,7 @@ export function registerChatHandlers(
         params.session_id,
         { user_id: userId }
       );
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== SESSION PERSISTENCE (Story 38-3) =====
@@ -458,7 +475,7 @@ export function registerChatHandlers(
         access.userId
       );
       return { success: true };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   factory.register({
@@ -480,7 +497,7 @@ export function registerChatHandlers(
         access.userId
       );
       return { success: true, data: messages };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // P-35: resume the caller's most recent session on mount. Returns
@@ -502,7 +519,7 @@ export function registerChatHandlers(
       const userId = context?.userId || 'local-user';
       const sessionId = await svc.getLatestSessionId(userId);
       return { success: true, data: { session_id: sessionId } };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== NATURAL LANGUAGE QUERY (Story 38-4) =====

@@ -30,6 +30,7 @@ import {
   type RelationshipServiceLike,
   type TransactionLike,
 } from '../../services/linkedinTabDiff';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 /**
  * Renderer-bound event channel: notifies the renderer that a sign-in was
@@ -372,24 +373,16 @@ export function registerLinkedInTabHandlers(
         deps
       );
       // Broadcast kg:change after a successful apply so renderer live
-      // views refresh (per feedback_kg-change-broadcast-required memory).
-      // The broadcast is fire-and-forget — failure does not affect the
-      // handler result.
-      if (result.success && !mainWindow.isDestroyed()) {
-        try {
-          mainWindow.webContents.send('kg:change', {
-            entityType: 'contact',
-            entityId: params.contactId,
-            action: 'updated',
-          });
-        } catch (broadcastError) {
-          logger.warn(
-            'kg:linkedin-tab:apply-diff: kg:change broadcast failed',
-            {
-              error: (broadcastError as Error).message,
-            }
-          );
-        }
+      // views refresh. Uses the shared helper so payload field names
+      // stay in sync with the canonical `Change` shape — earlier this
+      // site used `action` instead of the canonical `operation`, which
+      // the renderer silently ignored.
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.contactId,
+        });
       }
       return result;
     },

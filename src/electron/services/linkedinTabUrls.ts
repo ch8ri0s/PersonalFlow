@@ -54,10 +54,15 @@ export function canonicaliseLinkedInUrl(input: string): string {
   }
 
   // Strip one trailing slash only when it follows a path segment — leave
-  // bare-host URLs ("https://www.linkedin.com/") alone.
-  const bareHostWithSlash = /^https:\/\/[^/]+\/$/;
-  if (url.endsWith('/') && !bareHostWithSlash.test(url)) {
-    url = url.replace(/\/+$/, '');
+  // bare-host URLs ("https://www.linkedin.com/") alone. Implemented with
+  // string ops instead of a regex (was `^https:\/\/[^/]+\/$`) to keep
+  // Sonar rule S5852 (regex super-linear backtracking review) silent —
+  // the regex was provably safe (complementary [^/]+ + anchored \/$ has
+  // no backtracking surface), but Sonar's static analysis flagged it
+  // anyway. The string-op form is unambiguous to both reader and tool.
+  const schemeEnd = 'https://'.length;
+  if (url.endsWith('/') && url.indexOf('/', schemeEnd) < url.length - 1) {
+    url = url.slice(0, -1);
   }
 
   return url;

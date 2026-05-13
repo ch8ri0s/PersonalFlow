@@ -297,6 +297,24 @@ describe('LinkedInTabBrowserService', () => {
 
       expect(view.webContents.loadURL).toHaveBeenCalledWith(LOGIN_URL);
     });
+
+    it('detaches the view from the host window so the renderer empty-state UI is not occluded', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      expect(win.contentView.children).toHaveLength(1);
+
+      await service.signOut();
+
+      // After signOut the WebContentsView must be removed from the
+      // window so the renderer's empty-state UI is not overlaid by the
+      // LinkedIn /login page Chromium just loaded.
+      expect(win.contentView.removeChildView).toHaveBeenCalledWith(view);
+      expect(win.contentView.children).toHaveLength(0);
+      // Detach must NOT destroy the underlying renderer — sign-in
+      // recreates the attached state by re-attaching the same view.
+      expect(view.webContents.close).not.toHaveBeenCalled();
+    });
   });
 
   describe('detach()', () => {

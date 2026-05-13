@@ -216,10 +216,10 @@ export function registerLinkedInTabHandlers(
       try {
         await service.signOut();
         // Per story spec: removal of `linkedin_session_connected_at`
-        // is the renderer's responsibility (loose coupling — keeps
-        // settings writes flowing through the existing
-        // `kg:settings:set` channel rather than reaching into another
-        // service from here).
+        // is the renderer's responsibility (loose coupling — the
+        // renderer routes the cleanup through the existing
+        // `kg:settings:delete` channel rather than this handler
+        // reaching into the settings service directly).
         return { success: true, data: null };
       } catch (error) {
         const message = (error as Error).message ?? 'Failed to sign out';

@@ -262,10 +262,16 @@ export class LinkedInTabBrowserService
   }
 
   /**
-   * Clear the LinkedIn partition's cookies, then navigate the view back
-   * to the login page (so the user is greeted with a fresh sign-in
-   * prompt). The renderer is responsible for clearing the
-   * `linkedin_session_connected_at` setting; we keep that loose-coupled.
+   * Clear the LinkedIn partition's cookies, navigate the view back to
+   * the login page (so the next sign-in lands on a fresh prompt), and
+   * detach the view from the host window. Detach is required here
+   * because the renderer's tab state machine transitions to `'empty'`
+   * on sign-out, and the attach/detach lifecycle effect is gated on
+   * `state === 'connected'` — without an explicit detach the
+   * WebContentsView would remain physically attached and render the
+   * /login page over the renderer's empty-state UI. The renderer is
+   * still responsible for clearing the `linkedin_session_connected_at`
+   * setting; that stays loose-coupled.
    */
   async signOut(): Promise<void> {
     // LinkedIn persists session-related state in localStorage, IndexedDB,
@@ -294,6 +300,8 @@ export class LinkedInTabBrowserService
         );
       }
     }
+
+    this.detach();
   }
 
   /**

@@ -352,24 +352,23 @@ export async function registerHandlersWithFactory(
     // Story 44.1: LinkedIn tab handlers depend on the BrowserWindow,
     // so they live outside the standard `(factory, services)` signature.
     // The service is instantiated lazily here (one per main window) and
-    // torn down by `shutdownHandlers`.
+    // torn down by `shutdownHandlers`. We adapt the wider signature to
+    // `registerAndLog`'s `(factory, services)` callback shape — same
+    // pattern as the post-368383cf cleanup that retired the manual
+    // before/after handler-count diffs.
     if (!linkedInTabBrowserService) {
       linkedInTabBrowserService = new LinkedInTabBrowserService();
     }
-    const beforeLinkedInTab = factory.getMetrics().totalHandlers;
-    registerLinkedInTabHandlers(
+    const linkedInTabService = linkedInTabBrowserService;
+    registerAndLog(
+      'LinkedIn tab handlers',
       factory,
-      linkedInTabBrowserService,
-      mainWindow,
-      {
-        kgEntityService: services.kgEntityService,
-        contactHydrationService: services.contactHydrationService ?? null,
-      }
-    );
-    const linkedInTabCount =
-      factory.getMetrics().totalHandlers - beforeLinkedInTab;
-    logger.info(
-      `  ✓ LinkedIn tab handlers: ${linkedInTabCount} channels registered`
+      (f, s) =>
+        registerLinkedInTabHandlers(f, linkedInTabService, mainWindow, {
+          kgEntityService: s.kgEntityService,
+          contactHydrationService: s.contactHydrationService ?? null,
+        }),
+      services
     );
     factoryHandlerCount = factory.getMetrics().totalHandlers;
 

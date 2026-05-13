@@ -322,7 +322,7 @@ export interface ExportOperations {
   toCsv: (params: {
     contactIds?: string[];
     filters?: Record<string, unknown>;
-    fields?: string[];
+    selectedFields?: string[];
   }) => Promise<ServiceResult<unknown>>;
 }
 

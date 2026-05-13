@@ -639,17 +639,28 @@ describe('Duplicate Creation → Detection → Merge → DB Verification', () =>
       );
       expect(undoResult.success).toBe(true);
 
-      // After undo: source entities are restored from snapshots (new IDs),
-      // target (merged) entity is soft-deleted
+      // After undo (post-dbd0f0b9): the source is restored by flipping
+      // is_current=1 on its soft-deleted row (original UUID preserved,
+      // relations cascade-restored). The target's properties are reverted
+      // to its pre-merge snapshot but the row is NOT soft-deleted — both
+      // source and target are active afterward.
       expect(undoResult.data!.restored_entities.length).toBe(1);
+      // `deleted_entity_id` retains the API field name for back-compat;
+      // semantically it is now the merge target whose properties were
+      // reverted, NOT a deleted entity.
       expect(undoResult.data!.deleted_entity_id).toBe(contact1Id);
 
-      // The restored source entity should be active (new entity created from snapshot)
+      // Pre-merge entity count restored — both rows carry their original IDs.
       const activeContacts = h.getActiveEntitiesByType('Contact');
-      expect(activeContacts.length).toBe(1);
+      expect(activeContacts.length).toBe(2);
+      const activeIds = activeContacts.map((c) => c.id);
+      expect(activeIds).toContain(contact1Id);
+      expect(activeIds).toContain(contact2Id);
 
-      // Verify the restored entity has the original source data
-      const restoredProps = h.parseProps(activeContacts[0]);
+      // The restored source carries its original first/last name.
+      const sourceContact = activeContacts.find((c) => c.id === contact2Id);
+      expect(sourceContact).toBeDefined();
+      const restoredProps = h.parseProps(sourceContact!);
       expect(restoredProps.first_name).toBe('Undo');
       expect(restoredProps.last_name).toBe('Test');
 

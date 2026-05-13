@@ -7,7 +7,7 @@ const mockOAuth2Client = {
     tokens: {
       access_token: 'mock-access-token',
       refresh_token: 'mock-refresh-token',
-      scope: 'https://www.googleapis.com/auth/gmail.readonly',
+      scope: 'https://www.googleapis.com/auth/gmail.metadata',
       token_type: 'Bearer',
       expiry_date: Date.now() + 3600000
     }

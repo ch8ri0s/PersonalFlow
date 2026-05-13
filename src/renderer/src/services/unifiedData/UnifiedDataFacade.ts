@@ -56,45 +56,13 @@ export class UnifiedDataFacade {
     });
   }
 
-  /* eslint-disable complexity --
-     inherited from pre-split UnifiedDataService; routing decision is
-     intrinsic (validate + streamlined-contact + company-confirmation +
-     standard). Named-stage decomposition queued for Phase 2.3b. */
   async query<T = any>(query: UnifiedQuery): Promise<QueryResult<T>> {
     try {
-      if (!query || typeof query !== 'object') {
-        return {
-          success: false,
-          data: null as T,
-          error: 'Query must be a valid object',
-        };
-      }
+      const validationFailure = UnifiedDataFacade.validateQuery<T>(query);
+      if (validationFailure) return validationFailure;
 
-      if (!query.entityType || !query.operation) {
-        return {
-          success: false,
-          data: null as T,
-          error: 'EntityType and operation are required',
-        };
-      }
-
-      if (
-        query.operation === 'create' &&
-        query.entityType === 'contact' &&
-        query.data?.streamlinedData &&
-        query.data?.workflowOptions
-      ) {
-        return this.workflowRouter.handleStreamlinedContactCreation<T>(query);
-      }
-
-      if (
-        query.operation === 'companyConfirmation' &&
-        query.entityType === 'contact' &&
-        query.data?.contactData &&
-        query.data?.companyDecision
-      ) {
-        return this.workflowRouter.handleCompanyConfirmation<T>(query);
-      }
+      const workflowResult = this.tryWorkflowRoute<T>(query);
+      if (workflowResult) return workflowResult;
 
       const result = await this.entityRouter.execute(query);
       return this.resultProcessor.process<T>(query, result);
@@ -106,7 +74,58 @@ export class UnifiedDataFacade {
       };
     }
   }
-  /* eslint-enable complexity */
+
+  /**
+   * Stage 1 — shape validation. Returns the failure envelope to short
+   * -circuit the orchestrator, or `null` when the query is well-formed.
+   * Static because it depends only on the input shape.
+   */
+  private static validateQuery<T>(query: UnifiedQuery): QueryResult<T> | null {
+    if (!query || typeof query !== 'object') {
+      return {
+        success: false,
+        data: null as T,
+        error: 'Query must be a valid object',
+      };
+    }
+    if (!query.entityType || !query.operation) {
+      return {
+        success: false,
+        data: null as T,
+        error: 'EntityType and operation are required',
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Stage 2 — workflow routing for the two non-CRUD special cases
+   * (streamlined contact creation + post-creation company
+   * confirmation). Returns the routed promise or `null` when neither
+   * pattern matches and the orchestrator should fall through to the
+   * standard entity router.
+   */
+  private tryWorkflowRoute<T>(
+    query: UnifiedQuery
+  ): Promise<QueryResult<T>> | null {
+    if (
+      query.operation === 'create' &&
+      query.entityType === 'contact' &&
+      query.data?.streamlinedData &&
+      query.data?.workflowOptions
+    ) {
+      return this.workflowRouter.handleStreamlinedContactCreation<T>(query);
+    }
+    if (
+      query.operation === 'companyConfirmation' &&
+      query.entityType === 'contact' &&
+      query.data?.contactData &&
+      query.data?.companyDecision
+    ) {
+      return this.workflowRouter.handleCompanyConfirmation<T>(query);
+    }
+    return null;
+  }
 
   async getEntity<T = any>(
     entityType: EntityType,

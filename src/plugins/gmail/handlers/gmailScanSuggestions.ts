@@ -119,6 +119,8 @@ export function registerGmailScanHandlers(
       return await gmailScanService.startScan({
         incremental: params.incremental,
         max_emails: params.max_emails,
+        since: params.since,
+        max_unique_senders: params.max_unique_senders,
       });
     },
   });

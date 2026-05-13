@@ -4,6 +4,8 @@
  * Extracted from RelationshipNetworkService to reduce complexity
  */
 
+import { sqliteToBool } from '../../../../utils/sqliteBooleans';
+
 /**
  * Converts a database row to an Entity object
  *
@@ -26,7 +28,7 @@ export function rowToEntity(row: any): any {
     encryption_key_id: row.encryption_key_id,
     valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
     valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-    is_current: Boolean(row.is_current),
+    is_current: sqliteToBool(row.is_current),
     created_at: row.created_at ? new Date(row.created_at) : undefined,
     updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
     created_by: row.created_by,
@@ -54,7 +56,7 @@ export function rowToRelation(row: any): any {
     source: row.source,
     valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
     valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
-    is_current: Boolean(row.is_current),
+    is_current: sqliteToBool(row.is_current),
     created_at: row.created_at ? new Date(row.created_at) : undefined,
     updated_at: row.updated_at ? new Date(row.updated_at) : undefined,
     created_by: row.created_by,

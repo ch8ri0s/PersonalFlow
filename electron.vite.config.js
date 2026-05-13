@@ -158,7 +158,6 @@ export default defineConfig({
       // Faster compilation for preload
       target: 'node22',
       platform: 'node',
-      format: 'cjs',
       // Skip minification in dev for faster builds
       minify: process.env.NODE_ENV !== 'development',
     },

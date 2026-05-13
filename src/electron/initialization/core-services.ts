@@ -106,7 +106,10 @@ export async function initializeCoreKgServices(
   await contactListService.initialize();
   logger.info('✓ ContactListService initialized (materialized view pattern)');
 
-  // Phase 5: Initialize EntityServiceFacade with all dependencies
+  // Phase 5: Initialize EntityServiceFacade with all dependencies.
+  // No cast needed: since #387, `EntityService` is a type alias for
+  // `EntityServiceFacade` itself, so the constructor result is already
+  // assignment-compatible with anything typed as EntityService.
   const kgEntityService = new EntityServiceFacade(
     db,
     entityCRUDService,
@@ -115,7 +118,7 @@ export async function initializeCoreKgServices(
     entityCacheService,
     contactListService,
     entityValidationService
-  ) as unknown as EntityService;
+  );
   await kgEntityService.initialize();
   logger.info(
     '✓ EntityServiceFacade initialized (backward compatible with EntityService)'

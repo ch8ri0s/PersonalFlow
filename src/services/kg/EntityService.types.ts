@@ -18,7 +18,8 @@
  * ```
  */
 
-// Import types for use in interface definitions
+// Re-export the canonical KG types so legacy importers from
+// 'services/kg/EntityService.types' keep resolving.
 import type {
   EntityType,
   Entity,
@@ -45,7 +46,6 @@ import type {
   DeleteEntityResult,
 } from '../../types/kg/entity.types';
 import type { Relation } from './RelationshipService.types';
-
 import type { ServiceResult } from '../../types/services';
 
 // Re-export all types for backward compatibility
@@ -78,86 +78,24 @@ export type {
 };
 
 /**
- * EntityService Interface
+ * EntityService — public type for the EntityServiceFacade class.
  *
- * This interface defines all public methods of EntityService/EntityServiceFacade.
- * Import this for type annotations.
+ * Aliased to the facade class itself rather than hand-maintained as a
+ * parallel interface. The previous interface definition had drifted
+ * significantly — 12 facade methods (countEntities,
+ * createEntityWithDuplicateCheck, getCascadeImpact, restoreEntity,
+ * getEntityNavigation, ...) were missing from it, and 2 methods on the
+ * interface (`invalidateCache`, `validateEntity`) didn't exist anywhere
+ * — they would throw "X is not a function" at runtime if any caller
+ * relied on them. The drift forced `as unknown as EntityService` casts
+ * at wiring sites (e.g. core-services.ts:117).
+ *
+ * Aliasing means future facade additions automatically participate in
+ * the public type contract; no second-place edit required.
+ *
+ * Note: `initialize`/`isInitialized` come from BaseService (parent class
+ * of EntityServiceFacade) — they're inherited, not declared on the
+ * facade itself, but they ARE part of the type via class inheritance.
  */
-export interface EntityService {
-  // Initialization
-  initialize(): Promise<void>;
-  isInitialized(): boolean;
-
-  // CRUD operations
-  createEntity(
-    type: EntityType,
-    data: Record<string, any>,
-    options?: any
-  ): Promise<ServiceResult<Entity>>;
-  getEntity(id: string): Promise<ServiceResult<Entity | null>>;
-  updateEntity(
-    id: string,
-    updates: Record<string, any>,
-    options?: any
-  ): Promise<ServiceResult<Entity>>;
-  deleteEntity(
-    id: string,
-    userId?: string
-  ): Promise<ServiceResult<DeleteEntityResult>>;
-
-  // Query operations
-  queryEntities(
-    filter: EntityQueryFilter,
-    options?: EntityQueryOptions
-  ): Promise<ServiceResult<EntityQueryResult>>;
-  searchEntities(
-    query: string,
-    options?: any
-  ): Promise<ServiceResult<Entity[]>>;
-  getEntitiesByType(type: EntityType): Promise<ServiceResult<Entity[]>>;
-  exists(id: string): Promise<boolean>;
-
-  // Batch operations
-  batchCreate(
-    items: Array<{ type: EntityType; data: Record<string, any> }>,
-    options?: BatchCreateOptions
-  ): Promise<ServiceResult<BatchResult<Entity>>>;
-  batchUpdate(
-    items: Array<{ id: string; updates: Record<string, any> }>,
-    options?: BatchUpdateOptions
-  ): Promise<ServiceResult<BatchResult<Entity>>>;
-  batchDelete(
-    ids: string[],
-    options?: BatchDeleteOptions
-  ): Promise<ServiceResult<BatchResult<boolean>>>;
-  batchGet(
-    ids: string[],
-    options?: BatchGetOptions
-  ): Promise<ServiceResult<Entity[]>>;
-
-  // Contact operations
-  getContactList(
-    options?: ContactListOptions
-  ): Promise<ServiceResult<ContactListResult>>;
-
-  // Cache operations
-  invalidateCache(id: string): void;
-  clearCache(): void;
-  getCacheStats(): CacheStats;
-
-  // History and validation
-  getEntityHistory(id: string): Promise<ServiceResult<EntityHistoryEntry[]>>;
-  validateEntity(
-    type: EntityType,
-    data: Record<string, any>
-  ): Promise<ServiceResult<ValidationResult>>;
-}
-
-/**
- * NOTE: For actual service usage, import EntityServiceFacade:
- * ```typescript
- * import { EntityServiceFacade } from './EntityServiceFacade';
- * // or
- * import { EntityService } from './EntityServiceFacade'; // re-exported alias
- * ```
- */
+import type { EntityServiceFacade } from './EntityServiceFacade';
+export type EntityService = EntityServiceFacade;

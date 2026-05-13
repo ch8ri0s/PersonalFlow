@@ -118,7 +118,7 @@ export const Welcome: React.FC = () => {
             aria-label={t('onboarding.welcome.languageSelector')}
             aria-expanded={dropdownOpen}
             aria-haspopup="listbox"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 backdrop-blur-sm"
+            className="inline-flex items-center gap-2 px-3 min-h-[44px] rounded-lg border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 backdrop-blur-sm"
             style={{
               background: 'rgba(255, 255, 255, 0.5)',
               borderColor: 'rgba(30, 61, 89, 0.12)',
@@ -210,28 +210,41 @@ export const Welcome: React.FC = () => {
 
       {/* Path Cards */}
       <div className="flex flex-col sm:flex-row flex-wrap justify-center gap-4 w-full max-w-3xl">
-        {/* Gmail Path */}
+        {/* Gmail Path — primary recommended action */}
         <button
           onClick={handleGmail}
           aria-label={t('onboarding.welcome.gmailPath.title')}
           data-testid="welcome-path-gmail"
-          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
+          className="flex-1 min-w-[200px] flex flex-col items-center gap-4 p-8 rounded-xl border-2 backdrop-blur-sm transition-all text-left focus:outline-none focus:ring-2 focus:ring-offset-2 hover:shadow-lg"
           style={{
-            background: 'rgba(255, 255, 255, 0.65)',
-            borderColor: 'rgba(30, 61, 89, 0.12)',
+            background:
+              'color-mix(in srgb, var(--action-primary) 6%, transparent)',
+            borderColor: 'var(--action-primary)',
           }}
         >
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center"
-            style={{ background: 'rgba(250, 152, 25, 0.15)' }}
+            style={{
+              background:
+                'color-mix(in srgb, var(--action-primary) 15%, transparent)',
+            }}
           >
             <Mail
               className="w-7 h-7"
-              style={{ color: '#FA9819' }}
+              style={{ color: 'var(--action-primary)' }}
               aria-hidden="true"
             />
           </div>
           <div className="text-center">
+            <span
+              className="inline-block text-xs font-medium px-2 py-0.5 rounded-full mb-2"
+              style={{
+                background: 'rgba(250, 152, 25, 0.15)',
+                color: '#B36B00',
+              }}
+            >
+              {t('onboarding.welcome.gmailPath.recommended')}
+            </span>
             <h2
               className="text-lg font-semibold mb-1"
               style={{ color: '#1E3D59' }}
@@ -324,7 +337,7 @@ export const Welcome: React.FC = () => {
         <button
           onClick={handleSkip}
           aria-label={t('onboarding.welcome.skipAriaLabel')}
-          className="text-sm underline-offset-4 hover:underline transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 rounded"
+          className="min-h-[44px] px-4 text-sm underline-offset-4 hover:underline transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 rounded inline-flex items-center"
           style={{ color: 'rgba(30, 61, 89, 0.5)' }}
         >
           {t('onboarding.welcome.skip')}

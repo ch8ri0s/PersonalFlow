@@ -450,6 +450,15 @@ interface IntelligenceOperations {
   embeddingResult: (params: {
     request_id: string;
   }) => Promise<ServiceResult<EmbeddingResult>>;
+  embeddingCoverage: (params?: {
+    entity_types?: string[];
+  }) => Promise<ServiceResult>;
+  embeddingBackfill: (params?: {
+    entity_types?: string[];
+    batch_size?: number;
+    max_total?: number;
+    priority?: number;
+  }) => Promise<ServiceResult>;
 
   // AI provider status
   getAIStatus: () => Promise<ServiceResult<AIStatus>>;

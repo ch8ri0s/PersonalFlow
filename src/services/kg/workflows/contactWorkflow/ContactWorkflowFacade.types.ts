@@ -7,8 +7,73 @@
  * keep working unchanged.
  */
 
+import type { DuplicateDetectionServiceInterface } from '../../../../types/services';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
+import type { TransactionManager } from '../../TransactionManager';
+import type { ValidationService } from '../../ValidationService';
+import type { OpikService } from '../../integrations/OpikService';
+import type { DedupeKeyService } from '../deduplication/DedupeKeyService';
+import type { EntityService } from '../../EntityServiceFacade';
+import type { RelationshipServiceFacade } from '../../RelationshipServiceFacade';
+import type { SearchServiceFacade } from '../../SearchServiceFacade';
+import type { ContactRelationService } from '../ContactRelationService';
+
+/**
+ * Narrow dependency slices for the contact-workflow modules — Phase 3.1
+ * replaced the inline `any` typings with `Pick<...>` derivations from the
+ * concrete facade classes. Method signatures stay synchronized with the
+ * source of truth; the workflows depend only on the methods they actually
+ * call, and test mocks need to satisfy only that subset.
+ */
+export type RelationshipServiceLike = Pick<
+  RelationshipServiceFacade,
+  'createRelation' | 'deleteRelation' | 'queryRelations'
+>;
+
+export type SearchServiceLike = Pick<
+  SearchServiceFacade,
+  'findDuplicates' | 'searchByName'
+>;
+
+export type ContactRelationServiceLike = Pick<
+  ContactRelationService,
+  | 'createContactRelation'
+  | 'createContactRelations'
+  | 'createEmailEntity'
+  | 'createPhoneEntity'
+  | 'createVideoAccountEntity'
+  | 'isEntityOrphaned'
+  | 'removeContactRelation'
+  | 'updateContactRelationProperties'
+>;
+
+/**
+ * Constructor dependencies for {@link ContactWorkflowFacade} — Phase 2.4b
+ * options-object refactor of the original 10-positional-parameter signature.
+ * Optional fields preserve the previous defaults: omitting `opikService`,
+ * `dedupeKeyService`, or `duplicateDetectionService` leaves those
+ * capabilities disabled (the facade and its sub-services no-op safely).
+ *
+ * Phase 3.1 (this PR) narrowed `relationshipService`, `searchService`, and
+ * `contactRelationService` from `any` to the `Pick`-derived `Like` types
+ * above — capturing the exact methods these workflows depend on without
+ * coupling to the full facade surface.
+ */
+export interface ContactWorkflowFacadeServices {
+  db: IDatabaseAccess;
+  entityService: EntityService;
+  relationshipService: RelationshipServiceLike;
+  searchService: SearchServiceLike;
+  validationService: ValidationService;
+  transactionManager: TransactionManager;
+  contactRelationService: ContactRelationServiceLike;
+  opikService?: OpikService;
+  dedupeKeyService?: DedupeKeyService;
+  /** Story 4.1: Background duplicate detection. Omit to disable. */
+  duplicateDetectionService?: DuplicateDetectionServiceInterface;
+}
 
 // Contact workflow types
 export interface ContactCreationWorkflowOptions {

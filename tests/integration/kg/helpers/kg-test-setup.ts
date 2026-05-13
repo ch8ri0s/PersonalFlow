@@ -216,15 +216,15 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   await contactRelationService.initialize();
 
   // Initialize workflow services with all required dependencies
-  const contactWorkflowService = new ContactWorkflowService(
-    dbService,
+  const contactWorkflowService = new ContactWorkflowService({
+    db: dbService,
     entityService,
     relationshipService,
     searchService,
     validationService,
     transactionManager,
-    contactRelationService
-  );
+    contactRelationService,
+  });
   await contactWorkflowService.initialize();
 
   // Create repositories for EntityMergeService

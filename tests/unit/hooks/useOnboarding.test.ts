@@ -120,6 +120,35 @@ describe('useOnboarding', () => {
     });
   });
 
+  describe('Cache revalidation (stale-while-revalidate)', () => {
+    it('re-fires the IPC on mount even when the localStorage cache is populated', async () => {
+      // Simulate a returning user whose previous session left a cached value
+      // claiming onboarding is complete. The new server-side state says
+      // it's been reset (e.g. dev-time `updateOnboarding(0, false)` or a
+      // cross-device sync). The hook MUST re-fetch and surface the new
+      // value, otherwise the cache becomes a permanent override.
+      localStorage.setItem(
+        'personalflow:onboarding_status',
+        JSON.stringify({ isCompleted: true, currentStep: 2 })
+      );
+      window.kg.user.getOnboarding = vi.fn().mockResolvedValue({
+        success: true,
+        data: { completed: false, step: 0 },
+      });
+
+      const { result } = renderHook(() => useOnboarding());
+
+      // Synchronous initial render uses the cache (fast path) — no spinner
+      expect(result.current.loading).toBe(false);
+      expect(result.current.isCompleted).toBe(true);
+
+      // After the IPC settles, the cache is overwritten with the fresh value
+      await waitFor(() => expect(result.current.isCompleted).toBe(false));
+      expect(window.kg.user.getOnboarding).toHaveBeenCalledTimes(1);
+      expect(result.current.currentStep).toBe(0);
+    });
+  });
+
   describe('Error handling', () => {
     it('handles failed IPC call gracefully', async () => {
       window.kg.user.getOnboarding = vi.fn().mockResolvedValue({

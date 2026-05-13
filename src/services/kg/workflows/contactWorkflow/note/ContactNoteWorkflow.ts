@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable complexity, sonarjs/cognitive-complexity -- updateNote branches across optional file-write, content-changed, and compensating cleanup paths; named-stage decomposition is queued for Phase 2.4b */
 /**
  * Contact note sub-service.
  *
  * Owns `addNote`, `updateNote`, and the two backlink helpers
  * (`resolveEntityName`, `syncReferencesRelations`) extracted from the
- * monolithic `ContactWorkflowService` in Phase 2.4a. Behaviour, logging,
- * compensating-cleanup semantics, and error messages are preserved
- * verbatim — this is a structural move only.
+ * monolithic `ContactWorkflowService` in Phase 2.4a. Phase 2.4b
+ * decomposed `updateNote` into a 3-act pipeline (pre-transaction setup,
+ * transaction body, compensating rollback) via private helpers
+ * (`readOldNoteContent`, `writeUpdatedNoteFile`,
+ * `applyNoteUpdateTransaction`, `revertNoteFileRename`). Behaviour,
+ * logging, compensating-cleanup semantics, and error messages are
+ * preserved verbatim.
  *
  * `setNoteFileService` mutates an injected slot rather than constructor
  * params because the file service is wired after construction (initialization
@@ -29,14 +32,11 @@ import { extractWikiLinks } from '../../../../../utils/wikiLinks';
 import { isNote } from '../../../entityType';
 import type { ContactNoteWorkflowServices } from './ContactNoteWorkflow.types';
 
-// `relationshipService` and `searchService` stay as `any` until Phase 3.1
-// narrows them to facade types — alias indirection removed per Sonar S6564.
-
 export class ContactNoteWorkflow {
   private readonly entityService: EntityService;
   private readonly transactionManager: TransactionManager;
-  private readonly relationshipService: any;
-  private readonly searchService: any;
+  private readonly relationshipService: ContactNoteWorkflowServices['relationshipService'];
+  private readonly searchService: ContactNoteWorkflowServices['searchService'];
   private noteFileService: NoteFileService | null = null;
 
   constructor(services: ContactNoteWorkflowServices) {
@@ -217,7 +217,7 @@ export class ContactNoteWorkflow {
     format?: 'plain' | 'markdown';
     userId?: string;
   }): Promise<ServiceResult<Entity>> {
-    const { noteId, userId } = params;
+    const { noteId } = params;
 
     // Pre-transaction: verify note exists
     const existing = await this.entityService.getEntity(noteId);
@@ -233,110 +233,192 @@ export class ContactNoteWorkflow {
 
     const existingProps = existingData.properties || {};
     const filePath = existingProps.file_path;
-
-    // Read old content for backlink diffing
-    let oldContent = '';
-    if (filePath && this.noteFileService) {
-      try {
-        const noteFile = await this.noteFileService.readNote(filePath);
-        oldContent = noteFile.content;
-      } catch {
-        oldContent = existingProps.content || '';
-      }
-    } else {
-      oldContent = existingProps.content || '';
-    }
+    const oldContent = await this.readOldNoteContent(filePath, existingProps);
 
     let newFilePath = filePath;
 
     try {
-      // Pre-transaction: update file on disk
-      if (this.noteFileService && filePath) {
-        const metaUpdates: Partial<NoteFileMetadata> = {};
-        if (sanitizedTitle !== undefined) metaUpdates.title = sanitizedTitle;
-        if (params.format !== undefined) metaUpdates.format = params.format;
+      newFilePath = await this.writeUpdatedNoteFile(
+        filePath,
+        sanitizedTitle,
+        params.format,
+        sanitizedContent
+      );
 
-        newFilePath = await this.noteFileService.updateNote(
-          filePath,
-          metaUpdates,
-          sanitizedContent
-        );
-      }
-
-      const result = await this.transactionManager.withTransaction(async () => {
-        // Update KG entity properties
-        const updateData: Record<string, any> = { ...existingProps };
-        if (sanitizedTitle !== undefined) updateData.title = sanitizedTitle;
-        if (params.format !== undefined) updateData.format = params.format;
-        if (newFilePath && newFilePath !== filePath) {
-          updateData.file_path = newFilePath;
-        }
-
-        // If no NoteFileService, store content in DB
-        if (!this.noteFileService) {
-          if (sanitizedContent !== undefined)
-            updateData.content = sanitizedContent;
-        }
-
-        const updateResult = await this.entityService.updateEntity({
-          id: noteId,
-          data: { properties: updateData },
-          userId,
-        });
-
-        if (!updateResult.success || !updateResult.data) {
-          throw new DatabaseError(
-            `Failed to update note: ${updateResult.error || 'Unknown error'}`,
-            { operation: 'updateNote', noteId }
-          );
-        }
-
-        // Sync references if content changed
-        const finalContent = sanitizedContent ?? oldContent;
-        if (sanitizedContent !== undefined && sanitizedContent !== oldContent) {
-          await this.syncReferencesRelations(noteId, finalContent);
-        }
-
-        const updatedEntity = updateResult.data;
-        return {
-          ...updatedEntity,
-          properties: {
-            ...updatedEntity.properties,
-            content: sanitizedContent ?? oldContent,
-          },
-        };
+      const result = await this.applyNoteUpdateTransaction({
+        noteId,
+        existingProps,
+        sanitizedTitle,
+        format: params.format,
+        sanitizedContent,
+        oldContent,
+        filePath,
+        newFilePath,
+        userId: params.userId,
       });
 
       return { success: true, data: result };
     } catch (error) {
-      // Compensating action: revert file if we wrote a new path
-      if (
-        this.noteFileService &&
-        newFilePath &&
-        newFilePath !== filePath &&
-        filePath
-      ) {
-        try {
-          // Best-effort: rename back
-          const absNew = this.noteFileService.getAbsolutePath(newFilePath);
-          const absOld = this.noteFileService.getAbsolutePath(filePath);
-          const fs = await import('node:fs');
-          fs.renameSync(absNew, absOld);
-        } catch (cleanupErr) {
-          logger.warn('Failed to revert note file rename', {
-            newFilePath,
-            oldFilePath: filePath,
-            error: cleanupErr,
-          });
-        }
-      }
-
+      await this.revertNoteFileRename(newFilePath, filePath);
       logger.error('Update note workflow failed:', error as Error);
       return {
         success: false,
         error: (error as Error).message,
         data: undefined,
       };
+    }
+  }
+
+  /**
+   * Read the previous note content for backlink diffing. Prefers the
+   * `.md` file on disk when `NoteFileService` is wired; falls back to
+   * the DB-stored `content` property otherwise (legacy mode) or when
+   * the file read fails.
+   */
+  private async readOldNoteContent(
+    filePath: string | undefined,
+    existingProps: Record<string, any>
+  ): Promise<string> {
+    if (filePath && this.noteFileService) {
+      try {
+        const noteFile = await this.noteFileService.readNote(filePath);
+        return noteFile.content;
+      } catch {
+        return existingProps.content || '';
+      }
+    }
+    return existingProps.content || '';
+  }
+
+  /**
+   * Pre-transaction file write: when a `NoteFileService` is wired and
+   * the note has an existing file path, update its `.md` file on disk
+   * (which may rename it). Returns the resulting file path so the
+   * orchestrator can either persist the new path or revert it on
+   * transaction failure.
+   */
+  private async writeUpdatedNoteFile(
+    filePath: string | undefined,
+    sanitizedTitle: string | undefined,
+    format: 'plain' | 'markdown' | undefined,
+    sanitizedContent: string | undefined
+  ): Promise<string | undefined> {
+    if (!this.noteFileService || !filePath) {
+      return filePath;
+    }
+    const metaUpdates: Partial<NoteFileMetadata> = {};
+    if (sanitizedTitle !== undefined) metaUpdates.title = sanitizedTitle;
+    if (format !== undefined) metaUpdates.format = format;
+
+    return await this.noteFileService.updateNote(
+      filePath,
+      metaUpdates,
+      sanitizedContent
+    );
+  }
+
+  /**
+   * Transaction body: build the merged property set, persist via
+   * `entityService.updateEntity`, then sync `references` backlinks when
+   * content changed. Throws on update failure so the orchestrator's
+   * catch block can run the compensating file-rename rollback.
+   */
+  private async applyNoteUpdateTransaction(args: {
+    noteId: string;
+    existingProps: Record<string, any>;
+    sanitizedTitle: string | undefined;
+    format: 'plain' | 'markdown' | undefined;
+    sanitizedContent: string | undefined;
+    oldContent: string;
+    filePath: string | undefined;
+    newFilePath: string | undefined;
+    userId: string | undefined;
+  }): Promise<Entity> {
+    const {
+      noteId,
+      existingProps,
+      sanitizedTitle,
+      format,
+      sanitizedContent,
+      oldContent,
+      filePath,
+      newFilePath,
+      userId,
+    } = args;
+
+    return await this.transactionManager.withTransaction(async () => {
+      const updateData: Record<string, any> = { ...existingProps };
+      if (sanitizedTitle !== undefined) updateData.title = sanitizedTitle;
+      if (format !== undefined) updateData.format = format;
+      if (newFilePath && newFilePath !== filePath) {
+        updateData.file_path = newFilePath;
+      }
+
+      // If no NoteFileService, store content in DB
+      if (!this.noteFileService && sanitizedContent !== undefined) {
+        updateData.content = sanitizedContent;
+      }
+
+      const updateResult = await this.entityService.updateEntity({
+        id: noteId,
+        data: { properties: updateData },
+        userId,
+      });
+
+      if (!updateResult.success || !updateResult.data) {
+        throw new DatabaseError(
+          `Failed to update note: ${updateResult.error || 'Unknown error'}`,
+          { operation: 'updateNote', noteId }
+        );
+      }
+
+      // Sync references if content changed
+      const finalContent = sanitizedContent ?? oldContent;
+      if (sanitizedContent !== undefined && sanitizedContent !== oldContent) {
+        await this.syncReferencesRelations(noteId, finalContent);
+      }
+
+      const updatedEntity = updateResult.data;
+      return {
+        ...updatedEntity,
+        properties: {
+          ...updatedEntity.properties,
+          content: sanitizedContent ?? oldContent,
+        },
+      };
+    });
+  }
+
+  /**
+   * Compensating rollback: if the pre-transaction file write renamed
+   * the `.md` file but the DB transaction subsequently failed, rename
+   * the file back to its original path so the user's filesystem stays
+   * consistent with the (unchanged) database. Best-effort — failures
+   * are warned, not thrown.
+   */
+  private async revertNoteFileRename(
+    newFilePath: string | undefined,
+    filePath: string | undefined
+  ): Promise<void> {
+    if (
+      !this.noteFileService ||
+      !newFilePath ||
+      newFilePath === filePath ||
+      !filePath
+    ) {
+      return;
+    }
+    try {
+      const absNew = this.noteFileService.getAbsolutePath(newFilePath);
+      const absOld = this.noteFileService.getAbsolutePath(filePath);
+      const fs = await import('node:fs');
+      fs.renameSync(absNew, absOld);
+    } catch (cleanupErr) {
+      logger.warn('Failed to revert note file rename', {
+        newFilePath,
+        oldFilePath: filePath,
+        error: cleanupErr,
+      });
     }
   }
 

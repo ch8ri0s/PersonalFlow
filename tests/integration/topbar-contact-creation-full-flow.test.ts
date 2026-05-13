@@ -83,15 +83,15 @@ describe('Topbar Contact Creation - Full Flow Integration', () => {
     );
     await contactRelationService.initialize();
 
-    contactWorkflowService = new ContactWorkflowService(
-      dbService,
+    contactWorkflowService = new ContactWorkflowService({
+      db: dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
-      contactRelationService
-    );
+      contactRelationService,
+    });
     await contactWorkflowService.initialize();
   });
 

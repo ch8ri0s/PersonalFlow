@@ -21,7 +21,6 @@ import { settingsClient } from '../../../ipc/clients';
 import {
   attachLinkedInTab,
   detachLinkedInTab,
-  destroyLinkedInTab,
   getLinkedInTabStatus,
   onLinkedInTabNavigation,
   onLinkedInTabSignInDetected,
@@ -325,10 +324,20 @@ const useLinkedInTabLifecycleEffects = (params: {
     return () => unsubscribe();
   }, [setCurrentUrl]);
 
-  // Destroy view on unmount.
+  // Detach view on unmount — the service is a window-scoped singleton
+  // (instantiated once in registerHandlers.ts and torn down by
+  // `shutdownHandlers()` on process exit). Calling `destroy` here was
+  // the original 44.1 design but it leaves the singleton in a
+  // destroyed state, so the next contact-detail mount fails the
+  // `this.destroyed` guard in `LinkedInTabBrowserService.attach()`
+  // with "has been destroyed; create a new instance". Detach removes
+  // the WebContentsView from the host window without tearing down
+  // the underlying webContents, preserving LinkedIn navigation state
+  // across contact navigations and letting the next mount re-attach
+  // cleanly.
   useEffect(
     () => () => {
-      void destroyLinkedInTab();
+      void detachLinkedInTab();
       isAttachedRef.current = false;
       lastBoundsRef.current = null;
     },

@@ -420,7 +420,7 @@ describe('LinkedInTab', () => {
     });
   });
 
-  it('calls destroyLinkedInTab on unmount', async () => {
+  it('calls detachLinkedInTab on unmount (not destroy — service is a window-scoped singleton, destroy only fires on app shutdown)', async () => {
     ipcMocks.getLinkedInTabStatus.mockResolvedValue({
       success: true,
       data: { isSignedIn: false, currentUrl: null },
@@ -434,9 +434,15 @@ describe('LinkedInTab', () => {
       ).toBeInTheDocument();
     });
 
+    const initialDetachCount = ipcMocks.detachLinkedInTab.mock.calls.length;
     unmount();
 
-    expect(ipcMocks.destroyLinkedInTab).toHaveBeenCalledTimes(1);
+    expect(ipcMocks.detachLinkedInTab.mock.calls.length).toBeGreaterThan(
+      initialDetachCount
+    );
+    // The destroy IPC must NOT fire on unmount — destroying the
+    // singleton service kills it for the next contact-detail mount.
+    expect(ipcMocks.destroyLinkedInTab).not.toHaveBeenCalled();
   });
 });
 

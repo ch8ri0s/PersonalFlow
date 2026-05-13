@@ -352,14 +352,21 @@ describe('Entity IPC Handlers', () => {
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
 
-    it('P10: writes an audit observation when params.observation is provided', async () => {
+    // P10 — observation-write integration. The shared `mockServices` doesn't
+    // carry an `observationRepository`, so each P10 test registers a fresh
+    // factory wired to a per-test mock. Helper extracted to defuse the
+    // sonar "duplicated lines on new code" gate.
+    const setupObsHandler = (
+      observationCreate: ReturnType<typeof vi.fn>,
+      entityProps: Record<string, unknown> = {}
+    ) => {
       const mockUpdate = {
         success: true,
         data: {
           id: 'entity-123',
           type: 'Contact',
           name: 'Jane',
-          properties: { linkedin_url: 'https://www.linkedin.com/in/jane' },
+          properties: entityProps,
           confidence: 1.0,
           is_current: true,
           created_at: new Date(),
@@ -373,24 +380,25 @@ describe('Entity IPC Handlers', () => {
         .fn()
         .mockResolvedValue(mockUpdate);
 
-      // Wire ObservationRepository mock via fresh handler registration —
-      // the default mockServices doesn't carry it, mirroring the
-      // production setup where it's optional and the handler skips when
-      // unwired.
-      const observationCreate = vi.fn();
-      const handlersWithObs = new Map<string, any>();
-      const factoryWithObs = {
+      const handlers = new Map<string, any>();
+      const obsFactory = {
         register: vi.fn().mockImplementation((cfg: any) => {
-          handlersWithObs.set(cfg.channel, cfg);
+          handlers.set(cfg.channel, cfg);
         }),
       } as any;
-      registerEntityHandlers(factoryWithObs, {
+      registerEntityHandlers(obsFactory, {
         kgEntityService: mockServices.kgEntityService,
         entityProjectionService: null,
         observationRepository: { create: observationCreate } as any,
       });
+      return handlers.get('kg:entity:update');
+    };
 
-      const handlerConfig = handlersWithObs.get('kg:entity:update');
+    it('P10: writes an audit observation when params.observation is provided', async () => {
+      const observationCreate = vi.fn();
+      const handlerConfig = setupObsHandler(observationCreate, {
+        linkedin_url: 'https://www.linkedin.com/in/jane',
+      });
       const result = await handlerConfig.handler({
         id: 'entity-123',
         data: { linkedin_url: 'https://www.linkedin.com/in/jane' },
@@ -423,40 +431,8 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('P10: silently skips observation when params.observation is absent (back-compat)', async () => {
-      const mockUpdate = {
-        success: true,
-        data: {
-          id: 'entity-123',
-          type: 'Contact',
-          name: 'Jane',
-          properties: {},
-          confidence: 1.0,
-          is_current: true,
-          created_at: new Date(),
-          updated_at: new Date(),
-        },
-      };
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValue(mockUpdate);
-      mockServices.kgEntityService!.updateEntity = vi
-        .fn()
-        .mockResolvedValue(mockUpdate);
-
       const observationCreate = vi.fn();
-      const handlersWithObs = new Map<string, any>();
-      const factoryWithObs = {
-        register: vi.fn().mockImplementation((cfg: any) => {
-          handlersWithObs.set(cfg.channel, cfg);
-        }),
-      } as any;
-      registerEntityHandlers(factoryWithObs, {
-        kgEntityService: mockServices.kgEntityService,
-        entityProjectionService: null,
-        observationRepository: { create: observationCreate } as any,
-      });
-
-      const handlerConfig = handlersWithObs.get('kg:entity:update');
+      const handlerConfig = setupObsHandler(observationCreate);
       const result = await handlerConfig.handler({
         id: 'entity-123',
         data: { name: 'Jane' },
@@ -467,50 +443,14 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('P10: observation-write failure does NOT roll back the update or break the response', async () => {
-      const mockUpdate = {
-        success: true,
-        data: {
-          id: 'entity-123',
-          type: 'Contact',
-          name: 'Jane',
-          properties: {},
-          confidence: 1.0,
-          is_current: true,
-          created_at: new Date(),
-          updated_at: new Date(),
-        },
-      };
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValue(mockUpdate);
-      mockServices.kgEntityService!.updateEntity = vi
-        .fn()
-        .mockResolvedValue(mockUpdate);
-
       const observationCreate = vi.fn().mockImplementation(() => {
         throw new Error('DB connection lost');
       });
-      const handlersWithObs = new Map<string, any>();
-      const factoryWithObs = {
-        register: vi.fn().mockImplementation((cfg: any) => {
-          handlersWithObs.set(cfg.channel, cfg);
-        }),
-      } as any;
-      registerEntityHandlers(factoryWithObs, {
-        kgEntityService: mockServices.kgEntityService,
-        entityProjectionService: null,
-        observationRepository: { create: observationCreate } as any,
-      });
-
-      const handlerConfig = handlersWithObs.get('kg:entity:update');
+      const handlerConfig = setupObsHandler(observationCreate);
       const result = await handlerConfig.handler({
         id: 'entity-123',
         data: { name: 'Jane' },
-        observation: {
-          type: 'test',
-          content: 'test',
-          source: 'test',
-        },
+        observation: { type: 'test', content: 'test', source: 'test' },
       });
 
       // Update result is preserved despite the observation throw.

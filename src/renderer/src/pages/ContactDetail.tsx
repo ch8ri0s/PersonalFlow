@@ -626,6 +626,13 @@ const ContactDetail: React.FC = () => {
                     prev ? { ...prev, linkedinUrl: url } : prev
                   )
                 }
+                onContactRefreshed={() => {
+                  // Story 44.3: after a diff apply (or no-changes
+                  // observation write), re-fetch the contact so the
+                  // employment block + last-updated reflect the new
+                  // state. Fire-and-forget — the inner helper is async.
+                  void refetchContactDetails();
+                }}
               />
             </TabsContent>
           </Tabs>

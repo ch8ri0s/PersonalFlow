@@ -33,6 +33,12 @@ import {
   useSaveAndSearchActions,
   type SaveDisabledReason,
 } from './useLinkedInTabSaveAndSearch';
+import {
+  useLinkedInTabCheckUpdates,
+  type CheckUpdatesState,
+  type DiffField,
+} from './useLinkedInTabCheckUpdates';
+import type { LinkedInDiffEntry } from '../../../ipc/operations/linkedinTabOperations';
 
 export type LinkedInTabState = 'loading' | 'empty' | 'connected';
 
@@ -350,6 +356,15 @@ export interface LinkedInTabController {
   handleConfirmOverwrite: () => Promise<void>;
   handleCancelOverwrite: () => void;
   handleSearchInstead: () => Promise<void>;
+  // Story 44.3 additions
+  checkUpdatesState: CheckUpdatesState;
+  checkUpdatesDiff: LinkedInDiffEntry[];
+  checkUpdatesSelectedFields: Set<DiffField>;
+  checkUpdatesError: string | null;
+  handleCheckUpdates: () => Promise<void>;
+  handleToggleDiffField: (field: DiffField) => void;
+  handleApplyDiff: () => Promise<void>;
+  handleDismissDiff: () => Promise<void>;
 }
 
 export const useLinkedInTabController = (params: {
@@ -368,8 +383,20 @@ export const useLinkedInTabController = (params: {
    * reflects the save without depending on a `kg:change` broadcast.
    */
   onUrlSaved?: (url: string) => void;
+  /**
+   * Story 44.3: invoked after a successful diff apply (or no-changes
+   * dismiss). The parent re-fetches the contact so the contact-detail
+   * page reflects the new employment + observation timestamp.
+   */
+  onContactRefreshed?: () => void;
 }): LinkedInTabController & { t: TFunction } => {
-  const { contactId, isActive, contactLinkedInUrl = null, onUrlSaved } = params;
+  const {
+    contactId,
+    isActive,
+    contactLinkedInUrl = null,
+    onUrlSaved,
+    onContactRefreshed,
+  } = params;
   const { t } = useTranslation();
   const toast = useToast();
 
@@ -392,6 +419,14 @@ export const useLinkedInTabController = (params: {
     toastSuccess: toast.success,
     toastError: toast.error,
     onUrlSaved,
+  });
+
+  const checkUpdates = useLinkedInTabCheckUpdates({
+    contactId,
+    t,
+    toastSuccess: toast.success,
+    toastError: toast.error,
+    onContactRefreshed,
   });
 
   const attachToCurrentBounds = useAttachBridge({
@@ -475,5 +510,14 @@ export const useLinkedInTabController = (params: {
     handleConfirmOverwrite: saveAndSearch.handleConfirmOverwrite,
     handleCancelOverwrite: saveAndSearch.handleCancelOverwrite,
     handleSearchInstead: saveAndSearch.handleSearchInstead,
+    // Story 44.3
+    checkUpdatesState: checkUpdates.state,
+    checkUpdatesDiff: checkUpdates.diff,
+    checkUpdatesSelectedFields: checkUpdates.selectedFields,
+    checkUpdatesError: checkUpdates.errorMessage,
+    handleCheckUpdates: checkUpdates.handleCheckUpdates,
+    handleToggleDiffField: checkUpdates.handleToggleField,
+    handleApplyDiff: checkUpdates.handleApplyDiff,
+    handleDismissDiff: checkUpdates.handleDismiss,
   };
 };

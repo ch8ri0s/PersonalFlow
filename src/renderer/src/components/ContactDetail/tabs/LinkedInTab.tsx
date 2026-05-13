@@ -29,6 +29,7 @@ import {
   useLinkedInTabController,
   type SaveDisabledReason,
 } from './useLinkedInTabController';
+import { CheckUpdatesPanel } from './LinkedInTabCheckUpdatesPanel';
 
 interface LinkedInTabProps {
   /** ID of the contact whose profile is being viewed. */
@@ -48,6 +49,12 @@ interface LinkedInTabProps {
    * a `kg:change` broadcast (system-wide, deferred).
    */
   onUrlSaved?: (url: string) => void;
+  /**
+   * Story 44.3: fires after a successful diff-apply (or no-changes
+   * dismiss). The parent re-fetches the contact so the contact-detail
+   * view reflects the new employment + observation timestamp.
+   */
+  onContactRefreshed?: () => void;
 }
 
 interface EmptyStateContentProps {
@@ -263,6 +270,7 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
   isActive,
   contactLinkedInUrl,
   onUrlSaved,
+  onContactRefreshed,
 }) => {
   const {
     t,
@@ -284,11 +292,21 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
     handleConfirmOverwrite,
     handleCancelOverwrite,
     handleSearchInstead,
+    // Story 44.3
+    checkUpdatesState,
+    checkUpdatesDiff,
+    checkUpdatesSelectedFields,
+    checkUpdatesError,
+    handleCheckUpdates,
+    handleToggleDiffField,
+    handleApplyDiff,
+    handleDismissDiff,
   } = useLinkedInTabController({
     contactId,
     isActive,
     contactLinkedInUrl,
     onUrlSaved,
+    onContactRefreshed,
   });
 
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -348,6 +366,20 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
               onSaveUrl={handleSaveUrl}
               onSearchInstead={() => void handleSearchInstead()}
               onSignOut={() => void handleSignOut()}
+              t={t}
+            />
+          )}
+          {showChrome && (
+            <CheckUpdatesPanel
+              state={checkUpdatesState}
+              diff={checkUpdatesDiff}
+              selectedFields={checkUpdatesSelectedFields}
+              errorMessage={checkUpdatesError}
+              currentUrl={currentUrl}
+              onCheck={() => void handleCheckUpdates()}
+              onToggleField={handleToggleDiffField}
+              onApply={() => void handleApplyDiff()}
+              onDismiss={() => void handleDismissDiff()}
               t={t}
             />
           )}

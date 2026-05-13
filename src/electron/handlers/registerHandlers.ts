@@ -93,7 +93,25 @@ function registerCoreHandlers(
   factory: IPCHandlerFactory,
   services: Services
 ): void {
-  registerAndLog('Entity handlers', factory, registerEntityHandlers, services);
+  // Construct ObservationRepository once and inject into the entity
+  // handler's narrow services bag via an adapter. P10 — optional audit
+  // observation on every `kg:entity:update` when the caller attaches an
+  // `observation` payload. Silently no-ops when `db` isn't ready (boot
+  // time).
+  const sharedObservationRepo = services.db
+    ? new ObservationRepository(services.db)
+    : null;
+  registerAndLog(
+    'Entity handlers',
+    factory,
+    (f, s) =>
+      registerEntityHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        entityProjectionService: s.entityProjectionService,
+        observationRepository: sharedObservationRepo,
+      }),
+    services
+  );
   registerAndLog(
     'Relation handlers',
     factory,

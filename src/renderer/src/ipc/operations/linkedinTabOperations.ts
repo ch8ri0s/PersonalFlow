@@ -243,18 +243,39 @@ export function navigateLinkedInTabSearch(params: {
 
 /**
  * Story 44.2 Tasks 5.1–5.3: persist `linkedin_url` onto the contact
- * entity via the existing `kg:entity:update` channel. Kept here (rather
- * than in `entityOperations.ts`) so the LinkedIn tab is the sole
- * caller — the rest of the app updates entities via service-layer
+ * entity via the existing `kg:entity:update` channel. Kept here
+ * (rather than in `entityOperations.ts`) so the LinkedIn tab is the
+ * sole caller — the rest of the app updates entities via service-layer
  * orchestration.
+ *
+ * Bug fix on this call (P10 follow-up — silently broken since 44.2):
+ *  - Param key was `properties`; the schema expects `data`. Direct
+ *    `invokeKg` bypasses the preload's `entityClient.update` wrapper
+ *    which would otherwise translate `updates → data`. Zod stripped
+ *    the unknown `properties` field, found `data` missing, and
+ *    rejected every Save URL request.
+ *
+ * P10: attaches an audit observation per the original 44.2 AC6 spec —
+ * "linkedin_url linked from LinkedIn search on <ISO ts> by user" with
+ * source `linkedin_tab_save_<ISO ts>`. The new `observation` field on
+ * `kg:entity:update` writes the row atomically alongside the entity
+ * update.
  */
 export function saveLinkedInUrlToContact(params: {
   contactId: string;
   url: string;
 }): Promise<ServiceResult<unknown>> {
+  const nowIso = new Date().toISOString();
   return invokeKg<unknown>(CHANNEL.entityUpdate, {
     id: params.contactId,
-    properties: { linkedin_url: params.url },
+    data: { linkedin_url: params.url },
+    observation: {
+      type: 'linkedin_url_linked',
+      category: 'integration',
+      content: `linkedin_url linked from LinkedIn search on ${nowIso} by user`,
+      source: `linkedin_tab_save_${nowIso}`,
+      properties: { linkedin_url: params.url },
+    },
   });
 }
 

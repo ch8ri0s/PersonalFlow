@@ -3,6 +3,7 @@
  * Entity IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
+import { randomUUID } from 'node:crypto';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { EntityHandlerServices } from './entity-services.types';
 import { schemas, validateUpdateDataByType } from '../../validation/schemas';
@@ -160,10 +161,37 @@ export function registerEntityHandlers(
         params.id,
         params.data
       );
-      // System-wide kg:change emit (Story 44.2 deferred-work P1).
-      // entityResult.data.type carries the canonical PascalCase form;
-      // the helper lowercases for the renderer cache contract.
       if (updateResult.success) {
+        // Optional audit observation (P10 — Story 44.2 deferred-work).
+        // Callers attach `params.observation` to record a structured
+        // audit trail alongside the update. Write happens BEFORE the
+        // kg:change broadcast so the renderer's cache invalidation
+        // sees a coherent state. Failure logs at warn but never breaks
+        // the update return path — the caller's mutation already
+        // committed.
+        if (params.observation && services.observationRepository) {
+          try {
+            services.observationRepository.create({
+              id: randomUUID(),
+              entity_id: params.id,
+              type: params.observation.type,
+              category: params.observation.category ?? 'integration',
+              content: params.observation.content,
+              properties: params.observation.properties ?? {},
+              confidence: 1,
+              source: params.observation.source,
+            });
+          } catch (error) {
+            logger.warn('kg:entity:update: observation write failed', {
+              entityId: params.id,
+              observationType: params.observation.type,
+              error: (error as Error).message,
+            });
+          }
+        }
+        // System-wide kg:change emit (Story 44.2 deferred-work P1).
+        // entityResult.data.type carries the canonical PascalCase form;
+        // the helper lowercases for the renderer cache contract.
         broadcastKgChange({
           entityType: entityResult.data.type,
           operation: 'updated',

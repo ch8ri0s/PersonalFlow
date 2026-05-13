@@ -351,6 +351,172 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Entity service not available');
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
+
+    it('P10: writes an audit observation when params.observation is provided', async () => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: { linkedin_url: 'https://www.linkedin.com/in/jane' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      // Wire ObservationRepository mock via fresh handler registration —
+      // the default mockServices doesn't carry it, mirroring the
+      // production setup where it's optional and the handler skips when
+      // unwired.
+      const observationCreate = vi.fn();
+      const handlersWithObs = new Map<string, any>();
+      const factoryWithObs = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlersWithObs.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(factoryWithObs, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        observationRepository: { create: observationCreate } as any,
+      });
+
+      const handlerConfig = handlersWithObs.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { linkedin_url: 'https://www.linkedin.com/in/jane' },
+        observation: {
+          type: 'linkedin_url_linked',
+          category: 'integration',
+          content:
+            'linkedin_url linked from LinkedIn search on 2026-05-13T22:55:00Z by user',
+          source: 'linkedin_tab_save_2026-05-13T22:55:00Z',
+          properties: { linkedin_url: 'https://www.linkedin.com/in/jane' },
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(observationCreate).toHaveBeenCalledTimes(1);
+      const [observationArg] = observationCreate.mock.calls[0];
+      expect(observationArg).toMatchObject({
+        entity_id: 'entity-123',
+        type: 'linkedin_url_linked',
+        category: 'integration',
+        content:
+          'linkedin_url linked from LinkedIn search on 2026-05-13T22:55:00Z by user',
+        source: 'linkedin_tab_save_2026-05-13T22:55:00Z',
+        confidence: 1,
+      });
+      // ID is generated server-side via randomUUID — verify it's a
+      // non-empty string.
+      expect(typeof observationArg.id).toBe('string');
+      expect(observationArg.id.length).toBeGreaterThan(0);
+    });
+
+    it('P10: silently skips observation when params.observation is absent (back-compat)', async () => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: {},
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const observationCreate = vi.fn();
+      const handlersWithObs = new Map<string, any>();
+      const factoryWithObs = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlersWithObs.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(factoryWithObs, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        observationRepository: { create: observationCreate } as any,
+      });
+
+      const handlerConfig = handlersWithObs.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(observationCreate).not.toHaveBeenCalled();
+    });
+
+    it('P10: observation-write failure does NOT roll back the update or break the response', async () => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: {},
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const observationCreate = vi.fn().mockImplementation(() => {
+        throw new Error('DB connection lost');
+      });
+      const handlersWithObs = new Map<string, any>();
+      const factoryWithObs = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlersWithObs.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(factoryWithObs, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        observationRepository: { create: observationCreate } as any,
+      });
+
+      const handlerConfig = handlersWithObs.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Jane' },
+        observation: {
+          type: 'test',
+          content: 'test',
+          source: 'test',
+        },
+      });
+
+      // Update result is preserved despite the observation throw.
+      expect(result.success).toBe(true);
+      expect(observationCreate).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('kg:entity:delete Handler', () => {

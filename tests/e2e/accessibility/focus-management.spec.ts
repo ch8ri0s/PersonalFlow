@@ -82,11 +82,32 @@ test.describe('Focus Management @regression @a11y', () => {
     await mainWindow.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
 
-    // After close, focus MUST be on a meaningful element (not body or
-    // html). ContactModal captures the trigger element at open-time and
-    // restores focus explicitly on close to handle the state-driven
-    // open flow that bypasses Radix's built-in focus-restore path.
-    // See src/renderer/src/components/ContactModal/ContactModal.tsx.
+    // ContactModal captures the trigger element at open-time and
+    // restores focus on close via `triggerRef.current.focus()` (see
+    // src/renderer/src/components/ContactModal/ContactModal.tsx:90).
+    // The restore runs in a React effect AFTER the dialog unmounts —
+    // `dialog.waitFor({ state: 'hidden' })` only guarantees DOM
+    // removal, so a single-shot `evaluate(() => document.activeElement)`
+    // can snapshot focus before the restore effect fires. Poll
+    // until focus lands on a meaningful element (not body/html) so the
+    // assertion runs against settled state instead of racing the
+    // restore.
+    await mainWindow
+      .waitForFunction(
+        () => {
+          const ae = document.activeElement;
+          return (
+            !!ae && ae.tagName !== 'BODY' && ae !== document.documentElement
+          );
+        },
+        null,
+        { timeout: 3000 }
+      )
+      .catch(() => {
+        /* fall through to the assertion below — it captures the
+           stuck-on-body case with a useful diagnostic message. */
+      });
+
     const focusState = await mainWindow.evaluate(() => {
       const activeElement = document.activeElement;
       return {

@@ -637,10 +637,26 @@ export class ChatEnrichmentService {
   }
 }
 
-/** Treat null, undefined, and empty string as equivalent for drift compare. */
+/**
+ * Treat null, undefined, and empty string as equivalent for drift
+ * compare. Entity properties we compare are always strings/numbers in
+ * practice, but the type is `unknown` — guard non-primitives so they
+ * don't coerce into the useless `"[object Object]"` form (Sonar
+ * flagged this as a maintainability smell).
+ */
 function normalizeValue(value: unknown): string {
   if (value === null || value === undefined) return '';
-  return String(value).trim();
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean')
+    return String(value);
+  // Non-primitive: canonicalise via JSON so objects/arrays still have
+  // a stable string form for drift comparison, and never collapse to
+  // "[object Object]".
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -660,8 +676,13 @@ function detectDrift(
       drift.push({
         field: update.field,
         staged_current_value: stagedCurrent,
+        // Reuse the same normalizer the comparison used so non-string
+        // property values don't surface as "[object Object]" in the UI
+        // drift report. Normalizer returns '' for null/undefined, which
+        // we map back to undefined to preserve the "no prior value"
+        // signal.
         fresh_current_value:
-          freshValue == null ? undefined : String(freshValue),
+          freshValue == null ? undefined : normalizeValue(freshValue),
       });
     }
   }

@@ -457,10 +457,7 @@ describe('ChatEnrichmentService', () => {
         success: true,
         data: { id: 'ent-1', properties: {} },
       });
-      const extract = await service.extractEnrichment(
-        "He's the CEO",
-        'ent-1'
-      );
+      const extract = await service.extractEnrichment("He's the CEO", 'ent-1');
       const enrichmentId = extract.data!.enrichment_id;
 
       // Fresh read returns empty string for title — normalizer must
@@ -497,5 +494,34 @@ describe('ChatEnrichmentService', () => {
       );
     });
 
+    it('serialises non-primitive fresh values via JSON, never "[object Object]"', async () => {
+      // Stage an enrichment; entity property starts as a plain string.
+      const extract = await service.extractEnrichment(
+        'Email john@newco.com',
+        'ent-1'
+      );
+      const enrichmentId = extract.data!.enrichment_id;
+
+      // Fresh read returns a non-primitive for the same field (defensive
+      // case — property shape drifted). The drift report must not
+      // collapse this to Object's default "[object Object]" form.
+      const freshEmailObject = { address: 'other@example.com' };
+      deps.entityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: { id: 'ent-1', properties: { email: freshEmailObject } },
+      });
+
+      const result = await service.applyEnrichment(enrichmentId, 'ent-1');
+
+      expect(result.success).toBe(false);
+      expect(result.drift).toBeDefined();
+      const driftEntry = result.drift![0];
+      expect(driftEntry.field).toBe('email');
+      expect(typeof driftEntry.fresh_current_value).toBe('string');
+      expect(driftEntry.fresh_current_value).not.toContain('[object Object]');
+      expect(driftEntry.fresh_current_value).toBe(
+        JSON.stringify(freshEmailObject)
+      );
+    });
   });
 });

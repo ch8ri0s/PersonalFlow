@@ -3264,6 +3264,32 @@
       "searchInstead": {
         "cta": "Search instead"
       }
+    },
+    "checkUpdates": {
+      "cta": "Check for updates",
+      "disabled": {
+        "notProfile": "Open a LinkedIn profile to enable updates check"
+      },
+      "preview": {
+        "title": "LinkedIn profile updates",
+        "currentLabel": "Currently saved",
+        "linkedinLabel": "From LinkedIn profile loaded just now",
+        "fieldCompany": "Company",
+        "fieldJobTitle": "Job title",
+        "upToDate": "Contact is up to date with LinkedIn",
+        "applyCta": "Apply selected updates",
+        "applyDisabled": "Toggle at least one field to apply",
+        "dismissCta": "Dismiss"
+      },
+      "errors": {
+        "selectorFailure": "Couldn't read profile fields — LinkedIn may have updated their layout. Update manually instead.",
+        "noEmployment": "No active employment recorded for this contact yet — open it for editing to add company and job title.",
+        "checkFailed": "Couldn't check for updates. Please try again.",
+        "applyFailed": "Couldn't apply the update. Please try again."
+      },
+      "toast": {
+        "success": "Contact updated from LinkedIn profile"
+      }
     }
   }
 }

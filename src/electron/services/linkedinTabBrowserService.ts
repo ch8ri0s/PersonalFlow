@@ -42,6 +42,7 @@ import {
   buildPeopleSearchUrl,
   canonicaliseLinkedInUrl,
 } from './linkedinTabUrls';
+import { buildProfileExtractionScript } from './linkedinDomSelectors';
 
 const LINKEDIN_PARTITION = 'persist:linkedin-tab';
 const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
@@ -61,6 +62,11 @@ export interface LinkedInTabEvents {
   navigation: (payload: { url: string; isInPage: boolean }) => void;
 }
 
+export interface LinkedInProfileFieldRead {
+  company: string | null;
+  jobTitle: string | null;
+}
+
 export interface LinkedInTabBrowserServiceLike {
   attach(window: BrowserWindow, bounds: Rectangle): Promise<void>;
   detach(): void;
@@ -74,6 +80,16 @@ export interface LinkedInTabBrowserServiceLike {
   signOut(): Promise<void>;
   getCurrentUrl(): string | null;
   setBounds(bounds: Rectangle): void;
+  /**
+   * Story 44.3 — narrow opt-in DOM read. Runs ONE
+   * `webContents.executeJavaScript` in the isolated world against a
+   * stable selector set (`linkedinDomSelectors`) and returns the
+   * current company + job title from the displayed LinkedIn profile.
+   * Returns `{ company: null, jobTitle: null }` if selectors fail or
+   * the view is not attached — the renderer treats both-null as the
+   * "LinkedIn DOM changed" error signal (AC3).
+   */
+  readProfileFields(): Promise<LinkedInProfileFieldRead>;
   on<E extends keyof LinkedInTabEvents>(
     event: E,
     handler: LinkedInTabEvents[E]
@@ -324,6 +340,40 @@ export class LinkedInTabBrowserService
     this.currentBounds = bounds;
     if (this.view) {
       this.view.setBounds(bounds);
+    }
+  }
+
+  /**
+   * Story 44.3 — one-shot DOM read of the current LinkedIn profile's
+   * company + jobTitle. Single `executeJavaScript` call with
+   * `userGesture: true` in the isolated world (Electron's default).
+   * Both-null return signals selector failure (AC3) — the renderer
+   * surfaces a clear inline error rather than silently no-op'ing.
+   */
+  async readProfileFields(): Promise<LinkedInProfileFieldRead> {
+    if (!this.view || this.view.webContents.isDestroyed()) {
+      return { company: null, jobTitle: null };
+    }
+    const view = this.view;
+    try {
+      const result: unknown = await view.webContents.executeJavaScript(
+        buildProfileExtractionScript(),
+        true /* userGesture */
+      );
+      if (result === null || typeof result !== 'object') {
+        return { company: null, jobTitle: null };
+      }
+      const r = result as { company?: unknown; jobTitle?: unknown };
+      return {
+        company: typeof r.company === 'string' ? r.company : null,
+        jobTitle: typeof r.jobTitle === 'string' ? r.jobTitle : null,
+      };
+    } catch (error) {
+      logger.warn(
+        'LinkedInTabBrowserService.readProfileFields: executeJavaScript failed',
+        { error: (error as Error).message }
+      );
+      return { company: null, jobTitle: null };
     }
   }
 

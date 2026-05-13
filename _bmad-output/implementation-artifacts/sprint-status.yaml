@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-13 # updated: 44-1 + 44-2 done (PR #422 merged); 44-3 ready-for-dev (story created)
+last_updated: 2026-05-13 # updated: 44-3 in-progress (implementation started)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -402,5 +402,5 @@ development_status:
   epic-44: in-progress
   44-1-linkedin-tab-shell-and-connect-flow: done
   44-2-profile-url-display-and-search-fallback: done
-  44-3-opt-in-diff-and-update-contact-from-profile: ready-for-dev
+  44-3-opt-in-diff-and-update-contact-from-profile: in-progress
   epic-44-retrospective: optional

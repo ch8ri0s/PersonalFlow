@@ -64,6 +64,9 @@ vi.mock('electron', () => {
         getURL: vi.fn().mockImplementation(() => this.webContents.url),
         removeAllListeners: vi.fn(),
         close: vi.fn(),
+        // Story 44.3: tests override this per-case via mockResolvedValueOnce
+        // / mockRejectedValueOnce on the WebContentsView's webContents.
+        executeJavaScript: vi.fn().mockResolvedValue(null),
         on: vi.fn().mockImplementation((event: string, handler: any) => {
           if (event === 'did-navigate') {
             electronMockState.navigationHandlers.didNavigate = handler;
@@ -545,6 +548,71 @@ describe('LinkedInTabBrowserService', () => {
       await expect(
         service.navigateToContactProfile({ linkedinUrl: '', searchQuery: '' })
       ).rejects.toThrow();
+    });
+  });
+
+  describe('readProfileFields() — Story 44.3', () => {
+    it('returns the company + jobTitle resolved by the injected script (happy path)', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.executeJavaScript.mockResolvedValueOnce({
+        company: 'Acme Corp',
+        jobTitle: 'CEO',
+      });
+
+      const result = await service.readProfileFields();
+
+      expect(view.webContents.executeJavaScript).toHaveBeenCalledTimes(1);
+      // Second arg MUST be userGesture=true per AC2 + epic architecture
+      // notes.
+      const [, userGesture] = view.webContents.executeJavaScript.mock.calls[0];
+      expect(userGesture).toBe(true);
+      expect(result).toEqual({ company: 'Acme Corp', jobTitle: 'CEO' });
+    });
+
+    it('preserves partial results (one field readable, one null)', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.executeJavaScript.mockResolvedValueOnce({
+        company: 'Acme Corp',
+        jobTitle: null,
+      });
+
+      const result = await service.readProfileFields();
+
+      expect(result).toEqual({ company: 'Acme Corp', jobTitle: null });
+    });
+
+    it('returns both-null when the executeJavaScript call throws (selector-failure signal — AC3)', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.executeJavaScript.mockRejectedValueOnce(
+        new Error('script error')
+      );
+
+      const result = await service.readProfileFields();
+
+      expect(result).toEqual({ company: null, jobTitle: null });
+    });
+
+    it('returns both-null when the script returns a non-object value (defensive)', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.executeJavaScript.mockResolvedValueOnce('garbage');
+
+      const result = await service.readProfileFields();
+
+      expect(result).toEqual({ company: null, jobTitle: null });
+    });
+
+    it('returns both-null when the view is not attached', async () => {
+      // No attach() call.
+      const result = await service.readProfileFields();
+      expect(result).toEqual({ company: null, jobTitle: null });
     });
   });
 });

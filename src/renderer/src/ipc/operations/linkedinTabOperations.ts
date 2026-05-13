@@ -69,6 +69,9 @@ const CHANNEL = {
   signOut: 'kg:linkedin-tab:sign-out',
   resize: 'kg:linkedin-tab:resize',
   navigateSearch: 'kg:linkedin-tab:navigate-search',
+  // Story 44.3:
+  checkUpdates: 'kg:linkedin-tab:check-updates',
+  applyDiff: 'kg:linkedin-tab:apply-diff',
   entityUpdate: 'kg:entity:update',
 } as const;
 
@@ -253,6 +256,60 @@ export function saveLinkedInUrlToContact(params: {
     id: params.contactId,
     properties: { linkedin_url: params.url },
   });
+}
+
+// ── Story 44.3 ───────────────────────────────────────────────────────────
+
+/** Single field difference returned by `kg:linkedin-tab:check-updates`. */
+export interface LinkedInDiffEntry {
+  field: 'company' | 'job_title';
+  stored: string | null;
+  linkedin: string | null;
+}
+
+export interface CheckLinkedInUpdatesResult {
+  diff: LinkedInDiffEntry[];
+}
+
+/**
+ * Read the LinkedIn profile DOM via one isolated-world
+ * `executeJavaScript` call and return the diff against the contact's
+ * current employment. Returns `LINKEDIN_TAB_SELECTOR_FAILURE` when
+ * LinkedIn's DOM is unreadable (AC3 — renderer surfaces an inline
+ * "update manually" message).
+ */
+export function checkLinkedInUpdates(params: {
+  contactId: string;
+}): Promise<ServiceResult<CheckLinkedInUpdatesResult>> {
+  return invokeKg<CheckLinkedInUpdatesResult>(CHANNEL.checkUpdates, {
+    contactId: params.contactId,
+  });
+}
+
+export interface ApplyLinkedInDiffResult {
+  observationsCreated: number;
+  relationsChanged: number;
+  noChangesRecorded: boolean;
+}
+
+/**
+ * Apply the user-confirmed diff. Both apply fields are optional —
+ * omitting both records the `linkedin_diff_checked_at` observation
+ * only (no-changes timestamp path per AC6/AC7).
+ */
+export function applyLinkedInDiff(params: {
+  contactId: string;
+  applyCompany?: string;
+  applyJobTitle?: string;
+}): Promise<ServiceResult<ApplyLinkedInDiffResult>> {
+  const payload: Record<string, unknown> = { contactId: params.contactId };
+  if (params.applyCompany !== undefined) {
+    payload.applyCompany = params.applyCompany;
+  }
+  if (params.applyJobTitle !== undefined) {
+    payload.applyJobTitle = params.applyJobTitle;
+  }
+  return invokeKg<ApplyLinkedInDiffResult>(CHANNEL.applyDiff, payload);
 }
 
 /**

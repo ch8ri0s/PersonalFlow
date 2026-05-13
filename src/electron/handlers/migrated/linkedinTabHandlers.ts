@@ -15,10 +15,21 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import {
   CONTACT_NOT_FOUND,
+  readCurrentEmployment,
   resolveLinkedInNavigationTarget,
   type ContactRelationsLookupLike,
   type EntityLookupLike,
 } from '../../services/linkedinTabContactResolver';
+import {
+  applyProfileDiff,
+  computeProfileDiff,
+  type ApplyDiffDeps,
+  type EntityWriteServiceLike,
+  type LinkedInDiffEntry,
+  type ObservationWriteLike,
+  type RelationshipServiceLike,
+  type TransactionLike,
+} from '../../services/linkedinTabDiff';
 
 /**
  * Renderer-bound event channel: notifies the renderer that a sign-in was
@@ -53,6 +64,16 @@ export interface LinkedInTabHandlerServices {
    */
   kgEntityService: EntityLookupLike | null;
   contactHydrationService: ContactRelationsLookupLike | null;
+  /**
+   * Story 44.3 — services needed for the opt-in diff + apply flow. All
+   * `| null` for graceful boot-time gating; the channels return a clear
+   * `LINKEDIN_TAB_SERVICE_UNAVAILABLE` error when any of these is
+   * missing at handler-fire time.
+   */
+  kgEntityWriteService: EntityWriteServiceLike | null;
+  kgRelationshipService: RelationshipServiceLike | null;
+  observationRepository: ObservationWriteLike | null;
+  transactionManager: TransactionLike | null;
 }
 
 /**
@@ -281,6 +302,96 @@ export function registerLinkedInTabHandlers(
         logger.error('kg:linkedin-tab:navigate-search failed', error as Error);
         return { success: false, error: 'LINKEDIN_TAB_NAVIGATE_FAILED' };
       }
+    },
+  });
+
+  // ===== kg:linkedin-tab:check-updates ===== (Story 44.3)
+  factory.register<{ contactId: string }, { diff: LinkedInDiffEntry[] }>({
+    channel: 'kg:linkedin-tab:check-updates',
+    schema: schemas.linkedInTab.checkUpdates,
+    rateLimit: { maxRequests: 10, windowMs: 60_000 },
+    handler: async ({ contactId }) => {
+      if (!services.kgEntityService || !services.kgRelationshipService) {
+        return { success: false, error: 'LINKEDIN_TAB_SERVICE_UNAVAILABLE' };
+      }
+      try {
+        const linkedin = await service.readProfileFields();
+        if (linkedin.company === null && linkedin.jobTitle === null) {
+          return { success: false, error: 'LINKEDIN_TAB_SELECTOR_FAILURE' };
+        }
+        const current = await readCurrentEmployment(contactId, {
+          entityService: services.kgEntityService,
+          relationService: services.kgRelationshipService,
+        });
+        const diff = computeProfileDiff({ linkedin, stored: current });
+        return { success: true, data: { diff } };
+      } catch (error) {
+        logger.error('kg:linkedin-tab:check-updates failed', error as Error);
+        return { success: false, error: 'LINKEDIN_TAB_CHECK_UPDATES_FAILED' };
+      }
+    },
+  });
+
+  // ===== kg:linkedin-tab:apply-diff ===== (Story 44.3)
+  factory.register<
+    {
+      contactId: string;
+      applyCompany?: string;
+      applyJobTitle?: string;
+    },
+    {
+      observationsCreated: number;
+      relationsChanged: number;
+      noChangesRecorded: boolean;
+    }
+  >({
+    channel: 'kg:linkedin-tab:apply-diff',
+    schema: schemas.linkedInTab.applyDiff,
+    rateLimit: { maxRequests: 10, windowMs: 60_000 },
+    handler: async (params) => {
+      if (
+        !services.kgEntityWriteService ||
+        !services.kgRelationshipService ||
+        !services.observationRepository ||
+        !services.transactionManager
+      ) {
+        return { success: false, error: 'LINKEDIN_TAB_SERVICE_UNAVAILABLE' };
+      }
+      const deps: ApplyDiffDeps = {
+        entityService: services.kgEntityWriteService,
+        relationService: services.kgRelationshipService,
+        observationRepository: services.observationRepository,
+        transactionManager: services.transactionManager,
+      };
+      const result = await applyProfileDiff(
+        {
+          contactId: params.contactId,
+          applyCompany: params.applyCompany,
+          applyJobTitle: params.applyJobTitle,
+        },
+        deps
+      );
+      // Broadcast kg:change after a successful apply so renderer live
+      // views refresh (per feedback_kg-change-broadcast-required memory).
+      // The broadcast is fire-and-forget — failure does not affect the
+      // handler result.
+      if (result.success && !mainWindow.isDestroyed()) {
+        try {
+          mainWindow.webContents.send('kg:change', {
+            entityType: 'contact',
+            entityId: params.contactId,
+            action: 'updated',
+          });
+        } catch (broadcastError) {
+          logger.warn(
+            'kg:linkedin-tab:apply-diff: kg:change broadcast failed',
+            {
+              error: (broadcastError as Error).message,
+            }
+          );
+        }
+      }
+      return result;
     },
   });
 

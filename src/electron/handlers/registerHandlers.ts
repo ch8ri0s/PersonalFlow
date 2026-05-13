@@ -62,6 +62,8 @@ import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import { TransactionManager } from '../../services/kg/TransactionManager';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 // GmailScanAdapter is now managed by GmailPlugin — no longer imported here
@@ -358,6 +360,16 @@ export async function registerHandlersWithFactory(
     // before/after handler-count diffs.
     linkedInTabBrowserService ??= new LinkedInTabBrowserService();
     const linkedInTabService = linkedInTabBrowserService;
+    // Story 44.3 — build the observation + transaction deps inline. The
+    // Services aggregate doesn't carry these directly; we construct
+    // them from the shared `db` handle. apply-diff's handler is the
+    // first IPC caller of ObservationRepository.
+    const linkedInTabObservationRepo = services.db
+      ? new ObservationRepository(services.db)
+      : null;
+    const linkedInTabTransactionManager = services.db
+      ? new TransactionManager(services.db)
+      : null;
     registerAndLog(
       'LinkedIn tab handlers',
       factory,
@@ -365,6 +377,13 @@ export async function registerHandlersWithFactory(
         registerLinkedInTabHandlers(f, linkedInTabService, mainWindow, {
           kgEntityService: s.kgEntityService,
           contactHydrationService: s.contactHydrationService ?? null,
+          // Story 44.3 deps — the same EntityServiceFacade satisfies
+          // both the read-only EntityLookupLike (resolver) and the
+          // wider EntityWriteServiceLike (apply-diff company create).
+          kgEntityWriteService: s.kgEntityService,
+          kgRelationshipService: s.kgRelationshipService,
+          observationRepository: linkedInTabObservationRepo,
+          transactionManager: linkedInTabTransactionManager,
         }),
       services
     );

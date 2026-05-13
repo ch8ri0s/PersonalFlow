@@ -109,6 +109,27 @@ export const linkedInTabNavigateSearchSchema = z
   })
   .strict();
 
+// Story 44.3: opt-in diff against the contact's stored employment.
+// `check-updates` reads the BrowserView's DOM (narrow: company +
+// jobTitle only) and returns the diff payload to the renderer for the
+// preview card.
+export const linkedInTabCheckUpdatesSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
+// `apply-diff` performs the user-confirmed write. Both apply fields
+// optional — when both are omitted, the handler records the
+// `linkedin_diff_checked_at` observation only (no-changes path).
+export const linkedInTabApplyDiffSchema = z
+  .object({
+    contactId: z.string().min(1),
+    applyCompany: z.string().min(1).optional(),
+    applyJobTitle: z.string().min(1).optional(),
+  })
+  .strict();
+
 // ===== GMAIL OPERATION SCHEMAS =====
 export const gmailGetStatusSchema = z.object({});
 
@@ -345,6 +366,8 @@ export const linkedInTabSchemas = {
   signOut: linkedInTabSignOutSchema,
   resize: linkedInTabResizeSchema,
   navigateSearch: linkedInTabNavigateSearchSchema,
+  checkUpdates: linkedInTabCheckUpdatesSchema,
+  applyDiff: linkedInTabApplyDiffSchema,
 };
 
 export const gmailSchemas = {

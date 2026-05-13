@@ -3262,6 +3262,32 @@
       "searchInstead": {
         "cta": "Rechercher à la place"
       }
+    },
+    "checkUpdates": {
+      "cta": "Vérifier les mises à jour",
+      "disabled": {
+        "notProfile": "Ouvrez un profil LinkedIn pour activer la vérification"
+      },
+      "preview": {
+        "title": "Mises à jour du profil LinkedIn",
+        "currentLabel": "Actuellement enregistré",
+        "linkedinLabel": "Profil LinkedIn chargé à l'instant",
+        "fieldCompany": "Entreprise",
+        "fieldJobTitle": "Poste",
+        "upToDate": "Le contact est à jour avec LinkedIn",
+        "applyCta": "Appliquer les mises à jour sélectionnées",
+        "applyDisabled": "Sélectionnez au moins un champ à appliquer",
+        "dismissCta": "Fermer"
+      },
+      "errors": {
+        "selectorFailure": "Impossible de lire les champs du profil — LinkedIn a peut-être modifié sa mise en page. Mettez à jour manuellement.",
+        "noEmployment": "Aucun emploi actif enregistré pour ce contact — ouvrez la fiche pour ajouter l'entreprise et le poste.",
+        "checkFailed": "Impossible de vérifier les mises à jour. Veuillez réessayer.",
+        "applyFailed": "Impossible d'appliquer la mise à jour. Veuillez réessayer."
+      },
+      "toast": {
+        "success": "Contact mis à jour depuis le profil LinkedIn"
+      }
     }
   }
 }

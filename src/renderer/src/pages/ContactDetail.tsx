@@ -626,6 +626,19 @@ const ContactDetail: React.FC = () => {
                     prev ? { ...prev, linkedinUrl: url } : prev
                   )
                 }
+                onContactRefreshed={() => {
+                  // Story 44.3: after a diff apply (or no-changes
+                  // observation write), re-fetch the contact so the
+                  // employment block + last-updated reflect the new
+                  // state. Fire-and-forget — log on failure, never
+                  // throw out of the callback.
+                  refetchContactDetails().catch((error) => {
+                    logger.warn(
+                      'ContactDetail: refetch after LinkedIn diff failed',
+                      { error: (error as Error).message }
+                    );
+                  });
+                }}
               />
             </TabsContent>
           </Tabs>

@@ -7,6 +7,7 @@
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
+import type { RequestContext } from '../../../types/RequestContext';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
@@ -35,7 +36,7 @@ import {
 type ContextualHandler = (
   params: any,
   event: any,
-  context: { userId: string }
+  context: RequestContext
 ) => Promise<any>;
 
 export function registerChatHandlers(

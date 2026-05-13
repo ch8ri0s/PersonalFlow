@@ -22,6 +22,7 @@
  */
 
 import type { EntityProjectionService } from '../../../services/kg/EntityProjectionService';
+import type { ObservationRepository } from '../../../repositories/ObservationRepository';
 
 export interface EntityHandlerServices {
   /**
@@ -50,4 +51,12 @@ export interface EntityHandlerServices {
   kgEntityService: any;
   /** Projects Contact/Company entities into frontend-ready shapes. */
   entityProjectionService: EntityProjectionService | null;
+  /**
+   * Observation writer used by `kg:entity:update` when a caller attaches
+   * an `observation` payload to its update params (P10 — Save URL,
+   * future audit flows). Optional/nullable: when unwired, the handler
+   * silently skips the observation write and logs at warn level — the
+   * caller's update still succeeds.
+   */
+  observationRepository?: ObservationRepository | null;
 }

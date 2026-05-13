@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-12 # updated: 44-2 review (Decision pass complete; 2 HIGH deferred to system-wide kg:entity:update fix)
+last_updated: 2026-05-13 # updated: 44-1 + 44-2 done (PR #422 merged); 44-3 ready-for-dev (story created)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -400,7 +400,7 @@ development_status:
 
   # Epic 44: LinkedIn Profile Tab in Contact Details (3 stories) — added 2026-04-26
   epic-44: in-progress
-  44-1-linkedin-tab-shell-and-connect-flow: review
-  44-2-profile-url-display-and-search-fallback: review
-  44-3-opt-in-diff-and-update-contact-from-profile: backlog
+  44-1-linkedin-tab-shell-and-connect-flow: done
+  44-2-profile-url-display-and-search-fallback: done
+  44-3-opt-in-diff-and-update-contact-from-profile: ready-for-dev
   epic-44-retrospective: optional

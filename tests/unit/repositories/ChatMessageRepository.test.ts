@@ -355,7 +355,7 @@ describe('ChatMessageRepository', () => {
         content: 'edited',
         // attempt to transfer ownership — must be silently dropped
         user_id: 'bob',
-      } as Partial<ChatMessageRow>);
+      });
 
       const row = await repo.findById('msg-reassign');
       expect(row?.content).toBe('edited');

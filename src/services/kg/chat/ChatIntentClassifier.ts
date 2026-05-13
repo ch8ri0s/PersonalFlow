@@ -42,9 +42,18 @@ const QUERY_PATTERNS: RegExp[] = [
  * and get silently routed to the read path, losing the write. We now
  * only treat a trailing `?` as a query signal when the message does
  * NOT start with an obvious write verb.
+ *
+ * Split across two patterns (S5843: each stays under the 20-token
+ * regex complexity limit that a single combined pattern would exceed).
  */
-const WRITE_OPENERS =
-  /^(add|create|new|record|met|saw|remember|note|log|save|put|insert|update|edit|change|rename|remove|delete|tag|untag|link|attach)\b/i;
+const WRITE_OPENERS_A =
+  /^(add|create|new|record|met|saw|remember|note|log|save)\b/i;
+const WRITE_OPENERS_B =
+  /^(put|insert|update|edit|change|rename|remove|delete|tag|untag|link|attach)\b/i;
+
+function isWriteOpener(s: string): boolean {
+  return WRITE_OPENERS_A.test(s) || WRITE_OPENERS_B.test(s);
+}
 
 /**
  * Query-intent tail patterns — only consulted after WRITE_OPENERS
@@ -75,7 +84,7 @@ export function classifyIntent(message: string): 'query' | 'write' {
   // Finding #25: trailing `?` is only a query signal when the message
   // doesn't start with a write verb. "Add Bob to contacts?" must stay
   // on the write path; "Bob at Acme?" can go to query.
-  if (TRAILING_Q_RE.test(trimmed) && !WRITE_OPENERS.test(trimmed)) {
+  if (TRAILING_Q_RE.test(trimmed) && !isWriteOpener(trimmed)) {
     return 'query';
   }
 

@@ -91,8 +91,7 @@ async function invokeKg<T>(
   channel: string,
   params: Record<string, unknown> | undefined
 ): Promise<ServiceResult<T>> {
-  const kg =
-    typeof globalThis.window !== 'undefined' ? globalThis.window.kg : undefined;
+  const kg = globalThis.window?.kg;
   if (!kg || typeof kg.invoke !== 'function') {
     return {
       success: false,
@@ -270,8 +269,7 @@ function subscribeKgEvent(
   channel: string,
   handler: (data: unknown) => void
 ): () => void {
-  const kg =
-    typeof globalThis.window !== 'undefined' ? globalThis.window.kg : undefined;
+  const kg = globalThis.window?.kg;
   if (!kg || typeof kg.on !== 'function') {
     return () => {};
   }

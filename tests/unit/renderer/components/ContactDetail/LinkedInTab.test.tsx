@@ -122,7 +122,7 @@ beforeEach(() => {
     x: STABLE_BOUNDS.left,
     y: STABLE_BOUNDS.top,
     toJSON: () => ({}),
-  } as DOMRect);
+  });
 
   ipcMocks.attachLinkedInTab.mockResolvedValue({
     success: true,

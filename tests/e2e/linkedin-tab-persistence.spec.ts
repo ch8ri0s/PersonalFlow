@@ -72,7 +72,7 @@ test.describe('LinkedIn tab — persistent session @regression', () => {
     // status handler reads from the same partition the renderer attaches,
     // so a seeded cookie must surface as `isSignedIn === true`.
     const status = await mainWindow.evaluate(async () => {
-      const kg = (window as unknown as { kg?: any }).kg;
+      const kg = (globalThis as unknown as { kg?: any }).kg;
       if (!kg?.invoke) {
         return { ok: false, reason: 'window.kg.invoke missing' };
       }

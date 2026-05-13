@@ -110,7 +110,8 @@ function makeFakeWindow() {
     },
     isDestroyed: vi.fn().mockReturnValue(false),
     on: vi.fn().mockImplementation((event: string, handler: any) => {
-      (listeners[event] ??= []).push(handler);
+      listeners[event] ??= [];
+      listeners[event].push(handler);
     }),
     removeListener: vi
       .fn()

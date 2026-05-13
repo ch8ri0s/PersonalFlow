@@ -9,6 +9,7 @@
  * navigate-search channel's behavior.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { BrowserWindow } from 'electron';
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: {
@@ -23,6 +24,8 @@ import {
   registerLinkedInTabHandlers,
   type LinkedInTabHandlerServices,
 } from '../../../../src/electron/handlers/migrated/linkedinTabHandlers';
+import type { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
+import type { LinkedInTabBrowserService } from '../../../../src/electron/services/linkedinTabBrowserService';
 
 interface RegisteredHandler {
   channel: string;
@@ -30,20 +33,26 @@ interface RegisteredHandler {
   rateLimit?: unknown;
 }
 
+// The helpers absorb the structural mock → nominal type cast (one place
+// each) so the registerLinkedInTabHandlers call sites stay clean and
+// Sonar S4325 doesn't fire on every test (was 11 findings).
 function makeFactory(): {
-  factory: { register: ReturnType<typeof vi.fn> };
+  factory: IPCHandlerFactory;
   handlers: Map<string, RegisteredHandler>;
 } {
   const handlers = new Map<string, RegisteredHandler>();
-  const factory = {
+  const fakeFactory = {
     register: vi.fn().mockImplementation((cfg: RegisteredHandler) => {
       handlers.set(cfg.channel, cfg);
     }),
   };
-  return { factory, handlers };
+  return { factory: fakeFactory as unknown as IPCHandlerFactory, handlers };
 }
 
-function makeService(opts?: { isSignedIn?: boolean; currentUrl?: string }) {
+function makeService(opts?: {
+  isSignedIn?: boolean;
+  currentUrl?: string;
+}): LinkedInTabBrowserService {
   return {
     attach: vi.fn().mockResolvedValue(undefined),
     detach: vi.fn(),
@@ -58,14 +67,14 @@ function makeService(opts?: { isSignedIn?: boolean; currentUrl?: string }) {
     setBounds: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
-  };
+  } as unknown as LinkedInTabBrowserService;
 }
 
-function makeMainWindow() {
+function makeMainWindow(): BrowserWindow {
   return {
     isDestroyed: vi.fn().mockReturnValue(false),
     webContents: { send: vi.fn() },
-  };
+  } as unknown as BrowserWindow;
 }
 
 function makeEntityService(
@@ -131,12 +140,7 @@ describe('registerLinkedInTabHandlers — attach branches', () => {
       contactHydrationService: makeHydrationService(),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
     const result = await handlers
       .get('kg:linkedin-tab:attach')!
@@ -163,12 +167,7 @@ describe('registerLinkedInTabHandlers — attach branches', () => {
       }),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
     await handlers.get('kg:linkedin-tab:attach')!.handler(ATTACH_PARAMS);
 
@@ -187,12 +186,7 @@ describe('registerLinkedInTabHandlers — attach branches', () => {
       contactHydrationService: makeHydrationService(),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
     await handlers.get('kg:linkedin-tab:attach')!.handler(ATTACH_PARAMS);
 
@@ -208,12 +202,7 @@ describe('registerLinkedInTabHandlers — attach branches', () => {
       contactHydrationService: makeHydrationService(),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
     const result = await handlers
       .get('kg:linkedin-tab:attach')!
@@ -238,18 +227,13 @@ describe('registerLinkedInTabHandlers — attach branches', () => {
       contactHydrationService: makeHydrationService(),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
-    const result = (await handlers
+    const result = await handlers
       .get('kg:linkedin-tab:attach')!
-      .handler(ATTACH_PARAMS)) as { success: boolean; data: unknown };
+      .handler(ATTACH_PARAMS);
 
-    expect(result.success).toBe(true);
+    expect(result).toMatchObject({ success: true });
     expect(service.navigateToContactProfile).not.toHaveBeenCalled();
   });
 });
@@ -282,12 +266,7 @@ describe('registerLinkedInTabHandlers — navigate-search', () => {
       }),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
     const result = await handlers
       .get('kg:linkedin-tab:navigate-search')!
@@ -306,12 +285,7 @@ describe('registerLinkedInTabHandlers — navigate-search', () => {
       contactHydrationService: makeHydrationService(),
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
     const result = await handlers
       .get('kg:linkedin-tab:navigate-search')!
@@ -330,16 +304,11 @@ describe('registerLinkedInTabHandlers — navigate-search', () => {
       contactHydrationService: null,
     };
 
-    registerLinkedInTabHandlers(
-      factory as never,
-      service as never,
-      makeMainWindow() as never,
-      services
-    );
+    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
 
-    const result = (await handlers
+    const result = await handlers
       .get('kg:linkedin-tab:navigate-search')!
-      .handler({ contactId: 'c-1' })) as { success: boolean };
-    expect(result.success).toBe(false);
+      .handler({ contactId: 'c-1' });
+    expect(result).toMatchObject({ success: false });
   });
 });

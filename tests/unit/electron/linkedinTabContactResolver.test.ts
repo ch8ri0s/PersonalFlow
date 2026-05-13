@@ -28,7 +28,7 @@ function makeDeps({
   return {
     entityService: {
       async getEntity(id: string) {
-        if (!entity || entity.id !== id) {
+        if (entity?.id !== id) {
           return { success: true, data: null };
         }
         return { success: true, data: entity as never };

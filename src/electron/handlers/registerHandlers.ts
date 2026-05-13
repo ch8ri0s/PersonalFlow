@@ -356,9 +356,7 @@ export async function registerHandlersWithFactory(
     // `registerAndLog`'s `(factory, services)` callback shape — same
     // pattern as the post-368383cf cleanup that retired the manual
     // before/after handler-count diffs.
-    if (!linkedInTabBrowserService) {
-      linkedInTabBrowserService = new LinkedInTabBrowserService();
-    }
+    linkedInTabBrowserService ??= new LinkedInTabBrowserService();
     const linkedInTabService = linkedInTabBrowserService;
     registerAndLog(
       'LinkedIn tab handlers',

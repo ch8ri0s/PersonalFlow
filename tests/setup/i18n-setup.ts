@@ -152,6 +152,49 @@ i18n.use(initReactI18next).init({
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
         },
+        linkedinTab: {
+          tabLabel: 'LinkedIn',
+          connect: {
+            headline: 'Connect your LinkedIn account',
+            explanation:
+              "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",
+            cta: 'Connect LinkedIn',
+            privacyNote:
+              'PersonalFLOW never sees your LinkedIn credentials. You sign in directly with LinkedIn in the embedded window.',
+          },
+          connected: {
+            placeholder:
+              'Connected. Profile loading will be added in the next story.',
+            signOut: 'Sign out of LinkedIn',
+          },
+          errors: {
+            attachFailed: "Couldn't open the LinkedIn tab. Please try again.",
+            signOutFailed: "Couldn't sign out. Please try again.",
+          },
+          chrome: {
+            currentUrlLabel: 'Current page',
+            saveUrl: {
+              cta: 'Save this URL to contact',
+              disabled: {
+                notProfile: 'Open a LinkedIn profile to enable saving',
+                alreadySaved: 'This URL is already saved on the contact',
+              },
+              confirmOverwrite: {
+                title: 'Replace saved LinkedIn URL?',
+                currentLabel: 'Currently saved',
+                newLabel: 'About to save',
+                confirm: 'Replace URL',
+              },
+              toast: {
+                success: 'LinkedIn URL saved to contact',
+                error: "Couldn't save the LinkedIn URL. Please try again.",
+              },
+            },
+            searchInstead: {
+              cta: 'Search instead',
+            },
+          },
+        },
         companies: {
           title: 'Companies',
           name: 'Company Name',

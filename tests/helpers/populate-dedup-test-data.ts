@@ -415,7 +415,9 @@ export async function populateDedupTestData(
 /**
  * Quick statistics about populated test data
  */
-export function getDedupTestDataStats(data: DedupTestData): Record<string, number> {
+export function getDedupTestDataStats(
+  data: DedupTestData
+): Record<string, number> {
   return {
     'Same Email, Different Names': data.sameEmailDifferentNames.length,
     'Same Name, Different Emails': data.sameNameDifferentEmails.length,

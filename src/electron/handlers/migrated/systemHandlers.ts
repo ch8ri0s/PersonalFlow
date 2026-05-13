@@ -245,13 +245,15 @@ export function registerSystemHandlers(
           // now both consume the canonical KG Entity (src/types/kg/entity.types),
           // so no cast is needed (Phase 4 A1.1 — Entity-shape unification).
           if (isContact(params)) {
-            transformedEntities = await services.entityProjectionService.projectContacts(
-              result.data.entities
-            );
+            transformedEntities =
+              await services.entityProjectionService.projectContacts(
+                result.data.entities
+              );
           } else if (isCompany(params)) {
-            transformedEntities = await services.entityProjectionService.projectCompanies(
-              result.data.entities
-            );
+            transformedEntities =
+              await services.entityProjectionService.projectCompanies(
+                result.data.entities
+              );
           } else {
             transformedEntities = result.data.entities;
           }

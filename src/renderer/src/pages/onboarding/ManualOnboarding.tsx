@@ -59,10 +59,7 @@ export const ManualOnboarding: React.FC = () => {
       newErrors.firstName = t('onboarding.manual.validation.nameRequired');
     }
 
-    if (
-      formData.email.trim() &&
-      !validateEmail(formData.email.trim()).valid
-    ) {
+    if (formData.email.trim() && !validateEmail(formData.email.trim()).valid) {
       newErrors.email = t('onboarding.manual.validation.emailInvalid');
     }
 

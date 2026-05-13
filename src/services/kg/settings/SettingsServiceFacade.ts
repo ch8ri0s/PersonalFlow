@@ -134,9 +134,7 @@ export class SettingsServiceFacade extends BaseService {
    * Get all settings as a key-value map
    * Filters out internal OAuth state keys
    */
-  getAllSettings(
-    userId?: string
-  ): Promise<ServiceResult<Record<string, any>>> {
+  getAllSettings(userId?: string): Promise<ServiceResult<Record<string, any>>> {
     return this.appSettings.getAllSettings(userId);
   }
 

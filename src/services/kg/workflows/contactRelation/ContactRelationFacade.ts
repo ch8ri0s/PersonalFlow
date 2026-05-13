@@ -180,10 +180,7 @@ export class ContactRelationFacade extends BaseService {
   /**
    * Helper: Create video account entity
    */
-  createVideoAccountEntity(
-    videoData: any,
-    userId?: string
-  ): Promise<Entity> {
+  createVideoAccountEntity(videoData: any, userId?: string): Promise<Entity> {
     return this.entityFactory.createVideoAccountEntity(videoData, userId);
   }
 

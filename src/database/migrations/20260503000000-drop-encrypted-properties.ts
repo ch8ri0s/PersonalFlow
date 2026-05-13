@@ -36,7 +36,9 @@ export async function up(db: Database): Promise<void> {
   db.exec(DROP_SQL);
 
   // eslint-disable-next-line no-console
-  console.log('[drop-encrypted-properties] dropped entities.encrypted_properties');
+  console.log(
+    '[drop-encrypted-properties] dropped entities.encrypted_properties'
+  );
 }
 
 export async function down(db: Database): Promise<void> {
@@ -57,5 +59,7 @@ export async function down(db: Database): Promise<void> {
   db.exec(RESTORE_SQL);
 
   // eslint-disable-next-line no-console
-  console.log('[drop-encrypted-properties] restored entities.encrypted_properties (TEXT, nullable)');
+  console.log(
+    '[drop-encrypted-properties] restored entities.encrypted_properties (TEXT, nullable)'
+  );
 }

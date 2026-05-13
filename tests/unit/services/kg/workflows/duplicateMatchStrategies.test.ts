@@ -416,9 +416,7 @@ describe('calculateMultiStrategyConfidence', () => {
 // ---------------------------------------------------------------------------
 
 /** Build an entity with a Float32Array embedding stored as a Buffer view. */
-function makeContactWithEmbedding(
-  vector: Float32Array | null
-): Entity {
+function makeContactWithEmbedding(vector: Float32Array | null): Entity {
   const base = makeContact({ first_name: 'Test', last_name: 'Person' });
   if (vector === null) return base;
   // Mirror SqliteVecRepository's storage layout: Float32Array → Buffer.
@@ -521,11 +519,7 @@ describe('checkEmbeddingSimilar', () => {
     const v = unitVector(1);
     const c1 = makeContactWithEmbedding(v);
     // Truncate by 1 byte → invalid Float32 view
-    const truncated = Buffer.from(
-      v.buffer,
-      v.byteOffset,
-      v.byteLength - 1
-    );
+    const truncated = Buffer.from(v.buffer, v.byteOffset, v.byteLength - 1);
     const c2 = {
       ...(makeContact({ first_name: 'X' }) as object),
       embedding: truncated,

@@ -28,10 +28,7 @@ export function sanitizeForPrompt(text: string): string {
     /\b(ignore|forget|disregard|override|instead|actually|new task)\b/gi,
     '[REMOVED]'
   );
-  sanitized = sanitized.replaceAll(
-    /(system:|assistant:|user:)/gi,
-    '[REMOVED]'
-  );
+  sanitized = sanitized.replaceAll(/(system:|assistant:|user:)/gi, '[REMOVED]');
 
   sanitized = escapeAngleBracketTags(sanitized);
 

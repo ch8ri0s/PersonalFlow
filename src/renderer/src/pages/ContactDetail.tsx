@@ -56,7 +56,11 @@ import {
 } from '../components/DetailPage/DetailPageHeader';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
-import { ContactInfoTab, CompanyTab } from '../components/ContactDetail';
+import {
+  ContactInfoTab,
+  CompanyTab,
+  LinkedInTab,
+} from '../components/ContactDetail';
 import { AddTagDialog } from '../components/ContactDetail/components/AddTagDialog';
 import { EntityNotesTab } from '../components/Notes';
 import { NoteEditorDialog } from '../components/CompanyDetail';
@@ -535,7 +539,7 @@ const ContactDetail: React.FC = () => {
             data-testid="contact-detail-tabs"
           >
             <TabsList
-              className="grid w-full grid-cols-3 mb-6"
+              className="grid w-full grid-cols-4 mb-6"
               data-testid="contact-tabs-list"
             >
               <TabsTrigger
@@ -560,6 +564,9 @@ const ContactDetail: React.FC = () => {
                 >
                   {notes.length}
                 </Badge>
+              </TabsTrigger>
+              <TabsTrigger value="linkedin" data-testid="contact-tab-linkedin">
+                {t('linkedinTab.tabLabel')}
               </TabsTrigger>
             </TabsList>
 
@@ -602,6 +609,23 @@ const ContactDetail: React.FC = () => {
                 onEditNote={openEditNoteDialog}
                 t={t}
                 data-testid="contact-entity-notes"
+              />
+            </TabsContent>
+
+            {/* LinkedIn Tab (Story 44.1) — embedded WebContentsView shell */}
+            {/* Story 44.2 (D2): thread the stored linkedinUrl + an */}
+            {/* onUrlSaved callback so the parent's Contact record stays */}
+            {/* in sync after Save URL without depending on kg:change. */}
+            <TabsContent value="linkedin" data-testid="contact-linkedin-tab">
+              <LinkedInTab
+                contactId={contact.id}
+                isActive={activeTab === 'linkedin'}
+                contactLinkedInUrl={contact.linkedinUrl ?? null}
+                onUrlSaved={(url) =>
+                  setContact((prev) =>
+                    prev ? { ...prev, linkedinUrl: url } : prev
+                  )
+                }
               />
             </TabsContent>
           </Tabs>

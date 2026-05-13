@@ -17,10 +17,7 @@
  */
 import { isContact } from '../../../../services/kg/entityType';
 
-import type {
-  QueryResult,
-  UnifiedQuery,
-} from './UnifiedDataFacade.types';
+import type { QueryResult, UnifiedQuery } from './UnifiedDataFacade.types';
 import type { UnifiedDataCache } from './UnifiedDataCache';
 import type { UnifiedDataSubscriptionManager } from './UnifiedDataSubscriptionManager';
 import type { ContactRelationshipsTransformer } from './ContactRelationshipsTransformer';
@@ -32,10 +29,7 @@ export class QueryResultProcessor {
     private readonly contactTransformer: ContactRelationshipsTransformer
   ) {}
 
-  async process<T>(
-    query: UnifiedQuery,
-    result: any
-  ): Promise<QueryResult<T>> {
+  async process<T>(query: UnifiedQuery, result: any): Promise<QueryResult<T>> {
     if (result.success && Array.isArray(result.data?.entities)) {
       const paginationMeta = {
         total: result.data.total,

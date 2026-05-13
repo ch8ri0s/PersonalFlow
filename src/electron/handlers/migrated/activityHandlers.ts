@@ -69,7 +69,9 @@ function transformActivity(
 }
 
 /** Wire ActivityRegistryService listener to forward progress via IPC */
-function setupActivityProgressListener(services: ActivityHandlerServices): void {
+function setupActivityProgressListener(
+  services: ActivityHandlerServices
+): void {
   const registry = services.activityRegistryService;
   if (!registry) return;
 

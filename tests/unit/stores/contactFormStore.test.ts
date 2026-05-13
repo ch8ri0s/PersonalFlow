@@ -151,7 +151,9 @@ describe('contactFormStore', () => {
         };
 
         act(() => {
-          useContactFormStore.getState().initForm('edit', initialData, 'contact-456');
+          useContactFormStore
+            .getState()
+            .initForm('edit', initialData, 'contact-456');
         });
 
         const state = useContactFormStore.getState();
@@ -179,9 +181,13 @@ describe('contactFormStore', () => {
       it('should reset validation errors on init', () => {
         // Set some errors first
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'Required');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'Required');
         });
-        expect(useContactFormStore.getState().validationErrors.firstName).toBe('Required');
+        expect(useContactFormStore.getState().validationErrors.firstName).toBe(
+          'Required'
+        );
 
         // Init should clear errors
         act(() => {
@@ -208,15 +214,21 @@ describe('contactFormStore', () => {
       it('should reset workflow options on init', () => {
         // Modify workflow options
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('backgroundMode', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('backgroundMode', true);
         });
-        expect(useContactFormStore.getState().workflowOptions.backgroundMode).toBe(true);
+        expect(
+          useContactFormStore.getState().workflowOptions.backgroundMode
+        ).toBe(true);
 
         // Init should reset
         act(() => {
           useContactFormStore.getState().initForm('create');
         });
-        expect(useContactFormStore.getState().workflowOptions.backgroundMode).toBe(false);
+        expect(
+          useContactFormStore.getState().workflowOptions.backgroundMode
+        ).toBe(false);
       });
     });
 
@@ -226,7 +238,9 @@ describe('contactFormStore', () => {
         act(() => {
           useContactFormStore.getState().updateField('firstName', 'John');
           useContactFormStore.getState().setSubmitting(true);
-          useContactFormStore.getState().setValidationError('lastName', 'Required');
+          useContactFormStore
+            .getState()
+            .setValidationError('lastName', 'Required');
         });
 
         // Reset
@@ -264,31 +278,42 @@ describe('contactFormStore', () => {
 
       it('should update jobTitle', () => {
         act(() => {
-          useContactFormStore.getState().updateField('jobTitle', 'Software Engineer');
+          useContactFormStore
+            .getState()
+            .updateField('jobTitle', 'Software Engineer');
         });
-        expect(useContactFormStore.getState().formData.jobTitle).toBe('Software Engineer');
+        expect(useContactFormStore.getState().formData.jobTitle).toBe(
+          'Software Engineer'
+        );
       });
 
       it('should update companyName', () => {
         act(() => {
-          useContactFormStore.getState().updateField('companyName', 'Tech Corp');
+          useContactFormStore
+            .getState()
+            .updateField('companyName', 'Tech Corp');
         });
-        expect(useContactFormStore.getState().formData.companyName).toBe('Tech Corp');
+        expect(useContactFormStore.getState().formData.companyName).toBe(
+          'Tech Corp'
+        );
       });
 
       it('should update notes', () => {
         act(() => {
-          useContactFormStore.getState().updateField('notes', 'Important contact');
+          useContactFormStore
+            .getState()
+            .updateField('notes', 'Important contact');
         });
-        expect(useContactFormStore.getState().formData.notes).toBe('Important contact');
+        expect(useContactFormStore.getState().formData.notes).toBe(
+          'Important contact'
+        );
       });
 
       it('should update linkedInUrl', () => {
         act(() => {
-          useContactFormStore.getState().updateField(
-            'linkedInUrl',
-            'https://linkedin.com/in/johndoe'
-          );
+          useContactFormStore
+            .getState()
+            .updateField('linkedInUrl', 'https://linkedin.com/in/johndoe');
         });
         expect(useContactFormStore.getState().formData.linkedInUrl).toBe(
           'https://linkedin.com/in/johndoe'
@@ -308,7 +333,9 @@ describe('contactFormStore', () => {
       it('should clear validation error for updated field', () => {
         // Set error first
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'First name is required');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'First name is required');
         });
         expect(useContactFormStore.getState().validationErrors.firstName).toBe(
           'First name is required'
@@ -320,14 +347,20 @@ describe('contactFormStore', () => {
         });
 
         // Error should be cleared
-        expect(useContactFormStore.getState().validationErrors.firstName).toBeUndefined();
+        expect(
+          useContactFormStore.getState().validationErrors.firstName
+        ).toBeUndefined();
       });
 
       it('should not affect other field errors when updating', () => {
         // Set multiple errors
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'First name required');
-          useContactFormStore.getState().setValidationError('lastName', 'Last name required');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'First name required');
+          useContactFormStore
+            .getState()
+            .setValidationError('lastName', 'Last name required');
         });
 
         // Update firstName only
@@ -336,65 +369,101 @@ describe('contactFormStore', () => {
         });
 
         // lastName error should remain
-        expect(useContactFormStore.getState().validationErrors.firstName).toBeUndefined();
-        expect(useContactFormStore.getState().validationErrors.lastName).toBe('Last name required');
+        expect(
+          useContactFormStore.getState().validationErrors.firstName
+        ).toBeUndefined();
+        expect(useContactFormStore.getState().validationErrors.lastName).toBe(
+          'Last name required'
+        );
       });
     });
 
     describe('updateWorkflowOption', () => {
       it('should update backgroundMode', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('backgroundMode', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('backgroundMode', true);
         });
-        expect(useContactFormStore.getState().workflowOptions.backgroundMode).toBe(true);
+        expect(
+          useContactFormStore.getState().workflowOptions.backgroundMode
+        ).toBe(true);
       });
 
       it('should update skipDuplicateCheck', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('skipDuplicateCheck', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('skipDuplicateCheck', true);
         });
-        expect(useContactFormStore.getState().workflowOptions.skipDuplicateCheck).toBe(true);
+        expect(
+          useContactFormStore.getState().workflowOptions.skipDuplicateCheck
+        ).toBe(true);
       });
 
       it('should update skipCompanyExtraction', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('skipCompanyExtraction', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('skipCompanyExtraction', true);
         });
-        expect(useContactFormStore.getState().workflowOptions.skipCompanyExtraction).toBe(true);
+        expect(
+          useContactFormStore.getState().workflowOptions.skipCompanyExtraction
+        ).toBe(true);
       });
 
       it('should update skipEnrichment', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('skipEnrichment', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('skipEnrichment', true);
         });
-        expect(useContactFormStore.getState().workflowOptions.skipEnrichment).toBe(true);
+        expect(
+          useContactFormStore.getState().workflowOptions.skipEnrichment
+        ).toBe(true);
       });
 
       it('should update autoConfirm', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('autoConfirm', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('autoConfirm', true);
         });
-        expect(useContactFormStore.getState().workflowOptions.autoConfirm).toBe(true);
+        expect(useContactFormStore.getState().workflowOptions.autoConfirm).toBe(
+          true
+        );
       });
 
       it('should update enableNotifications', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('enableNotifications', false);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('enableNotifications', false);
         });
-        expect(useContactFormStore.getState().workflowOptions.enableNotifications).toBe(false);
+        expect(
+          useContactFormStore.getState().workflowOptions.enableNotifications
+        ).toBe(false);
       });
 
       it('should update createMissingCompanies', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('createMissingCompanies', false);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('createMissingCompanies', false);
         });
-        expect(useContactFormStore.getState().workflowOptions.createMissingCompanies).toBe(false);
+        expect(
+          useContactFormStore.getState().workflowOptions.createMissingCompanies
+        ).toBe(false);
       });
 
       it('should update multiple options independently', () => {
         act(() => {
-          useContactFormStore.getState().updateWorkflowOption('backgroundMode', true);
-          useContactFormStore.getState().updateWorkflowOption('autoConfirm', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('backgroundMode', true);
+          useContactFormStore
+            .getState()
+            .updateWorkflowOption('autoConfirm', true);
         });
 
         const options = useContactFormStore.getState().workflowOptions;
@@ -421,7 +490,9 @@ describe('contactFormStore', () => {
         });
 
         expect(isValid!).toBe(true);
-        expect(useContactFormStore.getState().validationErrors.firstName).toBeUndefined();
+        expect(
+          useContactFormStore.getState().validationErrors.firstName
+        ).toBeUndefined();
       });
 
       it('should return false for empty firstName and set error', () => {
@@ -450,7 +521,9 @@ describe('contactFormStore', () => {
 
       it('should return false for invalid email format', () => {
         act(() => {
-          useContactFormStore.getState().updateEmail(0, 'value', 'invalid-email');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'invalid-email');
         });
 
         let isValid: boolean;
@@ -466,7 +539,9 @@ describe('contactFormStore', () => {
 
       it('should return true for valid email format', () => {
         act(() => {
-          useContactFormStore.getState().updateEmail(0, 'value', 'john@example.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'john@example.com');
         });
 
         let isValid: boolean;
@@ -542,7 +617,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateField('lastName', 'Doe');
           useContactFormStore.getState().updateEmail(0, 'value', 'invalid');
           useContactFormStore.getState().addEmail();
-          useContactFormStore.getState().updateEmail(1, 'value', 'also-invalid');
+          useContactFormStore
+            .getState()
+            .updateEmail(1, 'value', 'also-invalid');
         });
 
         let isValid: boolean;
@@ -584,7 +661,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateField('lastName', 'Doe');
           useContactFormStore.getState().addPhone();
           // Use letters but enough digits (7+) to avoid length check overwriting format error
-          useContactFormStore.getState().updatePhone(0, 'value', 'abc1234567def890'); // invalid chars with 10 digits
+          useContactFormStore
+            .getState()
+            .updatePhone(0, 'value', 'abc1234567def890'); // invalid chars with 10 digits
         });
 
         let isValid: boolean;
@@ -624,7 +703,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateField('lastName', 'Doe');
           useContactFormStore.getState().addPhone();
           // libphonenumber-js valid: real Twilio test number
-          useContactFormStore.getState().updatePhone(0, 'value', '+1 415-555-2671');
+          useContactFormStore
+            .getState()
+            .updatePhone(0, 'value', '+1 415-555-2671');
         });
 
         let isValid: boolean;
@@ -639,8 +720,12 @@ describe('contactFormStore', () => {
     describe('clearValidationError', () => {
       it('should clear specific validation error', () => {
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'Required');
-          useContactFormStore.getState().setValidationError('lastName', 'Required');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'Required');
+          useContactFormStore
+            .getState()
+            .setValidationError('lastName', 'Required');
         });
 
         act(() => {
@@ -665,7 +750,9 @@ describe('contactFormStore', () => {
     describe('setValidationError', () => {
       it('should set validation error for field', () => {
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'Custom error message');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'Custom error message');
         });
 
         expect(useContactFormStore.getState().validationErrors.firstName).toBe(
@@ -675,13 +762,19 @@ describe('contactFormStore', () => {
 
       it('should overwrite existing error', () => {
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'First error');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'First error');
         });
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'Second error');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'Second error');
         });
 
-        expect(useContactFormStore.getState().validationErrors.firstName).toBe('Second error');
+        expect(useContactFormStore.getState().validationErrors.firstName).toBe(
+          'Second error'
+        );
       });
     });
 
@@ -691,7 +784,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().setTouched('firstName');
         });
 
-        expect(useContactFormStore.getState().touched.has('firstName')).toBe(true);
+        expect(useContactFormStore.getState().touched.has('firstName')).toBe(
+          true
+        );
       });
 
       it('should handle multiple touched fields', () => {
@@ -784,8 +879,12 @@ describe('contactFormStore', () => {
       it('should remove email at index', () => {
         act(() => {
           useContactFormStore.getState().addEmail();
-          useContactFormStore.getState().updateEmail(0, 'value', 'first@test.com');
-          useContactFormStore.getState().updateEmail(1, 'value', 'second@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'first@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(1, 'value', 'second@test.com');
         });
 
         act(() => {
@@ -800,7 +899,9 @@ describe('contactFormStore', () => {
       it('should make first email primary if removed primary', () => {
         act(() => {
           useContactFormStore.getState().addEmail();
-          useContactFormStore.getState().updateEmail(1, 'value', 'second@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(1, 'value', 'second@test.com');
         });
 
         // Remove first (primary)
@@ -817,13 +918,17 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateEmail(0, 'value', 'invalid');
           useContactFormStore.getState().validateField('email-0');
         });
-        expect(useContactFormStore.getState().validationErrors['email-0']).toBeDefined();
+        expect(
+          useContactFormStore.getState().validationErrors['email-0']
+        ).toBeDefined();
 
         act(() => {
           useContactFormStore.getState().removeEmail(0);
         });
 
-        expect(useContactFormStore.getState().validationErrors['email-0']).toBeUndefined();
+        expect(
+          useContactFormStore.getState().validationErrors['email-0']
+        ).toBeUndefined();
       });
 
       it('should set isDirty to true', () => {
@@ -848,10 +953,14 @@ describe('contactFormStore', () => {
     describe('updateEmail', () => {
       it('should update email value', () => {
         act(() => {
-          useContactFormStore.getState().updateEmail(0, 'value', 'test@example.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'test@example.com');
         });
 
-        expect(useContactFormStore.getState().formData.emails[0].value).toBe('test@example.com');
+        expect(useContactFormStore.getState().formData.emails[0].value).toBe(
+          'test@example.com'
+        );
       });
 
       it('should update email type', () => {
@@ -859,7 +968,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateEmail(0, 'type', 'personal');
         });
 
-        expect(useContactFormStore.getState().formData.emails[0].type).toBe('personal');
+        expect(useContactFormStore.getState().formData.emails[0].type).toBe(
+          'personal'
+        );
       });
 
       it('should update email isPrimary', () => {
@@ -868,14 +979,18 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updateEmail(1, 'isPrimary', true);
         });
 
-        expect(useContactFormStore.getState().formData.emails[1].isPrimary).toBe(true);
+        expect(
+          useContactFormStore.getState().formData.emails[1].isPrimary
+        ).toBe(true);
       });
 
       it('should set isDirty to true', () => {
         useContactFormStore.setState({ isDirty: false });
 
         act(() => {
-          useContactFormStore.getState().updateEmail(0, 'value', 'test@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'test@test.com');
         });
 
         expect(useContactFormStore.getState().isDirty).toBe(true);
@@ -884,12 +999,18 @@ describe('contactFormStore', () => {
       it('should not affect other emails when updating', () => {
         act(() => {
           useContactFormStore.getState().addEmail();
-          useContactFormStore.getState().updateEmail(0, 'value', 'first@test.com');
-          useContactFormStore.getState().updateEmail(1, 'value', 'second@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'first@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(1, 'value', 'second@test.com');
         });
 
         act(() => {
-          useContactFormStore.getState().updateEmail(0, 'value', 'updated@test.com');
+          useContactFormStore
+            .getState()
+            .updateEmail(0, 'value', 'updated@test.com');
         });
 
         const emails = useContactFormStore.getState().formData.emails;
@@ -916,7 +1037,9 @@ describe('contactFormStore', () => {
       });
 
       it('should unset previous primary', () => {
-        expect(useContactFormStore.getState().formData.emails[0].isPrimary).toBe(true);
+        expect(
+          useContactFormStore.getState().formData.emails[0].isPrimary
+        ).toBe(true);
 
         act(() => {
           useContactFormStore.getState().addEmail();
@@ -1003,8 +1126,12 @@ describe('contactFormStore', () => {
         act(() => {
           useContactFormStore.getState().addPhone();
           useContactFormStore.getState().addPhone();
-          useContactFormStore.getState().updatePhone(0, 'value', '111-111-1111');
-          useContactFormStore.getState().updatePhone(1, 'value', '222-222-2222');
+          useContactFormStore
+            .getState()
+            .updatePhone(0, 'value', '111-111-1111');
+          useContactFormStore
+            .getState()
+            .updatePhone(1, 'value', '222-222-2222');
         });
 
         act(() => {
@@ -1037,13 +1164,17 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updatePhone(0, 'value', '123'); // invalid
           useContactFormStore.getState().validateField('phone-0');
         });
-        expect(useContactFormStore.getState().validationErrors['phone-0']).toBeDefined();
+        expect(
+          useContactFormStore.getState().validationErrors['phone-0']
+        ).toBeDefined();
 
         act(() => {
           useContactFormStore.getState().removePhone(0);
         });
 
-        expect(useContactFormStore.getState().validationErrors['phone-0']).toBeUndefined();
+        expect(
+          useContactFormStore.getState().validationErrors['phone-0']
+        ).toBeUndefined();
       });
 
       it('should set isDirty to true', () => {
@@ -1064,10 +1195,14 @@ describe('contactFormStore', () => {
       it('should update phone value', () => {
         act(() => {
           useContactFormStore.getState().addPhone();
-          useContactFormStore.getState().updatePhone(0, 'value', '+1-555-123-4567');
+          useContactFormStore
+            .getState()
+            .updatePhone(0, 'value', '+1-555-123-4567');
         });
 
-        expect(useContactFormStore.getState().formData.phones[0].value).toBe('+1-555-123-4567');
+        expect(useContactFormStore.getState().formData.phones[0].value).toBe(
+          '+1-555-123-4567'
+        );
       });
 
       it('should update phone type', () => {
@@ -1076,7 +1211,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updatePhone(0, 'type', 'mobile');
         });
 
-        expect(useContactFormStore.getState().formData.phones[0].type).toBe('mobile');
+        expect(useContactFormStore.getState().formData.phones[0].type).toBe(
+          'mobile'
+        );
       });
 
       it('should update phone isPrimary', () => {
@@ -1086,7 +1223,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().updatePhone(1, 'isPrimary', true);
         });
 
-        expect(useContactFormStore.getState().formData.phones[1].isPrimary).toBe(true);
+        expect(
+          useContactFormStore.getState().formData.phones[1].isPrimary
+        ).toBe(true);
       });
 
       it('should set isDirty to true', () => {
@@ -1127,7 +1266,9 @@ describe('contactFormStore', () => {
           useContactFormStore.getState().addPhone();
         });
 
-        expect(useContactFormStore.getState().formData.phones[0].isPrimary).toBe(true);
+        expect(
+          useContactFormStore.getState().formData.phones[0].isPrimary
+        ).toBe(true);
 
         act(() => {
           useContactFormStore.getState().setPrimaryPhone(1);
@@ -1226,8 +1367,12 @@ describe('contactFormStore', () => {
     describe('selectValidationErrors', () => {
       it('should return validation errors', () => {
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'Required');
-          useContactFormStore.getState().setValidationError('email-0', 'Invalid');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'Required');
+          useContactFormStore
+            .getState()
+            .setValidationError('email-0', 'Invalid');
         });
 
         const errors = selectValidationErrors(useContactFormStore.getState());
@@ -1249,7 +1394,9 @@ describe('contactFormStore', () => {
 
       it('should return false when validation errors exist', () => {
         act(() => {
-          useContactFormStore.getState().setValidationError('firstName', 'Required');
+          useContactFormStore
+            .getState()
+            .setValidationError('firstName', 'Required');
         });
 
         const isValid = selectIsValid(useContactFormStore.getState());
@@ -1304,19 +1451,27 @@ describe('contactFormStore', () => {
       act(() => {
         useContactFormStore.getState().updateField('firstName', 'Jane');
         useContactFormStore.getState().updateField('lastName', 'Smith');
-        useContactFormStore.getState().updateField('jobTitle', 'Product Manager');
-        useContactFormStore.getState().updateField('companyName', 'Startup Inc');
+        useContactFormStore
+          .getState()
+          .updateField('jobTitle', 'Product Manager');
+        useContactFormStore
+          .getState()
+          .updateField('companyName', 'Startup Inc');
       });
 
       // 3. Add and fill email
       act(() => {
-        useContactFormStore.getState().updateEmail(0, 'value', 'jane.smith@startup.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(0, 'value', 'jane.smith@startup.com');
       });
 
       // 4. Add phone
       act(() => {
         useContactFormStore.getState().addPhone();
-        useContactFormStore.getState().updatePhone(0, 'value', '+1 415-555-2671');
+        useContactFormStore
+          .getState()
+          .updatePhone(0, 'value', '+1 415-555-2671');
       });
 
       // 5. Validate
@@ -1355,7 +1510,9 @@ describe('contactFormStore', () => {
 
       // 1. Initialize with existing data
       act(() => {
-        useContactFormStore.getState().initForm('edit', existingContact, 'contact-789');
+        useContactFormStore
+          .getState()
+          .initForm('edit', existingContact, 'contact-789');
       });
 
       const initialState = useContactFormStore.getState();
@@ -1367,7 +1524,9 @@ describe('contactFormStore', () => {
       act(() => {
         useContactFormStore.getState().updateField('jobTitle', 'CEO');
         useContactFormStore.getState().addEmail();
-        useContactFormStore.getState().updateEmail(1, 'value', 'bob.ceo@techcorp.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(1, 'value', 'bob.ceo@techcorp.com');
       });
 
       expect(useContactFormStore.getState().isDirty).toBe(true);
@@ -1410,7 +1569,9 @@ describe('contactFormStore', () => {
       // 4. Fix errors
       act(() => {
         useContactFormStore.getState().updateField('lastName', 'Doe');
-        useContactFormStore.getState().updateEmail(0, 'value', 'john@example.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(0, 'value', 'john@example.com');
       });
 
       // 5. Re-validate
@@ -1440,9 +1601,15 @@ describe('contactFormStore', () => {
 
       // 4. Configure workflow options
       act(() => {
-        useContactFormStore.getState().updateWorkflowOption('skipDuplicateCheck', true);
-        useContactFormStore.getState().updateWorkflowOption('backgroundMode', true);
-        useContactFormStore.getState().updateWorkflowOption('enableNotifications', false);
+        useContactFormStore
+          .getState()
+          .updateWorkflowOption('skipDuplicateCheck', true);
+        useContactFormStore
+          .getState()
+          .updateWorkflowOption('backgroundMode', true);
+        useContactFormStore
+          .getState()
+          .updateWorkflowOption('enableNotifications', false);
       });
 
       const options = useContactFormStore.getState().workflowOptions;
@@ -1459,22 +1626,32 @@ describe('contactFormStore', () => {
 
       // 2. Add multiple emails
       act(() => {
-        useContactFormStore.getState().updateEmail(0, 'value', 'work@example.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(0, 'value', 'work@example.com');
         useContactFormStore.getState().updateEmail(0, 'type', 'work');
         useContactFormStore.getState().addEmail();
-        useContactFormStore.getState().updateEmail(1, 'value', 'personal@example.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(1, 'value', 'personal@example.com');
         useContactFormStore.getState().updateEmail(1, 'type', 'personal');
         useContactFormStore.getState().addEmail();
-        useContactFormStore.getState().updateEmail(2, 'value', 'other@example.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(2, 'value', 'other@example.com');
       });
 
       // 3. Add multiple phones
       act(() => {
         useContactFormStore.getState().addPhone();
-        useContactFormStore.getState().updatePhone(0, 'value', '+1-555-111-0001');
+        useContactFormStore
+          .getState()
+          .updatePhone(0, 'value', '+1-555-111-0001');
         useContactFormStore.getState().updatePhone(0, 'type', 'work');
         useContactFormStore.getState().addPhone();
-        useContactFormStore.getState().updatePhone(1, 'value', '+1-555-111-0002');
+        useContactFormStore
+          .getState()
+          .updatePhone(1, 'value', '+1-555-111-0002');
         useContactFormStore.getState().updatePhone(1, 'type', 'mobile');
       });
 
@@ -1512,8 +1689,12 @@ describe('contactFormStore', () => {
       });
 
       expect(isValid!).toBe(false);
-      expect(useContactFormStore.getState().validationErrors.firstName).toBeDefined();
-      expect(useContactFormStore.getState().validationErrors.lastName).toBeDefined();
+      expect(
+        useContactFormStore.getState().validationErrors.firstName
+      ).toBeDefined();
+      expect(
+        useContactFormStore.getState().validationErrors.lastName
+      ).toBeDefined();
     });
 
     it('should handle rapid field updates', () => {
@@ -1548,9 +1729,13 @@ describe('contactFormStore', () => {
     it('should handle special characters in fields', () => {
       act(() => {
         useContactFormStore.getState().updateField('firstName', "O'Brien");
-        useContactFormStore.getState().updateField('lastName', 'Müller-Schmidt');
+        useContactFormStore
+          .getState()
+          .updateField('lastName', 'Müller-Schmidt');
         useContactFormStore.getState().updateField('companyName', 'Uber & Co.');
-        useContactFormStore.getState().updateField('notes', 'Test <script>alert("xss")</script>');
+        useContactFormStore
+          .getState()
+          .updateField('notes', 'Test <script>alert("xss")</script>');
       });
 
       const formData = useContactFormStore.getState().formData;
@@ -1609,7 +1794,9 @@ describe('contactFormStore', () => {
       for (let i = 1; i < validEmails.length; i++) {
         act(() => {
           useContactFormStore.getState().addEmail();
-          useContactFormStore.getState().updateEmail(i, 'value', validEmails[i]);
+          useContactFormStore
+            .getState()
+            .updateEmail(i, 'value', validEmails[i]);
         });
       }
 
@@ -1625,7 +1812,9 @@ describe('contactFormStore', () => {
       act(() => {
         useContactFormStore.getState().updateField('firstName', 'John');
         useContactFormStore.getState().updateField('lastName', 'Doe');
-        useContactFormStore.getState().updateEmail(0, 'value', 'john@example.com');
+        useContactFormStore
+          .getState()
+          .updateEmail(0, 'value', 'john@example.com');
       });
 
       // Validate multiple times
@@ -1660,14 +1849,18 @@ describe('contactFormStore', () => {
       };
 
       act(() => {
-        useContactFormStore.getState().initForm('edit', fullData, 'full-contact');
+        useContactFormStore
+          .getState()
+          .initForm('edit', fullData, 'full-contact');
       });
 
       const state = useContactFormStore.getState();
       expect(state.formData.firstName).toBe('Complete');
       expect(state.formData.emails).toHaveLength(2);
       expect(state.formData.phones).toHaveLength(2);
-      expect(state.formData.linkedInUrl).toBe('https://linkedin.com/in/complete');
+      expect(state.formData.linkedInUrl).toBe(
+        'https://linkedin.com/in/complete'
+      );
     });
   });
 });

@@ -52,6 +52,7 @@
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
     "build:mcp": "npm run test:mcp && tsc -p tsconfig.mcp.json && echo '{\"type\":\"commonjs\"}' > dist-mcp/package.json",
+    "build:extension-zip": "node scripts/build-extension-zip.cjs",
     "build:publish": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=always",
     "build:draft": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=draft",
     "build:mac": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --mac",

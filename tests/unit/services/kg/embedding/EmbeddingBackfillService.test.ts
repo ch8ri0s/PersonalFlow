@@ -28,9 +28,7 @@ interface SeedEntity {
   hasEmbedding?: boolean;
 }
 
-function makeFakeRepository(
-  initial: SeedEntity[]
-): {
+function makeFakeRepository(initial: SeedEntity[]): {
   repo: IEntityRepository;
   setStatus: (id: string, status: SeedEntity['embedding_status']) => void;
   state: SeedEntity[];
@@ -198,9 +196,7 @@ describe('EmbeddingBackfillService.backfillAll', () => {
   });
 
   it('returns zero stats and never touches the repo when the embedding service is unavailable', async () => {
-    const { repo } = makeFakeRepository([
-      { id: 'c-1', type: 'Contact' },
-    ]);
+    const { repo } = makeFakeRepository([{ id: 'c-1', type: 'Contact' }]);
     const enqueuer = makeFakeEnqueuer({ available: false });
 
     const svc = new EmbeddingBackfillService(repo, enqueuer, 100, 0);
@@ -215,7 +211,12 @@ describe('EmbeddingBackfillService.backfillAll', () => {
     const seeds: SeedEntity[] = [
       { id: 'c-fresh', type: 'Contact' },
       { id: 'c-pending', type: 'Contact', embedding_status: 'pending' },
-      { id: 'c-ready', type: 'Contact', embedding_status: 'ready', hasEmbedding: true },
+      {
+        id: 'c-ready',
+        type: 'Contact',
+        embedding_status: 'ready',
+        hasEmbedding: true,
+      },
       { id: 'c-failed', type: 'Contact', embedding_status: 'failed' },
     ];
     const { repo, setStatus } = makeFakeRepository(seeds);

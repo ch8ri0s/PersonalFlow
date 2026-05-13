@@ -68,6 +68,47 @@ export const linkedInSearchWithManualSelectionSchema = z.object({
     .optional(),
 });
 
+// ===== LINKEDIN TAB OPERATION SCHEMAS (Story 44.1) =====
+// Embedded WebContentsView for inline LinkedIn profiles. Channels live
+// under `kg:linkedin-tab:*` and are intentionally separate from the
+// LinkedIn plugin's `linkedin:*` namespace (see Epic 44 Architecture
+// Decision in the story spec).
+const linkedInTabBoundsSchema = z
+  .object({
+    x: z.number().finite().min(0),
+    y: z.number().finite().min(0),
+    width: z.number().finite().positive(),
+    height: z.number().finite().positive(),
+  })
+  .strict();
+
+export const linkedInTabAttachSchema = z
+  .object({
+    contactId: z.string().min(1),
+    bounds: linkedInTabBoundsSchema,
+  })
+  .strict();
+
+export const linkedInTabDetachSchema = z.object({}).strict();
+export const linkedInTabDestroySchema = z.object({}).strict();
+export const linkedInTabStatusSchema = z.object({}).strict();
+export const linkedInTabSignOutSchema = z.object({}).strict();
+
+export const linkedInTabResizeSchema = z
+  .object({
+    bounds: linkedInTabBoundsSchema,
+  })
+  .strict();
+
+// Story 44.2: one new channel — navigate the embedded view to a
+// people-search URL pre-filled from the contact's name + current
+// employment. The handler resolves the contact via injected services.
+export const linkedInTabNavigateSearchSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
 // ===== GMAIL OPERATION SCHEMAS =====
 export const gmailGetStatusSchema = z.object({});
 
@@ -294,6 +335,16 @@ export const linkedInSchemas = {
   healthCheck: linkedInHealthCheckSchema,
   getExtensionPath: linkedInGetExtensionPathSchema,
   openExtensionFolder: linkedInOpenExtensionFolderSchema,
+};
+
+export const linkedInTabSchemas = {
+  attach: linkedInTabAttachSchema,
+  detach: linkedInTabDetachSchema,
+  destroy: linkedInTabDestroySchema,
+  status: linkedInTabStatusSchema,
+  signOut: linkedInTabSignOutSchema,
+  resize: linkedInTabResizeSchema,
+  navigateSearch: linkedInTabNavigateSearchSchema,
 };
 
 export const gmailSchemas = {

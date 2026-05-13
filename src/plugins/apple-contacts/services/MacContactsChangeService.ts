@@ -37,7 +37,11 @@ export interface ChangeServiceDependencies {
      * in one SQL statement. Required because `updateRelation` silently drops
      * `is_current` and folds non-typed fields into the `properties` JSON.
      */
-    endRelation: (id: string, asOfDate: string, userId?: string) => Promise<any>;
+    endRelation: (
+      id: string,
+      asOfDate: string,
+      userId?: string
+    ) => Promise<any>;
     createRelation: (options: {
       from: string;
       to: string;

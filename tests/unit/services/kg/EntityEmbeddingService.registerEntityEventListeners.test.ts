@@ -30,10 +30,12 @@ describe('EntityEmbeddingService.registerEntityEventListeners', () => {
     svc = new EntityEmbeddingService(undefined as any);
     handleCreatedSpy = vi.fn().mockResolvedValue(undefined);
     handleUpdatedSpy = vi.fn().mockResolvedValue(undefined);
-    (svc as unknown as { handleEntityCreated: typeof handleCreatedSpy }).handleEntityCreated =
-      handleCreatedSpy;
-    (svc as unknown as { handleEntityUpdated: typeof handleUpdatedSpy }).handleEntityUpdated =
-      handleUpdatedSpy;
+    (
+      svc as unknown as { handleEntityCreated: typeof handleCreatedSpy }
+    ).handleEntityCreated = handleCreatedSpy;
+    (
+      svc as unknown as { handleEntityUpdated: typeof handleUpdatedSpy }
+    ).handleEntityUpdated = handleUpdatedSpy;
     svc.registerEntityEventListeners({
       onEntityEvent: emitter.on.bind(emitter),
     });

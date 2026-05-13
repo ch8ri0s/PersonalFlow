@@ -32,9 +32,7 @@ interface ClassificationResult {
 }
 
 export class SenderClassificationService {
-  constructor(
-    private readonly textGenerationService: TextGenerationService
-  ) {}
+  constructor(private readonly textGenerationService: TextGenerationService) {}
 
   async classifySenderWithLLM(input: {
     email: string;
@@ -139,9 +137,7 @@ Return the JSON object now.`;
           ? parsed.confidence
           : Number(parsed.confidence);
       const confidence =
-        Number.isFinite(confRaw) && confRaw >= 0 && confRaw <= 1
-          ? confRaw
-          : 0;
+        Number.isFinite(confRaw) && confRaw >= 0 && confRaw <= 1 ? confRaw : 0;
 
       return {
         classification: classification as SenderClassification,

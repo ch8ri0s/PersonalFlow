@@ -285,44 +285,72 @@ describe('ChatSessionService', () => {
   });
 
   describe('saveMessage', () => {
-    it('should delegate to repository', async () => {
-      await service.saveMessage('sess-1', {
-        id: 'msg-1',
-        type: 'user',
-        content: 'Hello',
-        created_at: '2026-04-17T10:00:00Z',
-      });
+    it('should delegate to repository with user_id', async () => {
+      await service.saveMessage(
+        'sess-1',
+        {
+          id: 'msg-1',
+          type: 'user',
+          content: 'Hello',
+          created_at: '2026-04-17T10:00:00Z',
+        },
+        'user-1'
+      );
 
       expect(mockRepo.saveMessage).toHaveBeenCalledOnce();
       const savedRow = mockRepo.saveMessage.mock.calls[0][0];
       expect(savedRow.id).toBe('msg-1');
       expect(savedRow.session_id).toBe('sess-1');
+      expect(savedRow.user_id).toBe('user-1');
       expect(savedRow.type).toBe('user');
     });
 
     it('should serialize confirmed_entity_ids as JSON', async () => {
-      await service.saveMessage('sess-1', {
-        id: 'msg-2',
-        type: 'assistant',
-        content: 'Created',
-        created_at: '2026-04-17T10:00:00Z',
-        confirmed_entity_ids: ['ent-1', 'ent-2'],
-      });
+      await service.saveMessage(
+        'sess-1',
+        {
+          id: 'msg-2',
+          type: 'assistant',
+          content: 'Created',
+          created_at: '2026-04-17T10:00:00Z',
+          confirmed_entity_ids: ['ent-1', 'ent-2'],
+        },
+        'user-1'
+      );
 
       const savedRow = mockRepo.saveMessage.mock.calls[0][0];
       expect(savedRow.confirmed_entity_ids).toBe('["ent-1","ent-2"]');
+    });
+
+    it('should accept user_id: null for legacy callers', async () => {
+      await service.saveMessage(
+        'sess-1',
+        {
+          id: 'msg-legacy',
+          type: 'user',
+          content: 'Hello',
+          created_at: '2026-04-17T10:00:00Z',
+        },
+        null
+      );
+      const savedRow = mockRepo.saveMessage.mock.calls[0][0];
+      expect(savedRow.user_id).toBeNull();
     });
 
     it('should not throw on repository error', async () => {
       mockRepo.saveMessage.mockRejectedValueOnce(new Error('DB error'));
 
       await expect(
-        service.saveMessage('sess-1', {
-          id: 'msg-fail',
-          type: 'user',
-          content: 'test',
-          created_at: '2026-04-17T10:00:00Z',
-        })
+        service.saveMessage(
+          'sess-1',
+          {
+            id: 'msg-fail',
+            type: 'user',
+            content: 'test',
+            created_at: '2026-04-17T10:00:00Z',
+          },
+          'user-1'
+        )
       ).resolves.toBeUndefined();
     });
   });
@@ -366,14 +394,14 @@ describe('ChatSessionService', () => {
   });
 
   describe('pruneOldSessions', () => {
-    it('should delegate to repository with default keepCount', async () => {
-      await service.pruneOldSessions();
-      expect(mockRepo.pruneOldSessions).toHaveBeenCalledWith(10);
+    it('should delegate to repository with user_id + default keepCount', async () => {
+      await service.pruneOldSessions('user-1');
+      expect(mockRepo.pruneOldSessions).toHaveBeenCalledWith('user-1', 10);
     });
 
-    it('should delegate with custom keepCount', async () => {
-      await service.pruneOldSessions(5);
-      expect(mockRepo.pruneOldSessions).toHaveBeenCalledWith(5);
+    it('should delegate with user_id + custom keepCount', async () => {
+      await service.pruneOldSessions('user-1', 5);
+      expect(mockRepo.pruneOldSessions).toHaveBeenCalledWith('user-1', 5);
     });
   });
 
@@ -399,9 +427,7 @@ describe('ChatSessionService', () => {
     it('overwrites a previously registered path (latest batch wins)', () => {
       service.setEventNotePath('sess-1', 'chat-events/first.md');
       service.setEventNotePath('sess-1', 'chat-events/second.md');
-      expect(service.getEventNotePath('sess-1')).toBe(
-        'chat-events/second.md'
-      );
+      expect(service.getEventNotePath('sess-1')).toBe('chat-events/second.md');
     });
   });
 });

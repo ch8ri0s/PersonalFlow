@@ -266,7 +266,11 @@ describe('ChatExtractionService', () => {
       expect(result.error).toContain('Service crashed');
     });
 
-    it('should handle semantic search failure gracefully and still return create', async () => {
+    it('should fail fast on semantic search failure (no silent duplicate creation)', async () => {
+      // Previously the service silently degraded "search failed" to
+      // "no duplicate → create" — a transient search outage would
+      // then spawn duplicate Contact entities. Epic 38 review finding
+      // #11 (HIGH) required this to surface instead.
       mockIntelligenceService.extractEntities.mockResolvedValue({
         success: true,
         data: [
@@ -287,8 +291,31 @@ describe('ChatExtractionService', () => {
         'Add Grace Kim as a contact'
       );
 
-      expect(result.success).toBe(true);
-      expect(result.data?.action).toBe('create');
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Duplicate check failed');
+      expect(result.error).toContain('Search unavailable');
+    });
+
+    it('should fail fast when semantic search throws', async () => {
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'Henry Smith',
+            properties: { first_name: 'Henry', last_name: 'Smith' },
+            confidence: 0.9,
+          },
+        ],
+      });
+      mockSearchService.semanticSearch.mockRejectedValue(
+        new Error('network timeout')
+      );
+
+      const result = await service.extractFromMessage('Add Henry Smith');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Duplicate check failed');
     });
 
     it('should return clarify when extraction returns only non-identifying entities', async () => {
@@ -328,7 +355,10 @@ describe('ChatExtractionService', () => {
         data: [
           {
             id: 'alt-entity-789',
-            confidence: 0.9,
+            // Epic 38 review finding #24: semantic hits must carry
+            // `.score` (cosine similarity). The legacy `.confidence`
+            // field alone no longer qualifies.
+            score: 0.9,
             properties: { first_name: 'Lara', last_name: 'Croft' },
           },
         ],
@@ -339,6 +369,38 @@ describe('ChatExtractionService', () => {
       expect(result.success).toBe(true);
       expect(result.data?.action).toBe('link');
       expect(result.data?.existing_entity_id).toBe('alt-entity-789');
+    });
+
+    it('skips dedup (returns create) when the semantic hit lacks a score', async () => {
+      // Finding #24: if the search backend returned `confidence` but
+      // not `score`, the old code used either as dedup basis. New
+      // behaviour is to treat missing-score as "can't dedup safely"
+      // and route to create. Test the legacy-only-confidence shape.
+      mockIntelligenceService.extractEntities.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            type: 'Contact',
+            name: 'Legacy Hit',
+            properties: { first_name: 'Legacy', last_name: 'Hit' },
+            confidence: 0.9,
+          },
+        ],
+      });
+      mockSearchService.semanticSearch.mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'legacy-entity',
+            confidence: 0.99, // no score
+            properties: { first_name: 'Legacy', last_name: 'Hit' },
+          },
+        ],
+      });
+
+      const result = await service.extractFromMessage('Add Legacy Hit');
+      expect(result.success).toBe(true);
+      expect(result.data?.action).toBe('create');
     });
   });
 });

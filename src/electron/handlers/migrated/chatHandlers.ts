@@ -7,13 +7,13 @@
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import { Services } from '../../../types/serviceManager';
+import type { RequestContext } from '../../../types/RequestContext';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
 import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
 import {
   ChatEnrichmentService,
-  getStagedEnrichment,
   clearStagedEnrichment,
 } from '../../../services/kg/chat/ChatEnrichmentService';
 import { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
@@ -26,6 +26,18 @@ import {
   createTagRelations,
   createEventNoteWithRelations,
 } from './chatHandlerHelpers';
+
+// Several handlers below access a 3rd `context` argument that the factory
+// passes as `requestContext` at runtime (ipcHandlerFactory.ts: handler(params, event, requestContext)).
+// `HandlerConfig.handler` is typed as `(params) => Promise<...>` and does not
+// expose the 3rd arg, so we cast with `as ContextualHandler`. This is safe —
+// the factory always provides the context — but the cast should be replaced
+// once HandlerConfig gains an optional ctx overload (tracked separately).
+type ContextualHandler = (
+  params: any,
+  event: any,
+  context: RequestContext
+) => Promise<any>;
 
 export function registerChatHandlers(
   factory: IPCHandlerFactory,
@@ -186,7 +198,7 @@ export function registerChatHandlers(
       } else {
         return await svc.dismissSuggestion(params.suggestion_id, userId);
       }
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== CONFIRM BATCH (Story 38-2) =====
@@ -292,7 +304,7 @@ export function registerChatHandlers(
           tags_applied: activeTagIds.length,
         },
       };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== ENRICHMENT (Story 38-3) =====
@@ -346,7 +358,10 @@ export function registerChatHandlers(
     channel: 'kg:chat:enrich',
     schema: schemas.chat.enrich,
     rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
+    // Epic 38 review finding #13: pipe user_id through so the staged
+    // enrichment is keyed by (session, user, target) and can't be
+    // apply/cleared by another user who guesses the enrichment id.
+    handler: (async (params: any, _event: any, context: any) => {
       logger.debug('Chat: Enriching entity from follow-up', {
         targetEntityId: params.target_entity_id,
         messageLength: params.message.length,
@@ -361,28 +376,31 @@ export function registerChatHandlers(
         };
       }
 
+      const userId: string | null = context?.userId ?? null;
       return await svc.extractEnrichment(
         params.message,
-        params.target_entity_id
+        params.target_entity_id,
+        { session_id: params.session_id, user_id: userId }
       );
-    },
+    }) as ContextualHandler,
   });
 
   factory.register({
     channel: 'kg:chat:confirm-enrichment',
     schema: schemas.chat.confirmEnrichment,
     rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async (params) => {
+    handler: (async (params: any, _event: any, context: any) => {
       logger.debug('Chat: Confirm/dismiss enrichment', {
         enrichment_id: params.enrichment_id,
         action: params.action,
       });
 
+      const userId: string | null = context?.userId ?? null;
+
       if (params.action === 'dismiss') {
-        // P-20: clearStagedEnrichment now requires the target entity id
-        // the caller intends to dismiss. If it does not match the staged
-        // enrichment's target, the call is rejected rather than silently
-        // succeeding on an unknown id.
+        // P-20 + finding #13: dismissal must prove ownership of the
+        // composite (session, user, target) key — a leaked enrichment
+        // id alone is no longer sufficient.
         const dismissed = clearStagedEnrichment(
           params.enrichment_id,
           params.target_entity_id
@@ -405,26 +423,27 @@ export function registerChatHandlers(
         };
       }
 
-      const staged = getStagedEnrichment(params.enrichment_id);
-      if (!staged) {
-        return {
-          success: false,
-          error: 'Enrichment not found or expired',
-        };
-      }
-
+      // applyEnrichment owns the not-found guard: it calls getStagedEnrichment
+      // internally and returns { success: false, error: 'Enrichment not found
+      // or expired' } when the enrichment is missing or expired. No duplicate
+      // guard is needed here (ChatEnrichmentService.ts:454-456).
+      //
       // P-3: pass the caller-supplied target, not the staged one. The
       // service verifies they match and rejects mismatches — without this,
       // a malformed/malicious renderer could apply staged updates to a
       // different contact entirely.
-      // P-5: forward session_id so the FR-AC9 note-append hook can look up
-      // the session's registered event_note_path when present.
+      // P-5: forward session_id so the FR-AC9 note-append hook can look
+      // up the session's registered event_note_path when present.
+      // #13: forward user_id so the composite owner key lookup
+      // inside applyEnrichment enforces session + user + target
+      // ownership on apply.
       return await svc.applyEnrichment(
         params.enrichment_id,
         params.target_entity_id,
-        params.session_id
+        params.session_id,
+        { user_id: userId }
       );
-    },
+    }) as ContextualHandler,
   });
 
   // ===== SESSION PERSISTENCE (Story 38-3) =====
@@ -457,7 +476,7 @@ export function registerChatHandlers(
         access.userId
       );
       return { success: true };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   factory.register({
@@ -479,7 +498,7 @@ export function registerChatHandlers(
         access.userId
       );
       return { success: true, data: messages };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // P-35: resume the caller's most recent session on mount. Returns
@@ -501,7 +520,7 @@ export function registerChatHandlers(
       const userId = context?.userId || 'local-user';
       const sessionId = await svc.getLatestSessionId(userId);
       return { success: true, data: { session_id: sessionId } };
-    }) as any,
+    }) as ContextualHandler,
   });
 
   // ===== NATURAL LANGUAGE QUERY (Story 38-4) =====

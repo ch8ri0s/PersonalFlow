@@ -39,13 +39,34 @@ const MAX_MESSAGE_LENGTH = 2000;
  * safe to embed inside the triple-quoted CHAT_MESSAGE block below.
  */
 export function sanitizeChatMessageForPrompt(message: string): string {
-  return message
-    .slice(0, MAX_MESSAGE_LENGTH)
-    .replace(/"""/g, '""')
-    .replace(/```/g, '`')
-    .replace(/<\|[^|>]*\|>/g, '')
-    // Strip bidi overrides + zero-width joiners that can hide injections.
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+  let out = message.slice(0, MAX_MESSAGE_LENGTH);
+  // Epic 38 review finding #18: neutralize a fixed set of injection
+  // fence/marker tokens, then loop until the string stabilises. The
+  // fixed point catches stacking attacks like `""""""` which
+  // previously collapsed to `""""` on a single pass and still
+  // contained `"""`. Added [INST]/[/INST], <<SYS>>/<</SYS>>, and
+  // markdown tilde fences to the previous triple-quote + backtick +
+  // chat-template set.
+  const replacements: Array<[RegExp, string]> = [
+    [/"""/g, '""'],
+    [/```/g, '`'],
+    [/~~~/g, '~'],
+    [/<\|[^|>]*\|>/g, ''],
+    [/\[\/?INST\]/gi, ''],
+    [/<<\s*\/?\s*SYS\s*>>/gi, ''],
+    [/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, ''],
+  ];
+  let prev: string;
+  let passes = 0;
+  do {
+    prev = out;
+    for (const [pattern, replacement] of replacements) {
+      out = out.replace(pattern, replacement);
+    }
+    passes++;
+    if (passes > 8) break;
+  } while (out !== prev);
+  return out;
 }
 
 /**
@@ -105,19 +126,35 @@ export async function tryEnhancedExtraction(
 
     const prompt = buildChatExtractionPrompt(message, entityTypes);
 
-    const { output } = await Promise.race([
-      generateText({
-        model,
-        output: Output.object({ schema: entityExtractionSchema }),
-        prompt,
-      }),
-      new Promise<never>((_, reject) =>
-        setTimeout(
-          () => reject(new Error('LLM extraction timed out')),
-          LLM_TIMEOUT_MS
-        )
-      ),
-    ]);
+    // Epic 38 review finding #20: wire an AbortController so when the
+    // timeout wins the underlying generateText is actually cancelled
+    // (not left consuming tokens/CPU until the provider times out
+    // itself). Also clear the setTimeout handle on success so every
+    // extraction doesn't leak a pending timer.
+    const abort = new AbortController();
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(() => {
+        abort.abort();
+        reject(new Error('LLM extraction timed out'));
+      }, LLM_TIMEOUT_MS);
+    });
+
+    let output: { entities?: Array<unknown> } | undefined;
+    try {
+      const raced = await Promise.race([
+        generateText({
+          model,
+          output: Output.object({ schema: entityExtractionSchema }),
+          prompt,
+          abortSignal: abort.signal,
+        }),
+        timeoutPromise,
+      ]);
+      output = raced.output as { entities?: Array<unknown> } | undefined;
+    } finally {
+      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    }
 
     if (!output?.entities?.length) return null;
 
@@ -126,26 +163,34 @@ export async function tryEnhancedExtraction(
       entityCount: output.entities.length,
     });
 
-    return output.entities
-      .filter((e: { name: string; type: string }) => e.name && e.type)
-      .map(
-        (e: {
-          name: string;
-          type: string;
-          confidence: number;
-          fields?: Record<string, any>;
-        }) => ({
-          type: e.type,
-          name: e.name,
-          properties: e.fields || {},
-          confidence: e.confidence,
-          source_text: message.substring(0, 200),
-        })
-      );
+    return (
+      output.entities as Array<{
+        name: string;
+        type: string;
+        confidence: number;
+        fields?: Record<string, any>;
+      }>
+    )
+      .filter((e) => e.name && e.type)
+      .map((e) => ({
+        type: e.type,
+        name: e.name,
+        properties: e.fields || {},
+        confidence: e.confidence,
+        source_text: message.substring(0, 200),
+      }));
   } catch (error) {
-    logger.debug(
-      'ChatExtractionService: enhanced extraction unavailable, falling back',
-      { error: error instanceof Error ? error.message : String(error) }
+    // Finding #19: promote failure logging from debug → warn so
+    // operators can distinguish "LLM unavailable / timeout / quota"
+    // from "message had no extractable signal". We still fall back to
+    // heuristic extraction — promoting the log level doesn't change
+    // user-visible behaviour, just observability.
+    logger.warn(
+      'ChatExtractionService: enhanced extraction failed, falling back to heuristic',
+      {
+        error: error instanceof Error ? error.message : String(error),
+        errorName: error instanceof Error ? error.name : undefined,
+      }
     );
     return null;
   }

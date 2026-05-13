@@ -28,7 +28,10 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  * This is the last line of defense before any disk I/O against caller-
  * controlled path fragments (event_date, event_title slug, relativePath).
  */
-function resolveWithinNotes(notesPath: string, candidate: string): string | null {
+function resolveWithinNotes(
+  notesPath: string,
+  candidate: string
+): string | null {
   // Null bytes terminate paths on many filesystems — reject early.
   if (candidate.includes('\0')) return null;
   const rootAbs = resolve(notesPath);
@@ -206,20 +209,34 @@ export class ChatNoteService {
         };
       }
 
-      // P-13: keep YAML frontmatter `contacts:` in sync with the
-      // Obsidian body line so downstream readers (graph index, dataview)
-      // see the follow-up additions.
-      const withBody = existing.replace(
-        matchedLine[1],
-        `${matchedLine[1]}, [[${contact.name}]]`
-      );
+      // Epic 38 review finding #28: idempotency — if the wikilink is
+      // already on the Contacts line (e.g. a retry after a partial
+      // crash), skip the body append so we don't accumulate duplicate
+      // `[[Name]]` entries. Frontmatter already had its own de-dupe by
+      // entity_id; this brings the body in line.
+      const wikilink = `[[${contact.name}]]`;
+      const contactsLine = matchedLine[1];
+      const alreadyOnLine = contactsLine.includes(wikilink);
+
+      // Finding #27: String.prototype.replace with a string replacement
+      // argument interprets `$&`, `$1`, etc. in the replacement. A
+      // contact name like `Foo$1Bar` would be silently mangled. Use a
+      // function replacer so the replacement string is treated literally.
+      const withBody = alreadyOnLine
+        ? existing
+        : existing.replace(contactsLine, () => `${contactsLine}, ${wikilink}`);
       const updated = syncContactsFrontmatter(withBody, contact);
 
       // P-11: write via a sibling temp file + atomic rename so a crash
       // or concurrent read never observes a half-written note. The
       // temp file sits on the same filesystem so rename is atomic on
       // POSIX. Clean up the temp on write error.
-      const tempPath = `${absolutePath}.${process.pid}.${Date.now()}.tmp`;
+      //
+      // Finding #29: append a uuid fragment so two concurrent appends
+      // within the same ms from the same pid don't collide on the
+      // temp path (the second write would truncate the first's temp,
+      // corrupting the atomic-write invariant).
+      const tempPath = `${absolutePath}.${process.pid}.${Date.now()}.${randomUUID().slice(0, 8)}.tmp`;
       try {
         await fs.writeFile(tempPath, updated, 'utf-8');
         await fs.rename(tempPath, absolutePath);

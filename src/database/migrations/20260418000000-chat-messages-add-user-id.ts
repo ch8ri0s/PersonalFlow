@@ -31,9 +31,30 @@ export async function up(db: Database.Database): Promise<void> {
 }
 
 export async function down(db: Database.Database): Promise<void> {
+  // Epic 38 review finding #31: wrap the rebuild in an EXCLUSIVE
+  // transaction so a partial failure (out-of-space on CREATE, foreign-
+  // key conflict on INSERT, rename race) leaves the DB in its original
+  // state instead of a half-rebuilt one with chat_messages__new
+  // dangling or the original table missing.
+  //
+  // Finding #30: the rebuild permanently discards the `user_id` column.
+  // If the migration is rolled back and re-applied, every row becomes
+  // a NULL-owner "legacy" row that is readable by any user (see
+  // ChatMessageRepository.getSessionMessages). Callers that really
+  // need to revert should dump `chat_messages` to a backup table
+  // first; the warning below is emitted so operators see it in
+  // migration tooling output.
+
+  // eslint-disable-next-line no-console -- migration diagnostics are intentionally console-level
+  console.warn(
+    '[migration 20260418 down] dropping user_id column — chat_messages ownership data is permanently lost on this rollback; re-applying the migration will leave every row NULL-owner.'
+  );
+
   // SQLite before 3.35 cannot DROP COLUMN, and even on newer versions
   // we prefer the table-rebuild approach for portability.
   db.exec(`
+    BEGIN EXCLUSIVE;
+
     DROP INDEX IF EXISTS idx_chat_messages_user_session;
 
     CREATE TABLE chat_messages__new (
@@ -56,5 +77,7 @@ export async function down(db: Database.Database): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS idx_chat_messages_session
       ON chat_messages(session_id, created_at);
+
+    COMMIT;
   `);
 }

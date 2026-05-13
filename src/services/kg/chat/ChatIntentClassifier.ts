@@ -32,11 +32,36 @@ const QUERY_PATTERNS: RegExp[] = [
   /^get\s+(all|me|my)\b/i,
   // Entity-type + preposition patterns
   /^(contacts?|people|companies?)\s+(at|from|in|who|that|with)\b/i,
-  // Question mark at end (but not exclamation-style "met John!")
-  /\?\s*$/,
   // "do I know" / "have I met"
   /\b(do\s+i\s+know|have\s+i\s+met)\b/i,
 ];
+
+/**
+ * Write-intent openers. Epic 38 review finding #25: a message like
+ * "Add Bob to contacts?" used to hit the trailing `?` query pattern
+ * and get silently routed to the read path, losing the write. We now
+ * only treat a trailing `?` as a query signal when the message does
+ * NOT start with an obvious write verb.
+ *
+ * Split across two patterns (S5843: each stays under the 20-token
+ * regex complexity limit that a single combined pattern would exceed).
+ */
+const WRITE_OPENERS_A =
+  /^(add|create|new|record|met|saw|remember|note|log|save)\b/i;
+const WRITE_OPENERS_B =
+  /^(put|insert|update|edit|change|rename|remove|delete|tag|untag|link|attach)\b/i;
+
+function isWriteOpener(s: string): boolean {
+  return WRITE_OPENERS_A.test(s) || WRITE_OPENERS_B.test(s);
+}
+
+/**
+ * Query-intent tail patterns — only consulted after WRITE_OPENERS
+ * rejection and the primary QUERY_PATTERNS didn't match. This keeps
+ * the trailing-? cue alive for natural queries ("Bob at Acme?") while
+ * rejecting "Add Bob to contacts?" kind of writes.
+ */
+const TRAILING_Q_RE = /\?\s*$/;
 
 /**
  * Classify the intent of a chat message.
@@ -48,10 +73,19 @@ export function classifyIntent(message: string): 'query' | 'write' {
   const trimmed = message.trim();
   if (!trimmed) return 'write';
 
+  // Primary query patterns — confident signals like "Who did I meet?",
+  // "Show me contacts at Google", "do I know Bob".
   for (const pattern of QUERY_PATTERNS) {
     if (pattern.test(trimmed)) {
       return 'query';
     }
+  }
+
+  // Finding #25: trailing `?` is only a query signal when the message
+  // doesn't start with a write verb. "Add Bob to contacts?" must stay
+  // on the write path; "Bob at Acme?" can go to query.
+  if (TRAILING_Q_RE.test(trimmed) && !isWriteOpener(trimmed)) {
+    return 'query';
   }
 
   return 'write';

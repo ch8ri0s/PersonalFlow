@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * LinkedIn Tab IPC Handlers (Story 44.1)
+ * LinkedIn Tab IPC Handlers (Story 44.1; Story 44.2 extended `attach`)
  *
  * Provides the `kg:linkedin-tab:*` channels that drive the embedded
  * LinkedIn `WebContentsView` from the renderer. Intentionally NOT part
@@ -13,6 +13,12 @@ import type { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { LinkedInTabBrowserService } from '../../services/linkedinTabBrowserService';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import {
+  CONTACT_NOT_FOUND,
+  resolveLinkedInNavigationTarget,
+  type ContactRelationsLookupLike,
+  type EntityLookupLike,
+} from '../../services/linkedinTabContactResolver';
 
 /**
  * Renderer-bound event channel: notifies the renderer that a sign-in was
@@ -22,13 +28,42 @@ import { logger } from '../../../utils/logger';
 const SIGN_IN_DETECTED_EVENT = 'linkedin-tab:sign-in-detected';
 
 /**
+ * Renderer-bound event channel: forwards `did-navigate` /
+ * `did-navigate-in-page` URLs out of the embedded view so the renderer
+ * can render its current-URL indicator and gate the Save URL button
+ * (Story 44.2 AC4 / AC5).
+ */
+const NAVIGATION_EVENT = 'linkedin-tab:navigation';
+
+/**
+ * Narrow services surface for the LinkedIn tab handlers.
+ *
+ * Mirrors the `ContactDetailHandlerServices` shape — `any | null` for
+ * the entity service keeps consistency with the rest of the Phase 3.1
+ * narrow-interface migration. The hydration service is optional in
+ * practice; without it the contact-resolver skips the current-employment
+ * lookup and falls back to a name-only search query.
+ */
+export interface LinkedInTabHandlerServices {
+  /**
+   * Entity-lookup surface, narrowed to exactly what the resolver needs.
+   * The runtime value is the canonical `EntityServiceFacade`; `unknown`
+   * casts removed (patch from code review — P3). `null` is honoured
+   * when the service has not finished initializing.
+   */
+  kgEntityService: EntityLookupLike | null;
+  contactHydrationService: ContactRelationsLookupLike | null;
+}
+
+/**
  * Register `kg:linkedin-tab:*` handlers. The service is owned by the
  * caller; this function only wires IPC channels and forwards events.
  */
 export function registerLinkedInTabHandlers(
   factory: IPCHandlerFactory,
   service: LinkedInTabBrowserService,
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  services: LinkedInTabHandlerServices
 ): void {
   // Forward sign-in detections from the service to the renderer.
   service.on('sign-in-detected', ({ url }) => {
@@ -39,6 +74,21 @@ export function registerLinkedInTabHandlers(
       mainWindow.webContents.send(SIGN_IN_DETECTED_EVENT, { url });
     } catch (error) {
       logger.warn('linkedin-tab: failed to forward sign-in event', {
+        error: (error as Error).message,
+      });
+    }
+  });
+
+  // Story 44.2: forward navigation events so the renderer can update its
+  // current-URL indicator + Save URL button gate.
+  service.on('navigation', ({ url, isInPage }) => {
+    if (mainWindow.isDestroyed()) {
+      return;
+    }
+    try {
+      mainWindow.webContents.send(NAVIGATION_EVENT, { url, isInPage });
+    } catch (error) {
+      logger.warn('linkedin-tab: failed to forward navigation event', {
         error: (error as Error).message,
       });
     }
@@ -56,10 +106,30 @@ export function registerLinkedInTabHandlers(
       try {
         await service.attach(mainWindow, params.bounds);
         const isSignedIn = await service.isSignedIn();
+
+        // Story 44.2: when signed in, resolve the contact's preferred
+        // LinkedIn target (stored URL or people-search) and navigate
+        // before reporting `currentUrl` back. Skipped when signed-out
+        // (the view is at /login and the renderer drives the connect
+        // flow itself).
+        if (isSignedIn && services.kgEntityService) {
+          const target = await resolveLinkedInNavigationTarget(
+            params.contactId,
+            {
+              entityService: services.kgEntityService,
+              hydrationService: services.contactHydrationService,
+            }
+          );
+          if (target === null) {
+            return { success: false, error: CONTACT_NOT_FOUND };
+          }
+          await service.navigateToContactProfile(target);
+        }
+
         const currentUrl = service.getCurrentUrl();
 
         // If already signed in on attach, notify the renderer so the
-        // empty state is bypassed (AC3 / AC6).
+        // empty state is bypassed (AC3 / AC6 of 44.1).
         if (isSignedIn && !mainWindow.isDestroyed()) {
           try {
             mainWindow.webContents.send(SIGN_IN_DETECTED_EVENT, {
@@ -172,6 +242,44 @@ export function registerLinkedInTabHandlers(
         const message = (error as Error).message ?? 'Failed to resize';
         logger.error('kg:linkedin-tab:resize failed', error as Error);
         return { success: false, error: message };
+      }
+    },
+  });
+
+  // ===== kg:linkedin-tab:navigate-search ===== (Story 44.2 Task 4.4)
+  factory.register<{ contactId: string }, null>({
+    channel: 'kg:linkedin-tab:navigate-search',
+    schema: schemas.linkedInTab.navigateSearch,
+    // Code-review patch P12: tightened from 30 → 10 per minute.
+    // User-driven action; 10 explicit clicks/min is generous and reduces
+    // anti-bot risk if a renderer retry loop ever misbehaves.
+    rateLimit: { maxRequests: 10, windowMs: 60_000 },
+    handler: async (params) => {
+      try {
+        if (!services.kgEntityService) {
+          return { success: false, error: 'Entity service unavailable' };
+        }
+        // forceSearch:true bypasses the stored-URL branch — "Search
+        // instead" is the user's explicit override of any saved URL.
+        const target = await resolveLinkedInNavigationTarget(
+          params.contactId,
+          {
+            entityService: services.kgEntityService as EntityLookupLike,
+            hydrationService: services.contactHydrationService,
+          },
+          { forceSearch: true }
+        );
+        if (target === null) {
+          return { success: false, error: CONTACT_NOT_FOUND };
+        }
+        await service.navigateToContactProfile(target);
+        return { success: true, data: null };
+      } catch (error) {
+        // Code-review patch P4: normalize internal errors so the
+        // renderer maps to a single i18n string. Raw cause is logged
+        // main-side only.
+        logger.error('kg:linkedin-tab:navigate-search failed', error as Error);
+        return { success: false, error: 'LINKEDIN_TAB_NAVIGATE_FAILED' };
       }
     },
   });

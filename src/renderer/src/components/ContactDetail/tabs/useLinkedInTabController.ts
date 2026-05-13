@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useLinkedInTabController (Story 44.1)
+ * useLinkedInTabController (Story 44.1, extended by Story 44.2)
  *
  * Encapsulates state, IPC plumbing and lifecycle effects for `LinkedInTab`.
  * Kept in its own module so the component file stays within the project's
  * `max-lines` / `max-lines-per-function` budgets.
+ *
+ * Story 44.2 additions: current-URL tracking via the `linkedin-tab:navigation`
+ * push event, "Save URL" enable/disable derivation, "Search instead"
+ * dispatch, and the overwrite-confirmation modal state.
  */
 
 import type React from 'react';
@@ -19,13 +23,20 @@ import {
   detachLinkedInTab,
   destroyLinkedInTab,
   getLinkedInTabStatus,
+  onLinkedInTabNavigation,
   onLinkedInTabSignInDetected,
   resizeLinkedInTab,
   signOutLinkedInTab,
   type LinkedInTabBounds,
 } from '../../../ipc/operations/linkedinTabOperations';
+import {
+  useSaveAndSearchActions,
+  type SaveDisabledReason,
+} from './useLinkedInTabSaveAndSearch';
 
 export type LinkedInTabState = 'loading' | 'empty' | 'connected';
+
+export type { SaveDisabledReason };
 
 const SETTING_KEY_CONNECTED_AT = 'linkedin_session_connected_at';
 
@@ -83,6 +94,22 @@ const clearConnectedAtSetting = async (): Promise<void> => {
   }
 };
 
+/**
+ * Reduce a full LinkedIn URL to its host + path (sans `www.`, sans
+ * query/hash) for the compact URL indicator (Story 44.2 AC4). Falls back
+ * to the input when `new URL` rejects.
+ */
+export const toPathOnlyUrl = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.host.replace(/^www\./, '');
+    const path = parsed.pathname.replace(/\/+$/, '');
+    return path === '' ? host : `${host}${path}`;
+  } catch {
+    return url;
+  }
+};
+
 /** Hook providing the imperative attach/detach/resize bridge. */
 const useAttachBridge = (params: {
   contactId: string;
@@ -92,6 +119,7 @@ const useAttachBridge = (params: {
   setErrorMessage: (msg: string | null) => void;
   setState: (state: LinkedInTabState) => void;
   setStatusMessage: (msg: string) => void;
+  setCurrentUrl: (url: string | null) => void;
   t: TFunction;
   toastError: (msg: string) => void;
 }) => {
@@ -103,6 +131,7 @@ const useAttachBridge = (params: {
     setErrorMessage,
     setState,
     setStatusMessage,
+    setCurrentUrl,
     t,
     toastError,
   } = params;
@@ -128,6 +157,7 @@ const useAttachBridge = (params: {
       isAttachedRef.current = true;
       lastBoundsRef.current = bounds;
       setErrorMessage(null);
+      setCurrentUrl(result.data?.currentUrl ?? null);
 
       if (result.data?.isSignedIn) {
         setState('connected');
@@ -144,6 +174,7 @@ const useAttachBridge = (params: {
       setErrorMessage,
       setState,
       setStatusMessage,
+      setCurrentUrl,
       t,
       toastError,
     ]
@@ -197,6 +228,108 @@ const useResizeWatcher = (params: {
   }, [containerRef, isAttachedRef, lastBoundsRef]);
 };
 
+/**
+ * Lifecycle effects bundled together to keep the main controller hook
+ * within the project's max-lines-per-function budget.
+ */
+const useLinkedInTabLifecycleEffects = (params: {
+  state: LinkedInTabState;
+  isActive: boolean;
+  isAttachedRef: React.RefObject<boolean>;
+  lastBoundsRef: React.RefObject<LinkedInTabBounds | null>;
+  setState: (state: LinkedInTabState) => void;
+  setStatusMessage: (msg: string) => void;
+  setCurrentUrl: (url: string | null) => void;
+  attachToCurrentBounds: (options?: { silent?: boolean }) => Promise<void>;
+  t: TFunction;
+}): void => {
+  const {
+    state,
+    isActive,
+    isAttachedRef,
+    lastBoundsRef,
+    setState,
+    setStatusMessage,
+    setCurrentUrl,
+    attachToCurrentBounds,
+    t,
+  } = params;
+
+  // Initial status fetch.
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const result = await getLinkedInTabStatus();
+      if (cancelled) return;
+      if (!result.success) {
+        logger.warn('LinkedInTab: status query failed', {
+          error: result.error,
+        });
+        setState('empty');
+        return;
+      }
+      if (result.data?.isSignedIn) {
+        setState('connected');
+        setStatusMessage(t('linkedinTab.connected.placeholder'));
+      } else {
+        setState('empty');
+      }
+      setCurrentUrl(result.data?.currentUrl ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [t, setState, setStatusMessage, setCurrentUrl]);
+
+  // Attach/detach when the connected state intersects with `isActive`.
+  useEffect(() => {
+    if (state !== 'connected') return;
+    if (isActive) {
+      void attachToCurrentBounds({ silent: true });
+      return;
+    }
+    if (isAttachedRef.current) {
+      void (async () => {
+        const result = await detachLinkedInTab();
+        if (result.success) {
+          isAttachedRef.current = false;
+        } else {
+          logger.warn('LinkedInTab: detach failed', { error: result.error });
+        }
+      })();
+    }
+  }, [state, isActive, attachToCurrentBounds, isAttachedRef]);
+
+  // Sign-in-detected push event.
+  useEffect(() => {
+    const unsubscribe = onLinkedInTabSignInDetected(({ url }) => {
+      setState('connected');
+      setStatusMessage(t('linkedinTab.connected.placeholder'));
+      if (url) setCurrentUrl(url);
+      void writeConnectedAtSetting();
+    });
+    return () => unsubscribe();
+  }, [t, setState, setStatusMessage, setCurrentUrl]);
+
+  // Story 44.2: navigation events update the URL indicator + Save gate.
+  useEffect(() => {
+    const unsubscribe = onLinkedInTabNavigation(({ url }) => {
+      setCurrentUrl(url);
+    });
+    return () => unsubscribe();
+  }, [setCurrentUrl]);
+
+  // Destroy view on unmount.
+  useEffect(
+    () => () => {
+      void destroyLinkedInTab();
+      isAttachedRef.current = false;
+      lastBoundsRef.current = null;
+    },
+    [isAttachedRef, lastBoundsRef]
+  );
+};
+
 export interface LinkedInTabController {
   state: LinkedInTabState;
   statusMessage: string;
@@ -206,13 +339,37 @@ export interface LinkedInTabController {
   containerRef: React.RefObject<HTMLDivElement | null>;
   handleConnect: () => Promise<void>;
   handleSignOut: () => Promise<void>;
+  // Story 44.2 additions
+  currentUrl: string | null;
+  saveDisabledReason: SaveDisabledReason;
+  isSaving: boolean;
+  isSearching: boolean;
+  showOverwriteModal: boolean;
+  isSearchInsteadVisible: boolean;
+  handleSaveUrl: () => void;
+  handleConfirmOverwrite: () => Promise<void>;
+  handleCancelOverwrite: () => void;
+  handleSearchInstead: () => Promise<void>;
 }
 
 export const useLinkedInTabController = (params: {
   contactId: string;
   isActive: boolean;
+  /**
+   * Story 44.2: the contact's currently stored `linkedin_url`, threaded
+   * from the parent contact detail container. `null`/`undefined` means
+   * no URL has been saved yet.
+   */
+  contactLinkedInUrl?: string | null;
+  /**
+   * Story 44.2 (D2): invoked with the freshly-saved URL after a
+   * successful `kg:entity:update`. The parent owns the canonical
+   * `Contact` state — wiring this callback ensures the prop above
+   * reflects the save without depending on a `kg:change` broadcast.
+   */
+  onUrlSaved?: (url: string) => void;
 }): LinkedInTabController & { t: TFunction } => {
-  const { contactId, isActive } = params;
+  const { contactId, isActive, contactLinkedInUrl = null, onUrlSaved } = params;
   const { t } = useTranslation();
   const toast = useToast();
 
@@ -225,6 +382,17 @@ export const useLinkedInTabController = (params: {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [currentUrl, setCurrentUrl] = useState<string | null>(null);
+
+  const saveAndSearch = useSaveAndSearchActions({
+    contactId,
+    currentUrl,
+    contactLinkedInUrl,
+    t,
+    toastSuccess: toast.success,
+    toastError: toast.error,
+    onUrlSaved,
+  });
 
   const attachToCurrentBounds = useAttachBridge({
     contactId,
@@ -234,80 +402,25 @@ export const useLinkedInTabController = (params: {
     setErrorMessage,
     setState,
     setStatusMessage,
+    setCurrentUrl,
     t,
     toastError: toast.error,
   });
 
-  // Initial status fetch.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const result = await getLinkedInTabStatus();
-      if (cancelled) return;
-
-      if (!result.success) {
-        logger.warn('LinkedInTab: status query failed', {
-          error: result.error,
-        });
-        setState('empty');
-        return;
-      }
-
-      if (result.data?.isSignedIn) {
-        setState('connected');
-        setStatusMessage(t('linkedinTab.connected.placeholder'));
-      } else {
-        setState('empty');
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
-
-  // Attach/detach when the connected state intersects with `isActive`.
-  useEffect(() => {
-    if (state !== 'connected') return;
-
-    if (isActive) {
-      void attachToCurrentBounds({ silent: true });
-      return;
-    }
-
-    if (isAttachedRef.current) {
-      void (async () => {
-        const result = await detachLinkedInTab();
-        if (result.success) {
-          isAttachedRef.current = false;
-        } else {
-          logger.warn('LinkedInTab: detach failed', { error: result.error });
-        }
-      })();
-    }
-  }, [state, isActive, attachToCurrentBounds]);
-
-  // Subscribe to sign-in-detected push event.
-  useEffect(() => {
-    const unsubscribe = onLinkedInTabSignInDetected(() => {
-      setState('connected');
-      setStatusMessage(t('linkedinTab.connected.placeholder'));
-      void writeConnectedAtSetting();
-    });
-    return () => unsubscribe();
-  }, [t]);
+  useLinkedInTabLifecycleEffects({
+    state,
+    isActive,
+    isAttachedRef,
+    lastBoundsRef,
+    setState,
+    setStatusMessage,
+    setCurrentUrl,
+    attachToCurrentBounds,
+    t,
+  });
 
   // Track layout changes and forward to main process.
   useResizeWatcher({ containerRef, isAttachedRef, lastBoundsRef });
-
-  // Destroy view on unmount.
-  useEffect(
-    () => () => {
-      void destroyLinkedInTab();
-      isAttachedRef.current = false;
-      lastBoundsRef.current = null;
-    },
-    []
-  );
 
   const handleConnect = useCallback(async (): Promise<void> => {
     setIsConnecting(true);
@@ -336,6 +449,7 @@ export const useLinkedInTabController = (params: {
       lastBoundsRef.current = null;
       setState('empty');
       setStatusMessage('');
+      setCurrentUrl(null);
     } finally {
       setIsSigningOut(false);
     }
@@ -351,5 +465,15 @@ export const useLinkedInTabController = (params: {
     containerRef,
     handleConnect,
     handleSignOut,
+    currentUrl,
+    saveDisabledReason: saveAndSearch.saveDisabledReason,
+    isSaving: saveAndSearch.isSaving,
+    isSearching: saveAndSearch.isSearching,
+    showOverwriteModal: saveAndSearch.showOverwriteModal,
+    isSearchInsteadVisible: saveAndSearch.isSearchInsteadVisible,
+    handleSaveUrl: saveAndSearch.handleSaveUrl,
+    handleConfirmOverwrite: saveAndSearch.handleConfirmOverwrite,
+    handleCancelOverwrite: saveAndSearch.handleCancelOverwrite,
+    handleSearchInstead: saveAndSearch.handleSearchInstead,
   };
 };

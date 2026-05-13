@@ -38,6 +38,10 @@
 import { BrowserWindow, Rectangle, WebContentsView, session } from 'electron';
 import { EventEmitter } from 'node:events';
 import { logger } from '../../utils/logger';
+import {
+  buildPeopleSearchUrl,
+  canonicaliseLinkedInUrl,
+} from './linkedinTabUrls';
 
 const LINKEDIN_PARTITION = 'persist:linkedin-tab';
 const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
@@ -62,6 +66,10 @@ export interface LinkedInTabBrowserServiceLike {
   detach(): void;
   destroy(): void;
   navigate(url: string): Promise<void>;
+  navigateToContactProfile(params: {
+    linkedinUrl?: string;
+    searchQuery?: string;
+  }): Promise<void>;
   isSignedIn(): Promise<boolean>;
   signOut(): Promise<void>;
   getCurrentUrl(): string | null;
@@ -196,6 +204,30 @@ export class LinkedInTabBrowserService
     }
     const view = this.view;
     await view.webContents.loadURL(url);
+  }
+
+  /**
+   * Navigate to a contact's LinkedIn surface — either the stored profile
+   * URL (preferred) or a pre-filled people-search URL.
+   *
+   * Story 44.2 Task 1.1. Falsy or whitespace-only `linkedinUrl` falls
+   * through to `searchQuery`; if neither resolves, throws.
+   */
+  async navigateToContactProfile(params: {
+    linkedinUrl?: string;
+    searchQuery?: string;
+  }): Promise<void> {
+    const { linkedinUrl, searchQuery } = params;
+    if (typeof linkedinUrl === 'string' && linkedinUrl.trim() !== '') {
+      return this.navigate(canonicaliseLinkedInUrl(linkedinUrl));
+    }
+    if (typeof searchQuery === 'string' && searchQuery.trim() !== '') {
+      return this.navigate(buildPeopleSearchUrl(searchQuery));
+    }
+    throw new Error(
+      'LinkedInTabBrowserService.navigateToContactProfile: ' +
+        'either linkedinUrl or searchQuery must be provided'
+    );
   }
 
   /**

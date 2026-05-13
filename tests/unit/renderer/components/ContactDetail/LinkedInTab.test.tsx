@@ -43,9 +43,17 @@ const ipcMocks = vi.hoisted(() => ({
   signOutLinkedInTab: vi.fn(),
   resizeLinkedInTab: vi.fn(),
   onLinkedInTabSignInDetected: vi.fn(),
+  // Story 44.2 additions.
+  navigateLinkedInTabSearch: vi.fn(),
+  saveLinkedInUrlToContact: vi.fn(),
+  onLinkedInTabNavigation: vi.fn(),
   // Holds the most recently registered sign-in-detected listener so tests
   // can fire it manually.
   signInListener: null as null | ((payload: { url: string }) => void),
+  // Story 44.2: same for navigation events.
+  navigationListener: null as
+    | null
+    | ((payload: { url: string; isInPage: boolean }) => void),
 }));
 
 vi.mock(
@@ -57,6 +65,8 @@ vi.mock(
     getLinkedInTabStatus: ipcMocks.getLinkedInTabStatus,
     signOutLinkedInTab: ipcMocks.signOutLinkedInTab,
     resizeLinkedInTab: ipcMocks.resizeLinkedInTab,
+    navigateLinkedInTabSearch: ipcMocks.navigateLinkedInTabSearch,
+    saveLinkedInUrlToContact: ipcMocks.saveLinkedInUrlToContact,
     onLinkedInTabSignInDetected: (
       cb: (payload: { url: string }) => void
     ): (() => void) => {
@@ -65,6 +75,17 @@ vi.mock(
       return () => {
         if (ipcMocks.signInListener === cb) {
           ipcMocks.signInListener = null;
+        }
+      };
+    },
+    onLinkedInTabNavigation: (
+      cb: (payload: { url: string; isInPage: boolean }) => void
+    ): (() => void) => {
+      ipcMocks.navigationListener = cb;
+      ipcMocks.onLinkedInTabNavigation(cb);
+      return () => {
+        if (ipcMocks.navigationListener === cb) {
+          ipcMocks.navigationListener = null;
         }
       };
     },
@@ -111,7 +132,16 @@ beforeEach(() => {
   ipcMocks.destroyLinkedInTab.mockResolvedValue({ success: true, data: null });
   ipcMocks.signOutLinkedInTab.mockResolvedValue({ success: true, data: null });
   ipcMocks.resizeLinkedInTab.mockResolvedValue({ success: true, data: null });
+  ipcMocks.navigateLinkedInTabSearch.mockResolvedValue({
+    success: true,
+    data: null,
+  });
+  ipcMocks.saveLinkedInUrlToContact.mockResolvedValue({
+    success: true,
+    data: null,
+  });
   ipcMocks.signInListener = null;
+  ipcMocks.navigationListener = null;
 });
 
 afterEach(() => {
@@ -178,9 +208,7 @@ describe('LinkedInTab', () => {
     render(<LinkedInTab contactId="c-1" isActive={true} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId('linkedin-tab-connected-state')
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument();
     });
     expect(
       screen.getByTestId('linkedin-tab-sign-out-button')
@@ -294,9 +322,7 @@ describe('LinkedInTab', () => {
     });
 
     // The connected state should still be visible (silent failure).
-    expect(
-      screen.getByTestId('linkedin-tab-connected-state')
-    ).toBeInTheDocument();
+    expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument();
 
     // We can't easily trigger the non-silent path from the connected state
     // (no Connect button there), so we re-check: in the empty state, a
@@ -338,9 +364,7 @@ describe('LinkedInTab', () => {
     });
 
     await waitFor(() => {
-      expect(
-        screen.getByTestId('linkedin-tab-connected-state')
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument();
     });
 
     expect(settingsMocks.update).toHaveBeenCalledTimes(1);
@@ -413,5 +437,354 @@ describe('LinkedInTab', () => {
     unmount();
 
     expect(ipcMocks.destroyLinkedInTab).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+// Story 44.2: tab chrome (URL indicator + Save URL + Search instead + modal)
+// ─────────────────────────────────────────────────────────────────────────
+
+/**
+ * Drive the controller into the "connected, signed in" state so the chrome
+ * is rendered, with a profile URL already loaded in the embedded view.
+ */
+async function renderConnected(
+  props: {
+    contactLinkedInUrl?: string | null;
+    currentUrl?: string;
+  } = {}
+): Promise<void> {
+  const startUrl = props.currentUrl ?? 'https://www.linkedin.com/in/jane-doe';
+  ipcMocks.getLinkedInTabStatus.mockResolvedValue({
+    success: true,
+    data: { isSignedIn: true, currentUrl: startUrl },
+  });
+  ipcMocks.attachLinkedInTab.mockResolvedValue({
+    success: true,
+    data: { isSignedIn: true, currentUrl: startUrl },
+  });
+  render(
+    <LinkedInTab
+      contactId="c-1"
+      isActive={true}
+      contactLinkedInUrl={props.contactLinkedInUrl ?? null}
+    />
+  );
+  await waitFor(() => {
+    expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument();
+  });
+}
+
+describe('LinkedInTab — Story 44.2 chrome', () => {
+  it('renders the URL indicator (path-only) and a Save URL button', async () => {
+    await renderConnected({
+      contactLinkedInUrl: null,
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    const indicator = screen.getByTestId('linkedin-tab-current-url');
+    expect(indicator.textContent).toContain('linkedin.com/in/jane-doe');
+    expect(indicator.getAttribute('aria-live')).toBe('polite');
+
+    expect(screen.getByTestId('linkedin-tab-save-url')).toBeInTheDocument();
+  });
+
+  it('disables Save URL with the "notProfile" tooltip when on the feed', async () => {
+    await renderConnected({
+      contactLinkedInUrl: null,
+      currentUrl: 'https://www.linkedin.com/feed/',
+    });
+
+    const saveBtn = screen.getByTestId(
+      'linkedin-tab-save-url'
+    ) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.title).toBe('Open a LinkedIn profile to enable saving');
+  });
+
+  it('disables Save URL with the "alreadySaved" tooltip when URLs match', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    const saveBtn = screen.getByTestId(
+      'linkedin-tab-save-url'
+    ) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+    expect(saveBtn.title).toBe('This URL is already saved on the contact');
+  });
+
+  it('enables Save URL on a profile URL different from the stored one', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-old',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    const saveBtn = screen.getByTestId(
+      'linkedin-tab-save-url'
+    ) as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(false);
+  });
+
+  it('AC6: direct save when no URL is stored — writes via saveLinkedInUrlToContact + success toast', async () => {
+    await renderConnected({
+      contactLinkedInUrl: null,
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    fireEvent.click(screen.getByTestId('linkedin-tab-save-url'));
+
+    await waitFor(() => {
+      expect(ipcMocks.saveLinkedInUrlToContact).toHaveBeenCalledTimes(1);
+    });
+    expect(ipcMocks.saveLinkedInUrlToContact).toHaveBeenCalledWith({
+      contactId: 'c-1',
+      url: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    const toastApi = (globalThis as any).__mockToastApi;
+    expect(toastApi.success).toHaveBeenCalled();
+  });
+
+  it('AC7: clicking Save with a different stored URL opens the overwrite ConfirmationModal', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-old',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    fireEvent.click(screen.getByTestId('linkedin-tab-save-url'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Replace saved LinkedIn URL?')
+      ).toBeInTheDocument();
+    });
+    // Modal shows BOTH URLs side-by-side per AC7.
+    expect(
+      screen.getByText('https://www.linkedin.com/in/jane-old')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('https://www.linkedin.com/in/jane-doe')
+    ).toBeInTheDocument();
+    // Save has not yet fired — only the modal opened.
+    expect(ipcMocks.saveLinkedInUrlToContact).not.toHaveBeenCalled();
+  });
+
+  it('AC7: cancelling the overwrite modal does NOT call saveLinkedInUrlToContact', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-old',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+    fireEvent.click(screen.getByTestId('linkedin-tab-save-url'));
+    await waitFor(() =>
+      expect(
+        screen.getByText('Replace saved LinkedIn URL?')
+      ).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText('Cancel'));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Replace saved LinkedIn URL?')
+      ).not.toBeInTheDocument()
+    );
+    expect(ipcMocks.saveLinkedInUrlToContact).not.toHaveBeenCalled();
+  });
+
+  it('AC7: confirming the overwrite modal calls saveLinkedInUrlToContact and closes', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-old',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+    fireEvent.click(screen.getByTestId('linkedin-tab-save-url'));
+    await waitFor(() =>
+      expect(
+        screen.getByText('Replace saved LinkedIn URL?')
+      ).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByText('Replace URL'));
+
+    await waitFor(() => {
+      expect(ipcMocks.saveLinkedInUrlToContact).toHaveBeenCalledWith({
+        contactId: 'c-1',
+        url: 'https://www.linkedin.com/in/jane-doe',
+      });
+    });
+  });
+
+  it('AC8: Search instead button is hidden when no URL is stored', async () => {
+    await renderConnected({
+      contactLinkedInUrl: null,
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+    expect(
+      screen.queryByTestId('linkedin-tab-search-instead')
+    ).not.toBeInTheDocument();
+  });
+
+  it('AC8: Search instead button is visible when a URL is stored, and dispatches navigate-search', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+    const btn = screen.getByTestId('linkedin-tab-search-instead');
+    expect(btn).toBeInTheDocument();
+
+    fireEvent.click(btn);
+
+    await waitFor(() => {
+      expect(ipcMocks.navigateLinkedInTabSearch).toHaveBeenCalledWith({
+        contactId: 'c-1',
+      });
+    });
+  });
+
+  it('AC8: Search instead is hidden when on the people-search page', async () => {
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
+      currentUrl:
+        'https://www.linkedin.com/search/results/people/?keywords=Jane%20Doe',
+    });
+    expect(
+      screen.queryByTestId('linkedin-tab-search-instead')
+    ).not.toBeInTheDocument();
+  });
+
+  it('AC4: navigation events update the current-URL indicator', async () => {
+    await renderConnected({
+      contactLinkedInUrl: null,
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    expect(
+      screen.getByTestId('linkedin-tab-current-url').textContent
+    ).toContain('linkedin.com/in/jane-doe');
+
+    await act(async () => {
+      ipcMocks.navigationListener?.({
+        url: 'https://www.linkedin.com/in/bob-smith',
+        isInPage: false,
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId('linkedin-tab-current-url').textContent
+      ).toContain('linkedin.com/in/bob-smith');
+    });
+  });
+
+  it('AC9: 5 navigation events do NOT trigger saveLinkedInUrlToContact', async () => {
+    await renderConnected({
+      contactLinkedInUrl: null,
+      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+    });
+
+    const urls = [
+      'https://www.linkedin.com/in/jane-doe/details/experience',
+      'https://www.linkedin.com/in/bob-smith',
+      'https://www.linkedin.com/feed/',
+      'https://www.linkedin.com/in/alice-x',
+      'https://www.linkedin.com/in/charlie-z',
+    ];
+    for (const url of urls) {
+      await act(async () => {
+        ipcMocks.navigationListener?.({ url, isInPage: false });
+      });
+    }
+
+    expect(ipcMocks.saveLinkedInUrlToContact).not.toHaveBeenCalled();
+  });
+
+  // ─── Decision D2 — parent owns state via onUrlSaved callback ────────────
+  it('D2: onUrlSaved fires with the freshly-saved URL on successful save', async () => {
+    const startUrl = 'https://www.linkedin.com/in/jane-doe';
+    ipcMocks.getLinkedInTabStatus.mockResolvedValue({
+      success: true,
+      data: { isSignedIn: true, currentUrl: startUrl },
+    });
+    ipcMocks.attachLinkedInTab.mockResolvedValue({
+      success: true,
+      data: { isSignedIn: true, currentUrl: startUrl },
+    });
+    ipcMocks.saveLinkedInUrlToContact.mockResolvedValue({
+      success: true,
+      data: undefined,
+    });
+
+    const onUrlSaved = vi.fn();
+    render(
+      <LinkedInTab
+        contactId="c-1"
+        isActive={true}
+        contactLinkedInUrl={null}
+        onUrlSaved={onUrlSaved}
+      />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument()
+    );
+
+    fireEvent.click(screen.getByTestId('linkedin-tab-save-url'));
+
+    await waitFor(() =>
+      expect(ipcMocks.saveLinkedInUrlToContact).toHaveBeenCalledTimes(1)
+    );
+    await waitFor(() => expect(onUrlSaved).toHaveBeenCalledWith(startUrl));
+  });
+
+  // ─── Decision D5 — defense-in-depth URL re-check at persistence boundary ─
+  it('D5: navigation to a non-profile URL between Save click and confirm aborts the save', async () => {
+    const profileUrl = 'https://www.linkedin.com/in/jane-doe';
+    const storedUrl = 'https://www.linkedin.com/in/jane-old';
+    ipcMocks.getLinkedInTabStatus.mockResolvedValue({
+      success: true,
+      data: { isSignedIn: true, currentUrl: profileUrl },
+    });
+    ipcMocks.attachLinkedInTab.mockResolvedValue({
+      success: true,
+      data: { isSignedIn: true, currentUrl: profileUrl },
+    });
+    ipcMocks.saveLinkedInUrlToContact.mockResolvedValue({
+      success: true,
+      data: undefined,
+    });
+
+    render(
+      <LinkedInTab
+        contactId="c-1"
+        isActive={true}
+        contactLinkedInUrl={storedUrl}
+      />
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument()
+    );
+
+    // Stored URL differs → click opens the overwrite modal (per AC7).
+    fireEvent.click(screen.getByTestId('linkedin-tab-save-url'));
+    await waitFor(() =>
+      expect(
+        screen.getByText('Replace saved LinkedIn URL?')
+      ).toBeInTheDocument()
+    );
+
+    // Mid-flow: a navigation event fires before the user confirms the modal.
+    await act(async () => {
+      ipcMocks.navigationListener?.({
+        url: 'https://www.linkedin.com/feed/',
+        isInPage: true,
+      });
+    });
+
+    fireEvent.click(screen.getByText('Replace URL'));
+
+    // Defense-in-depth re-check inside persistSavedUrl rejects the now-stale
+    // non-profile URL — no IPC write happens.
+    await new Promise((r) => setTimeout(r, 10));
+    expect(ipcMocks.saveLinkedInUrlToContact).not.toHaveBeenCalled();
   });
 });

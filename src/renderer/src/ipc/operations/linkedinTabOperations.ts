@@ -49,6 +49,15 @@ export interface LinkedInTabSignInDetectedPayload {
 }
 
 /**
+ * Push-event payload for `linkedin-tab:navigation` (Story 44.2). Emitted by
+ * the main process on every `did-navigate` / `did-navigate-in-page`.
+ */
+export interface LinkedInTabNavigationPayload {
+  url: string;
+  isInPage: boolean;
+}
+
+/**
  * Channel constants. Keeping them centralized so refactors can find every
  * caller via static analysis.
  */
@@ -59,6 +68,8 @@ const CHANNEL = {
   status: 'kg:linkedin-tab:status',
   signOut: 'kg:linkedin-tab:sign-out',
   resize: 'kg:linkedin-tab:resize',
+  navigateSearch: 'kg:linkedin-tab:navigate-search',
+  entityUpdate: 'kg:entity:update',
 } as const;
 
 /**
@@ -67,6 +78,9 @@ const CHANNEL = {
  */
 export const LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL =
   'linkedin-tab:sign-in-detected';
+
+/** Push-event channel for navigation updates. Whitelisted in preload. */
+export const LINKEDIN_TAB_NAVIGATION_CHANNEL = 'linkedin-tab:navigation';
 
 /**
  * Type guard around `window.kg.invoke`. Returns a typed `ServiceResult`
@@ -178,34 +192,94 @@ export function resizeLinkedInTab(
 export function onLinkedInTabSignInDetected(
   callback: (payload: LinkedInTabSignInDetectedPayload) => void
 ): () => void {
+  return subscribeKgEvent(LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL, (data) => {
+    if (data && typeof data === 'object' && 'url' in data) {
+      callback(data as LinkedInTabSignInDetectedPayload);
+    } else {
+      callback({ url: '' });
+    }
+  });
+}
+
+/**
+ * Subscribe to the `linkedin-tab:navigation` push event (Story 44.2).
+ * Returns an unsubscribe function; no-op when the runtime event API is
+ * unavailable.
+ */
+export function onLinkedInTabNavigation(
+  callback: (payload: LinkedInTabNavigationPayload) => void
+): () => void {
+  return subscribeKgEvent(LINKEDIN_TAB_NAVIGATION_CHANNEL, (data) => {
+    if (
+      data &&
+      typeof data === 'object' &&
+      'url' in data &&
+      typeof (data as { url: unknown }).url === 'string'
+    ) {
+      const payload = data as { url: string; isInPage?: unknown };
+      // Code-review patch P8: strict boolean check — `Boolean("false")`
+      // is `true`, which would silently let adversarial payloads coerce
+      // arbitrary truthy strings into the in-page flag.
+      const isInPage =
+        typeof payload.isInPage === 'boolean' ? payload.isInPage : false;
+      callback({ url: payload.url, isInPage });
+    }
+  });
+}
+
+/**
+ * Story 44.2 Task 4.4: re-navigate the embedded view to the people-search
+ * URL for the contact, even when a `linkedin_url` is already stored.
+ */
+export function navigateLinkedInTabSearch(params: {
+  contactId: string;
+}): Promise<ServiceResult<null>> {
+  return invokeKg<null>(CHANNEL.navigateSearch, {
+    contactId: params.contactId,
+  });
+}
+
+/**
+ * Story 44.2 Tasks 5.1–5.3: persist `linkedin_url` onto the contact
+ * entity via the existing `kg:entity:update` channel. Kept here (rather
+ * than in `entityOperations.ts`) so the LinkedIn tab is the sole
+ * caller — the rest of the app updates entities via service-layer
+ * orchestration.
+ */
+export function saveLinkedInUrlToContact(params: {
+  contactId: string;
+  url: string;
+}): Promise<ServiceResult<unknown>> {
+  return invokeKg<unknown>(CHANNEL.entityUpdate, {
+    id: params.contactId,
+    properties: { linkedin_url: params.url },
+  });
+}
+
+/**
+ * Internal: shared kg.on / kg.off subscription helper.
+ *
+ * Code-review patch P7: always unsubscribe via `kg.off(channel, handler)`
+ * and ignore whatever `kg.on` returns. Some preload versions return the
+ * registered handler as a "handle" rather than an unsubscribe function;
+ * calling that handle as if it were `unsubscribe()` leaked listeners
+ * across multiple tab opens. Using `kg.off` with the same `(channel,
+ * handler)` pair is deterministic regardless of `kg.on`'s return shape.
+ */
+function subscribeKgEvent(
+  channel: string,
+  handler: (data: unknown) => void
+): () => void {
   const kg =
     typeof globalThis.window !== 'undefined' ? globalThis.window.kg : undefined;
   if (!kg || typeof kg.on !== 'function') {
     return () => {};
   }
 
-  const wrapped = (data: unknown): void => {
-    if (data && typeof data === 'object' && 'url' in data) {
-      callback(data as LinkedInTabSignInDetectedPayload);
-    } else {
-      callback({ url: '' });
-    }
-  };
-
-  const off = kg.on(LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL, wrapped) as unknown;
-
-  if (typeof off === 'function') {
-    return off as () => void;
-  }
-
-  // Fallback when `on` does not return an unsubscribe function (older
-  // preload versions): fall back to `off` if available.
+  kg.on(channel, handler);
   return () => {
     if (typeof kg.off === 'function') {
-      kg.off(
-        LINKEDIN_TAB_SIGN_IN_DETECTED_CHANNEL,
-        wrapped as (arg?: unknown) => void
-      );
+      kg.off(channel, handler as (arg?: unknown) => void);
     }
   };
 }

@@ -357,7 +357,15 @@ export async function registerHandlersWithFactory(
       linkedInTabBrowserService = new LinkedInTabBrowserService();
     }
     const beforeLinkedInTab = factory.getMetrics().totalHandlers;
-    registerLinkedInTabHandlers(factory, linkedInTabBrowserService, mainWindow);
+    registerLinkedInTabHandlers(
+      factory,
+      linkedInTabBrowserService,
+      mainWindow,
+      {
+        kgEntityService: services.kgEntityService,
+        contactHydrationService: services.contactHydrationService ?? null,
+      }
+    );
     const linkedInTabCount =
       factory.getMetrics().totalHandlers - beforeLinkedInTab;
     logger.info(

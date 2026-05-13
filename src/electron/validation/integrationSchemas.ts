@@ -100,6 +100,15 @@ export const linkedInTabResizeSchema = z
   })
   .strict();
 
+// Story 44.2: one new channel — navigate the embedded view to a
+// people-search URL pre-filled from the contact's name + current
+// employment. The handler resolves the contact via injected services.
+export const linkedInTabNavigateSearchSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
 // ===== GMAIL OPERATION SCHEMAS =====
 export const gmailGetStatusSchema = z.object({});
 
@@ -335,6 +344,7 @@ export const linkedInTabSchemas = {
   status: linkedInTabStatusSchema,
   signOut: linkedInTabSignOutSchema,
   resize: linkedInTabResizeSchema,
+  navigateSearch: linkedInTabNavigateSearchSchema,
 };
 
 export const gmailSchemas = {

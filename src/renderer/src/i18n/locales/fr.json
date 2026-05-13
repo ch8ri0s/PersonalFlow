@@ -3238,6 +3238,29 @@
     "errors": {
       "attachFailed": "Impossible d'ouvrir l'onglet LinkedIn. Veuillez réessayer.",
       "signOutFailed": "Impossible de se déconnecter. Veuillez réessayer."
+    },
+    "chrome": {
+      "currentUrlLabel": "Page actuelle",
+      "saveUrl": {
+        "cta": "Enregistrer cette URL pour le contact",
+        "disabled": {
+          "notProfile": "Ouvrez un profil LinkedIn pour activer l'enregistrement",
+          "alreadySaved": "Cette URL est déjà enregistrée pour le contact"
+        },
+        "confirmOverwrite": {
+          "title": "Remplacer l'URL LinkedIn enregistrée ?",
+          "currentLabel": "Actuellement enregistrée",
+          "newLabel": "À enregistrer",
+          "confirm": "Remplacer l'URL"
+        },
+        "toast": {
+          "success": "URL LinkedIn enregistrée pour le contact",
+          "error": "Échec de l'enregistrement de l'URL LinkedIn. Veuillez réessayer."
+        }
+      },
+      "searchInstead": {
+        "cta": "Rechercher à la place"
+      }
     }
   }
 }

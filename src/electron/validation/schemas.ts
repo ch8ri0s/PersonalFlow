@@ -172,6 +172,7 @@ export {
   linkedInTabStatusSchema,
   linkedInTabSignOutSchema,
   linkedInTabResizeSchema,
+  linkedInTabNavigateSearchSchema,
   gmailGetStatusSchema,
   gmailStartOAuthSchema,
   gmailCallbackSchema,

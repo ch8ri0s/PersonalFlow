@@ -447,4 +447,85 @@ describe('LinkedInTabBrowserService', () => {
       expect(view.setBounds).toHaveBeenCalledWith(rect);
     });
   });
+
+  // ── Story 44.2: navigate-to-contact-profile dispatch ─────────────────
+  describe('navigateToContactProfile()', () => {
+    it('loads the canonicalised stored URL when linkedinUrl is provided', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.loadURL.mockClear();
+
+      await service.navigateToContactProfile({
+        linkedinUrl: 'http://www.linkedin.com/in/jane-doe/',
+      });
+
+      expect(view.webContents.loadURL).toHaveBeenCalledTimes(1);
+      expect(view.webContents.loadURL).toHaveBeenCalledWith(
+        'https://www.linkedin.com/in/jane-doe'
+      );
+    });
+
+    it('loads the people-search URL when only searchQuery is provided', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.loadURL.mockClear();
+
+      await service.navigateToContactProfile({ searchQuery: 'Jane Doe' });
+
+      expect(view.webContents.loadURL).toHaveBeenCalledTimes(1);
+      expect(view.webContents.loadURL).toHaveBeenCalledWith(
+        'https://www.linkedin.com/search/results/people/?keywords=Jane%20Doe'
+      );
+    });
+
+    it('prefers linkedinUrl over searchQuery when both are provided', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.loadURL.mockClear();
+
+      await service.navigateToContactProfile({
+        linkedinUrl: 'https://www.linkedin.com/in/jane',
+        searchQuery: 'Bob Smith',
+      });
+
+      expect(view.webContents.loadURL).toHaveBeenCalledWith(
+        'https://www.linkedin.com/in/jane'
+      );
+    });
+
+    it('treats empty/whitespace linkedinUrl as missing and falls back to searchQuery', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+      view.webContents.loadURL.mockClear();
+
+      await service.navigateToContactProfile({
+        linkedinUrl: '   ',
+        searchQuery: 'Jane Doe',
+      });
+
+      expect(view.webContents.loadURL).toHaveBeenCalledWith(
+        'https://www.linkedin.com/search/results/people/?keywords=Jane%20Doe'
+      );
+    });
+
+    it('throws when neither linkedinUrl nor searchQuery is provided', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+
+      await expect(service.navigateToContactProfile({})).rejects.toThrow();
+    });
+
+    it('throws when both linkedinUrl and searchQuery are empty', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+
+      await expect(
+        service.navigateToContactProfile({ linkedinUrl: '', searchQuery: '' })
+      ).rejects.toThrow();
+    });
+  });
 });

@@ -78,6 +78,7 @@ export const VALID_EVENT_CHANNELS = new Set<string>([
   'linkedin:debug',
   'linkedin:contact-imported',
   'linkedin-tab:sign-in-detected',
+  'linkedin-tab:navigation',
   'kg:change',
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',

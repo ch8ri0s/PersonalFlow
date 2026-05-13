@@ -613,10 +613,19 @@ const ContactDetail: React.FC = () => {
             </TabsContent>
 
             {/* LinkedIn Tab (Story 44.1) — embedded WebContentsView shell */}
+            {/* Story 44.2 (D2): thread the stored linkedinUrl + an */}
+            {/* onUrlSaved callback so the parent's Contact record stays */}
+            {/* in sync after Save URL without depending on kg:change. */}
             <TabsContent value="linkedin" data-testid="contact-linkedin-tab">
               <LinkedInTab
                 contactId={contact.id}
                 isActive={activeTab === 'linkedin'}
+                contactLinkedInUrl={contact.linkedinUrl ?? null}
+                onUrlSaved={(url) =>
+                  setContact((prev) =>
+                    prev ? { ...prev, linkedinUrl: url } : prev
+                  )
+                }
               />
             </TabsContent>
           </Tabs>

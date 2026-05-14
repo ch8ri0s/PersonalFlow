@@ -7,6 +7,7 @@ import type { ServiceResult } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
 import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
+import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
 import type { TransactionManager } from '../TransactionManager';
 import type {
   QueryRelationOptions,
@@ -91,6 +92,7 @@ export interface EntityMergeServiceDependencies {
   transactionManager: TransactionManager;
   mergeHistoryRepo: MergeHistoryRepository;
   snapshotRepo: ContactSnapshotRepository;
+  fieldProvenanceRepo: FieldProvenanceRepository;
   /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
   deduplicationService: import('../workflows/deduplication/DeduplicationService').DeduplicationService;
 }

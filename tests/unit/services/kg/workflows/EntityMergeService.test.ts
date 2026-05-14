@@ -45,6 +45,7 @@ describe('EntityMergeService', () => {
   let mockTransactionManager: any;
   let mockMergeHistoryRepo: any;
   let mockSnapshotRepo: any;
+  let mockFieldProvenanceRepo: any;
 
   beforeEach(() => {
     // Mock DatabaseService
@@ -122,12 +123,20 @@ describe('EntityMergeService', () => {
       findByMergeHistory: vi.fn().mockResolvedValue([]),
     };
 
+    // Mock FieldProvenanceRepository
+    mockFieldProvenanceRepo = {
+      upsertBatch: vi.fn(),
+      getByEntity: vi.fn().mockReturnValue([]),
+      deleteByEntity: vi.fn(),
+    };
+
     mergeService = new EntityMergeService(mockDb, {
       entityService: mockEntityService,
       relationshipService: mockRelationshipService,
       transactionManager: mockTransactionManager,
       mergeHistoryRepo: mockMergeHistoryRepo,
       snapshotRepo: mockSnapshotRepo,
+      fieldProvenanceRepo: mockFieldProvenanceRepo,
       deduplicationService: mockDeduplicationService,
     });
   });

@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-13 # updated: 44-3 done (PR #427 merged); kg:change broadcast follow-up in progress
+last_updated: 2026-05-14 # added: 44-4 ready-for-dev (shared extractor + expanded diff fields)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -398,9 +398,10 @@ development_status:
   epic-43: backlog # deferred — trigger: Epic 40 stable in prod ≥ 4 weeks + no NFR1/2/3 breach + stakeholder request
   epic-43-retrospective: optional
 
-  # Epic 44: LinkedIn Profile Tab in Contact Details (3 stories) — added 2026-04-26
+  # Epic 44: LinkedIn Profile Tab in Contact Details (4 stories) — original 3 added 2026-04-26; 44.4 follow-up added 2026-05-14
   epic-44: in-progress
   44-1-linkedin-tab-shell-and-connect-flow: done
   44-2-profile-url-display-and-search-fallback: done
   44-3-opt-in-diff-and-update-contact-from-profile: done
+  44-4-shared-extractor-and-expanded-diff-fields: ready-for-dev
   epic-44-retrospective: optional

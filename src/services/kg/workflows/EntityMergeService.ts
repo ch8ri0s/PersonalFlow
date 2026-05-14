@@ -224,7 +224,8 @@ export class EntityMergeService extends BaseService {
           writeProvenanceFromMerge(
             this.fieldProvenanceRepo,
             primary_entity_id,
-            [primary, ...duplicates]
+            [primary, ...duplicates],
+            mergedProperties
           );
 
           const result: EntityMergeResult = {

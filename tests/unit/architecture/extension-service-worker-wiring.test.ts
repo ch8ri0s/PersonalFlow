@@ -77,19 +77,52 @@ describe('extension service-worker wiring (Story 44.4 Task 3)', () => {
     ).toBeLessThan(extractorIdx);
   });
 
-  it('both files are passed to a single chrome.scripting.executeScript call', () => {
-    // Chrome MV3 guarantees sequential execution within one `files: [...]`
-    // call in the same isolated world — that's what makes the ordering
-    // assertion above load-bearing. A split into two executeScript calls
-    // would still work but loses that atomicity, so the wiring style is
-    // pinned here.
-    const execIdx = serviceWorkerSrc.indexOf('chrome.scripting.executeScript');
-    expect(execIdx).toBeGreaterThanOrEqual(0);
-    // Look forward from the first executeScript for the bundle within a
-    // reasonable window — guards against an accidental split where the
-    // bundle moves into a separate executeScript above this one.
-    const window = serviceWorkerSrc.slice(execIdx, execIdx + 600);
-    expect(window).toContain(BUNDLE_REL);
-    expect(window).toContain(EXTRACTOR_REL);
+  it("bundle is injected into the page's MAIN world (AC2 devtools-observability)", () => {
+    // The bundle exposes `__pf_extract_profile_fields` on globalThis.
+    // For the AC2 parity smoke the user calls that global from the
+    // page's devtools console, which runs in MAIN world. An ISOLATED
+    // injection would make the smoke fail with `ReferenceError`. Pin
+    // the world string to MAIN in the bundle's executeScript call.
+    const bundleIdx = serviceWorkerSrc.indexOf(BUNDLE_REL);
+    expect(bundleIdx).toBeGreaterThanOrEqual(0);
+    // Scan a tight window around the bundle's executeScript call for
+    // `world: 'MAIN'`. The extractor's executeScript intentionally has
+    // no `world` field (defaults to ISOLATED) and must NOT match here.
+    const bundleCallStart = serviceWorkerSrc.lastIndexOf(
+      'chrome.scripting.executeScript',
+      bundleIdx
+    );
+    expect(bundleCallStart).toBeGreaterThanOrEqual(0);
+    const bundleCallEnd = serviceWorkerSrc.indexOf('});', bundleIdx);
+    expect(bundleCallEnd).toBeGreaterThan(bundleCallStart);
+    const bundleCall = serviceWorkerSrc.slice(bundleCallStart, bundleCallEnd);
+    expect(
+      /world\s*:\s*['"]MAIN['"]/.test(bundleCall),
+      `bundle's executeScript call must declare \`world: 'MAIN'\`:\n${bundleCall}`
+    ).toBe(true);
+  });
+
+  it('extractor is injected into the default ISOLATED world', () => {
+    // The extractor writes `window.__personalflow_extraction_result` in
+    // its world; the subsequent poll executeScript reads it back from
+    // the same world. Both MUST be ISOLATED — either explicit or
+    // (equivalently) by omission of the `world` field. Pinning here
+    // prevents an accidental copy-paste that promotes the extractor to
+    // MAIN and breaks the existing read flow.
+    const extractorIdx = serviceWorkerSrc.indexOf(EXTRACTOR_REL);
+    expect(extractorIdx).toBeGreaterThanOrEqual(0);
+    const extractorCallStart = serviceWorkerSrc.lastIndexOf(
+      'chrome.scripting.executeScript',
+      extractorIdx
+    );
+    const extractorCallEnd = serviceWorkerSrc.indexOf('});', extractorIdx);
+    const extractorCall = serviceWorkerSrc.slice(
+      extractorCallStart,
+      extractorCallEnd
+    );
+    expect(
+      /world\s*:\s*['"]MAIN['"]/.test(extractorCall),
+      `extractor's executeScript call must NOT declare \`world: 'MAIN'\`:\n${extractorCall}`
+    ).toBe(false);
   });
 });

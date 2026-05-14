@@ -10,6 +10,10 @@
  *   - `extractProfileFields(fields)` subsetting — fields the caller
  *     didn't request are absent from the result, not `null`.
  *
+ * Test cases that share a one-line shape (input → expected output)
+ * are grouped via `it.each(...)` so the duplication detector sees a
+ * single test body rather than N near-identical `it()` blocks.
+ *
  * @vitest-environment happy-dom
  */
 
@@ -43,96 +47,68 @@ function loadFixture(htmlBody: string): void {
 }
 
 describe('splitName', () => {
-  it('splits two-token names into first + last', () => {
-    expect(splitName('Olivier Schaer')).toEqual({
-      first: 'Olivier',
-      last: 'Schaer',
-    });
-  });
-
-  it('joins the tail for multi-token names', () => {
-    expect(splitName('Ana María de la Vega')).toEqual({
-      first: 'Ana',
-      last: 'María de la Vega',
-    });
-  });
-
-  it('returns first-only for single-token names', () => {
-    expect(splitName('Cher')).toEqual({ first: 'Cher', last: '' });
-  });
-
-  it('returns empty for empty input', () => {
-    expect(splitName('')).toEqual({ first: '', last: '' });
-  });
-
-  it('returns empty for whitespace-only input', () => {
-    expect(splitName('   \t  ')).toEqual({ first: '', last: '' });
-  });
-
-  it('collapses internal whitespace runs', () => {
-    expect(splitName('Olivier    Schaer')).toEqual({
-      first: 'Olivier',
-      last: 'Schaer',
-    });
+  it.each([
+    ['two-token: first + last', 'Olivier Schaer', 'Olivier', 'Schaer'],
+    [
+      'multi-token: first + joined tail',
+      'Ana María de la Vega',
+      'Ana',
+      'María de la Vega',
+    ],
+    ['single-token: first only', 'Cher', 'Cher', ''],
+    ['empty string', '', '', ''],
+    ['whitespace-only', '   \t  ', '', ''],
+    ['collapses internal whitespace', 'Olivier    Schaer', 'Olivier', 'Schaer'],
+  ])('%s', (_label, input, first, last) => {
+    expect(splitName(input)).toEqual({ first, last });
   });
 });
 
 describe('parseHeadline', () => {
-  it('recognises "Title at Company"', () => {
-    expect(parseHeadline('Software Engineer at Acme')).toEqual({
-      jobTitle: 'Software Engineer',
-      company: 'Acme',
-    });
+  it.each([
+    [
+      'Title at Company',
+      'Software Engineer at Acme',
+      'Software Engineer',
+      'Acme',
+    ],
+    ['Title @ Company', 'CEO @ Acme', 'CEO', 'Acme'],
+    [
+      'at — case-insensitive',
+      'VP Engineering AT Acme',
+      'VP Engineering',
+      'Acme',
+    ],
+    [
+      'Title | Company (single pipe)',
+      'Software Engineer | Acme',
+      'Software Engineer',
+      'Acme',
+    ],
+    [
+      'Title — Company (em-dash)',
+      'Software Engineer — Acme',
+      'Software Engineer',
+      'Acme',
+    ],
+    [
+      'Title - Company (dash with spaces)',
+      'Software Engineer - Acme',
+      'Software Engineer',
+      'Acme',
+    ],
+    ['Title, Company', 'Software Engineer, Acme', 'Software Engineer', 'Acme'],
+    ['trims surrounding whitespace', '  CEO   at   Acme  ', 'CEO', 'Acme'],
+  ])('parses "%s"', (_label, input, jobTitle, company) => {
+    expect(parseHeadline(input)).toEqual({ jobTitle, company });
   });
 
-  it('recognises "Title @ Company"', () => {
-    expect(parseHeadline('CEO @ Acme')).toEqual({
-      jobTitle: 'CEO',
-      company: 'Acme',
-    });
-  });
-
-  it('recognises "at" case-insensitively', () => {
-    expect(parseHeadline('VP Engineering AT Acme')).toEqual({
-      jobTitle: 'VP Engineering',
-      company: 'Acme',
-    });
-  });
-
-  it('splits on a single pipe separator', () => {
-    expect(parseHeadline('Software Engineer | Acme')).toEqual({
-      jobTitle: 'Software Engineer',
-      company: 'Acme',
-    });
-  });
-
-  it('splits on a single em-dash separator', () => {
-    expect(parseHeadline('Software Engineer — Acme')).toEqual({
-      jobTitle: 'Software Engineer',
-      company: 'Acme',
-    });
-  });
-
-  it('does NOT split when multiple pipe separators present (treat as role list)', () => {
+  it('does NOT split when multiple pipes (treats as role list)', () => {
     expect(
       parseHeadline('Banking Expert | Technical Lead | Project Manager')
     ).toEqual({
       jobTitle: 'Banking Expert | Technical Lead | Project Manager',
       company: '',
-    });
-  });
-
-  it('splits on a single " - " dash with spaces', () => {
-    expect(parseHeadline('Software Engineer - Acme')).toEqual({
-      jobTitle: 'Software Engineer',
-      company: 'Acme',
-    });
-  });
-
-  it('splits on "Title, Company"', () => {
-    expect(parseHeadline('Software Engineer, Acme')).toEqual({
-      jobTitle: 'Software Engineer',
-      company: 'Acme',
     });
   });
 
@@ -142,44 +118,33 @@ describe('parseHeadline', () => {
       company: '',
     });
   });
-
-  it('trims surrounding whitespace on both sides of separator', () => {
-    expect(parseHeadline('  CEO   at   Acme  ')).toEqual({
-      jobTitle: 'CEO',
-      company: 'Acme',
-    });
-  });
 });
 
 describe('cleanLinkedInUrl', () => {
-  it('normalises a profile URL to canonical form', () => {
-    expect(
-      cleanLinkedInUrl(
-        'https://www.linkedin.com/in/olivierschaer/?trk=public_profile'
-      )
-    ).toBe('https://www.linkedin.com/in/olivierschaer');
-  });
-
-  it('strips trailing slash', () => {
-    expect(cleanLinkedInUrl('https://www.linkedin.com/in/olivierschaer/')).toBe(
-      'https://www.linkedin.com/in/olivierschaer'
-    );
-  });
-
-  it('strips hash fragment', () => {
-    expect(
-      cleanLinkedInUrl('https://www.linkedin.com/in/olivierschaer#about')
-    ).toBe('https://www.linkedin.com/in/olivierschaer');
-  });
-
-  it('rewrites bare subdomain (e.g. fr.linkedin.com) to www.linkedin.com', () => {
-    expect(cleanLinkedInUrl('https://fr.linkedin.com/in/olivierschaer')).toBe(
-      'https://www.linkedin.com/in/olivierschaer'
-    );
-  });
-
-  it('returns the original string when URL parsing fails', () => {
-    expect(cleanLinkedInUrl('not-a-url')).toBe('not-a-url');
+  it.each([
+    [
+      'strips query',
+      'https://www.linkedin.com/in/olivierschaer/?trk=public_profile',
+      'https://www.linkedin.com/in/olivierschaer',
+    ],
+    [
+      'strips trailing slash',
+      'https://www.linkedin.com/in/olivierschaer/',
+      'https://www.linkedin.com/in/olivierschaer',
+    ],
+    [
+      'strips hash fragment',
+      'https://www.linkedin.com/in/olivierschaer#about',
+      'https://www.linkedin.com/in/olivierschaer',
+    ],
+    [
+      'rewrites country subdomain to www',
+      'https://fr.linkedin.com/in/olivierschaer',
+      'https://www.linkedin.com/in/olivierschaer',
+    ],
+    ['returns original on parse failure', 'not-a-url', 'not-a-url'],
+  ])('%s', (_label, input, expected) => {
+    expect(cleanLinkedInUrl(input)).toBe(expected);
   });
 });
 
@@ -248,7 +213,6 @@ describe('extractProfileFields — field subsetting', () => {
   });
 
   it('returns null for requested fields that are unreadable from the DOM', async () => {
-    // Empty DOM → every selector misses → every requested field is null.
     const result = await extractProfileFields(['company', 'job_title']);
     expect(result.company).toBeNull();
     expect(result.job_title).toBeNull();

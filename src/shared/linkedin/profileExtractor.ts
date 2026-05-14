@@ -99,6 +99,12 @@ export interface LinkedInProfileSelectors {
   readonly phone: readonly string[];
 }
 
+/** Shared root selectors used for both first_name and last_name. */
+const NAME_SELECTORS = [
+  'main h1.top-card-layout__title',
+  'main section[data-view-name="profile-top-card"] h1',
+] as const;
+
 export const LINKEDIN_PROFILE_SELECTORS: LinkedInProfileSelectors = {
   // Top-card current position
   company: [
@@ -124,14 +130,10 @@ export const LINKEDIN_PROFILE_SELECTORS: LinkedInProfileSelectors = {
     'main .top-card__subline-item-text--location',
     'main section[data-view-name="profile-top-card"] .top-card__subline-item-text',
   ],
-  first_name: [
-    'main h1.top-card-layout__title',
-    'main section[data-view-name="profile-top-card"] h1',
-  ],
-  last_name: [
-    'main h1.top-card-layout__title',
-    'main section[data-view-name="profile-top-card"] h1',
-  ],
+  // first_name + last_name share the same root selectors — both
+  // extract from the H1; `splitName` splits the resulting string.
+  first_name: NAME_SELECTORS,
+  last_name: NAME_SELECTORS,
   profile_photo_url: [
     '.pv-top-card-profile-picture__image--show',
     '.pv-top-card__photo',
@@ -330,23 +332,47 @@ function collectLeafTexts(section: Element): Element[] {
   );
 }
 
-const LOCATION_PATTERN =
-  /\b(United States|Canada|UK|Australia|France|Germany|India|Remote|Area)\b/i;
-const FOLLOWER_PATTERN = /\d[\d,]+ (followers|connections)/i;
-const SHORT_LINK_PATTERN = /^https?:\/\//;
+const LOCATION_KEYWORDS = [
+  'united states',
+  'canada',
+  'uk',
+  'australia',
+  'france',
+  'germany',
+  'india',
+  'remote',
+  'area',
+];
+
+function hasLocationKeyword(text: string): boolean {
+  const lower = text.toLowerCase();
+  return LOCATION_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+function looksLikeFollowerCount(text: string): boolean {
+  // "1,234 followers" / "500+ connections" — both have a digit
+  // followed by " followers" or " connections" somewhere. Plain
+  // substring checks avoid the unbounded-quantifier regex Sonar
+  // flags as a hotspot.
+  const lower = text.toLowerCase();
+  if (!(lower.includes('followers') || lower.includes('connections'))) {
+    return false;
+  }
+  return /\d/.test(text);
+}
+
+function looksLikeUrl(text: string): boolean {
+  return text.startsWith('http://') || text.startsWith('https://');
+}
 
 function isHeadlineCandidate(text: string): boolean {
   return (
-    text.length >= 20 &&
-    !FOLLOWER_PATTERN.test(text) &&
-    !SHORT_LINK_PATTERN.test(text)
+    text.length >= 20 && !looksLikeFollowerCount(text) && !looksLikeUrl(text)
   );
 }
 
 function isLocationCandidate(text: string): boolean {
-  return (
-    text.length < 80 && (LOCATION_PATTERN.test(text) || text.includes(','))
-  );
+  return text.length < 80 && (hasLocationKeyword(text) || text.includes(','));
 }
 
 /**
@@ -646,7 +672,7 @@ export async function extractProfileFields(
     const reader = FIELD_READERS.get(field);
     if (!reader) continue;
     const value = reader(sections);
-    out.set(field, value || null);
+    out.set(field, value === '' ? null : value);
   }
   return Object.fromEntries(out) as Partial<
     Record<ProfileFieldKey, string | null>

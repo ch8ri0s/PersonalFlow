@@ -551,41 +551,67 @@ describe('LinkedInTabBrowserService', () => {
     });
   });
 
-  describe('readProfileFields() — Story 44.3', () => {
-    it('returns the company + jobTitle resolved by the injected script (happy path)', async () => {
+  describe('readProfileFields() — Story 44.3 + Story 44.4', () => {
+    /**
+     * All-null result shape used by the selector-failure / unattached
+     * branches. Story 44.4: 4 fields, camelCase at the service surface.
+     */
+    const ALL_NULL = {
+      company: null,
+      jobTitle: null,
+      headline: null,
+      location: null,
+    };
+
+    it('returns the four fields resolved by the injected script (happy path)', async () => {
       const win = makeFakeWindow();
       await service.attach(win as any, bounds());
       const view = win.contentView.children[0];
+      // The script emits snake_case keys (matching ProfileFieldKey);
+      // the service maps the one casing mismatch to `jobTitle`.
       view.webContents.executeJavaScript.mockResolvedValueOnce({
         company: 'Acme Corp',
-        jobTitle: 'CEO',
+        job_title: 'CEO',
+        headline: 'Helping startups scale via AI',
+        location: 'Paris, France',
       });
 
       const result = await service.readProfileFields();
 
       expect(view.webContents.executeJavaScript).toHaveBeenCalledTimes(1);
-      // Second arg MUST be userGesture=true per AC2 + epic architecture
-      // notes.
+      // Second arg MUST be userGesture=true per AC2 + epic architecture notes.
       const [, userGesture] = view.webContents.executeJavaScript.mock.calls[0];
       expect(userGesture).toBe(true);
-      expect(result).toEqual({ company: 'Acme Corp', jobTitle: 'CEO' });
+      expect(result).toEqual({
+        company: 'Acme Corp',
+        jobTitle: 'CEO',
+        headline: 'Helping startups scale via AI',
+        location: 'Paris, France',
+      });
     });
 
-    it('preserves partial results (one field readable, one null)', async () => {
+    it('preserves partial results (some fields readable, others null)', async () => {
       const win = makeFakeWindow();
       await service.attach(win as any, bounds());
       const view = win.contentView.children[0];
       view.webContents.executeJavaScript.mockResolvedValueOnce({
         company: 'Acme Corp',
-        jobTitle: null,
+        job_title: null,
+        headline: 'Helping startups scale',
+        location: null,
       });
 
       const result = await service.readProfileFields();
 
-      expect(result).toEqual({ company: 'Acme Corp', jobTitle: null });
+      expect(result).toEqual({
+        company: 'Acme Corp',
+        jobTitle: null,
+        headline: 'Helping startups scale',
+        location: null,
+      });
     });
 
-    it('returns both-null when the executeJavaScript call throws (selector-failure signal — AC3)', async () => {
+    it('returns all-null when the executeJavaScript call throws (selector-failure signal — AC3)', async () => {
       const win = makeFakeWindow();
       await service.attach(win as any, bounds());
       const view = win.contentView.children[0];
@@ -595,10 +621,10 @@ describe('LinkedInTabBrowserService', () => {
 
       const result = await service.readProfileFields();
 
-      expect(result).toEqual({ company: null, jobTitle: null });
+      expect(result).toEqual(ALL_NULL);
     });
 
-    it('returns both-null when the script returns a non-object value (defensive)', async () => {
+    it('returns all-null when the script returns a non-object value (defensive)', async () => {
       const win = makeFakeWindow();
       await service.attach(win as any, bounds());
       const view = win.contentView.children[0];
@@ -606,13 +632,13 @@ describe('LinkedInTabBrowserService', () => {
 
       const result = await service.readProfileFields();
 
-      expect(result).toEqual({ company: null, jobTitle: null });
+      expect(result).toEqual(ALL_NULL);
     });
 
-    it('returns both-null when the view is not attached', async () => {
+    it('returns all-null when the view is not attached', async () => {
       // No attach() call.
       const result = await service.readProfileFields();
-      expect(result).toEqual({ company: null, jobTitle: null });
+      expect(result).toEqual(ALL_NULL);
     });
   });
 });

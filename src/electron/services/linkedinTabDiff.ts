@@ -13,7 +13,11 @@
  * is driven by a renderer-side user click.
  */
 import { randomUUID } from 'node:crypto';
-import type { Entity, EntityType } from '../../types/kg/entity.types';
+import type {
+  Entity,
+  EntityType,
+  EntityUpdateData,
+} from '../../types/kg/entity.types';
 import type {
   CreateRelationOptions,
   Relation,
@@ -28,18 +32,35 @@ import {
   type RelationQueryLookupLike,
 } from './linkedinTabContactResolver';
 import type { LinkedInProfileFieldRead } from './linkedinTabBrowserService';
+import { applyRelationLevelChanges } from './linkedinTabDiffRelationApply';
 
-/** Single field difference detected between LinkedIn DOM and stored data. */
+/**
+ * Single field difference detected between LinkedIn DOM and stored data.
+ *
+ * Story 44.3 shipped two fields (`company`, `job_title` on the
+ * employment relation). Story 44.4 extends with two more fields stored
+ * on the contact entity itself (`headline`, `location`).
+ */
 export interface LinkedInDiffEntry {
-  field: 'company' | 'job_title';
+  field: 'company' | 'job_title' | 'headline' | 'location';
   stored: string | null;
   linkedin: string | null;
 }
 
+// Story 44.4 contact-scalar apply helpers live in a sibling module to
+// keep this file under the max-lines budget.
+import {
+  applyContactLevelChanges,
+  type StoredContactScalars,
+} from './linkedinTabDiffContactScalars';
+
+export type { StoredContactScalars };
+
 /**
  * Compute the field-by-field diff between what was read from the
  * LinkedIn profile DOM and what's currently stored on the contact's
- * active employment.
+ * active employment (company / job_title — Story 44.3) and on the
+ * contact entity itself (headline / location — Story 44.4).
  *
  * Semantics (AC4):
  * - Case-insensitive + whitespace-trimmed comparison.
@@ -51,30 +72,50 @@ export interface LinkedInDiffEntry {
 export function computeProfileDiff(params: {
   linkedin: LinkedInProfileFieldRead;
   stored: CurrentEmployment | null;
+  /** Story 44.4 — contact-entity scalars. Optional for back-compat. */
+  storedContact?: StoredContactScalars | null;
 }): LinkedInDiffEntry[] {
-  const { linkedin, stored } = params;
+  const { linkedin, stored, storedContact } = params;
   const diff: LinkedInDiffEntry[] = [];
 
-  const linkedinCompany = trimToNull(linkedin.company);
-  const linkedinTitle = trimToNull(linkedin.jobTitle);
-  const storedCompany = trimToNull(stored?.company.name ?? null);
-  const storedTitle = trimToNull(stored?.jobTitle ?? null);
-
-  if (linkedinCompany && !equalsCI(linkedinCompany, storedCompany)) {
-    diff.push({
-      field: 'company',
-      stored: storedCompany,
-      linkedin: linkedinCompany,
-    });
-  }
-  if (linkedinTitle && !equalsCI(linkedinTitle, storedTitle)) {
-    diff.push({
-      field: 'job_title',
-      stored: storedTitle,
-      linkedin: linkedinTitle,
-    });
-  }
+  pushRelationFieldDiff(
+    diff,
+    'company',
+    linkedin.company,
+    stored?.company.name ?? null
+  );
+  pushRelationFieldDiff(
+    diff,
+    'job_title',
+    linkedin.jobTitle,
+    stored?.jobTitle ?? null
+  );
+  pushRelationFieldDiff(
+    diff,
+    'headline',
+    linkedin.headline,
+    storedContact?.headline ?? null
+  );
+  pushRelationFieldDiff(
+    diff,
+    'location',
+    linkedin.location,
+    storedContact?.location ?? null
+  );
   return diff;
+}
+
+function pushRelationFieldDiff(
+  diff: LinkedInDiffEntry[],
+  field: LinkedInDiffEntry['field'],
+  linkedinRaw: string | null,
+  storedRaw: string | null
+): void {
+  const linkedin = trimToNull(linkedinRaw);
+  const stored = trimToNull(storedRaw);
+  if (linkedin && !equalsCI(linkedin, stored)) {
+    diff.push({ field, stored, linkedin });
+  }
 }
 
 function trimToNull(value: string | null | undefined): string | null {
@@ -123,6 +164,21 @@ export interface EntityWriteServiceLike extends EntityLookupLike {
     filters: { type?: EntityType; properties?: Record<string, unknown> },
     options?: { limit?: number }
   ): Promise<ServiceResult<{ entities: Entity[] }>>;
+  /**
+   * Story 44.4: update a contact entity's scalar properties
+   * (headline / location).
+   *
+   * Story 44.2 P10 hooked `kg:entity:update` to auto-write an audit
+   * observation when the IPC caller attaches an `observation:` payload.
+   * `EntityUpdateData` deliberately has NO `observation` field — the
+   * apply-diff handler writes observations explicitly inside its own
+   * transaction, and this type prevents the double-write that would
+   * happen if the IPC payload shape leaked into this surface.
+   */
+  updateEntity(
+    id: string,
+    updates: EntityUpdateData
+  ): Promise<ServiceResult<Entity>>;
 }
 
 export interface ObservationWriteLike {
@@ -146,6 +202,10 @@ export interface ApplyDiffParams {
   applyCompany?: string;
   /** When provided, set the works_at relation's job_title. */
   applyJobTitle?: string;
+  /** Story 44.4 — when provided, write `headline` on the contact entity. */
+  applyHeadline?: string;
+  /** Story 44.4 — when provided, write `location` on the contact entity. */
+  applyLocation?: string;
 }
 
 export interface ApplyDiffResult {
@@ -155,105 +215,8 @@ export interface ApplyDiffResult {
   noChangesRecorded: boolean;
 }
 
-const OBSERVATION_TYPE_DIFF_APPLIED = 'linkedin_diff_applied';
 const OBSERVATION_TYPE_DIFF_CHECKED = 'linkedin_diff_checked';
 const OBSERVATION_CATEGORY = 'integration';
-
-interface RotateCompanyResult {
-  success: true;
-  appliedRelationId: string;
-  observationsCreated: number;
-}
-interface RotateCompanyFailure {
-  success: false;
-  error: string;
-}
-
-interface RotateCompanyArgs {
-  deps: ApplyDiffDeps;
-  contactId: string;
-  current: CurrentEmployment;
-  applyCompany: string;
-  applyJobTitle: string | null;
-  now: string;
-  source: string;
-}
-
-async function rotateCompanyRelation(
-  args: RotateCompanyArgs
-): Promise<RotateCompanyResult | RotateCompanyFailure> {
-  const { deps, contactId, current, applyCompany, applyJobTitle, now, source } =
-    args;
-  const targetCompany = await findOrCreateCompany(
-    applyCompany,
-    deps.entityService
-  );
-  if (!targetCompany.success || !targetCompany.data) {
-    return {
-      success: false,
-      error: targetCompany.error ?? 'LINKEDIN_DIFF_COMPANY_LOOKUP_FAILED',
-    };
-  }
-  const endResult = await deps.relationService.endRelation(
-    current.relationId,
-    now
-  );
-  if (!endResult.success) {
-    return {
-      success: false,
-      error: endResult.error ?? 'LINKEDIN_DIFF_END_RELATION_FAILED',
-    };
-  }
-  const newRelationResult = await deps.relationService.createRelation({
-    from: contactId,
-    to: targetCompany.data.id,
-    type: 'works_at',
-    properties: {
-      is_current: true,
-      valid_from: now,
-      job_title: applyJobTitle ?? current.jobTitle ?? undefined,
-    },
-    source,
-  });
-  if (!newRelationResult.success || !newRelationResult.data) {
-    return {
-      success: false,
-      error: newRelationResult.error ?? 'LINKEDIN_DIFF_CREATE_RELATION_FAILED',
-    };
-  }
-  const observationsCreated = emitFieldAppliedObservations({
-    contactId,
-    relationId: newRelationResult.data.id,
-    field: 'company',
-    prior: current.company.name,
-    next: applyCompany,
-    source,
-    observationRepository: deps.observationRepository,
-  });
-  return {
-    success: true,
-    appliedRelationId: newRelationResult.data.id,
-    observationsCreated,
-  };
-}
-
-async function updateJobTitleOnly(
-  deps: ApplyDiffDeps,
-  current: CurrentEmployment,
-  applyJobTitle: string
-): Promise<{ success: true } | { success: false; error: string }> {
-  const updateResult = await deps.relationService.updateRelation(
-    current.relationId,
-    { properties: { job_title: applyJobTitle } }
-  );
-  if (!updateResult.success) {
-    return {
-      success: false,
-      error: updateResult.error ?? 'LINKEDIN_DIFF_UPDATE_RELATION_FAILED',
-    };
-  }
-  return { success: true };
-}
 
 function recordNoChangesObservation(
   deps: ApplyDiffDeps,
@@ -300,16 +263,36 @@ export async function applyProfileDiff(
     });
 }
 
+/** Normalised input deltas after trim + empty→null collapse. */
+interface ApplyDeltas {
+  company: string | null;
+  jobTitle: string | null;
+  headline: string | null;
+  location: string | null;
+}
+
+function normalizeParams(params: ApplyDiffParams): ApplyDeltas {
+  return {
+    company: trimToNull(params.applyCompany ?? null),
+    jobTitle: trimToNull(params.applyJobTitle ?? null),
+    headline: trimToNull(params.applyHeadline ?? null),
+    location: trimToNull(params.applyLocation ?? null),
+  };
+}
+
+function isNoChangesRequest(d: ApplyDeltas): boolean {
+  return !d.company && !d.jobTitle && !d.headline && !d.location;
+}
+
 async function runApplyDiff(
   params: ApplyDiffParams,
   deps: ApplyDiffDeps
 ): Promise<ServiceResult<ApplyDiffResult>> {
-  const applyCompany = trimToNull(params.applyCompany ?? null);
-  const applyJobTitle = trimToNull(params.applyJobTitle ?? null);
+  const deltas = normalizeParams(params);
   const now = new Date().toISOString();
   const source = `linkedin_diff_${now}`;
 
-  if (!applyCompany && !applyJobTitle) {
+  if (isNoChangesRequest(deltas)) {
     recordNoChangesObservation(deps, params.contactId, now, source);
     return {
       success: true,
@@ -321,140 +304,51 @@ async function runApplyDiff(
     };
   }
 
-  const current = await readCurrentEmployment(params.contactId, {
-    entityService: deps.entityService,
-    relationService: deps.relationService,
-  });
-  if (!current) {
-    return { success: false, error: 'LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT' };
-  }
-
-  let observationsCreated = 0;
-  let relationsChanged = 0;
-  let appliedRelationId = current.relationId;
-
-  // Narrow the change deltas into local `string` values where applicable.
-  // Naming the narrowed values lets TS propagate the non-null type into
-  // each branch without per-call `!` assertions (which Sonar S4325
-  // flags as unnecessary anyway).
-  const companyDelta =
-    applyCompany !== null && !equalsCI(applyCompany, current.company.name)
-      ? applyCompany
-      : null;
-  const titleDelta =
-    applyJobTitle !== null && !equalsCI(applyJobTitle, current.jobTitle)
-      ? applyJobTitle
-      : null;
-
-  if (companyDelta !== null) {
-    const result = await rotateCompanyRelation({
-      deps,
+  // Relation-level changes (Story 44.3 — company / job_title).
+  const needsCurrent = deltas.company !== null || deltas.jobTitle !== null;
+  let relationOutcome:
+    | { success: true; observationsCreated: number; relationsChanged: number }
+    | { success: false; error: string } = {
+    success: true,
+    observationsCreated: 0,
+    relationsChanged: 0,
+  };
+  if (needsCurrent) {
+    const current = await readCurrentEmployment(params.contactId, {
+      entityService: deps.entityService,
+      relationService: deps.relationService,
+    });
+    if (!current) {
+      return { success: false, error: 'LINKEDIN_DIFF_NO_CURRENT_EMPLOYMENT' };
+    }
+    relationOutcome = await applyRelationLevelChanges({
       contactId: params.contactId,
+      deltas: { company: deltas.company, jobTitle: deltas.jobTitle },
       current,
-      applyCompany: companyDelta,
-      applyJobTitle: titleDelta,
+      deps,
       now,
       source,
     });
-    if (!result.success) return { success: false, error: result.error };
-    appliedRelationId = result.appliedRelationId;
-    observationsCreated += result.observationsCreated;
-    relationsChanged = 1;
-  } else if (titleDelta !== null) {
-    const result = await updateJobTitleOnly(deps, current, titleDelta);
-    if (!result.success) return { success: false, error: result.error };
-    relationsChanged = 1;
   }
+  if (!relationOutcome.success) return relationOutcome;
 
-  if (titleDelta !== null) {
-    observationsCreated += emitFieldAppliedObservations({
-      contactId: params.contactId,
-      relationId: appliedRelationId,
-      field: 'job_title',
-      prior: current.jobTitle,
-      next: titleDelta,
-      source,
-      observationRepository: deps.observationRepository,
-    });
-  }
+  // Contact-level changes (Story 44.4 — headline / location).
+  const contactOutcome = await applyContactLevelChanges(
+    params.contactId,
+    deltas,
+    deps,
+    source
+  );
+  if (!contactOutcome.success) return contactOutcome;
 
   return {
     success: true,
-    data: { observationsCreated, relationsChanged, noChangesRecorded: false },
+    data: {
+      observationsCreated:
+        relationOutcome.observationsCreated +
+        contactOutcome.observationsCreated,
+      relationsChanged: relationOutcome.relationsChanged,
+      noChangesRecorded: false,
+    },
   };
-}
-
-interface EmitFieldObservationParams {
-  contactId: string;
-  relationId: string;
-  field: 'company' | 'job_title';
-  prior: string | null;
-  next: string;
-  source: string;
-  observationRepository: ObservationWriteLike;
-}
-
-function emitFieldAppliedObservations(
-  params: EmitFieldObservationParams
-): number {
-  const {
-    contactId,
-    relationId,
-    field,
-    prior,
-    next,
-    source,
-    observationRepository,
-  } = params;
-  const priorRendered = prior ?? '(unset)';
-  const content = `linkedin_diff applied: ${field}: "${priorRendered}" -> "${next}"`;
-  const properties: Record<string, unknown> = {
-    field,
-    prior_value: prior,
-    new_value: next,
-  };
-  observationRepository.create({
-    id: randomUUID(),
-    entity_id: contactId,
-    type: OBSERVATION_TYPE_DIFF_APPLIED,
-    category: OBSERVATION_CATEGORY,
-    content,
-    properties,
-    confidence: 1,
-    source,
-  });
-  observationRepository.create({
-    id: randomUUID(),
-    entity_id: relationId,
-    type: OBSERVATION_TYPE_DIFF_APPLIED,
-    category: OBSERVATION_CATEGORY,
-    content,
-    properties,
-    confidence: 1,
-    source,
-  });
-  return 2;
-}
-
-async function findOrCreateCompany(
-  name: string,
-  entityService: EntityWriteServiceLike
-): Promise<ServiceResult<Entity>> {
-  const queryResult = await entityService.queryEntities(
-    { type: 'Company', properties: { name } },
-    { limit: 1 }
-  );
-  if (
-    queryResult.success &&
-    queryResult.data &&
-    queryResult.data.entities.length > 0
-  ) {
-    return { success: true, data: queryResult.data.entities[0] };
-  }
-  return entityService.createEntity({
-    type: 'Company',
-    name,
-    data: { name },
-    source: 'linkedin_diff',
-  });
 }

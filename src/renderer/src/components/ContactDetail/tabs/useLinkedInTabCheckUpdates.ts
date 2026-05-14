@@ -39,7 +39,7 @@ export type CheckUpdatesState =
   | 'selector-failure'
   | 'error';
 
-export type DiffField = 'company' | 'job_title';
+export type DiffField = 'company' | 'job_title' | 'headline' | 'location';
 
 export interface CheckUpdatesActions {
   state: CheckUpdatesState;
@@ -124,15 +124,27 @@ export const useLinkedInTabCheckUpdates = (params: {
         contactId: string;
         applyCompany?: string;
         applyJobTitle?: string;
+        applyHeadline?: string;
+        applyLocation?: string;
       } = { contactId };
+      // Story 44.4: map each user-confirmed diff entry into the
+      // corresponding apply* field on the IPC payload. The mapping is
+      // 1-to-1 by `DiffField` discriminator — no field added here
+      // without a matching change in the handler-side ApplyDiffParams.
+      const FIELD_TO_PAYLOAD_KEY: Record<
+        DiffField,
+        'applyCompany' | 'applyJobTitle' | 'applyHeadline' | 'applyLocation'
+      > = {
+        company: 'applyCompany',
+        job_title: 'applyJobTitle',
+        headline: 'applyHeadline',
+        location: 'applyLocation',
+      };
       for (const entry of diff) {
         if (!selectedFields.has(entry.field) || entry.linkedin === null)
           continue;
-        if (entry.field === 'company') {
-          payload.applyCompany = entry.linkedin;
-        } else if (entry.field === 'job_title') {
-          payload.applyJobTitle = entry.linkedin;
-        }
+        const key = FIELD_TO_PAYLOAD_KEY[entry.field];
+        payload[key] = entry.linkedin;
       }
       const result = await applyLinkedInDiff(payload);
       if (!result.success) {

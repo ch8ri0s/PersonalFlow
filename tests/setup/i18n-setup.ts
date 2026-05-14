@@ -205,6 +205,8 @@ i18n.use(initReactI18next).init({
               linkedinLabel: 'From LinkedIn profile loaded just now',
               fieldCompany: 'Company',
               fieldJobTitle: 'Job title',
+              fieldHeadline: 'Headline',
+              fieldLocation: 'Location',
               upToDate: 'Contact is up to date with LinkedIn',
               applyCta: 'Apply selected updates',
               applyDisabled: 'Toggle at least one field to apply',

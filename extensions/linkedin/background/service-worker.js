@@ -41,30 +41,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 /**
  * Inject content script into tab and extract data.
- * Step 1: Inject the shared profile-extractor bundle, then extractor.js.
- *   - `_shared-extractor.bundle.js` is the esbuild-bundled mirror of
- *     `src/shared/linkedin/profileExtractor.ts` (Story 44.4). It exposes
- *     `globalThis.__pf_extract_profile_fields` and
- *     `globalThis.__pf_linkedin_selectors` on the page so the embedded
- *     LinkedIn tab and this extension share one selector source.
- *   - Chrome MV3 guarantees the files array runs sequentially in the same
- *     ISOLATED world, so by the time `extractor.js` executes the bundle's
- *     globals are already assigned.
- * Step 2: Read the result from window.__personalflow_extraction_result.
  *
- * All executeScript calls share the same ISOLATED world for the tab,
- * so the func in step 2 can read the global set by step 1.
+ * Step 1a: Inject `_shared-extractor.bundle.js` into the page's MAIN
+ *   world. The bundle is the esbuild-bundled mirror of
+ *   `src/shared/linkedin/profileExtractor.ts` (Story 44.4); it exposes
+ *   `globalThis.__pf_extract_profile_fields` and
+ *   `globalThis.__pf_linkedin_selectors`. MAIN world is required so the
+ *   AC2 parity smoke can call `__pf_extract_profile_fields(...)` from
+ *   the page's devtools console — the bundle only reads DOM, so it is
+ *   safe to expose alongside LinkedIn's page JS.
+ * Step 1b: Inject `extractor.js` into the default ISOLATED world. The
+ *   extractor stores its result on
+ *   `window.__personalflow_extraction_result` in that isolated world
+ *   so only the next `executeScript` call (also ISOLATED) can read it
+ *   back — keeps the existing read flow unchanged.
+ * Step 2: Read the result from `window.__personalflow_extraction_result`
+ *   (same ISOLATED world as step 1b).
  */
 async function handleExtraction(tabId) {
   try {
-    // Inject shared bundle first, then extractor — the extractor stores
-    // its result on window.__personalflow_extraction_result.
+    // Step 1a — shared bundle into MAIN world (devtools-observable).
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: [
-        'content/_shared-extractor.bundle.js',
-        'content/extractor.js',
-      ],
+      files: ['content/_shared-extractor.bundle.js'],
+      world: 'MAIN',
+    });
+    // Step 1b — extractor into the default ISOLATED world.
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      files: ['content/extractor.js'],
     });
 
     // Poll for the async result (extractor waits for h1 before writing result).

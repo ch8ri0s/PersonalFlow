@@ -65,7 +65,21 @@ export interface LinkedInTabEvents {
 export interface LinkedInProfileFieldRead {
   company: string | null;
   jobTitle: string | null;
+  headline: string | null;
+  location: string | null;
 }
+
+/**
+ * Empty read result. Returned when the view is detached/destroyed or
+ * when `executeJavaScript` throws — every field is `null`, which the
+ * renderer interprets as Story 44.3's AC3 "selector failure".
+ */
+const EMPTY_PROFILE_READ: LinkedInProfileFieldRead = {
+  company: null,
+  jobTitle: null,
+  headline: null,
+  location: null,
+};
 
 export interface LinkedInTabBrowserServiceLike {
   attach(window: BrowserWindow, bounds: Rectangle): Promise<void>;
@@ -352,7 +366,7 @@ export class LinkedInTabBrowserService
    */
   async readProfileFields(): Promise<LinkedInProfileFieldRead> {
     if (!this.view || this.view.webContents.isDestroyed()) {
-      return { company: null, jobTitle: null };
+      return { ...EMPTY_PROFILE_READ };
     }
     const view = this.view;
     try {
@@ -361,19 +375,28 @@ export class LinkedInTabBrowserService
         true /* userGesture */
       );
       if (result === null || typeof result !== 'object') {
-        return { company: null, jobTitle: null };
+        return { ...EMPTY_PROFILE_READ };
       }
-      const r = result as { company?: unknown; jobTitle?: unknown };
+      // The script (linkedinDomSelectors.buildProfileExtractionScript)
+      // emits snake_case keys matching ProfileFieldKey. Translate the
+      // one casing mismatch (`job_title` → `jobTitle`) at this boundary
+      // so the rest of the main-process code stays on the existing
+      // 44.3 camelCase surface.
+      const r = result as Record<string, unknown>;
+      const readString = (key: string): string | null =>
+        typeof r[key] === 'string' ? (r[key] as string) : null;
       return {
-        company: typeof r.company === 'string' ? r.company : null,
-        jobTitle: typeof r.jobTitle === 'string' ? r.jobTitle : null,
+        company: readString('company'),
+        jobTitle: readString('job_title'),
+        headline: readString('headline'),
+        location: readString('location'),
       };
     } catch (error) {
       logger.warn(
         'LinkedInTabBrowserService.readProfileFields: executeJavaScript failed',
         { error: (error as Error).message }
       );
-      return { company: null, jobTitle: null };
+      return { ...EMPTY_PROFILE_READ };
     }
   }
 

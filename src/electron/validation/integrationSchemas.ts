@@ -127,6 +127,11 @@ export const linkedInTabApplyDiffSchema = z
     contactId: z.string().min(1),
     applyCompany: z.string().min(1).optional(),
     applyJobTitle: z.string().min(1).optional(),
+    // Story 44.4 — contact-entity scalars. Same `optional + min(1)`
+    // semantics as the Story 44.3 relation-level fields: when omitted,
+    // the field is skipped; when supplied, it's written.
+    applyHeadline: z.string().min(1).optional(),
+    applyLocation: z.string().min(1).optional(),
   })
   .strict();
 

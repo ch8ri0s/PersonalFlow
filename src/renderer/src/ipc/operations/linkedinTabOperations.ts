@@ -279,11 +279,17 @@ export function saveLinkedInUrlToContact(params: {
   });
 }
 
-// ── Story 44.3 ───────────────────────────────────────────────────────────
+// ── Story 44.3 + Story 44.4 ──────────────────────────────────────────────
 
-/** Single field difference returned by `kg:linkedin-tab:check-updates`. */
+/**
+ * Single field difference returned by `kg:linkedin-tab:check-updates`.
+ *
+ * Story 44.3 shipped `company` + `job_title` (employment-relation
+ * fields). Story 44.4 added `headline` + `location` (contact-entity
+ * scalar properties).
+ */
 export interface LinkedInDiffEntry {
-  field: 'company' | 'job_title';
+  field: 'company' | 'job_title' | 'headline' | 'location';
   stored: string | null;
   linkedin: string | null;
 }
@@ -314,14 +320,22 @@ export interface ApplyLinkedInDiffResult {
 }
 
 /**
- * Apply the user-confirmed diff. Both apply fields are optional —
- * omitting both records the `linkedin_diff_checked_at` observation
- * only (no-changes timestamp path per AC6/AC7).
+ * Apply the user-confirmed diff. Every apply field is optional —
+ * omitting all of them records the `linkedin_diff_checked_at`
+ * observation only (no-changes timestamp path per AC6/AC7).
+ *
+ * Story 44.4 added `applyHeadline` + `applyLocation` (contact-entity
+ * scalars). The handler writes those via `entityService.updateEntity`
+ * directly — not through the `kg:entity:update` IPC channel — to
+ * avoid Story 44.2 P10's auto-observation hook firing alongside the
+ * explicit observation the apply-diff transaction writes.
  */
 export function applyLinkedInDiff(params: {
   contactId: string;
   applyCompany?: string;
   applyJobTitle?: string;
+  applyHeadline?: string;
+  applyLocation?: string;
 }): Promise<ServiceResult<ApplyLinkedInDiffResult>> {
   const payload: Record<string, unknown> = { contactId: params.contactId };
   if (params.applyCompany !== undefined) {
@@ -329,6 +343,12 @@ export function applyLinkedInDiff(params: {
   }
   if (params.applyJobTitle !== undefined) {
     payload.applyJobTitle = params.applyJobTitle;
+  }
+  if (params.applyHeadline !== undefined) {
+    payload.applyHeadline = params.applyHeadline;
+  }
+  if (params.applyLocation !== undefined) {
+    payload.applyLocation = params.applyLocation;
   }
   return invokeKg<ApplyLinkedInDiffResult>(CHANNEL.applyDiff, payload);
 }

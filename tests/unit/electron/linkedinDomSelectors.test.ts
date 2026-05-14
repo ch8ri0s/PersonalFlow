@@ -1,54 +1,68 @@
 // SPDX-License-Identifier: EUPL-1.2
 // @vitest-environment node
 /**
- * Pure-function tests for `linkedinDomSelectors` — Story 44.3 Task 8.1.
+ * Embedded LinkedIn tab — script-builder tests.
  *
- * The selector module is the single source of truth for the LinkedIn
- * DOM contract. These tests are the closure-leak guard: assert that the
- * emitted JavaScript source contains the JSON-encoded selector lists
- * and NOTHING ELSE that would let main-process state leak into the
- * LinkedIn page.
+ * Story 44.3 shipped the original 2-field (`company` + `jobTitle`)
+ * version of this module. Story 44.4 lifted the selector list to a
+ * shared module (`src/shared/linkedin/profileExtractor`) and extended
+ * the default field set to four (`headline`, `location` added).
+ *
+ * The tests here cover the embedded tab's contract specifically:
+ *  - The emitted JS source has no main-process closure leaks
+ *    (privacy boundary preserved from 44.3).
+ *  - The default field set is statically declared at four values —
+ *    callers MUST NOT widen it from runtime input.
+ *  - The emitted script returns the expected snake_case shape for
+ *    the requested fields against a DOM stub.
  */
 import { describe, it, expect } from 'vitest';
 import { runInNewContext } from 'node:vm';
 import {
+  EMBEDDED_TAB_DEFAULT_FIELDS,
   LINKEDIN_PROFILE_SELECTORS,
   buildProfileExtractionScript,
 } from '../../../src/electron/services/linkedinDomSelectors';
 
-describe('LINKEDIN_PROFILE_SELECTORS', () => {
-  it('exposes exactly two selector categories: company and jobTitle', () => {
-    expect(
-      Object.keys(LINKEDIN_PROFILE_SELECTORS).sort((a, b) => a.localeCompare(b))
-    ).toEqual(['company', 'jobTitle']);
-  });
-
-  it('each category has at least one non-empty selector', () => {
-    expect(LINKEDIN_PROFILE_SELECTORS.company.length).toBeGreaterThan(0);
-    expect(LINKEDIN_PROFILE_SELECTORS.jobTitle.length).toBeGreaterThan(0);
-    for (const s of LINKEDIN_PROFILE_SELECTORS.company) {
-      expect(s).toMatch(/^.+$/);
-    }
-    for (const s of LINKEDIN_PROFILE_SELECTORS.jobTitle) {
-      expect(s).toMatch(/^.+$/);
+describe('LINKEDIN_PROFILE_SELECTORS re-export', () => {
+  it("re-exports the shared module's selector constant verbatim", () => {
+    // The embedded tab is a consumer — single source of truth is the
+    // shared module. Story 44.4 deliberately stopped maintaining a
+    // separate copy of these selectors here.
+    expect(LINKEDIN_PROFILE_SELECTORS).toBeDefined();
+    // Sanity-check at least the 4 default fields are present.
+    for (const field of EMBEDDED_TAB_DEFAULT_FIELDS) {
+      expect(
+        LINKEDIN_PROFILE_SELECTORS[field],
+        `shared selectors must include "${field}"`
+      ).toBeDefined();
+      expect(LINKEDIN_PROFILE_SELECTORS[field].length).toBeGreaterThan(0);
     }
   });
+});
 
-  it('does not include selectors targeting non-spec fields (headline, email, etc.)', () => {
-    const allSelectors = [
-      ...LINKEDIN_PROFILE_SELECTORS.company,
-      ...LINKEDIN_PROFILE_SELECTORS.jobTitle,
-    ].join(' ');
-    // Narrow privacy boundary — Story 44.3 reads ONLY company + jobTitle.
-    // Headline is the user's free-form tagline on LinkedIn, NOT a job
-    // title — the guard catches the bare substring rather than the
-    // looser `headline-summary` that the first review accepted.
-    expect(allSelectors).not.toMatch(/email/i);
-    expect(allSelectors).not.toMatch(/phone/i);
-    expect(allSelectors).not.toMatch(/headline/i);
-    expect(allSelectors).not.toMatch(/activity/i);
-    expect(allSelectors).not.toMatch(/connection/i);
-    expect(allSelectors).not.toMatch(/education/i);
+describe('EMBEDDED_TAB_DEFAULT_FIELDS — Story 44.4 privacy boundary', () => {
+  it('lists exactly the four fields the embedded tab is allowed to read', () => {
+    // Story 44.4 expanded from 2 to 4 fields. Photo URLs and contact
+    // info (email/phone) are extension-only — they MUST NOT appear
+    // in the embedded tab's default field set, since this is what
+    // `readProfileFields()` passes to the extractor by default.
+    expect([...EMBEDDED_TAB_DEFAULT_FIELDS].sort()).toEqual(
+      ['company', 'headline', 'job_title', 'location'].sort()
+    );
+  });
+
+  it('does NOT include photo URLs or contact info (those are extension-only)', () => {
+    for (const banned of [
+      'profile_photo_url',
+      'company_logo_url',
+      'email',
+      'phone',
+      'first_name',
+      'last_name',
+    ]) {
+      expect(EMBEDDED_TAB_DEFAULT_FIELDS).not.toContain(banned);
+    }
   });
 });
 
@@ -59,23 +73,21 @@ describe('buildProfileExtractionScript', () => {
     expect(script.length).toBeGreaterThan(0);
   });
 
-  it('inlines the selector lists as JSON literals (no closure variables)', () => {
+  it('inlines the selector lists for the four default fields as JSON literals', () => {
     const script = buildProfileExtractionScript();
-    const companyJson = JSON.stringify(LINKEDIN_PROFILE_SELECTORS.company);
-    const jobTitleJson = JSON.stringify(LINKEDIN_PROFILE_SELECTORS.jobTitle);
-    expect(script).toContain(companyJson);
-    expect(script).toContain(jobTitleJson);
-  });
-
-  it('returns an object with company and jobTitle keys in the emitted source', () => {
-    const script = buildProfileExtractionScript();
-    expect(script).toMatch(/company:\s*readFirst/);
-    expect(script).toMatch(/jobTitle:\s*readFirst/);
+    for (const field of EMBEDDED_TAB_DEFAULT_FIELDS) {
+      const json = JSON.stringify(LINKEDIN_PROFILE_SELECTORS[field]);
+      expect(
+        script.includes(json),
+        `script should inline selectors for "${field}"`
+      ).toBe(true);
+    }
   });
 
   it('does not leak any LINKEDIN_PROFILE_SELECTORS identifier into the page', () => {
     const script = buildProfileExtractionScript();
     expect(script).not.toMatch(/LINKEDIN_PROFILE_SELECTORS/);
+    expect(script).not.toMatch(/EMBEDDED_TAB_DEFAULT_FIELDS/);
   });
 
   it('does not leak any PersonalFLOW / kg / ipcMain identifiers into the page', () => {
@@ -84,25 +96,38 @@ describe('buildProfileExtractionScript', () => {
     expect(script).not.toMatch(/PersonalFLOW/i);
     expect(script).not.toMatch(/process\.env/);
     expect(script).not.toMatch(/__dirname/);
+    expect(script).not.toMatch(/Electron/);
+    expect(script).not.toMatch(/EntityServiceFacade/);
   });
 
-  it('the emitted script evaluates to the expected shape against a happy-path DOM stub', () => {
+  it('emitted script returns the snake_case shape for the four default fields', () => {
     const firstCompany = LINKEDIN_PROFILE_SELECTORS.company[0];
-    const firstJobTitle = LINKEDIN_PROFILE_SELECTORS.jobTitle[0];
+    const firstJobTitle = LINKEDIN_PROFILE_SELECTORS.job_title[0];
+    const firstHeadline = LINKEDIN_PROFILE_SELECTORS.headline[0];
+    const firstLocation = LINKEDIN_PROFILE_SELECTORS.location[0];
     const ctx = {
       document: {
         querySelector(sel: string): { textContent: string } | null {
           if (sel === firstCompany) return { textContent: '  Acme Corp  ' };
           if (sel === firstJobTitle) return { textContent: '  CEO  ' };
+          if (sel === firstHeadline)
+            return { textContent: '  Helping startups scale  ' };
+          if (sel === firstLocation)
+            return { textContent: '  Paris, France  ' };
           return null;
         },
       },
     };
     const result = runInNewContext(buildProfileExtractionScript(), ctx);
-    expect(result).toEqual({ company: 'Acme Corp', jobTitle: 'CEO' });
+    expect(result).toEqual({
+      company: 'Acme Corp',
+      job_title: 'CEO',
+      headline: 'Helping startups scale',
+      location: 'Paris, France',
+    });
   });
 
-  it('returns nulls when no selectors match (selector-failure signal per AC3)', () => {
+  it('returns nulls for all default fields when no selectors match (AC3 signal)', () => {
     const ctx = {
       document: {
         querySelector(): null {
@@ -111,7 +136,12 @@ describe('buildProfileExtractionScript', () => {
       },
     };
     const result = runInNewContext(buildProfileExtractionScript(), ctx);
-    expect(result).toEqual({ company: null, jobTitle: null });
+    expect(result).toEqual({
+      company: null,
+      job_title: null,
+      headline: null,
+      location: null,
+    });
   });
 
   it('skips empty/whitespace textContent and falls through to next candidate', () => {
@@ -128,7 +158,6 @@ describe('buildProfileExtractionScript', () => {
     };
     const result = runInNewContext(buildProfileExtractionScript(), ctx) as {
       company: string | null;
-      jobTitle: string | null;
     };
     expect(result.company).toBe('FallbackCo');
   });
@@ -146,8 +175,24 @@ describe('buildProfileExtractionScript', () => {
     };
     const result = runInNewContext(buildProfileExtractionScript(), ctx) as {
       company: string | null;
-      jobTitle: string | null;
     };
     expect(result.company).toBe('Recovered');
+  });
+
+  it('honours the optional fields parameter — restricts the emitted result keys', () => {
+    const firstCompany = LINKEDIN_PROFILE_SELECTORS.company[0];
+    const ctx = {
+      document: {
+        querySelector(sel: string): { textContent: string } | null {
+          if (sel === firstCompany) return { textContent: 'Acme' };
+          return null;
+        },
+      },
+    };
+    const result = runInNewContext(
+      buildProfileExtractionScript(['company']),
+      ctx
+    );
+    expect(result).toEqual({ company: 'Acme' });
   });
 });

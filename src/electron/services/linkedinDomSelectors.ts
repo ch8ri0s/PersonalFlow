@@ -1,86 +1,99 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * LinkedIn profile DOM selectors — Story 44.3.
+ * Embedded LinkedIn tab — DOM extraction script builder.
  *
- * This module is the single source of truth for the DOM contract Story
- * 44.3's opt-in diff feature relies on. When LinkedIn ships a layout
- * change, fix is one file.
+ * Story 44.3 shipped a narrow 2-field read (`company` + `jobTitle`) via
+ * a single `webContents.executeJavaScript` call in the
+ * `WebContentsView`'s isolated world. Story 44.4 lifts this to 4
+ * fields (`headline`, `location` added) AND moves the selector list
+ * to a shared module (`src/shared/linkedin/profileExtractor.ts`) so
+ * the Chrome extension and the embedded tab fix layout changes in one
+ * file.
  *
- * Privacy boundary: Story 44.3 reads exactly TWO fields from the
- * embedded LinkedIn profile — current `company` and current `jobTitle`
- * — via a single `webContents.executeJavaScript` call. No broader
- * extraction, no scraping of activity, posts, connections, education,
- * headline, or any other PII. If you find yourself adding a third
- * selector category here, you are out of Story 44.3's scope — that's a
- * future-epic feature ("expanded profile diff"). Stop.
+ * Privacy boundary (unchanged from 44.3):
+ *  - ISOLATED world only (default for `executeJavaScript`).
+ *  - Single-shot read on user click, no background polling.
+ *  - The `fields` argument is statically declared by the caller —
+ *    NEVER taken from runtime input or plugin config.
+ *  - The emitted script is self-contained: no main-process closure
+ *    variables leak through interpolation (only selector lists + the
+ *    requested field set, both encoded as JSON literals).
  *
- * Failure-mode contract (Story 44.3 AC3): when LinkedIn ships a layout
- * change and the script returns `{ company: null, jobTitle: null }`,
+ * Failure-mode contract (Story 44.3 AC3 — unchanged): when LinkedIn
+ * ships a layout change and the script returns every field as `null`,
  * the renderer surfaces a clear user-facing error
- * ("linkedinTab.checkUpdates.errors.selectorFailure"). There is no
- * silent fallback, no retry loop, and the selector list does NOT
- * broaden to compensate.
+ * (`linkedinTab.checkUpdates.errors.selectorFailure`). No silent
+ * fallback, no retry loop, and the selector list does NOT broaden to
+ * compensate.
  *
- * Verification date: 2026-05-13 (initial draft against the LinkedIn
- * public-profile DOM observed on that date). Update this date and
- * append a note when LinkedIn next changes the DOM.
+ * Verification date: 2026-05-14 (Story 44.4 — shared selectors).
  */
 
-export interface LinkedInProfileSelectors {
-  readonly company: readonly string[];
-  readonly jobTitle: readonly string[];
-}
+import {
+  LINKEDIN_PROFILE_SELECTORS as SHARED_SELECTORS,
+  type ProfileFieldKey,
+} from '../../shared/linkedin/profileExtractor';
 
 /**
- * Ordered candidate selectors. The injected script tries each in order
- * and stops at the first hit. Prefer `[data-test-id]` attributes when
- * LinkedIn exposes them — they are more stable than CSS class names.
- *
- * Lists target the contact's CURRENT position (the top-card area on a
- * public profile), NOT the experience history below. The diff is
- * against the contact's `works_at` relation with `is_current = 1`,
- * which is the present role.
+ * Re-export for tests + downstream consumers that want to read the
+ * raw selector list. The canonical home is
+ * `src/shared/linkedin/profileExtractor`; this module exists only as
+ * the embedded-tab's script builder.
  */
-export const LINKEDIN_PROFILE_SELECTORS: LinkedInProfileSelectors = {
-  company: [
-    '[data-test-id="profile-current-company"]',
-    'main h2.top-card__subline-item-text',
-    'main [aria-label*="Current position"] h2',
-    'main .pv-text-details__right-panel-item-text',
-    'main section[data-section="experience"] .experience-item--current h3',
-  ],
-  jobTitle: [
-    '[data-test-id="profile-current-job-title"]',
-    'main h1.top-card-layout__title',
-    'main .pv-text-details__left-panel h1',
-    // NOTE: `top-card__headline` deliberately omitted. On LinkedIn, the
-    // "headline" element is the user's free-form tagline (e.g. "Helping
-    // startups scale via AI"), NOT their current job title. Including it
-    // here would silently compare a tagline against the stored
-    // `works_at.properties.job_title` (a category error) AND would
-    // breach the privacy boundary stated in this module's header.
-    'main section[data-section="experience"] .experience-item--current h4',
-  ],
-} as const;
+export const LINKEDIN_PROFILE_SELECTORS = SHARED_SELECTORS;
+
+/**
+ * Default field set for the embedded LinkedIn tab's diff feature.
+ * Story 44.3 shipped `company` + `job_title`; Story 44.4 added
+ * `headline` + `location`. Photo URLs and contact-info fields are
+ * extension-only — they are NOT in this default and callers MUST NOT
+ * widen the array from runtime input.
+ */
+export const EMBEDDED_TAB_DEFAULT_FIELDS: readonly ProfileFieldKey[] = [
+  'company',
+  'job_title',
+  'headline',
+  'location',
+] as const;
 
 /**
  * Build the JavaScript source executed inside the LinkedIn renderer's
- * isolated world. The emitted script is self-contained — selector lists
- * are inlined as `JSON.stringify(...)` literals so no main-process
- * closure variables leak into the page.
+ * isolated world. The emitted script:
  *
- * The returned script evaluates to a Promise<{ company, jobTitle }> via
- * Electron's `executeJavaScript` contract — the outermost expression's
- * value is what `executeJavaScript` resolves with.
+ *  - Encodes the requested fields' selector lists as JSON literals,
+ *    so no main-process closure variables leak into the page.
+ *  - Tries each candidate selector in order, returning the first
+ *    non-empty `textContent` match.
+ *  - Returns a plain object whose keys are the requested fields and
+ *    whose values are `string` (hit) or `null` (miss).
+ *
+ * The outermost expression's value is what
+ * `webContents.executeJavaScript` resolves with. Each emitted call is
+ * pure synchronous DOM reading — no `await`, no async work.
+ *
+ * @param fields  Subset of {@link ProfileFieldKey}s to read. Caller
+ *                MUST pass a statically declared array (per the
+ *                privacy-boundary docs above); the function does not
+ *                validate this — it trusts the caller.
  */
-export function buildProfileExtractionScript(): string {
-  const companySelectors = JSON.stringify(LINKEDIN_PROFILE_SELECTORS.company);
-  const jobTitleSelectors = JSON.stringify(LINKEDIN_PROFILE_SELECTORS.jobTitle);
-  // Self-invoking arrow function — the outermost expression value is
-  // what `webContents.executeJavaScript` resolves with.
+export function buildProfileExtractionScript(
+  fields: readonly ProfileFieldKey[] = EMBEDDED_TAB_DEFAULT_FIELDS
+): string {
+  // Pick only the selector lists we actually need. JSON.stringify
+  // encodes them inline; the runtime script holds no reference to
+  // anything from the main-process module scope.
+  const selectorMap: Record<string, readonly string[]> = {};
+  for (const field of fields) {
+    selectorMap[field] = SHARED_SELECTORS[field];
+  }
+  const selectorMapJson = JSON.stringify(selectorMap);
+  const fieldsJson = JSON.stringify(fields);
+
   return `(() => {
-  const readFirst = (selectors) => {
-    for (const sel of selectors) {
+  const selectors = ${selectorMapJson};
+  const fields = ${fieldsJson};
+  const readFirst = (sels) => {
+    for (const sel of sels) {
       try {
         const el = document.querySelector(sel);
         if (el && typeof el.textContent === 'string') {
@@ -93,9 +106,10 @@ export function buildProfileExtractionScript(): string {
     }
     return null;
   };
-  return {
-    company: readFirst(${companySelectors}),
-    jobTitle: readFirst(${jobTitleSelectors}),
-  };
+  const out = {};
+  for (const f of fields) {
+    out[f] = readFirst(selectors[f] || []);
+  }
+  return out;
 })()`;
 }

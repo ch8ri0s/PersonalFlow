@@ -28,8 +28,27 @@ import {
   type LinkedInDiffEntry,
   type ObservationWriteLike,
   type RelationshipServiceLike,
+  type StoredContactScalars,
   type TransactionLike,
 } from '../../services/linkedinTabDiff';
+
+/**
+ * Extract `headline` + `location` from a contact entity's
+ * `properties` for Story 44.4's expanded diff. Centralised here so
+ * `kg:linkedin-tab:check-updates` and any future diff-style handler
+ * see the same field shape — `null` when the property is missing or
+ * not a string.
+ */
+function readContactScalars(
+  properties: Record<string, unknown> | null | undefined
+): StoredContactScalars {
+  const headlineRaw = properties?.headline;
+  const locationRaw = properties?.location;
+  return {
+    headline: typeof headlineRaw === 'string' ? headlineRaw : null,
+    location: typeof locationRaw === 'string' ? locationRaw : null,
+  };
+}
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 /**
@@ -317,14 +336,34 @@ export function registerLinkedInTabHandlers(
       }
       try {
         const linkedin = await service.readProfileFields();
-        if (linkedin.company === null && linkedin.jobTitle === null) {
+        // Story 44.4: selector-failure check now covers all 4 fields —
+        // when every selector misses, surface the AC3 inline error.
+        if (
+          linkedin.company === null &&
+          linkedin.jobTitle === null &&
+          linkedin.headline === null &&
+          linkedin.location === null
+        ) {
           return { success: false, error: 'LINKEDIN_TAB_SELECTOR_FAILURE' };
         }
         const current = await readCurrentEmployment(contactId, {
           entityService: services.kgEntityService,
           relationService: services.kgRelationshipService,
         });
-        const diff = computeProfileDiff({ linkedin, stored: current });
+        // Story 44.4: also fetch the contact entity to read its
+        // stored headline + location for the diff comparison. These
+        // live on the entity's `properties`, not on the works_at
+        // relation.
+        const contactResult =
+          await services.kgEntityService.getEntity(contactId);
+        const storedContact = contactResult.success
+          ? readContactScalars(contactResult.data?.properties)
+          : null;
+        const diff = computeProfileDiff({
+          linkedin,
+          stored: current,
+          storedContact,
+        });
         return { success: true, data: { diff } };
       } catch (error) {
         logger.error('kg:linkedin-tab:check-updates failed', error as Error);
@@ -333,12 +372,15 @@ export function registerLinkedInTabHandlers(
     },
   });
 
-  // ===== kg:linkedin-tab:apply-diff ===== (Story 44.3)
+  // ===== kg:linkedin-tab:apply-diff ===== (Story 44.3 + 44.4)
   factory.register<
     {
       contactId: string;
       applyCompany?: string;
       applyJobTitle?: string;
+      // Story 44.4 — contact-entity scalars.
+      applyHeadline?: string;
+      applyLocation?: string;
     },
     {
       observationsCreated: number;
@@ -369,6 +411,8 @@ export function registerLinkedInTabHandlers(
           contactId: params.contactId,
           applyCompany: params.applyCompany,
           applyJobTitle: params.applyJobTitle,
+          applyHeadline: params.applyHeadline,
+          applyLocation: params.applyLocation,
         },
         deps
       );

@@ -3274,6 +3274,8 @@
         "linkedinLabel": "Profil LinkedIn chargé à l'instant",
         "fieldCompany": "Entreprise",
         "fieldJobTitle": "Poste",
+        "fieldHeadline": "Titre",
+        "fieldLocation": "Localisation",
         "upToDate": "Le contact est à jour avec LinkedIn",
         "applyCta": "Appliquer les mises à jour sélectionnées",
         "applyDisabled": "Sélectionnez au moins un champ à appliquer",

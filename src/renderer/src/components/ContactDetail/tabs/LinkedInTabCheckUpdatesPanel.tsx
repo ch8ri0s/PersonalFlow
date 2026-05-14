@@ -96,10 +96,15 @@ const DiffRow: React.FC<DiffRowProps> = ({
   onToggle,
   t,
 }) => {
-  const fieldLabel =
-    entry.field === 'company'
-      ? t('linkedinTab.checkUpdates.preview.fieldCompany')
-      : t('linkedinTab.checkUpdates.preview.fieldJobTitle');
+  // Story 44.4: 4 supported fields. Mapping kept centralised so adding
+  // a future field is one entry, not a new if/else branch.
+  const fieldLabelKey: Record<typeof entry.field, string> = {
+    company: 'linkedinTab.checkUpdates.preview.fieldCompany',
+    job_title: 'linkedinTab.checkUpdates.preview.fieldJobTitle',
+    headline: 'linkedinTab.checkUpdates.preview.fieldHeadline',
+    location: 'linkedinTab.checkUpdates.preview.fieldLocation',
+  };
+  const fieldLabel = t(fieldLabelKey[entry.field]);
   return (
     <div
       className="flex items-start gap-3"

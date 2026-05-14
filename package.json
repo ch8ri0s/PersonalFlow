@@ -51,6 +51,7 @@
     "build:signed:sectigo": "cross-env NODE_ENV=production TIMESTAMP_SERVER=http://timestamp.sectigo.com npm run build:signed",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
+    "build:extension-bundle": "node -e \"import('./scripts/build-extension-bundle.mjs').then(m => m.runCli())\"",
     "build:mcp": "npm run test:mcp && tsc -p tsconfig.mcp.json && echo '{\"type\":\"commonjs\"}' > dist-mcp/package.json",
     "build:extension-zip": "node scripts/build-extension-zip.cjs",
     "build:publish": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=always",

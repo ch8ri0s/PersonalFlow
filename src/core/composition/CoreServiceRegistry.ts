@@ -50,6 +50,7 @@ import { DeduplicationService } from '../../services/kg/workflows/deduplication/
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 
 // Type-only (used for cast)
 import type { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
@@ -305,6 +306,7 @@ export class CoreServiceRegistry {
     // Repositories
     const mergeHistoryRepo = new MergeHistoryRepository(db);
     const snapshotRepo = new ContactSnapshotRepository(db);
+    const fieldProvenanceRepo = new FieldProvenanceRepository(db);
 
     // Duplicate management
     const deduplicationService = new DeduplicationService(db);
@@ -317,6 +319,7 @@ export class CoreServiceRegistry {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo,
       deduplicationService,
     });
     await entityMergeService.initialize();

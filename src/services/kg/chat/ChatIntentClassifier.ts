@@ -46,13 +46,38 @@ const QUERY_PATTERNS: RegExp[] = [
  * Split across two patterns (S5843: each stays under the 20-token
  * regex complexity limit that a single combined pattern would exceed).
  */
-const WRITE_OPENERS_A =
-  /^(add|create|new|record|met|saw|remember|note|log|save)\b/i;
-const WRITE_OPENERS_B =
-  /^(put|insert|update|edit|change|rename|remove|delete|tag|untag|link|attach)\b/i;
+// Sonar sonarjs/regex-complexity flagged the original 21-alternation
+// regex. A Set lookup is simpler, faster, and easier to extend — no
+// complexity limit at all.
+const WRITE_OPENER_VERBS = new Set([
+  'add',
+  'create',
+  'new',
+  'record',
+  'met',
+  'saw',
+  'remember',
+  'note',
+  'log',
+  'save',
+  'put',
+  'insert',
+  'update',
+  'edit',
+  'change',
+  'rename',
+  'remove',
+  'delete',
+  'tag',
+  'untag',
+  'link',
+  'attach',
+]);
 
-function isWriteOpener(s: string): boolean {
-  return WRITE_OPENERS_A.test(s) || WRITE_OPENERS_B.test(s);
+function startsWithWriteVerb(message: string): boolean {
+  const firstWordMatch = /^([a-z]+)\b/i.exec(message);
+  if (!firstWordMatch) return false;
+  return WRITE_OPENER_VERBS.has(firstWordMatch[1].toLowerCase());
 }
 
 /**
@@ -84,7 +109,7 @@ export function classifyIntent(message: string): 'query' | 'write' {
   // Finding #25: trailing `?` is only a query signal when the message
   // doesn't start with a write verb. "Add Bob to contacts?" must stay
   // on the write path; "Bob at Acme?" can go to query.
-  if (TRAILING_Q_RE.test(trimmed) && !isWriteOpener(trimmed)) {
+  if (TRAILING_Q_RE.test(trimmed) && !startsWithWriteVerb(trimmed)) {
     return 'query';
   }
 

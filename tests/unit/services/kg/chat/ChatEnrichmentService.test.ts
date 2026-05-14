@@ -137,7 +137,7 @@ describe('ChatEnrichmentService', () => {
     it('should extract phone number from message', () => {
       const phone = service.extractPhone('Call him at +1 555 123 4567');
       expect(phone).toBeTruthy();
-      expect(phone!.replace(/\s/g, '')).toContain('555');
+      expect(phone!.replaceAll(/\s/g, '')).toContain('555');
     });
 
     it('should return null when no phone', () => {

@@ -143,6 +143,65 @@ describe('ChatExtractionService', () => {
       expect(result.data?.clarification_prompt).toContain('name');
     });
 
+    // Story 38.5 follow-up: when the user types just a bare proper
+    // name (no trigger phrase, no email) and the model misses it, fall
+    // back to a synthesized Contact create suggestion instead of the
+    // confusing "I could not extract enough information" clarify path.
+    describe('bare-name fallback', () => {
+      beforeEach(() => {
+        // Empty extraction from the model — fallback is what's under test.
+        mockIntelligenceService.extractEntities.mockResolvedValue({
+          success: true,
+          data: [],
+        });
+        mockSearchService.semanticSearch.mockResolvedValue({
+          success: true,
+          data: [],
+        });
+      });
+
+      it('synthesizes a Contact for "Philippe Schaer"', async () => {
+        const result = await service.extractFromMessage('Philippe Schaer');
+        expect(result.success).toBe(true);
+        expect(result.data?.action).toBe('create');
+        expect(result.data?.fields.first_name).toBe('Philippe');
+        expect(result.data?.fields.last_name).toBe('Schaer');
+      });
+
+      it('handles single-token names', async () => {
+        const result = await service.extractFromMessage('Madonna');
+        expect(result.data?.action).toBe('create');
+        expect(result.data?.fields.first_name).toBe('Madonna');
+        expect(result.data?.fields.last_name).toBeUndefined();
+      });
+
+      it('joins multi-word last names', async () => {
+        const result = await service.extractFromMessage(
+          'Jean-Pierre Van Damme'
+        );
+        expect(result.data?.action).toBe('create');
+        expect(result.data?.fields.first_name).toBe('Jean-Pierre');
+        expect(result.data?.fields.last_name).toBe('Van Damme');
+      });
+
+      it('rejects sentences (still clarifies)', async () => {
+        const result = await service.extractFromMessage('hello there');
+        expect(result.data?.action).toBe('clarify');
+      });
+
+      it('rejects messages with trailing punctuation', async () => {
+        const result = await service.extractFromMessage('Philippe Schaer.');
+        expect(result.data?.action).toBe('clarify');
+      });
+
+      it('rejects more than 4 tokens', async () => {
+        const result = await service.extractFromMessage(
+          'Alice Bob Carol Dave Eve'
+        );
+        expect(result.data?.action).toBe('clarify');
+      });
+    });
+
     it('should return success:false when extraction fails (P-10)', async () => {
       // P-10: service errors (LLM down, timeout) must be distinguishable
       // from "insufficient info in user message". Failures surface as

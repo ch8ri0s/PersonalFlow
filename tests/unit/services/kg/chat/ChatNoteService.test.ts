@@ -2,9 +2,9 @@
 vi.unmock('fs');
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { promises as fs } from 'fs';
-import { join } from 'path';
-import { tmpdir } from 'os';
+import { promises as fs } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { ChatNoteService } from '../../../../../src/services/kg/chat/ChatNoteService';
 
 // Mock the logger

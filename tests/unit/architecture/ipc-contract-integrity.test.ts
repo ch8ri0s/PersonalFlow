@@ -40,7 +40,9 @@ function findTsFiles(dir: string): string[] {
 }
 
 function extractHandlerChannels(handlerDir: string): string[] {
-  return [...new Set(extractHandlerChannelsWithDuplicates(handlerDir))].sort();
+  return [...new Set(extractHandlerChannelsWithDuplicates(handlerDir))].sort(
+    (a, b) => a.localeCompare(b)
+  );
 }
 
 // P-75 helper: walks handler files but preserves multiplicities so the
@@ -71,7 +73,7 @@ function extractPreloadChannelsFromSource(preloadPath: string): string[] {
   while ((match = invokeRegex.exec(content)) !== null) {
     channels.push(match[1]);
   }
-  return [...new Set(channels)].sort();
+  return [...new Set(channels)].sort((a, b) => a.localeCompare(b));
 }
 
 function extractPreloadPrefixesFromSource(preloadPath: string): string[] {
@@ -86,7 +88,7 @@ function extractPreloadPrefixesFromSource(preloadPath: string): string[] {
   while ((match = stringRegex.exec(blockMatch[1])) !== null) {
     prefixes.push(match[1]);
   }
-  return prefixes.sort();
+  return prefixes.sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -120,7 +122,7 @@ const pluginChannels = extractHandlerChannels(PLUGIN_HANDLER_DIR);
 const mainProcessChannels = extractMainProcessChannels(MAIN_INDEX_PATH);
 const registeredChannels = [
   ...new Set([...factoryChannels, ...pluginChannels, ...mainProcessChannels]),
-].sort();
+].sort((a, b) => a.localeCompare(b));
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -247,7 +249,9 @@ describe('IPC Contract Integrity', () => {
   describe('registry mirrors preload source', () => {
     it('channel registry prefixes match preload.ts ALLOWED_CHANNEL_PREFIXES', () => {
       const sourcePrefixes = extractPreloadPrefixesFromSource(PRELOAD_PATH);
-      const registryPrefixes = [...PRELOAD_PREFIXES].sort();
+      const registryPrefixes = [...PRELOAD_PREFIXES].sort((a, b) =>
+        a.localeCompare(b)
+      );
 
       expect(registryPrefixes).toEqual(sourcePrefixes);
     });

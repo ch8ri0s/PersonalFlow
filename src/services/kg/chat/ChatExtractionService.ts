@@ -10,7 +10,7 @@
  * Part of Story 38-1: Extraction Engine + Fast Confirmation
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { LLMProviderRegistry } from '../../ai/LLMProviderRegistry';
@@ -69,6 +69,10 @@ const DUPLICATE_CONFIDENCE_THRESHOLD = 0.8;
 const EVENT_PATTERN =
   /\bat\s+(?:the\s+)?(.+?)\s+(dinner|event|meeting|conference|lunch|breakfast|party|summit|retreat|gala|reception|networking)/i;
 
+// Bare-name fallback helpers live in ./ChatExtractionFallbacks.
+import { applyBareNameFallback } from './ChatExtractionFallbacks';
+import type { ExtractedEntityCompat } from './ChatExtractionService.types';
+
 /**
  * Dependency interfaces — typed minimally to avoid coupling to concrete facades
  */
@@ -92,14 +96,6 @@ interface EntityService {
     type: string,
     options?: { limit?: number }
   ): Promise<ServiceResult<ExistingTagEntity[]>>;
-}
-
-interface ExtractedEntityCompat {
-  type: string;
-  name: string;
-  properties: Record<string, any>;
-  confidence: number;
-  source_text?: string;
 }
 
 interface SemanticSearchHit {
@@ -137,30 +133,35 @@ export class ChatExtractionService {
   }
 
   /**
+   * Run the LLM-enhanced or heuristic extractor and return the result
+   * in a normalised ServiceResult shape. Extracted to keep
+   * extractFromMessage's complexity below the project cap.
+   */
+  private async runExtraction(
+    message: string
+  ): Promise<ServiceResult<ExtractedEntityCompat[]>> {
+    const enhanced = await tryEnhancedExtraction(
+      message,
+      ['Contact', 'Company', 'Email', 'Phone'],
+      this.llmRegistry
+    );
+    if (enhanced && enhanced.length > 0) {
+      return { success: true, data: enhanced };
+    }
+    return this.intelligenceService.extractEntities({
+      text: message,
+      entity_types: ['Contact', 'Company', 'Email', 'Phone'],
+    });
+  }
+
+  /**
    * Extract structured KG action from a free-form chat message.
    */
   async extractFromMessage(
     message: string
   ): Promise<ServiceResult<ChatExtractionResult>> {
     try {
-      // Step 0 (Story 38-4): Try enhanced extraction via LLM registry
-      const enhancedEntities = await tryEnhancedExtraction(
-        message,
-        ['Contact', 'Company', 'Email', 'Phone'],
-        this.llmRegistry
-      );
-
-      // Step 1: Use intelligence service to extract entities from the message
-      // (or use enhanced results if available)
-      let extractionResult;
-      if (enhancedEntities && enhancedEntities.length > 0) {
-        extractionResult = { success: true, data: enhancedEntities };
-      } else {
-        extractionResult = await this.intelligenceService.extractEntities({
-          text: message,
-          entity_types: ['Contact', 'Company', 'Email', 'Phone'],
-        });
-      }
+      const extractionResult = await this.runExtraction(message);
 
       // P-10: distinguish a real extraction failure (LLM unavailable,
       // timeout, schema-parse error) from "the user gave us too little
@@ -177,9 +178,12 @@ export class ChatExtractionService {
         };
       }
 
-      const entities = extractionResult.data ?? [];
+      const entities = applyBareNameFallback(
+        message,
+        extractionResult.data ?? []
+      );
 
-      // No entities extracted — ask for clarification (successful run,
+      // Still no entities — ask for clarification (successful run,
       // just insufficient signal in the message).
       if (entities.length === 0) {
         return {

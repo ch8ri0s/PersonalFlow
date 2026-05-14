@@ -80,13 +80,11 @@ const ContactRow: React.FC<{
         aria-label={
           isIncluded
             ? t('chat.batch.contactStateIncluded', {
-                defaultValue:
-                  "Contact '{{name}}' — included; click to exclude",
+                defaultValue: "Contact '{{name}}' — included; click to exclude",
                 name: displayName,
               })
             : t('chat.batch.contactStateExcluded', {
-                defaultValue:
-                  "Contact '{{name}}' — excluded; click to include",
+                defaultValue: "Contact '{{name}}' — excluded; click to include",
                 name: displayName,
               })
         }
@@ -103,10 +101,7 @@ const ContactRow: React.FC<{
           />
         )}
       </button>
-      <span
-        className="flex-1 font-medium text-foreground truncate"
-        dir="auto"
-      >
+      <span className="flex-1 font-medium text-foreground truncate" dir="auto">
         {displayName}
       </span>
       {contact.fields.company && (
@@ -147,44 +142,54 @@ const TagChips: React.FC<{
         {t('chat.tag.title')}
       </div>
       <div className="flex flex-wrap gap-1">
-        {tagStates.map((tag) => (
-          <button
-            key={tag.name}
-            onClick={() => onToggle(tag.name)}
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors ${
-              tag.included
-                ? tag.action === 'apply-existing'
-                  ? 'bg-action-primary/10 text-action-primary border border-action-primary/30'
-                  : 'bg-muted text-foreground border border-dashed border-border'
-                : 'bg-muted/30 text-muted-foreground line-through'
-            }`}
-            // P-52: aria-pressed turns each chip into a proper toggle for
-            // screen readers. The label describes the tag + its current
-            // state ("Tag 'Investor' — included" / "excluded") instead
-            // of the action, which is ambiguous when the button both
-            // applies and dismisses depending on state.
-            aria-pressed={tag.included}
-            aria-label={
-              tag.included
-                ? t('chat.tag.chipStateIncluded', {
-                    defaultValue: "Tag '{{name}}' — included; click to exclude",
-                    name: tag.name,
-                  })
-                : t('chat.tag.chipStateExcluded', {
-                    defaultValue: "Tag '{{name}}' — excluded; click to include",
-                    name: tag.name,
-                  })
-            }
-          >
-            <span dir="auto">{tag.name}</span>
-            {!tag.included && <X className="w-3 h-3" aria-hidden="true" />}
-            {tag.included && tag.action === 'create-new' && (
-              <span className="text-muted-foreground">
-                ({t('chat.tag.new')})
-              </span>
-            )}
-          </button>
-        ))}
+        {tagStates.map((tag) => {
+          // Sonar: extract nested ternary into a single readable
+          // expression for the chip's variant class.
+          let chipClass: string;
+          if (!tag.included) {
+            chipClass = 'bg-muted/30 text-muted-foreground line-through';
+          } else if (tag.action === 'apply-existing') {
+            chipClass =
+              'bg-action-primary/10 text-action-primary border border-action-primary/30';
+          } else {
+            chipClass =
+              'bg-muted text-foreground border border-dashed border-border';
+          }
+          return (
+            <button
+              key={tag.name}
+              onClick={() => onToggle(tag.name)}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors ${chipClass}`}
+              // P-52: aria-pressed turns each chip into a proper toggle for
+              // screen readers. The label describes the tag + its current
+              // state ("Tag 'Investor' — included" / "excluded") instead
+              // of the action, which is ambiguous when the button both
+              // applies and dismisses depending on state.
+              aria-pressed={tag.included}
+              aria-label={
+                tag.included
+                  ? t('chat.tag.chipStateIncluded', {
+                      defaultValue:
+                        "Tag '{{name}}' — included; click to exclude",
+                      name: tag.name,
+                    })
+                  : t('chat.tag.chipStateExcluded', {
+                      defaultValue:
+                        "Tag '{{name}}' — excluded; click to include",
+                      name: tag.name,
+                    })
+              }
+            >
+              <span dir="auto">{tag.name}</span>
+              {!tag.included && <X className="w-3 h-3" aria-hidden="true" />}
+              {tag.included && tag.action === 'create-new' && (
+                <span className="text-muted-foreground">
+                  ({t('chat.tag.new')})
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

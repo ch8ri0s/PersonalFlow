@@ -67,7 +67,6 @@ export const QueryResultMessage: React.FC<QueryResultMessageProps> = ({
           behaviour; convert to <button> rather than re-adding tabIndex. */}
       <ul
         className="space-y-1"
-        role="list"
         aria-label={t('chat.query.title', { defaultValue: 'Query Results' })}
       >
         {data.results.map((item) => {

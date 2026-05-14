@@ -102,6 +102,7 @@ NFR-AC8: Query patterns reusable by MCP server for identical KG queries (when FR
 - **Story 38.2**: Event Notes + Tags + Batch Extraction
 - **Story 38.3**: Multi-Turn Conversation + Enrichment
 - **Story 38.4**: Enhanced LLM Modes + NL Queries (optional, depends on Epics 23/29)
+- **Story 38.5**: Mount AI Chat Panel in Right Sidebar (last-mile UI wiring — replaces `AiChatSidebar` placeholder with `AIContextualChat`; adds global + contact-detail entry points)
 
 #### Tech Debt Inherited from Epic 23 (Gemma prompts)
 

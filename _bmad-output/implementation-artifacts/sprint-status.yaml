@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-04-17 # updated: merging epic-38 (all 4 stories) into dev after 23-5/29-3/29-4/29-5
+last_updated: 2026-04-23 # updated: added 38-5 (mount AI chat panel in right sidebar) — ready-for-dev
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -354,12 +354,13 @@ development_status:
   37-2-outlook-architecture-spike-people-api-vs-mail-api: backlog
   epic-37-retrospective: optional
 
-  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (4 stories)
+  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (5 stories)
   epic-38: in-progress
   38-1-extraction-engine-and-fast-confirmation: review
   38-2-event-notes-and-tags-and-batch-extraction: review
   38-3-multi-turn-conversation-and-enrichment: review
   38-4-enhanced-llm-modes-and-nl-queries: review
+  38-5-mount-ai-chat-panel-in-right-sidebar: ready-for-dev
   epic-38-retrospective: optional
 
   # Epic 39: Visible Provenance on Merged Contacts (3 stories) — observation-sourced slice

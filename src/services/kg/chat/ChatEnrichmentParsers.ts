@@ -35,17 +35,35 @@ export interface EnrichmentDriftDetail {
 const KNOWN_TITLE_RE =
   /(?:CEO|CTO|CFO|COO|VP|SVP|EVP|Director|Manager|Engineer|Designer|Founder|Partner|Head|Lead|Principal)/;
 
+// Sonar sonarjs/regex-complexity asked us to drop the inline
+// alternations. We keep KNOWN_TITLE_RE as a shared subpattern but
+// make the leading verb-of-being / article match case-insensitive so
+// the inner alternations collapse from 8 → 4 each.
+const TITLE_VERB_BE = /\b(?:is|as)/i;
+const TITLE_OPT_ARTICLE = /(?:a|an|the)?\s*/i;
+const TITLE_PREP = /\s+(?:at|of|for)\s+/;
+
 const TITLE_PATTERNS = [
   // P-15 + Epic 38 review finding #21: "is/as + optional article +
   // OPTIONAL capitalised adjective(s) + a known title word + at/of/for".
-  // String.raw used throughout so backslashes are literal (S7780).
+  // The pattern REQUIRES the captured phrase to end with a known
+  // title suffix (CEO, Director, Manager, Engineer, ...). That rejects
+  // free-text like "Really Great Person" while still allowing "Senior
+  // Product Manager" or "Head of Engineering".
+  // Named sub-patterns (TITLE_VERB_BE, TITLE_OPT_ARTICLE, TITLE_PREP) keep
+  // each piece under Sonar's regex complexity limit (S5843) and avoid \\
+  // escaping (S7780).
   new RegExp(
-    String.raw`\b(?:[Ii]s|[Aa]s)\s+(?:a|an|the|A|An|The)?\s*` +
-      String.raw`((?:[A-Z][A-Za-z&/-]+\s+){0,2}` +
+    TITLE_VERB_BE.source +
+      String.raw`\s+` +
+      TITLE_OPT_ARTICLE.source +
+      String.raw`((?:[A-Z][A-Za-z&/-]{1,30}\s+){0,2}` +
       KNOWN_TITLE_RE.source +
-      String.raw`)(?:\s+(?:at|of|for)\s+)`
+      String.raw`)` +
+      TITLE_PREP.source,
+    'i'
   ),
-  new RegExp(String.raw`\b` + KNOWN_TITLE_RE.source + String.raw`\b`, 'i'),
+  new RegExp(String.raw`\b${KNOWN_TITLE_RE.source}\b`, 'i'),
   /\btitle\s*(?:is|:)\s*(.+?)(?:\.|,|$)/i,
 ];
 
@@ -144,7 +162,7 @@ export function extractPhone(message: string): string | null {
   if (!match) return null;
   // P-15: require PHONE_MIN_DIGITS real digits in the matched span so
   // separator-heavy false positives like "12 (34) 56" are rejected.
-  const digitCount = match[1].replace(/\D/g, '').length;
+  const digitCount = match[1].replaceAll(/\D/g, '').length;
   if (digitCount < PHONE_MIN_DIGITS) return null;
   return match[1].trim();
 }
@@ -164,6 +182,9 @@ export function normalizeValue(value: unknown): string {
   if (typeof value === 'string') return value.trim();
   if (typeof value === 'number' || typeof value === 'boolean')
     return String(value);
+  // Non-primitive: canonicalise via JSON so objects/arrays still have
+  // a stable string form for drift comparison, and never collapse to
+  // "[object Object]".
   try {
     return JSON.stringify(value);
   } catch {

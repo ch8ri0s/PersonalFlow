@@ -44,6 +44,7 @@ const UpdateNotification = lazy(() =>
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
+import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
 
 // Stores
 import { useUIStore, selectViewMode } from '../stores/uiStore';
@@ -76,6 +77,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const { sidebarCollapsed, sidebarDensity, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
+  // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere.
+  useAiChatShortcut();
   // View mode
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
@@ -122,6 +125,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Route-based flags (needed before useEffect)
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
+
+  // Sonar: extract nested ternary into a single readable expression
+  // for the AI chat panel's currentPage prop.
+  let aiChatCurrentPage: 'contact-detail' | 'companies' | 'dashboard';
+  if (isContactDetail) {
+    aiChatCurrentPage = 'contact-detail';
+  } else if (isCompanies) {
+    aiChatCurrentPage = 'companies';
+  } else {
+    aiChatCurrentPage = 'dashboard';
+  }
 
   // Update body classes based on sidebar state - only on contact detail page
   useEffect(() => {
@@ -288,7 +302,15 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
 
           {/* AI Chat Sidebar — flex child, collapsible */}
           {aiAssistantOpen && (
-            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+            <AiChatSidebar
+              onClose={() => setAiAssistantOpen(false)}
+              currentPage={aiChatCurrentPage}
+              selectedData={
+                isContactDetail && selectedEntityId
+                  ? { entity_id: selectedEntityId }
+                  : undefined
+              }
+            />
           )}
         </div>
       </div>

@@ -883,12 +883,17 @@ interface EnrichmentResultData {
 }
 
 // Chat session types (Story 38-3)
+//
+// Note: wire is snake_case. chatClient does NOT route through
+// createIPCClient's camelCase transformer, so the renderer reads
+// these keys verbatim. Matches backend ChatMessageData in
+// src/services/kg/chat/ChatSessionService.ts.
 interface ChatSessionMessage {
   id: string;
   type: string;
   content: string;
-  createdAt: string;
-  confirmedEntityIds?: string[];
+  created_at: string;
+  confirmed_entity_ids?: string[];
 }
 
 interface ChatSessionOperations {
@@ -1074,6 +1079,13 @@ declare global {
     kg: KGApi;
     electron: ElectronConnectorAPI;
   }
+
+  // Sonar prefers `globalThis` over `window` for the renderer-side
+  // KG API references. Declaring `var kg: KGApi` at the global scope
+  // is the canonical way to make `globalThis.kg` typed (otherwise TS
+  // emits TS7017 "no index signature on typeof globalThis").
+  var kg: KGApi;
+  var electron: ElectronConnectorAPI;
 }
 
 export {};

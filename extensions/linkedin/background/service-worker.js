@@ -41,19 +41,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 /**
  * Inject content script into tab and extract data.
- * Step 1: Inject extractor.js (runs extraction, stores result on window)
- * Step 2: Read the result from window.__personalflow_extraction_result
+ * Step 1: Inject the shared profile-extractor bundle, then extractor.js.
+ *   - `_shared-extractor.bundle.js` is the esbuild-bundled mirror of
+ *     `src/shared/linkedin/profileExtractor.ts` (Story 44.4). It exposes
+ *     `globalThis.__pf_extract_profile_fields` and
+ *     `globalThis.__pf_linkedin_selectors` on the page so the embedded
+ *     LinkedIn tab and this extension share one selector source.
+ *   - Chrome MV3 guarantees the files array runs sequentially in the same
+ *     ISOLATED world, so by the time `extractor.js` executes the bundle's
+ *     globals are already assigned.
+ * Step 2: Read the result from window.__personalflow_extraction_result.
  *
- * Both executeScript calls share the same ISOLATED world for the tab,
+ * All executeScript calls share the same ISOLATED world for the tab,
  * so the func in step 2 can read the global set by step 1.
  */
 async function handleExtraction(tabId) {
   try {
-    // Inject extractor — runs an async IIFE that waits for DOM readiness,
-    // then stores result on window.__personalflow_extraction_result.
+    // Inject shared bundle first, then extractor — the extractor stores
+    // its result on window.__personalflow_extraction_result.
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ['content/extractor.js'],
+      files: [
+        'content/_shared-extractor.bundle.js',
+        'content/extractor.js',
+      ],
     });
 
     // Poll for the async result (extractor waits for h1 before writing result).

@@ -47,8 +47,12 @@ describe('EMBEDDED_TAB_DEFAULT_FIELDS — Story 44.4 privacy boundary', () => {
     // info (email/phone) are extension-only — they MUST NOT appear
     // in the embedded tab's default field set, since this is what
     // `readProfileFields()` passes to the extractor by default.
-    expect([...EMBEDDED_TAB_DEFAULT_FIELDS].sort()).toEqual(
-      ['company', 'headline', 'job_title', 'location'].sort()
+    expect(
+      [...EMBEDDED_TAB_DEFAULT_FIELDS].sort((a, b) => a.localeCompare(b))
+    ).toEqual(
+      ['company', 'headline', 'job_title', 'location'].sort((a, b) =>
+        a.localeCompare(b)
+      )
     );
   });
 

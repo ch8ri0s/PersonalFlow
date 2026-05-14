@@ -51,7 +51,7 @@ const ENTRY_STUB = `
 import {
   extractProfileFields,
   LINKEDIN_PROFILE_SELECTORS,
-} from '${SOURCE.replace(/\\/g, '\\\\')}';
+} from '${SOURCE.replaceAll('\\', '\\\\')}';
 
 // Stash on globals. The extractor wrapper (extensions/linkedin/content/extractor.js)
 // reads window.__pf_extract_profile_fields(...) after this bundle is injected.
@@ -119,10 +119,12 @@ async function main() {
 const isDirectInvocation =
   process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirectInvocation) {
-  main().catch((err) => {
+  try {
+    await main();
+  } catch (err) {
     console.error('build-extension-bundle failed:', err);
     process.exit(1);
-  });
+  }
 }
 
 export { SOURCE, OUTPUT };

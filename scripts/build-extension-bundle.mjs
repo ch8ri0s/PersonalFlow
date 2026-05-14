@@ -105,26 +105,19 @@ export async function buildExtensionBundle() {
 }
 
 /**
- * CLI entrypoint. Writes the bundle to its committed location.
- * Invoked via `npm run build:extension-bundle`.
+ * CLI entrypoint. Writes the bundle to its committed location and
+ * logs the byte count. Exposed as a named export so the npm script can
+ * invoke it explicitly — the script file no longer auto-runs on
+ * import, which keeps the CI sync test side-effect-free.
+ *
+ * Used by `npm run build:extension-bundle` via the `-e` invocation in
+ * package.json.
  */
-async function main() {
+export async function runCli() {
   const { source } = await buildExtensionBundle();
   await mkdir(dirname(OUTPUT), { recursive: true });
   await writeFile(OUTPUT, source, 'utf8');
   console.log(`✓ Wrote ${OUTPUT} (${source.length} bytes)`);
-}
-
-// Only run when invoked directly (not when imported by the CI test).
-const isDirectInvocation =
-  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectInvocation) {
-  try {
-    await main();
-  } catch (err) {
-    console.error('build-extension-bundle failed:', err);
-    process.exit(1);
-  }
 }
 
 export { SOURCE, OUTPUT };

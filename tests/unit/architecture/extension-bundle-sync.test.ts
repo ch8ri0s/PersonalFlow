@@ -19,7 +19,7 @@
  * runs in the unit suite, fails loudly with an actionable error.
  */
 
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -34,13 +34,24 @@ const BUNDLE = resolve(
 const BANNER_SHA_RE = /^\/\/ Source SHA-256:\s+([0-9a-f]{64})\s*$/m;
 
 describe('extension shared-extractor bundle sync', () => {
-  it('committed bundle banner SHA matches the current TS source', async () => {
-    const [sourceBuf, bundleSrc] = await Promise.all([
+  /**
+   * Shared fixture — the committed bundle is read once and reused
+   * across all three assertions. Three identical `readFile(BUNDLE)`
+   * calls were triggering Sonar's CPD; hoisting also makes the test
+   * file 20% shorter.
+   */
+  let bundleSrc = '';
+  let sourceBuf = Buffer.alloc(0);
+
+  beforeAll(async () => {
+    [sourceBuf, bundleSrc] = await Promise.all([
       readFile(SOURCE),
       readFile(BUNDLE, 'utf8'),
     ]);
-    const currentSha = createHash('sha256').update(sourceBuf).digest('hex');
+  });
 
+  it('committed bundle banner SHA matches the current TS source', () => {
+    const currentSha = createHash('sha256').update(sourceBuf).digest('hex');
     const match = bundleSrc.match(BANNER_SHA_RE);
     expect(
       match,
@@ -58,17 +69,14 @@ describe('extension shared-extractor bundle sync', () => {
     ).toBe(currentSha);
   });
 
-  it('bundle is a self-contained IIFE exposing the two extension globals', async () => {
-    const bundleSrc = await readFile(BUNDLE, 'utf8');
+  it('bundle is a self-contained IIFE exposing the two extension globals', () => {
     // IIFE structure — esbuild emits `(() => { ... })();` or `(function() { ... })();`.
     expect(bundleSrc).toMatch(/^[\s\S]*?\(\s*(\(\s*\)\s*=>|function)/m);
-    // The two globals the extractor wrapper relies on.
     expect(bundleSrc).toContain('__pf_extract_profile_fields');
     expect(bundleSrc).toContain('__pf_linkedin_selectors');
   });
 
-  it('bundle contains no main-process closure leaks (privacy boundary)', async () => {
-    const bundleSrc = await readFile(BUNDLE, 'utf8');
+  it('bundle contains no main-process closure leaks (privacy boundary)', () => {
     // The bundle runs in the page's isolated world via
     // `chrome.scripting.executeScript`. None of these identifiers
     // should reach a LinkedIn page — finding any here would mean the

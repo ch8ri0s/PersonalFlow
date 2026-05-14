@@ -169,14 +169,100 @@ export function splitName(fullName: string): {
   last: string;
 } {
   const parts = fullName.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { first: '', last: '' };
-  if (parts.length === 1) return { first: parts[0]!, last: '' };
-  return { first: parts[0]!, last: parts.slice(1).join(' ') };
+  const [first = '', ...rest] = parts;
+  return { first, last: rest.join(' ') };
+}
+
+interface HeadlineMatch {
+  jobTitle: string;
+  company: string;
+}
+
+/** Count total occurrences of any separator in `haystack`. */
+function countOccurrences(
+  haystack: string,
+  separators: readonly string[]
+): number {
+  let total = 0;
+  for (const sep of separators) {
+    let idx = haystack.indexOf(sep);
+    while (idx !== -1) {
+      total++;
+      idx = haystack.indexOf(sep, idx + sep.length);
+    }
+  }
+  return total;
+}
+
+/** Find the earliest-positioned separator. */
+function findEarliestSeparator(
+  haystack: string,
+  separators: readonly string[]
+): { index: number; sep: string } | null {
+  let earliest = -1;
+  let earliestSep = '';
+  for (const sep of separators) {
+    const idx = haystack.indexOf(sep);
+    if (idx === -1) continue;
+    if (earliest === -1 || idx < earliest) {
+      earliest = idx;
+      earliestSep = sep;
+    }
+  }
+  return earliest === -1 ? null : { index: earliest, sep: earliestSep };
 }
 
 /**
+ * Single separator-based parser. Splits `headline` at the first
+ * occurrence of any separator (case-insensitive when
+ * `caseInsensitive`), with an optional `maxCount` guard — when the
+ * separators combined appear more than `maxCount` times the headline
+ * is treated as a list (e.g. `"Expert | Lead | Manager"`), not a
+ * pattern, and `null` is returned.
+ *
+ * Avoids `String.prototype.match` entirely — bounded-time indexOf
+ * splits sidestep Sonar's regex-backtracking hotspot rule (S5852).
+ */
+function splitOnSeparator(
+  headline: string,
+  separators: readonly string[],
+  options: { caseInsensitive?: boolean; maxCount?: number } = {}
+): HeadlineMatch | null {
+  const haystack = options.caseInsensitive ? headline.toLowerCase() : headline;
+
+  if (
+    typeof options.maxCount === 'number' &&
+    countOccurrences(haystack, separators) > options.maxCount
+  ) {
+    return null;
+  }
+
+  const hit = findEarliestSeparator(haystack, separators);
+  if (!hit) return null;
+
+  return {
+    jobTitle: headline.substring(0, hit.index).trim(),
+    company: headline.substring(hit.index + hit.sep.length).trim(),
+  };
+}
+
+/**
+ * Strategy table for `parseHeadline`. Order matters — earliest match
+ * wins. Each entry encodes its separator(s) and maxCount guard as
+ * data, not a per-pattern function body, so adding a new pattern is a
+ * single row (and the duplication detector has nothing to flag).
+ */
+const HEADLINE_STRATEGIES: ReadonlyArray<(h: string) => HeadlineMatch | null> =
+  [
+    (h) => splitOnSeparator(h, [' at ', ' @ '], { caseInsensitive: true }),
+    (h) => splitOnSeparator(h, [' | ', ' – ', ' — '], { maxCount: 1 }),
+    (h) => splitOnSeparator(h, [' - '], { maxCount: 1 }),
+    (h) => splitOnSeparator(h, [', '], {}),
+  ];
+
+/**
  * Parse a LinkedIn headline string into job title + company by
- * matching common separator patterns:
+ * matching common separator patterns. Order:
  *
  *   "Software Engineer at Acme"   → { jobTitle: "Software Engineer", company: "Acme" }
  *   "CEO @ Acme"                  → ditto
@@ -189,52 +275,12 @@ export function splitName(fullName: string): {
  *
  * @pure
  */
-export function parseHeadline(headline: string): {
-  jobTitle: string;
-  company: string;
-} {
-  return (
-    tryAtPattern(headline) ??
-    trySinglePipePattern(headline) ??
-    trySingleDashPattern(headline) ??
-    tryCommaPattern(headline) ?? { jobTitle: headline, company: '' }
-  );
-}
-
-function tryAtPattern(
-  headline: string
-): { jobTitle: string; company: string } | null {
-  const match = headline.match(/^(.+?)\s+(?:at|@)\s+(.+?)$/i);
-  if (!match) return null;
-  return { jobTitle: match[1]!.trim(), company: match[2]!.trim() };
-}
-
-function trySinglePipePattern(
-  headline: string
-): { jobTitle: string; company: string } | null {
-  const pipeCount = (headline.match(/[|–—]/g) ?? []).length;
-  if (pipeCount !== 1) return null;
-  const match = headline.match(/^(.+?)\s*[|–—]\s*(.+?)$/);
-  if (!match) return null;
-  return { jobTitle: match[1]!.trim(), company: match[2]!.trim() };
-}
-
-function trySingleDashPattern(
-  headline: string
-): { jobTitle: string; company: string } | null {
-  const dashCount = (headline.match(/ - /g) ?? []).length;
-  if (dashCount !== 1) return null;
-  const match = headline.match(/^(.+?)\s*-\s*(.+?)$/);
-  if (!match) return null;
-  return { jobTitle: match[1]!.trim(), company: match[2]!.trim() };
-}
-
-function tryCommaPattern(
-  headline: string
-): { jobTitle: string; company: string } | null {
-  const match = headline.match(/^(.+?),\s+(.+?)$/);
-  if (!match) return null;
-  return { jobTitle: match[1]!.trim(), company: match[2]!.trim() };
+export function parseHeadline(headline: string): HeadlineMatch {
+  for (const strategy of HEADLINE_STRATEGIES) {
+    const result = strategy(headline);
+    if (result) return result;
+  }
+  return { jobTitle: headline, company: '' };
 }
 
 /**

@@ -220,10 +220,16 @@ export function registerEntityHandlers(
 
       // Resolve the type BEFORE delete so the broadcast payload still
       // carries the entityType after the row is soft-deleted. Optional-
-      // chained so a service that returns undefined (e.g. a partial mock
-      // in a unit test that only stubs deleteEntity) silently skips the
-      // broadcast rather than throwing.
-      const beforeDelete = await services.kgEntityService.getEntity(params.id);
+      // chained at the METHOD call (`getEntity?.(...)`) so a partial
+      // mock that only stubs `deleteEntity` silently skips the broadcast
+      // rather than throwing TypeError: getEntity is not a function —
+      // which `safeExecute` would then wrap as `code: 'INTERNAL_ERROR'`
+      // and swallow the service's real error code (regression caught by
+      // `tests/unit/handlers/error-scenarios.test.ts` "should handle
+      // unauthorized access attempts" expecting `code: 401`).
+      const beforeDelete = await services.kgEntityService.getEntity?.(
+        params.id
+      );
       const entityType = beforeDelete?.success
         ? (beforeDelete.data?.type ?? null)
         : null;

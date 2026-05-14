@@ -42,10 +42,13 @@ const QUERY_PATTERNS: RegExp[] = [
  * and get silently routed to the read path, losing the write. We now
  * only treat a trailing `?` as a query signal when the message does
  * NOT start with an obvious write verb.
+ *
+ * Split across two patterns (S5843: each stays under the 20-token
+ * regex complexity limit that a single combined pattern would exceed).
  */
 // Sonar sonarjs/regex-complexity flagged the original 21-alternation
-// regex (complexity 21 > allowed 20). A Set lookup against the first
-// word is simpler, faster, and easier to extend.
+// regex. A Set lookup is simpler, faster, and easier to extend — no
+// complexity limit at all.
 const WRITE_OPENER_VERBS = new Set([
   'add',
   'create',

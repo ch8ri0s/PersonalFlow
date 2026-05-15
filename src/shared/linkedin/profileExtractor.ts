@@ -562,7 +562,7 @@ function isElementVisible(el: Element, win: Window): boolean {
   if (el.classList.contains('visually-hidden')) return false;
   const style = win.getComputedStyle(el);
   if (style.display === 'none' || style.visibility === 'hidden') return false;
-  if (parseFloat(style.opacity || '1') === 0) return false;
+  if (Number.parseFloat(style.opacity || '1') === 0) return false;
   return true;
 }
 
@@ -595,8 +595,8 @@ function collectStyledLeaves(card: Element): StyledLeaf[] {
       const style = win.getComputedStyle(parent);
       out.push({
         text,
-        weight: parseInt(style.fontWeight || '400', 10) || 400,
-        size: parseFloat(style.fontSize || '0') || 0,
+        weight: Number.parseInt(style.fontWeight || '400', 10) || 400,
+        size: Number.parseFloat(style.fontSize || '0') || 0,
         insideCompanyLink: !!parent.closest('a[href*="/company/"]'),
       });
       seen.add(text);

@@ -368,7 +368,7 @@ const VISUAL_HIERARCHY_FIXTURES: ReadonlyArray<
 describe('extractProfileFields — visual-hierarchy fallback (modern DOM)', () => {
   beforeEach(() => {
     while (document.body.firstChild) {
-      document.body.removeChild(document.body.firstChild);
+      document.body.firstChild.remove();
     }
   });
 

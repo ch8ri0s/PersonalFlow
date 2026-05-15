@@ -260,3 +260,158 @@ describe('extractProfileFields — field subsetting', () => {
     expect(result.company).toBe('Acme');
   });
 });
+
+describe('extractProfileFields — visual-hierarchy fallback (modern DOM)', () => {
+  beforeEach(() => {
+    while (document.body.firstChild) {
+      document.body.removeChild(document.body.firstChild);
+    }
+  });
+
+  /**
+   * Modern LinkedIn DOM: rotated class names, no `aria-hidden="true"`
+   * spans, no `.pvs-entity*` markers. The class-based path returns
+   * empty; the company link + visual ranking must fill in.
+   *
+   * Mirrors the AC2 manual-smoke failure (Story 44.4 issue #438): the
+   * earlier fixture-rich layout missed both fields when LinkedIn
+   * stopped emitting the canonical structural classes.
+   */
+  it('reads job_title + company when class-based selectors miss but a /company/ anchor is present', async () => {
+    loadFixture(
+      `<main class="scaffold-layout__main">
+        <section>
+          <h1>Olivier Schaer</h1>
+        </section>
+        <section>
+          <h2>Experience</h2>
+          <ul>
+            <li>
+              <a href="/company/softcom-sa/">
+                <span style="font-weight:600;font-size:14px">Softcom · Full-time</span>
+              </a>
+              <span style="font-weight:700;font-size:16px">Key Account Manager - Public Sector</span>
+              <span style="font-weight:400;font-size:12px">Mar 2023 - Present · 2 yrs</span>
+              <span style="font-weight:400;font-size:12px">Fribourg, Switzerland</span>
+            </li>
+          </ul>
+        </section>
+      </main>`
+    );
+    const result = await extractProfileFields(['job_title', 'company']);
+    expect(result.company).toBe('Softcom');
+    expect(result.job_title).toBe('Key Account Manager - Public Sector');
+  });
+
+  /**
+   * Career-break / self-employed: no `/company/` anchor at all.
+   * Visual hierarchy alone must still pick the most-prominent text
+   * leaf as the title, ignoring duration + location strings.
+   */
+  it('falls back to font-weight ranking when no /company/ anchor exists', async () => {
+    loadFixture(
+      `<main class="scaffold-layout__main">
+        <section>
+          <h1>Jane Doe</h1>
+        </section>
+        <section>
+          <h2>Experience</h2>
+          <ul>
+            <li>
+              <span style="font-weight:700;font-size:16px">Independent Consultant</span>
+              <span style="font-weight:600;font-size:14px">Self-Employed</span>
+              <span style="font-weight:400;font-size:12px">Jan 2024 - Present</span>
+              <span style="font-weight:400;font-size:12px">Remote</span>
+            </li>
+          </ul>
+        </section>
+      </main>`
+    );
+    const result = await extractProfileFields(['job_title', 'company']);
+    expect(result.job_title).toBe('Independent Consultant');
+    expect(result.company).toBe('Self-Employed');
+  });
+
+  /**
+   * SR-only `visually-hidden` spans wrap labels like "Position:" /
+   * "Company:" with bold styling — they would out-vote the visible
+   * text if the walker didn't skip them.
+   */
+  it('ignores `visually-hidden` SR-only labels when ranking', async () => {
+    loadFixture(
+      `<main class="scaffold-layout__main">
+        <section>
+          <h1>Jane Doe</h1>
+        </section>
+        <section>
+          <h2>Experience</h2>
+          <ul>
+            <li>
+              <span class="visually-hidden" style="font-weight:900;font-size:24px">Position:</span>
+              <a href="/company/acme/">
+                <span style="font-weight:600">Acme</span>
+              </a>
+              <span style="font-weight:700;font-size:16px">Senior Engineer</span>
+              <span style="font-weight:400">Jan 2022 - Present</span>
+            </li>
+          </ul>
+        </section>
+      </main>`
+    );
+    const result = await extractProfileFields(['job_title', 'company']);
+    expect(result.job_title).toBe('Senior Engineer');
+    expect(result.company).toBe('Acme');
+  });
+
+  /**
+   * No usable Experience card at all → fall through to top-card
+   * headline parse. This is the third-tier fallback layered on top of
+   * class-based + visual extraction.
+   */
+  it('falls back to headline parse when Experience section is absent', async () => {
+    // `extractTopCardData` walks h1/h2/h3/p/span leaves only — using a
+    // <p> for the headline (vs <div>) matches its scan set and the
+    // shape LinkedIn actually serves on profile top cards.
+    loadFixture(
+      `<main class="scaffold-layout__main">
+        <section data-view-name="profile-top-card">
+          <h1>Jane Doe</h1>
+          <p>VP Engineering at Acme</p>
+        </section>
+      </main>`
+    );
+    const result = await extractProfileFields(['job_title', 'company']);
+    expect(result.job_title).toBe('VP Engineering');
+    expect(result.company).toBe('Acme');
+  });
+
+  /**
+   * Class-based path succeeds → visual fallback must NOT overwrite.
+   * Guards against regressions on profiles that already work.
+   */
+  it('does not overwrite values the class-based path already produced', async () => {
+    loadFixture(
+      `<main class="scaffold-layout__main">
+        <section>
+          <h1>Olivier Schaer</h1>
+        </section>
+        <section>
+          <h2>Experience</h2>
+          <ul>
+            <li class="pvs-list__paged-list-item">
+              <span aria-hidden="true">Founding Engineer</span>
+              <span aria-hidden="true">Acme · Full-time</span>
+              <span aria-hidden="true">Jan 2024 – Present</span>
+              <a href="/company/another-company/">
+                <span style="font-weight:700">Another Company</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+      </main>`
+    );
+    const result = await extractProfileFields(['job_title', 'company']);
+    expect(result.job_title).toBe('Founding Engineer');
+    expect(result.company).toBe('Acme');
+  });
+});

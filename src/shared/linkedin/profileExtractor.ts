@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
+/* eslint-disable max-lines -- This module is the documented single source of
+ * truth for LinkedIn DOM extraction (selectors + class-based + visual-hierarchy
+ * fallback + headline-parse fallback). Splitting fragments the contract the
+ * bundle build (`scripts/build-extension-bundle.mjs`) relies on. Future
+ * LinkedIn DOM changes are tracked in one file by design. */
 /**
  * Shared LinkedIn Profile Extractor — Story 44.4.
  *
@@ -496,9 +501,164 @@ function readLegacyFallback(
 }
 
 /**
+ * Find the first "experience card" inside the Experience section.
+ * Class names rotate; the structural shape (list item containing an
+ * image and text) is more stable. Falls back to the first `<li>` when
+ * the canonical classes are absent.
+ */
+function findFirstExperienceCard(section: Element): Element | null {
+  return (
+    section.querySelector(
+      '.pvs-list__paged-list-item, li.pv-entity__position-group-role-item'
+    ) ?? section.querySelector('li')
+  );
+}
+
+/**
+ * LinkedIn wraps the company name in `<a href="/company/<slug>/">` on
+ * every Experience card it serves — even for templates where the
+ * class-based selectors miss. When absent (career break, self-employed,
+ * education-only profile), this returns `''` and the visual-hierarchy
+ * walk takes over.
+ */
+function extractCompanyFromLink(card: Element): string {
+  const link = card.querySelector('a[href*="/company/"]');
+  if (!(link instanceof HTMLAnchorElement)) return '';
+  const raw = (link.textContent ?? '').trim();
+  // " · Full-time" / " · Hybrid" / employment-type suffix.
+  return raw.split('·')[0]?.trim() ?? '';
+}
+
+interface StyledLeaf {
+  text: string;
+  weight: number;
+  size: number;
+  insideCompanyLink: boolean;
+}
+
+const DATE_RANGE_HINT = /\b(present|yrs?|mos?|20\d{2}|19\d{2})\b/i;
+
+/**
+ * A leaf is plausibly a job title when it isn't a date range, a
+ * location string, a follower count, or a URL.
+ */
+function isPlausibleJobTitle(text: string): boolean {
+  if (text.length < 2 || text.length > 120) return false;
+  if (DATE_RANGE_HINT.test(text)) return false;
+  if (hasLocationKeyword(text)) return false;
+  if (looksLikeFollowerCount(text)) return false;
+  if (looksLikeUrl(text)) return false;
+  return true;
+}
+
+function getDefaultView(el: Element): Window | null {
+  return el.ownerDocument?.defaultView ?? null;
+}
+
+function isElementVisible(el: Element, win: Window): boolean {
+  // `visually-hidden` is LinkedIn's SR-only label wrapper — text like
+  // "Company:" / "Position:" lives here. Skipping it keeps the visible
+  // bold text from being shadowed by an invisible duplicate.
+  if (el.classList.contains('visually-hidden')) return false;
+  const style = win.getComputedStyle(el);
+  if (style.display === 'none' || style.visibility === 'hidden') return false;
+  if (Number.parseFloat(style.opacity || '1') === 0) return false;
+  return true;
+}
+
+/**
+ * Walk text leaves under `card`, recording each one's computed
+ * font-weight + font-size and whether it sits inside the company
+ * anchor. Hidden / SR-only spans are skipped so they don't out-vote
+ * visible text. De-duplicates on text to avoid double-counting when
+ * LinkedIn renders the same string in both an `aria-hidden` span and
+ * a sibling text node.
+ */
+function collectStyledLeaves(card: Element): StyledLeaf[] {
+  const win = getDefaultView(card);
+  const doc = card.ownerDocument;
+  if (!win || !doc) return [];
+  const out: StyledLeaf[] = [];
+  const seen = new Set<string>();
+  const walker = doc.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    const parent = node.parentElement;
+    const text = (node.textContent ?? '').trim();
+    if (
+      parent &&
+      text.length >= 2 &&
+      text.length <= 200 &&
+      !seen.has(text) &&
+      isElementVisible(parent, win)
+    ) {
+      const style = win.getComputedStyle(parent);
+      out.push({
+        text,
+        weight: Number.parseInt(style.fontWeight || '400', 10) || 400,
+        size: Number.parseFloat(style.fontSize || '0') || 0,
+        insideCompanyLink: !!parent.closest('a[href*="/company/"]'),
+      });
+      seen.add(text);
+    }
+    node = walker.nextNode();
+  }
+  return out;
+}
+
+function rankByProminence(a: StyledLeaf, b: StyledLeaf): number {
+  if (b.weight !== a.weight) return b.weight - a.weight;
+  return b.size - a.size;
+}
+
+/**
+ * Visual-hierarchy extraction for the Experience card's first entry.
+ * Used when the class-based selectors miss (the dominant failure mode
+ * on modern LinkedIn: rotated class names, collapsed layouts).
+ *
+ *   1. Company comes from `<a href="/company/...">` when present — the
+ *      most stable cross-template signal.
+ *   2. Job title = most-prominent (bold + large) leaf that isn't
+ *      inside the company anchor and doesn't look like a duration or
+ *      location string.
+ *   3. Company fallback (no anchor): second-most-prominent leaf,
+ *      excluding the job title.
+ */
+function extractByVisualHierarchy(
+  card: Element,
+  current: { jobTitle: string; company: string }
+): { jobTitle: string; company: string } {
+  let { jobTitle, company } = current;
+  if (jobTitle && company) return current;
+
+  if (!company) company = extractCompanyFromLink(card);
+
+  const sorted = collectStyledLeaves(card).sort(rankByProminence);
+
+  if (!jobTitle) {
+    const titleLeaf = sorted.find(
+      (l) =>
+        !l.insideCompanyLink &&
+        l.text !== company &&
+        isPlausibleJobTitle(l.text)
+    );
+    if (titleLeaf) jobTitle = titleLeaf.text;
+  }
+
+  if (!company) {
+    const companyLeaf = sorted.find(
+      (l) => l.text !== jobTitle && isPlausibleJobTitle(l.text)
+    );
+    if (companyLeaf) company = companyLeaf.text.split('·')[0]?.trim() ?? '';
+  }
+
+  return { jobTitle, company };
+}
+
+/**
  * Walk the Experience section's first list item. Handles both
- * single-role and grouped multi-role layouts, plus legacy selectors as
- * a safety net.
+ * single-role and grouped multi-role layouts via the class-based path,
+ * then layers a visual-hierarchy fallback when class selectors miss.
  */
 function extractCurrentExperience(): CurrentExperience {
   const empty: CurrentExperience = {
@@ -508,9 +668,7 @@ function extractCurrentExperience(): CurrentExperience {
   };
   const section = findExperienceSection();
   if (!section) return empty;
-  const firstExp = section.querySelector(
-    '.pvs-list__paged-list-item, li.pv-entity__position-group-role-item'
-  );
+  const firstExp = findFirstExperienceCard(section);
   if (!firstExp) return empty;
 
   const companyLogoUrl = readCompanyLogo(firstExp);
@@ -521,9 +679,32 @@ function extractCurrentExperience(): CurrentExperience {
     nestedList !== null
       ? readGroupedLayout(firstExp, nestedList, texts)
       : readSingleRoleLayout(texts);
-  const final = readLegacyFallback(firstExp, layoutResult);
+  let final = readLegacyFallback(firstExp, layoutResult);
+
+  if (!final.jobTitle || !final.company) {
+    final = extractByVisualHierarchy(firstExp, final);
+  }
 
   return { jobTitle: final.jobTitle, company: final.company, companyLogoUrl };
+}
+
+/**
+ * When the Experience section can't yield title/company but the
+ * top-card headline is populated, parse it. Handles career-break /
+ * self-employed profiles where there's no `/company/` link AND the
+ * Experience card lacks the canonical structural shape.
+ */
+function mergeExperienceWithHeadline(
+  experience: CurrentExperience,
+  headline: string
+): CurrentExperience {
+  if (experience.jobTitle && experience.company) return experience;
+  const parsed = parseHeadline(headline);
+  return {
+    jobTitle: experience.jobTitle || parsed.jobTitle,
+    company: experience.company || parsed.company,
+    companyLogoUrl: experience.companyLogoUrl,
+  };
 }
 
 function extractContactInfo(): { email: string; phone: string } {
@@ -593,16 +774,22 @@ interface FieldNeeds {
 }
 
 function computeNeeds(wanted: Set<ProfileFieldKey>): FieldNeeds {
+  const experience =
+    wanted.has('company') ||
+    wanted.has('job_title') ||
+    wanted.has('company_logo_url');
   return {
+    // Force top-card read when experience is requested — its headline
+    // is the headline-parse fallback when the Experience section can't
+    // yield company/job_title (career break, self-employed, modern DOM
+    // missing both class anchors AND a /company/ link).
     topCard:
       wanted.has('headline') ||
       wanted.has('location') ||
       wanted.has('first_name') ||
-      wanted.has('last_name'),
-    experience:
-      wanted.has('company') ||
-      wanted.has('job_title') ||
-      wanted.has('company_logo_url'),
+      wanted.has('last_name') ||
+      experience,
+    experience,
     contact: wanted.has('email') || wanted.has('phone'),
     photo: wanted.has('profile_photo_url'),
   };
@@ -616,13 +803,19 @@ interface ExtractedSections {
 }
 
 function readSections(needs: FieldNeeds): ExtractedSections {
+  const topCard = needs.topCard
+    ? extractTopCardData()
+    : { name: '', headline: '', location: '' };
+  const experienceRaw = needs.experience
+    ? extractCurrentExperience()
+    : { jobTitle: '', company: '', companyLogoUrl: '' };
+  const experience =
+    needs.experience && topCard.headline
+      ? mergeExperienceWithHeadline(experienceRaw, topCard.headline)
+      : experienceRaw;
   return {
-    topCard: needs.topCard
-      ? extractTopCardData()
-      : { name: '', headline: '', location: '' },
-    experience: needs.experience
-      ? extractCurrentExperience()
-      : { jobTitle: '', company: '', companyLogoUrl: '' },
+    topCard,
+    experience,
     contact: needs.contact ? extractContactInfo() : { email: '', phone: '' },
     photo: needs.photo ? extractProfilePhoto() : '',
   };

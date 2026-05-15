@@ -260,3 +260,125 @@ describe('extractProfileFields — field subsetting', () => {
     expect(result.company).toBe('Acme');
   });
 });
+
+/**
+ * Visual-hierarchy fallback fixtures — table-driven so the assertion
+ * shape (loadFixture → extract → expect job_title + company) appears
+ * once. Each row covers a distinct extraction-pipeline branch:
+ *
+ *   - "modern DOM with /company/ anchor": class-based misses; anchor
+ *     gives company, visual ranking gives title (mirrors AC2 manual-
+ *     smoke failure from Story 44.4 issue #438).
+ *   - "no /company/ anchor": career-break / self-employed; visual
+ *     ranking alone picks both, ignoring duration + location strings.
+ *   - "visually-hidden SR-only labels skipped": LinkedIn wraps
+ *     "Position:" / "Company:" labels in `visually-hidden` spans with
+ *     bold styling — they would out-vote visible text if not skipped.
+ *   - "headline parse when Experience absent": third-tier fallback for
+ *     profiles with no Experience section at all. Note: the headline
+ *     uses <p> (not <div>) because `extractTopCardData` walks
+ *     h1/h2/h3/p/span leaves only.
+ *   - "class-based hit not overwritten": regression-guard — visual
+ *     fallback must defer when the class-based path already filled in.
+ */
+const VISUAL_HIERARCHY_FIXTURES: ReadonlyArray<
+  [label: string, html: string, jobTitle: string, company: string]
+> = [
+  [
+    'modern DOM with /company/ anchor',
+    `<main class="scaffold-layout__main">
+      <section><h1>Olivier Schaer</h1></section>
+      <section>
+        <h2>Experience</h2>
+        <ul><li>
+          <a href="/company/softcom-sa/"><span style="font-weight:600;font-size:14px">Softcom · Full-time</span></a>
+          <span style="font-weight:700;font-size:16px">Key Account Manager - Public Sector</span>
+          <span style="font-weight:400;font-size:12px">Mar 2023 - Present · 2 yrs</span>
+          <span style="font-weight:400;font-size:12px">Fribourg, Switzerland</span>
+        </li></ul>
+      </section>
+    </main>`,
+    'Key Account Manager - Public Sector',
+    'Softcom',
+  ],
+  [
+    'no /company/ anchor (career break / self-employed)',
+    `<main class="scaffold-layout__main">
+      <section><h1>Jane Doe</h1></section>
+      <section>
+        <h2>Experience</h2>
+        <ul><li>
+          <span style="font-weight:700;font-size:16px">Independent Consultant</span>
+          <span style="font-weight:600;font-size:14px">Self-Employed</span>
+          <span style="font-weight:400;font-size:12px">Jan 2024 - Present</span>
+          <span style="font-weight:400;font-size:12px">Remote</span>
+        </li></ul>
+      </section>
+    </main>`,
+    'Independent Consultant',
+    'Self-Employed',
+  ],
+  [
+    'visually-hidden SR-only labels skipped',
+    `<main class="scaffold-layout__main">
+      <section><h1>Jane Doe</h1></section>
+      <section>
+        <h2>Experience</h2>
+        <ul><li>
+          <span class="visually-hidden" style="font-weight:900;font-size:24px">Position:</span>
+          <a href="/company/acme/"><span style="font-weight:600">Acme</span></a>
+          <span style="font-weight:700;font-size:16px">Senior Engineer</span>
+          <span style="font-weight:400">Jan 2022 - Present</span>
+        </li></ul>
+      </section>
+    </main>`,
+    'Senior Engineer',
+    'Acme',
+  ],
+  [
+    'headline parse when Experience absent',
+    `<main class="scaffold-layout__main">
+      <section data-view-name="profile-top-card">
+        <h1>Jane Doe</h1>
+        <p>VP Engineering at Acme</p>
+      </section>
+    </main>`,
+    'VP Engineering',
+    'Acme',
+  ],
+  [
+    'class-based hit not overwritten by visual fallback',
+    `<main class="scaffold-layout__main">
+      <section><h1>Olivier Schaer</h1></section>
+      <section>
+        <h2>Experience</h2>
+        <ul><li class="pvs-list__paged-list-item">
+          <span aria-hidden="true">Founding Engineer</span>
+          <span aria-hidden="true">Acme · Full-time</span>
+          <span aria-hidden="true">Jan 2024 – Present</span>
+          <a href="/company/another-company/"><span style="font-weight:700">Another Company</span></a>
+        </li></ul>
+      </section>
+    </main>`,
+    'Founding Engineer',
+    'Acme',
+  ],
+];
+
+describe('extractProfileFields — visual-hierarchy fallback (modern DOM)', () => {
+  beforeEach(() => {
+    while (document.body.firstChild) {
+      document.body.firstChild.remove();
+    }
+  });
+
+  it.each(VISUAL_HIERARCHY_FIXTURES)(
+    '%s',
+    async (_label, html, jobTitle, company) => {
+      loadFixture(html);
+      const result = await extractProfileFields(['job_title', 'company']);
+      expect(result.job_title).toBe(jobTitle);
+      expect(result.company).toBe(company);
+    }
+  );
+});

@@ -53,7 +53,7 @@ export function sanitizeChatMessageForPrompt(message: string): string {
     [/~~~/g, '~'],
     [/<\|[^|>]*\|>/g, ''],
     [/\[\/?INST\]/gi, ''],
-    [/<<\s*\/?\s*SYS\s*>>/gi, ''],
+    [/<<\s*\/?SYS\s*>>/gi, ''], // S5852: merged \s*\/?\s* → \s*\/? to remove competing whitespace groups
     [/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, ''],
   ];
   let prev: string;

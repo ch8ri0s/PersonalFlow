@@ -5,11 +5,11 @@
 // Regenerate with: npm run build:extension-bundle
 (() => {
   // src/shared/linkedin/profileExtractor.ts
-  var NAME_SELECTORS = [
+  const NAME_SELECTORS = [
     "main h1.top-card-layout__title",
     'main section[data-view-name="profile-top-card"] h1'
   ];
-  var LINKEDIN_PROFILE_SELECTORS = {
+  const LINKEDIN_PROFILE_SELECTORS = {
     // Top-card current position
     company: [
       '[data-test-id="profile-current-company"]',
@@ -100,7 +100,7 @@
       company: headline.substring(hit.index + hit.sep.length).trim()
     };
   }
-  var HEADLINE_STRATEGIES = [
+  const HEADLINE_STRATEGIES = [
     (h) => splitOnSeparator(h, [" at ", " @ "], { caseInsensitive: true }),
     (h) => splitOnSeparator(h, [" | ", " \u2013 ", " \u2014 "], { maxCount: 1 }),
     (h) => splitOnSeparator(h, [" - "], { maxCount: 1 }),
@@ -129,7 +129,7 @@
       }
     );
   }
-  var LOCATION_KEYWORDS = [
+  const LOCATION_KEYWORDS = [
     "united states",
     "canada",
     "uk",
@@ -253,7 +253,7 @@
     const raw = (link.textContent ?? "").trim();
     return raw.split("\xB7")[0]?.trim() ?? "";
   }
-  var DATE_RANGE_HINT = /\b(present|yrs?|mos?|20\d{2}|19\d{2})\b/i;
+  const DATE_RANGE_HINT = /\b(present|yrs?|mos?|20\d{2}|19\d{2})\b/i;
   function isPlausibleJobTitle(text) {
     if (text.length < 2 || text.length > 120) return false;
     if (DATE_RANGE_HINT.test(text)) return false;
@@ -411,7 +411,7 @@
       photo: needs.photo ? extractProfilePhoto() : ""
     };
   }
-  var FIELD_READERS = /* @__PURE__ */ new Map([
+  const FIELD_READERS = /* @__PURE__ */ new Map([
     ["first_name", (s) => splitName(s.topCard.name).first],
     ["last_name", (s) => splitName(s.topCard.name).last],
     ["headline", (s) => s.topCard.headline],

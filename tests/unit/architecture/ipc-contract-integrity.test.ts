@@ -115,7 +115,6 @@ const HANDLER_DIR = join(ROOT, 'src/electron/handlers/migrated');
 const PLUGIN_HANDLER_DIR = join(ROOT, 'src/plugins');
 const MAIN_INDEX_PATH = join(ROOT, 'src/main/index.ts');
 const PRELOAD_PATH = join(ROOT, 'src/main/preload.ts');
-
 // Merge factory-registered channels + plugin channels + main-process channels
 const factoryChannels = extractHandlerChannels(HANDLER_DIR);
 const pluginChannels = extractHandlerChannels(PLUGIN_HANDLER_DIR);

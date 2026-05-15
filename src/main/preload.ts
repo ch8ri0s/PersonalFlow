@@ -29,6 +29,7 @@ import { bookmarkAPI } from './preload/bookmark';
 import { gmailScanAPI } from './preload/gmailScan';
 import { macContactsAPI } from './preload/macContacts';
 import { activityAPI } from './preload/activity';
+import { provenanceAPI } from './preload/provenance';
 import { invokeAPI } from './preload/invoke';
 import { eventAPI } from './preload/events';
 import { log } from './preload/helpers/log';
@@ -54,6 +55,7 @@ contextBridge.exposeInMainWorld('kg', {
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
   macContacts: macContactsAPI, // Epic 9: Mac Contacts Change Detection
   activity: activityAPI, // Story 15.1: Activity Registry
+  provenance: provenanceAPI, // Epic 39: Visible Provenance
   version: versionAPI,
   on: eventAPI.on,
   off: eventAPI.off,

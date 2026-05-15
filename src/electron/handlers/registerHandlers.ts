@@ -60,6 +60,8 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
@@ -280,6 +282,30 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+
+  // Epic 39 — field provenance (Story 39.2)
+  if (services.db) {
+    const fieldProvenanceRepo = new FieldProvenanceRepository(services.db);
+    registerProvenanceHandlers(factory, {
+      kgProvenanceService: {
+        getByEntity: async (entityId) => {
+          try {
+            return {
+              success: true,
+              data: fieldProvenanceRepo.getByEntity(entityId),
+            };
+          } catch (error) {
+            return {
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+            };
+          }
+        },
+      },
+    });
+  } else {
+    registerProvenanceHandlers(factory, {});
+  }
 
   registerPrivacyAndExportHandlers(factory, services);
 }

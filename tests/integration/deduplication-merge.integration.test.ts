@@ -36,6 +36,8 @@ import { DeduplicationService } from '../../src/services/kg/workflows/deduplicat
 import { DuplicateGroupRepository } from '../../src/repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import { ContactHydrationService } from '../../src/services/kg/contacts/ContactHydrationService';
 import type { Entity } from '../../src/types/kg';
@@ -173,6 +175,19 @@ function initializeDeduplicationSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_merge_history_is_undone ON merge_history(is_undone);
     CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
     CREATE INDEX IF NOT EXISTS idx_contact_snapshots_merge ON contact_snapshots(merge_history_id);
+
+    -- Field provenance table for EntityMergeService (Story 39.1).
+    -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field),
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
   `);
 }
 
@@ -218,13 +233,20 @@ async function setupTestContext(): Promise<TestContext> {
   );
   await duplicateReviewService.initialize();
 
-  // Initialize entity merge service (use wrapper for consistent db access)
+  // Initialize entity merge service (use wrapper for consistent db access).
+  // FieldProvenanceRepository calls `db.prepare(...)` directly; the basic
+  // `createDatabaseWrapper(db)` doesn't expose `prepare`, so we pass the
+  // raw better-sqlite3 instance which provides it natively.
+  const fieldProvenanceRepo = new FieldProvenanceRepository(
+    dbService.db as unknown as IDatabaseAccess
+  );
   const entityMergeService = new EntityMergeService(dbWrapper, {
     entityService,
     relationshipService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    fieldProvenanceRepo,
     deduplicationService,
   });
   await entityMergeService.initialize();

@@ -312,6 +312,32 @@ if (typeof window !== 'undefined') {
           .mockResolvedValue({ success: true, data: { dismissed: true } }),
       },
 
+      // Chat operations (Story 38-1, 38-2, 38-3)
+      chat: {
+        extract: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { action: 'clarify' } }),
+        confirmSuggestion: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: {} }),
+        confirmBatch: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { items: [] } }),
+        enrich: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            enrichment_id: 'mock-enrichment-id',
+            updates: [],
+            relations: [],
+          },
+        }),
+        confirmEnrichment: vi.fn().mockResolvedValue({ success: true }),
+        session: {
+          saveMessage: vi.fn().mockResolvedValue({ success: true }),
+          loadHistory: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        },
+      },
+
       // Events - KG event system only
       on: vi.fn(),
       off: vi.fn(),

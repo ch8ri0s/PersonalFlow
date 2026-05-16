@@ -3216,6 +3216,87 @@
     "canirunLink": "Check on CanIRun.ai",
     "canirunTooltip": "See detailed hardware compatibility for our AI model"
   },
+  "chat": {
+    "clarifyDefault": "I could not extract enough information. Please include a name, email, or company.",
+    "extractionError": "Something went wrong during extraction. Please try again.",
+    "confirmSuccess": "Contact created successfully!",
+    "confirmError": "Failed to create contact. Please try again.",
+    "dismissSuccess": "Suggestion dismissed.",
+    "messagesLogLabel": "Chat conversation",
+    "preview": {
+      "createTitle": "Create new contact",
+      "linkTitle": "Link to existing contact",
+      "name": "Name",
+      "title": "Title",
+      "company": "Company",
+      "email": "Email",
+      "phone": "Phone",
+      "action": "Action",
+      "actionCreate": "Create",
+      "actionLink": "Link"
+    },
+    "confirm": "Confirm",
+    "dismiss": "Dismiss",
+    "batch": {
+      "title": "Batch Contact Extraction",
+      "contactCount_one": "{{count}} contact found",
+      "contactCount_other": "{{count}} contacts found",
+      "contactStateIncluded": "Contact '{{name}}' — included; click to exclude",
+      "contactStateExcluded": "Contact '{{name}}' — excluded; click to include",
+      "confirmAll": "Confirm All",
+      "dismissAll": "Dismiss All",
+      "confirmSelected": "Confirm Selected",
+      "contactAction": {
+        "create": "Create",
+        "link": "Link"
+      },
+      "success": "Batch confirmed: {{confirmed}} created, {{dismissed}} dismissed.",
+      "error": "Failed to confirm batch. Please try again.",
+      "partialSuccess": "{{succeeded}} of {{total}} items processed successfully."
+    },
+    "tag": {
+      "title": "Tags",
+      "existing": "Existing",
+      "new": "New",
+      "createNew": "Create tag",
+      "dismiss": "Remove tag",
+      "apply": "Apply",
+      "chipStateIncluded": "Tag '{{name}}' — included; click to exclude",
+      "chipStateExcluded": "Tag '{{name}}' — excluded; click to include"
+    },
+    "note": {
+      "title": "Event Note",
+      "createNote": "Create event note",
+      "editTitle": "Edit note title",
+      "noteCreated": "Event note created",
+      "noteError": "Failed to create event note"
+    },
+    "enrichment": {
+      "title": "Update Contact",
+      "updateFor": "Updates for {{name}}",
+      "fieldUpdates": "Field Updates",
+      "relations": "Relations",
+      "currentValue": "Current",
+      "proposedValue": "Proposed",
+      "newRelation": "New: {{type}} {{name}}",
+      "confirmSuccess": "Contact updated successfully!",
+      "confirmError": "Failed to update contact. Please try again.",
+      "noChanges": "I could not extract any updates from your message."
+    },
+    "query": {
+      "title": "Query Results",
+      "resultCount_one": "{{count}} result found",
+      "resultCount_other": "{{count}} results found",
+      "noResults": "No contacts found matching your query.",
+      "noProvider": "Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.",
+      "entityType": {
+        "Contact": "Contact",
+        "Company": "Company",
+        "Note": "Note",
+        "Tag": "Tag"
+      }
+    }
+  },
   "linkedinTab": {
     "tabLabel": "LinkedIn",
     "connect": {

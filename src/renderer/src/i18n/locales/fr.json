@@ -3216,6 +3216,87 @@
     "canirunLink": "Vérifier sur CanIRun.ai",
     "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
   },
+  "chat": {
+    "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
+    "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
+    "confirmSuccess": "Contact créé avec succès !",
+    "confirmError": "Échec de la création du contact. Veuillez réessayer.",
+    "dismissSuccess": "Suggestion ignorée.",
+    "messagesLogLabel": "Conversation",
+    "preview": {
+      "createTitle": "Créer un nouveau contact",
+      "linkTitle": "Lier à un contact existant",
+      "name": "Nom",
+      "title": "Titre",
+      "company": "Entreprise",
+      "email": "Email",
+      "phone": "Téléphone",
+      "action": "Action",
+      "actionCreate": "Créer",
+      "actionLink": "Lier"
+    },
+    "confirm": "Confirmer",
+    "dismiss": "Ignorer",
+    "batch": {
+      "title": "Extraction de contacts en lot",
+      "contactCount_one": "{{count}} contact trouvé",
+      "contactCount_other": "{{count}} contacts trouvés",
+      "contactStateIncluded": "Contact « {{name}} » — inclus ; cliquez pour exclure",
+      "contactStateExcluded": "Contact « {{name}} » — exclu ; cliquez pour inclure",
+      "confirmAll": "Tout confirmer",
+      "dismissAll": "Tout ignorer",
+      "confirmSelected": "Confirmer la sélection",
+      "contactAction": {
+        "create": "Créer",
+        "link": "Lier"
+      },
+      "success": "Lot confirmé : {{confirmed}} créés, {{dismissed}} ignorés.",
+      "error": "Échec de la confirmation du lot. Veuillez réessayer.",
+      "partialSuccess": "{{succeeded}} sur {{total}} éléments traités avec succès."
+    },
+    "tag": {
+      "title": "Tags",
+      "existing": "Existant",
+      "new": "Nouveau",
+      "createNew": "Créer un tag",
+      "dismiss": "Supprimer le tag",
+      "apply": "Appliquer",
+      "chipStateIncluded": "Tag « {{name}} » — inclus ; cliquez pour exclure",
+      "chipStateExcluded": "Tag « {{name}} » — exclu ; cliquez pour inclure"
+    },
+    "note": {
+      "title": "Note d'événement",
+      "createNote": "Créer une note d'événement",
+      "editTitle": "Modifier le titre de la note",
+      "noteCreated": "Note d'événement créée",
+      "noteError": "Échec de la création de la note d'événement"
+    },
+    "enrichment": {
+      "title": "Mettre à jour le contact",
+      "updateFor": "Mises à jour pour {{name}}",
+      "fieldUpdates": "Champs modifiés",
+      "relations": "Relations",
+      "currentValue": "Actuel",
+      "proposedValue": "Proposé",
+      "newRelation": "Nouveau : {{type}} {{name}}",
+      "confirmSuccess": "Contact mis à jour avec succès !",
+      "confirmError": "Échec de la mise à jour du contact. Veuillez réessayer.",
+      "noChanges": "Je n'ai pas pu extraire de mises à jour de votre message."
+    },
+    "query": {
+      "title": "Résultats de la recherche",
+      "resultCount_one": "{{count}} résultat trouvé",
+      "resultCount_other": "{{count}} résultats trouvés",
+      "noResults": "Aucun contact trouvé correspondant à votre requête.",
+      "noProvider": "Les requêtes en langage naturel nécessitent un fournisseur IA configuré. Veuillez configurer Ollama ou un fournisseur cloud dans les Paramètres.",
+      "entityType": {
+        "Contact": "Contact",
+        "Company": "Entreprise",
+        "Note": "Note",
+        "Tag": "Tag"
+      }
+    }
+  },
   "linkedinTab": {
     "tabLabel": "LinkedIn",
     "connect": {

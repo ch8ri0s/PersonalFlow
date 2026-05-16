@@ -60,6 +60,7 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
@@ -360,6 +361,8 @@ function registerFactoryHandlers(
   registerCoreHandlers(factory, services);
   registerIntelligenceHandlersGroup(factory, services);
   registerIntegrationHandlers(factory, services);
+
+  registerAndLog('Chat handlers', factory, registerChatHandlers, services);
 
   registerAndLog(
     'Bulk Import handlers',

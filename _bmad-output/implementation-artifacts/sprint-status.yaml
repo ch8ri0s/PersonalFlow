@@ -357,12 +357,13 @@ development_status:
   37-2-outlook-architecture-spike-people-api-vs-mail-api: backlog
   epic-37-retrospective: optional
 
-  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (4 stories)
+  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (5 stories)
   epic-38: in-progress
-  38-1-extraction-engine-and-fast-confirmation: in-progress
-  38-2-event-notes-and-tags-and-batch-extraction: ready-for-dev
-  38-3-multi-turn-conversation-and-enrichment: ready-for-dev
-  38-4-enhanced-llm-modes-and-nl-queries: ready-for-dev
+  38-1-extraction-engine-and-fast-confirmation: review
+  38-2-event-notes-and-tags-and-batch-extraction: review
+  38-3-multi-turn-conversation-and-enrichment: review
+  38-4-enhanced-llm-modes-and-nl-queries: review
+  38-5-mount-ai-chat-panel-in-right-sidebar: ready-for-dev
   epic-38-retrospective: optional
 
   # Epic 39: Visible Provenance on Merged Contacts (3 stories) — observation-sourced slice

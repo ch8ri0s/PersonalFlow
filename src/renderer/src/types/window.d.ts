@@ -826,6 +826,176 @@ interface SystemOperations {
 // Event unsubscribe function
 type UnsubscribeFunction = () => void;
 
+// Chat extraction result (Story 38-1)
+interface ChatExtractionFields {
+  firstName?: string;
+  lastName?: string;
+  title?: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+}
+
+interface ChatExtractionResultData {
+  action: 'create' | 'link' | 'clarify';
+  fields: ChatExtractionFields;
+  existingEntityId?: string;
+  suggestionId?: string;
+  clarificationPrompt?: string;
+}
+
+// Batch confirm result (Story 38-2)
+interface BatchConfirmItemResult {
+  suggestionId: string;
+  action: string;
+  success: boolean;
+  error?: string;
+  entityId?: string;
+}
+
+interface BatchConfirmResultData {
+  items: BatchConfirmItemResult[];
+  notePath?: string;
+  tagsApplied: number;
+}
+
+// Tag proposal for batch preview (Story 38-2)
+interface TagProposalData {
+  name: string;
+  action: 'apply-existing' | 'create-new';
+  existingEntityId?: string;
+}
+
+// Batch extraction result (Story 38-2)
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+interface BatchExtractionResultData {
+  contacts: ChatExtractionResultData[];
+  tags: TagProposalData[];
+  eventTitle?: string;
+  eventDate: string;
+}
+
+// Enrichment types (Story 38-3)
+interface EnrichmentFieldUpdate {
+  field: string;
+  currentValue?: string;
+  proposedValue: string;
+}
+
+interface EnrichmentRelationProposal {
+  relationType: string;
+  targetEntityType: string;
+  targetEntityName: string;
+  targetEntityId?: string;
+  action: 'create-relation' | 'update-relation';
+}
+
+interface EnrichmentResultData {
+  enrichmentId: string;
+  targetEntityId: string;
+  targetEntityName?: string;
+  updates: EnrichmentFieldUpdate[];
+  relations: EnrichmentRelationProposal[];
+}
+
+// Chat session types (Story 38-3)
+//
+// Note: wire is snake_case. chatClient does NOT route through
+// createIPCClient's camelCase transformer, so the renderer reads
+// these keys verbatim. Matches backend ChatMessageData in
+// src/services/kg/chat/ChatSessionService.ts.
+interface ChatSessionMessage {
+  id: string;
+  type: string;
+  content: string;
+  created_at: string;
+  confirmed_entity_ids?: string[];
+}
+
+interface ChatSessionOperations {
+  saveMessage: (params: {
+    session_id: string;
+    message: {
+      id: string;
+      type:
+        | 'user'
+        | 'assistant'
+        | 'preview-card'
+        | 'batch-preview-card'
+        | 'enrichment-preview-card';
+      content: string;
+      created_at?: string;
+      // P-21: entity ids referenced by the message (preview/batch/
+      // enrichment). Persisted so session restore can rebuild pronoun
+      // resolution context.
+      confirmed_entity_ids?: string[];
+    };
+  }) => Promise<ServiceResult>;
+  loadHistory: (params: {
+    session_id: string;
+  }) => Promise<ServiceResult<ChatSessionMessage[]>>;
+  // P-35: most recent session id for the current user, or null for
+  // first-run installs.
+  latest: () => Promise<ServiceResult<{ session_id: string | null }>>;
+}
+
+// NL query result types (Story 38-4)
+interface NLQueryResultItemData {
+  entityId: string;
+  name: string;
+  entityType: 'Contact' | 'Company' | 'Note' | 'Tag';
+  properties: Record<string, unknown>;
+  score?: number;
+}
+
+interface NLQueryResultData {
+  results: NLQueryResultItemData[];
+  queryPlan: Record<string, unknown>;
+  total: number;
+}
+
+// Chat operations (Story 38-1, Story 38-2, Story 38-3, Story 38-4)
+interface ChatOperations {
+  extract: (params: {
+    message: string;
+  }) => Promise<ServiceResult<ChatExtractionResultData>>;
+  query: (params: {
+    message: string;
+    session_id?: string;
+  }) => Promise<ServiceResult<NLQueryResultData>>;
+  confirmSuggestion: (params: {
+    suggestion_id: string;
+    action: 'confirm' | 'dismiss';
+  }) => Promise<ServiceResult>;
+  confirmBatch: (params: {
+    items: Array<{
+      suggestion_id: string;
+      action: 'confirm' | 'dismiss';
+    }>;
+    tags?: Array<{
+      name: string;
+      action: 'apply-existing' | 'create-new' | 'dismiss';
+      existing_entity_id?: string;
+    }>;
+    create_event_note?: boolean;
+    event_title?: string;
+    event_date?: string;
+    contacts?: Array<{ name: string; entity_id: string }>;
+  }) => Promise<ServiceResult<BatchConfirmResultData>>;
+  enrich: (params: {
+    message: string;
+    target_entity_id: string;
+    session_id: string;
+  }) => Promise<ServiceResult<EnrichmentResultData>>;
+  confirmEnrichment: (params: {
+    enrichment_id: string;
+    target_entity_id: string;
+    action: 'confirm' | 'dismiss';
+    session_id?: string;
+  }) => Promise<ServiceResult>;
+  session: ChatSessionOperations;
+}
+
 // Main KG API
 interface KGApi {
   // System operations
@@ -881,6 +1051,9 @@ interface KGApi {
   // Activity operations (Story 15.1)
   activity: ActivityOperations;
 
+  // Chat extraction operations (Story 38-1)
+  chat: ChatOperations;
+
   // Event subscription
   on: (channel: string, callback: (arg?: any) => void) => UnsubscribeFunction;
   off: (channel: string, callback?: (arg?: any) => void) => void;
@@ -925,6 +1098,13 @@ declare global {
     kg: KGApi;
     electron: ElectronConnectorAPI;
   }
+
+  // Sonar prefers `globalThis` over `window` for the renderer-side
+  // KG API references. Declaring `var kg: KGApi` at the global scope
+  // is the canonical way to make `globalThis.kg` typed (otherwise TS
+  // emits TS7017 "no index signature on typeof globalThis").
+  var kg: KGApi;
+  var electron: ElectronConnectorAPI;
 }
 
 export {};

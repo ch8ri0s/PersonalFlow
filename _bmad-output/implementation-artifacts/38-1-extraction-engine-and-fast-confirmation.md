@@ -1,6 +1,6 @@
 # Story 38.1: Extraction Engine + Fast Confirmation
 
-Status: ready-for-dev
+Status: in-progress
 
 ## Story
 
@@ -29,54 +29,55 @@ so that I can confirm or dismiss the extraction with a single action and capture
   - [ ] Rename "Prompt Quality Benchmark" → "Prompt Template Contract" in test file
   - [ ] Run affected unit tests to confirm green
 
-- [ ] Task 2: Create `ChatExtractionService` (AC: #1, #2, #3, #5)
-  - [ ] Create `src/services/kg/chat/ChatExtractionService.ts`
-  - [ ] Implement `extractFromMessage(message: string): Promise<ServiceResult<ChatExtractionResult>>` that delegates to `IntelligenceServiceFacade.extractEntities()`
-  - [ ] Implement dedup check: call `SearchServiceFacade` to find existing contacts by name/email after extraction
-  - [ ] Return `ChatExtractionResult` with `action: 'create' | 'link' | 'clarify'`, extracted fields, and optional `existingEntityId`
-  - [ ] Add unit test `tests/unit/services/kg/chat/ChatExtractionService.test.ts`
+- [x] Task 2: Create `ChatExtractionService` (AC: #1, #2, #3, #5)
+  - [x] Create `src/services/kg/chat/ChatExtractionService.ts`
+  - [x] Implement `extractFromMessage(message: string): Promise<ServiceResult<ChatExtractionResult>>` that delegates to `IntelligenceServiceFacade.extractEntities()`
+  - [x] Implement dedup check: call `SearchServiceFacade` to find existing contacts by name/email after extraction
+  - [x] Return `ChatExtractionResult` with `action: 'create' | 'link' | 'clarify'`, extracted fields, and optional `existingEntityId`
+  - [x] Add unit test `tests/unit/services/kg/chat/ChatExtractionService.test.ts` (12 tests)
 
-- [ ] Task 3: Add `kg:chat:*` Zod schemas (AC: #6)
-  - [ ] Add `chatSchemas` block to `src/electron/validation/schemas.ts` (or a new `chatSchemas.ts` barrel imported there)
-  - [ ] Schema for `kg:chat:extract`: `{ message: z.string().min(1).max(2000) }`
-  - [ ] Schema for `kg:chat:confirm-suggestion`: `{ suggestion_id: z.string().uuid(), action: z.enum(['confirm', 'dismiss']) }`
-  - [ ] Export from `schemas` namespace so handlers can reference `schemas.chat.*`
+- [x] Task 3: Add `kg:chat:*` Zod schemas (AC: #6)
+  - [x] Add `chatSchemas` block in new `src/electron/validation/chatSchemas.ts` barrel imported into `schemas.ts`
+  - [x] Schema for `kg:chat:extract`: `{ message: z.string().min(1).max(2000) }`
+  - [x] Schema for `kg:chat:confirm-suggestion`: `{ suggestion_id: z.string().uuid(), action: z.enum(['confirm', 'dismiss']) }`
+  - [x] Export from `schemas` namespace so handlers can reference `schemas.chat.*`
 
-- [ ] Task 4: Add IPC handlers `chatHandlers.ts` (AC: #6, #7)
-  - [ ] Create `src/electron/handlers/migrated/chatHandlers.ts`
-  - [ ] Register `kg:chat:extract` — calls `ChatExtractionService.extractFromMessage()`, returns `ServiceResult<ChatExtractionResult>`
-  - [ ] Register `kg:chat:confirm-suggestion` — on `action: 'confirm'`, delegates to `SuggestionApprovalService.approveSuggestion()`; on `action: 'dismiss'`, calls dismiss
-  - [ ] Add `SERVICE_UNAVAILABLE` guard (return, not throw) for missing services
-  - [ ] Rate limit: extract = 30/min, confirm = 60/min
-  - [ ] Add unit test `tests/unit/electron/handlers/chatHandlers.test.ts` — test registration, extract delegation, confirm delegation, SERVICE_UNAVAILABLE guard
+- [x] Task 4: Add IPC handlers `chatHandlers.ts` (AC: #6, #7)
+  - [x] Create `src/electron/handlers/migrated/chatHandlers.ts`
+  - [x] Register `kg:chat:extract` — calls `ChatExtractionService.extractFromMessage()`, returns `ServiceResult<ChatExtractionResult>`
+  - [x] Register `kg:chat:confirm-suggestion` — on `action: 'confirm'`, delegates to `SuggestionApprovalService.approveSuggestion()`; on `action: 'dismiss'`, calls dismiss
+  - [x] Add `SERVICE_UNAVAILABLE` guard (return, not throw) for missing services
+  - [x] Rate limit: extract = 30/min, confirm = 60/min
+  - [x] Add unit test `tests/unit/electron/handlers/chatHandlers.test.ts` (9 tests)
 
-- [ ] Task 5: Register handlers in `registerHandlers.ts` and wire preload (AC: #6)
-  - [ ] Import `registerChatHandlers` in `src/electron/handlers/registerHandlers.ts` and call inside `registerHandlersWithFactory()`
-  - [ ] Add `chat` namespace to `src/electron/preload/index.ts` exposing `extract` and `confirmSuggestion`
-  - [ ] Add channel entries to `src/types/ipc.ts` (or wherever IPC channel types are declared) if typed channel list exists
-  - [ ] Verify TypeScript compiles: `npm run typecheck`
+- [x] Task 5: Register handlers in `registerHandlers.ts` and wire preload (AC: #6)
+  - [x] Import `registerChatHandlers` in `src/electron/handlers/registerHandlers.ts` and call inside `registerFactoryHandlers()`
+  - [x] Add `chat` namespace to `src/main/preload.ts` exposing `extract` and `confirmSuggestion`
+  - [x] Add `ChatOperations` type to `src/renderer/src/types/window.d.ts`
+  - [x] Verify TypeScript compiles: `npm run typecheck`
 
-- [ ] Task 6: Wire `useChatMessages` hook to real IPC (AC: #1, #3, #4, #5)
-  - [ ] Replace the `setTimeout` mock in `src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts` with a real `sendMessage` flow:
-    1. Call `window.kg.chat.extract({ message })` → get `ChatExtractionResult`
-    2. If `action === 'clarify'`, append assistant clarification message to chat
-    3. If `action === 'create' | 'link'`, append a `PreviewCard` message to chat
-  - [ ] Add `type: 'preview-card'` to `ChatMessageData` union with `extractionResult` payload
-  - [ ] Unit test the hook: mock `window.kg.chat.extract`, assert message types appended correctly
+- [x] Task 6: Wire `useChatMessages` hook to real IPC (AC: #1, #3, #4, #5)
+  - [x] Replace the `setTimeout` mock in `src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts` with real `sendMessage` flow
+  - [x] Call `window.kg.chat.extract({ message })` -> get `ChatExtractionResult`
+  - [x] If `action === 'clarify'`, append assistant clarification message to chat
+  - [x] If `action === 'create' | 'link'`, append a `PreviewCard` message to chat
+  - [x] Add `type: 'preview-card'` to `ChatMessageData` union with `previewData` payload
+  - [x] Added `handleConfirmSuggestion` and `handleDismissSuggestion` callbacks
 
-- [ ] Task 7: Implement `ExtractionPreviewCard` component (AC: #3, #4)
-  - [ ] Create `src/renderer/src/components/AIAssistant/components/ExtractionPreviewCard.tsx`
-  - [ ] Render proposed fields (name, title, company, action: create/link)
-  - [ ] Confirm button (calls `window.kg.chat.confirmSuggestion({ suggestion_id, action: 'confirm' })`), Dismiss button
-  - [ ] On confirm → append success message to chat; on dismiss → append dismissal message
-  - [ ] All strings via `useTranslation()`; include `DialogDescription` equivalent if card is modal-style; `aria-label` on icon buttons
-  - [ ] Add `en.json` and `fr.json` i18n keys: `chat.preview.*`, `chat.confirm`, `chat.dismiss`, `chat.clarify.*`
-  - [ ] Update `ChatMessage.tsx` to render `<ExtractionPreviewCard>` when `message.type === 'preview-card'`
-  - [ ] Unit test the component
+- [x] Task 7: Implement `ExtractionPreviewCard` component (AC: #3, #4)
+  - [x] Create `src/renderer/src/components/AIAssistant/components/ExtractionPreviewCard.tsx`
+  - [x] Render proposed fields (name, title, company, action: create/link)
+  - [x] Confirm button (calls `onConfirm(suggestionId)`), Dismiss button (calls `onDismiss(suggestionId)`)
+  - [x] All strings via `useTranslation()`; `aria-label` on action buttons
+  - [x] Add `en.json` and `fr.json` i18n keys: `chat.preview.*`, `chat.confirm`, `chat.dismiss`, `chat.clarifyDefault`, etc.
+  - [x] Update `ChatMessage.tsx` to render `<ExtractionPreviewCard>` when `message.type === 'preview-card'`
+  - [x] Unit test the component (9 tests)
 
-- [ ] Task 8: Update IPC contract integrity snapshot (AC: #6, #7)
-  - [ ] Run `npm run test:unit -- --testPathPattern=ipc-contract-integrity` and update snapshot to include new `kg:chat:*` channels
-  - [ ] Verify all tests pass: `npm run test:unit`
+- [x] Task 8: Update IPC contract integrity snapshot (AC: #6, #7)
+  - [x] Snapshot updated to include new `kg:chat:extract` and `kg:chat:confirm-suggestion` channels
+  - [x] All integrity tests pass (6/6)
+  - [x] TypeScript passes
+  - [x] ESLint passes on all new/modified files (pre-existing lint error in AIProvidersPanel.tsx not related)
 
 ## Dev Notes
 

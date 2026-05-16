@@ -59,8 +59,8 @@ function buildScheduler(opts: BuildOptions = {}): SchedulerFixture {
   };
 
   const deps: CalendarAutoSyncDeps = {
-    syncTrigger: syncTrigger as SyncTrigger,
-    settingsService: settingsService as CalendarAutoSyncDeps['settingsService'],
+    syncTrigger,
+    settingsService,
   };
 
   const scheduler = new CalendarAutoSyncScheduler(deps, { poll_ms: pollMs });

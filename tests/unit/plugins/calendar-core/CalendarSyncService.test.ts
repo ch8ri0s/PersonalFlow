@@ -104,7 +104,7 @@ function makeEntityService(preExisting: Array<Partial<any>> = []) {
       if (filter.is_current === true && e.is_current !== 1) return false;
       if (filter.properties) {
         for (const [k, v] of Object.entries(filter.properties)) {
-          if ((e.properties ?? {})[k] !== v) return false;
+          if (e.properties?.[k] !== v) return false;
         }
       }
       return true;

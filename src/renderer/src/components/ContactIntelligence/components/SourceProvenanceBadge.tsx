@@ -14,13 +14,14 @@ export const SourceProvenanceBadge: React.FC<SourceProvenanceBadgeProps> = ({
   setAt,
   t,
 }) => {
-  const label = source.replace(/_/g, ' ');
+  const label = source.replaceAll('_', ' ');
   const formattedDate = formatDate(new Date(setAt).toISOString());
   return (
     <SimpleTooltip
       content={t('provenance.badge.tooltip', { date: formattedDate })}
     >
-      <span
+      <button
+        type="button"
         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs
                    text-[var(--color-gray-600)] bg-[var(--color-gray-100)]
                    dark:bg-[var(--color-gray-800)] dark:text-[var(--color-gray-400)]
@@ -30,10 +31,9 @@ export const SourceProvenanceBadge: React.FC<SourceProvenanceBadgeProps> = ({
           date: formattedDate,
         })}
         data-testid="provenance-source-badge"
-        tabIndex={0}
       >
         {label}
-      </span>
+      </button>
     </SimpleTooltip>
   );
 };

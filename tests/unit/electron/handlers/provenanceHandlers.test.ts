@@ -23,7 +23,7 @@ describe('registerProvenanceHandlers', () => {
         registeredHandlers.set(channel, handler),
     };
     registerProvenanceHandlers(mockFactory as any, {} as any);
-    const handler = registeredHandlers.get('kg:provenance:getByEntity')!;
+    const handler = registeredHandlers.get('kg:provenance:getByEntity');
     const result = await handler({
       entity_id: '00000000-0000-0000-0000-000000000001',
     });
@@ -42,7 +42,7 @@ describe('registerProvenanceHandlers', () => {
         entity_id: 'e1',
         field: 'first_name',
         source: 'manual',
-        confidence: 1.0,
+        confidence: 1,
         set_at: 1000,
       },
     ];
@@ -54,7 +54,7 @@ describe('registerProvenanceHandlers', () => {
       },
     };
     registerProvenanceHandlers(mockFactory as any, mockServices as any);
-    const handler = registeredHandlers.get('kg:provenance:getByEntity')!;
+    const handler = registeredHandlers.get('kg:provenance:getByEntity');
     const result = await handler({
       entity_id: '00000000-0000-0000-0000-000000000001',
     });

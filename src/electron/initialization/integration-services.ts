@@ -26,6 +26,7 @@ import { createPluginContext } from '../../plugins/core/PluginContextFactory';
 import { GmailPlugin } from '../../plugins/gmail/index';
 import { LinkedInPlugin } from '../../plugins/linkedin/index';
 import { AppleContactsPlugin } from '../../plugins/apple-contacts/index';
+import { CalendarPlugin } from '../../plugins/calendar/index';
 import { connectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
@@ -114,6 +115,7 @@ export async function initializeIntegrationServices(
   pluginRegistry.register(new GmailPlugin());
   pluginRegistry.register(new LinkedInPlugin());
   pluginRegistry.register(new AppleContactsPlugin());
+  pluginRegistry.register(new CalendarPlugin());
 
   let auditLogService:
     | import('../../services/kg/privacy/AuditLogService').AuditLogService
@@ -143,7 +145,7 @@ export async function initializeIntegrationServices(
   );
 
   logger.info(
-    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
+    'Integration services initialized: GmailPlugin, LinkedInPlugin, AppleContactsPlugin, CalendarPlugin, Opik, PostHog, NavigationTracking, NetworkStatus, OfflineQueue, PluginRegistry'
   );
 
   return {

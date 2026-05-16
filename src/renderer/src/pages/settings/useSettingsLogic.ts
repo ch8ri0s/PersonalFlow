@@ -5,7 +5,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { Mail, Linkedin, User } from 'lucide-react';
+import { Mail, Linkedin, User, Calendar } from 'lucide-react';
 import {
   useSettings,
   useIntegrationStatus,
@@ -253,7 +253,8 @@ const createIntegrationServices = (
   tSettings: (key: string) => string,
   gmailStatus: IntegrationStatus | null,
   linkedinStatus: IntegrationStatus | null,
-  macContactsStatus: IntegrationStatus | null
+  macContactsStatus: IntegrationStatus | null,
+  calendarStatus: IntegrationStatus | null
 ): IntegrationService[] => {
   const services: IntegrationService[] = [
     {
@@ -281,6 +282,14 @@ const createIntegrationServices = (
       status: macContactsStatus || { connected: false },
     });
   }
+
+  services.push({
+    id: 'calendar',
+    name: tSettings('integrationServices.calendar.name'),
+    icon: Calendar,
+    description: tSettings('integrationServices.calendar.description'),
+    status: calendarStatus || { connected: false },
+  });
 
   return services;
 };
@@ -310,6 +319,7 @@ export interface UseSettingsLogicReturn {
   gmailStatus: IntegrationStatus | null;
   linkedinStatus: IntegrationStatus | null;
   macContactsStatus: IntegrationStatus | null;
+  calendarStatus: IntegrationStatus | null;
 
   // Handlers
   setActiveTab: (tab: string) => void;
@@ -363,6 +373,7 @@ export function useSettingsLogic(
     gmailStatus,
     linkedinStatus,
     macContactsStatus,
+    calendarStatus,
     connectIntegration,
     disconnectIntegration,
     refreshIntegration,
@@ -400,7 +411,8 @@ export function useSettingsLogic(
     tSettings,
     gmailStatus,
     linkedinStatus,
-    macContactsStatus
+    macContactsStatus,
+    calendarStatus
   );
 
   const integrationActions: IntegrationActions = {
@@ -516,6 +528,7 @@ export function useSettingsLogic(
     gmailStatus,
     linkedinStatus,
     macContactsStatus,
+    calendarStatus,
 
     // Handlers
     setActiveTab: handleTabChange,

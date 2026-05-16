@@ -663,6 +663,10 @@
       "appleContacts": {
         "name": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis macOS"
+      },
+      "calendar": {
+        "name": "Google Agenda",
+        "description": "Suivez les réunions avec vos contacts et affichez les dates de dernière rencontre"
       }
     },
     "general": "Général",

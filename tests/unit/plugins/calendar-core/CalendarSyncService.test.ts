@@ -198,13 +198,17 @@ function makeRelationshipService() {
   });
   const relationExists = vi.fn(
     async (from: string, to: string, type: string) => {
-      return relations.some(
+      // RelationshipServiceFacade.relationExists returns ServiceResult<boolean>,
+      // not Promise<boolean> — match the real shape so the production unwrap
+      // in CalendarSyncService.participatedRelationExists is exercised.
+      const found = relations.some(
         (r) =>
           r.from_entity_id === from &&
           r.to_entity_id === to &&
           r.relation_type === type &&
           r.is_current === 1
       );
+      return { success: true, data: found };
     }
   );
 

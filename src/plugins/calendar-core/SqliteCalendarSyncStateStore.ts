@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3-multiple-ciphers';
 import type { CalendarSyncStateStore } from './calendarSyncStateStore';
 import type { SyncCursor } from './types';
 
-type DatabaseLike = Database.Database | Database; // accept either import shape
+type DatabaseLike = Database.Database; // namespace-qualified shape; matches migration usage
 
 /** Shape of one `calendar_sync_state` row (only the columns we read). */
 interface SyncStateRow {

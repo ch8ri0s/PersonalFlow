@@ -251,16 +251,25 @@ export class CalendarSyncService {
   ): Promise<boolean> {
     const rs = this.deps.relationshipService;
     // Prefer `relationExists` when the impl offers it (avoids the heavier
-    // queryRelations round-trip). Narrow type prevents `as unknown as` spread.
+    // queryRelations round-trip). Real RelationshipServiceFacade returns
+    // ServiceResult<boolean>, NOT Promise<boolean> — the original
+    // `as unknown as { relationExists?(): Promise<boolean> }` cast hid this,
+    // so the optimistic branch silently returned the truthy ServiceResult
+    // object and every attendee skipped relation creation. Unwrap explicitly.
     type RSWithExists = typeof rs & {
-      relationExists(from: string, to: string, type: string): Promise<boolean>;
+      relationExists(
+        from: string,
+        to: string,
+        type: string
+      ): Promise<{ success: boolean; data?: boolean }>;
     };
     if (typeof (rs as RSWithExists).relationExists === 'function') {
-      return await (rs as RSWithExists).relationExists(
+      const probe = await (rs as RSWithExists).relationExists(
         meetingId,
         contactId,
         MEETING_ATTENDED_BY_RELATION
       );
+      return probe.success === true && probe.data === true;
     }
     const result = await rs.queryRelations({
       from_entity_id: meetingId,

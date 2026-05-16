@@ -68,17 +68,41 @@ function dropBlock(input: string, tag: string): string {
   return out;
 }
 
+/**
+ * Strip individual `<…>` tags from an HTML string using a forward `indexOf`
+ * scan. Each iteration advances past one tag boundary, so the function is
+ * provably O(n) and never backtracks — no regex involved, so Sonar's S5852
+ * (super-linear regex) cannot apply.
+ */
+function stripTags(input: string): string {
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const lt = input.indexOf('<', i);
+    if (lt === -1) {
+      out += input.slice(i);
+      break;
+    }
+    out += input.slice(i, lt);
+    out += ' ';
+    const gt = input.indexOf('>', lt);
+    if (gt === -1) break; // unclosed final tag — drop the remainder
+    i = gt + 1;
+  }
+  return out;
+}
+
 function stripHtml(input: string): string {
   if (!input) return '';
-  // 1. Drop <style>/<script> blocks (content + tags) via the linear scanner.
-  //    Doing this BEFORE tag-stripping keeps CSS/JS bodies out of the result.
-  // 2. Strip remaining tags with a bounded `<[^>]*>` regex — negated char
-  //    class, provably linear, Sonar S5852 safe.
+  // 1. Drop <style>/<script> blocks (content + tags) via a linear scanner so
+  //    CSS/JS bodies don't leak into the plain-text description.
+  // 2. Strip remaining tags via a second linear scanner — no regex, no
+  //    backtracking, Sonar S5852 cannot fire on either pass.
   // 3. Decode the named entities providers actually emit + re-strip in case
-  //    they encoded a tag (e.g. `&lt;script&gt;`). Same safe pattern.
+  //    they encoded a tag (e.g. `&lt;script&gt;`).
   let result = dropBlock(input, 'style');
   result = dropBlock(result, 'script');
-  result = result.replace(/<[^>]*>/g, ' ');
+  result = stripTags(result);
   result = result
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
@@ -86,7 +110,7 @@ function stripHtml(input: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'");
-  result = result.replace(/<[^>]*>/g, ' ');
+  result = stripTags(result);
   return result.replace(/\s+/g, ' ').trim();
 }
 

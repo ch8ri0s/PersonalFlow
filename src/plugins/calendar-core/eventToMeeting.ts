@@ -35,7 +35,7 @@ function dropBlock(input: string, tag: string): string {
       break;
     }
     // openMarker must be followed by '>' or whitespace (not e.g. <styles).
-    const afterOpen = lc.charCodeAt(openIdx + openMarker.length);
+    const afterOpen = lc.codePointAt(openIdx + openMarker.length);
     const isTagBoundary =
       afterOpen === 0x3e /* > */ ||
       afterOpen === 0x20 /* space */ ||
@@ -104,12 +104,12 @@ function stripHtml(input: string): string {
   result = dropBlock(result, 'script');
   result = stripTags(result);
   result = result
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'");
   result = stripTags(result);
   return result.replace(/\s+/g, ' ').trim();
 }

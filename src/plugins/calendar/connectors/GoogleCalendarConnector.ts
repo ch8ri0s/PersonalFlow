@@ -236,9 +236,16 @@ export class GoogleCalendarConnector implements ICalendarConnector {
     let nextSyncToken: string | undefined;
 
     do {
+      // useSyncToken is only true when cursor is non-null and has a token,
+      // but flow analysis doesn't carry that across statements; read the
+      // token explicitly to keep TS narrowing honest and drop the `!`.
+      const syncToken =
+        useSyncToken && cursor?.kind === 'google-sync-token'
+          ? cursor.token
+          : undefined;
       const page = await this.fetchEventsPage(calendarExternalId, token, {
         useSyncToken,
-        syncToken: useSyncToken ? cursor!.token : undefined,
+        syncToken,
         pageToken,
       });
       if (page.status === 'full_resync') {

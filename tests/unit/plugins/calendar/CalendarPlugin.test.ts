@@ -26,90 +26,83 @@ const mocks = vi.hoisted(() => ({
   registerHandlersImpl: null as any,
 }));
 
+// Mock factories — function constructors instead of classes-with-only-a-
+// constructor (Sonar S6671 + S5829). Calling `new MockX(args)` invokes the
+// function and the explicit object return replaces the implicit `this`.
+function MockGoogleCalendarConnector(...args: unknown[]) {
+  if (mocks.connectorImpl) return mocks.connectorImpl(...args);
+  return {
+    providerId: 'google' as const,
+    listCalendars: vi.fn().mockResolvedValue([
+      {
+        externalId: 'cal-primary',
+        displayName: 'Primary',
+        isPrimary: true,
+      },
+    ]),
+    pullEvents: vi.fn(),
+    testConnection: vi.fn().mockResolvedValue({ ok: true }),
+  };
+}
+
+function MockCalendarAutoSyncScheduler(...args: unknown[]) {
+  if (mocks.schedulerImpl) return mocks.schedulerImpl(...args);
+  return {
+    start: vi.fn().mockResolvedValue(undefined),
+    stop: vi.fn(),
+    isRunning: vi.fn().mockReturnValue(false),
+    enable: vi.fn().mockResolvedValue(undefined),
+    disable: vi.fn(),
+  };
+}
+
+function MockCalendarSyncService(...args: unknown[]) {
+  if (mocks.syncServiceImpl) return mocks.syncServiceImpl(...args);
+  return {
+    syncCalendar: vi.fn().mockResolvedValue({
+      synced: 1,
+      created: 1,
+      updated: 0,
+      cancelled: 0,
+      attendeesLinked: 0,
+      isFullResync: false,
+    }),
+  };
+}
+
+function MockSqliteCalendarSyncStateStore(...args: unknown[]) {
+  if (mocks.storeImpl) return mocks.storeImpl(...args);
+  return {
+    getCursor: vi.fn().mockResolvedValue(null),
+    saveCursor: vi.fn().mockResolvedValue(undefined),
+    recordFailure: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
 vi.mock(
   '../../../../src/plugins/calendar/connectors/GoogleCalendarConnector',
-  () => ({
-    GoogleCalendarConnector: class {
-      constructor(...args: unknown[]) {
-        if (mocks.connectorImpl) return mocks.connectorImpl(...args);
-        return {
-          providerId: 'google' as const,
-          listCalendars: vi
-            .fn()
-            .mockResolvedValue([
-              {
-                externalId: 'cal-primary',
-                displayName: 'Primary',
-                isPrimary: true,
-              },
-            ]),
-          pullEvents: vi.fn(),
-          testConnection: vi.fn().mockResolvedValue({ ok: true }),
-        };
-      }
-    },
-  })
+  () => ({ GoogleCalendarConnector: MockGoogleCalendarConnector })
 );
 
 vi.mock(
   '../../../../src/plugins/calendar/services/CalendarAutoSyncScheduler',
-  () => ({
-    CalendarAutoSyncScheduler: class {
-      constructor(...args: unknown[]) {
-        if (mocks.schedulerImpl) return mocks.schedulerImpl(...args);
-        return {
-          start: vi.fn().mockResolvedValue(undefined),
-          stop: vi.fn(),
-          isRunning: vi.fn().mockReturnValue(false),
-          onSettingChanged: vi.fn(),
-        };
-      }
-    },
-  })
+  () => ({ CalendarAutoSyncScheduler: MockCalendarAutoSyncScheduler })
 );
 
 vi.mock('../../../../src/plugins/calendar-core/CalendarSyncService', () => ({
-  CalendarSyncService: class {
-    constructor(...args: unknown[]) {
-      if (mocks.syncServiceImpl) return mocks.syncServiceImpl(...args);
-      return {
-        syncCalendar: vi.fn().mockResolvedValue({
-          synced: 1,
-          created: 1,
-          updated: 0,
-          cancelled: 0,
-          attendeesLinked: 0,
-          isFullResync: false,
-        }),
-      };
-    }
-  },
+  CalendarSyncService: MockCalendarSyncService,
 }));
 
 vi.mock(
   '../../../../src/plugins/calendar-core/SqliteCalendarSyncStateStore',
-  () => ({
-    SqliteCalendarSyncStateStore: class {
-      constructor(...args: unknown[]) {
-        if (mocks.storeImpl) return mocks.storeImpl(...args);
-        return {
-          getCursor: vi.fn().mockResolvedValue(null),
-          saveCursor: vi.fn().mockResolvedValue(undefined),
-          recordFailure: vi.fn().mockResolvedValue(undefined),
-        };
-      }
-    },
-  })
+  () => ({ SqliteCalendarSyncStateStore: MockSqliteCalendarSyncStateStore })
 );
 
-vi.mock(
-  '../../../../src/plugins/calendar/handlers/calendarHandlers',
-  () => ({
-    registerCalendarHandlers: vi.fn((...args: unknown[]) => {
-      if (mocks.registerHandlersImpl) return mocks.registerHandlersImpl(...args);
-    }),
-  })
-);
+vi.mock('../../../../src/plugins/calendar/handlers/calendarHandlers', () => ({
+  registerCalendarHandlers: vi.fn((...args: unknown[]) => {
+    if (mocks.registerHandlersImpl) return mocks.registerHandlersImpl(...args);
+  }),
+}));
 
 import { CalendarPlugin } from '../../../../src/plugins/calendar/index';
 import type { ElectronConnectorContext } from '../../../../src/plugins/core/ElectronConnectorContext';
@@ -153,8 +146,7 @@ function createMockElectronContext(
       metricsCalls += 1;
       // First call (before register) returns empty; subsequent include channels.
       return {
-        registeredChannels:
-          metricsCalls === 1 ? [] : channelsAfterRegister,
+        registeredChannels: metricsCalls === 1 ? [] : channelsAfterRegister,
       };
     }),
     unregister: vi.fn(),
@@ -183,9 +175,7 @@ function createMockElectronContext(
     getConnector: vi.fn(),
     ipcFactory: ipcFactory as any,
     settingsService: {
-      getSetting: vi
-        .fn()
-        .mockResolvedValue({ success: true, data: false }),
+      getSetting: vi.fn().mockResolvedValue({ success: true, data: false }),
     } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
@@ -245,9 +235,7 @@ describe('CalendarPlugin', () => {
   describe('Rollback on connector failure', () => {
     it('rolls back when CalendarAutoSyncScheduler.start() throws', async () => {
       mocks.schedulerImpl = () => ({
-        start: vi
-          .fn()
-          .mockRejectedValue(new Error('scheduler start failed')),
+        start: vi.fn().mockRejectedValue(new Error('scheduler start failed')),
         stop: vi.fn(),
         isRunning: vi.fn().mockReturnValue(false),
         onSettingChanged: vi.fn(),

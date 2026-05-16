@@ -12,11 +12,16 @@
  * right, and `CalendarSyncService` already depends on the KG service layer.
  */
 
-import type Database from 'better-sqlite3-multiple-ciphers';
+import type BetterSqlite3 from 'better-sqlite3';
 import type { CalendarSyncStateStore } from './calendarSyncStateStore';
 import type { SyncCursor } from './types';
 
-type DatabaseLike = Database.Database; // namespace-qualified shape; matches migration usage
+// Type alias against the regular better-sqlite3 package — the store only uses
+// the common API surface (prepare/exec/run), so it doesn't need the
+// cipher-specific methods (key/rekey) added by better-sqlite3-multiple-ciphers.
+// This lets the plugin pass `ctx.db.db` from IDatabaseAccess directly without
+// a cast (Sonar S4325 fix at calendar/index.ts:91).
+type DatabaseLike = BetterSqlite3.Database;
 
 /** Shape of one `calendar_sync_state` row (only the columns we read). */
 interface SyncStateRow {
@@ -31,7 +36,7 @@ export class SqliteCalendarSyncStateStore implements CalendarSyncStateStore {
     accountId: string,
     calendarExternalId: string
   ): Promise<SyncCursor | null> {
-    const row = (this.db as Database.Database)
+    const row = this.db
       .prepare(
         `SELECT cursor_kind, cursor_data
            FROM calendar_sync_state
@@ -63,7 +68,7 @@ export class SqliteCalendarSyncStateStore implements CalendarSyncStateStore {
 
     // Upsert — on conflict reset failure state, because a successful save
     // means the prior errors no longer apply.
-    (this.db as Database.Database)
+    this.db
       .prepare(
         `INSERT INTO calendar_sync_state (
            account_id, calendar_external_id,
@@ -91,7 +96,7 @@ export class SqliteCalendarSyncStateStore implements CalendarSyncStateStore {
     // INSERT-or-UPDATE that preserves the existing cursor (and bumps the
     // failure counter). We don't write a cursor on the INSERT path because
     // there isn't one yet — the first failure is "no cursor, just an error".
-    (this.db as Database.Database)
+    this.db
       .prepare(
         `INSERT INTO calendar_sync_state (
            account_id, calendar_external_id,

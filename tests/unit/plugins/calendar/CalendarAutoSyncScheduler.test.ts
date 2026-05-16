@@ -47,9 +47,7 @@ function buildScheduler(opts: BuildOptions = {}): SchedulerFixture {
   } = opts;
 
   const syncTrigger = {
-    syncAll: vi.fn(
-      syncAllImpl ?? (async () => ({ synced: 0, errors: 0 }))
-    ),
+    syncAll: vi.fn(syncAllImpl ?? (async () => ({ synced: 0, errors: 0 }))),
     isConnected: vi.fn(async () => isConnected),
   };
 
@@ -61,8 +59,8 @@ function buildScheduler(opts: BuildOptions = {}): SchedulerFixture {
   };
 
   const deps: CalendarAutoSyncDeps = {
-    syncTrigger: syncTrigger as unknown as SyncTrigger,
-    settingsService: settingsService as unknown as CalendarAutoSyncDeps['settingsService'],
+    syncTrigger: syncTrigger as SyncTrigger,
+    settingsService: settingsService as CalendarAutoSyncDeps['settingsService'],
   };
 
   const scheduler = new CalendarAutoSyncScheduler(deps, { poll_ms: pollMs });
@@ -181,17 +179,17 @@ describe('CalendarAutoSyncScheduler', () => {
       await scheduler.start();
       expect(scheduler.isRunning()).toBe(true);
 
-      await scheduler.onSettingChanged(false);
+      scheduler.disable();
       expect(scheduler.isRunning()).toBe(false);
     });
 
-    it('starts the scheduler when called with true', async () => {
+    it('starts the scheduler when enable() is called', async () => {
       const { scheduler } = buildScheduler({ pollMs: 100 });
 
       // Initially stopped.
       expect(scheduler.isRunning()).toBe(false);
 
-      await scheduler.onSettingChanged(true);
+      await scheduler.enable();
       expect(scheduler.isRunning()).toBe(true);
     });
   });

@@ -30,7 +30,7 @@ export const id = '20260417000000-add-calendar-sync-state';
 // --- Inlined safeTableRecreate (see migrationHelpers.ts for the canonical
 //     version; kept in sync manually because of the dev-loader limitation
 //     described above) -----------------------------------------------------
-const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+const SAFE_IDENTIFIER = /^[a-zA-Z_]\w*$/;
 
 function getColumns(db: Database.Database, table: string): string[] {
   if (!SAFE_IDENTIFIER.test(table)) {

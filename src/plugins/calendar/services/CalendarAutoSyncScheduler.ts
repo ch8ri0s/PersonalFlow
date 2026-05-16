@@ -16,7 +16,7 @@ export interface CalendarAutoSyncDeps {
 
 export class CalendarAutoSyncScheduler {
   readonly name = 'CalendarAutoSyncScheduler';
-  private deps: CalendarAutoSyncDeps;
+  private readonly deps: CalendarAutoSyncDeps;
   private poll_interval: ReturnType<typeof setInterval> | null = null;
   private readonly poll_ms: number;
 
@@ -61,21 +61,19 @@ export class CalendarAutoSyncScheduler {
     return this.poll_interval !== null;
   }
 
-  async onSettingChanged(enabled: boolean): Promise<void> {
-    if (enabled) {
-      await this.start();
-    } else {
-      this.stop();
-    }
+  async enable(): Promise<void> {
+    await this.start();
+  }
+
+  disable(): void {
+    this.stop();
   }
 
   private async tick(): Promise<void> {
     try {
       const connected = await this.deps.syncTrigger.isConnected();
       if (!connected) {
-        logger.info(
-          'CalendarAutoSyncScheduler: connection revoked, stopping'
-        );
+        logger.info('CalendarAutoSyncScheduler: connection revoked, stopping');
         this.stop();
         return;
       }

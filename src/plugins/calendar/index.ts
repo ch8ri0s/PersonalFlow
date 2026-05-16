@@ -88,7 +88,11 @@ export class CalendarPlugin implements IConnectorPlugin {
       const tokenAdapter = this.buildTokenAdapter(ctx);
 
       // 2. Cursor persistence backed by the calendar_sync_state table.
-      const stateStore = new SqliteCalendarSyncStateStore(ctx.db as never);
+      //    The store takes the raw better-sqlite3 handle for synchronous
+      //    prepare()/run() calls; pull it from IDatabaseAccess.db. Both
+      //    handles (better-sqlite3 vs better-sqlite3-multiple-ciphers) are
+      //    structurally identical, so TypeScript accepts the direct pass.
+      const stateStore = new SqliteCalendarSyncStateStore(ctx.db.db);
 
       // 3. Provider implementation — Google in v1. Reuses Gmail tokens.
       this._connector = new GoogleCalendarConnector({

@@ -1140,6 +1140,10 @@ i18n.use(initReactI18next).init({
           ariaLabel: 'Source: {{source}}, set on {{date}}',
           tooltip: 'Set on {{date}}',
         },
+        preAuditMarker: {
+          label: 'Imported before provenance log',
+          ariaLabel: 'No source recorded — entity predates provenance log',
+        },
       },
     },
   },

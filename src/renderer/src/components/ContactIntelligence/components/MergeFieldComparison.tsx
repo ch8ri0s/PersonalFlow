@@ -8,6 +8,7 @@ import {
   formatDate,
 } from '../utils/mergeModalHelpers';
 import { SourceProvenanceBadge } from './SourceProvenanceBadge';
+import { PreAuditMarker } from './PreAuditMarker';
 import type { FieldProvenanceRow } from '../../../../../types/merge-source';
 
 interface MergeFieldComparisonProps {
@@ -40,6 +41,7 @@ export const MergeFieldComparison: React.FC<MergeFieldComparisonProps> = ({
   const selectedValue =
     customMerge?.[field] || getFieldValue(suggestedMerge, field);
   const fieldProvenance = provenance?.find((p) => p.field === field);
+  const showPreAuditMarker = provenance !== undefined && !fieldProvenance;
 
   if (!primaryValue && !duplicateValue) return null;
 
@@ -79,6 +81,7 @@ export const MergeFieldComparison: React.FC<MergeFieldComparisonProps> = ({
             t={tIntelligence}
           />
         )}
+        {showPreAuditMarker && <PreAuditMarker t={tIntelligence} />}
       </div>
 
       <div

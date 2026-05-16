@@ -476,8 +476,14 @@ async function renderConnected(
       contactLinkedInUrl={props.contactLinkedInUrl ?? null}
     />
   );
+  // Anchor on the webview container — ChromeBar may be hidden when the
+  // contact's saved URL matches the current URL (see Story 44.4 collapse
+  // behavior), but the webview container is always present in the
+  // connected state.
   await waitFor(() => {
-    expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('linkedin-tab-webview-container')
+    ).toBeInTheDocument();
   });
 }
 
@@ -508,17 +514,21 @@ describe('LinkedInTab — Story 44.2 chrome', () => {
     expect(saveBtn.title).toBe('Open a LinkedIn profile to enable saving');
   });
 
-  it('disables Save URL with the "alreadySaved" tooltip when URLs match', async () => {
+  it("hides ChromeBar entirely when on the contact's saved profile", async () => {
+    // Story 44.4 collapse: when the embedded view is on the same URL as
+    // the contact's stored linkedin_url, the management bar (URL + Save +
+    // Sign out) hides to give a clean reading view. The bar reappears as
+    // soon as the user navigates to a different profile (see overwrite
+    // flow tests below).
     await renderConnected({
       contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
       currentUrl: 'https://www.linkedin.com/in/jane-doe',
     });
 
-    const saveBtn = screen.getByTestId(
-      'linkedin-tab-save-url'
-    ) as HTMLButtonElement;
-    expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.title).toBe('This URL is already saved on the contact');
+    expect(screen.queryByTestId('linkedin-tab-chrome')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('linkedin-tab-save-url')
+    ).not.toBeInTheDocument();
   });
 
   it('enables Save URL on a profile URL different from the stored one', async () => {
@@ -632,9 +642,14 @@ describe('LinkedInTab — Story 44.2 chrome', () => {
   });
 
   it('AC8: Search instead button is visible when a URL is stored, and dispatches navigate-search', async () => {
+    // Story 44.4 collapse: ChromeBar hides on the saved profile (exact
+    // URL match). Search instead is visible only on the saved profile or
+    // its descendants (P11). The overlap is "descendant" — a sub-page of
+    // the saved profile (e.g. /details/experience) keeps the bar visible
+    // AND satisfies the startsWith() rule for search-instead.
     await renderConnected({
       contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
-      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe/details/experience',
     });
     const btn = screen.getByTestId('linkedin-tab-search-instead');
     expect(btn).toBeInTheDocument();

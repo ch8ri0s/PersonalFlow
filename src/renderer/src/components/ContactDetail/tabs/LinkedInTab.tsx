@@ -335,7 +335,6 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
   }, [showOverwriteModal]);
 
   const containerStyle: CSSProperties = { minHeight: '32rem' };
-  const showChrome = state === 'connected';
 
   return (
     <div className="flex flex-col h-full" data-testid="linkedin-tab">
@@ -354,7 +353,7 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
 
       {state !== 'loading' && (
         <>
-          {showChrome && (
+          {state === 'connected' && saveDisabledReason !== 'alreadySaved' && (
             <ChromeBar
               currentUrl={currentUrl}
               saveDisabledReason={saveDisabledReason}
@@ -369,7 +368,7 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
               t={t}
             />
           )}
-          {showChrome && (
+          {state === 'connected' && (
             <CheckUpdatesPanel
               state={checkUpdatesState}
               diff={checkUpdatesDiff}
@@ -397,7 +396,7 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
                 t={t}
               />
             )}
-            {showChrome && errorMessage && (
+            {state === 'connected' && errorMessage && (
               <p
                 className="absolute bottom-2 left-2 right-2 rounded bg-destructive/10 px-2 py-1 text-sm text-destructive"
                 role="alert"

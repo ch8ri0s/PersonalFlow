@@ -3,7 +3,7 @@
  * User operation validation schemas.
  */
 import { z } from 'zod';
-import { uuidSchema, emailSchema } from './commonSchemas';
+import { uuidSchema, emailSchema, urlSchema } from './commonSchemas';
 
 export const userCreateSchema = z.object({
   email: emailSchema,
@@ -30,15 +30,15 @@ export const userUpdateSchema = z.object({
   data: z
     .object({
       name: z.string().min(1).max(255).optional(),
-      email: z.string().email().optional(),
-      avatar_url: z.string().url().or(z.literal('')).optional(),
+      email: emailSchema.optional(),
+      avatar_url: urlSchema.or(z.literal('')).optional(),
       bio: z.string().max(5000).optional(),
       phone: z.string().max(50).optional(),
       company: z.string().max(255).optional(),
       job_title: z.string().max(255).optional(),
       location: z.string().max(500).optional(),
-      linkedin_url: z.string().url().or(z.literal('')).optional(),
-      website: z.string().url().or(z.literal('')).optional(),
+      linkedin_url: urlSchema.or(z.literal('')).optional(),
+      website: urlSchema.or(z.literal('')).optional(),
       timezone: z.string().max(100).optional(),
     })
     .strict(),

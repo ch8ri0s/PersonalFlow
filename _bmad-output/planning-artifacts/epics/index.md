@@ -507,6 +507,10 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 - [Epic 45: Semantic Embedding Substrate + Dedup MVP](./epic-45-semantic-embedding-substrate.md) — _draft_ (6 stories, event bus + provider abstraction + dedup integration + backfill + cleanup; depends on Epic 02 substrate + Epic 04 consumer)
 
+### Email Integration — Outlook Web
+
+- [Epic 46: Outlook Web Tab — Ambient Contact & Meeting Discovery](./epic-46-outlook-web-tab.md) — _draft_ (7 stories, WebContentsView DOM scraping, no Azure/MS365 API, weekly background scan, 6-month interaction ranking; supersedes Epic 37 stories 37.1+; depends on Epics 34, 44)
+
 ### Appendix A: Architecture Remediation
 
 - [Architecture Epics A1–A5](./appendix-a-architecture-remediation.md) — _draft_ (composition root, transport contracts, domain ownership, data access boundaries, governance)

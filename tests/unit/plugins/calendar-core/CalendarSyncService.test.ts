@@ -442,13 +442,11 @@ describe('CalendarSyncService', () => {
         (r) => r.relation_type === 'participated_in'
       );
       expect(participated).toHaveLength(2);
-      const contactIds = participated.map((r) => r.to_entity_id).sort();
+      const contactIds = participated
+        .map((r) => r.to_entity_id)
+        .sort((a, b) => a.localeCompare(b));
       expect(contactIds).toEqual(['contact-alice', 'contact-bob']);
       // Relations should originate from the newly created Meeting.
-      const createdMeetingId = entitySvc.createEntity.mock.results[0].value.then
-        ? undefined
-        : undefined;
-      // Simpler assertion: the from_entity_id for each relation matches the meeting entity id.
       const meetings = entitySvc.entities.filter((e) => e.type === 'Meeting');
       expect(meetings).toHaveLength(1);
       for (const r of participated) {

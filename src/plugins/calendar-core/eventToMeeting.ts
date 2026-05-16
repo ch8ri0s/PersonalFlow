@@ -17,26 +17,77 @@ import { meetingSource } from './meetingEntity';
  * NOT attempt to preserve formatting, just drops tags and decodes a handful
  * of common entities. If you need the original, consult `raw` on the event.
  */
+/**
+ * Drop `<tag>...</tag>` blocks (CSS, JS) from an HTML string using a single
+ * O(n) forward scan — no regex backtracking, no `*?` lazy quantifiers, so
+ * Sonar's S5852 (super-linear regex) doesn't apply.
+ */
+function dropBlock(input: string, tag: string): string {
+  const lc = input.toLowerCase();
+  const openMarker = '<' + tag;
+  const closeMarker = '</' + tag;
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const openIdx = lc.indexOf(openMarker, i);
+    if (openIdx === -1) {
+      out += input.slice(i);
+      break;
+    }
+    // openMarker must be followed by '>' or whitespace (not e.g. <styles).
+    const afterOpen = lc.charCodeAt(openIdx + openMarker.length);
+    const isTagBoundary =
+      afterOpen === 0x3e /* > */ ||
+      afterOpen === 0x20 /* space */ ||
+      afterOpen === 0x09 /* tab */ ||
+      afterOpen === 0x0a /* \n */ ||
+      afterOpen === 0x0d; /* \r */
+    if (!isTagBoundary) {
+      out += input.slice(i, openIdx + openMarker.length);
+      i = openIdx + openMarker.length;
+      continue;
+    }
+    const tagEnd = input.indexOf('>', openIdx);
+    if (tagEnd === -1) {
+      out += input.slice(i, openIdx);
+      break;
+    }
+    const closeIdx = lc.indexOf(closeMarker, tagEnd);
+    if (closeIdx === -1) {
+      out += input.slice(i, openIdx);
+      break;
+    }
+    const closeEnd = input.indexOf('>', closeIdx);
+    if (closeEnd === -1) {
+      out += input.slice(i, openIdx);
+      break;
+    }
+    out += input.slice(i, openIdx);
+    i = closeEnd + 1;
+  }
+  return out;
+}
+
 function stripHtml(input: string): string {
   if (!input) return '';
-  // Remove <style>/<script> blocks entirely, then strip all tags.
-  // Two separate patterns (no backreference) avoids the S5852 ReDoS hotspot on
-  // attacker-controlled HTML — backreferenced lazy quantifiers can backtrack
-  // polynomially on crafted input.
-  const withoutBlocks = input
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<[^>]+>/g, ' ');
-  // Decode a minimal set of named entities we actually see from providers.
-  const decoded = withoutBlocks
+  // 1. Drop <style>/<script> blocks (content + tags) via the linear scanner.
+  //    Doing this BEFORE tag-stripping keeps CSS/JS bodies out of the result.
+  // 2. Strip remaining tags with a bounded `<[^>]*>` regex — negated char
+  //    class, provably linear, Sonar S5852 safe.
+  // 3. Decode the named entities providers actually emit + re-strip in case
+  //    they encoded a tag (e.g. `&lt;script&gt;`). Same safe pattern.
+  let result = dropBlock(input, 'style');
+  result = dropBlock(result, 'script');
+  result = result.replace(/<[^>]*>/g, ' ');
+  result = result
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'");
-  // Collapse whitespace.
-  return decoded.replace(/\s+/g, ' ').trim();
+  result = result.replace(/<[^>]*>/g, ' ');
+  return result.replace(/\s+/g, ' ').trim();
 }
 
 export interface MeetingEntityInput {

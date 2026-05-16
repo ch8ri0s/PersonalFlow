@@ -11,6 +11,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
+import { useToast } from '../../hooks/app/useToast';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
@@ -31,6 +32,7 @@ type WizardStep = 'install' | 'connect' | 'capture';
 export const LinkedInOnboarding: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const toast = useToast();
   const { completeOnboarding, updateStep } = useOnboarding();
 
   const [step, setStep] = useState<WizardStep>('install');
@@ -72,13 +74,40 @@ export const LinkedInOnboarding: React.FC = () => {
   }, [isServerReady, step]);
 
   const handleOpenExtensionFolder = useCallback(async () => {
+    // Finder reveal and Chrome's "Load unpacked" picker are independent —
+    // copy the resolved path to the clipboard so the user can paste it
+    // into Chrome's picker (⇧⌘G on Mac, address bar on Windows).
+    let path: string | undefined;
+    let opened = false;
     try {
       // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('linkedin:openExtensionFolder', {});
+      const result = await window.kg.invoke('linkedin:openExtensionFolder', {});
+      const envelope = result as
+        | { success?: boolean; data?: { path?: string } }
+        | null
+        | undefined;
+      path = envelope?.data?.path;
+      opened = envelope?.success === true;
     } catch {
-      // Best-effort — user can navigate manually
+      // IPC threw — fall through to error toast below
     }
-  }, []);
+    if (path) {
+      try {
+        await navigator.clipboard.writeText(path);
+      } catch {
+        // Clipboard rejected (focus/permission) — toast still useful
+      }
+    }
+    if (opened) {
+      toast.success(t('onboarding.linkedin.install.openFolderSuccess'), {
+        description: t('onboarding.linkedin.install.openFolderSuccessTip'),
+      });
+    } else {
+      toast.error(t('onboarding.linkedin.install.openFolderError'), {
+        description: t('onboarding.linkedin.install.openFolderErrorTip'),
+      });
+    }
+  }, [t, toast]);
 
   const handleAlreadyInstalled = useCallback(() => {
     setStep('connect');

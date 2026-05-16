@@ -4,6 +4,7 @@ import { CheckCircle, FolderOpen, HelpCircle } from 'lucide-react';
 import { Badge, Button } from '../../../ui';
 import { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
+import { useToast } from '../../../hooks/app/useToast';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
 
 /** LinkedIn extension card — sideloading UI with help link */
@@ -11,17 +12,42 @@ const LinkedInExtensionCard: FC<{
   service: IntegrationService;
 }> = ({ service }) => {
   const { tSettings } = useTranslation();
+  const toast = useToast();
   const { icon: Icon, name } = service;
   const { isServerReady } = useLinkedInExtensionStatus();
 
   const handleOpenExtensionFolder = useCallback(async () => {
+    let path: string | undefined;
+    let opened = false;
     try {
       // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('linkedin:openExtensionFolder', {});
+      const result = await window.kg.invoke('linkedin:openExtensionFolder', {});
+      const envelope = result as
+        | { success?: boolean; data?: { path?: string } }
+        | null
+        | undefined;
+      path = envelope?.data?.path;
+      opened = envelope?.success === true;
     } catch {
-      // Best-effort — user can navigate manually
+      // IPC threw — fall through to error toast below
     }
-  }, []);
+    if (path) {
+      try {
+        await navigator.clipboard.writeText(path);
+      } catch {
+        // Clipboard rejected — toast still useful
+      }
+    }
+    if (opened) {
+      toast.success(tSettings('linkedinExtension.openFolderSuccess'), {
+        description: tSettings('linkedinExtension.openFolderSuccessTip'),
+      });
+    } else {
+      toast.error(tSettings('linkedinExtension.openFolderError'), {
+        description: tSettings('linkedinExtension.openFolderErrorTip'),
+      });
+    }
+  }, [tSettings, toast]);
 
   return (
     <div

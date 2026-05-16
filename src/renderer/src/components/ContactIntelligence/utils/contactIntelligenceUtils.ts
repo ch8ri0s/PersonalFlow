@@ -11,6 +11,10 @@ import type {
   GetFrequencyBadgeFunction,
   GetRelevanceBadgeFunction,
 } from '../types/contactIntelligenceTypes';
+import {
+  validateEmail,
+  validatePhone,
+} from '../../../../../shared/validation/contactFields';
 
 /**
  * Get color class based on confidence score
@@ -260,8 +264,7 @@ export const sanitizeContactForDisplay = (contact: any): any => {
  */
 export const isValidEmail = (email: string): boolean => {
   if (!email) return false;
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  return emailRegex.test(email);
+  return validateEmail(email).valid;
 };
 
 /**
@@ -269,8 +272,7 @@ export const isValidEmail = (email: string): boolean => {
  */
 export const isValidPhone = (phone: string): boolean => {
   if (!phone) return false;
-  const phoneRegex = /^\+?[\d\s()-]{10,}$/;
-  return phoneRegex.test(phone.replace(/\s/g, ''));
+  return validatePhone(phone).valid;
 };
 
 /**

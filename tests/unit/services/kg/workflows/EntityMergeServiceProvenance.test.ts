@@ -1,0 +1,375 @@
+/**
+ * EntityMergeService — provenance integration tests (Story 39.1)
+ *
+ * Verifies that GoldenRecordBuilder.build() provenance rows are written
+ * inside the same merge transaction and that failures roll back cleanly.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+
+import { EntityMergeService } from '../../../../../src/services/kg/workflows/EntityMergeService';
+import { FieldProvenanceRepository } from '../../../../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
+import type { Entity } from '../../../../../src/types/kg';
+import Database from 'better-sqlite3';
+
+// ─── helpers ───────────────────────────────────────────────────────────────
+
+function makeEntity(overrides: Partial<Entity> & { id: string }): Entity {
+  return {
+    type: 'Contact',
+    name: null,
+    properties: {},
+    confidence: 0.9,
+    is_current: 1,
+    source: 'manual',
+    updated_at: new Date().toISOString(),
+    ...overrides,
+  } as Entity;
+}
+
+function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
+  return {
+    db: rawDb,
+    prepare: (sql: string) => rawDb.prepare(sql),
+    all: async (sql, params) =>
+      rawDb.prepare(sql).all(...(params ?? [])) as any[],
+    get: async (sql, params) => rawDb.prepare(sql).get(...(params ?? [])),
+    run: async (sql, params) =>
+      rawDb.prepare(sql).run(...(params ?? [])) as any,
+    withTransaction: (cb) => rawDb.transaction(cb as any)(),
+    beginTransaction: () => {},
+    commit: () => {},
+    commitTransaction: () => {},
+    rollback: () => {},
+    rollbackTransaction: () => {},
+    isConnected: () => true,
+    initialize: async () => {},
+  } as IDatabaseAccess;
+}
+
+function makeService(overrides: {
+  entityService?: any;
+  fieldProvenanceRepo?: any;
+  transactionManager?: any;
+}) {
+  const mockEntityService = overrides.entityService ?? {
+    getEntity: vi.fn(),
+    updateEntity: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: makeEntity({ id: 'rep' }) }),
+    deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+    createEntity: vi.fn(),
+    getEntitiesByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    restoreSoftDeletedEntityById: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: true }),
+  };
+
+  const mockTransactionManager = overrides.transactionManager ?? {
+    withTransaction: vi.fn(async (fn: any) => fn({})),
+  };
+
+  const mockMergeHistoryRepo = {
+    create: vi.fn().mockResolvedValue({ id: 'mh1' }),
+    findById: vi.fn(),
+  };
+
+  const mockSnapshotRepo = {
+    create: vi.fn().mockResolvedValue({}),
+    createMany: vi.fn(),
+    findByEntity: vi.fn(),
+    findLatestForEntity: vi.fn(),
+    findByMergeHistory: vi.fn().mockResolvedValue([]),
+  };
+
+  const mockRelationshipService = {
+    getEntityRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+    createRelation: vi.fn(),
+    deleteRelation: vi.fn(),
+    relationExists: vi.fn().mockResolvedValue({ data: false }),
+  };
+
+  const mockDeduplicationService = {
+    findDuplicatesFlat: vi.fn().mockResolvedValue({ success: true, data: [] }),
+  };
+
+  const fieldProvenanceRepo = overrides.fieldProvenanceRepo ?? {
+    upsertBatch: vi.fn(),
+    getByEntity: vi.fn().mockReturnValue([]),
+    deleteByEntity: vi.fn(),
+  };
+
+  const svc = new EntityMergeService({} as any, {
+    entityService: mockEntityService,
+    relationshipService: mockRelationshipService,
+    transactionManager: mockTransactionManager,
+    mergeHistoryRepo: mockMergeHistoryRepo,
+    snapshotRepo: mockSnapshotRepo,
+    fieldProvenanceRepo,
+    deduplicationService: mockDeduplicationService,
+  });
+
+  return {
+    svc,
+    mockEntityService,
+    fieldProvenanceRepo,
+    mockTransactionManager,
+  };
+}
+
+// ─── tests ─────────────────────────────────────────────────────────────────
+
+describe('EntityMergeService — provenance (Story 39.1)', () => {
+  describe('Test A — single-source merge writes one provenance row per field', () => {
+    it('calls upsertBatch with one row per field from the single candidate', async () => {
+      const primary = makeEntity({
+        id: 'p1',
+        source: 'manual',
+        properties: { first_name: 'Alice', last_name: 'Smith' },
+      });
+      // Duplicate has the same field values → GoldenRecordBuilder sees unanimous
+      // agreement → confidence=1.0, winning source=primary (manual > import priority)
+      const dup = makeEntity({
+        id: 'd1',
+        source: 'import',
+        properties: { first_name: 'Alice', last_name: 'Smith' },
+      });
+
+      const entityService = {
+        getEntity: vi.fn().mockImplementation(async (id: string) => {
+          if (id === 'p1') return { success: true, data: primary };
+          if (id === 'd1') return { success: true, data: dup };
+          return { success: false };
+        }),
+        updateEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: primary }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+        createEntity: vi.fn(),
+        getEntitiesByType: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        restoreSoftDeletedEntityById: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: true }),
+      };
+
+      const { svc, fieldProvenanceRepo } = makeService({ entityService });
+
+      const result = await svc.mergeEntities({
+        primary_entity_id: 'p1',
+        duplicate_entity_ids: ['d1'],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(fieldProvenanceRepo.upsertBatch).toHaveBeenCalledOnce();
+
+      const [entityId, rows] = fieldProvenanceRepo.upsertBatch.mock.calls[0];
+      expect(entityId).toBe('p1');
+      const fieldNames = rows.map((r: any) => r.field).sort();
+      expect(fieldNames).toEqual(['first_name', 'last_name']);
+      const validSources = [
+        'apple_contacts',
+        'gmail',
+        'linkedin',
+        'csv',
+        'manual',
+        'import',
+        'api',
+        'sync',
+      ];
+      for (const row of rows) {
+        expect(row.confidence).toBe(1.0);
+        expect(validSources).toContain(row.source);
+        expect(typeof row.set_at).toBe('number');
+      }
+    });
+  });
+
+  describe('Test B — two-source conflict: higher-priority source wins in provenance', () => {
+    it('records the winning source entity MergeSource for each field', async () => {
+      const primary = makeEntity({
+        id: 'p1',
+        source: 'manual',
+        properties: { first_name: 'Alice', last_name: 'Smith' },
+      });
+      const dup = makeEntity({
+        id: 'd1',
+        source: 'gmail',
+        properties: {
+          first_name: 'Alicia',
+          last_name: 'Smith',
+          email: 'a@g.com',
+        },
+      });
+
+      const entityService = {
+        getEntity: vi.fn().mockImplementation(async (id: string) => {
+          if (id === 'p1') return { success: true, data: primary };
+          if (id === 'd1') return { success: true, data: dup };
+          return { success: false };
+        }),
+        updateEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: primary }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+        createEntity: vi.fn(),
+        getEntitiesByType: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        restoreSoftDeletedEntityById: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: true }),
+      };
+
+      const { svc, fieldProvenanceRepo } = makeService({ entityService });
+
+      const result = await svc.mergeEntities({
+        primary_entity_id: 'p1',
+        duplicate_entity_ids: ['d1'],
+        merge_strategy: 'properties',
+      });
+
+      expect(result.success).toBe(true);
+      expect(fieldProvenanceRepo.upsertBatch).toHaveBeenCalledOnce();
+
+      const [, rows] = fieldProvenanceRepo.upsertBatch.mock.calls[0];
+      // email only exists in dup → source should be 'gmail'
+      const emailRow = rows.find((r: any) => r.field === 'email');
+      expect(emailRow).toBeDefined();
+      expect(emailRow.source).toBe('gmail');
+
+      // All provenance rows must have valid MergeSource values
+      const validSources = [
+        'apple_contacts',
+        'gmail',
+        'linkedin',
+        'csv',
+        'manual',
+        'import',
+        'api',
+        'sync',
+      ];
+      for (const row of rows) {
+        expect(validSources).toContain(row.source);
+        expect(typeof row.confidence).toBe('number');
+        expect(typeof row.set_at).toBe('number');
+      }
+    });
+  });
+
+  describe('Test C — transaction rollback when upsertBatch throws', () => {
+    it('propagates the error so the transaction manager rolls back', async () => {
+      const primary = makeEntity({
+        id: 'p1',
+        source: 'manual',
+        properties: { first_name: 'Alice' },
+      });
+
+      const entityService = {
+        getEntity: vi.fn().mockResolvedValue({ success: true, data: primary }),
+        updateEntity: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: primary }),
+        deleteEntity: vi.fn().mockResolvedValue({ success: true }),
+        createEntity: vi.fn(),
+        getEntitiesByType: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: [] }),
+        restoreSoftDeletedEntityById: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: true }),
+      };
+
+      const badProvenanceRepo = {
+        upsertBatch: vi.fn().mockImplementation(() => {
+          throw new Error('provenance write failed');
+        }),
+        getByEntity: vi.fn().mockReturnValue([]),
+        deleteByEntity: vi.fn(),
+      };
+
+      // Use a real-enough transaction manager that propagates the throw
+      const transactionManager = {
+        withTransaction: vi.fn(async (fn: any) => {
+          return fn({});
+        }),
+      };
+
+      const { svc } = makeService({
+        entityService,
+        fieldProvenanceRepo: badProvenanceRepo,
+        transactionManager,
+      });
+
+      const result = await svc.mergeEntities({
+        primary_entity_id: 'p1',
+        duplicate_entity_ids: ['d1'],
+        merge_strategy: 'properties',
+      });
+
+      // safeExecute catches and returns success: false
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('provenance write failed');
+    });
+  });
+
+  describe('Test D — cascade delete removes provenance rows (real SQLite FK)', () => {
+    let rawDb: Database.Database;
+    let provenanceRepo: FieldProvenanceRepository;
+
+    beforeEach(() => {
+      rawDb = new Database(':memory:');
+      rawDb.pragma('foreign_keys = ON');
+      rawDb.exec(`
+        CREATE TABLE entities (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          is_current INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE entity_field_provenance (
+          entity_id  TEXT    NOT NULL,
+          field      TEXT    NOT NULL,
+          source     TEXT    NOT NULL,
+          confidence REAL    NOT NULL,
+          set_at     INTEGER NOT NULL,
+          PRIMARY KEY (entity_id, field),
+          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+        );
+      `);
+      provenanceRepo = new FieldProvenanceRepository(makeDbAccess(rawDb));
+    });
+
+    afterEach(() => {
+      rawDb.close();
+    });
+
+    it('removes all provenance rows when entity is hard-deleted via FK cascade', () => {
+      rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
+      const setAt = Date.now();
+      provenanceRepo.upsertBatch('e1', [
+        {
+          field: 'first_name',
+          source: 'manual',
+          confidence: 1.0,
+          set_at: setAt,
+        },
+        {
+          field: 'last_name',
+          source: 'apple_contacts',
+          confidence: 0.9,
+          set_at: setAt,
+        },
+      ]);
+
+      expect(provenanceRepo.getByEntity('e1')).toHaveLength(2);
+
+      rawDb.prepare("DELETE FROM entities WHERE id = 'e1'").run();
+
+      expect(provenanceRepo.getByEntity('e1')).toHaveLength(0);
+    });
+  });
+});

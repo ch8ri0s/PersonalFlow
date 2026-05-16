@@ -8,7 +8,7 @@ import { shell, BrowserWindow } from 'electron';
 import electronUpdater from 'electron-updater';
 const { autoUpdater } = electronUpdater;
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { UpdateHandlerServices } from './update-services.types';
 import { logger } from '../../../utils/logger';
 import { SimpleVersionCheckService } from '../../../services/update/SimpleVersionCheckService';
 
@@ -126,7 +126,9 @@ function configureAutoUpdater(): void {
  * Wire autoUpdate setting to autoUpdater.autoDownload (AC4)
  * Reads the user's preference and configures auto-updater accordingly
  */
-async function wireAutoUpdateSetting(services: Services): Promise<void> {
+async function wireAutoUpdateSetting(
+  services: UpdateHandlerServices
+): Promise<void> {
   try {
     const settingsService = services.kgSettingsService;
     if (!settingsService) return;
@@ -149,7 +151,7 @@ async function wireAutoUpdateSetting(services: Services): Promise<void> {
 
 export function registerUpdateHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: UpdateHandlerServices
 ): void {
   // Initialize service and configure auto-updater
   initializeService();

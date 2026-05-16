@@ -18,6 +18,8 @@ import {
   type MergeHistory,
 } from '../../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import { writeProvenanceFromMerge } from './merge/mergeProvenanceHelpers';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -51,6 +53,7 @@ export class EntityMergeService extends BaseService {
   private transactionManager: TransactionManager;
   private mergeHistoryRepo: MergeHistoryRepository;
   private snapshotRepo: ContactSnapshotRepository;
+  private fieldProvenanceRepo: FieldProvenanceRepository;
   private validationService: MergeValidationService;
   private snapshotService: MergeSnapshotService;
   private historyService: MergeHistoryService;
@@ -67,6 +70,7 @@ export class EntityMergeService extends BaseService {
     this.transactionManager = dependencies.transactionManager;
     this.mergeHistoryRepo = dependencies.mergeHistoryRepo;
     this.snapshotRepo = dependencies.snapshotRepo;
+    this.fieldProvenanceRepo = dependencies.fieldProvenanceRepo;
 
     // Initialize helper services
     this.validationService = new MergeValidationService(
@@ -166,6 +170,22 @@ export class EntityMergeService extends BaseService {
           // Create merge history ID for linking snapshots
           const mergeHistoryId = randomUUID();
 
+          // Create merge history record FIRST so the FK target
+          // (merge_history.id) exists before snapshot rows reference it.
+          // SQLite enforces FK on INSERT, so creating snapshots first
+          // would silently fail and break undo.
+          const historyResult =
+            await this.historyService.createMergeHistoryRecord({
+              mergeHistoryId,
+              primary,
+              primary_entity_id,
+              duplicate_entity_ids,
+              custom_properties,
+              merge_relations,
+              merge_strategy,
+              user_id,
+            });
+
           // Create pre-merge snapshots
           await this.snapshotService.createMergeSnapshots(
             primary,
@@ -200,6 +220,13 @@ export class EntityMergeService extends BaseService {
             );
           }
 
+          // Persist field provenance in same transaction (throws → rolls back)
+          writeProvenanceFromMerge(
+            this.fieldProvenanceRepo,
+            primary_entity_id,
+            [primary, ...duplicates]
+          );
+
           const result: EntityMergeResult = {
             merged_entity: updateResult.data,
             merged_count: duplicates.length,
@@ -223,18 +250,8 @@ export class EntityMergeService extends BaseService {
           result.deleted_entities = deleteResults.deleted;
           result.warnings.push(...deleteResults.warnings);
 
-          // Create merge history record
-          const historyResult =
-            await this.historyService.createMergeHistoryRecord({
-              mergeHistoryId,
-              primary,
-              primary_entity_id,
-              duplicate_entity_ids,
-              custom_properties,
-              merge_relations,
-              merge_strategy,
-              user_id,
-            });
+          // Propagate merge_history_id and warnings from the record created
+          // earlier (before snapshots, see comment above).
           if (historyResult.merge_history_id) {
             result.merge_history_id = historyResult.merge_history_id;
           }
@@ -382,6 +399,9 @@ export class EntityMergeService extends BaseService {
             );
           const snapshots =
             await this.snapshotService.loadUndoSnapshots(mergeHistoryId);
+          // Step 1: restore the source entities (the duplicates that were
+          // soft-deleted by the merge). After this they're current again
+          // with their original IDs and (cascade-restored) relations.
           const restoredEntities =
             await this.snapshotService.restoreEntitiesFromSnapshots(
               mergeHistory.source_entity_ids,
@@ -390,20 +410,21 @@ export class EntityMergeService extends BaseService {
               mergeHistoryId
             );
 
-          const deleteResult = await this.entityService.deleteEntity(
-            mergeHistory.target_entity_id
+          // Step 2: revert the target's properties to its pre-merge
+          // snapshot. The merge mutated the target to incorporate field
+          // selections from the duplicates; undo rolls those mutations
+          // back so the target is exactly as it was pre-merge.
+          //
+          // The target is NOT soft-deleted (the prior implementation did
+          // soft-delete it as a workaround for createEntity-based
+          // restoration producing clones with new IDs). Net effect of
+          // undo is now: pre-merge entity count restored, source IDs
+          // preserved, target identity preserved.
+          await this.snapshotService.revertTargetPropertiesFromSnapshot(
+            mergeHistory.target_entity_id,
+            snapshots,
+            userId
           );
-          if (!deleteResult.success) {
-            throw new DatabaseError(
-              `Failed to delete merged entity ${mergeHistory.target_entity_id}`,
-              {
-                targetEntityId: mergeHistory.target_entity_id,
-                mergeHistoryId,
-                operation: 'undoMerge',
-                error: deleteResult.error,
-              }
-            );
-          }
 
           await this.mergeHistoryRepo.markAsUndone(
             mergeHistoryId,
@@ -412,6 +433,10 @@ export class EntityMergeService extends BaseService {
           );
           return {
             restored_entities: restoredEntities,
+            // deleted_entity_id retains the API field name for backward
+            // compatibility with callers (notification UI etc.) that key
+            // off it. Semantically it's now the "merge target" whose
+            // properties were reverted, NOT a deleted entity.
             deleted_entity_id: mergeHistory.target_entity_id,
           };
         });
@@ -490,6 +515,25 @@ export class EntityMergeService extends BaseService {
           );
 
           const mergeHistoryId = randomUUID();
+
+          // Build update data first so we can record the field selections
+          // in the merge_history record below.
+          const updateData = this.buildFieldUpdateData(field_selections);
+
+          // Create merge history record FIRST so the FK target
+          // (merge_history.id) exists before snapshot rows reference it.
+          // SQLite enforces FK on INSERT, so creating snapshots first
+          // would silently fail and break undo.
+          await this.historyService.createMergeHistoryRecord({
+            mergeHistoryId,
+            primary: representative,
+            primary_entity_id: representative_entity_id,
+            duplicate_entity_ids,
+            custom_properties: updateData,
+            merge_relations: true,
+            merge_strategy: 'manual',
+          });
+
           await this.snapshotService.createMergeSnapshots(
             representative,
             duplicates,
@@ -497,7 +541,6 @@ export class EntityMergeService extends BaseService {
           );
 
           // Apply field selections to representative
-          const updateData = this.buildFieldUpdateData(field_selections);
           const updateResult = await this.entityService.updateEntity({
             id: representative_entity_id,
             data: updateData,
@@ -519,16 +562,6 @@ export class EntityMergeService extends BaseService {
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
           const deletedEntityCount =
             await this.softDeleteDuplicates(duplicates);
-
-          await this.historyService.createMergeHistoryRecord({
-            mergeHistoryId,
-            primary: representative,
-            primary_entity_id: representative_entity_id,
-            duplicate_entity_ids,
-            custom_properties: updateData,
-            merge_relations: true,
-            merge_strategy: 'manual',
-          });
 
           logger.info('Merge with field selections completed', {
             representative_entity_id,

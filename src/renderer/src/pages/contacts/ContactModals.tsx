@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import {
   ContactModal,
   type ContactSubmissionData,
@@ -95,7 +95,14 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
   const prevShowAddModal = useRef(showAddModal);
   const prevShowEditModal = useRef(showEditModal);
 
-  useEffect(() => {
+  // useLayoutEffect fires synchronously during React's commit phase — before
+  // the browser paints and before Playwright can observe the DOM. This means:
+  //   open  (false→true): captures document.activeElement before Radix's
+  //     useEffect moves focus into the dialog.
+  //   close (true→false): restores focus to the trigger synchronously, so
+  //     Playwright's waitFor({ state: 'hidden' }) resolves with focus already
+  //     on the trigger rather than on <body>.
+  useLayoutEffect(() => {
     const opened = !prevShowAddModal.current && showAddModal;
     const closed = prevShowAddModal.current && !showAddModal;
     prevShowAddModal.current = showAddModal;
@@ -107,18 +114,13 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
     if (closed && addModalTriggerRef.current) {
       const trigger = addModalTriggerRef.current;
       addModalTriggerRef.current = null;
-      const rafId = globalThis.requestAnimationFrame(() => {
-        globalThis.requestAnimationFrame(() => {
-          if (trigger.isConnected) {
-            trigger.focus();
-          }
-        });
-      });
-      return () => globalThis.cancelAnimationFrame(rafId);
+      if (trigger.isConnected) {
+        trigger.focus();
+      }
     }
   }, [showAddModal]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const opened = !prevShowEditModal.current && showEditModal;
     const closed = prevShowEditModal.current && !showEditModal;
     prevShowEditModal.current = showEditModal;
@@ -131,14 +133,9 @@ export const ContactModals: React.FC<ContactModalsProps> = ({
     if (closed && editModalTriggerRef.current) {
       const trigger = editModalTriggerRef.current;
       editModalTriggerRef.current = null;
-      const rafId = globalThis.requestAnimationFrame(() => {
-        globalThis.requestAnimationFrame(() => {
-          if (trigger.isConnected) {
-            trigger.focus();
-          }
-        });
-      });
-      return () => globalThis.cancelAnimationFrame(rafId);
+      if (trigger.isConnected) {
+        trigger.focus();
+      }
     }
   }, [showEditModal]);
 

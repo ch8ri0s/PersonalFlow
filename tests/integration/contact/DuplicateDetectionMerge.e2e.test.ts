@@ -44,6 +44,8 @@ import { DeduplicationService } from '../../../src/services/kg/workflows/dedupli
 import { DuplicateGroupRepository } from '../../../src/repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
 import { ContactHydrationService } from '../../../src/services/kg/contacts/ContactHydrationService';
 import { TransactionManager } from '../../../src/services/kg/TransactionManager';
 
@@ -136,6 +138,19 @@ function initializeDeduplicationSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_merge_history_is_undone ON merge_history(is_undone);
     CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
     CREATE INDEX IF NOT EXISTS idx_contact_snapshots_merge ON contact_snapshots(merge_history_id);
+
+    -- Field provenance table for EntityMergeService (Story 39.1).
+    -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field),
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
   `);
 }
 
@@ -233,12 +248,19 @@ async function setupTestContext(): Promise<TestContext> {
   );
   await duplicateReviewService.initialize();
 
+  // FieldProvenanceRepository calls `db.prepare(...)` directly; the basic
+  // `createDatabaseWrapper(db)` doesn't expose `prepare`, so we pass the
+  // raw better-sqlite3 instance which provides it natively.
+  const fieldProvenanceRepo = new FieldProvenanceRepository(
+    db as unknown as IDatabaseAccess
+  );
   const entityMergeService = new EntityMergeService(dbWrapper, {
     entityService,
     relationshipService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    fieldProvenanceRepo,
     deduplicationService,
   });
   await entityMergeService.initialize();
@@ -639,17 +661,28 @@ describe('Duplicate Creation → Detection → Merge → DB Verification', () =>
       );
       expect(undoResult.success).toBe(true);
 
-      // After undo: source entities are restored from snapshots (new IDs),
-      // target (merged) entity is soft-deleted
+      // After undo (post-dbd0f0b9): the source is restored by flipping
+      // is_current=1 on its soft-deleted row (original UUID preserved,
+      // relations cascade-restored). The target's properties are reverted
+      // to its pre-merge snapshot but the row is NOT soft-deleted — both
+      // source and target are active afterward.
       expect(undoResult.data!.restored_entities.length).toBe(1);
+      // `deleted_entity_id` retains the API field name for back-compat;
+      // semantically it is now the merge target whose properties were
+      // reverted, NOT a deleted entity.
       expect(undoResult.data!.deleted_entity_id).toBe(contact1Id);
 
-      // The restored source entity should be active (new entity created from snapshot)
+      // Pre-merge entity count restored — both rows carry their original IDs.
       const activeContacts = h.getActiveEntitiesByType('Contact');
-      expect(activeContacts.length).toBe(1);
+      expect(activeContacts.length).toBe(2);
+      const activeIds = activeContacts.map((c) => c.id);
+      expect(activeIds).toContain(contact1Id);
+      expect(activeIds).toContain(contact2Id);
 
-      // Verify the restored entity has the original source data
-      const restoredProps = h.parseProps(activeContacts[0]);
+      // The restored source carries its original first/last name.
+      const sourceContact = activeContacts.find((c) => c.id === contact2Id);
+      expect(sourceContact).toBeDefined();
+      const restoredProps = h.parseProps(sourceContact!);
       expect(restoredProps.first_name).toBe('Undo');
       expect(restoredProps.last_name).toBe('Test');
 

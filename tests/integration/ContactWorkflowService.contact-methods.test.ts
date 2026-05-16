@@ -164,15 +164,15 @@ describe('ContactWorkflowService - Contact Method Entity Creation', () => {
     );
     await contactRelationService.initialize();
 
-    workflow = new ContactWorkflowService(
-      dbService,
+    workflow = new ContactWorkflowService({
+      db: dbService,
       entityService,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
-      contactRelationService
-    );
+      contactRelationService,
+    });
     await workflow.initialize();
   });
 

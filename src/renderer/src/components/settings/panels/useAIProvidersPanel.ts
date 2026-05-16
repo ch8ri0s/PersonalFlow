@@ -127,7 +127,7 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
 
   const loadSettings = useCallback(async () => {
     try {
-      const result = (await settingsClient['get-all']()) as any;
+      const result = (await settingsClient.getAll()) as any;
       if (!result?.success || !result.data) return;
       const d = result.data;
       if (isAIMode(d['ai.mode'])) setMode(d['ai.mode']);
@@ -200,9 +200,13 @@ export function useAIProvidersPanel({ showMessage, t }: Options) {
   const persistMode = useCallback(
     async (nextMode: AIMode, nextCloudProvider: ProviderName) => {
       try {
+        // Use individual key-value updates (direct setSetting path in handler)
+        // rather than the bulk-object path which goes through updateSettings()
+        // and its executeWithRetry transaction wrapper.
+        await settingsClient.update({ key: 'ai.mode', value: nextMode });
         await settingsClient.update({
-          'ai.mode': nextMode,
-          'ai.cloudProvider': nextCloudProvider,
+          key: 'ai.cloudProvider',
+          value: nextCloudProvider,
         });
         setMode(nextMode);
         setCloudProvider(nextCloudProvider);

@@ -351,6 +351,112 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Entity service not available');
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
+
+    // P10 — observation-write integration. The shared `mockServices` doesn't
+    // carry an `observationRepository`, so each P10 test registers a fresh
+    // factory wired to a per-test mock. Helper extracted to defuse the
+    // sonar "duplicated lines on new code" gate.
+    const setupObsHandler = (
+      observationCreate: ReturnType<typeof vi.fn>,
+      entityProps: Record<string, unknown> = {}
+    ) => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: entityProps,
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlers = new Map<string, any>();
+      const obsFactory = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlers.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(obsFactory, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        observationRepository: { create: observationCreate } as any,
+      });
+      return handlers.get('kg:entity:update');
+    };
+
+    it('P10: writes an audit observation when params.observation is provided', async () => {
+      const observationCreate = vi.fn();
+      const handlerConfig = setupObsHandler(observationCreate, {
+        linkedin_url: 'https://www.linkedin.com/in/jane',
+      });
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { linkedin_url: 'https://www.linkedin.com/in/jane' },
+        observation: {
+          type: 'linkedin_url_linked',
+          category: 'integration',
+          content:
+            'linkedin_url linked from LinkedIn search on 2026-05-13T22:55:00Z by user',
+          source: 'linkedin_tab_save_2026-05-13T22:55:00Z',
+          properties: { linkedin_url: 'https://www.linkedin.com/in/jane' },
+        },
+      });
+
+      expect(result.success).toBe(true);
+      expect(observationCreate).toHaveBeenCalledTimes(1);
+      const [observationArg] = observationCreate.mock.calls[0];
+      expect(observationArg).toMatchObject({
+        entity_id: 'entity-123',
+        type: 'linkedin_url_linked',
+        category: 'integration',
+        content:
+          'linkedin_url linked from LinkedIn search on 2026-05-13T22:55:00Z by user',
+        source: 'linkedin_tab_save_2026-05-13T22:55:00Z',
+        confidence: 1,
+      });
+      // ID is generated server-side via randomUUID — verify it's a
+      // non-empty string.
+      expect(typeof observationArg.id).toBe('string');
+      expect(observationArg.id.length).toBeGreaterThan(0);
+    });
+
+    it('P10: silently skips observation when params.observation is absent (back-compat)', async () => {
+      const observationCreate = vi.fn();
+      const handlerConfig = setupObsHandler(observationCreate);
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(observationCreate).not.toHaveBeenCalled();
+    });
+
+    it('P10: observation-write failure does NOT roll back the update or break the response', async () => {
+      const observationCreate = vi.fn().mockImplementation(() => {
+        throw new Error('DB connection lost');
+      });
+      const handlerConfig = setupObsHandler(observationCreate);
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Jane' },
+        observation: { type: 'test', content: 'test', source: 'test' },
+      });
+
+      // Update result is preserved despite the observation throw.
+      expect(result.success).toBe(true);
+      expect(observationCreate).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('kg:entity:delete Handler', () => {

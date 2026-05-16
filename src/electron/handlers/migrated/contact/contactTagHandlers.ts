@@ -7,12 +7,13 @@
  * - Get available tags across all contacts
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactTagHandlerServices } from './contact-tag-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
 import { EntityRepository } from '../../../../repositories/EntityRepository';
+import { isCompany, isContact } from '../../../../services/kg/entityType';
 
 /**
  * Update tags request params
@@ -36,7 +37,7 @@ interface GetAvailableTagsParams {
  */
 export function registerContactTagHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactTagHandlerServices
 ): void {
   // ===== UPDATE CONTACT TAGS =====
   factory.register({
@@ -72,7 +73,7 @@ export function registerContactTagHandlers(
       const contact = contactResult.data;
 
       // Verify it's a taggable entity type (Contact or Company)
-      if (contact.type !== 'Contact' && contact.type !== 'Company') {
+      if (!isContact(contact) && !isCompany(contact)) {
         return {
           success: false,
           error: 'Entity is not a taggable type (Contact or Company)',

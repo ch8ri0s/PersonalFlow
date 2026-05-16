@@ -12,7 +12,7 @@
  * - Update a saved path
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { BookmarkHandlerServices } from './bookmark-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { PathBookmarkService } from '../../../services/kg/PathBookmarkService';
@@ -23,7 +23,7 @@ let pathBookmarkService: PathBookmarkService | null = null;
  * Get or create PathBookmarkService instance
  */
 function getPathBookmarkService(
-  services: Services
+  services: BookmarkHandlerServices
 ): PathBookmarkService | null {
   if (!pathBookmarkService) {
     const entityService = services.kgEntityService;
@@ -49,7 +49,7 @@ const BOOKMARK_SERVICE_UNAVAILABLE = {
 
 export function registerBookmarkHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: BookmarkHandlerServices
 ): void {
   // Save Path
   factory.register({

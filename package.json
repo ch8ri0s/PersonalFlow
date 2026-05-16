@@ -1,17 +1,21 @@
 {
   "name": "personalflow",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
   "bin": {
     "pflow": "./dist-cli/cli/index.js"
   },
+  "files": [
+    "dist-cli/"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },
   "scripts": {
     "prepare": "husky",
+    "prepack": "npm run build:cli",
     "start": "node scripts/verify-native-modules.cjs && electron .",
     "predev": "node scripts/native-cache-manager.cjs ensure electron && node scripts/verify-native-modules.cjs",
     "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 npm run copy-native-deps && electron-vite dev",
@@ -47,7 +51,9 @@
     "build:signed:sectigo": "cross-env NODE_ENV=production TIMESTAMP_SERVER=http://timestamp.sectigo.com npm run build:signed",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
+    "build:extension-bundle": "node -e \"import('./scripts/build-extension-bundle.mjs').then(m => m.runCli())\"",
     "build:mcp": "npm run test:mcp && tsc -p tsconfig.mcp.json && echo '{\"type\":\"commonjs\"}' > dist-mcp/package.json",
+    "build:extension-zip": "node scripts/build-extension-zip.cjs",
     "build:publish": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=always",
     "build:draft": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=draft",
     "build:mac": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --mac",
@@ -138,12 +144,13 @@
     "test:perf:baseline": "npm run test:perf && node -e \"console.log('Baselines updated in tests/performance/baselines/')\"",
     "test:debug": "vitest --inspect-brk",
     "test:ci": "node scripts/rebuild-native.cjs node && vitest run --coverage",
-    "test:ci:unit": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vitest run --exclude='**/performance-benchmarks.test.ts' --reporter=verbose tests/unit",
+    "test:ci:unit": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vitest run --exclude='**/performance-benchmarks.test.ts' --reporter=verbose tests/unit 'src/**/*.{test,spec}.{js,ts,jsx,tsx}'",
     "test:ci:full": "cross-env NODE_OPTIONS=--max-old-space-size=8192 vitest run --reporter=verbose",
     "test:ci:coverage": "vitest run --coverage --reporter=verbose --pool=threads",
     "test:update-snapshots": "vitest run --update-snapshots",
     "test:ui": "vitest --ui",
     "test:e2e": "node scripts/native-cache-manager.cjs ensure electron && playwright test --project=electron && node scripts/native-cache-manager.cjs ensure node && cross-env NODE_OPTIONS=\"--import ./tests/e2e-extension/helpers/register-electron-stub.mjs\" playwright test --project=chrome-extension",
+    "test:e2e:ci": "node scripts/native-cache-manager.cjs ensure electron && playwright test --project=electron --grep-invert @visual && node scripts/native-cache-manager.cjs ensure node && cross-env NODE_OPTIONS=\"--import ./tests/e2e-extension/helpers/register-electron-stub.mjs\" playwright test --project=chrome-extension --grep-invert @visual",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:regression": "playwright test --grep @regression --grep-invert @slow",
     "test:e2e:regression:full": "playwright test --grep @regression",

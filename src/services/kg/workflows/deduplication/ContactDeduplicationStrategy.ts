@@ -717,6 +717,33 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
       overall = Math.max(overall, 0.95);
     }
 
+    // Same-full-name + different-emails bonus.
+    //
+    // Symmetric counterpart to the email-exact bonus above. That branch
+    // catches "same email, different first names" (Bob/Robert at one
+    // inbox). This branch catches "same full name, different emails"
+    // (one person with personal + work email).
+    //
+    // Without this, the email weight (0.35) penalty for differing emails
+    // can drag overall below the 0.85 threshold even when first_name and
+    // last_name are exact matches — e.g. Olivier Schaer at
+    // olivier@personalflow.ai vs olivier@schaer.id scored ~0.68 and was
+    // silently rejected.
+    //
+    // Conditions kept tight to avoid over-clustering distinct namesakes:
+    //  - fullNameScore === 1.0 (exact first+last; fuzzy matches don't qualify)
+    //  - both entities had email AND emails were different
+    //    (fieldScores.email === 0.0 means both had email — when one is
+    //     missing the field is skipped entirely upstream and never lands
+    //     in fieldScores)
+    //
+    // When both hold, we surface the pair just above threshold (0.87)
+    // rather than at high-confidence 0.95. The user reviews and confirms
+    // or dismisses — the previous behavior silently dropped these.
+    if (fullNameScore === 1 && fieldScores.email === 0) {
+      overall = Math.max(overall, 0.87);
+    }
+
     return {
       overall,
       fieldScores,

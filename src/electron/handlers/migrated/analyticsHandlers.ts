@@ -5,14 +5,14 @@
  * getStatus delegates to TelemetryService. PostHogService is a dumb pipe.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { AnalyticsHandlerServices } from './analytics-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getSharedTelemetryService } from './privacyHandlers';
 
 export function registerAnalyticsHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: AnalyticsHandlerServices
 ): void {
   // Analytics: Get Status — delegates to TelemetryService (single consent authority)
   factory.register({

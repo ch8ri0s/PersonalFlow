@@ -43,6 +43,7 @@ export interface Services {
   contactHydrationService: any | null; // ContactHydrationService - batch hydrate contacts with emails/phones
   kgSettingsService: any | null; // SettingsService - settings as KG entities
   kgUserService: any | null; // UserService - user management as KG entities
+  kgUserEmailService: any | null; // UserEmailService - user's owned emails via has_email relations
 
   // CSV BULK IMPORT SERVICES (Feature: 001-csv-bulk-import)
   csvParserService: any | null; // CSVParserService - CSV file parsing

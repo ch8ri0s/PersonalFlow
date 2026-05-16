@@ -151,9 +151,9 @@ export class SecureConfigService extends BaseService {
           client_secret: process.env.GOOGLE_CLIENT_SECRET || '',
           redirect_uri: process.env.GOOGLE_REDIRECT_URI || '', // Dynamic loopback URI set at runtime (RFC 8252)
           scopes: [
-            'https://www.googleapis.com/auth/gmail.readonly',
+            'https://www.googleapis.com/auth/gmail.metadata',
             'https://www.googleapis.com/auth/contacts.readonly',
-            'https://www.googleapis.com/auth/calendar.readonly',
+            'https://www.googleapis.com/auth/calendar.events.readonly',
             'https://www.googleapis.com/auth/userinfo.email',
           ],
         };

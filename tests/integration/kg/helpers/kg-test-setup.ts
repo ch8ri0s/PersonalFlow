@@ -23,6 +23,8 @@ import { BulkImportService } from '../../../../src/services/kg/workflows/BulkImp
 import { WorkflowExecutionService } from '../../../../src/services/kg/workflows/WorkflowExecutionService';
 import { MergeHistoryRepository } from '../../../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../../../src/types/IDatabaseAccess';
 
 // Full KG schema from migration
 export const KG_SCHEMA = `
@@ -41,8 +43,7 @@ export const KG_SCHEMA = `
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     deleted_at DATETIME,
     created_by TEXT,
-    updated_by TEXT,
-    encrypted_properties TEXT
+    updated_by TEXT
   );
 
   CREATE TABLE IF NOT EXISTS relations (
@@ -134,6 +135,19 @@ export const KG_SCHEMA = `
 
   CREATE INDEX IF NOT EXISTS idx_merge_history_target ON merge_history(target_entity_id);
   CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
+
+  -- Field provenance table for EntityMergeService (Story 39.1).
+  -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
+  CREATE TABLE IF NOT EXISTS entity_field_provenance (
+    entity_id  TEXT    NOT NULL,
+    field      TEXT    NOT NULL,
+    source     TEXT    NOT NULL,
+    confidence REAL    NOT NULL,
+    set_at     INTEGER NOT NULL,
+    PRIMARY KEY (entity_id, field),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
 `;
 
 /**
@@ -217,20 +231,28 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
   await contactRelationService.initialize();
 
   // Initialize workflow services with all required dependencies
-  const contactWorkflowService = new ContactWorkflowService(
-    dbService,
+  const contactWorkflowService = new ContactWorkflowService({
+    db: dbService,
     entityService,
     relationshipService,
     searchService,
     validationService,
     transactionManager,
-    contactRelationService
-  );
+    contactRelationService,
+  });
   await contactWorkflowService.initialize();
 
   // Create repositories for EntityMergeService
   const mergeHistoryRepo = new MergeHistoryRepository(dbService);
   const snapshotRepo = new ContactSnapshotRepository(dbService);
+  // FieldProvenanceRepository calls `db.prepare(...)` directly (it does
+  // not extend BaseRepository). The hand-rolled `dbService` and the basic
+  // `createDatabaseWrapper(db)` both lack `prepare`, so we pass the raw
+  // better-sqlite3 instance which provides `prepare(sql)` natively. This
+  // matches the `IDatabaseAccess.prepare` contract at runtime.
+  const fieldProvenanceRepo = new FieldProvenanceRepository(
+    db as unknown as IDatabaseAccess
+  );
 
   const deduplicationService = new DeduplicationService(dbService);
   await deduplicationService.initialize();
@@ -241,6 +263,7 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    fieldProvenanceRepo,
     deduplicationService,
   });
   await entityMergeService.initialize();

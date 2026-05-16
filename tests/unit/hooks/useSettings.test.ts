@@ -33,7 +33,7 @@ describe('useSettings', () => {
     // Default successful responses for settings operations
     window.kg = {
       invoke: vi.fn().mockImplementation((channel: string) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({
             success: true,
             data: {
@@ -70,7 +70,7 @@ describe('useSettings', () => {
         expect(result.current.isLoading).toBe(false);
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', {});
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:getAll', {});
       expect(result.current.settings).toMatchObject({
         language: 'en',
         theme: 'system',
@@ -99,7 +99,7 @@ describe('useSettings', () => {
     it('should map backend keys to UI keys correctly', async () => {
       window.kg = {
         invoke: vi.fn().mockImplementation((channel: string) => {
-          if (channel === 'kg:settings:get-all') {
+          if (channel === 'kg:settings:getAll') {
             return Promise.resolve({
               success: true,
               data: {
@@ -193,7 +193,7 @@ describe('useSettings', () => {
 
     it('should handle save errors with toast notification', async () => {
       window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({ success: true, data: {} });
         }
         return Promise.reject(new Error('Save failed'));
@@ -218,7 +218,7 @@ describe('useSettings', () => {
 
     it('should handle backend error response', async () => {
       window.kg.invoke = vi.fn().mockImplementation((channel: string) => {
-        if (channel === 'kg:settings:get-all') {
+        if (channel === 'kg:settings:getAll') {
           return Promise.resolve({ success: true, data: {} });
         }
         return Promise.resolve({ success: false, error: 'Validation error' });
@@ -310,7 +310,7 @@ describe('useSettings', () => {
         await result.current.loadSettings();
       });
 
-      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:get-all', {});
+      expect(window.kg.invoke).toHaveBeenCalledWith('kg:settings:getAll', {});
 
       await waitFor(() => {
         expect(result.current.settings.language).toBe('fr');

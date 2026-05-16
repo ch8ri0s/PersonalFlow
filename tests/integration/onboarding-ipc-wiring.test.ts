@@ -128,15 +128,22 @@ describe('Onboarding IPC Wiring', () => {
       );
       const listener = listenerCall[1];
 
-      // Simulate progress event
-      const progressData = {
+      // Simulate progress event with snake_case backend data (will be transformed to camelCase)
+      const backendProgressData = {
         status: 'scanning',
-        discoveredContacts: 10,
-        scannedEmails: 200,
+        discovered_contacts: 10,
+        scanned_emails: 200,
       };
-      listener({}, progressData);
+      listener({}, backendProgressData);
 
-      expect(callback).toHaveBeenCalledWith(progressData);
+      // Callback receives transformed camelCase data with all fields
+      expect(callback).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: 'scanning',
+          discoveredContacts: 10,
+          scannedEmails: 200,
+        })
+      );
     });
 
     it('gmailScan.onProgress unsubscribe removes listener', () => {

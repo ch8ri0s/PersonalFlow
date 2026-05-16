@@ -25,7 +25,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  RadioGroup,
   RadioGroupItem,
 } from '../../../ui';
 import type { AIMode } from './AIProvidersPanel.types';
@@ -86,11 +85,10 @@ export const AIProviderModeSelector: React.FC<ModeSelectorProps> = ({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <RadioGroup
-          value={mode}
-          onValueChange={onModeChange}
-          className="grid grid-cols-1 md:grid-cols-3 gap-3"
+        <div
+          role="radiogroup"
           aria-label={t('settings.aiProviders.mode.title')}
+          className="grid grid-cols-1 md:grid-cols-3 gap-3"
         >
           {MODE_OPTIONS.map((opt) => {
             const Icon = opt.icon;
@@ -98,11 +96,7 @@ export const AIProviderModeSelector: React.FC<ModeSelectorProps> = ({
             return (
               <div
                 key={opt.value}
-                // `value` is used by RadioGroup's cloneElement to wire
-                // onValueChange — the outer RadioGroup overwrites onClick
-                // via cloneElement, so we rely on that instead of a local
-                // handler here.
-                {...{ value: opt.value }}
+                onClick={() => onModeChange(opt.value)}
                 className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                   isSelected
                     ? 'border-primary bg-primary/5'
@@ -113,6 +107,7 @@ export const AIProviderModeSelector: React.FC<ModeSelectorProps> = ({
                 <RadioGroupItem
                   id={`${testIdBase}-mode-${opt.value}`}
                   value={opt.value}
+                  checked={isSelected}
                   data-testid={`${testIdBase}-mode-radio-${opt.value}`}
                 />
                 <div className="flex-1 space-y-1">
@@ -127,7 +122,7 @@ export const AIProviderModeSelector: React.FC<ModeSelectorProps> = ({
               </div>
             );
           })}
-        </RadioGroup>
+        </div>
       </CardContent>
     </Card>
   );

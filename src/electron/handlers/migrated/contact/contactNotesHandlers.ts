@@ -10,7 +10,7 @@
  * Story 17.1, Task 3
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactWorkflowHandlerServices } from '../contact-workflow-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 
@@ -22,7 +22,7 @@ export { extractWikiLinks } from '../../../../utils/wikiLinks';
  */
 export function registerContactNotesHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactWorkflowHandlerServices
 ): void {
   // ===== GET CONTACT NOTES =====
   factory.register({

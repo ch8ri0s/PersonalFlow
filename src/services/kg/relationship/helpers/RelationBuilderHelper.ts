@@ -69,10 +69,6 @@ export class RelationBuilderHelper {
       updatedProperties.strength = existing.strength;
     }
 
-    if (existing.source_metadata) {
-      updatedProperties.source_metadata = existing.source_metadata;
-    }
-
     return updatedProperties;
   }
 }

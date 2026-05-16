@@ -36,7 +36,7 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
     off: vi.fn(),
   },
   settingsClient: {
-    'get-all': (...args: any[]) => mockSettingsGetAll(...args),
+    getAll: (...args: any[]) => mockSettingsGetAll(...args),
     update: (...args: any[]) => mockSettingsUpdate(...args),
   },
 }));
@@ -185,12 +185,14 @@ describe('AIProvidersPanel — mode selector & sections', () => {
       });
     });
     await waitFor(() => {
-      expect(mockSettingsUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({
-          'ai.mode': 'cloud',
-          'ai.cloudProvider': 'anthropic',
-        })
-      );
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: 'ai.mode',
+        value: 'cloud',
+      });
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: 'ai.cloudProvider',
+        value: 'anthropic',
+      });
     });
   });
 
@@ -205,9 +207,10 @@ describe('AIProvidersPanel — mode selector & sections', () => {
       screen.getByTestId('ai-providers-panel-mode-option-ollama')
     );
     await waitFor(() => {
-      expect(mockSettingsUpdate).toHaveBeenCalledWith(
-        expect.objectContaining({ 'ai.mode': 'ollama' })
-      );
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: 'ai.mode',
+        value: 'ollama',
+      });
     });
   });
 

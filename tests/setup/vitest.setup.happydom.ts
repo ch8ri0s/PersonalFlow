@@ -244,6 +244,16 @@ if (typeof window !== 'undefined') {
           success: true,
           data: { completed: true, step: 0 },
         }),
+        getEmails: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        addEmail: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { id: 'mock-email-id' } }),
+        updateEmail: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: undefined }),
+        removeEmail: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: undefined }),
       },
 
       // Gmail scan operations (Story 5.2, used by Gmail onboarding Story 8-2)

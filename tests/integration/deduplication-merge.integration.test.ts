@@ -36,6 +36,8 @@ import { DeduplicationService } from '../../src/services/kg/workflows/deduplicat
 import { DuplicateGroupRepository } from '../../src/repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../src/repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../src/repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../src/repositories/FieldProvenanceRepository';
+import type { IDatabaseAccess } from '../../src/types/IDatabaseAccess';
 import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import { ContactHydrationService } from '../../src/services/kg/contacts/ContactHydrationService';
 import type { Entity } from '../../src/types/kg';
@@ -173,6 +175,19 @@ function initializeDeduplicationSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_merge_history_is_undone ON merge_history(is_undone);
     CREATE INDEX IF NOT EXISTS idx_contact_snapshots_entity ON contact_snapshots(entity_id);
     CREATE INDEX IF NOT EXISTS idx_contact_snapshots_merge ON contact_snapshots(merge_history_id);
+
+    -- Field provenance table for EntityMergeService (Story 39.1).
+    -- Mirrors src/database/migrations/20260514000000-create-entity-field-provenance.ts.
+    CREATE TABLE IF NOT EXISTS entity_field_provenance (
+      entity_id  TEXT    NOT NULL,
+      field      TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      confidence REAL    NOT NULL,
+      set_at     INTEGER NOT NULL,
+      PRIMARY KEY (entity_id, field),
+      FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
   `);
 }
 
@@ -218,13 +233,20 @@ async function setupTestContext(): Promise<TestContext> {
   );
   await duplicateReviewService.initialize();
 
-  // Initialize entity merge service (use wrapper for consistent db access)
+  // Initialize entity merge service (use wrapper for consistent db access).
+  // FieldProvenanceRepository calls `db.prepare(...)` directly; the basic
+  // `createDatabaseWrapper(db)` doesn't expose `prepare`, so we pass the
+  // raw better-sqlite3 instance which provides it natively.
+  const fieldProvenanceRepo = new FieldProvenanceRepository(
+    dbService.db as unknown as IDatabaseAccess
+  );
   const entityMergeService = new EntityMergeService(dbWrapper, {
     entityService,
     relationshipService,
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    fieldProvenanceRepo,
     deduplicationService,
   });
   await entityMergeService.initialize();
@@ -1506,19 +1528,19 @@ describe('Deduplication and Merge Integration Tests', () => {
       if (result.data!.duplicate_groups.length > 0) {
         const group = result.data!.duplicate_groups[0];
 
-        // Verify the group has the required minimum of 2 entities
-        expect(group.entity_ids).toBeDefined();
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        // Members live in the duplicate_group_members table; fetch via repo.
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
 
         // Verify our test contacts are in the group
-        const hasContact1 = group.entity_ids.includes(contact1.id);
-        const hasContact2 = group.entity_ids.includes(contact2.id);
+        const memberEntityIds = members.map((m) => m.entity_id);
+        const hasContact1 = memberEntityIds.includes(contact1.id);
+        const hasContact2 = memberEntityIds.includes(contact2.id);
         expect(hasContact1 || hasContact2).toBe(true);
       }
     });
 
-    // TODO: detectDuplicates return format changed - duplicate_groups is not in current API response
-    it.skip('should create duplicate group with 3 entities when 3 similar contacts exist', async () => {
+    it('should create duplicate group with 3 entities when 3 similar contacts exist', async () => {
       // Create three similar contacts with EXACT same email to ensure they're grouped
       const contact1 = await createContact(context.entityService, {
         first_name: 'Monica',
@@ -1556,13 +1578,12 @@ describe('Deduplication and Merge Integration Tests', () => {
       // If duplicates were detected, verify group has multiple entities
       if (result.data!.duplicate_groups.length > 0) {
         const group = result.data!.duplicate_groups[0];
-        expect(group.entity_ids).toBeDefined();
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
 
-    // TODO: detectDuplicates return format changed - duplicate_groups is not in current API response
-    it.skip('should populate entity_ids array in duplicate group for side-by-side comparison', async () => {
+    it('should populate entity_ids array in duplicate group for side-by-side comparison', async () => {
       // Create exact duplicate contacts
       const contact1 = await createContact(context.entityService, {
         first_name: 'Chandler',
@@ -1592,10 +1613,10 @@ describe('Deduplication and Merge Integration Tests', () => {
       if (result.data!.duplicate_groups.length > 0) {
         const group = result.data!.duplicate_groups[0];
 
-        // Critical assertion: entity_ids must have >= 2 for side-by-side comparison
-        expect(group.entity_ids).toBeDefined();
-        expect(Array.isArray(group.entity_ids)).toBe(true);
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        // Critical assertion: members must have >= 2 for side-by-side comparison
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(Array.isArray(members)).toBe(true);
+        expect(members.length).toBeGreaterThanOrEqual(2);
 
         // Verify confidence score is appropriate for high similarity
         expect(group.confidence_score).toBeGreaterThanOrEqual(0.8);
@@ -1705,8 +1726,10 @@ describe('Deduplication and Merge Integration Tests', () => {
           'skipped',
           'dismissed',
         ]).toContain(group.status);
-        expect(group.entity_ids).toBeDefined();
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+
+        // Members live in the duplicate_group_members table; fetch via repo.
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
 
@@ -1745,15 +1768,12 @@ describe('Deduplication and Merge Integration Tests', () => {
       for (const group of pendingGroups) {
         expect(group.status).toBe('pending');
         // Verify group has entity members
-        const members = await context.duplicateGroupRepo.findGroupMembers(
-          group.id
-        );
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
         expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
 
-    // TODO: detectDuplicates return format changed - duplicate_groups is not in current API response
-    it.skip('should filter duplicate groups by minimum confidence threshold', async () => {
+    it('should filter duplicate groups by minimum confidence threshold', async () => {
       // Create high-similarity duplicates
       const highSim1 = await createContact(context.entityService, {
         first_name: 'Gunther',
@@ -1794,7 +1814,8 @@ describe('Deduplication and Merge Integration Tests', () => {
       // All returned groups should have confidence >= 0.95
       for (const group of highThresholdResult.data!.duplicate_groups) {
         expect(group.confidence_score).toBeGreaterThanOrEqual(0.95);
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
 
@@ -1827,9 +1848,7 @@ describe('Deduplication and Merge Integration Tests', () => {
         const group = result.data!.duplicate_groups[0];
 
         // Retrieve group members from repository
-        const members = await context.duplicateGroupRepo.findGroupMembers(
-          group.id
-        );
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
 
         expect(members).toBeDefined();
         expect(members.length).toBeGreaterThanOrEqual(2);
@@ -1848,8 +1867,7 @@ describe('Deduplication and Merge Integration Tests', () => {
   });
 
   describe('Clean Slate Duplicate Detection (FR-042)', () => {
-    // TODO: detectDuplicates return format changed - duplicate_groups is not in current API response
-    it.skip('should create at most ONE group for 3 similar contacts with typo variations', async () => {
+    it('should create at most ONE group for 3 similar contacts with typo variations', async () => {
       // This test replicates the "Roger Fedrer" scenario from production:
       // 3 contacts with name variations should result in at most 1 duplicate group (not multiple)
       const contact1 = await createContact(context.entityService, {
@@ -1889,7 +1907,8 @@ describe('Deduplication and Merge Integration Tests', () => {
       if (result.data!.duplicate_groups.length === 1) {
         const group = result.data!.duplicate_groups[0];
         // Group should have 2+ entities (not create separate groups per entity)
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
 
@@ -1989,8 +2008,7 @@ describe('Deduplication and Merge Integration Tests', () => {
       );
     });
 
-    // TODO: detectDuplicates return format changed - duplicate_groups is not in current API response
-    it.skip('should consolidate matching entities via transitive closure (Union-Find) when detected', async () => {
+    it('should consolidate matching entities via transitive closure (Union-Find) when detected', async () => {
       // Test Union-Find transitive clustering: if A=B and B=C, then {A,B,C} in one group
       // Create chain of similar contacts where A matches B matches C
       const contactA = await createContact(context.entityService, {
@@ -2027,7 +2045,8 @@ describe('Deduplication and Merge Integration Tests', () => {
       if (result.data!.duplicate_groups.length === 1) {
         const group = result.data!.duplicate_groups[0];
         // Should consolidate all 3 into one group, not split into pairs
-        expect(group.entity_ids.length).toBeGreaterThanOrEqual(2);
+        const members = await context.duplicateGroupRepo.getMembers(group.id);
+        expect(members.length).toBeGreaterThanOrEqual(2);
       }
     });
   });

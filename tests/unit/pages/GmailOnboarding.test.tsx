@@ -346,8 +346,10 @@ describe('GmailOnboarding', () => {
         ).toBeInTheDocument();
       });
 
-      // The suggestions_created count (12) from createSuggestions mock
-      expect(screen.getByText('12')).toBeInTheDocument();
+      // Component displays max(discoveredContacts: 15, suggestions_created: 12) = 15
+      // — the live discovery counter is preserved when suggestions_created is lower
+      // (e.g. duplicates filtered, race with cancel). See GmailOnboarding.tsx.
+      expect(screen.getByText('15')).toBeInTheDocument();
       expect(screen.getByText('Contacts Found')).toBeInTheDocument();
       expect(screen.getByText('Companies Found')).toBeInTheDocument();
     }, 10000);
@@ -373,10 +375,10 @@ describe('GmailOnboarding', () => {
         expect(screen.getByTestId('gmail-continue-button')).toBeInTheDocument();
       });
 
-      expect(screen.getByText('Continue to Dashboard')).toBeInTheDocument();
+      expect(screen.getByText('Review Suggestions')).toBeInTheDocument();
     }, 10000);
 
-    it('completes onboarding and navigates to dashboard on Continue', async () => {
+    it('completes onboarding and navigates to suggestions on Continue', async () => {
       render(<GmailOnboarding />);
 
       await driveToDiscovery();
@@ -404,7 +406,7 @@ describe('GmailOnboarding', () => {
       await waitFor(() => {
         expect(mockCompleteOnboarding).toHaveBeenCalled();
       });
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard');
+      expect(mockNavigate).toHaveBeenCalledWith('/suggestions');
     }, 10000);
   });
 

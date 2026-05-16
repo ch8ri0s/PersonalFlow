@@ -10,7 +10,6 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
 import { logger } from './logger';
-import { getServices } from '../electron/serviceManager';
 
 // ESM-native __dirname
 const __filename = fileURLToPath(import.meta.url);
@@ -80,47 +79,21 @@ export class PromptLoader {
   }
 
   /**
-   * Get a specific prompt template, checking database first, then YAML files
+   * Get a specific prompt template from YAML files.
+   *
+   * NOTE: A custom-prompts-from-database branch existed here but was dead from
+   * both ends — the read called a non-existent method (`getSettings(category,
+   * keys[])`) which threw at runtime and silently fell through to YAML, AND
+   * the renderer writes `customPrompts` under a different key (`ai.customPrompts`)
+   * than the read attempted. Removed during Epic A3b (typed-accessor migration)
+   * after the typed `SettingsServiceFacade` surface confirmed `getSettings` was
+   * never available. To restore database-backed custom prompts, wire reads via
+   * `settingsService.getSetting('ai.customPrompts')` in a follow-up.
    */
   static async getPrompt(
     filename: string,
     promptName: string
   ): Promise<PromptTemplate> {
-    // First, try to get custom prompt from database
-    try {
-      const services = getServices();
-      if (services && services.kgSettingsService) {
-        const settingsResult = await services.kgSettingsService.getSettings(
-          'system',
-          ['customPrompts']
-        );
-        const customPrompts =
-          settingsResult.success && settingsResult.data
-            ? settingsResult.data.customPrompts || {}
-            : {};
-        const customPromptKey = `${filename}:${promptName}`;
-
-        if (customPrompts[customPromptKey]) {
-          // Return custom prompt from database
-          const config = await this.loadPrompts(filename);
-          const originalPrompt = config.prompts[promptName];
-
-          if (originalPrompt) {
-            return {
-              ...originalPrompt,
-              template: customPrompts[customPromptKey],
-            };
-          }
-        }
-      }
-    } catch (error) {
-      logger.debug(
-        'Failed to get custom prompt from database, falling back to YAML:',
-        { error }
-      );
-    }
-
-    // Fallback to YAML file
     const config = await this.loadPrompts(filename);
 
     if (!config.prompts[promptName]) {

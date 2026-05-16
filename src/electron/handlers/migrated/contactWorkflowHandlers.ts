@@ -4,7 +4,7 @@
  * Delegates to specialized sub-modules for better maintainability
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { ContactWorkflowHandlerServices } from './contact-workflow-services.types';
 import { logger } from '../../../utils/logger';
 
 // Import sub-module registration functions
@@ -24,7 +24,7 @@ import { registerContactBatchHandlers } from './contact/contactBatchHandlers';
  */
 export function registerContactWorkflowHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactWorkflowHandlerServices
 ): void {
   logger.info('Registering contact workflow handlers...');
 

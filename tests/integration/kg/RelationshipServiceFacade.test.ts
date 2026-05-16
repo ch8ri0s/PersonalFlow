@@ -222,6 +222,71 @@ describe('RelationshipServiceFacade Integration Tests', () => {
       });
     });
 
+    describe('endRelation', () => {
+      it('should atomically set valid_to AND is_current=0', async () => {
+        const entities = await seedEntities(db, [
+          EntityFactory.createContact(),
+          EntityFactory.createCompany(),
+        ]);
+
+        const created = await facade.createRelation({
+          from: entities[0].id,
+          to: entities[1].id,
+          type: 'works_at',
+          properties: { is_current: true, title: 'Engineer' },
+        });
+        expect(created.success).toBe(true);
+
+        const asOf = '2026-05-05T12:00:00.000Z';
+        const ended = await facade.endRelation(created.data!.id, asOf);
+
+        expect(ended.success).toBe(true);
+        expect(ended.data!.is_current).toBe(false);
+        expect(ended.data!.valid_to).toBeDefined();
+        expect(new Date(ended.data!.valid_to as any).toISOString()).toBe(asOf);
+
+        // Verify the row directly (bypassing facade is_current filtering)
+        const row = db.instance
+          .prepare('SELECT is_current, valid_to FROM relations WHERE id = ?')
+          .get(created.data!.id) as any;
+        expect(row.is_current).toBe(0);
+        expect(row.valid_to).toBe(asOf);
+      });
+
+      it('should fail for non-existent relation', async () => {
+        const result = await facade.endRelation(
+          'does-not-exist',
+          new Date().toISOString()
+        );
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/not found/i);
+      });
+
+      it('should fail for already-ended relation (idempotent on getRelation guard)', async () => {
+        const entities = await seedEntities(db, [
+          EntityFactory.createContact(),
+          EntityFactory.createCompany(),
+        ]);
+
+        const created = await facade.createRelation({
+          from: entities[0].id,
+          to: entities[1].id,
+          type: 'works_at',
+        });
+        await facade.endRelation(created.data!.id, '2026-01-01T00:00:00.000Z');
+
+        // Re-end: getRelation now returns null because is_current=0, so the
+        // primitive throws "not found" — providing built-in protection
+        // against accidental double-end.
+        const second = await facade.endRelation(
+          created.data!.id,
+          '2026-02-01T00:00:00.000Z'
+        );
+        expect(second.success).toBe(false);
+        expect(second.error).toMatch(/not found/i);
+      });
+    });
+
     describe('deleteRelation', () => {
       it('should delete relationship', async () => {
         const entities = await seedEntities(db, [

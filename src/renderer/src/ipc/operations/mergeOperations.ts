@@ -19,6 +19,13 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type {
+  GetMergeCandidatesResponse,
+  MergeWithFieldSelectionsResponse,
+  PreviewMergeResponse,
+  ValidateSelectionsResponse,
+  MergeFieldSelections,
+} from '../../../../../specs/004-merge-field-selection/contracts/merge-field-selection.contract';
 
 /**
  * Field value source options for merge selection
@@ -360,38 +367,43 @@ export interface MergeDirectOperations {
 
   /**
    * Get merge candidates for a duplicate group (direct API)
-   * Channel: merge:getCandidates
+   * Channel: merge:get-candidates
+   *
+   * Response keys are snake_case verbatim — mergeDirectClient is configured
+   * with `transformToCamelCase: false` (see clients.ts mergeDirectConfig).
    */
   getCandidates: (
     duplicateGroupId: string
-  ) => Promise<ServiceResult<Record<string, unknown>>>;
+  ) => Promise<GetMergeCandidatesResponse>;
 
   /**
    * Preview merge with field selections (direct API)
-   * Channel: merge:previewWithSelections
+   * Channel: merge:preview-with-selections
+   *
+   * `duplicateGroupId` and `fieldSelections` get snake_cased on the way out
+   * by mergeDirectClient's `transformToSnakeCase: true`.
    */
   previewWithSelections: (params: {
     duplicateGroupId: string;
-    fieldSelections: Record<string, unknown>;
-  }) => Promise<ServiceResult<Record<string, unknown>>>;
+    fieldSelections: MergeFieldSelections;
+  }) => Promise<PreviewMergeResponse>;
 
   /**
    * Execute merge with field selections (direct API)
-   * Channel: merge:executeWithSelections
+   * Channel: merge:execute-with-selections
    */
   executeWithSelections: (params: {
     duplicateGroupId: string;
     representativeEntityId: string;
     duplicateEntityIds: string[];
-    fieldSelections: Record<string, unknown>;
-  }) => Promise<ServiceResult<Record<string, unknown>>>;
+    fieldSelections: MergeFieldSelections;
+  }) => Promise<MergeWithFieldSelectionsResponse>;
 
   /**
    * Validate field selections before merge (direct API)
-   * Channel: merge:validateSelections
+   * Channel: merge:validate-selections
    */
-  validateSelections: (params: {
-    duplicateGroupId: string;
-    fieldSelections: Record<string, unknown>;
-  }) => Promise<ServiceResult<Record<string, unknown>>>;
+  validateSelections: (
+    selections: MergeFieldSelections
+  ) => Promise<ValidateSelectionsResponse>;
 }

@@ -4,14 +4,14 @@
  * Expose metrics via IPC for monitoring and debugging
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { MetricsHandlerServices } from './metrics-services.types';
 import { schemas } from '../../validation/schemas';
 import { metrics } from '../../../services/MetricsCollectionService';
 import { logger } from '../../../utils/logger';
 
 export function registerMetricsHandlers(
   factory: IPCHandlerFactory,
-  _services: Services
+  _services: MetricsHandlerServices
 ): void {
   // ===== GET ALL METRICS =====
   factory.register({

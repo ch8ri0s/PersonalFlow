@@ -422,7 +422,8 @@ export interface WorkflowContactOperations {
    * Channel: kg:workflow:createContact
    */
   createContact: (params: {
-    data: Record<string, unknown>;
+    contact_data: Record<string, unknown>;
+    create_relations?: boolean;
   }) => Promise<ServiceResult<unknown>>;
 
   /**

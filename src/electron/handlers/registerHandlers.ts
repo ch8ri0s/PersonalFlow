@@ -61,11 +61,18 @@ import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
+import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
+import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import { TransactionManager } from '../../services/kg/TransactionManager';
 import { MergeFieldSelectionService } from '../../services/kg/workflows/merge/MergeFieldSelectionService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 // GmailScanAdapter is now managed by GmailPlugin — no longer imported here
 
 let factory: IPCHandlerFactory | null = null;
+let linkedInTabBrowserService: LinkedInTabBrowserService | null = null;
 
 /**
  * Helper to register and log a handler module
@@ -89,7 +96,25 @@ function registerCoreHandlers(
   factory: IPCHandlerFactory,
   services: Services
 ): void {
-  registerAndLog('Entity handlers', factory, registerEntityHandlers, services);
+  // Construct ObservationRepository once and inject into the entity
+  // handler's narrow services bag via an adapter. P10 — optional audit
+  // observation on every `kg:entity:update` when the caller attaches an
+  // `observation` payload. Silently no-ops when `db` isn't ready (boot
+  // time).
+  const sharedObservationRepo = services.db
+    ? new ObservationRepository(services.db)
+    : null;
+  registerAndLog(
+    'Entity handlers',
+    factory,
+    (f, s) =>
+      registerEntityHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        entityProjectionService: s.entityProjectionService,
+        observationRepository: sharedObservationRepo,
+      }),
+    services
+  );
   registerAndLog(
     'Relation handlers',
     factory,
@@ -259,6 +284,30 @@ function registerIntegrationHandlers(
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
 
+  // Epic 39 — field provenance (Story 39.2)
+  if (services.db) {
+    const fieldProvenanceRepo = new FieldProvenanceRepository(services.db);
+    registerProvenanceHandlers(factory, {
+      kgProvenanceService: {
+        getByEntity: async (entityId) => {
+          try {
+            return {
+              success: true,
+              data: fieldProvenanceRepo.getByEntity(entityId),
+            };
+          } catch (error) {
+            return {
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+            };
+          }
+        },
+      },
+    });
+  } else {
+    registerProvenanceHandlers(factory, {});
+  }
+
   registerPrivacyAndExportHandlers(factory, services);
 }
 
@@ -331,7 +380,7 @@ function registerFactoryHandlers(
  */
 export async function registerHandlersWithFactory(
   services: Services,
-  _window: BrowserWindow
+  mainWindow: BrowserWindow
 ): Promise<void> {
   const startTime = Date.now();
 
@@ -348,6 +397,44 @@ export async function registerHandlersWithFactory(
   // Register all handlers using factory pattern
   try {
     factoryHandlerCount = registerFactoryHandlers(factory, services);
+
+    // Story 44.1: LinkedIn tab handlers depend on the BrowserWindow,
+    // so they live outside the standard `(factory, services)` signature.
+    // The service is instantiated lazily here (one per main window) and
+    // torn down by `shutdownHandlers`. We adapt the wider signature to
+    // `registerAndLog`'s `(factory, services)` callback shape — same
+    // pattern as the post-368383cf cleanup that retired the manual
+    // before/after handler-count diffs.
+    linkedInTabBrowserService ??= new LinkedInTabBrowserService();
+    const linkedInTabService = linkedInTabBrowserService;
+    // Story 44.3 — build the observation + transaction deps inline. The
+    // Services aggregate doesn't carry these directly; we construct
+    // them from the shared `db` handle. apply-diff's handler is the
+    // first IPC caller of ObservationRepository.
+    const linkedInTabObservationRepo = services.db
+      ? new ObservationRepository(services.db)
+      : null;
+    const linkedInTabTransactionManager = services.db
+      ? new TransactionManager(services.db)
+      : null;
+    registerAndLog(
+      'LinkedIn tab handlers',
+      factory,
+      (f, s) =>
+        registerLinkedInTabHandlers(f, linkedInTabService, mainWindow, {
+          kgEntityService: s.kgEntityService,
+          contactHydrationService: s.contactHydrationService ?? null,
+          // Story 44.3 deps — the same EntityServiceFacade satisfies
+          // both the read-only EntityLookupLike (resolver) and the
+          // wider EntityWriteServiceLike (apply-diff company create).
+          kgEntityWriteService: s.kgEntityService,
+          kgRelationshipService: s.kgRelationshipService,
+          observationRepository: linkedInTabObservationRepo,
+          transactionManager: linkedInTabTransactionManager,
+        }),
+      services
+    );
+    factoryHandlerCount = factory.getMetrics().totalHandlers;
 
     logger.info(`✅ All handlers: ${factoryHandlerCount} total registered`);
   } catch (error) {
@@ -376,6 +463,16 @@ export async function registerHandlersWithFactory(
  * Shutdown handler factory and cleanup
  */
 export async function shutdownHandlers(): Promise<void> {
+  if (linkedInTabBrowserService) {
+    try {
+      linkedInTabBrowserService.destroy();
+    } catch (error) {
+      logger.warn('Failed to destroy LinkedInTabBrowserService', {
+        error: (error as Error).message,
+      });
+    }
+    linkedInTabBrowserService = null;
+  }
   if (factory) {
     factory.unregisterAll();
     factory = null;

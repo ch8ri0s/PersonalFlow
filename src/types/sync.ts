@@ -89,6 +89,15 @@ export interface SyncResult {
   errors: number | string[];
   sync_states?: SyncState[];
   processing_time_ms?: number;
+  /**
+   * Counts of raw contact-method values that were skipped because they failed
+   * format validation (e.g. Exchange Legacy DNs in the email field of macOS
+   * Contacts). Skipped values are not errors — the parent contact still imports.
+   */
+  skipped_contact_methods?: {
+    invalid_emails: number;
+    invalid_phones: number;
+  };
 }
 
 /**

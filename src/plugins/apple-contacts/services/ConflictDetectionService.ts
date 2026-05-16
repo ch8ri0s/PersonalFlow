@@ -234,8 +234,13 @@ export class ConflictDetectionService {
       syncState,
       props: entity.properties || {},
       appleContact: appleContact as Record<string, any>,
+      // NOTE: use updated_at (re-stamped on every UPDATE) not valid_from
+      // (only ever set at creation, and not even mapped from rows today —
+      // see EntityRepository.update + helpers/EntityMapperHelper). Using
+      // valid_from caused 'newest' resolution to always lose to apple_value
+      // because local time stayed frozen / undefined.
       localModifiedAt:
-        entity.valid_from?.toString() || new Date().toISOString(),
+        entity.updated_at?.toString() || new Date().toISOString(),
       appleModifiedAt:
         (appleContact as any).modification_date ||
         (appleContact as any).modificationDate ||
@@ -299,8 +304,10 @@ export class ConflictDetectionService {
       appleContact: appleContact as Record<string, any>,
       fieldName: fieldResult.fieldName,
       appleField: fieldResult.appleField,
+      // See loadContactPair — updated_at is the maintained last-modified
+      // timestamp; valid_from is creation-only and not mapped from rows.
       localModifiedAt:
-        entityResult.data.valid_from?.toString() || new Date().toISOString(),
+        entityResult.data.updated_at?.toString() || new Date().toISOString(),
       appleModifiedAt:
         (appleContact as any).modification_date ||
         (appleContact as any).modificationDate ||

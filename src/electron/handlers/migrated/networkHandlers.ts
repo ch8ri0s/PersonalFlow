@@ -6,14 +6,14 @@
  * Exposes network status to the renderer process via IPC.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { NetworkHandlerServices } from './network-services.types';
 import { logger } from '../../../utils/logger';
 import { getMainWindow } from '../../windowManager';
 import { schemas } from '../../validation/schemas';
 
 export function registerNetworkHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: NetworkHandlerServices
 ): void {
   const networkStatusService = services.networkStatusService;
   if (!networkStatusService) {

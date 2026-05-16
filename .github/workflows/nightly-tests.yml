@@ -27,6 +27,12 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --ignore-scripts
+      # `--ignore-scripts` blocks electron's own postinstall (binary
+      # download), which leaves node_modules/electron unusable for any
+      # test that touches main-process code. Re-run only the project's
+      # own postinstall (electron-builder install-app-deps + native
+      # rebuild) — transitive scripts stay blocked.
+      - run: npm run postinstall
       - run: npm run rebuild:node
       - name: Run all tests with coverage
         run: npm run test:ci:full
@@ -51,6 +57,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --prefer-offline --ignore-scripts
+      - run: npm run postinstall
       - run: npm run rebuild:node
       - name: Run performance tests
         run: npm run test:perf

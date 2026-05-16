@@ -36,6 +36,7 @@ import { initializeCoreKgServices } from '../../electron/initialization/core-ser
 // User / Settings
 import { SettingsService } from '../../services/kg/SettingsService';
 import { UserService } from '../../services/kg/UserService';
+import { UserEmailService } from '../../services/kg/users/UserEmailService';
 
 // Workflows
 import { EntityMergeService } from '../../services/kg/workflows/EntityMergeService';
@@ -49,6 +50,7 @@ import { DeduplicationService } from '../../services/kg/workflows/deduplication/
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 
 // Type-only (used for cast)
 import type { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
@@ -280,7 +282,15 @@ export class CoreServiceRegistry {
     );
     await userService.initialize();
 
-    return { settingsService, userService };
+    const userEmailService = new UserEmailService(
+      infra.db,
+      kgCore.entityService,
+      kgCore.relationshipService,
+      userService
+    );
+    await userEmailService.initialize();
+
+    return { settingsService, userService, userEmailService };
   }
 
   /**
@@ -296,6 +306,7 @@ export class CoreServiceRegistry {
     // Repositories
     const mergeHistoryRepo = new MergeHistoryRepository(db);
     const snapshotRepo = new ContactSnapshotRepository(db);
+    const fieldProvenanceRepo = new FieldProvenanceRepository(db);
 
     // Duplicate management
     const deduplicationService = new DeduplicationService(db);
@@ -308,6 +319,7 @@ export class CoreServiceRegistry {
       transactionManager,
       mergeHistoryRepo,
       snapshotRepo,
+      fieldProvenanceRepo,
       deduplicationService,
     });
     await entityMergeService.initialize();
@@ -322,15 +334,15 @@ export class CoreServiceRegistry {
     await contactRelationService.initialize();
 
     // ContactWorkflowService
-    const contactWorkflowService = new ContactWorkflowService(
+    const contactWorkflowService = new ContactWorkflowService({
       db,
-      entityService,
+      entityService: entityService as unknown as EntityServiceFacade,
       relationshipService,
       searchService,
       validationService,
       transactionManager,
-      contactRelationService
-    );
+      contactRelationService,
+    });
     await contactWorkflowService.initialize();
 
     const duplicateGroupRepo = new DuplicateGroupRepository(db);

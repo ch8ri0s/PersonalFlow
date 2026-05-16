@@ -6,10 +6,12 @@
  * for the Contact Detail Page.
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactDetailHandlerServices } from './contact-detail-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
-import type { Entity, Relation } from '../../../../types/kg';
+import { isContact } from '../../../../services/kg/entityType';
+import type { Entity } from '../../../../types/kg';
+import type { Relation } from '../../../../services/kg/RelationshipService.types';
 
 /**
  * Company structure (camelCase for frontend) for employment
@@ -140,6 +142,8 @@ interface RawPhone {
   is_whatsapp?: boolean;
   isWhatsapp?: boolean;
   created_at?: string;
+  country?: string;
+  country_code?: string;
 }
 
 /**
@@ -160,23 +164,34 @@ function transformContactToFrontend(
     jobTitle: props.job_title || props.title || undefined,
     bio: props.bio || undefined,
     tags: props.tags || [],
-    emails: ((props.emails || []) as RawEmail[]).map((e, idx) => ({
-      id: e.id || `email-${idx}`,
-      contactId: entity.id,
-      email: e.address || e.email || '',
-      type: e.type || 'work',
-      isPrimary: e.is_primary || e.isPrimary || false,
-      createdAt: e.created_at || entity.created_at || new Date().toISOString(),
-    })),
-    phones: ((props.phones || []) as RawPhone[]).map((p, idx) => ({
-      id: p.id || `phone-${idx}`,
-      contactId: entity.id,
-      phone: p.number || p.phone || '',
-      type: p.type || 'mobile',
-      isPrimary: p.is_primary || p.isPrimary || false,
-      isWhatsapp: p.is_whatsapp || p.isWhatsapp || false,
-      createdAt: p.created_at || entity.created_at || new Date().toISOString(),
-    })),
+    // id must come from the hydrated has_email/has_phone relation entity.
+    // Entries lacking an id are dropped rather than given a synthetic one —
+    // a synthetic id would round-trip into update/remove payloads and fail
+    // silently against the backend (no relation has that to_entity_id).
+    emails: ((props.emails || []) as RawEmail[])
+      .filter((e) => !!e.id)
+      .map((e) => ({
+        id: e.id!,
+        contactId: entity.id,
+        email: e.address || e.email || '',
+        type: e.type || 'work',
+        isPrimary: e.is_primary || e.isPrimary || false,
+        createdAt:
+          e.created_at || entity.created_at || new Date().toISOString(),
+      })),
+    phones: ((props.phones || []) as RawPhone[])
+      .filter((p) => !!p.id)
+      .map((p) => ({
+        id: p.id!,
+        contactId: entity.id,
+        phone: p.number || p.phone || '',
+        type: p.type || 'mobile',
+        isPrimary: p.is_primary || p.isPrimary || false,
+        isWhatsapp: p.is_whatsapp || p.isWhatsapp || false,
+        country: p.country || p.country_code || undefined,
+        createdAt:
+          p.created_at || entity.created_at || new Date().toISOString(),
+      })),
     linkedin: props.linkedin_url || props.linkedin || undefined,
     twitter: props.twitter_handle || props.twitter || undefined,
     github: props.github || undefined,
@@ -255,7 +270,7 @@ function transformToNote(entity: Entity): ContactNote {
  */
 async function fetchBatchLastInteractions(
   contactIds: string[],
-  services: Services
+  services: ContactDetailHandlerServices
 ): Promise<Map<string, LastInteraction>> {
   const result = new Map<string, LastInteraction>();
 
@@ -358,7 +373,7 @@ async function fetchBatchLastInteractions(
  */
 async function fetchLastInteraction(
   contactId: string,
-  services: Services
+  services: ContactDetailHandlerServices
 ): Promise<LastInteraction> {
   // Get all interactions (notes via has_note, meetings/calls via participated_in)
   const interactionRelations =
@@ -420,7 +435,7 @@ async function fetchLastInteraction(
  */
 export function registerContactDetailHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactDetailHandlerServices
 ): void {
   // ===== GET CONTACT DETAIL =====
   factory.register({
@@ -460,7 +475,7 @@ export function registerContactDetailHandlers(
       const contactEntity = contactResult.data;
 
       // Verify it's a Contact type
-      if (contactEntity.type !== 'Contact') {
+      if (!isContact(contactEntity)) {
         return {
           success: false,
           error: 'Entity is not a Contact',

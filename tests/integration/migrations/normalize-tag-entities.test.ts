@@ -28,8 +28,7 @@ function createSchema(db: Database.Database): void {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       deleted_at DATETIME,
       created_by TEXT,
-      updated_by TEXT,
-      encrypted_properties TEXT
+      updated_by TEXT
     );
 
     CREATE TABLE IF NOT EXISTS relations (
@@ -128,9 +127,7 @@ describe('normalize-tag-entities migration', () => {
       )
       .get() as { id: string };
 
-    const vipRelations = relations.filter(
-      (r) => r.to_entity_id === vipTag.id
-    );
+    const vipRelations = relations.filter((r) => r.to_entity_id === vipTag.id);
     expect(vipRelations).toHaveLength(2);
     expect(vipRelations.map((r) => r.from_entity_id).sort()).toEqual([
       'c1',
@@ -146,7 +143,9 @@ describe('normalize-tag-entities migration', () => {
 
     await up(db);
 
-    const entity = db.prepare('SELECT properties FROM entities WHERE id = ?').get('c1') as {
+    const entity = db
+      .prepare('SELECT properties FROM entities WHERE id = ?')
+      .get('c1') as {
       properties: string;
     };
     const props = JSON.parse(entity.properties);
@@ -243,7 +242,9 @@ describe('normalize-tag-entities migration', () => {
 
     await up(db);
     const tagsAfterFirst = db
-      .prepare("SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1")
+      .prepare(
+        "SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1"
+      )
       .get() as { cnt: number };
     const relsAfterFirst = db
       .prepare(
@@ -254,7 +255,9 @@ describe('normalize-tag-entities migration', () => {
     // Run migration again
     await up(db);
     const tagsAfterSecond = db
-      .prepare("SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1")
+      .prepare(
+        "SELECT COUNT(*) as cnt FROM entities WHERE type = 'Tag' AND is_current = 1"
+      )
       .get() as { cnt: number };
     const relsAfterSecond = db
       .prepare(

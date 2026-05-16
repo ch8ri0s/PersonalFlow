@@ -4,14 +4,51 @@
  * Migrated from macContactHandlers.ts with Zod validation and rate limiting
  */
 import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { MacContactHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
+
+/**
+ * Display names used in `${X} not initialized` error messages so the exact
+ * strings the existing renderer-side tests assert against are preserved.
+ * Keys must stay in sync with MacContactHandlerServices.
+ */
+const SERVICE_DISPLAY_NAMES: Record<keyof MacContactHandlerServices, string> = {
+  appleSyncService: 'AppleContactsSyncService',
+  macContactsChangeService: 'MacContactsChangeService',
+  writeBackQueueService: 'WriteBackQueueService',
+  conflictDetectionService: 'ConflictDetectionService',
+  autoSyncScheduler: 'AppleContactsAutoSyncScheduler',
+  kgSettingsService: 'SettingsService',
+};
+
+/**
+ * Assert the named service is initialized — throws with the exact display
+ * string the existing tests assert against if not. Uses a TypeScript
+ * assertion clause so that callers can keep using `services.X.method()`
+ * downstream without an intermediate alias; TS narrows `services[K]` to
+ * non-null after the call returns.
+ *
+ * The throw is caught by each handler's `try { ... } catch (error: any)
+ * { return { success: false, error: error.message }; }` wrapper, producing
+ * exactly the same `{ success: false, error: "<DisplayName> not
+ * initialized" }` response shape the previous inline null-guards produced.
+ * This collapses 24 six-line guard blocks into 24 single-line calls.
+ */
+function assertService<K extends keyof MacContactHandlerServices>(
+  services: MacContactHandlerServices,
+  key: K
+): asserts services is MacContactHandlerServices &
+  Record<K, NonNullable<MacContactHandlerServices[K]>> {
+  if (!services[key]) {
+    throw new Error(`${SERVICE_DISPLAY_NAMES[key]} not initialized`);
+  }
+}
 
 // Helper function for status handlers
 function registerStatusHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:getStatus',
@@ -19,12 +56,7 @@ function registerStatusHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.getStatus();
       } catch (error: any) {
         logger.error('macContacts:getStatus error:', error);
@@ -39,12 +71,7 @@ function registerStatusHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.getPermissionStatus();
       } catch (error: any) {
         logger.error('macContacts:getPermissionStatus error:', error);
@@ -60,12 +87,7 @@ function registerStatusHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
 
         // Only allow in development mode
         if (process.env.NODE_ENV !== 'development') {
@@ -101,7 +123,7 @@ function registerStatusHandlers(
 // Helper function for permission handlers
 function registerPermissionHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:disconnect',
@@ -109,12 +131,7 @@ function registerPermissionHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.disconnect();
       } catch (error: any) {
         logger.error('[IPC Handler] macContacts:disconnect error:', error);
@@ -131,15 +148,7 @@ function registerPermissionHandlers(
       try {
         logger.info('[IPC Handler] macContacts:requestPermission called');
 
-        if (!services || !services.appleSyncService) {
-          logger.error(
-            '[IPC Handler] AppleContactsSyncService not initialized'
-          );
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
 
         const result = await services.appleSyncService.requestPermission();
         logger.debug('macContacts:requestPermission result', {
@@ -160,7 +169,7 @@ function registerPermissionHandlers(
 // Helper function for sync handlers
 function registerSyncHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:import',
@@ -168,12 +177,7 @@ function registerSyncHandlers(
     rateLimit: { maxRequests: 2, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.importContacts(params);
       } catch (error: any) {
         logger.error('macContacts:import error:', error);
@@ -188,12 +192,7 @@ function registerSyncHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.syncContacts(params);
       } catch (error: any) {
         logger.error('macContacts:sync error:', error);
@@ -208,12 +207,7 @@ function registerSyncHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         if (!(await isWriteBackEnabled(services))) {
           return { success: false, error: 'Write-back is not enabled' };
         }
@@ -231,7 +225,7 @@ function registerSyncHandlers(
 // Helper function for sync state handlers
 function registerSyncStateHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:getSyncStates',
@@ -239,12 +233,7 @@ function registerSyncStateHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.getSyncStates(params);
       } catch (error: any) {
         logger.error('macContacts:getSyncStates error:', error);
@@ -259,12 +248,7 @@ function registerSyncStateHandlers(
     rateLimit: { maxRequests: 2, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.resetAllImports();
       } catch (error: any) {
         logger.error('macContacts:resetAllImports error:', error);
@@ -279,12 +263,7 @@ function registerSyncStateHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services || !services.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.deleteSyncState(
           params.syncStateId
         );
@@ -299,7 +278,7 @@ function registerSyncStateHandlers(
 // Helper function for auto-sync scheduler handler (Story 9-5)
 function registerAutoSyncHandler(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:setAutoSync',
@@ -307,12 +286,7 @@ function registerAutoSyncHandler(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.kgSettingsService) {
-          return {
-            success: false,
-            error: 'SettingsService not initialized',
-          };
-        }
+        assertService(services, 'kgSettingsService');
         const settingResult = await services.kgSettingsService.setSetting({
           key: 'macContacts.autoSyncEnabled',
           value: params.enabled,
@@ -338,7 +312,7 @@ function registerAutoSyncHandler(
 // Helper function for change detection handlers (Story 9-2)
 function registerChangeDetectionHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:detectChanges',
@@ -346,12 +320,7 @@ function registerChangeDetectionHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services?.macContactsChangeService) {
-          return {
-            success: false,
-            error: 'MacContactsChangeService not initialized',
-          };
-        }
+        assertService(services, 'macContactsChangeService');
         return await services.macContactsChangeService.detectChanges();
       } catch (error: any) {
         logger.error('macContacts:detectChanges error:', error);
@@ -366,12 +335,7 @@ function registerChangeDetectionHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services?.macContactsChangeService) {
-          return {
-            success: false,
-            error: 'MacContactsChangeService not initialized',
-          };
-        }
+        assertService(services, 'macContactsChangeService');
         return await services.macContactsChangeService.getDetectedChanges();
       } catch (error: any) {
         logger.error('macContacts:getDetectedChanges error:', error);
@@ -386,12 +350,7 @@ function registerChangeDetectionHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.macContactsChangeService) {
-          return {
-            success: false,
-            error: 'MacContactsChangeService not initialized',
-          };
-        }
+        assertService(services, 'macContactsChangeService');
         return await services.macContactsChangeService.acceptChange(
           params.changeId
         );
@@ -408,12 +367,7 @@ function registerChangeDetectionHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.macContactsChangeService) {
-          return {
-            success: false,
-            error: 'MacContactsChangeService not initialized',
-          };
-        }
+        assertService(services, 'macContactsChangeService');
         return await services.macContactsChangeService.ignoreChange(
           params.changeId
         );
@@ -430,12 +384,7 @@ function registerChangeDetectionHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.macContactsChangeService) {
-          return {
-            success: false,
-            error: 'MacContactsChangeService not initialized',
-          };
-        }
+        assertService(services, 'macContactsChangeService');
         return await services.macContactsChangeService.acceptAllChanges(
           params.contactId
         );
@@ -452,12 +401,7 @@ function registerChangeDetectionHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services?.macContactsChangeService) {
-          return {
-            success: false,
-            error: 'MacContactsChangeService not initialized',
-          };
-        }
+        assertService(services, 'macContactsChangeService');
         return await services.macContactsChangeService.getChangeStats();
       } catch (error: any) {
         logger.error('macContacts:getChangeStats error:', error);
@@ -468,7 +412,9 @@ function registerChangeDetectionHandlers(
 }
 
 // Helper: check if write-back is enabled via settings
-async function isWriteBackEnabled(services: Services): Promise<boolean> {
+async function isWriteBackEnabled(
+  services: MacContactHandlerServices
+): Promise<boolean> {
   const result = await services.kgSettingsService?.getSetting(
     'macContacts.writeBackEnabled'
   );
@@ -478,7 +424,7 @@ async function isWriteBackEnabled(services: Services): Promise<boolean> {
 // Helper function for write-back and conflict resolution handlers (Story 9-3)
 function registerWriteBackHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   factory.register({
     channel: 'macContacts:getWriteBackStatus',
@@ -486,12 +432,7 @@ function registerWriteBackHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services?.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.getWriteBackQueueStats();
       } catch (error: any) {
         logger.error('macContacts:getWriteBackStatus error:', error);
@@ -506,12 +447,7 @@ function registerWriteBackHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         if (!(await isWriteBackEnabled(services))) {
           return { success: false, error: 'Write-back is not enabled' };
         }
@@ -529,12 +465,7 @@ function registerWriteBackHandlers(
     rateLimit: { maxRequests: 60, windowMs: 60000 },
     handler: async () => {
       try {
-        if (!services?.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         return await services.appleSyncService.getSyncStates({
           status: 'conflict',
         });
@@ -551,12 +482,7 @@ function registerWriteBackHandlers(
     rateLimit: { maxRequests: 30, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.conflictDetectionService) {
-          return {
-            success: false,
-            error: 'ConflictDetectionService not initialized',
-          };
-        }
+        assertService(services, 'conflictDetectionService');
         return await services.conflictDetectionService.resolveConflict(
           params.syncStateId,
           {
@@ -578,12 +504,7 @@ function registerWriteBackHandlers(
     rateLimit: { maxRequests: 10, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.conflictDetectionService) {
-          return {
-            success: false,
-            error: 'ConflictDetectionService not initialized',
-          };
-        }
+        assertService(services, 'conflictDetectionService');
         return await services.conflictDetectionService.resolveAllConflicts(
           params.syncStateId,
           params.strategy
@@ -601,12 +522,7 @@ function registerWriteBackHandlers(
     rateLimit: { maxRequests: 5, windowMs: 60000 },
     handler: async (params) => {
       try {
-        if (!services?.appleSyncService) {
-          return {
-            success: false,
-            error: 'AppleContactsSyncService not initialized',
-          };
-        }
+        assertService(services, 'appleSyncService');
         if (!(await isWriteBackEnabled(services))) {
           return { success: false, error: 'Write-back is not enabled' };
         }
@@ -625,7 +541,7 @@ function registerWriteBackHandlers(
 
 export function registerMacContactHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MacContactHandlerServices
 ): void {
   registerStatusHandlers(factory, services);
   registerPermissionHandlers(factory, services);

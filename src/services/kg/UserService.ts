@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable max-lines */
 import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 
 import { safeExecute } from '../../utils/modernErrorHandling';
-import type { Entity } from './EntityService.types';
-import * as crypto from 'crypto';
 import {
   initializeUserDefaults,
   initializeDefaultAdminUser,
@@ -18,12 +15,6 @@ import {
   getUserSettings,
   getUserConsents,
 } from './helpers/UserStatisticsHelper';
-import {
-  filterActiveSessions,
-  isSessionExpired,
-  buildSessionValidationResult,
-  updateSessionAccessTime,
-} from './helpers/UserSessionHelper';
 import {
   findUserForAuth,
   verifyUserActive,
@@ -38,83 +29,27 @@ import {
   buildUserUpdateData,
   deleteUserAccount,
 } from './helpers/UserCRUDHelper';
-import {
-  buildSessionEntityData,
-  getDefaultExpiration,
-} from './helpers/UserSessionCRUDHelper';
+import { UserSessionService } from './UserSessionService';
+import type {
+  UserOptions,
+  UserEntity,
+  SessionOptions,
+  SessionEntity,
+  AuthResult,
+  UserProfile,
+} from './UserService.types';
 
-export interface UserOptions {
-  username: string;
-  email: string;
-  full_name?: string;
-  password_hash?: string;
-  avatar_url?: string;
-  timezone?: string;
-  locale?: string;
-  metadata?: Record<string, any>;
-}
-
-export interface UserEntity extends Entity {
-  properties: {
-    username: string;
-    email: string;
-    full_name?: string;
-    password_hash?: string;
-    avatar_url?: string;
-    timezone?: string;
-    locale?: string;
-    is_active?: boolean;
-    last_login_at?: Date;
-    email_verified?: boolean;
-    two_factor_enabled?: boolean;
-    created_at?: Date;
-    updated_at?: Date;
-    metadata?: Record<string, any>;
-  };
-}
-
-export interface SessionOptions {
-  user_id: string;
-  session_token?: string;
-  expires_at?: Date;
-  metadata?: Record<string, any>;
-}
-
-export interface SessionEntity extends Entity {
-  properties: {
-    user_id: string;
-    session_token: string;
-    expires_at: Date;
-    last_accessed_at?: Date;
-    ip_address?: string;
-    user_agent?: string;
-    is_active?: boolean;
-    metadata?: Record<string, any>;
-  };
-}
-
-export interface AuthResult {
-  user: UserEntity;
-  session: SessionEntity;
-  token: string;
-}
-
-export interface UserProfile {
-  user: UserEntity;
-  preferences: Record<string, any>;
-  settings: Record<string, any>;
-  consents: Array<{
-    consent_type: string;
-    granted: boolean;
-    granted_at?: Date;
-  }>;
-  statistics: {
-    total_contacts: number;
-    total_companies: number;
-    total_meetings: number;
-    last_activity_at?: Date;
-  };
-}
+// Re-export the canonical types so existing importers (the helper files
+// in `./helpers/` and any future ones) that grab them from `'../UserService'`
+// keep resolving. Declarations themselves live in `./UserService.types`.
+export type {
+  UserOptions,
+  UserEntity,
+  SessionOptions,
+  SessionEntity,
+  AuthResult,
+  UserProfile,
+} from './UserService.types';
 
 /**
  * ARCHITECTURAL POLICY: NO ACCOUNT REQUIRED
@@ -124,7 +59,7 @@ export interface UserProfile {
  * user. Core app features must remain accessible without any sign-up or login.
  */
 export class UserService extends BaseService {
-  private activeSessions = new Map<string, SessionEntity>();
+  private readonly sessions: UserSessionService;
 
   constructor(
     db: IDatabaseAccess,
@@ -132,6 +67,7 @@ export class UserService extends BaseService {
     private settingsService: any // Will be injected
   ) {
     super('UserService', db as any);
+    this.sessions = new UserSessionService(entityService);
   }
 
   protected async initializeService(): Promise<void> {
@@ -300,44 +236,12 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Create a new session for a user
+   * Create a new session for a user (delegated to {@link UserSessionService}).
    */
-  async createSession(
+  createSession(
     options: SessionOptions
   ): Promise<ServiceResult<SessionEntity>> {
-    return safeExecute(
-      async () => {
-        const { user_id, session_token, expires_at, metadata } = options;
-
-        const token = session_token || this.generateSessionToken();
-        const expiration = getDefaultExpiration(expires_at);
-
-        const createResult = await this.entityService.createEntity(
-          {
-            type: 'Session',
-            name: `Session for user ${user_id}`,
-            data: buildSessionEntityData(user_id, token, expiration, metadata),
-          },
-          {
-            service: this.serviceName,
-            operation: 'createSession',
-          }
-        );
-
-        if (!createResult.data) {
-          throw new Error('Failed to create session entity');
-        }
-
-        const session = createResult.data as SessionEntity;
-        this.activeSessions.set(token, session);
-
-        return session;
-      },
-      {
-        service: this.serviceName,
-        operation: 'operation',
-      }
-    );
+    return this.sessions.createSession(options);
   }
 
   /**
@@ -383,161 +287,27 @@ export class UserService extends BaseService {
   }
 
   /**
-   * Validate a session token
+   * Validate a session token (delegated to {@link UserSessionService}).
    */
-  async validateSession(
+  validateSession(
     token: string
   ): Promise<ServiceResult<{ user: UserEntity; session: SessionEntity }>> {
-    return safeExecute(
-      async () => {
-        // Check cache first
-        let session = this.activeSessions.get(token);
-
-        if (!session) {
-          // Look up in database
-          const searchResult = await this.entityService.queryEntities(
-            {
-              type: 'Session',
-              properties: { session_token: token },
-              limit: 1,
-            },
-            {
-              service: this.serviceName,
-              operation: 'validateSession',
-            }
-          );
-
-          const sessions = searchResult.data?.entities ?? [];
-          if (sessions.length === 0) {
-            throw new Error('Invalid session token');
-          }
-
-          session = sessions[0] as SessionEntity;
-        }
-
-        // Check if session is expired
-        if (isSessionExpired(session)) {
-          await this.deleteSession(token);
-          throw new Error('Session expired');
-        }
-
-        // Check if session is active
-        if (!session.properties.is_active) {
-          throw new Error('Session is inactive');
-        }
-
-        // Get user
-        const userResult = await this.getUser(session.properties.user_id);
-        if (!userResult.data) {
-          throw new Error('User not found');
-        }
-
-        // Update last accessed time
-        const updatedSessionData = updateSessionAccessTime(session);
-
-        await this.entityService.updateEntity({
-          id: session.id,
-          data: updatedSessionData,
-          userId: session.properties.user_id,
-        });
-
-        // Update cache
-        session.properties = updatedSessionData;
-        this.activeSessions.set(token, session);
-
-        return buildSessionValidationResult(userResult.data, session);
-      },
-      {
-        service: this.serviceName,
-        operation: 'userOperation',
-      }
-    );
+    return this.sessions.validateSession(token);
   }
 
-  /**
-   * Delete a session (logout)
-   */
-  async deleteSession(token: string): Promise<ServiceResult<void>> {
-    return safeExecute(
-      async () => {
-        // Remove from cache
-        this.activeSessions.delete(token);
-
-        // Find and delete session entity
-        const searchResult = await this.entityService.queryEntities(
-          {
-            type: 'Session',
-            properties: { session_token: token },
-            limit: 1,
-          },
-          {
-            service: this.serviceName,
-            operation: 'deleteSession',
-          }
-        );
-
-        const sessions = searchResult.data?.entities ?? [];
-        if (sessions.length > 0) {
-          await this.entityService.deleteEntity(sessions[0].id);
-        }
-      },
-      {
-        service: this.serviceName,
-        operation: 'operation',
-      }
-    );
+  /** Delete a session (delegated). */
+  deleteSession(token: string): Promise<ServiceResult<void>> {
+    return this.sessions.deleteSession(token);
   }
 
-  /**
-   * Get all active sessions for a user
-   */
-  async getUserSessions(
-    userId: string
-  ): Promise<ServiceResult<SessionEntity[]>> {
-    return safeExecute(
-      async () => {
-        const searchResult = await this.entityService.queryEntities(
-          {
-            type: 'Session',
-            properties: { user_id: userId, is_active: true },
-          },
-          {
-            service: this.serviceName,
-            operation: 'getUserSessions',
-          }
-        );
-
-        return filterActiveSessions(
-          searchResult.data?.entities || [],
-          new Date()
-        );
-      },
-      {
-        service: this.serviceName,
-        operation: 'operation',
-      }
-    );
+  /** Get all active sessions for a user (delegated). */
+  getUserSessions(userId: string): Promise<ServiceResult<SessionEntity[]>> {
+    return this.sessions.getUserSessions(userId);
   }
 
-  /**
-   * Revoke all sessions for a user
-   */
-  async revokeAllUserSessions(userId: string): Promise<ServiceResult<void>> {
-    return safeExecute(
-      async () => {
-        const sessions = await this.getUserSessions(userId);
-
-        if (sessions.data) {
-          for (const session of sessions.data) {
-            await this.deleteSession(session.properties.session_token);
-          }
-        }
-      },
-      {
-        service: this.serviceName,
-        operation: 'revokeAllUserSessions',
-      }
-    );
+  /** Revoke (delete) every active session for a user (delegated). */
+  revokeAllUserSessions(userId: string): Promise<ServiceResult<void>> {
+    return this.sessions.revokeAllUserSessions(userId);
   }
 
   /**
@@ -615,13 +385,6 @@ export class UserService extends BaseService {
         operation: 'deleteUser',
       }
     );
-  }
-
-  // Private helper methods
-
-  private generateSessionToken(): string {
-    // Use cryptographically secure random bytes for session tokens
-    return crypto.randomBytes(32).toString('base64url');
   }
 
   private async initializeUserSystem(): Promise<void> {

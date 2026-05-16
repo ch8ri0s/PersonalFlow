@@ -10,6 +10,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useState, useEffect } from 'react';
 import { relationDirectClient } from '../../../ipc/clients';
+import { isCompany, isContact } from '../../../../../services/kg/entityType';
 import { logger } from '../../../utils/logger';
 import {
   transformRelationType,
@@ -181,9 +182,7 @@ export function useGraphData({
           }
 
           const preserveIds = !hasRelationFilter
-            ? new Set(
-                nodes.filter((n) => n.type === 'Contact').map((n) => n.id)
-              )
+            ? new Set(nodes.filter(isContact).map((n) => n.id))
             : undefined;
           nodes = removeOrphanedNodes(nodes, edges, preserveIds);
 
@@ -267,7 +266,7 @@ export function useGraphData({
           size:
             node.entity.id === targetEntityId
               ? 25
-              : node.entity.type === 'Company'
+              : isCompany(node.entity)
                 ? 20
                 : 15,
         }));

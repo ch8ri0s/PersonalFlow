@@ -450,6 +450,15 @@ interface IntelligenceOperations {
   embeddingResult: (params: {
     request_id: string;
   }) => Promise<ServiceResult<EmbeddingResult>>;
+  embeddingCoverage: (params?: {
+    entity_types?: string[];
+  }) => Promise<ServiceResult>;
+  embeddingBackfill: (params?: {
+    entity_types?: string[];
+    batch_size?: number;
+    max_total?: number;
+    priority?: number;
+  }) => Promise<ServiceResult>;
 
   // AI provider status
   getAIStatus: () => Promise<ServiceResult<AIStatus>>;
@@ -694,12 +703,13 @@ interface _DataSourceOperations {
   >;
 }
 
-// Gmail scan types (Story 5.2, enhanced Story 5.6)
+// Gmail scan types (Story 5.2, enhanced Story 5.6, extended Story 5.12)
 interface GmailScanProgress {
   status: 'idle' | 'scanning' | 'completed' | 'cancelled' | 'error';
   totalEmails: number;
   scannedEmails: number;
   discoveredContacts: number;
+  discoveredCompanies?: number;
   duplicatesSkipped: number;
   startedAt: string;
   estimatedRemainingSeconds?: number;
@@ -708,12 +718,18 @@ interface GmailScanProgress {
   /** Story 5.6: Rate limit status */
   rateLimited?: boolean;
   rateLimitRetryInSeconds?: number;
+  /** Story 5.12: Count of senders dropped by inline classifier (noise filter) */
+  noiseFiltered?: number;
 }
 
 interface GmailScanOperations {
   start: (params?: {
     incremental?: boolean;
     max_emails?: number; // snake_case matches backend IPC schema
+    /** Story 5.12: ISO datetime — only scan messages after this point */
+    since?: string;
+    /** Story 5.12: Stop scanning once this many unique senders have been discovered */
+    max_unique_senders?: number;
   }) => Promise<ServiceResult<void>>;
   getProgress: () => Promise<ServiceResult<GmailScanProgress>>;
   cancel: () => Promise<ServiceResult<void>>;
@@ -1065,6 +1081,9 @@ interface KGApi {
   };
   duplicate: Record<string, (...args: any[]) => Promise<any>>;
   merge: Record<string, (...args: any[]) => Promise<any>>;
+  provenance: {
+    getByEntity: (entityId: string) => Promise<any>;
+  };
   'enrichment:get-history'?: (...args: any[]) => Promise<any>;
 }
 

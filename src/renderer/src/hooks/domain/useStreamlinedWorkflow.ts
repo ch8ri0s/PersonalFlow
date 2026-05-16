@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { contactClient, workflowContactClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import { useUnifiedMutation } from './useUnifiedData';
+import {
+  detectCountry,
+  getRendererDefaultCountry,
+} from '../../utils/phoneFormatter';
 import type {
   StreamlinedContactData,
   WorkflowOptions,
@@ -100,15 +104,25 @@ export function computePhoneDiff(
   const origById = new Map(original.filter((p) => p.id).map((p) => [p.id!, p]));
   const currById = new Map(current.filter((p) => p.id).map((p) => [p.id!, p]));
 
+  // For brand-new phone rows the form doesn't stamp countryCode onto
+  // the entry, so fall back to a best-effort detection from the typed
+  // value (respects the + prefix) and ultimately to the user's
+  // preferred region set on the formatter.
   const add = current
     .filter((p) => !p.id)
     .filter((p) => p.value)
-    .map((p) => ({
-      number: p.value,
-      is_primary: p.isPrimary || false,
-      type: p.type || 'mobile',
-      country_code: p.countryCode || '',
-    }));
+    .map((p) => {
+      const country =
+        p.countryCode ||
+        detectCountry(p.value || '') ||
+        getRendererDefaultCountry();
+      return {
+        number: p.value,
+        is_primary: p.isPrimary || false,
+        type: p.type || 'mobile',
+        country_code: country || '',
+      };
+    });
 
   const remove = original
     .filter((p) => p.id && !currById.has(p.id!))

@@ -7,6 +7,7 @@ import type { ServiceResult } from '../../../types/services';
 import type { Entity } from '../EntityService.types';
 import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
+import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
 import type { TransactionManager } from '../TransactionManager';
 import type {
   QueryRelationOptions,
@@ -34,6 +35,15 @@ export interface EntityServiceLike {
     userId?: string
   ): Promise<ServiceResult<{ deleted: boolean; entityId: string }>>;
   getEntitiesByType(type: string): Promise<ServiceResult<Entity[]>>;
+  /**
+   * Flip is_current=1 on the most recent soft-deleted row for this entity ID.
+   * Used by undoMerge to restore source entities to their original UUIDs
+   * (rather than creating clones via createEntity).
+   */
+  restoreSoftDeletedEntityById(
+    id: string,
+    userId?: string
+  ): Promise<ServiceResult<boolean>>;
 }
 
 /** Minimal interface for RelationshipService dependency */
@@ -82,6 +92,7 @@ export interface EntityMergeServiceDependencies {
   transactionManager: TransactionManager;
   mergeHistoryRepo: MergeHistoryRepository;
   snapshotRepo: ContactSnapshotRepository;
+  fieldProvenanceRepo: FieldProvenanceRepository;
   /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
   deduplicationService: import('../workflows/deduplication/DeduplicationService').DeduplicationService;
 }

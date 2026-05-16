@@ -4,7 +4,15 @@
 import type { Entity } from '../../../types/kg';
 import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
 import { normalizeEmail } from '../../../utils/validationUtils';
+import { cosineSimilarity } from '../../ai/helpers/TransformersHelpers';
 import * as fuzz from 'fuzzball';
+
+/**
+ * Cosine-similarity threshold above which a candidate pair earns the
+ * `embedding_similar` reason (Story 45.4 / Story 4.1a). 0.85 is the
+ * substrate-spec default; user-tunable threshold UI is deferred.
+ */
+export const EMBEDDING_SIMILAR_COSINE_THRESHOLD = 0.85;
 
 export function checkEmailExactMatch(
   contact1: Entity,
@@ -87,6 +95,50 @@ export function checkPhoneMatch(
       });
     }
   }
+}
+
+/**
+ * Story 45.4 / Story 4.1a — populate the `embedding_similar` match reason
+ * when both contacts have a stored embedding BLOB and their cosine
+ * similarity meets the threshold. Skips silently when either embedding is
+ * missing (the pair is re-evaluated on the next dedup pass once both
+ * embeddings land via Story 45.3's pipeline).
+ *
+ * Cost is bounded by the candidate-pair count from blocking, NOT entity
+ * count squared, so the Story 4.1 30s/1000-entity AC is preserved.
+ */
+export function checkEmbeddingSimilar(
+  contact1: Entity,
+  contact2: Entity,
+  reasons: MatchReason[]
+): void {
+  const e1 = contact1.embedding;
+  const e2 = contact2.embedding;
+  if (!e1 || !e2) return;
+
+  const v1 = bufferToFloat32(e1);
+  const v2 = bufferToFloat32(e2);
+  if (v1.length === 0 || v1.length !== v2.length) return;
+
+  const sim = cosineSimilarity(v1, v2);
+  if (sim >= EMBEDDING_SIMILAR_COSINE_THRESHOLD) {
+    reasons.push({
+      type: 'embedding_similar',
+      field: 'embedding',
+      similarity: sim,
+      details: `Semantic similarity: ${Math.round(sim * 100)}%`,
+    });
+  }
+}
+
+/**
+ * Reinterpret a SQLite BLOB-as-Buffer as a Float32Array view over the same
+ * underlying bytes. Zero-copy when byteOffset/length are aligned, which
+ * better-sqlite3's Buffer payload always is.
+ */
+function bufferToFloat32(buf: Buffer): Float32Array {
+  if (buf.byteLength % 4 !== 0) return new Float32Array(0);
+  return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
 }
 
 export function calculateMultiStrategyConfidence(

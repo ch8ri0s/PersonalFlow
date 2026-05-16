@@ -73,11 +73,7 @@ export const GraphModeCanvas: React.FC = () => {
 
       <Suspense fallback={null}>
         {graphMode.nodeDetailOpen && graphMode.selectedNodeId && (
-          <NodeDetailOverlay
-            entityId={graphMode.selectedNodeId}
-            nodeLabel={graphMode.selectedNodeLabel ?? undefined}
-            nodeEntityType={graphMode.selectedNodeEntityType ?? undefined}
-          />
+          <NodeDetailOverlay entityId={graphMode.selectedNodeId} />
         )}
       </Suspense>
     </div>

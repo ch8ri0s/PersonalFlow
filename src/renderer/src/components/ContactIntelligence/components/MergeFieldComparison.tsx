@@ -7,6 +7,9 @@ import {
   getFieldValue,
   formatDate,
 } from '../utils/mergeModalHelpers';
+import { SourceProvenanceBadge } from './SourceProvenanceBadge';
+import { PreAuditMarker } from './PreAuditMarker';
+import type { FieldProvenanceRow } from '../../../../../types/merge-source';
 
 interface MergeFieldComparisonProps {
   field: string;
@@ -17,6 +20,7 @@ interface MergeFieldComparisonProps {
   customMerge: any;
   onFieldSelection: (field: string, source: 'primary' | 'duplicate') => void;
   tIntelligence: (key: string, params?: any) => string;
+  provenance?: FieldProvenanceRow[];
 }
 
 export const MergeFieldComparison: React.FC<MergeFieldComparisonProps> = ({
@@ -28,6 +32,7 @@ export const MergeFieldComparison: React.FC<MergeFieldComparisonProps> = ({
   customMerge,
   onFieldSelection,
   tIntelligence,
+  provenance,
 }) => {
   const Icon = getFieldIcon(field);
   const primaryValue = getFieldValue(primaryContact, field);
@@ -35,6 +40,8 @@ export const MergeFieldComparison: React.FC<MergeFieldComparisonProps> = ({
   const isConflict = conflictFields.includes(field);
   const selectedValue =
     customMerge?.[field] || getFieldValue(suggestedMerge, field);
+  const fieldProvenance = provenance?.find((p) => p.field === field);
+  const showPreAuditMarker = provenance !== undefined && !fieldProvenance;
 
   if (!primaryValue && !duplicateValue) return null;
 
@@ -67,6 +74,14 @@ export const MergeFieldComparison: React.FC<MergeFieldComparisonProps> = ({
             {tIntelligence('conflictBadge')}
           </Badge>
         )}
+        {fieldProvenance && (
+          <SourceProvenanceBadge
+            source={fieldProvenance.source}
+            setAt={fieldProvenance.set_at}
+            t={tIntelligence}
+          />
+        )}
+        {showPreAuditMarker && <PreAuditMarker t={tIntelligence} />}
       </div>
 
       <div

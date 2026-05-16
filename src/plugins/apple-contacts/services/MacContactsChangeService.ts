@@ -24,6 +24,7 @@ export interface ChangeServiceDependencies {
     updateEntity: (id: string, updates: Record<string, any>) => Promise<any>;
     createEntity: (type: string, data: Record<string, any>) => Promise<any>;
     findByName: (type: string, name: string) => Promise<any>;
+    deleteEntity: (id: string, userId?: string) => Promise<any>;
   };
   relationshipService: {
     getRelations: (
@@ -31,6 +32,16 @@ export interface ChangeServiceDependencies {
       filter?: Record<string, any>
     ) => Promise<any[]>;
     updateRelation: (id: string, updates: Record<string, any>) => Promise<any>;
+    /**
+     * Atomically end a relation: sets `valid_to = asOfDate` and `is_current = 0`
+     * in one SQL statement. Required because `updateRelation` silently drops
+     * `is_current` and folds non-typed fields into the `properties` JSON.
+     */
+    endRelation: (
+      id: string,
+      asOfDate: string,
+      userId?: string
+    ) => Promise<any>;
     createRelation: (options: {
       from: string;
       to: string;
@@ -113,10 +124,11 @@ export class MacContactsChangeService {
       } else if (change.change_type === 'new_fields') {
         await this.applyFieldChange(change);
       } else if (change.change_type === 'deleted') {
-        await this.deps.entityService.updateEntity(change.contact_id, {
-          is_current: 0,
-          valid_to: new Date().toISOString(),
-        });
+        // Canonical soft-delete via EntityService — sets is_current=0 + deleted_at.
+        // Previously called updateEntity({ is_current: 0, valid_to }) which was a
+        // silent no-op: those fields are not in EntityRepository.update()'s
+        // allowlist and got folded into the entity's properties JSON instead.
+        await this.deps.entityService.deleteEntity(change.contact_id);
       }
 
       await this.deps.changeQueueRepo.updateStatus(changeId, 'applied');
@@ -279,7 +291,11 @@ export class MacContactsChangeService {
       ? (jobTitleDiff.new_value as string)
       : undefined;
 
-    // 1. End old works_at relationships
+    // 1. End old works_at relationships.
+    // RelationshipQueryService honors `is_current: true` (RelationRepository
+    // .queryRelations passes the flag through filterCurrentRows), so this
+    // returns active works_at edges only — historical/already-ended rows
+    // remain untouched.
     const oldRelations = await this.deps.relationshipService.getRelations(
       change.contact_id,
       { relation_type: 'works_at', is_current: true }
@@ -287,10 +303,10 @@ export class MacContactsChangeService {
     const today = new Date().toISOString().split('T')[0];
 
     for (const rel of oldRelations) {
-      await this.deps.relationshipService.updateRelation(rel.id, {
-        is_current: false,
-        end_date: today,
-      });
+      // endRelation is the canonical "close as of date" primitive: writes
+      // valid_to + is_current=0 atomically. Previously called updateRelation
+      // which silently dropped is_current and folded end_date into properties JSON.
+      await this.deps.relationshipService.endRelation(rel.id, today);
     }
 
     // 2. Find or create new company

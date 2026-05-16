@@ -46,7 +46,6 @@ describe('SC-005: Detection Rate Test', () => {
         properties TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'test',
-        encrypted_properties BLOB,
         embedding BLOB,
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL,
@@ -110,10 +109,12 @@ describe('SC-005: Detection Rate Test', () => {
     };
 
     const now = new Date().toISOString();
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
       VALUES (?, 'Contact', ?, ?, 1, ?, ?)
-    `).run(id, name, JSON.stringify(properties), now, now);
+    `
+    ).run(id, name, JSON.stringify(properties), now, now);
 
     testEntityIds.push(id);
     return id;
@@ -125,7 +126,11 @@ describe('SC-005: Detection Rate Test', () => {
       const phone = '+15551111111';
 
       // Create the first contact
-      const firstContactId = insertContactWithDedupeKeys(email, phone, 'First Contact');
+      const firstContactId = insertContactWithDedupeKeys(
+        email,
+        phone,
+        'First Contact'
+      );
 
       // Generate keys for the "incoming" contact
       const keysResult = service.generateKeys({
@@ -184,7 +189,11 @@ describe('SC-005: Detection Rate Test', () => {
       const email = 'email-only-detect@example.com';
       const phone = '+15553333333';
 
-      const contactId = insertContactWithDedupeKeys(email, phone, 'Email Match');
+      const contactId = insertContactWithDedupeKeys(
+        email,
+        phone,
+        'Email Match'
+      );
 
       // Search with matching email but different phone (email-only match)
       const keysResult = service.generateKeys({
@@ -195,7 +204,9 @@ describe('SC-005: Detection Rate Test', () => {
       });
 
       // Find by email key directly
-      const emailMatches = service.findMatchesByEmailKey(keysResult.data!.email_keys[0]);
+      const emailMatches = service.findMatchesByEmailKey(
+        keysResult.data!.email_keys[0]
+      );
 
       expect(emailMatches.length).toBeGreaterThan(0);
       expect(emailMatches).toContain(contactId);
@@ -216,10 +227,12 @@ describe('SC-005: Detection Rate Test', () => {
       };
 
       const now = new Date().toISOString();
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
         VALUES (?, 'Contact', ?, ?, 1, ?, ?)
-      `).run(id, 'Multi Email', JSON.stringify(properties), now, now);
+      `
+      ).run(id, 'Multi Email', JSON.stringify(properties), now, now);
       testEntityIds.push(id);
 
       // Search by secondary email
@@ -228,7 +241,9 @@ describe('SC-005: Detection Rate Test', () => {
         allEmails: ['secondary@personal.com'],
       });
 
-      const matches = service.findMatchesByEmailKey(searchKeys.data!.email_keys[0]);
+      const matches = service.findMatchesByEmailKey(
+        searchKeys.data!.email_keys[0]
+      );
       expect(matches).toContain(id);
     });
   });
@@ -238,14 +253,20 @@ describe('SC-005: Detection Rate Test', () => {
       const email = 'phone-detect@example.com';
       const phone = '+15554444444';
 
-      const contactId = insertContactWithDedupeKeys(email, phone, 'Phone Match');
+      const contactId = insertContactWithDedupeKeys(
+        email,
+        phone,
+        'Phone Match'
+      );
 
       const keysResult = service.generateKeys({
         primaryPhone: phone,
         allPhones: [phone],
       });
 
-      const phoneMatches = service.findMatchesByPhoneKey(keysResult.data!.phone_keys[0]);
+      const phoneMatches = service.findMatchesByPhoneKey(
+        keysResult.data!.phone_keys[0]
+      );
 
       expect(phoneMatches.length).toBeGreaterThan(0);
       expect(phoneMatches).toContain(contactId);
@@ -259,7 +280,11 @@ describe('SC-005: Detection Rate Test', () => {
       const phone = '+15555555555';
 
       // Insert with one case
-      const contactId = insertContactWithDedupeKeys(baseEmail, phone, 'Case Test');
+      const contactId = insertContactWithDedupeKeys(
+        baseEmail,
+        phone,
+        'Case Test'
+      );
 
       // Search with different case
       const keysResult = service.generateKeys({
@@ -278,7 +303,11 @@ describe('SC-005: Detection Rate Test', () => {
       const basePhone = '+41791234567';
       const email = 'swiss-phone@example.com';
 
-      const contactId = insertContactWithDedupeKeys(email, basePhone, 'Swiss Contact');
+      const contactId = insertContactWithDedupeKeys(
+        email,
+        basePhone,
+        'Swiss Contact'
+      );
 
       // Search with different format (local format)
       const keysResult = service.generateKeys({
@@ -299,7 +328,11 @@ describe('SC-005: Detection Rate Test', () => {
       const email = 'self-exclude@example.com';
       const phone = '+15556666666';
 
-      const contactId = insertContactWithDedupeKeys(email, phone, 'Self Exclude');
+      const contactId = insertContactWithDedupeKeys(
+        email,
+        phone,
+        'Self Exclude'
+      );
 
       const keysResult = service.generateKeys({
         primaryEmail: email,
@@ -327,7 +360,11 @@ describe('SC-005: Detection Rate Test', () => {
         const phone = `+1555700${String(i).padStart(4, '0')}`;
 
         // Insert contact
-        const contactId = insertContactWithDedupeKeys(email, phone, `Stat Test ${i}`);
+        const contactId = insertContactWithDedupeKeys(
+          email,
+          phone,
+          `Stat Test ${i}`
+        );
 
         // Verify detection
         const keysResult = service.generateKeys({
@@ -335,7 +372,9 @@ describe('SC-005: Detection Rate Test', () => {
           primaryPhone: phone,
         });
 
-        const matchResult = await service.findMatches({ keys: keysResult.data! });
+        const matchResult = await service.findMatches({
+          keys: keysResult.data!,
+        });
 
         if (
           matchResult.success &&

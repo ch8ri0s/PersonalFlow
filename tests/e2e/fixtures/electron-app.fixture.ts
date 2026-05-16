@@ -160,6 +160,13 @@ async function bypassOnboarding(window: Page): Promise<void> {
     }
     try {
       const r = await kg.user.updateOnboarding(2, true);
+      // Also clear the localStorage onboarding cache so the reload picks up
+      // the freshly-updated DB state instead of the stale cached value.
+      // The cache was added in perf commit 37477bc8 and bypasses the IPC call
+      // on page load when a cached value is present.
+      (window as Window).localStorage.removeItem(
+        'personalflow:onboarding_status'
+      );
       return { ok: true, result: r };
     } catch (e) {
       return { ok: false, reason: (e as Error).message };

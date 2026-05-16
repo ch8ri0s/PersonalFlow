@@ -4,8 +4,9 @@
  * Story 5.10 Task 3.3: Provides disconnect dialog state and actions for any data source.
  */
 
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { logger } from '../../utils/logger';
+import { createDatasourceClient, suggestionClient } from '../../ipc/clients';
 
 export interface UseDataSourceDisconnectReturn {
   dialogOpen: boolean;
@@ -30,6 +31,10 @@ export function useDataSourceDisconnect(
   const [pendingSuggestionsApproximate, setPendingSuggestionsApproximate] =
     useState(false);
   const [isScanning, setIsScanning] = useState(false);
+  const datasource = useMemo(
+    () => createDatasourceClient(sourceId),
+    [sourceId]
+  );
 
   const onDisconnectedRef = useRef(options?.onDisconnected);
   useEffect(() => {
@@ -39,7 +44,7 @@ export function useDataSourceDisconnect(
   const openDialog = useCallback(async () => {
     try {
       // Fetch pending suggestions count for this source
-      const suggestionsResult = await window.kg.invoke('suggestion:list', {
+      const suggestionsResult = await suggestionClient.list({
         source_context: `${sourceId}_scan`,
         status: 'pending',
         limit: SUGGESTIONS_FETCH_LIMIT,
@@ -57,11 +62,12 @@ export function useDataSourceDisconnect(
       }
 
       // Check if a scan is in progress
-      const scanResult = await window.kg.invoke(
-        `datasource:${sourceId}:scan:status`,
-        {}
-      );
-      if (scanResult?.success && scanResult.data?.status === 'scanning') {
+      const scanResult = await datasource['scan:status']();
+      if (
+        scanResult?.success &&
+        (scanResult.data as { status?: string } | undefined)?.status ===
+          'scanning'
+      ) {
         setIsScanning(true);
       } else {
         setIsScanning(false);
@@ -74,7 +80,7 @@ export function useDataSourceDisconnect(
     }
 
     setDialogOpen(true);
-  }, [sourceId]);
+  }, [sourceId, datasource]);
 
   const closeDialog = useCallback(() => {
     if (!disconnecting) {
@@ -85,10 +91,7 @@ export function useDataSourceDisconnect(
   const handleDisconnect = useCallback(async () => {
     setDisconnecting(true);
     try {
-      const result = await window.kg.invoke(
-        `datasource:${sourceId}:disconnect`,
-        {}
-      );
+      const result = await datasource.disconnect();
 
       if (result?.success) {
         logger.info(`Data source '${sourceId}' disconnected successfully`);
@@ -104,7 +107,7 @@ export function useDataSourceDisconnect(
     } finally {
       setDisconnecting(false);
     }
-  }, [sourceId]);
+  }, [sourceId, datasource]);
 
   return {
     dialogOpen,

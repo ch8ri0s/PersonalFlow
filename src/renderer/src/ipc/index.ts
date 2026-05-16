@@ -57,6 +57,16 @@ export {
   createCustomDirectClient,
 } from './clients';
 
+// Chat client (kg:chat:* family) — hand-written because the channel
+// names don't fit the createIPCClient namespace:method pattern.
+export { chatClient } from './chatClient';
+export type {
+  ChatClient,
+  StoredChatMessage,
+  SaveChatMessageInput,
+  PersistedChatMessageType,
+} from './chatClient';
+
 // Operation types
 export type {
   // Contact

@@ -350,6 +350,70 @@ export class RelationshipCRUDService extends BaseService {
   }
 
   /**
+   * Atomically end a relation as of a given date.
+   *
+   * Sets `valid_to = asOfDate` AND `is_current = 0` AND stamps `updated_at`,
+   * in a single SQL UPDATE. This is the canonical "close a temporal range"
+   * primitive — `updateRelation` only writes `valid_to` (without flipping
+   * `is_current`), and `deleteRelation` only flips `is_current` (without
+   * stamping `valid_to`); neither matches the "ended as of <date>" semantic
+   * required by call sites that supersede a temporal relation (e.g. employment
+   * change in the Apple-contacts plugin).
+   *
+   * Emits `afterUpdate` (events-enabled) so downstream listeners observe a
+   * single state transition.
+   */
+  async endRelation(
+    id: string,
+    asOfDate: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>> {
+    return safeExecute(
+      async () => {
+        // Validate existence + active state via existing path
+        const existingResult = await this.getRelation(id);
+        if (!existingResult.data) {
+          throw new Error(`Relation ${id} not found`);
+        }
+
+        const updated = this.dbHelper.endRelation(
+          this.prepare.bind(this),
+          id,
+          asOfDate,
+          userId
+        );
+
+        if (!updated) {
+          throw new Error(`Relation ${id} could not be ended`);
+        }
+
+        // Re-read with is_current filter relaxed: getRelation() filters out
+        // is_current=0 rows (which we just produced), so query the row directly.
+        const stmt = this.prepare('SELECT * FROM relations WHERE id = ?');
+        const row = stmt.get(id) as any;
+        if (!row) {
+          throw new Error(`Relation ${id} disappeared after endRelation`);
+        }
+        const ended = this.dbHelper.rowToRelation(row);
+
+        if (this.eventsEnabled) {
+          await this.eventEmitter.emitAsync('afterUpdate', {
+            relation: ended,
+            userId,
+            timestamp: new Date(),
+          });
+        }
+
+        return ended;
+      },
+      {
+        service: this.serviceName,
+        operation: 'endRelation',
+      }
+    );
+  }
+
+  /**
    * Query relationships with filters
    */
   async queryRelations(

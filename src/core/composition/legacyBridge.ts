@@ -27,6 +27,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // AI Process Management
     aiProcessManager: electron.intelligence.aiProcessManager as any,
     llmRegistry: electron.intelligence.llmRegistry as any,
+    aiProviderManager: electron.intelligence.aiProviderManager as any,
 
     // KG Services
     kgEntityService: electron.kgCore.entityService,
@@ -46,6 +47,7 @@ export function toLegacyServices(electron: ElectronServices): Services {
     contactHydrationService: electron.workflows.contactHydrationService as any,
     kgSettingsService: electron.userSettings.settingsService as any,
     kgUserService: electron.userSettings.userService as any,
+    kgUserEmailService: electron.userSettings.userEmailService as any,
 
     // CSV Import
     csvParserService: electron.csvImport.csvParserService as any,

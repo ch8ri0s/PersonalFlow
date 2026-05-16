@@ -13,18 +13,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { SessionDateInfo } from './SessionDateInfo';
-
-interface ImportSession {
-  id: string;
-  filename: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
-  total_rows: number;
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
-  created_at: string;
-  completed_at?: string;
-}
+import type { ImportSession } from '../hooks/useImportHistory';
 
 interface ImportSessionCardProps {
   session: ImportSession;
@@ -81,8 +70,8 @@ const formatDate = (dateString: string): string => {
 };
 
 const getSuccessRate = (session: ImportSession): number => {
-  if (session.processed_rows === 0) return 0;
-  return Math.round((session.successful_rows / session.processed_rows) * 100);
+  if (session.processedRows === 0) return 0;
+  return Math.round((session.successfulRows / session.processedRows) * 100);
 };
 
 export const ImportSessionCard: React.FC<ImportSessionCardProps> = ({
@@ -108,8 +97,8 @@ export const ImportSessionCard: React.FC<ImportSessionCardProps> = ({
               {getStatusBadge(session.status)}
             </div>
             <SessionDateInfo
-              createdAt={session.created_at}
-              completedAt={session.completed_at}
+              createdAt={session.createdAt}
+              completedAt={session.completedAt}
               formatDate={formatDate}
             />
           </div>
@@ -121,25 +110,25 @@ export const ImportSessionCard: React.FC<ImportSessionCardProps> = ({
           <div>
             <p className="text-xs text-muted-foreground">Total</p>
             <p className="text-lg font-semibold text-foreground">
-              {session.total_rows}
+              {session.totalRows}
             </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Processed</p>
             <p className="text-lg font-semibold text-foreground">
-              {session.processed_rows}
+              {session.processedRows}
             </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Successful</p>
             <p className="text-lg font-semibold text-success-600 dark:text-success-400">
-              {session.successful_rows}
+              {session.successfulRows}
             </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Failed</p>
             <p className="text-lg font-semibold text-error-600 dark:text-error-300">
-              {session.failed_rows}
+              {session.failedRows}
             </p>
           </div>
         </div>

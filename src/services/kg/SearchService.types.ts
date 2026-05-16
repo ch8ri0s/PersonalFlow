@@ -11,6 +11,7 @@
 import type { ServiceResult } from '../../types/services';
 import type { Entity, EntityType } from './EntityService.types';
 import type { Relation } from './RelationshipService.types';
+import type { SearchServiceFacade } from './SearchServiceFacade';
 
 // VectorService types (to be replaced by TransformersService)
 export interface VectorSearchResult {
@@ -96,87 +97,38 @@ export interface CompanyDashboardItem {
 }
 
 /**
- * SearchService Interface
+ * Canonical SearchService type — aliases to the production facade.
  *
- * This interface defines all public methods of SearchService/SearchServiceFacade.
- * Import this for type annotations.
+ * Earlier this file declared a separate `SearchService` interface that drifted
+ * from `SearchServiceFacade`'s actual surface (missing `quickSearch`,
+ * `getConnectionDegrees`, `getConnectionsByDegree`, `findAllPaths`; mismatched
+ * arities on `searchByName`/`semanticSearch`/`fullTextSearch`/`findByEmail`/
+ * `findByPhone`/`findDuplicates`; finder return types differed `Entity | null`
+ * vs `Entity[]`).
+ *
+ * Aliasing eliminates the drift and makes the facade the single source of
+ * truth, mirroring the `EntityService = EntityServiceFacade` alias landed in
+ * Phase 1.3 (PR #266). Nothing implemented or mocked the prior interface.
+ *
+ * Import this for type annotations on `SearchService` references; the alias
+ * preserves all existing `import { SearchService } from '...'` consumer paths.
  */
-export interface SearchService {
-  // Initialization
-  initialize(): Promise<void>;
-  isInitialized(): boolean;
+export type SearchService = SearchServiceFacade;
 
-  // Full-text search
-  fullTextSearch(
-    query: string,
-    options?: SearchOptions
-  ): Promise<ServiceResult<SearchResult[]>>;
-
-  // Semantic search
-  semanticSearch(
-    query: string,
-    options?: SemanticSearchOptions
-  ): Promise<ServiceResult<SearchResult[]>>;
-  vectorSemanticSearch(
-    embedding: Float32Array,
-    options?: any
-  ): Promise<ServiceResult<SearchResult[]>>;
-
-  // Entity search
-  search(
-    query: string,
-    options?: SearchOptions
-  ): Promise<ServiceResult<Entity[]>>;
-  searchEntities(
-    query: string,
-    options?: SearchOptions
-  ): Promise<ServiceResult<Entity[]>>;
-  searchByName(
-    name: string,
-    entityType?: EntityType
-  ): Promise<ServiceResult<Entity[]>>;
-  findByProperty(
-    entityType: EntityType,
-    property: string,
-    value: any
-  ): Promise<ServiceResult<Entity[]>>;
-  findByEmail(email: string): Promise<ServiceResult<Entity | null>>;
-  findByPhone(phone: string): Promise<ServiceResult<Entity | null>>;
-  findCompanyByDomain(domain: string): Promise<ServiceResult<Entity | null>>;
-
-  // Duplicate detection
-  findDuplicates(
-    options: DuplicateSearchOptions
-  ): Promise<ServiceResult<SearchResult[]>>;
-  findDuplicateContacts(
-    contactData: Record<string, any>
-  ): Promise<ServiceResult<SearchResult[]>>;
-  findVectorDuplicates(
-    entityId: string,
-    threshold?: number
-  ): Promise<ServiceResult<SearchResult[]>>;
-
-  // Network search
-  getEntityNetwork(
-    entityId: string,
-    depth?: number
-  ): Promise<ServiceResult<EntityNetwork>>;
-  getNetworkStats(entityId: string): Promise<
-    ServiceResult<{
-      totalConnections: number;
-      connectionsByType: Record<string, number>;
-      depth1Count: number;
-      depth2Count: number;
-    }>
-  >;
-  findPath(
-    fromId: string,
-    toId: string,
-    maxDepth?: number
-  ): Promise<ServiceResult<string[]>>;
-
-  // Dashboard and aggregations
-  getCompanyDashboard(
-    options?: CompanyDashboardOptions
-  ): Promise<ServiceResult<CompanyDashboardItem[]>>;
+/**
+ * EntityQuery — query DSL consumed by EntitySearchService.searchByQuery and
+ * the SearchServiceFacade.searchByQuery passthrough. Relocated here from the
+ * deleted `src/types/knowledgeGraph.ts` (Phase 6) so the search subsystem
+ * owns its query shape.
+ */
+export interface EntityQuery {
+  type?: string | string[];
+  name_contains?: string;
+  confidence_min?: number;
+  source?: Entity['source'] | Entity['source'][];
+  has_observations?: boolean;
+  limit?: number;
+  offset?: number;
+  order_by?: 'name' | 'created_at' | 'updated_at' | 'confidence_score';
+  order_direction?: 'ASC' | 'DESC';
 }

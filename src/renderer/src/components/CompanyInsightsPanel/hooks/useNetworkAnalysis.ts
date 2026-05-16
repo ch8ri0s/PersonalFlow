@@ -25,8 +25,8 @@ export const useNetworkAnalysis = ({
     const keyConnections = relationships
       .filter((rel) => rel.strength > 0.5)
       .map((rel) => ({
-        entityName: rel.from_entity?.name || rel.to_entity?.name || 'Unknown',
-        relationshipType: rel.relation_type.replace(/_/g, ' '),
+        entityName: rel.fromEntity?.name || rel.toEntity?.name || 'Unknown',
+        relationshipType: (rel.relationType ?? '').replace(/_/g, ' '),
         strength: rel.strength,
       }))
       .slice(0, 5);

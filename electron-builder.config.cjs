@@ -47,17 +47,47 @@ const config = {
     'src/database/migrations/**/*',
     'package.json',
     // Exclude problematic native binaries
-    '!node_modules/onnxruntime-node/bin/napi-v6/darwin/**/*',
+    // NOTE: onnxruntime-node native binary MUST be included — it was previously
+    // excluded here, which broke the app at launch with
+    // "Cannot find module '../bin/napi-v6/darwin/arm64/onnxruntime_binding.node'".
+    // better-sqlite3's .node is excluded here and re-added via mac extraFiles
+    // below (see `extraFiles` in `mac`) to ensure it lands in app.asar.unpacked.
     '!node_modules/better-sqlite3/build/Release/better_sqlite3.node',
     // Exclude dev-only auto-updater config (must not ship in prod builds)
-    '!dev-app-update.yml'
+    '!dev-app-update.yml',
+    // --- Size optimizations ---
+    // `onnxruntime-web` is a transitive dep of @huggingface/transformers but the
+    // transformers `node` bundle (dist/transformers.node.{mjs,cjs}) inlines what
+    // it needs. At runtime (Electron main = Node), no code resolves the
+    // `onnxruntime-web` package itself. Saves ~129 MB.
+    '!node_modules/onnxruntime-web/**/*',
+    // `react-icons` ships every icon family (~81 MB); source only imports from
+    // `react-icons/fa`. Exclude the unused families explicitly.
+    '!node_modules/react-icons/{ai,bi,bs,cg,ci,di,fa6,fc,fi,gi,gio,gr,hi,hi2,im,io,io5,lia,lib,lu,md,ni,pi,pr,ri,rx,si,sl,tb,tfi,ti,vsc,wi}/**/*',
+    // `lucide-react` ships ESM + UMD + CJS; Vite renderer uses ESM only.
+    '!node_modules/lucide-react/dist/umd/**/*',
+    '!node_modules/lucide-react/dist/cjs/**/*',
+    // Tailwind 4 + lightningcss are compile-time only (PostCSS plugins + CSS
+    // engine). They leak into `dependencies` but have no runtime callers.
+    '!node_modules/@tailwindcss/**/*',
+    '!node_modules/lightningcss/**/*',
+    '!node_modules/lightningcss-*/**/*'
   ],
+
+  // Fail the build early if required macOS prebuilts (Swift ContactsHelper)
+  // are missing, instead of letting electron-builder silently skip them.
+  beforePack: './scripts/verify-mac-prebuilt.cjs',
 
   // Directories configuration
   directories: {
     buildResources: 'assets',
     output: 'release/${version}'
   },
+
+  // Ship only the Chrome UI locales matching PersonalFLOW's i18n
+  // (src/renderer/src/i18n/locales has en.json and fr.json).
+  // Pruning the other 218 .lproj folders saves ~47 MB per platform.
+  electronLanguages: ['en', 'fr'],
 
   // Global ASAR unpacking (for all platforms)
   asarUnpack: [
@@ -205,7 +235,6 @@ const config = {
   dmg: {
     title: 'PersonalFLOW ${version}',
     icon: isDevelopment ? 'assets/icon-dev.icns' : 'assets/icon.icns',
-    background: 'assets/dmg-background.png',
     window: {
       width: 540,
       height: 380

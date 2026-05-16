@@ -22,6 +22,23 @@ import type { Entity } from '../../types/kg/entity.types';
 import { logger } from '../../utils/logger';
 
 /**
+ * Bridge for the KG Entity timestamps — `created_at` / `updated_at` are
+ * declared optional on the type (Phase 4 A1.1) for forward compatibility
+ * with synthetic entities, but production rows from the repository always
+ * populate them. Falls back to "now" if missing.
+ */
+function entityTimestamps(entity: Entity): {
+  createdAt: string;
+  updatedAt: string;
+} {
+  const now = new Date().toISOString();
+  return {
+    createdAt: entity.created_at ?? now,
+    updatedAt: entity.updated_at ?? now,
+  };
+}
+
+/**
  * Interface for EntityService dependency
  */
 interface IEntityService {
@@ -200,8 +217,7 @@ export class PathBookmarkService {
         savedAt: properties.saved_at,
         notes,
         isValid: true,
-        createdAt: savedPathEntity.created_at,
-        updatedAt: savedPathEntity.updated_at,
+        ...entityTimestamps(savedPathEntity),
       };
 
       logger.info('Saved path created', {
@@ -380,8 +396,7 @@ export class PathBookmarkService {
         notes: props.notes,
         isValid: props.is_valid ?? true,
         brokenEntityIds: this.safeJsonParse(props.broken_entity_ids_json),
-        createdAt: entity.created_at,
-        updatedAt: entity.updated_at,
+        ...entityTimestamps(entity),
       };
 
       return { success: true, data: savedPath };

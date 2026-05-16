@@ -166,7 +166,12 @@ export class MergeHistoryService {
       }
 
       const mergedAt = new Date(mergeHistory.merged_at).getTime();
-      const updatedAt = new Date(entityResult.data.updated_at).getTime();
+      // Fallback to merge time if the entity has no updated_at (synthetic
+      // entities or test fixtures); means we treat "no timestamp" as
+      // "not modified after merge", which is the safe default here.
+      const updatedAt = new Date(
+        entityResult.data.updated_at ?? mergeHistory.merged_at
+      ).getTime();
       if (updatedAt <= mergedAt || snapshots.length === 0) {
         return { has_modifications: false };
       }

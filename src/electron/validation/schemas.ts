@@ -166,6 +166,13 @@ export {
   linkedInGetExtensionPathSchema,
   linkedInOpenExtensionFolderSchema,
   linkedInSearchWithManualSelectionSchema,
+  linkedInTabAttachSchema,
+  linkedInTabDetachSchema,
+  linkedInTabDestroySchema,
+  linkedInTabStatusSchema,
+  linkedInTabSignOutSchema,
+  linkedInTabResizeSchema,
+  linkedInTabNavigateSearchSchema,
   gmailGetStatusSchema,
   gmailStartOAuthSchema,
   gmailCallbackSchema,
@@ -208,6 +215,7 @@ export {
   macContactsRetryFailedWriteBacksSchema,
   analyticsSchemas,
   linkedInSchemas,
+  linkedInTabSchemas,
   gmailSchemas,
   macContactsSchemas,
 } from './integrationSchemas';
@@ -285,6 +293,18 @@ export {
   bookmarkSchemas,
 } from './navigationSchemas';
 export {
+  chatExtractSchema,
+  chatConfirmSuggestionSchema,
+  chatConfirmBatchSchema,
+  chatEnrichSchema,
+  chatConfirmEnrichmentSchema,
+  chatSessionSaveMessageSchema,
+  chatSessionLoadHistorySchema,
+  chatQuerySchema,
+  chatSchemas,
+} from './chatSchemas';
+
+export {
   updateCheckSchema,
   updateDownloadSchema,
   companySearchSchema,
@@ -357,6 +377,7 @@ import { intelligenceSchemas, aiSchemas } from './intelligenceSchemas';
 import {
   analyticsSchemas,
   linkedInSchemas,
+  linkedInTabSchemas,
   gmailSchemas,
   macContactsSchemas,
 } from './integrationSchemas';
@@ -378,6 +399,7 @@ import {
   networkSchemas,
   activitySchemas,
 } from './featureSchemas';
+import { chatSchemas } from './chatSchemas';
 
 /**
  * Validate input against a Zod schema, throwing on failure.
@@ -405,6 +427,7 @@ export const schemas = {
   intelligence: intelligenceSchemas,
   analytics: analyticsSchemas,
   linkedIn: linkedInSchemas,
+  linkedInTab: linkedInTabSchemas,
   gmail: gmailSchemas,
   macContacts: macContactsSchemas,
   ai: aiSchemas,
@@ -425,4 +448,5 @@ export const schemas = {
   export: exportSchemas,
   network: networkSchemas,
   activity: activitySchemas,
+  chat: chatSchemas,
 };

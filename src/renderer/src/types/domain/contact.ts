@@ -36,6 +36,8 @@ export interface ContactPhone {
   type: 'work' | 'mobile' | 'home' | 'other';
   isPrimary: boolean;
   isWhatsapp: boolean;
+  /** ISO-3166 alpha-2 country code derived from the number (e.g. "CH", "FR"). */
+  country?: string;
   createdAt: string;
 }
 

@@ -17,26 +17,19 @@ import {
   Briefcase,
   Globe,
   Tag,
-  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { Button } from '../../ui';
-import {
-  entityDirectClient,
-  kgRelationClient,
-  kgEntityClient,
-} from '../../ipc/clients';
+import { entityDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 interface EntityData {
   id: string;
-  // Raw entity shape (snake_case)
-  name?: string;
-  entity_type?: string;
-  type?: string;
+  name: string;
+  entityType: string;
   properties?: Record<string, string>;
   observations?: Array<{
     id: string;
@@ -60,10 +53,6 @@ interface EntityData {
 
 interface NodeDetailOverlayProps {
   entityId: string;
-  /** Graph node label (used as fallback when entity fetch fails) */
-  nodeLabel?: string;
-  /** Graph node entity type (used as fallback when entity fetch fails) */
-  nodeEntityType?: string;
 }
 
 /** Extract a property value from entity properties, direct fields, or observations */
@@ -120,37 +109,8 @@ function getContactRows(entity: EntityData): InfoRow[] {
   return rows;
 }
 
-interface ContactSummary {
-  id: string;
-  firstName?: string;
-  lastName?: string;
-}
-
-/**
- * Shape of an entity row returned by kg:entity:getBatch. Backend uses
- * snake_case on the wire — we normalize to camelCase at this boundary.
- */
-interface EntityBatchRow {
-  id: string;
-  properties?: {
-    first_name?: string;
-    last_name?: string;
-  };
-}
-
-function toContactSummary(row: EntityBatchRow): ContactSummary {
-  return {
-    id: row.id,
-    firstName: row.properties?.first_name,
-    lastName: row.properties?.last_name,
-  };
-}
-
 /** Build info rows for a company entity */
-function getCompanyRows(
-  entity: EntityData,
-  contacts: ContactSummary[]
-): InfoRow[] {
+function getCompanyRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
   pushRow(
     rows,
@@ -161,21 +121,6 @@ function getCompanyRows(
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
-
-  if (contacts.length > 0) {
-    const preview = contacts.slice(0, 3).map((c) => {
-      const first = c.firstName ?? '';
-      const last = c.lastName ?? '';
-      return `${first} ${last}`.trim() || 'Unknown';
-    });
-    const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
-    rows.push({
-      icon: <Users size={13} />,
-      label: 'Contacts',
-      value: `${contacts.length} — ${preview.join(', ')}${more}`,
-    });
-  }
-
   return rows;
 }
 
@@ -192,14 +137,10 @@ function getTagRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows based on entity type */
-function getInfoRows(
-  entity: EntityData,
-  resolvedType: string,
-  contacts: ContactSummary[]
-): InfoRow[] {
-  const type = resolvedType.toLowerCase();
+function getInfoRows(entity: EntityData): InfoRow[] {
+  const type = entity.entityType?.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
-  if (type === 'company') return getCompanyRows(entity, contacts);
+  if (type === 'company') return getCompanyRows(entity);
   if (type === 'tag') return getTagRows(entity);
   return [];
 }
@@ -269,61 +210,21 @@ const NodeDetailContent: React.FC<{
 
 export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   entityId,
-  nodeLabel,
-  nodeEntityType,
 }) => {
   const { tGraphMode } = useTranslation();
   const navigate = useNavigate();
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
   const switchToClassic = useUIStore((state) => state.switchToClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
-  const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setCompanyContacts([]);
-
-    const loadCompanyContacts = async (companyId: string) => {
-      try {
-        const relsResult = await kgRelationClient.query({
-          to_entity_id: companyId,
-          relation_type: 'works_at',
-          limit: 50,
-        });
-        if (
-          !relsResult?.success ||
-          !Array.isArray(relsResult.data) ||
-          relsResult.data.length === 0
-        )
-          return;
-        const contactIds: string[] = relsResult.data.map(
-          (r) => r.from_entity_id
-        );
-        const batchResult = await kgEntityClient.getBatch({ ids: contactIds });
-        if (batchResult?.success && Array.isArray(batchResult.data)) {
-          const rows = batchResult.data as EntityBatchRow[];
-          setCompanyContacts(rows.map(toContactSummary));
-        }
-      } catch (relError) {
-        logger.warn('Failed to fetch company contacts', { relError });
-      }
-    };
-
     const fetchEntity = async () => {
       setLoading(true);
       try {
         const result = await entityDirectClient.get({ id: entityId });
         if (result?.success && result.data) {
           setEntity(result.data);
-          const resolvedType = (
-            result.data.entity_type ||
-            result.data.type ||
-            nodeEntityType ||
-            ''
-          ).toLowerCase();
-          if (resolvedType === 'company') {
-            await loadCompanyContacts(entityId);
-          }
         } else {
           logger.warn('Entity not found for detail overlay', {
             entityId,
@@ -339,29 +240,28 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     };
 
     fetchEntity();
-  }, [entityId, nodeEntityType]);
+  }, [entityId]);
 
   const handleOpenInClassic = () => {
     switchToClassic();
-    const type = (
-      entity?.entity_type ||
-      nodeEntityType ||
-      'Contact'
-    ).toLowerCase();
+    const entityType = entity?.entityType?.toLowerCase() || 'contacts';
     const route =
-      type === 'company' ? `/companies/${entityId}` : `/contacts/${entityId}`;
+      entityType === 'company'
+        ? `/companies/${entityId}`
+        : `/contacts/${entityId}`;
     navigate(route);
   };
 
-  const entityType =
-    entity?.entity_type || entity?.type || nodeEntityType || 'Contact';
-  const displayName =
-    entity?.name || entity?.displayName || nodeLabel || 'Unknown';
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      closeNodeDetail();
+    }
+  };
+
+  const entityType = entity?.entityType || 'Contact';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const infoRows = entity
-    ? getInfoRows(entity, entityType, companyContacts)
-    : [];
+  const infoRows = entity ? getInfoRows(entity) : [];
 
   return (
     <div
@@ -369,7 +269,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
       style={{ borderTopColor: color, borderTopWidth: '3px' }}
       role="dialog"
       aria-label={tGraphMode('nodeDetail.title')}
-      onKeyDown={(e) => e.key === 'Escape' && closeNodeDetail()}
+      onKeyDown={handleKeyDown}
       tabIndex={-1}
       data-testid="node-detail-overlay"
     >
@@ -381,7 +281,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
             style={{ backgroundColor: color }}
           />
           <h3 className="text-sm font-semibold text-foreground truncate">
-            {loading ? '...' : displayName}
+            {loading ? '...' : entity?.name || 'Unknown'}
           </h3>
           <span
             className="text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0"

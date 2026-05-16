@@ -4,13 +4,14 @@
  * Handles contact-specific AI/ML operations like auto-tagging and enhancement
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { ContactIntelligenceHandlerServices } from './contact-intelligence-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
+import { isSkill, isTag } from '../../../services/kg/entityType';
 
 export function registerContactIntelligenceHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactIntelligenceHandlerServices
 ): void {
   // ===== AUTO-TAG CONTACT =====
   factory.register({
@@ -68,7 +69,7 @@ export function registerContactIntelligenceHandlers(
 
       // Extract suggested tags from the result
       const suggestedTags = extractResult.data.entities
-        ?.filter((e: any) => e.type === 'Tag' || e.type === 'Skill')
+        ?.filter((e: any) => isTag(e) || isSkill(e))
         .map((e: any) => e.name || e.properties?.name)
         .filter(Boolean)
         .slice(0, 10); // Limit to 10 tags

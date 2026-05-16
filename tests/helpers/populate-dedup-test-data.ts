@@ -16,7 +16,7 @@ import { EntityFactory } from './entity-factory';
 import { RelationshipFactory } from './relationship-factory';
 import { seedEntities, seedRelations } from './test-database';
 import type { Entity } from '../../src/types/kg/entity.types';
-import type { Relation } from '../../src/types/knowledgeGraph';
+import type { Relation } from '../../src/services/kg/RelationshipService.types';
 import * as Database from 'better-sqlite3';
 
 /**
@@ -415,7 +415,9 @@ export async function populateDedupTestData(
 /**
  * Quick statistics about populated test data
  */
-export function getDedupTestDataStats(data: DedupTestData): Record<string, number> {
+export function getDedupTestDataStats(
+  data: DedupTestData
+): Record<string, number> {
   return {
     'Same Email, Different Names': data.sameEmailDifferentNames.length,
     'Same Name, Different Emails': data.sameNameDifferentEmails.length,

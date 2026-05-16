@@ -63,16 +63,7 @@ export async function fetchShowAllGraphData(
   const relationsData = relationsResult.success
     ? relationsResult.data || []
     : [];
-  // IPC client transforms keys to camelCase; normalize to snake_case for this file
-  const allRelationsRaw = (
-    Array.isArray(relationsData) ? relationsData : []
-  ).map((r: any) => ({
-    ...r,
-    from_entity_id: r.from_entity_id || r.fromEntityId,
-    to_entity_id: r.to_entity_id || r.toEntityId,
-    relation_type: r.relation_type || r.relationType,
-    is_current: r.is_current ?? r.isCurrent,
-  }));
+  const allRelationsRaw = Array.isArray(relationsData) ? relationsData : [];
 
   // Build entity lookup so we can match relation endpoints
   const entityMap = new Map<string, any>();
@@ -85,13 +76,13 @@ export async function fetchShowAllGraphData(
   const connectedContactIds = new Set<string>();
   const allRelations: any[] = [];
   for (const r of allRelationsRaw) {
-    if (!entityMap.has(r.from_entity_id) || !entityMap.has(r.to_entity_id))
+    if (!entityMap.has(r.fromEntityId) || !entityMap.has(r.toEntityId))
       continue;
     allRelations.push(r);
-    if (entityMap.get(r.from_entity_id)?._graphType === 'Contact')
-      connectedContactIds.add(r.from_entity_id);
-    if (entityMap.get(r.to_entity_id)?._graphType === 'Contact')
-      connectedContactIds.add(r.to_entity_id);
+    if (entityMap.get(r.fromEntityId)?._graphType === 'Contact')
+      connectedContactIds.add(r.fromEntityId);
+    if (entityMap.get(r.toEntityId)?._graphType === 'Contact')
+      connectedContactIds.add(r.toEntityId);
   }
 
   // Cap contacts: connected ones first, then fill with unconnected
@@ -120,15 +111,14 @@ export async function fetchShowAllGraphData(
   // Re-filter relations against the capped set
   const allRelationsCapped = allRelations.filter(
     (r: any) =>
-      loadedEntityIds.has(r.from_entity_id) &&
-      loadedEntityIds.has(r.to_entity_id)
+      loadedEntityIds.has(r.fromEntityId) && loadedEntityIds.has(r.toEntityId)
   );
 
   // Build O(1) lookup set for existing tagged_with relations
   const existingTagRelKeys = new Set<string>();
   allRelationsCapped.forEach((r: any) => {
-    if (r.relation_type === 'tagged_with') {
-      existingTagRelKeys.add(`${r.from_entity_id}:${r.to_entity_id}`);
+    if (r.relationType === 'tagged_with') {
+      existingTagRelKeys.add(`${r.fromEntityId}:${r.toEntityId}`);
     }
   });
 
@@ -168,9 +158,9 @@ export async function fetchShowAllGraphData(
 
       if (!existingTagRelKeys.has(`${contact.id}:${tagId}`)) {
         syntheticTagRelations.push({
-          from_entity_id: contact.id,
-          to_entity_id: tagId,
-          relation_type: 'tagged_with',
+          fromEntityId: contact.id,
+          toEntityId: tagId,
+          relationType: 'tagged_with',
           properties: {},
         });
       }
@@ -187,7 +177,7 @@ export async function fetchShowAllGraphData(
 
   const nodes: GraphNode[] = allEntities.map((entity: any) => {
     const entityType =
-      entity._graphType || entity.type || entity.entity_type || 'Unknown';
+      entity._graphType || entity.type || entity.entityType || 'Unknown';
     let entityName: string;
     if (entityType === 'Contact') {
       const first = entity.firstName || entity.properties?.first_name || '';
@@ -223,9 +213,9 @@ export async function fetchShowAllGraphData(
   });
 
   const edges: GraphEdge[] = combinedRelations.map((rel: any) => {
-    const frontendRelationType = transformRelationType(rel.relation_type);
+    const frontendRelationType = transformRelationType(rel.relationType);
     const employmentDetails =
-      rel.relation_type === 'works_at' || rel.relation_type === 'employee_of'
+      rel.relationType === 'works_at' || rel.relationType === 'employee_of'
         ? {
             jobTitle: rel.properties?.job_title || rel.properties?.role,
             isCurrent:
@@ -239,11 +229,11 @@ export async function fetchShowAllGraphData(
     return {
       id:
         rel.id ||
-        `edge-${rel.from_entity_id}-${rel.to_entity_id}-${rel.relation_type}`,
-      source: rel.from_entity_id,
-      target: rel.to_entity_id,
+        `edge-${rel.fromEntityId}-${rel.toEntityId}-${rel.relationType}`,
+      source: rel.fromEntityId,
+      target: rel.toEntityId,
       label: formatRelationLabel(frontendRelationType),
-      type: rel.relation_type,
+      type: rel.relationType,
       data: {
         relation: {
           type: frontendRelationType,

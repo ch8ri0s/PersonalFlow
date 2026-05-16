@@ -73,6 +73,7 @@ export const LinkedInOnboarding: React.FC = () => {
 
   const handleOpenExtensionFolder = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('linkedin:openExtensionFolder', {});
     } catch {
       // Best-effort — user can navigate manually
@@ -95,6 +96,7 @@ export const LinkedInOnboarding: React.FC = () => {
 
   const handleOpenLinkedIn = useCallback(async () => {
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       await window.kg.invoke('system:openExternal', {
         url: 'https://www.linkedin.com',
       });

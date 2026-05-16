@@ -6,6 +6,8 @@
  * Handles relation type, employment status, job title, company, and tag filters.
  */
 
+import { isCompany, isTag } from '../../../../services/kg/entityType';
+
 import type { GraphNode, GraphEdge } from './types';
 
 export interface GraphFilterOptions {
@@ -155,10 +157,10 @@ function applyNodeTypeFilterForViewMode(
     filterByRelationType[0] === 'tagged_with';
 
   if (hasOnlyWorksAt) {
-    return nodes.filter((n) => n.type !== 'Tag');
+    return nodes.filter((n) => !isTag(n));
   }
   if (hasOnlyTaggedWith) {
-    return nodes.filter((n) => n.type !== 'Company');
+    return nodes.filter((n) => !isCompany(n));
   }
   return nodes;
 }
@@ -205,7 +207,7 @@ function applyCompanyFilter(
   }
   const companyLower = filterByCompany.toLowerCase();
   const companyNodes = nodes.filter(
-    (n) => n.type === 'Company' && n.label.toLowerCase().includes(companyLower)
+    (n) => isCompany(n) && n.label.toLowerCase().includes(companyLower)
   );
   const companyIds = new Set(companyNodes.map((n) => n.id));
 
@@ -225,7 +227,7 @@ function applyTagFilter(
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const tagNodes = nodes.filter(
     (n) =>
-      n.type === 'Tag' &&
+      isTag(n) &&
       filterByTag.some((tagName) =>
         n.label.toLowerCase().includes(tagName.toLowerCase())
       )

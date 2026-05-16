@@ -24,7 +24,7 @@ import { MacContactsBridge } from './native/MacContactsBridge';
 import { AppleContactsConnector } from './connector/AppleContactsConnector';
 import { registerMacContactHandlers } from './handlers/macContactHandlers';
 import { PlatformChecker } from '../../utils/PlatformChecker';
-import type { Services } from '../../types/serviceManager';
+import type { MacContactHandlerServices } from './handlers/handler-services.types';
 
 /**
  * Apple Contacts plugin -- loads sync service, change detection, write-back,
@@ -145,7 +145,7 @@ export class AppleContactsPlugin implements IConnectorPlugin {
       this._connector = new AppleContactsConnector(this._appleSyncService);
       ctx.connectorRegistry.register(this._connector);
 
-      // Build a minimal Services-compatible adapter for the handler API
+      // Build the narrow MacContactHandlerServices object passed to factories
       const services = this.buildServicesAdapter(ctx);
 
       // Register all macContacts:* IPC handlers via the factory.
@@ -271,16 +271,15 @@ export class AppleContactsPlugin implements IConnectorPlugin {
   }
 
   /**
-   * Build a minimal Services-shaped adapter for legacy handler functions.
-   *
-   * macContactHandlers.ts accesses exactly these six fields:
-   *   appleSyncService, macContactsChangeService, writeBackQueueService,
-   *   conflictDetectionService, autoSyncScheduler, kgSettingsService.
-   *
-   * Anything else must be added to this contract — silent `undefined` from
-   * `as unknown as Services` casts is how partial-adapter bugs hide.
+   * Build the narrow {@link MacContactHandlerServices} object the handler
+   * factories accept. Replaces the previous `as unknown as Services` adapter —
+   * every field the handlers consume is now type-checked at compile time, so
+   * partial-adapter bugs surface as TypeScript errors instead of `undefined`
+   * at runtime.
    */
-  private buildServicesAdapter(ctx: ElectronConnectorContext): Services {
+  private buildServicesAdapter(
+    ctx: ElectronConnectorContext
+  ): MacContactHandlerServices {
     return {
       appleSyncService: this._appleSyncService,
       macContactsChangeService: this._macContactsChangeService,
@@ -288,6 +287,6 @@ export class AppleContactsPlugin implements IConnectorPlugin {
       conflictDetectionService: this._conflictDetectionService,
       autoSyncScheduler: this._autoSyncScheduler,
       kgSettingsService: ctx.settingsService,
-    } as unknown as Services;
+    };
   }
 }

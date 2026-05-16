@@ -2,32 +2,40 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useMacContactsChanges } from '../../../src/renderer/src/hooks/integrations/useMacContactsChanges';
 
-// Mock window.kg.macContacts
-const mockMacContacts = {
-  detectChanges: vi.fn(),
-  getDetectedChanges: vi.fn(),
-  acceptChange: vi.fn(),
-  ignoreChange: vi.fn(),
-  acceptAllChanges: vi.fn(),
-  getChangeStats: vi.fn(),
-};
+// Mock the typed appleSyncClient before importing the hook.
+// vi.hoisted is required so the mock fns are available when vi.mock
+// (hoisted to top) builds its factory.
+const { mockAppleSyncClient } = vi.hoisted(() => ({
+  mockAppleSyncClient: {
+    detectChanges: vi.fn(),
+    getDetectedChanges: vi.fn(),
+    acceptChange: vi.fn(),
+    ignoreChange: vi.fn(),
+    acceptAllChanges: vi.fn(),
+    getChangeStats: vi.fn(),
+  },
+}));
+
+vi.mock('../../../src/renderer/src/ipc/clients', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../../src/renderer/src/ipc/clients')
+  >('../../../src/renderer/src/ipc/clients');
+  return {
+    ...actual,
+    appleSyncClient: mockAppleSyncClient,
+  };
+});
+
+import { useMacContactsChanges } from '../../../src/renderer/src/hooks/integrations/useMacContactsChanges';
 
 beforeEach(() => {
   vi.clearAllMocks();
-  (globalThis as any).window = {
-    ...(globalThis as any).window,
-    kg: {
-      ...((globalThis as any).window?.kg || {}),
-      macContacts: mockMacContacts,
-    },
-  };
 });
 
 describe('useMacContactsChanges', () => {
   it('should initialize with empty state', () => {
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -42,11 +50,11 @@ describe('useMacContactsChanges', () => {
   });
 
   it('should call detectChanges IPC', async () => {
-    mockMacContacts.detectChanges.mockResolvedValue({
+    mockAppleSyncClient.detectChanges.mockResolvedValue({
       success: true,
       data: { total: 1, changes: [] },
     });
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -58,12 +66,12 @@ describe('useMacContactsChanges', () => {
       expect(detectResult).toEqual({ total: 1, changes: [] });
     });
 
-    expect(mockMacContacts.detectChanges).toHaveBeenCalledTimes(1);
+    expect(mockAppleSyncClient.detectChanges).toHaveBeenCalledTimes(1);
   });
 
   it('should call acceptChange IPC and remove from list', async () => {
-    mockMacContacts.acceptChange.mockResolvedValue({ success: true });
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.acceptChange.mockResolvedValue({ success: true });
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -75,14 +83,14 @@ describe('useMacContactsChanges', () => {
       expect(success).toBe(true);
     });
 
-    expect(mockMacContacts.acceptChange).toHaveBeenCalledWith({
+    expect(mockAppleSyncClient.acceptChange).toHaveBeenCalledWith({
       changeId: 'change-1',
     });
   });
 
   it('should call ignoreChange IPC', async () => {
-    mockMacContacts.ignoreChange.mockResolvedValue({ success: true });
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.ignoreChange.mockResolvedValue({ success: true });
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -94,14 +102,14 @@ describe('useMacContactsChanges', () => {
       expect(success).toBe(true);
     });
 
-    expect(mockMacContacts.ignoreChange).toHaveBeenCalledWith({
+    expect(mockAppleSyncClient.ignoreChange).toHaveBeenCalledWith({
       changeId: 'change-1',
     });
   });
 
   it('should call acceptAll IPC', async () => {
-    mockMacContacts.acceptAllChanges.mockResolvedValue({ success: true });
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.acceptAllChanges.mockResolvedValue({ success: true });
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -113,17 +121,17 @@ describe('useMacContactsChanges', () => {
       expect(success).toBe(true);
     });
 
-    expect(mockMacContacts.acceptAllChanges).toHaveBeenCalledWith({
+    expect(mockAppleSyncClient.acceptAllChanges).toHaveBeenCalledWith({
       contactId: 'entity-1',
     });
   });
 
   it('should set error on detection failure', async () => {
-    mockMacContacts.detectChanges.mockResolvedValue({
+    mockAppleSyncClient.detectChanges.mockResolvedValue({
       success: false,
       error: 'Bridge failed',
     });
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -139,11 +147,11 @@ describe('useMacContactsChanges', () => {
   });
 
   it('should refresh stats', async () => {
-    mockMacContacts.getChangeStats.mockResolvedValue({
+    mockAppleSyncClient.getChangeStats.mockResolvedValue({
       success: true,
       data: { pending: 3, accepted: 1, ignored: 0, applied: 5 },
     });
-    mockMacContacts.getDetectedChanges.mockResolvedValue({
+    mockAppleSyncClient.getDetectedChanges.mockResolvedValue({
       success: true,
       data: [],
     });

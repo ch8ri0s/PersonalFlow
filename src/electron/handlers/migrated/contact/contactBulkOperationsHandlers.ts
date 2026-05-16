@@ -4,11 +4,12 @@
  * Handles bulk delete, bulk tag, and bulk export operations for contacts
  */
 import { IPCHandlerFactory } from '../../ipcHandlerFactory';
-import { Services } from '../../../../types/serviceManager';
+import type { ContactBulkOperationsHandlerServices } from './contact-bulk-operations-services.types';
 import { schemas } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeTagList } from '../../../../services/kg/utils/tagUtils';
 import { TagNormalizationService } from '../../../../services/kg/workflows/TagNormalizationService';
+import { isContact } from '../../../../services/kg/entityType';
 
 /**
  * Concurrency limit for parallel batch operations
@@ -53,7 +54,7 @@ interface BulkRestoreParams {
  */
 export function registerContactBulkOperationsHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ContactBulkOperationsHandlerServices
 ): void {
   // ===== BULK DELETE CONTACTS =====
   factory.register({
@@ -172,7 +173,7 @@ export function registerContactBulkOperationsHandlers(
           }
 
           const contact = entityResult.data;
-          if (contact.type !== 'Contact') {
+          if (!isContact(contact)) {
             return {
               id: contactId,
               success: false,

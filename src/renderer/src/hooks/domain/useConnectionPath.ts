@@ -62,21 +62,12 @@ export interface UseConnectionPathReturn {
   clearResult: () => void;
 }
 
-/**
- * Transform snake_case relation to camelCase
- */
-function transformRelation(relation: {
-  id: string;
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  properties?: Record<string, unknown>;
-}): PathRelation {
+function transformRelation(relation: any): PathRelation {
   return {
     id: relation.id,
-    fromEntityId: relation.from_entity_id,
-    toEntityId: relation.to_entity_id,
-    relationType: relation.relation_type,
+    fromEntityId: relation.fromEntityId,
+    toEntityId: relation.toEntityId,
+    relationType: relation.relationType,
     properties: relation.properties,
   };
 }

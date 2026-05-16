@@ -19,7 +19,6 @@ const {
     aiProviderManager: { id: 'aiProviderManager' },
     aiProcessManager: { id: 'aiProcessManager' },
     entityEmbeddingService: { id: 'entityEmbeddingService' },
-    repositoryManager: { id: 'repoManager' },
     llmRegistry: null,
   };
 

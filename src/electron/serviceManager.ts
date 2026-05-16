@@ -13,14 +13,13 @@ import { Services } from '../types/serviceManager';
 import { paths } from './appSetup';
 
 // Import only types needed for serviceManager
-import type { EntityService } from '../services/kg/EntityService.types';
-import { EntityEmbeddingService } from '../services/kg/EntityEmbeddingService';
 import { initializeAIConfig } from '../config/ai.config';
 
 // Composition root
 import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { ElectronAdapter } from '../core/composition/adapters/ElectronAdapter';
 import { toLegacyServices } from '../core/composition/legacyBridge';
+import type { ElectronServices } from '../core/composition/types';
 import InitializationManager from '../main/initialization/InitializationManager';
 
 import type { AIProviderManager } from '../services/ai/AIProviderManager';
@@ -161,6 +160,12 @@ async function applyHardwareProfile(
 
 // Service instances
 let services: Services | null = null;
+/**
+ * Strongly-typed composition-root output. Populated alongside `services` so
+ * callers migrating off the legacy bag (Epic A3) can read the canonical
+ * `ElectronServices` tree directly.
+ */
+let electronServices: ElectronServices | null = null;
 let initializationComplete = false;
 /** Stored promise so concurrent callers await the same work — no spin-wait needed. */
 let initializationPromise: Promise<Services> | null = null;
@@ -210,26 +215,6 @@ function logInitializationSuccess(): void {
 }
 
 /**
- * Inject EntityEmbeddingService into EntityService after initialization
- */
-function injectEntityEmbeddingService(
-  kgEntityService: EntityService,
-  entityEmbeddingService: EntityEmbeddingService
-): void {
-  if (
-    typeof (kgEntityService as any).setEntityEmbeddingService === 'function'
-  ) {
-    (kgEntityService as any).setEntityEmbeddingService(entityEmbeddingService);
-  } else {
-    // Fallback for EntityServiceFacade (doesn't have setter yet)
-    (kgEntityService as any).entityEmbeddingService = entityEmbeddingService;
-    logger.info(
-      'EntityEmbeddingService injected into EntityService (fallback mode)'
-    );
-  }
-}
-
-/**
  * Initialize all services in proper order
  */
 async function initializeAllServices(): Promise<Services> {
@@ -258,12 +243,6 @@ async function initializeAllServices(): Promise<Services> {
   const electron = await adapter.bootstrap(shared, {
     notesPath: paths.notesPath,
   });
-
-  // Phase 4.5: Inject EntityEmbeddingService (after intelligence init)
-  injectEntityEmbeddingService(
-    electron.kgCore.entityService,
-    electron.intelligence.entityEmbeddingService
-  );
 
   // Phase 5.5/5.6: Hardware compatibility check (Story 23.0)
   await applyHardwareProfile(
@@ -300,6 +279,9 @@ async function initializeAllServices(): Promise<Services> {
       notesDir: customNotesPath,
     });
   }
+
+  // Capture typed container for callers migrating off the legacy bag (Epic A3).
+  electronServices = electron;
 
   // Phase 8: Map to legacy Services bag for handler compatibility
   return toLegacyServices(electron);
@@ -340,6 +322,20 @@ export function getServices(): Services | null {
     return null;
   }
   return services;
+}
+
+/**
+ * Get the strongly-typed ElectronServices tree (Epic A3 migration accessor).
+ *
+ * Prefer this over {@link getServices} for new code. Once all callers migrate
+ * (Epic A3d/e), `getServices` and `toLegacyServices` will be removed.
+ */
+export function getElectronServices(): ElectronServices | null {
+  if (!initializationComplete || !electronServices) {
+    logger.warn('Attempted to get electron services before KG initialization');
+    return null;
+  }
+  return electronServices;
 }
 
 /**
@@ -464,6 +460,7 @@ export async function shutdownServices(): Promise<void> {
 
     // Phase 4: Clear state
     services = null;
+    electronServices = null;
     initializationComplete = false;
 
     logger.info('Knowledge Graph services shutdown complete');

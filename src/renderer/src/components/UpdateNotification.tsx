@@ -51,6 +51,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         error as Record<string, any>
       );
       if (updateInfo?.version) {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         window.kg.system(
           'openExternal',
           `https://www.personalflow.ai/download/${navigator.platform?.startsWith('Win') ? 'windows' : 'mac'}`
@@ -76,8 +77,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
       className={`fixed top-4 right-4 z-50 max-w-md ${className}`}
       data-testid={dataTestId || 'update-notification'}
     >
+      {/* Surface uses the same popover tokens as Popover/Dialog so the
+          notification adopts whichever theme is active (light, dark,
+          Notion) without per-mode overrides. */}
       <div
-        className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-4"
+        className="bg-popover text-popover-foreground border border-border rounded-lg shadow-lg p-4"
         data-testid={tid('card')}
       >
         <div
@@ -89,12 +93,12 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             data-testid={tid('title-section')}
           >
             <Download
-              className="h-5 w-5 text-info-600"
+              className="h-5 w-5 text-primary"
               aria-hidden="true"
               data-testid={tid('icon')}
             />
             <h3
-              className="font-semibold text-gray-900 dark:text-white"
+              className="font-semibold text-foreground"
               data-testid={tid('title')}
             >
               {t('updates.availableTitle')}
@@ -115,14 +119,14 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
         <div className="space-y-3" data-testid={tid('content')}>
           <div data-testid={tid('info')}>
             <p
-              className="text-sm text-gray-600 dark:text-gray-300"
+              className="text-sm text-foreground"
               data-testid={tid('version-text')}
             >
               {t('updates.versionAvailable', { version: updateInfo.version })}
             </p>
             {updateInfo.releaseNotes && (
               <p
-                className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2"
+                className="text-xs text-muted-foreground mt-1 line-clamp-2"
                 data-testid={tid('release-notes')}
               >
                 {updateInfo.releaseNotes}
@@ -133,7 +137,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
           {/* Error Message */}
           {errorMessage && (
             <div
-              className="flex items-center gap-2 text-xs text-danger-600 dark:text-danger-400"
+              className="flex items-center gap-2 text-xs text-destructive"
               data-testid={tid('error-message')}
             >
               <AlertTriangle
@@ -148,7 +152,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
           {isDownloading && !errorMessage && (
             <div className="space-y-2" data-testid={tid('progress-section')}>
               <div
-                className="flex items-center justify-between text-xs text-gray-500"
+                className="flex items-center justify-between text-xs text-muted-foreground"
                 data-testid={tid('progress-text')}
               >
                 <span>{t('updates.downloading')}</span>
@@ -157,11 +161,11 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
                 </span>
               </div>
               <div
-                className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2"
+                className="w-full bg-muted rounded-full h-2"
                 data-testid={tid('progress-bar-container')}
               >
                 <div
-                  className="bg-info-600 h-2 rounded-full transition-all duration-300"
+                  className="bg-primary h-2 rounded-full transition-all duration-300"
                   style={{ width: `${downloadProgress}%` }}
                   role="progressbar"
                   aria-valuenow={downloadProgress}
@@ -244,7 +248,7 @@ export const UpdateNotification: React.FC<UpdateNotificationProps> = ({
             downloadProgress > 0 &&
             downloadProgress < 100 && (
               <p
-                className="text-xs text-gray-500 dark:text-gray-400"
+                className="text-xs text-muted-foreground"
                 data-testid={tid('downloading-message')}
               >
                 {t('updates.downloadingMessage')}

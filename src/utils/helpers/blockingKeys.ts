@@ -15,46 +15,93 @@ export interface BlockingKeyEntity {
 }
 
 /**
- * Generate email-based blocking keys for Contacts
+ * Pull a string-like value from a relation entry. ContactHydrationService
+ * stores email/phone relations as objects ({address, type, is_primary, ...}
+ * or {number, type, is_primary, ...}). Older fixtures may store them as
+ * { value: ... } or just plain strings. Tolerate all three.
+ */
+function extractRelationString(
+  entry: unknown,
+  preferredKey: 'address' | 'number'
+): string | undefined {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object') {
+    const obj = entry as Record<string, unknown>;
+    const v = obj[preferredKey] ?? obj.value;
+    return typeof v === 'string' ? v : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Generate email-based blocking keys for Contacts.
+ *
+ * Reads BOTH the singular `properties.email` (used by some integrations
+ * and test fixtures) AND the plural `properties.emails` array populated
+ * by ContactHydrationService. Apple-imported contacts only have the
+ * plural form because Apple sync stores emails as `has_email` relations
+ * — without this, those contacts get only `lastname_initial:X` blocking
+ * keys, which silently cripples cross-domain blocking at scale.
+ *
+ * Emits one `email_domain:<domain>` key per unique domain.
  */
 export function generateEmailBlockingKeys(
   properties: Record<string, unknown>
 ): string[] {
-  const keys: string[] = [];
-  const email = properties.email || properties.address;
-
-  if (email && typeof email === 'string') {
-    const domain = email.split('@')[1];
-    if (domain) {
-      keys.push(`email_domain:${domain.toLowerCase()}`);
+  const candidates: string[] = [];
+  const single = properties.email ?? properties.address;
+  if (typeof single === 'string') candidates.push(single);
+  const arr = properties.emails;
+  if (Array.isArray(arr)) {
+    for (const entry of arr) {
+      const s = extractRelationString(entry, 'address');
+      if (s) candidates.push(s);
     }
   }
 
-  return keys;
+  const domains = new Set<string>();
+  for (const email of candidates) {
+    const domain = email.split('@')[1];
+    if (domain) domains.add(domain.toLowerCase());
+  }
+  return Array.from(domains, (d) => `email_domain:${d}`);
 }
 
 /**
- * Generate phone-based blocking keys for Contacts
+ * Generate phone-based blocking keys for Contacts.
+ *
+ * Mirror of generateEmailBlockingKeys: reads singular `properties.phone`
+ * AND plural `properties.phones[]`. Apple-imported contacts surface
+ * phones only as `has_phone` relations, so without the plural read they
+ * lose phone-area blocking entirely.
+ *
+ * Emits one `phone_area:<3-digit>` key per unique normalized area code.
  */
 export function generatePhoneBlockingKeys(
   properties: Record<string, unknown>
 ): string[] {
-  const keys: string[] = [];
-  const phone = properties.phone || properties.number;
-
-  if (phone && typeof phone === 'string') {
-    const normalized = normalizePhone(phone);
-    if (normalized.length >= 3) {
-      // Handle country codes: if starts with 1, take next 3 digits
-      const areaCode =
-        normalized.startsWith('1') && normalized.length >= 4
-          ? normalized.substring(1, 4)
-          : normalized.substring(0, 3);
-      keys.push(`phone_area:${areaCode}`);
+  const candidates: string[] = [];
+  const single = properties.phone ?? properties.number;
+  if (typeof single === 'string') candidates.push(single);
+  const arr = properties.phones;
+  if (Array.isArray(arr)) {
+    for (const entry of arr) {
+      const s = extractRelationString(entry, 'number');
+      if (s) candidates.push(s);
     }
   }
 
-  return keys;
+  const areas = new Set<string>();
+  for (const phone of candidates) {
+    const normalized = normalizePhone(phone);
+    if (normalized.length < 3) continue;
+    const areaCode =
+      normalized.startsWith('1') && normalized.length >= 4
+        ? normalized.substring(1, 4)
+        : normalized.substring(0, 3);
+    areas.add(areaCode);
+  }
+  return Array.from(areas, (a) => `phone_area:${a}`);
 }
 
 /**

@@ -17,6 +17,7 @@ import type { RelationshipServiceFacade } from '../RelationshipServiceFacade';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { escapeCsvValue } from '../../../utils/csvUtils';
+import { isContact } from '../entityType';
 
 /** Progress callback signature */
 export type ExportProgressCallback = (progress: ExportProgress) => void;
@@ -231,9 +232,7 @@ export class ExportService extends DatabaseBaseService {
     const batchResult = await this.entityService.batchGet(ids);
     if (!batchResult.success || !batchResult.data) return [];
 
-    const contacts = batchResult.data.filter(
-      (e: Entity) => e.type === 'Contact'
-    );
+    const contacts = batchResult.data.filter((e: Entity) => isContact(e));
     if (contacts.length === 0) return [];
 
     const contactIds = contacts.map((c: Entity) => c.id);

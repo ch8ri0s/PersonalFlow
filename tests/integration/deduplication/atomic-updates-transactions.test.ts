@@ -41,7 +41,6 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
         properties TEXT,
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'test',
-        encrypted_properties BLOB,
         embedding BLOB,
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL,
@@ -101,10 +100,12 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     };
 
     const now = new Date().toISOString();
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
       VALUES (?, 'Contact', ?, ?, 1, ?, ?)
-    `).run(id, name, JSON.stringify(properties), now, now);
+    `
+    ).run(id, name, JSON.stringify(properties), now, now);
 
     testEntityIds.push(id);
     return id;
@@ -114,9 +115,9 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
    * Helper to get entity properties from database
    */
   function getEntityProperties(id: string): Record<string, unknown> | null {
-    const row = db.prepare('SELECT properties FROM entities WHERE id = ?').get(id) as
-      | { properties: string }
-      | undefined;
+    const row = db
+      .prepare('SELECT properties FROM entities WHERE id = ?')
+      .get(id) as { properties: string } | undefined;
     return row ? JSON.parse(row.properties) : null;
   }
 
@@ -134,11 +135,13 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
       const entityId = createContactWithoutKeys(email, phone, name);
 
       // Add some additional properties
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE entities
         SET properties = json_set(properties, '$.company', 'Test Corp', '$.title', 'Engineer')
         WHERE id = ?
-      `).run(entityId);
+      `
+      ).run(entityId);
 
       // Verify initial state
       const beforeProps = getEntityProperties(entityId);
@@ -164,7 +167,10 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     });
 
     it('should preserve complex nested properties during atomic update', async () => {
-      const entityId = createContactWithoutKeys('nested@example.com', '+41792345678');
+      const entityId = createContactWithoutKeys(
+        'nested@example.com',
+        '+41792345678'
+      );
 
       // Add complex nested properties
       const complexProps = {
@@ -198,7 +204,10 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     });
 
     it('should update existing dedupe_keys without creating duplicates', async () => {
-      const entityId = createContactWithoutKeys('update-keys@example.com', '+41793456789');
+      const entityId = createContactWithoutKeys(
+        'update-keys@example.com',
+        '+41793456789'
+      );
 
       // First key generation
       const result1 = await service.generateAndSaveKeys(entityId);
@@ -232,13 +241,20 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     // TODO: Skip - DedupeKeyService doesn't use explicit BEGIN IMMEDIATE transactions
     // The service uses better-sqlite3's synchronous API which handles transactions differently
     it.skip('should use BEGIN IMMEDIATE for generateAndSaveKeys()', async () => {
-      const entityId = createContactWithoutKeys('immediate@example.com', '+41794567890');
+      const entityId = createContactWithoutKeys(
+        'immediate@example.com',
+        '+41794567890'
+      );
 
       // Track transaction commands
       const transactionCommands: string[] = [];
       const originalPrepare = db.prepare.bind(db);
       const prepareSpy = vi.fn((sql: string) => {
-        if (sql.includes('BEGIN') || sql.includes('COMMIT') || sql.includes('ROLLBACK')) {
+        if (
+          sql.includes('BEGIN') ||
+          sql.includes('COMMIT') ||
+          sql.includes('ROLLBACK')
+        ) {
           transactionCommands.push(sql.trim());
         }
         return originalPrepare(sql);
@@ -265,7 +281,11 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
       const transactionCommands: string[] = [];
       const originalPrepare = db.prepare.bind(db);
       const prepareSpy = vi.fn((sql: string) => {
-        if (sql.includes('BEGIN') || sql.includes('COMMIT') || sql.includes('ROLLBACK')) {
+        if (
+          sql.includes('BEGIN') ||
+          sql.includes('COMMIT') ||
+          sql.includes('ROLLBACK')
+        ) {
           transactionCommands.push(sql.trim());
         }
         return originalPrepare(sql);
@@ -281,7 +301,8 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
         // Either committed with no changes or rolled back
         // The implementation commits even if no entity found
         expect(
-          transactionCommands.includes('COMMIT') || transactionCommands.includes('ROLLBACK')
+          transactionCommands.includes('COMMIT') ||
+            transactionCommands.includes('ROLLBACK')
         ).toBe(true);
       } finally {
         db.prepare = originalPrepare;
@@ -289,14 +310,19 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     });
 
     it('should maintain data integrity with IMMEDIATE locking', async () => {
-      const entityId = createContactWithoutKeys('integrity@example.com', '+41795678901');
+      const entityId = createContactWithoutKeys(
+        'integrity@example.com',
+        '+41795678901'
+      );
 
       // Add initial properties
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE entities
         SET properties = json_set(properties, '$.counter', 0)
         WHERE id = ?
-      `).run(entityId);
+      `
+      ).run(entityId);
 
       // Simulate concurrent access pattern
       // In SQLite, IMMEDIATE ensures exclusive lock on write
@@ -314,18 +340,23 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
 
   describe('T026: Concurrency Stress Test (SC-003)', () => {
     it('should handle 100 sequential updates to same entity without data corruption', async () => {
-      const entityId = createContactWithoutKeys('stress@example.com', '+41796789012');
+      const entityId = createContactWithoutKeys(
+        'stress@example.com',
+        '+41796789012'
+      );
 
       // Run 100 updates sequentially
       const results: boolean[] = [];
       for (let i = 0; i < 100; i++) {
         // Alternate between different phone numbers to trigger different hashes
         const newPhone = `+4179${String(i).padStart(7, '0')}`;
-        db.prepare(`
+        db.prepare(
+          `
           UPDATE entities
           SET properties = json_set(properties, '$.phone', ?)
           WHERE id = ?
-        `).run(newPhone, entityId);
+        `
+        ).run(newPhone, entityId);
 
         const result = await service.generateAndSaveKeys(entityId);
         results.push(result.success);
@@ -364,7 +395,10 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     it('should handle sequential batch updates without corruption', async () => {
       // Create multiple entities
       const entityIds = Array.from({ length: 20 }, (_, i) =>
-        createContactWithoutKeys(`batch${i}@example.com`, `+4179${String(i).padStart(7, '0')}`)
+        createContactWithoutKeys(
+          `batch${i}@example.com`,
+          `+4179${String(i).padStart(7, '0')}`
+        )
       );
 
       // Update all entities sequentially (SQLite single-connection limitation)
@@ -393,7 +427,10 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
     });
 
     it('should handle sequential read/write operations without corruption', async () => {
-      const entityId = createContactWithoutKeys('readwrite-test@example.com', '+41798901234');
+      const entityId = createContactWithoutKeys(
+        'readwrite-test@example.com',
+        '+41798901234'
+      );
 
       // Simulate mixed read/write workload sequentially
       // (SQLite single-connection doesn't support parallel transactions)
@@ -472,10 +509,12 @@ describe('Atomic Updates and Transactions Integration Tests', () => {
       const now = new Date().toISOString();
 
       // Create entity with malformed JSON (will be stored as string)
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO entities (id, type, name, properties, is_current, created_at, updated_at)
         VALUES (?, 'Contact', ?, '{}', 1, ?, ?)
-      `).run(id, 'Invalid Props', now, now);
+      `
+      ).run(id, 'Invalid Props', now, now);
       testEntityIds.push(id);
 
       // Should not crash, but may fail gracefully

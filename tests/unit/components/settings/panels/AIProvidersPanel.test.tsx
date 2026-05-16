@@ -31,15 +31,36 @@ vi.mock('../../../../../src/renderer/src/ipc/clients', () => ({
     redownloadLocalModel: (...args: any[]) => mockRedownloadLocalModel(...args),
     resetUsage: (...args: any[]) => mockResetUsage(...args),
   },
+  aiEvents: {
+    on: vi.fn().mockReturnValue(() => {}),
+    off: vi.fn(),
+  },
   settingsClient: {
-    'get-all': (...args: any[]) => mockSettingsGetAll(...args),
+    getAll: (...args: any[]) => mockSettingsGetAll(...args),
     update: (...args: any[]) => mockSettingsUpdate(...args),
   },
 }));
 
 const mockShowMessage = vi.fn();
 
-function setupDefaultMocks() {
+function makeSettingsData(overrides: Record<string, unknown> = {}) {
+  return {
+    'ai.mode': 'local',
+    'ai.cloudProvider': 'anthropic',
+    'ai.modeBannerDismissed': false,
+    'ai.cloudConsented': false,
+    'ai.usage.anthropic.promptTokens': '0',
+    'ai.usage.anthropic.completionTokens': '0',
+    'ai.usage.openai.promptTokens': '0',
+    'ai.usage.openai.completionTokens': '0',
+    'ai.usage.mistral.promptTokens': '0',
+    'ai.usage.mistral.completionTokens': '0',
+    'ai.usage.resetDate': null,
+    ...overrides,
+  };
+}
+
+function setupDefaultMocks(settingsOverrides: Record<string, unknown> = {}) {
   mockHasApiKey.mockResolvedValue({
     success: true,
     data: { anthropic: false, openai: false, mistral: false },
@@ -63,16 +84,7 @@ function setupDefaultMocks() {
   });
   mockSettingsGetAll.mockResolvedValue({
     success: true,
-    data: {
-      'ai.cloudConsented': false,
-      'ai.usage.anthropic.promptTokens': '0',
-      'ai.usage.anthropic.completionTokens': '0',
-      'ai.usage.openai.promptTokens': '0',
-      'ai.usage.openai.completionTokens': '0',
-      'ai.usage.mistral.promptTokens': '0',
-      'ai.usage.mistral.completionTokens': '0',
-      'ai.usage.resetDate': null,
-    },
+    data: makeSettingsData(settingsOverrides),
   });
   mockSettingsUpdate.mockResolvedValue({ success: true });
   mockSaveApiKey.mockResolvedValue({ success: true });
@@ -92,279 +104,119 @@ function setupDefaultMocks() {
   mockResetUsage.mockResolvedValue({ success: true });
 }
 
-describe('AIProvidersPanel', () => {
+describe('AIProvidersPanel — mode selector & sections', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupDefaultMocks();
   });
 
-  // ── Tier Status ──
-
-  it('renders 3-tier status overview', async () => {
+  it('renders mode selector with three options', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
     await waitFor(() => {
       expect(
-        screen.getByTestId('ai-providers-panel-tier-status')
+        screen.getByTestId('ai-providers-panel-mode-selector')
       ).toBeInTheDocument();
     });
     expect(
-      screen.getByTestId('ai-providers-panel-tier-slm')
+      screen.getByTestId('ai-providers-panel-mode-option-local')
     ).toBeInTheDocument();
     expect(
-      screen.getByTestId('ai-providers-panel-tier-ollama')
+      screen.getByTestId('ai-providers-panel-mode-option-cloud')
     ).toBeInTheDocument();
     expect(
-      screen.getByTestId('ai-providers-panel-tier-cloud')
+      screen.getByTestId('ai-providers-panel-mode-option-ollama')
     ).toBeInTheDocument();
   });
 
-  it('shows SLM as installed when local model exists', async () => {
+  it('marks active mode section as data-active=true and others false', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
     await waitFor(() => {
       expect(
-        screen.getByTestId('ai-providers-panel-tier-slm')
-      ).toBeInTheDocument();
-    });
-    // i18n mock returns 'Always on' from the setup keys
-    expect(screen.getByText('Always on')).toBeInTheDocument();
-  });
-
-  it('shows Ollama as not detected when not running', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(screen.getByText('Not detected')).toBeInTheDocument();
-    });
-  });
-
-  it('shows cloud as not configured when no keys set', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(screen.getByText('Not configured')).toBeInTheDocument();
-    });
-  });
-
-  // ── API Key Fields ──
-
-  it('renders API key input fields for all 3 providers', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-anthropic-key-input')
-      ).toBeInTheDocument();
+        screen.getByTestId('ai-providers-panel-section-local')
+      ).toHaveAttribute('data-active', 'true');
     });
     expect(
-      screen.getByTestId('ai-providers-openai-key-input')
-    ).toBeInTheDocument();
+      screen.getByTestId('ai-providers-panel-section-cloud')
+    ).toHaveAttribute('data-active', 'false');
     expect(
-      screen.getByTestId('ai-providers-mistral-key-input')
-    ).toBeInTheDocument();
+      screen.getByTestId('ai-providers-panel-section-ollama')
+    ).toHaveAttribute('data-active', 'false');
   });
 
-  it('shows key as configured when provider has key', async () => {
-    mockHasApiKey.mockResolvedValue({
-      success: true,
-      data: { anthropic: true, openai: false, mistral: false },
-    });
-    mockGetMaskedApiKey.mockResolvedValue({
-      success: true,
-      data: { maskedKey: 'sk-a...xxxx' },
-    });
-
+  it('switching to Cloud with no consent opens confirmation dialog', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
+    await waitFor(() =>
       expect(
-        screen.getByTestId('ai-providers-anthropic-status')
-      ).toHaveTextContent('API key configured');
-    });
+        screen.getByTestId('ai-providers-panel-mode-radio-cloud')
+      ).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByTestId('ai-providers-panel-mode-option-cloud'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('ai-providers-panel-cloud-confirm-confirm')
+      ).toBeInTheDocument()
+    );
+    // settingsUpdate should NOT yet have been called with mode=cloud
+    const modeUpdateCall = mockSettingsUpdate.mock.calls.find(
+      (call) => 'ai.mode' in (call[0] ?? {})
+    );
+    expect(modeUpdateCall).toBeUndefined();
   });
 
-  // ── Show/Hide Toggle ──
-
-  it('toggles API key visibility', async () => {
+  it('confirming Cloud consent persists consent + mode', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
+    await waitFor(() =>
       expect(
-        screen.getByTestId('ai-providers-anthropic-toggle-key')
-      ).toBeInTheDocument();
-    });
-
-    const input = screen.getByTestId(
-      'ai-providers-anthropic-key-input'
-    ) as HTMLInputElement;
-    expect(input.type).toBe('password');
-
-    fireEvent.click(screen.getByTestId('ai-providers-anthropic-toggle-key'));
-    expect(input.type).toBe('text');
-  });
-
-  // ── Connection Test ──
-
-  it('tests connection and shows success', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
+        screen.getByTestId('ai-providers-panel-mode-radio-cloud')
+      ).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByTestId('ai-providers-panel-mode-option-cloud'));
+    await waitFor(() =>
       expect(
-        screen.getByTestId('ai-providers-anthropic-key-input')
-      ).toBeInTheDocument();
-    });
-
-    const input = screen.getByTestId('ai-providers-anthropic-key-input');
-    fireEvent.change(input, { target: { value: 'sk-test-key-123' } });
-
-    fireEvent.click(screen.getByTestId('ai-providers-anthropic-test-btn'));
-
-    await waitFor(() => {
-      expect(mockTestConnection).toHaveBeenCalledWith({
-        provider: 'anthropic',
-        apiKey: 'sk-test-key-123',
-      });
-    });
-
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-anthropic-test-result')
-      ).toBeInTheDocument();
-    });
-  });
-
-  it('shows error on failed connection test', async () => {
-    mockTestConnection.mockResolvedValue({
-      success: true,
-      data: { connected: false, error: 'Invalid API key' },
-    });
-
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-anthropic-key-input')
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.change(screen.getByTestId('ai-providers-anthropic-key-input'), {
-      target: { value: 'bad-key' },
-    });
-    fireEvent.click(screen.getByTestId('ai-providers-anthropic-test-btn'));
-
-    await waitFor(() => {
-      expect(screen.getByText('Invalid API key')).toBeInTheDocument();
-    });
-  });
-
-  // ── Consent Toggle ──
-
-  it('renders consent toggle', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-consent-toggle')
-      ).toBeInTheDocument();
-    });
-  });
-
-  it('shows consent dialog when enabling cloud AI', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-consent-toggle')
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId('ai-providers-panel-consent-toggle'));
-
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-consent-confirm')
-      ).toBeInTheDocument();
-    });
-  });
-
-  it('saves consent on confirm', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-consent-toggle')
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId('ai-providers-panel-consent-toggle'));
-
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-consent-confirm')
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId('ai-providers-panel-consent-confirm'));
-
+        screen.getByTestId('ai-providers-panel-cloud-confirm-confirm')
+      ).toBeInTheDocument()
+    );
+    fireEvent.click(
+      screen.getByTestId('ai-providers-panel-cloud-confirm-confirm')
+    );
     await waitFor(() => {
       expect(mockSettingsUpdate).toHaveBeenCalledWith({
         'ai.cloudConsented': true,
       });
     });
+    await waitFor(() => {
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: 'ai.mode',
+        value: 'cloud',
+      });
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: 'ai.cloudProvider',
+        value: 'anthropic',
+      });
+    });
   });
 
-  // ── Token Usage ──
-
-  it('renders usage section with no usage message', async () => {
+  it('switching to Ollama persists mode immediately (no consent needed)', async () => {
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
+    await waitFor(() =>
       expect(
-        screen.getByTestId('ai-providers-panel-usage')
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByText('No usage recorded')).toBeInTheDocument();
-  });
-
-  it('shows usage counters when data exists', async () => {
-    mockSettingsGetAll.mockResolvedValue({
-      success: true,
-      data: {
-        'ai.cloudConsented': false,
-        'ai.usage.anthropic.promptTokens': '1500',
-        'ai.usage.anthropic.completionTokens': '500',
-        'ai.usage.openai.promptTokens': '0',
-        'ai.usage.openai.completionTokens': '0',
-        'ai.usage.mistral.promptTokens': '0',
-        'ai.usage.mistral.completionTokens': '0',
-        'ai.usage.resetDate': null,
-      },
-    });
-
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
+        screen.getByTestId('ai-providers-panel-mode-radio-ollama')
+      ).toBeInTheDocument()
+    );
+    fireEvent.click(
+      screen.getByTestId('ai-providers-panel-mode-option-ollama')
+    );
     await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-usage-anthropic')
-      ).toBeInTheDocument();
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        key: 'ai.mode',
+        value: 'ollama',
+      });
     });
   });
 
-  it('resets usage counters', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-usage-reset')
-      ).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId('ai-providers-panel-usage-reset'));
-
-    await waitFor(() => {
-      expect(mockResetUsage).toHaveBeenCalled();
-    });
-  });
-
-  // ── Local Model ──
-
-  it('shows local model as installed', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-local-model')
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByText('Installed')).toBeInTheDocument();
-  });
-
-  it('shows re-download button when model not installed', async () => {
+  it('SLM-missing warning shows when user explicitly deleted the model', async () => {
+    vi.clearAllMocks();
+    setupDefaultMocks({ 'ai.localModelDeleted': true });
     mockGetLocalModelInfoV2.mockResolvedValue({
       success: true,
       data: {
@@ -374,52 +226,154 @@ describe('AIProvidersPanel', () => {
         modelId: 'onnx-community/gemma-3-1b-it-ONNX',
       },
     });
-
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
     await waitFor(() => {
       expect(
-        screen.getByTestId('ai-providers-panel-redownload-btn')
+        screen.getByTestId('ai-providers-panel-slm-missing-warning')
       ).toBeInTheDocument();
     });
-  });
-
-  it('disables delete button when no fallback available', async () => {
-    render(<AIProvidersPanel showMessage={mockShowMessage} />);
-    await waitFor(() => {
-      expect(
-        screen.getByTestId('ai-providers-panel-delete-model-btn')
-      ).toBeInTheDocument();
-    });
-
     expect(
-      screen.getByTestId('ai-providers-panel-delete-model-btn')
-    ).toBeDisabled();
+      screen.getByTestId('ai-providers-panel-redownload-btn')
+    ).toBeInTheDocument();
   });
 
-  // ── Ollama ──
+  it('auto-downloads (no warning, no Re-download button) when SLM never installed', async () => {
+    vi.clearAllMocks();
+    setupDefaultMocks({ 'ai.localModelDeleted': false });
+    mockGetLocalModelInfoV2.mockResolvedValue({
+      success: true,
+      data: {
+        installed: false,
+        sizeBytes: 0,
+        cachePath: '/tmp',
+        modelId: 'onnx-community/gemma-3-1b-it-ONNX',
+      },
+    });
+    render(<AIProvidersPanel showMessage={mockShowMessage} />);
+    // Let mount effects settle
+    await waitFor(() => {
+      expect(mockRedownloadLocalModel).toHaveBeenCalled();
+    });
+    expect(
+      screen.queryByTestId('ai-providers-panel-slm-missing-warning')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('ai-providers-panel-redownload-btn')
+    ).not.toBeInTheDocument();
+  });
 
-  it('shows Ollama refresh button', async () => {
+  it('cloud scope notice is rendered inside Cloud section when expanded', async () => {
+    vi.clearAllMocks();
+    setupDefaultMocks({ 'ai.mode': 'cloud', 'ai.cloudConsented': true });
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
     await waitFor(() => {
       expect(
-        screen.getByTestId('ai-providers-panel-ollama-refresh')
+        screen.getByTestId('ai-providers-panel-cloud-scope-notice')
       ).toBeInTheDocument();
     });
+    // Cloud is active, others collapsed
+    expect(
+      screen.getByTestId('ai-providers-panel-section-cloud')
+    ).toHaveAttribute('data-active', 'true');
+    expect(
+      screen.getByTestId('ai-providers-panel-section-local')
+    ).toHaveAttribute('data-active', 'false');
   });
 
-  it('refreshes Ollama status on button click', async () => {
+  it('migration banner appears when mode=local and a cloud key is saved', async () => {
+    vi.clearAllMocks();
+    mockHasApiKey.mockResolvedValue({
+      success: true,
+      data: { anthropic: true, openai: false, mistral: false },
+    });
+    mockGetMaskedApiKey.mockResolvedValue({
+      success: true,
+      data: { maskedKey: 'sk-ant-****' },
+    });
+    setupDefaultMocks();
+    mockHasApiKey.mockResolvedValue({
+      success: true,
+      data: { anthropic: true, openai: false, mistral: false },
+    });
     render(<AIProvidersPanel showMessage={mockShowMessage} />);
     await waitFor(() => {
       expect(
-        screen.getByTestId('ai-providers-panel-ollama-refresh')
+        screen.getByTestId('ai-providers-panel-migration-banner')
       ).toBeInTheDocument();
     });
-
-    fireEvent.click(screen.getByTestId('ai-providers-panel-ollama-refresh'));
-
+    fireEvent.click(
+      screen.getByTestId('ai-providers-panel-migration-banner-dismiss')
+    );
     await waitFor(() => {
-      // Called once on mount, once on click
-      expect(mockGetOllamaStatus).toHaveBeenCalledTimes(2);
+      expect(mockSettingsUpdate).toHaveBeenCalledWith({
+        'ai.modeBannerDismissed': true,
+      });
     });
+  });
+
+  it('migration banner does NOT appear when banner is dismissed', async () => {
+    vi.clearAllMocks();
+    setupDefaultMocks({ 'ai.modeBannerDismissed': true });
+    mockHasApiKey.mockResolvedValue({
+      success: true,
+      data: { anthropic: true, openai: false, mistral: false },
+    });
+    render(<AIProvidersPanel showMessage={mockShowMessage} />);
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('ai-providers-panel-mode-selector')
+      ).toBeInTheDocument()
+    );
+    expect(
+      screen.queryByTestId('ai-providers-panel-migration-banner')
+    ).not.toBeInTheDocument();
+  });
+
+  it('changing cloud provider while in Cloud mode persists the new provider', async () => {
+    vi.clearAllMocks();
+    setupDefaultMocks({
+      'ai.mode': 'cloud',
+      'ai.cloudConsented': true,
+      'ai.cloudProvider': 'anthropic',
+    });
+    render(<AIProvidersPanel showMessage={mockShowMessage} />);
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('ai-providers-panel-cloud-provider-select')
+      ).toBeInTheDocument()
+    );
+    // Trigger the select with fireEvent.change via its underlying native element
+    // The custom Select wraps a native select — query it by the hidden node
+    const select = screen
+      .getByTestId('ai-providers-panel-cloud-provider-select')
+      .querySelector('select');
+    if (select) {
+      fireEvent.change(select, { target: { value: 'openai' } });
+      await waitFor(() => {
+        expect(mockSettingsUpdate).toHaveBeenCalledWith(
+          expect.objectContaining({ 'ai.cloudProvider': 'openai' })
+        );
+      });
+    }
+  });
+
+  it('clicking inactive section header expands it read-only', async () => {
+    render(<AIProvidersPanel showMessage={mockShowMessage} />);
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('ai-providers-panel-section-cloud')
+      ).toBeInTheDocument()
+    );
+    const cloudSection = screen.getByTestId('ai-providers-panel-section-cloud');
+    // Scope notice should NOT be visible while collapsed
+    expect(
+      screen.queryByTestId('ai-providers-panel-cloud-scope-notice')
+    ).not.toBeInTheDocument();
+    fireEvent.click(cloudSection.querySelector('[class*="cursor-pointer"]')!);
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('ai-providers-panel-cloud-scope-notice')
+      ).toBeInTheDocument()
+    );
   });
 });

@@ -27,6 +27,7 @@ export interface Services {
   // AI PROCESS MANAGEMENT
   aiProcessManager: any | null; // AIProcessManager - isolated AI worker process
   llmRegistry: any | null; // LLMProviderRegistry - multi-tier LLM provider abstraction (Story 29.1)
+  aiProviderManager: any | null; // AIProviderManager - multi-provider routing (Transformers/Ollama)
 
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD
@@ -42,6 +43,7 @@ export interface Services {
   contactHydrationService: any | null; // ContactHydrationService - batch hydrate contacts with emails/phones
   kgSettingsService: any | null; // SettingsService - settings as KG entities
   kgUserService: any | null; // UserService - user management as KG entities
+  kgUserEmailService: any | null; // UserEmailService - user's owned emails via has_email relations
 
   // CSV BULK IMPORT SERVICES (Feature: 001-csv-bulk-import)
   csvParserService: any | null; // CSVParserService - CSV file parsing

@@ -13,17 +13,13 @@ export interface EntityData {
   properties: Record<string, any>;
   confidence?: number;
   source?: string;
-  encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
   created_by?: string;
   updated_by?: string;
 }
 
-export interface Entity extends Required<
-  Omit<EntityData, 'id' | 'encrypted_properties' | 'embedding'>
-> {
+export interface Entity extends Required<Omit<EntityData, 'id' | 'embedding'>> {
   id: string;
-  encrypted_properties?: string; // TEXT in DB, not Buffer
   embedding?: Buffer;
   is_current: boolean;
   created_at: Date;
@@ -121,9 +117,26 @@ export interface IEntityRepository extends IRepository<
   getVersions(id: string): Promise<Entity[]>;
 
   /**
-   * Update entity embedding
+   * Update entity embedding (BLOB only — does NOT update metadata columns).
+   * Prefer updateEmbeddingFull for new code so provenance metadata is recorded.
    */
   updateEmbedding(id: string, embedding: Buffer): Promise<boolean>;
+
+  /**
+   * Update entity embedding plus all provenance metadata (model, version,
+   * dimensions, generated_at). Used by Story 45.2's storeEmbeddingBuffer
+   * helper so each persisted embedding carries its IEmbeddingProvider
+   * metadata. Synchronous — wraps a single transactional UPDATE.
+   */
+  updateEmbeddingFull(
+    id: string,
+    data: {
+      embedding: Buffer;
+      embeddingModel: string;
+      embeddingVersion: string;
+      embeddingDimensions: number;
+    }
+  ): boolean;
 
   /**
    * Batch update embeddings

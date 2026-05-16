@@ -91,30 +91,32 @@ export interface UseConnectionDegreesReturn {
 }
 
 /**
- * Transform backend entity to frontend format (snake_case to camelCase)
+ * Transform backend entity to the display-ready ConnectionEntity shape.
+ * The typed IPC client already deep-camelCases response keys, so this
+ * function receives camelCase input and only augments with displayName.
  */
-function transformEntity(backendEntity: {
+function transformEntity(entity: {
   id: string;
-  entity_type: string;
+  entityType: string;
   properties: Record<string, unknown>;
 }): ConnectionEntity {
-  const properties = backendEntity.properties;
+  const properties = entity.properties;
   let displayName = '';
 
   // Generate display name based on entity type
-  if (backendEntity.entity_type === 'Contact') {
+  if (entity.entityType === 'Contact') {
     const firstName = (properties.first_name as string) || '';
     const lastName = (properties.last_name as string) || '';
     displayName = `${firstName} ${lastName}`.trim() || 'Unknown Contact';
-  } else if (backendEntity.entity_type === 'Company') {
+  } else if (entity.entityType === 'Company') {
     displayName = (properties.name as string) || 'Unknown Company';
   } else {
-    displayName = (properties.name as string) || backendEntity.entity_type;
+    displayName = (properties.name as string) || entity.entityType;
   }
 
   return {
-    id: backendEntity.id,
-    entityType: backendEntity.entity_type,
+    id: entity.id,
+    entityType: entity.entityType,
     properties,
     displayName,
   };
@@ -252,13 +254,13 @@ export function useConnectionDegrees(): UseConnectionDegreesReturn {
             (conn: {
               entity: {
                 id: string;
-                entity_type: string;
+                entityType: string;
                 properties: Record<string, unknown>;
               };
               degree: 1 | 2 | 3;
               viaEntities: Array<{
                 id: string;
-                entity_type: string;
+                entityType: string;
                 properties: Record<string, unknown>;
               }>;
               viaRelations: string[];

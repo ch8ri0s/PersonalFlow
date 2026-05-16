@@ -18,6 +18,7 @@ import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 import type { ContactRelationService } from './ContactRelationService';
+import { isContact } from '../entityType';
 
 // Re-export types for convenience
 export type { BulkImportItem, BulkImportOptions, CSVImportSummary };
@@ -490,7 +491,7 @@ export class BulkImportService extends BaseService {
     entity: Entity,
     userId?: string
   ): Promise<ServiceResult<number>> {
-    if (entity.type !== 'Contact') {
+    if (!isContact(entity)) {
       return { success: true, data: 0 };
     }
 

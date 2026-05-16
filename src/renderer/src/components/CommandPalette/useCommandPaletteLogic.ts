@@ -16,6 +16,7 @@ import { useUIStore } from '../../stores/uiStore';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import type { CommandItem } from './CommandPaletteItems';
 import { searchClient, intelligenceDirectClient } from '../../ipc/clients';
+import { isCompany, isContact } from '../../../../services/kg/entityType';
 
 // Available commands when user types "/"
 export const COMMANDS: CommandItem[] = [
@@ -266,9 +267,9 @@ export const useCommandPaletteLogic = (
         if (res.success && res.data) {
           const resData = res.data as {
             results?: Array<{
-              entity_id: string;
+              entityId: string;
               name: string;
-              entity_type: string;
+              entityType: string;
               properties?: Record<string, unknown>;
               score?: number;
             }>;
@@ -276,9 +277,9 @@ export const useCommandPaletteLogic = (
           const mapped: ContactSearchResult[] = (resData.results || []).map(
             (item) => ({
               entity: {
-                id: item.entity_id,
+                id: item.entityId,
                 name: item.name || 'Unknown',
-                type: item.entity_type || 'Contact',
+                type: item.entityType || 'Contact',
                 properties: (item.properties as Record<string, unknown>) || {},
               },
               matchType: 'semantic' as const,
@@ -286,7 +287,7 @@ export const useCommandPaletteLogic = (
           );
           setNlResults(mapped);
         } else {
-          const errorCode = (res as { error_code?: string }).error_code;
+          const errorCode = (res as { errorCode?: string }).errorCode;
           if (errorCode === 'NL_QUERY_NO_PROVIDER') {
             setNlError('noProvider');
           } else if (errorCode === 'NL_QUERY_PARSE_ERROR') {
@@ -392,12 +393,12 @@ export const useCommandPaletteLogic = (
 
   // Split results by entity type for unified search
   const contactResults = React.useMemo(
-    () => results.filter((r) => r.entity.type === 'Contact'),
+    () => results.filter((r) => isContact(r.entity)),
     [results]
   );
 
   const companyResults = React.useMemo(
-    () => results.filter((r) => r.entity.type === 'Company'),
+    () => results.filter((r) => isCompany(r.entity)),
     [results]
   );
 

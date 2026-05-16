@@ -41,6 +41,19 @@ export interface UseExportReturn {
   reset: () => void;
 }
 
+async function fetchExportableFields(): Promise<ExportableField[]> {
+  try {
+    const response = await exportClient.getFields({});
+    if (response.success && response.data) {
+      return response.data as ExportableField[];
+    }
+    return [];
+  } catch (_err) {
+    // Fields will be empty but export can still work for vCard
+    return [];
+  }
+}
+
 export function useExport(): UseExportReturn {
   const [format, setFormat] = useState<ExportFormat>('vcard');
   const [availableFields, setAvailableFields] = useState<ExportableField[]>([]);
@@ -62,20 +75,12 @@ export function useExport(): UseExportReturn {
 
   // Load available fields on mount
   useEffect(() => {
-    async function loadFields(): Promise<void> {
-      try {
-        const response = await exportClient.getFields({});
-        if (response.success && response.data) {
-          const fields = response.data as ExportableField[];
-          setAvailableFields(fields);
-          // Select all fields by default
-          setSelectedFields(fields.map((f: ExportableField) => f.key));
-        }
-      } catch (_err) {
-        // Fields will be empty but export can still work for vCard
-      }
-    }
-    loadFields();
+    fetchExportableFields().then((fields) => {
+      if (fields.length === 0) return;
+      setAvailableFields(fields);
+      // Select all fields by default
+      setSelectedFields(fields.map((f: ExportableField) => f.key));
+    });
   }, []);
 
   // Listen for progress events
@@ -99,7 +104,7 @@ export function useExport(): UseExportReturn {
         } else {
           response = await exportClient.toCsv({
             contactIds,
-            fields: selectedFields,
+            selectedFields,
           });
         }
 

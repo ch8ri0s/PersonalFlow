@@ -60,6 +60,7 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
 
     // Get the port first to store it
     try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
       const portResult = await window.kg.invoke('linkedin:getApiPort', {});
       if (!mountedRef.current) return;
 
@@ -78,6 +79,7 @@ export function useLinkedInExtensionStatus(): UseLinkedInExtensionStatusReturn {
       }
 
       try {
+        // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
         const result = await window.kg.invoke('linkedin:healthCheck', {});
         if (
           result?.success &&

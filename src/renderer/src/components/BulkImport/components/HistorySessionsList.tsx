@@ -3,18 +3,7 @@ import React from 'react';
 import { FileText } from 'lucide-react';
 import { ImportSessionCard } from './ImportSessionCard';
 import { logger } from '../../../utils/logger';
-
-interface ImportSession {
-  id: string;
-  filename: string;
-  status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
-  total_rows: number;
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
-  created_at: string;
-  completed_at?: string;
-}
+import type { ImportSession } from '../hooks/useImportHistory';
 
 interface HistorySessionsListProps {
   sessions: ImportSession[];

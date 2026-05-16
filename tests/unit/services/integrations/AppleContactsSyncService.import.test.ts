@@ -101,6 +101,12 @@ function createMockServices() {
       return Promise.resolve({ success: true });
     }),
     relationExists: vi.fn().mockResolvedValue(false),
+    findToEntityIdsByFromIds: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: [] }),
+    findOrphanedEntityIds: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: [] }),
   };
 
   const mockSearchService = {
@@ -765,15 +771,53 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
   });
 
   describe('resetAllImports — orphan company cleanup', () => {
-    function setupResetTest() {
-      // The base class uses this.db.db.prepare — set up the nested mock
-      const innerPrepare = vi.fn().mockReturnValue({
-        all: vi.fn().mockReturnValue([]),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
-      (service as any).db = { db: { prepare: innerPrepare } };
-      return innerPrepare;
+    // The orphan-company SQL queries previously called by this service have
+    // moved into RelationshipService.findToEntityIdsByFromIds and
+    // findOrphanedEntityIds. Each test below configures those service-method
+    // mocks via the setupResetTest helper instead of mocking raw db.prepare.
+
+    /**
+     * Configure the mocks needed for resetAllImports orphan-cleanup tests.
+     * Closes over `service` and `mocks` from the outer describe so each
+     * call uses the freshly-built state from the parent beforeEach.
+     */
+    function setupResetTest(options: {
+      /** Contact IDs returned by syncStateRepo.deleteAll. */
+      contactIds: string[];
+      /** Companies linked to those contacts (returned by findToEntityIdsByFromIds). Default: []. */
+      linkedCompanies?: string[];
+      /** Subset that are orphans (returned by findOrphanedEntityIds). Default: []. */
+      orphanCompanies?: string[];
+      /**
+       * Optional override for entityService.deleteEntity. Defaults to
+       * resolving { success: true } for every call.
+       */
+      deleteEntityImpl?: () => Promise<{ success: boolean }>;
+    }): void {
+      (service as any).syncStateRepo = {
+        deleteAll: vi.fn().mockResolvedValue(options.contactIds),
+      };
+
+      mocks.relationshipService.findToEntityIdsByFromIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: options.linkedCompanies ?? [],
+        });
+      mocks.relationshipService.findOrphanedEntityIds = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: options.orphanCompanies ?? [],
+        });
+
+      mocks.entityService.deleteEntity = options.deleteEntityImpl
+        ? vi.fn().mockImplementation(options.deleteEntityImpl)
+        : vi.fn().mockResolvedValue({ success: true });
+
+      (service as any).settingsService = {
+        setSetting: vi.fn().mockResolvedValue(undefined),
+      };
     }
 
     it('should soft-delete orphan companies when all their contacts are removed', async () => {
@@ -781,28 +825,11 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       const contactId2 = 'contact-2';
       const companyId = 'company-orphan';
 
-      const mockDeleteAll = vi.fn().mockResolvedValue([contactId1, contactId2]);
-      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
-
-      const innerPrepare = setupResetTest();
-      innerPrepare.mockImplementation((sql: string) => {
-        if (sql.includes('from_entity_id') && sql.includes('DISTINCT')) {
-          // collectLinkedCompanyIds query
-          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
-        }
-        if (sql.includes('NOT IN') && sql.includes('is_current')) {
-          // deleteOrphanCompanies batch query — company is orphan
-          return { all: (..._args: any[]) => [{ id: companyId }] };
-        }
-        return { all: (..._args: any[]) => [] };
+      setupResetTest({
+        contactIds: [contactId1, contactId2],
+        linkedCompanies: [companyId],
+        orphanCompanies: [companyId],
       });
-
-      mocks.entityService.deleteEntity = vi
-        .fn()
-        .mockResolvedValue({ success: true });
-      (service as any).settingsService = {
-        setSetting: vi.fn().mockResolvedValue(undefined),
-      };
 
       const result = await service.resetAllImports();
 
@@ -823,28 +850,12 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       const contactId = 'contact-1';
       const companyId = 'company-shared';
 
-      const mockDeleteAll = vi.fn().mockResolvedValue([contactId]);
-      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
-
-      const innerPrepare = setupResetTest();
-      innerPrepare.mockImplementation((sql: string) => {
-        if (sql.includes('from_entity_id') && sql.includes('DISTINCT')) {
-          // collectLinkedCompanyIds query
-          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
-        }
-        if (sql.includes('NOT IN') && sql.includes('is_current')) {
-          // deleteOrphanCompanies batch query — company is NOT orphan (has active relations)
-          return { all: (..._args: any[]) => [] };
-        }
-        return { all: (..._args: any[]) => [] };
+      setupResetTest({
+        contactIds: [contactId],
+        linkedCompanies: [companyId],
+        // findOrphanedEntityIds returns empty → company is NOT an orphan
+        orphanCompanies: [],
       });
-
-      mocks.entityService.deleteEntity = vi
-        .fn()
-        .mockResolvedValue({ success: true });
-      (service as any).settingsService = {
-        setSetting: vi.fn().mockResolvedValue(undefined),
-      };
 
       const result = await service.resetAllImports();
 
@@ -857,20 +868,8 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
     it('should handle contacts with no company relations gracefully', async () => {
       const contactId = 'contact-no-company';
 
-      const mockDeleteAll = vi.fn().mockResolvedValue([contactId]);
-      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
-
-      const innerPrepare = setupResetTest();
-      innerPrepare.mockImplementation(() => ({
-        all: (..._args: any[]) => [],
-      }));
-
-      mocks.entityService.deleteEntity = vi
-        .fn()
-        .mockResolvedValue({ success: true });
-      (service as any).settingsService = {
-        setSetting: vi.fn().mockResolvedValue(undefined),
-      };
+      setupResetTest({ contactIds: [contactId] });
+      // No linkedCompanies → findOrphanedEntityIds is never called.
 
       const result = await service.resetAllImports();
 
@@ -883,31 +882,19 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       const contactId = 'contact-1';
       const companyId = 'company-orphan';
 
-      const mockDeleteAll = vi.fn().mockResolvedValue([contactId]);
-      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
-
-      const innerPrepare = setupResetTest();
-      innerPrepare.mockImplementation((sql: string) => {
-        if (sql.includes('works_at') && sql.includes('DISTINCT')) {
-          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
-        }
-        if (sql.includes('works_at') && sql.includes('COUNT')) {
-          return { all: (..._args: any[]) => [{ cnt: 0 }] };
-        }
-        return { all: (..._args: any[]) => [] };
-      });
-
       let callCount = 0;
-      mocks.entityService.deleteEntity = vi.fn().mockImplementation(() => {
-        callCount++;
-        if (callCount === 2) {
-          return Promise.reject(new Error('DB error'));
-        }
-        return Promise.resolve({ success: true });
+      setupResetTest({
+        contactIds: [contactId],
+        linkedCompanies: [companyId],
+        orphanCompanies: [companyId],
+        deleteEntityImpl: () => {
+          callCount++;
+          if (callCount === 2) {
+            return Promise.reject(new Error('DB error'));
+          }
+          return Promise.resolve({ success: true });
+        },
       });
-      (service as any).settingsService = {
-        setSetting: vi.fn().mockResolvedValue(undefined),
-      };
 
       const result = await service.resetAllImports();
 
@@ -921,31 +908,11 @@ describe('AppleContactsSyncService - Import Pipeline (Story 9-1)', () => {
       const contactId2 = 'contact-2';
       const companyId = 'company-orphan';
 
-      const mockDeleteAll = vi.fn().mockResolvedValue([contactId1, contactId2]);
-      (service as any).syncStateRepo = { deleteAll: mockDeleteAll };
-
-      const innerPrepare = vi.fn().mockReturnValue({
-        all: vi.fn().mockReturnValue([]),
-        run: vi.fn(),
-        get: vi.fn(),
+      setupResetTest({
+        contactIds: [contactId1, contactId2],
+        linkedCompanies: [companyId],
+        orphanCompanies: [companyId],
       });
-      (service as any).db = { db: { prepare: innerPrepare } };
-      innerPrepare.mockImplementation((sql: string) => {
-        if (sql.includes('from_entity_id') && sql.includes('DISTINCT')) {
-          return { all: (..._args: any[]) => [{ to_entity_id: companyId }] };
-        }
-        if (sql.includes('NOT IN') && sql.includes('is_current')) {
-          return { all: (..._args: any[]) => [{ id: companyId }] };
-        }
-        return { all: (..._args: any[]) => [] };
-      });
-
-      mocks.entityService.deleteEntity = vi
-        .fn()
-        .mockResolvedValue({ success: true });
-      (service as any).settingsService = {
-        setSetting: vi.fn().mockResolvedValue(undefined),
-      };
 
       const result = await service.resetAllImports();
 

@@ -11,6 +11,7 @@ import type { Entity } from '../kg/EntityService.types';
 import { TransformersProvider } from './TransformersProvider';
 import { OllamaProvider } from './OllamaProvider';
 import type {
+  AIMode,
   AIProvider,
   Message,
   DuplicationAnalysis,
@@ -26,6 +27,7 @@ import {
   cleanupProviders,
 } from './helpers/AIProviderHelpers';
 import { getAIConfigDefaults } from '../../config/ai.config';
+import type { SettingsService } from '../kg/SettingsService';
 
 /**
  * Features that depend on AI being available
@@ -52,14 +54,22 @@ export class AIProviderManager {
   private retryIntervalId: NodeJS.Timeout | null = null;
   private lastCheckedAt: Date | null = null;
 
+  private settingsService?: SettingsService;
+
   constructor(
     private db: IDatabaseAccess,
-    config?: AIProviderManagerConfig
+    config?: AIProviderManagerConfig,
+    settingsService?: SettingsService
   ) {
     this.config = {
       preferredProvider: config?.preferredProvider || 'auto',
       enableFallback: config?.enableFallback !== false, // Default true
+      mode: config?.mode,
+      cloudProvider: config?.cloudProvider,
+      fallbackChain: config?.fallbackChain,
+      modelsPath: config?.modelsPath,
     };
+    this.settingsService = settingsService;
   }
 
   /**
@@ -68,8 +78,15 @@ export class AIProviderManager {
   async initialize(): Promise<void> {
     if (this.isInitialized) return;
 
-    // Register Transformers.js provider (always available)
-    const transformersProvider = new TransformersProvider(this.db);
+    // Register Transformers.js provider (always available).
+    // Forward modelsPath so the internal TransformersService downloads to the
+    // same directory the IPC handlers probe for "installed" status.
+    const transformersProvider = new TransformersProvider(
+      this.db,
+      this.config.modelsPath
+        ? { modelsPath: this.config.modelsPath }
+        : undefined
+    );
     this.providers.set('transformers', transformersProvider);
 
     // Register Ollama provider (may not be available)
@@ -79,7 +96,10 @@ export class AIProviderManager {
     // Initialize all providers
     await initializeProviders(this.providers);
 
-    // Select active provider based on availability and configuration
+    // Load user-selected mode from settings (Layer 2: mode is authoritative)
+    await this.loadModeFromSettings();
+
+    // Select active provider based on mode + availability
     await this.selectActiveProvider();
 
     // Start periodic retry for provider availability
@@ -89,12 +109,43 @@ export class AIProviderManager {
   }
 
   /**
+   * Read `ai.mode` from SettingsService and cache it on this.config.
+   * No-op if SettingsService was not injected (preserves legacy behavior for
+   * test fixtures constructed without a settings service).
+   */
+  private async loadModeFromSettings(): Promise<void> {
+    if (!this.settingsService) return;
+    try {
+      const result = await this.settingsService.getSetting('ai.mode');
+      if (result.success && typeof result.data === 'string') {
+        const value = result.data as AIMode;
+        if (value === 'local' || value === 'cloud' || value === 'ollama') {
+          this.config.mode = value;
+        }
+      }
+    } catch {
+      // Settings read failure is non-fatal — falls back to legacy routing
+    }
+  }
+
+  /**
+   * Re-read the mode from settings and re-select the active provider.
+   * Called by IPC handlers when the user changes `ai.mode` in Settings.
+   */
+  async reloadMode(): Promise<void> {
+    await this.loadModeFromSettings();
+    this.invalidateCache();
+    await this.selectActiveProvider();
+  }
+
+  /**
    * Select active provider based on configuration and availability
    */
   private async selectActiveProvider(): Promise<void> {
     this.activeProviderName = await selectActiveProviderName(
       this.config.preferredProvider ?? 'auto',
-      this.isProviderAvailable.bind(this)
+      this.isProviderAvailable.bind(this),
+      this.config.mode
     );
   }
 
@@ -188,16 +239,19 @@ export class AIProviderManager {
   }
 
   /**
-   * Generate embedding using active provider with fallback
+   * Generate embedding.
+   *
+   * **INVARIANT**: embeddings always run on Transformers.js
+   * (`Xenova/all-MiniLM-L6-v2`) regardless of the active mode. This preserves
+   * the privacy-first guarantee that text-vectors never leave the device and
+   * keeps existing 384-dim vectors in SQLite compatible across mode switches.
    */
   async generateEmbedding(text: string): Promise<Float32Array | number[]> {
-    return executeWithFallback(
-      this.providers.get(this.activeProviderName),
-      this.activeProviderName,
-      this.providers.get('transformers'),
-      this.config.enableFallback ?? true,
-      (provider) => provider.generateEmbedding(text)
-    );
+    const transformers = this.providers.get('transformers');
+    if (!transformers) {
+      throw new Error('Transformers provider not initialized');
+    }
+    return transformers.generateEmbedding(text);
   }
 
   /**
@@ -210,35 +264,39 @@ export class AIProviderManager {
   }
 
   /**
-   * Extract entities using active provider with fallback
+   * Extract entities.
+   *
+   * Always runs locally on Transformers.js, even when `mode='cloud'` or
+   * `mode='ollama'`. Entity extraction is a background/batch operation that
+   * handles raw user data (contact details, notes) and is deliberately kept
+   * off the wire. Chat/summaries route via LLMProviderRegistry instead.
    */
   async extractEntities(
     text: string,
     entityTypes: string[]
   ): Promise<Entity[]> {
-    return executeWithFallback(
-      this.providers.get(this.activeProviderName),
-      this.activeProviderName,
-      this.providers.get('transformers'),
-      this.config.enableFallback ?? true,
-      (provider) => provider.extractEntities(text, entityTypes)
-    );
+    const transformers = this.providers.get('transformers');
+    if (!transformers) {
+      throw new Error('Transformers provider not initialized');
+    }
+    return transformers.extractEntities(text, entityTypes);
   }
 
   /**
-   * Analyze for duplication using active provider with fallback
+   * Analyze for duplication.
+   *
+   * Always runs locally on Transformers.js — see `extractEntities` for
+   * rationale (batch privacy-sensitive operation).
    */
   async analyzeForDuplication(
     text1: string,
     text2: string
   ): Promise<DuplicationAnalysis> {
-    return executeWithFallback(
-      this.providers.get(this.activeProviderName),
-      this.activeProviderName,
-      this.providers.get('transformers'),
-      this.config.enableFallback ?? true,
-      (provider) => provider.analyzeForDuplication(text1, text2)
-    );
+    const transformers = this.providers.get('transformers');
+    if (!transformers) {
+      throw new Error('Transformers provider not initialized');
+    }
+    return transformers.analyzeForDuplication(text1, text2);
   }
 
   /**
@@ -252,7 +310,15 @@ export class AIProviderManager {
   }
 
   /**
-   * Chat using active provider (Ollama only)
+   * Chat using active provider.
+   *
+   * In mode='ollama' this routes to Ollama. In mode='local'/'cloud', chat
+   * flows through LLMProviderRegistry instead (not through AIProviderManager).
+   * Callers that land here in those modes hit the "not supported" branch.
+   *
+   * Strict: no cross-mode fallback. Use executeWithFallback with an empty
+   * `fallbackChain` to guarantee errors propagate instead of being silently
+   * rerouted.
    */
   async chat(messages: Message[]): Promise<string> {
     const activeProvider = this.providers.get(this.activeProviderName);
@@ -266,7 +332,40 @@ export class AIProviderManager {
       );
     }
 
-    return await activeProvider.chat(messages);
+    return executeWithFallback({
+      activeProvider,
+      activeProviderName: this.activeProviderName,
+      operation: (provider) => provider.chat!(messages),
+      fallbackChain: this.config.mode ? [] : undefined,
+      providersMap: this.providers,
+    });
+  }
+
+  /**
+   * Trigger download of the local text-generation model (Gemma-3-1B-IT).
+   * Forwards progress events to the caller via `onProgress`. No-op when the
+   * model is already cached on disk.
+   *
+   * The user deletion flag (`ai.localModelDeleted`) is not cleared here —
+   * the caller (IPC handler) is responsible for setting it to false after
+   * a successful download.
+   */
+  async downloadLocalTextModel(
+    onProgress?: (event: {
+      status: string;
+      file?: string;
+      progress?: number;
+      loaded?: number;
+      total?: number;
+    }) => void
+  ): Promise<{ modelId: string }> {
+    const transformers = this.providers.get('transformers');
+    if (!(transformers instanceof TransformersProvider)) {
+      throw new Error(
+        'Transformers provider does not expose downloadTextModel'
+      );
+    }
+    return transformers.downloadTextModel(onProgress);
   }
 
   /**
@@ -334,11 +433,17 @@ export class AIProviderManager {
 
         this.lastCheckedAt = new Date();
 
-        // Re-select active provider if current is unavailable
+        // Re-select active provider if current is unavailable.
+        // Only when the user has NOT pinned an explicit mode — otherwise
+        // honoring the mode is more important than silently recovering.
         const currentAvailable = await this.isProviderAvailable(
           this.activeProviderName
         );
-        if (!currentAvailable && this.config.preferredProvider === 'auto') {
+        if (
+          !currentAvailable &&
+          this.config.preferredProvider === 'auto' &&
+          !this.config.mode
+        ) {
           await this.selectActiveProvider();
         }
       } catch {

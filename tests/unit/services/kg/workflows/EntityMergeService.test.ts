@@ -45,6 +45,7 @@ describe('EntityMergeService', () => {
   let mockTransactionManager: any;
   let mockMergeHistoryRepo: any;
   let mockSnapshotRepo: any;
+  let mockFieldProvenanceRepo: any;
 
   beforeEach(() => {
     // Mock DatabaseService
@@ -60,6 +61,11 @@ describe('EntityMergeService', () => {
       // before delegating to DeduplicationService; default to empty pool so
       // existing tests that don't care still work.
       getEntitiesByType: vi.fn().mockResolvedValue({ success: true, data: [] }),
+      // undoMerge restores soft-deleted source entities by ID; default to
+      // success so existing merge tests (which don't trigger undo) work.
+      restoreSoftDeletedEntityById: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: true }),
     };
 
     // Mock RelationshipService
@@ -117,12 +123,20 @@ describe('EntityMergeService', () => {
       findByMergeHistory: vi.fn().mockResolvedValue([]),
     };
 
+    // Mock FieldProvenanceRepository
+    mockFieldProvenanceRepo = {
+      upsertBatch: vi.fn(),
+      getByEntity: vi.fn().mockReturnValue([]),
+      deleteByEntity: vi.fn(),
+    };
+
     mergeService = new EntityMergeService(mockDb, {
       entityService: mockEntityService,
       relationshipService: mockRelationshipService,
       transactionManager: mockTransactionManager,
       mergeHistoryRepo: mockMergeHistoryRepo,
       snapshotRepo: mockSnapshotRepo,
+      fieldProvenanceRepo: mockFieldProvenanceRepo,
       deduplicationService: mockDeduplicationService,
     });
   });

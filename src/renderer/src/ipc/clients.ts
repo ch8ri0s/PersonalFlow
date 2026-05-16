@@ -91,6 +91,12 @@ import type {
   ConnectorOperations,
   AppOperations,
 } from './operations/miscOperations';
+import type { AppleSyncOperations } from './operations/appleSyncOperations';
+import type {
+  GmailOperations,
+  GmailScanOperations,
+} from './operations/gmailOperations';
+import type { LinkedInOperations } from './operations/linkedinOperations';
 
 /**
  * Default configuration for all clients
@@ -284,13 +290,29 @@ export const mergeClient = createIPCClient<MergeOperations>(
 );
 
 /**
+ * Merge client config: outgoing camelCase params get transformed to snake_case
+ * for the backend, but responses come back snake_case verbatim. The merge
+ * handlers (`merge:get-candidates`, `merge:execute-with-selections`, …) and
+ * every consumer hook (useMergeFieldSelection, useMergeExecution, useMergeUndo,
+ * useMergePreview, useMergeHistory, useMergeSnapshots, NWayMergeView,
+ * Duplicates page) read snake_case keys. Auto camelCase transform was
+ * silently zeroing every multi-word field — see ContractType
+ * GetMergeCandidatesResponse in specs/004-merge-field-selection/.
+ */
+const mergeDirectConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: true,
+  transformToCamelCase: false,
+};
+
+/**
  * Merge Direct Client
  *
  * Provides direct access to window.kg.merge methods.
  */
 export const mergeDirectClient = createDirectIPCClient<MergeDirectOperations>(
   'merge',
-  defaultConfig
+  mergeDirectConfig
 );
 
 /**
@@ -686,6 +708,69 @@ export function createCustomDirectClient<TOperations extends object>(
   });
 }
 
+/**
+ * Integration clients (Apple sync, Gmail, LinkedIn) use NO case transformation
+ * because their backend strict-zod schemas mix snake_case and camelCase keys.
+ * Auto-transforming would cause `.strict()` validation failures. Callers must
+ * pass keys verbatim matching the handler schema.
+ */
+const integrationConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
+};
+
+/**
+ * Apple Contacts Sync Client
+ *
+ * Provides type-safe access to Apple Contacts sync operations.
+ * Channel pattern: macContacts:${methodName}
+ *
+ * @example
+ * ```typescript
+ * const status = await appleSyncClient.getStatus();
+ * const result = await appleSyncClient.import({ direction: 'from_apple', auto_deduplicate: true });
+ * await appleSyncClient.acceptChange({ changeId: 'uuid-1' });
+ * ```
+ */
+export const appleSyncClient = createIPCClient<AppleSyncOperations>(
+  'macContacts',
+  integrationConfig
+);
+
+/**
+ * Gmail Client (top-level gmail:* channels)
+ *
+ * Channel pattern: gmail:${methodName}
+ */
+export const gmailClient = createIPCClient<GmailOperations>(
+  'gmail',
+  integrationConfig
+);
+
+/**
+ * Gmail Scan Client (gmail:scan:* channels)
+ *
+ * Channel pattern: gmail:scan:${methodName}
+ *
+ * NOTE: The `last-timestamp` channel keeps its kebab-case name — invoke it as
+ * `gmailScanClient['last-timestamp']()`.
+ */
+export const gmailScanClient = createIPCClient<GmailScanOperations>(
+  'gmail:scan',
+  integrationConfig
+);
+
+/**
+ * LinkedIn Client
+ *
+ * Channel pattern: linkedin:${methodName}
+ */
+export const linkedinClient = createIPCClient<LinkedInOperations>(
+  'linkedin',
+  integrationConfig
+);
+
 // =============================================================================
 // Event Clients (push events from main process)
 // =============================================================================
@@ -715,6 +800,44 @@ export const companyEvents = createIPCEventClient<CompanyEvents>({
 export const aiEvents = createIPCEventClient<AIEvents>({
   channelPrefix: 'ai',
 });
+
+/**
+ * DataSource scan operations (invoke) for a specific sourceId.
+ * Channel pattern: datasource:${sourceId}:${methodName}
+ */
+export interface DataSourceScanOperations {
+  'scan:start': (params?: {
+    incremental?: boolean;
+    max_emails?: number;
+  }) => Promise<ServiceResult<unknown>>;
+  'scan:cancel': () => Promise<ServiceResult<void>>;
+  'scan:status': () => Promise<ServiceResult<Record<string, unknown>>>;
+  refresh: (params?: {
+    max_emails?: number;
+    force?: boolean;
+  }) => Promise<ServiceResult<unknown>>;
+  disconnect: () => Promise<ServiceResult<void>>;
+}
+
+/**
+ * Create a typed datasource client for a specific sourceId.
+ * Uses snake_case wire format (transforms disabled) to match backend schemas.
+ *
+ * @example
+ * ```typescript
+ * const gmail = createDatasourceClient('gmail');
+ * await gmail['scan:start']({ incremental: true });
+ * await gmail.disconnect();
+ * ```
+ */
+export function createDatasourceClient(
+  sourceId: string
+): DataSourceScanOperations {
+  return createIPCClient<DataSourceScanOperations>(
+    `datasource:${sourceId}`,
+    integrationConfig
+  );
+}
 
 /**
  * Create a datasource scan event client for a specific source.

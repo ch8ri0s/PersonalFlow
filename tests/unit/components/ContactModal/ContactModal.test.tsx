@@ -21,6 +21,12 @@ vi.mock(
         {contactId && <div data-testid="form-contact-id">{contactId}</div>}
         <div data-testid="form-first-name">{initialData?.firstName || ''}</div>
         <div data-testid="form-last-name">{initialData?.lastName || ''}</div>
+        <div data-testid="form-initial-data">
+          {JSON.stringify({
+            emails: initialData?.emails ?? [],
+            phones: initialData?.phones ?? [],
+          })}
+        </div>
         <button
           data-testid="form-submit"
           disabled={isSubmitting}
@@ -32,11 +38,19 @@ vi.mock(
                 emails: [],
                 phones: [],
               },
-              { skipDuplicateCheck: false, skipCompanyExtraction: false, backgroundMode: false }
+              {
+                skipDuplicateCheck: false,
+                skipCompanyExtraction: false,
+                backgroundMode: false,
+              }
             )
           }
         >
-          {isSubmitting ? 'Saving...' : mode === 'update' ? 'Update Contact' : 'Create Contact'}
+          {isSubmitting
+            ? 'Saving...'
+            : mode === 'update'
+              ? 'Update Contact'
+              : 'Create Contact'}
         </button>
         <button data-testid="form-cancel" onClick={onCancel}>
           Cancel
@@ -153,8 +167,63 @@ describe('ContactModal - Unified FormVariant Architecture', () => {
 
       expect(screen.getByTestId('form-variant')).toBeInTheDocument();
       expect(screen.getByTestId('form-mode')).toHaveTextContent('update');
-      expect(screen.getByTestId('form-contact-id')).toHaveTextContent('contact-123');
+      expect(screen.getByTestId('form-contact-id')).toHaveTextContent(
+        'contact-123'
+      );
       expect(screen.getByText('Update Contact')).toBeInTheDocument();
+    });
+
+    // Regression for the duplicate-on-save bug: convertEmails/convertPhones
+    // were stripping `id` when projecting ContactFormData onto
+    // StreamlinedContactData. Without `id`, computeEmailDiff classifies
+    // every existing row as new and sends add_emails for all of them —
+    // doubling the contact's email/phone count on every Update click.
+    it('preserves id on emails and phones when converting initialData', () => {
+      render(
+        <ContactModal
+          mode="update"
+          open={true}
+          onOpenChange={vi.fn()}
+          onSubmit={vi.fn()}
+          contactId="contact-123"
+          displayMode="simple"
+          initialData={{
+            firstName: 'John',
+            lastName: 'Doe',
+            emails: [
+              {
+                id: 'email-uuid-1',
+                value: 'john@example.com',
+                type: 'work',
+                isPrimary: true,
+              },
+              {
+                id: 'email-uuid-2',
+                value: 'john.personal@example.com',
+                type: 'personal',
+                isPrimary: false,
+              },
+            ],
+            phones: [
+              {
+                id: 'phone-uuid-1',
+                value: '+15550001',
+                type: 'mobile',
+                isPrimary: true,
+              },
+            ],
+          }}
+        />
+      );
+
+      const parsed = JSON.parse(
+        screen.getByTestId('form-initial-data').textContent || '{}'
+      );
+      expect(parsed.emails).toHaveLength(2);
+      expect(parsed.emails[0].id).toBe('email-uuid-1');
+      expect(parsed.emails[1].id).toBe('email-uuid-2');
+      expect(parsed.phones).toHaveLength(1);
+      expect(parsed.phones[0].id).toBe('phone-uuid-1');
     });
   });
 

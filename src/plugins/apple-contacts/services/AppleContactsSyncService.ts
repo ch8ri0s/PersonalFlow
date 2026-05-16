@@ -185,6 +185,22 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
   }
 
+  /** Clear the user-level connection flag (app-level disconnect). */
+  private async clearConnectionFlag(): Promise<void> {
+    if (!this.settingsService) return;
+    try {
+      await this.settingsService.setSetting({
+        key: 'macContacts.connected',
+        value: false,
+        category: 'integrations',
+      });
+    } catch (error) {
+      logger.warn('clearConnectionFlag failed (non-fatal)', {
+        error: (error as Error).message,
+      });
+    }
+  }
+
   /** Check if the user previously connected Apple Contacts */
   private async getConnectionFlag(): Promise<boolean> {
     if (!this.settingsService) return false;
@@ -265,28 +281,26 @@ export class AppleContactsSyncService extends BaseServiceDB {
       const bridge = MacContactsBridge.getInstance();
       const status = await bridge.getStatus();
       const isAuthorized = status.authorized;
+      // App-level connection: requires BOTH macOS TCC authorization AND an
+      // explicit user connect. Disconnect() clears the flag so a user who
+      // disconnects stays disconnected even though TCC remains granted at OS level.
+      const hasConnectionFlag = await this.getConnectionFlag();
+      const isConnected = isAuthorized && hasConnectionFlag;
 
-      // If the bridge auto-detected existing OS permission (e.g. connection flag
-      // was missing after an update or data loss), persist the flag so the next
-      // startup auto-reconnects without user interaction.
-      if (isAuthorized && !(await this.getConnectionFlag())) {
-        await this.saveConnectionFlag();
-      }
-
-      const { contactCount, sampleNames } = isAuthorized
+      const { contactCount, sampleNames } = isConnected
         ? await this.fetchContactPreview(bridge)
         : {};
-      const lastSync = isAuthorized ? await this.fetchLastSync() : undefined;
+      const lastSync = isConnected ? await this.fetchLastSync() : undefined;
 
       this.cachedStatus = {
-        connected: isAuthorized,
+        connected: isConnected,
         available: status.supported,
         permission:
           status.permission ?? (isAuthorized ? 'authorized' : 'notDetermined'),
         canRequest:
           status.permission !== 'denied' &&
           status.permission !== 'restricted' &&
-          !isAuthorized,
+          !isConnected,
         lastSync,
         contactCount,
         sampleNames,
@@ -390,6 +404,30 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   /**
+   * Disconnect Apple Contacts at the app level.
+   *
+   * macOS TCC permission cannot be revoked programmatically (the user must do
+   * that in System Settings → Privacy & Security → Contacts). What we *can*
+   * do is clear our app-level connection flag so getStatus() reports
+   * `connected: false` until the user explicitly reconnects.
+   */
+  async disconnect(): Promise<ServiceResult<void>> {
+    try {
+      await this.clearConnectionFlag();
+      this.invalidateStatusCache();
+      // Drop the warm-up promise so a future reconnect starts fresh.
+      this.bridgeReadyPromise = null;
+      logger.info('Apple Contacts disconnected at app level');
+      return { success: true, data: undefined };
+    } catch (error) {
+      logger.error('Failed to disconnect Apple Contacts:', {
+        error: error as Error,
+      });
+      return { success: false, error: (error as Error).message };
+    }
+  }
+
+  /**
    * Request permission to access macOS Contacts
    * Required by IPC handlers for permission flow
    */
@@ -412,6 +450,20 @@ export class AppleContactsSyncService extends BaseServiceDB {
       // Use Swift MacContactsBridge to request OS-level permission
       const bridge = MacContactsBridge.getInstance();
       const status = await bridge.enable();
+
+      // If the helper couldn't start, propagate as failure so the renderer's
+      // toast and permission modal show a consistent error state instead of
+      // "success with denied permission" (the pre-fix UX bug).
+      if (status.error) {
+        logger.error('[Service] Bridge returned error during enable:', {
+          error: status.error,
+          supported: status.supported,
+        });
+        return {
+          success: false,
+          error: status.error,
+        };
+      }
 
       const granted = status.authorized;
 
@@ -543,51 +595,41 @@ export class AppleContactsSyncService extends BaseServiceDB {
     }
   }
 
-  /** Collect company IDs linked to contacts via works_at relations */
-  private collectLinkedCompanyIds(contactIds: string[]): Set<string> {
-    const companyIds = new Set<string>();
-    for (let i = 0; i < contactIds.length; i += 500) {
-      const chunk = contactIds.slice(i, i + 500);
-      const placeholders = chunk.map(() => '?').join(',');
-      const rows = this.executeQuery<{ to_entity_id: string }>(
-        `SELECT DISTINCT to_entity_id FROM relations
-         WHERE from_entity_id IN (${placeholders})
-           AND relation_type = 'works_at'
-           AND deleted_at IS NULL`,
-        chunk
-      );
-      for (const row of rows) {
-        companyIds.add(row.to_entity_id);
-      }
-    }
-    return companyIds;
+  /**
+   * Collect company IDs linked to contacts via works_at relations.
+   * Delegates to RelationshipService so the chunked-IN query stays inside
+   * the repository layer instead of bypassing it with raw SQL.
+   */
+  private async collectLinkedCompanyIds(
+    contactIds: string[]
+  ): Promise<Set<string>> {
+    const result = await this.relationshipService.findToEntityIdsByFromIds(
+      contactIds,
+      'works_at'
+    );
+    return new Set(result.success && result.data ? result.data : []);
   }
 
-  /** Find and delete orphan companies with no active works_at relations */
+  /**
+   * Find and delete orphan companies with no active works_at relations.
+   * Delegates to RelationshipService for the orphan-detection query so the
+   * chunked-IN logic lives in the repository layer.
+   */
   private async deleteOrphanCompanies(
     companyIds: Set<string>
   ): Promise<number> {
+    if (companyIds.size === 0) return 0;
+    const orphanResult = await this.relationshipService.findOrphanedEntityIds(
+      [...companyIds],
+      'works_at'
+    );
+    const orphanIds =
+      orphanResult.success && orphanResult.data ? orphanResult.data : [];
+
     let count = 0;
-    const companyIdList = [...companyIds];
-    for (let i = 0; i < companyIdList.length; i += 500) {
-      const chunk = companyIdList.slice(i, i + 500);
-      const placeholders = chunk.map(() => '?').join(',');
-      const orphans = this.executeQuery<{ id: string }>(
-        `SELECT id FROM entities
-         WHERE id IN (${placeholders})
-           AND is_current = 1
-           AND id NOT IN (
-             SELECT DISTINCT to_entity_id FROM relations
-             WHERE relation_type = 'works_at' AND deleted_at IS NULL
-           )`,
-        chunk
-      );
-      for (const orphan of orphans) {
-        const r = await this.entityService
-          .deleteEntity(orphan.id)
-          .catch(() => null);
-        if (r?.success) count++;
-      }
+    for (const id of orphanIds) {
+      const r = await this.entityService.deleteEntity(id).catch(() => null);
+      if (r?.success) count++;
     }
     return count;
   }
@@ -606,7 +648,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
         const contactIds = await this.syncStateRepo.deleteAll();
         const companyIds =
           contactIds.length > 0
-            ? this.collectLinkedCompanyIds(contactIds)
+            ? await this.collectLinkedCompanyIds(contactIds)
             : new Set<string>();
 
         // Soft-delete contact entities (cascades relations)

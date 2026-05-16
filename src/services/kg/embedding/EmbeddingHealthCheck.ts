@@ -3,12 +3,12 @@
  * Health check for embedding services
  */
 
-import type { TransformersService } from '../TransformersService';
+import type { IEmbeddingProvider } from './providers/IEmbeddingProvider';
 import type { IVectorRepository } from '../../../repositories/interfaces/IVectorRepository';
 import type { IEntityRepository } from '../../../repositories/interfaces/IEntityRepository';
 
 export async function performHealthCheck(
-  transformersService: TransformersService | undefined,
+  provider: IEmbeddingProvider | undefined,
   vectorRepository: IVectorRepository | undefined,
   entityRepository: IEntityRepository | undefined
 ): Promise<{
@@ -28,24 +28,18 @@ export async function performHealthCheck(
     details: '',
   };
 
-  if (!transformersService || !vectorRepository) {
+  if (!provider || !vectorRepository) {
     health.details =
-      'Missing required services (TransformersService or VectorRepository)';
+      'Missing required services (EmbeddingProvider or VectorRepository)';
     return health;
   }
 
   try {
-    const testResult =
-      await transformersService.generateEmbedding('health check test');
-    if (testResult.success && testResult.data) {
-      health.transformersHealthy = true;
-      health.modelLoaded = true;
-    } else {
-      health.details = `TransformersService unhealthy: ${testResult.error || 'Unknown error'}`;
-      return health;
-    }
+    await provider.generateEmbedding('health check test');
+    health.transformersHealthy = true;
+    health.modelLoaded = true;
   } catch (error) {
-    health.details = `TransformersService error: ${(error as Error).message}`;
+    health.details = `EmbeddingProvider error: ${(error as Error).message}`;
     return health;
   }
 

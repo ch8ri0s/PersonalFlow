@@ -47,7 +47,7 @@ const MCPSettingsSection: FC = () => {
       try {
         const [settingResult, dbInfoResult] = await Promise.all([
           settingsClient.get({ key: 'mcp_enabled' }),
-          settingsClient['get-database-info'](),
+          settingsClient.getDatabaseInfo(),
         ]);
 
         if (!isMounted) return;

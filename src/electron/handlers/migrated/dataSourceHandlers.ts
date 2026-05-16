@@ -8,13 +8,26 @@
  * handlers from suggestionHandlers.ts with sourceContext filtering.
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
 import { z } from 'zod';
 import type { DataSourceScanOrchestrator } from '../../../services/kg/integrations/scanning/DataSourceScanOrchestrator';
 import { ContactSuggestionPipeline } from '../../../services/kg/integrations/ContactSuggestionPipeline';
 import { getMainWindow } from '../../windowManager';
 import type { ScanProgress } from '../../../services/kg/integrations/GmailScanService.types';
+import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
+import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
+
+/**
+ * Narrow service interface for the generic data-source handler factory.
+ * Plugins (Gmail, future LinkedIn, etc.) provide just the fields these
+ * handlers actually consume — no `Services` 30-field aggregate required.
+ */
+export interface DataSourceHandlerServices {
+  /** AI suggestion repo — used to persist suggestions when a scan completes. */
+  suggestionRepository: AISuggestionRepository | null;
+  /** Activity registry — optional; null disables activity tracking. */
+  activityRegistryService: ActivityRegistryService | null;
+}
 
 // ── Zod schemas for generic data source handlers ─────────────────────
 
@@ -41,7 +54,7 @@ const pipeline = new ContactSuggestionPipeline();
 function setupDataSourceProgressListener(
   orchestrator: DataSourceScanOrchestrator,
   sourceId: string,
-  services: Services
+  services: DataSourceHandlerServices
 ): void {
   const mainWindow = getMainWindow();
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -105,7 +118,7 @@ function setupDataSourceProgressListener(
  */
 export function registerDataSourceHandlers(
   factory: IPCHandlerFactory,
-  services: Services,
+  services: DataSourceHandlerServices,
   sourceId: string,
   orchestrator: DataSourceScanOrchestrator
 ): string[] {

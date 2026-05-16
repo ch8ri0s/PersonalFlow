@@ -70,12 +70,10 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   service,
   onRefresh,
   onDisconnect,
+  onResetImports,
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-
   const integrationType = service
     ? serviceIdToIntegrationType[service.id] || service.id
     : '';
@@ -100,28 +98,6 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
   useEffect(() => {
     fetchSyncHistory();
   }, [fetchSyncHistory]);
-
-  const handleDeleteImported = useCallback(async () => {
-    if (!confirmingDelete) {
-      setConfirmingDelete(true);
-      return;
-    }
-    setDeleting(true);
-    try {
-      const result = await window.kg.invoke('macContacts:resetAllImports', {});
-      if (result?.success) {
-        setConfirmingDelete(false);
-        if (service) onRefresh(service.id);
-      }
-    } finally {
-      setDeleting(false);
-    }
-  }, [confirmingDelete, onRefresh, service]);
-
-  // Reset confirmation state when dialog closes
-  useEffect(() => {
-    if (!open) setConfirmingDelete(false);
-  }, [open]);
 
   if (!service) return null;
 
@@ -398,24 +374,21 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
           >
             {service.status.connected && (
               <>
-                {isMacContacts && (
+                {isMacContacts && onResetImports && (
                   <Button
-                    variant={confirmingDelete ? 'destructive' : 'outline'}
+                    variant="outline"
                     size="sm"
-                    onClick={handleDeleteImported}
-                    disabled={deleting}
-                    data-testid="integration-detail-delete-imported-button"
+                    onClick={() => {
+                      onResetImports();
+                      onOpenChange(false);
+                    }}
+                    className="mr-auto text-destructive hover:text-destructive"
+                    data-testid="integration-detail-reset-imports-button"
                   >
-                    <Trash2 className="h-4 w-4 mr-1" aria-hidden="true" />
-                    {deleting
-                      ? tSettings('integrations.macContacts.resetting')
-                      : confirmingDelete
-                        ? tSettings(
-                            'integrations.macContacts.resetConfirm.confirm'
-                          )
-                        : tSettings(
-                            'integrations.macContacts.deleteImportedContacts'
-                          )}
+                    <Trash2 className="h-4 w-4 mr-1.5" aria-hidden="true" />
+                    {tSettings(
+                      'integrations.macContacts.deleteImportedContacts'
+                    )}
                   </Button>
                 )}
                 <Button

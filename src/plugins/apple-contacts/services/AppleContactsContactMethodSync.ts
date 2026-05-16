@@ -41,13 +41,30 @@ export function mapAppleLabelToType(label: string): string {
   return 'other';
 }
 
+/**
+ * Mirrors the regex in services/kg/validation/ValidationHelpers.isValidEmail so
+ * Apple Contacts entries that would be rejected downstream by EntityValidators
+ * are skipped here with a debug log instead of producing error-level noise.
+ * macOS Address Book often stores Exchange Legacy DNs and bare display names
+ * in the email field for legacy contacts.
+ */
+const SMTP_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Counts of contact methods skipped because they failed format validation. */
+export interface ContactMethodSyncResult {
+  skippedInvalidEmails: number;
+  skippedInvalidPhones: number;
+}
+
 // eslint-disable-next-line max-lines-per-function, complexity, sonarjs/cognitive-complexity -- Complex sync logic with batch operations
 export async function syncContactMethods(
   deps: ContactMethodSyncDeps,
   contactId: string,
   appleContact: AppleContact
-): Promise<void> {
+): Promise<ContactMethodSyncResult> {
   const startTime = performance.now();
+  let skippedInvalidEmails = 0;
+  const skippedInvalidPhones = 0;
 
   try {
     // Prepare batch operations
@@ -64,6 +81,15 @@ export async function syncContactMethods(
         normalized: string;
       }> = [];
       for (const e of appleContact.emailAddresses) {
+        if (!SMTP_EMAIL_REGEX.test(e.value)) {
+          skippedInvalidEmails++;
+          logger.debug('Apple Contacts: skipping invalid email format', {
+            contactId,
+            value: e.value,
+            label: e.label,
+          });
+          continue;
+        }
         const normalized = e.value.toLowerCase();
         if (seenEmails.has(normalized)) {
           logger.debug('Intra-contact email dedup: skipping duplicate', {
@@ -304,7 +330,11 @@ export async function syncContactMethods(
       dedupedPhones: rawPhoneCount - dedupedPhoneCount,
       newEmails: dedupedEmailCount,
       newPhones: dedupedPhoneCount,
+      skippedInvalidEmails,
+      skippedInvalidPhones,
     });
+
+    return { skippedInvalidEmails, skippedInvalidPhones };
   } catch (error) {
     const duration = performance.now() - startTime;
     logger.error(`Contact methods sync failed after ${duration.toFixed(2)}ms`, {

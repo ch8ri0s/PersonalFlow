@@ -1,0 +1,12 @@
+{
+  "fileExtensions": ["ts", "tsx", "js", "jsx", "mjs", "cjs"],
+  "excludeRegExp": [
+    "(^|/)dist(/|$)",
+    "(^|/)dist-electron(/|$)",
+    "(^|/)dist-cli(/|$)",
+    "(^|/)dist-mcp(/|$)",
+    "(^|/)build(/|$)",
+    "(^|/)node_modules(/|$)",
+    "\\.d\\.ts$"
+  ]
+}

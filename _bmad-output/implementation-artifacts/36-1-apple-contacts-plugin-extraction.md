@@ -1,6 +1,6 @@
 # Story 36.1: Apple Contacts Plugin Extraction
 
-Status: done
+Status: ready-for-dev
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -318,24 +318,9 @@ src/plugins/apple-contacts/
 
 ### Agent Model Used
 
-Claude Opus 4.6
-
 ### Debug Log References
 
-- Agent encountered network error after ~20 min (188 tool uses); resumed from existing worktree state to complete test fixes
-- `legacyBridge` test expected Apple services to pass through — updated to expect `null` (managed by plugin), matching Gmail/LinkedIn pattern
-- Pre-existing failure in `useCompaniesLogic.test.ts` (IPC proxy `{}` vs `[]` for zero-arg calls) — fails on clean dev base, NOT caused by this story, deferred
-
 ### Completion Notes List
-
-- All 22 source files moved to `src/plugins/apple-contacts/` with commercial license headers
-- Plugin `index.ts` implements `IConnectorPlugin` with platform guard (`process.platform !== 'darwin'`)
-- 3 repositories constructed via `context.db` from `ElectronConnectorContext`
-- 30+ `macContacts:*` IPC channels registered through plugin
-- `integration-services.ts` and `legacyBridge.ts` updated — Apple services set to `null`, plugin owns lifecycle
-- 30+ test files updated to reference new plugin paths
-- `npm run typecheck` passes, `npm run lint` passes with zero warnings
-- `npm test`: 13,852 passing, 140 skipped, 8 todo, 1 pre-existing failure (unrelated to this story)
 
 ### File List
 

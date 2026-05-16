@@ -3,16 +3,37 @@ import { useState, useEffect } from 'react';
 import { logger } from '../../../utils/logger';
 import { bulkImportClient } from '../../../ipc/clients';
 
-interface ImportSession {
+export interface ImportSession {
   id: string;
   filename: string;
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
-  total_rows: number;
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
-  created_at: string;
-  completed_at?: string;
+  totalRows: number;
+  processedRows: number;
+  successfulRows: number;
+  failedRows: number;
+  createdAt: string;
+  completedAt?: string;
+}
+
+/**
+ * Map a raw Entity (from IPC get-history response) to camelCase ImportSession.
+ * `bulkImportClient` is created with `transformToCamelCase: true`, which calls
+ * `deepTransformKeysToCamel` on the response data — so every nested key in
+ * `.properties` is already camelCase by the time this mapper runs.
+ */
+function toImportSession(raw: any): ImportSession {
+  const props = raw.properties ?? raw;
+  return {
+    id: raw.id ?? props.id,
+    filename: props.filename ?? '',
+    status: props.status ?? 'pending',
+    totalRows: props.totalRows ?? 0,
+    processedRows: props.processedRows ?? 0,
+    successfulRows: props.successfulRows ?? 0,
+    failedRows: props.failedRows ?? 0,
+    createdAt: raw.createdAt ?? props.createdAt ?? new Date().toISOString(),
+    completedAt: props.completedAt ?? undefined,
+  };
 }
 
 export const useImportHistory = () => {
@@ -29,7 +50,8 @@ export const useImportHistory = () => {
       });
 
       if (result.success && result.data) {
-        setSessions((result.data as any).sessions || []);
+        const rawSessions: any[] = (result.data as any).sessions || [];
+        setSessions(rawSessions.map(toImportSession));
       }
     } catch (error) {
       logger.error(

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import type { Services } from '../../../types/serviceManager';
+import type { MergeHandlerServices } from './merge-services.types';
 import { logger } from '../../../utils/logger';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import {
   MergePreviewRequestSchema,
   MergeExecuteRequestSchema,
@@ -27,7 +28,7 @@ import {
 
 export function registerMergeHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: MergeHandlerServices
 ): void {
   // 1. PREVIEW - Preview merge operation before execution
   factory.register({
@@ -277,6 +278,29 @@ export function registerMergeHandlers(
         logger.debug('Merge undone', {
           restored_entity_ids: result.data?.restored_entities?.length || 0,
         });
+
+        // Broadcast kg:change for each restored/reverted contact so the
+        // renderer's UnifiedDataFacade subscription invalidates its cache
+        // and any live list views (Contacts page, etc.) refetch. Without
+        // this the user sees stale post-merge data until they navigate to
+        // a different route and back. List-query subscriptions only need
+        // entityType to match; per-id subscriptions also key on entityId.
+        if (result.success && result.data) {
+          for (const entity of result.data.restored_entities ?? []) {
+            broadcastKgChange({
+              entityType: 'Contact',
+              operation: 'created',
+              entityId: entity.id,
+            });
+          }
+          if (result.data.deleted_entity_id) {
+            broadcastKgChange({
+              entityType: 'Contact',
+              operation: 'updated',
+              entityId: result.data.deleted_entity_id,
+            });
+          }
+        }
 
         return result;
       } catch (error) {

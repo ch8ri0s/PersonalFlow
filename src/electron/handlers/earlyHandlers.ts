@@ -94,7 +94,7 @@ export function registerEarlyStubHandlers(): void {
       }),
     ],
     [
-      'kg:settings:get-all',
+      'kg:settings:getAll',
       () => ({
         success: false,
         error: 'Services initializing',

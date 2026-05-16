@@ -359,7 +359,7 @@ All IPC channels follow the `kg:service:method` pattern:
 // Search operations
 'kg:search:semantic' → SearchService.semanticSearch()
 'kg:search:duplicates' → SearchService.findDuplicates()
-'kg:search:by-email' → SearchService.findByEmail()
+'kg:search:byEmail' → SearchService.findByEmail()
 
 // Workflow operations
 'kg:workflow:create-contact' → WorkflowService.createContactWithCompany()

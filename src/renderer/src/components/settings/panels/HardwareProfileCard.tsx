@@ -249,6 +249,7 @@ const HardwareDetails: FC<HardwareDetailsProps> = ({
         <button
           type="button"
           onClick={() => {
+            // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
             void window.kg
               .invoke('system:openExternal', {
                 url: 'https://www.canirun.ai/model/gemma3-1b',

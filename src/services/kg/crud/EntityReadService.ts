@@ -12,7 +12,8 @@ import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import type { Entity, EntityWithRelations, Relation } from '../../../types/kg';
+import type { Entity, EntityWithRelations } from '../../../types/kg';
+import type { Relation } from '../RelationshipService.types';
 import type { EntityCacheService } from '../cache/EntityCacheService';
 
 export class EntityReadService extends BaseServiceDB {

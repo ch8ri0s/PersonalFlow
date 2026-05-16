@@ -15,6 +15,7 @@ export const useContactIntelligenceAnalytics =
     const safeTrack = useCallback(
       (eventName: string, properties: Record<string, any>) => {
         try {
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           window.kg?.invoke('analytics:track', {
             event: eventName,
             properties: {

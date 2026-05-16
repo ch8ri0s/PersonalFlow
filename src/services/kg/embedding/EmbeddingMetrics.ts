@@ -54,7 +54,10 @@ export async function updateEmbeddingStatus(
     logger.debug('Embedding status updated', { entityId, status });
   } catch (error) {
     logger.error('Failed to update embedding status', {
-      error: error as Error,
+      error:
+        error instanceof Error
+          ? `${error.name}: ${error.message}`
+          : String(error),
       entityId,
       status,
     });

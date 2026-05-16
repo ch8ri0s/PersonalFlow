@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Button, Input, Label } from '../../ui';
 import { CompanyAutocomplete } from '../CompanyAutocomplete';
 import { useTranslation } from '../../hooks';
 import type { UseStreamlinedContactFormReturn } from '../../hooks/domain/useStreamlinedContactForm';
 import type { StreamlinedContactData } from '../../types/streamlinedContact';
+import {
+  formatAsYouType,
+  detectCountry,
+  countryFlag,
+  countryName,
+} from '../../utils/phoneFormatter';
 
 interface StreamlinedContactFormProps {
   formHook: UseStreamlinedContactFormReturn;
@@ -159,7 +165,6 @@ const EmailSection: React.FC<{
 export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
   formHook,
 }) => {
-  const { tContacts } = useTranslation();
   const {
     formData,
     validationErrors,
@@ -188,36 +193,137 @@ export const StreamlinedContactForm: React.FC<StreamlinedContactFormProps> = ({
         updateEmail={updateEmail}
       />
 
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <Label>{tContacts('form.phoneNumbers')}</Label>
-          <Button type="button" variant="outline" size="sm" onClick={addPhone}>
-            <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-            {tContacts('form.addPhone')}
-          </Button>
-        </div>
+      <PhoneSection
+        formData={formData}
+        validationErrors={validationErrors}
+        addPhone={addPhone}
+        removePhone={removePhone}
+        updatePhone={updatePhone}
+      />
+    </div>
+  );
+};
 
-        {formData.phones?.map((phone: any, index: number) => (
-          <div key={phone.key} className="flex gap-2 mb-2">
-            <Input
-              value={phone.value}
-              onChange={(e) => updatePhone(index, 'value', e.target.value)}
-              placeholder={tContacts('form.phonePlaceholder')}
-              className={`bg-input-background ${validationErrors[`phone-${index}`] ? 'border-destructive' : ''}`}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => removePhone(index)}
-              disabled={formData.phones?.length === 1}
-              aria-label={tContacts('form.removePhone')}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        ))}
+const PhoneRow: React.FC<{
+  phone: any;
+  index: number;
+  validationError?: string;
+  onChange: (value: string) => void;
+  onRemove: () => void;
+  removeDisabled: boolean;
+}> = ({
+  phone,
+  index,
+  validationError,
+  onChange,
+  onRemove,
+  removeDisabled,
+}) => {
+  const { tContacts } = useTranslation();
+  // The input is an uncontrolled-format text field: it shows exactly
+  // what the user typed (so the caret stays put even when editing the
+  // country-code digits). The formatted preview + flag shows up in the
+  // helper line below, giving live feedback without fighting the caret.
+  //
+  // We only show the helper once the number parses to a valid country
+  // AND the formatted version differs from the raw input — otherwise
+  // the preview would just duplicate what the user is already seeing.
+  const detected = useMemo(
+    () => detectCountry(phone.value || ''),
+    [phone.value]
+  );
+  const preview = useMemo(
+    () => formatAsYouType(phone.value || '', detected ?? undefined),
+    [phone.value, detected]
+  );
+  const flag = countryFlag(detected);
+  const country = countryName(detected);
+  const showPreview =
+    !!phone.value && !!detected && preview && preview !== phone.value;
+
+  return (
+    <div className="mb-2">
+      <div className="flex gap-2">
+        <Input
+          value={phone.value || ''}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={tContacts('form.phonePlaceholder')}
+          className={`bg-input-background ${validationError ? 'border-destructive' : ''}`}
+          aria-describedby={`phone-${index}-helper`}
+          inputMode="tel"
+          autoComplete="tel"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onRemove}
+          disabled={removeDisabled}
+          aria-label={tContacts('form.removePhone')}
+        >
+          <X className="h-4 w-4" />
+        </Button>
       </div>
+      {/* Helper text: flag, country name, and the formatted preview.
+          Rendering this as a read-only line (not as the input value)
+          avoids the classic as-you-type caret-jump where the formatter
+          rewrites the string on every keystroke and the browser loses
+          the caret position when the user edits mid-string (e.g. the
+          country-code digits). */}
+      {phone.value && flag && (
+        <p
+          id={`phone-${index}-helper`}
+          className="text-xs text-muted-foreground mt-1 ml-1 flex items-center gap-1"
+        >
+          <span aria-hidden="true">{flag}</span>
+          <span>{country}</span>
+          {showPreview && (
+            <>
+              <span aria-hidden="true" className="mx-1">
+                ·
+              </span>
+              <span className="font-mono">{preview}</span>
+            </>
+          )}
+        </p>
+      )}
+    </div>
+  );
+};
+
+const PhoneSection: React.FC<{
+  formData: any;
+  validationErrors: any;
+  addPhone: () => void;
+  removePhone: (index: number) => void;
+  updatePhone: (
+    index: number,
+    field: 'value' | 'isPrimary' | 'type',
+    value: string | boolean
+  ) => void;
+}> = ({ formData, validationErrors, addPhone, removePhone, updatePhone }) => {
+  const { tContacts } = useTranslation();
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <Label>{tContacts('form.phoneNumbers')}</Label>
+        <Button type="button" variant="outline" size="sm" onClick={addPhone}>
+          <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
+          {tContacts('form.addPhone')}
+        </Button>
+      </div>
+
+      {formData.phones?.map((phone: any, index: number) => (
+        <PhoneRow
+          key={phone.key}
+          phone={phone}
+          index={index}
+          validationError={validationErrors[`phone-${index}`]}
+          onChange={(value) => updatePhone(index, 'value', value)}
+          onRemove={() => removePhone(index)}
+          removeDisabled={formData.phones?.length === 1}
+        />
+      ))}
     </div>
   );
 };

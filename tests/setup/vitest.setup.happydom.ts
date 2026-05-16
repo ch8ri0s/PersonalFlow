@@ -245,6 +245,16 @@ if (typeof window !== 'undefined') {
           success: true,
           data: { completed: true, step: 0 },
         }),
+        getEmails: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        addEmail: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { id: 'mock-email-id' } }),
+        updateEmail: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: undefined }),
+        removeEmail: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: undefined }),
       },
 
       // Gmail scan operations (Story 5.2, used by Gmail onboarding Story 8-2)
@@ -301,6 +311,32 @@ if (typeof window !== 'undefined') {
         dismiss: vi
           .fn()
           .mockResolvedValue({ success: true, data: { dismissed: true } }),
+      },
+
+      // Chat operations (Story 38-1, 38-2, 38-3)
+      chat: {
+        extract: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { action: 'clarify' } }),
+        confirmSuggestion: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: {} }),
+        confirmBatch: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { items: [] } }),
+        enrich: vi.fn().mockResolvedValue({
+          success: true,
+          data: {
+            enrichment_id: 'mock-enrichment-id',
+            updates: [],
+            relations: [],
+          },
+        }),
+        confirmEnrichment: vi.fn().mockResolvedValue({ success: true }),
+        session: {
+          saveMessage: vi.fn().mockResolvedValue({ success: true }),
+          loadHistory: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        },
       },
 
       // Events - KG event system only

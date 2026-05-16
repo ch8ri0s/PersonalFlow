@@ -41,9 +41,11 @@
 import {
   useState,
   useCallback,
-  FormEvent,
-  ChangeEvent,
-  FocusEvent,
+  type Dispatch,
+  type SetStateAction,
+  type FormEvent,
+  type ChangeEvent,
+  type FocusEvent,
 } from 'react';
 import {
   sanitizeHTML,
@@ -53,6 +55,7 @@ import {
   validateUUID,
   truncateString,
 } from '../../../../utils/security';
+import { validateEmail } from '../../../../shared/validation/contactFields';
 
 export type ValidationRule<T> = [(value: T) => boolean, string];
 
@@ -91,6 +94,92 @@ export interface UseFormValidationReturn<T> {
   validateForm: () => boolean;
 }
 
+/**
+ * Apply sanitization rules to a single string value. Pure helper extracted
+ * from the hook so the main body stays small and the logic is easy to test.
+ */
+function sanitizeFieldValue(
+  value: unknown,
+  rules: SanitizationOptions | undefined
+): unknown {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  if (!rules) {
+    return value;
+  }
+
+  let sanitized = value;
+  if (rules.trimWhitespace !== false) {
+    sanitized = sanitized.trim();
+  }
+  if (rules.sanitizeHTML) {
+    sanitized = sanitizeHTML(sanitized);
+  }
+  if (rules.maxLength) {
+    sanitized = truncateString(sanitized, rules.maxLength, '');
+  }
+  return sanitized;
+}
+
+/**
+ * Run validation rules against a value and return the first error message,
+ * or `null` if all validators pass. Pure helper extracted from the hook.
+ */
+function findFirstRuleError<V>(
+  value: V,
+  rules: ValidationRule<V>[] | undefined
+): string | null {
+  if (!rules) return null;
+  for (const [validator, errorMessage] of rules) {
+    if (!validator(value)) {
+      return errorMessage;
+    }
+  }
+  return null;
+}
+
+/**
+ * Build the `validateField` / `validateForm` callbacks that drive the
+ * `errors` state. Extracted as a sub-hook so the main hook body stays small.
+ */
+function useValidators<T extends Record<string, any>>(
+  values: T,
+  validationRules: ValidationRules<T>,
+  setErrors: Dispatch<SetStateAction<Partial<Record<keyof T, string>>>>
+): { validateField: (field: keyof T) => boolean; validateForm: () => boolean } {
+  const validateField = useCallback(
+    (field: keyof T): boolean => {
+      const error = findFirstRuleError(values[field], validationRules[field]);
+      if (error !== null) {
+        setErrors((prev) => ({ ...prev, [field]: error }));
+        return false;
+      }
+      setErrors((prev) => {
+        const newErrors = { ...prev };
+        delete newErrors[field];
+        return newErrors;
+      });
+      return true;
+    },
+    [values, validationRules, setErrors]
+  );
+
+  const validateForm = useCallback((): boolean => {
+    const newErrors: Partial<Record<keyof T, string>> = {};
+    for (const field in validationRules) {
+      const error = findFirstRuleError(values[field], validationRules[field]);
+      if (error !== null) {
+        newErrors[field] = error;
+      }
+    }
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  }, [values, validationRules, setErrors]);
+
+  return { validateField, validateForm };
+}
+
 export function useFormValidation<T extends Record<string, any>>(
   initialValues: T,
   validationRules: ValidationRules<T>,
@@ -102,92 +191,22 @@ export function useFormValidation<T extends Record<string, any>>(
   const [touched, setTouched] = useState<Partial<Record<keyof T, boolean>>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  /**
-   * Sanitize input value based on field rules
-   */
-  const sanitizeValue = useCallback(
-    (field: keyof T, value: any): any => {
-      if (typeof value !== 'string') {
-        return value;
-      }
-
-      const rules = sanitizationRules?.[field];
-      if (!rules) {
-        return value;
-      }
-
-      let sanitized = value;
-
-      // Trim whitespace
-      if (rules.trimWhitespace !== false) {
-        sanitized = sanitized.trim();
-      }
-
-      // Sanitize HTML
-      if (rules.sanitizeHTML) {
-        sanitized = sanitizeHTML(sanitized);
-      }
-
-      // Enforce max length
-      if (rules.maxLength) {
-        sanitized = truncateString(sanitized, rules.maxLength, '');
-      }
-
-      return sanitized;
-    },
-    [sanitizationRules]
+  const { validateField, validateForm } = useValidators(
+    values,
+    validationRules,
+    setErrors
   );
-
-  const validateField = useCallback(
-    (field: keyof T): boolean => {
-      const rules = validationRules[field];
-      if (!rules) return true;
-
-      for (const [validator, errorMessage] of rules) {
-        if (!validator(values[field])) {
-          setErrors((prev) => ({ ...prev, [field]: errorMessage }));
-          return false;
-        }
-      }
-
-      setErrors((prev) => {
-        const newErrors = { ...prev };
-        delete newErrors[field];
-        return newErrors;
-      });
-      return true;
-    },
-    [values, validationRules]
-  );
-
-  const validateForm = useCallback((): boolean => {
-    let isFormValid = true;
-    const newErrors: Partial<Record<keyof T, string>> = {};
-
-    for (const field in validationRules) {
-      const rules = validationRules[field];
-      if (!rules) continue;
-
-      for (const [validator, errorMessage] of rules) {
-        if (!validator(values[field])) {
-          newErrors[field] = errorMessage;
-          isFormValid = false;
-          break;
-        }
-      }
-    }
-
-    setErrors(newErrors);
-    return isFormValid;
-  }, [values, validationRules]);
 
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const { name, value } = e.target;
-      const sanitized = sanitizeValue(name as keyof T, value);
+      const sanitized = sanitizeFieldValue(
+        value,
+        sanitizationRules?.[name as keyof T]
+      );
       setValues((prev) => ({ ...prev, [name]: sanitized }));
     },
-    [sanitizeValue]
+    [sanitizationRules]
   );
 
   const handleBlur = useCallback(
@@ -205,11 +224,9 @@ export function useFormValidation<T extends Record<string, any>>(
       setTouched(
         Object.keys(values).reduce((acc, key) => ({ ...acc, [key]: true }), {})
       );
-
       if (!validateForm()) {
         return;
       }
-
       setIsSubmitting(true);
       try {
         await onSubmit(values);
@@ -269,7 +286,7 @@ export const secureValidators = {
       return false;
     }
     const sanitized = sanitizeEmail(value);
-    return sanitized.length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(sanitized);
+    return sanitized.length > 0 && validateEmail(sanitized).valid;
   },
 
   /**

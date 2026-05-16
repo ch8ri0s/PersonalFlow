@@ -168,6 +168,26 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
+   * Trigger (or verify) download of the text-generation model with progress
+   * callbacks. No-op when already cached locally.
+   */
+  async downloadTextModel(
+    onProgress?: (event: {
+      status: string;
+      file?: string;
+      progress?: number;
+      loaded?: number;
+      total?: number;
+    }) => void
+  ): Promise<{ modelId: string }> {
+    const result = await this.transformersService.downloadTextModel(onProgress);
+    if (!result.success || !result.data) {
+      throw new Error(result.error || 'Failed to download local text model');
+    }
+    return result.data;
+  }
+
+  /**
    * Clean up resources
    */
   async cleanup(): Promise<void> {

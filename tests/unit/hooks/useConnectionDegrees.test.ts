@@ -100,14 +100,14 @@ describe('useConnectionDegrees', () => {
           {
             entity: {
               id: 'contact-3',
-              entity_type: 'Contact',
+              entityType: 'Contact',
               properties: { first_name: 'Jane', last_name: 'Smith' },
             },
             degree: 2,
             viaEntities: [
               {
                 id: 'company-1',
-                entity_type: 'Company',
+                entityType: 'Company',
                 properties: { name: 'Acme Corp' },
               },
             ],
@@ -154,19 +154,19 @@ describe('useConnectionDegrees', () => {
           {
             entity: {
               id: 'contact-4',
-              entity_type: 'Contact',
+              entityType: 'Contact',
               properties: { first_name: 'Bob', last_name: 'Jones' },
             },
             degree: 3,
             viaEntities: [
               {
                 id: 'company-1',
-                entity_type: 'Company',
+                entityType: 'Company',
                 properties: { name: 'Acme' },
               },
               {
                 id: 'contact-2',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: { first_name: 'Jane', last_name: 'Doe' },
               },
             ],
@@ -204,7 +204,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'contact-3',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: { first_name: 'Jane', last_name: 'Smith' },
               },
               degree: 2,
@@ -256,7 +256,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'c-1',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: { first_name: 'A', last_name: 'B' },
               },
               degree: 2,
@@ -285,7 +285,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'c-2',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: { first_name: 'C', last_name: 'D' },
               },
               degree: 2,
@@ -350,7 +350,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'c-1',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: { first_name: 'A', last_name: 'B' },
               },
               degree: 2,
@@ -391,7 +391,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'c-1',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: { first_name: 'John', last_name: 'Doe' },
               },
               degree: 2,
@@ -421,7 +421,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'company-1',
-                entity_type: 'Company',
+                entityType: 'Company',
                 properties: { name: 'Acme Corporation' },
               },
               degree: 2,
@@ -453,7 +453,7 @@ describe('useConnectionDegrees', () => {
             {
               entity: {
                 id: 'c-1',
-                entity_type: 'Contact',
+                entityType: 'Contact',
                 properties: {},
               },
               degree: 2,

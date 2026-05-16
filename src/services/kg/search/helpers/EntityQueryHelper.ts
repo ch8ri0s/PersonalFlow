@@ -94,12 +94,8 @@ export class EntityQueryHelper {
       properties: row.properties ? JSON.parse(row.properties) : null,
       confidence: row.confidence ?? 1.0,
       source: row.source,
-      source_metadata: row.source_metadata
-        ? JSON.parse(row.source_metadata)
-        : undefined,
       is_encrypted: row.is_encrypted,
       encryption_key_id: row.encryption_key_id,
-      encrypted_properties: row.encrypted_properties,
       valid_from: row.valid_from,
       valid_to: row.valid_to,
       is_current: row.is_current ?? 1,

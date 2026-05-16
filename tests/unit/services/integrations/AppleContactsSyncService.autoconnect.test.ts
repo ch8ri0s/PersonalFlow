@@ -394,15 +394,15 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
     });
   });
 
-  describe('getStatus() saves connection flag when auto-detected', () => {
-    it('should call saveConnectionFlag when bridge authorized but flag missing', async () => {
+  describe('getStatus() gates connected on both TCC + connection flag', () => {
+    it('should report disconnected when bridge authorized but flag missing (no auto-resurrect)', async () => {
       const mockDb = createMockDb();
       const mocks = createMockServices();
-      // Flag is NOT set (false) — simulates missing/lost connection flag
+      // Flag is NOT set — simulates a user who explicitly disconnected.
+      // TCC permission remains granted (macOS can't revoke it from our app).
       const mockSettings = createMockSettingsService(false);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
-      // Bridge reports authorized (OS permission exists)
       mockSwiftBridge.getStatus.mockResolvedValue({
         platform: 'darwin',
         supported: true,
@@ -421,26 +421,64 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
       );
       service.setSettingsService(mockSettings as any);
 
-      // Initialize without auto-connect (flag is false)
       await service.initialize();
+      mockSettings.setSetting.mockClear();
 
-      // Call getStatus — should detect authorized + missing flag → save it
       const status = await service.getStatus();
 
       expect(status.success).toBe(true);
-      expect(status.data?.connected).toBe(true);
-      expect(mockSettings.setSetting).toHaveBeenCalledWith(
-        expect.objectContaining({
-          key: 'macContacts.connected',
-          value: true,
-        })
+      // Must stay disconnected so explicit user disconnect sticks —
+      // getStatus must NOT auto-resurrect the flag.
+      expect(status.data?.connected).toBe(false);
+      expect(mockSettings.setSetting).not.toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'macContacts.connected' })
       );
     });
 
-    it('should NOT re-save flag when bridge is authorized and flag already exists', async () => {
+    it('disconnect() clears the connection flag and subsequent getStatus reports disconnected', async () => {
       const mockDb = createMockDb();
       const mocks = createMockServices();
-      // Flag IS already set (true)
+      const mockSettings = createMockSettingsService(true);
+      const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
+
+      mockSwiftBridge.getStatus.mockResolvedValue({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+        permission: 'authorized',
+      });
+
+      const service = new AppleContactsSyncService(
+        mockDb as any,
+        mocks.entityService as any,
+        mocks.relationshipService as any,
+        mocks.searchService as any,
+        mocks.transactionManager as any,
+        platformChecker
+      );
+      service.setSettingsService(mockSettings as any);
+      await service.initialize();
+
+      const before = await service.getStatus();
+      expect(before.data?.connected).toBe(true);
+
+      // Flip the persisted flag to disconnected for subsequent reads.
+      mockSettings.getSetting.mockResolvedValue({ success: true, data: false });
+
+      const result = await service.disconnect();
+      expect(result.success).toBe(true);
+      expect(mockSettings.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'macContacts.connected', value: false })
+      );
+
+      const after = await service.getStatus();
+      expect(after.data?.connected).toBe(false);
+    });
+
+    it('should report connected when bridge authorized and flag already set', async () => {
+      const mockDb = createMockDb();
+      const mocks = createMockServices();
       const mockSettings = createMockSettingsService(true);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
 
@@ -463,44 +501,25 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
       service.setSettingsService(mockSettings as any);
 
       await service.initialize();
-
-      // Clear calls from initialize (enable may call setSetting)
       mockSettings.setSetting.mockClear();
 
       const status = await service.getStatus();
 
       expect(status.success).toBe(true);
       expect(status.data?.connected).toBe(true);
-      // setSetting should NOT be called — flag already exists
+      // Flag already present — no write expected.
       expect(mockSettings.setSetting).not.toHaveBeenCalledWith(
-        expect.objectContaining({
-          key: 'macContacts.connected',
-        })
+        expect.objectContaining({ key: 'macContacts.connected' })
       );
     });
+  });
 
-    it('should not fail when saveConnectionFlag errors during auto-detection', async () => {
+  describe('requestPermission()', () => {
+    function makeService() {
       const mockDb = createMockDb();
       const mocks = createMockServices();
+      const mockSettings = createMockSettingsService(false);
       const platformChecker = { isDarwin: vi.fn().mockReturnValue(true) };
-
-      // Flag is missing, but setSetting will fail
-      const mockSettings = {
-        getSetting: vi.fn().mockResolvedValue({
-          success: true,
-          data: false,
-        }),
-        setSetting: vi.fn().mockRejectedValue(new Error('Settings DB locked')),
-      };
-
-      mockSwiftBridge.getStatus.mockResolvedValue({
-        platform: 'darwin',
-        supported: true,
-        authorized: true,
-        connected: true,
-        permission: 'authorized',
-      });
-
       const service = new AppleContactsSyncService(
         mockDb as any,
         mocks.entityService as any,
@@ -510,13 +529,57 @@ describe('AppleContactsSyncService - Auto-Reconnect on Startup', () => {
         platformChecker
       );
       service.setSettingsService(mockSettings as any);
+      return { service, mockSettings };
+    }
 
-      await service.initialize();
+    it('returns success:false when bridge enable returns an error field', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: false,
+        connected: false,
+        permission: 'notDetermined',
+        error: 'Helper unavailable',
+      });
+      const { service } = makeService();
 
-      // Should not throw — saveConnectionFlag failure is non-fatal
-      const status = await service.getStatus();
-      expect(status.success).toBe(true);
-      expect(status.data?.connected).toBe(true);
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Helper unavailable/i);
+    });
+
+    it('returns success:true with granted:true when bridge reports authorized', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: true,
+        connected: true,
+        permission: 'authorized',
+      });
+      const { service } = makeService();
+
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(true);
+      expect((result as any).data?.granted).toBe(true);
+    });
+
+    it('returns success:true with granted:false when OS denies but helper ran fine', async () => {
+      mockSwiftBridge.enable.mockResolvedValueOnce({
+        platform: 'darwin',
+        supported: true,
+        authorized: false,
+        connected: false,
+        permission: 'denied',
+        // No error field — OS denied but helper started successfully
+      });
+      const { service } = makeService();
+
+      const result = await service.requestPermission();
+
+      expect(result.success).toBe(true);
+      expect((result as any).data?.granted).toBe(false);
     });
   });
 });

@@ -9,6 +9,7 @@
  */
 
 import { useCallback } from 'react';
+import { gmailScanClient } from '../../ipc/clients';
 import { useDataSourceScan } from './useDataSourceScan';
 import type { DataSourceScanProgress } from './useDataSourceScan';
 
@@ -42,22 +43,26 @@ export interface UseGmailScanReturn {
 export function useGmailScan(): UseGmailScanReturn {
   const scan = useDataSourceScan('gmail');
 
-  // Gmail-specific: create suggestions via legacy channel
+  // Gmail-specific: create suggestions via gmail:scan:createSuggestions channel
   const createSuggestions = useCallback(async () => {
-    const result = await window.kg.gmailScan.createSuggestions();
+    const result = await gmailScanClient.createSuggestions();
     if (result.success && result.data) {
+      const d = result.data as {
+        total_discovered?: number;
+        suggestions_created?: number;
+      };
       return {
-        totalDiscovered: result.data.total_discovered,
-        suggestionsCreated: result.data.suggestions_created,
+        totalDiscovered: d.total_discovered ?? 0,
+        suggestionsCreated: d.suggestions_created ?? 0,
       };
     }
     return null;
   }, []);
 
-  // Gmail-specific: last scan timestamp via legacy channel
+  // Gmail-specific: last scan timestamp via gmail:scan:last-timestamp channel
   const getLastScanTimestamp = useCallback(async (): Promise<string | null> => {
     try {
-      const result = await window.kg.invoke('gmail:scan:last-timestamp', {});
+      const result = await gmailScanClient['last-timestamp']();
       if (result.success && result.data) {
         return result.data.last_scan_at ?? null;
       }

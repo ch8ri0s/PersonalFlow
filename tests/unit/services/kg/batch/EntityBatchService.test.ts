@@ -13,6 +13,7 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 import Database from 'better-sqlite3';
 import { EntityBatchService } from '../../../../../src/services/kg/batch/EntityBatchService';
+import { EntityEventEmitter } from '../../../../../src/services/kg/events/EntityEventEmitter';
 import { createTransactionEnabledDatabaseWrapper } from '../../../../helpers/facade-factory';
 
 const MINIMAL_SCHEMA = `
@@ -147,6 +148,64 @@ describe('EntityBatchService', () => {
       expect(data.errors).toHaveLength(1);
       expect(data.errors[0].index).toBe(1);
       expect(data.errors[0].error).toContain('Validation failed');
+    });
+
+    it('emits one "created" event per successfully-created entity after batch commit (Story 45.1)', async () => {
+      const emitter = new EntityEventEmitter();
+      const batchService = new EntityBatchService(dbWrapper, emitter);
+      (batchService as any).initialized = true;
+      const handler = vi.fn();
+      emitter.on('created', handler);
+
+      const result = await batchService.batchCreate([
+        { type: 'Contact', data: { first_name: 'A', last_name: 'One' } },
+        { type: 'Contact', data: { first_name: 'B', last_name: 'Two' } },
+        { type: 'Contact', data: { first_name: 'C', last_name: 'Three' } },
+      ]);
+
+      expect(result.success).toBe(true);
+      expect(result.data!.successful).toBe(3);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(3);
+      // Verify each emitted entity matches a row in result.entities
+      const emittedIds = handler.mock.calls
+        .map((c: any[]) => c[0].entity.id)
+        .sort();
+      const resultIds = result.data!.entities.map((e) => e.id).sort();
+      expect(emittedIds).toEqual(resultIds);
+    });
+
+    it('emits ZERO events if the batch transaction throws / rolls back (Story 45.1)', async () => {
+      const emitter = new EntityEventEmitter();
+      const batchService = new EntityBatchService(dbWrapper, emitter);
+      (batchService as any).initialized = true;
+      const handler = vi.fn();
+      emitter.on('created', handler);
+
+      // Trigger failure by stubbing db.transaction to throw, simulating a
+      // full transaction rollback where nothing lands in result.entities.
+      const originalDb = (batchService as any).db;
+      const faultyDb = {
+        ...originalDb,
+        db: {
+          ...originalDb.db,
+          transaction: () => {
+            throw new Error('Simulated transaction failure');
+          },
+        },
+      };
+      (batchService as any).db = faultyDb;
+
+      const result = await batchService.batchCreate([
+        { type: 'Contact', data: { first_name: 'D', last_name: 'Four' } },
+      ]);
+
+      await new Promise(setImmediate);
+
+      // safeExecute catches the throw → result.success is false, handler never called
+      expect(result.success).toBe(false);
+      expect(handler).not.toHaveBeenCalled();
     });
   });
 

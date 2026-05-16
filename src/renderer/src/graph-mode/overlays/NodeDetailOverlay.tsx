@@ -17,13 +17,18 @@ import {
   Briefcase,
   Globe,
   Tag,
+  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { Button } from '../../ui';
-import { entityDirectClient } from '../../ipc/clients';
+import {
+  entityDirectClient,
+  kgRelationClient,
+  kgEntityClient,
+} from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 interface EntityData {
@@ -53,6 +58,25 @@ interface EntityData {
 
 interface NodeDetailOverlayProps {
   entityId: string;
+}
+
+interface ContactSummary {
+  id: string;
+  firstName?: string;
+  lastName?: string;
+}
+
+interface EntityBatchRow {
+  id: string;
+  properties?: { first_name?: string; last_name?: string };
+}
+
+function toContactSummary(row: EntityBatchRow): ContactSummary {
+  return {
+    id: row.id,
+    firstName: row.properties?.first_name,
+    lastName: row.properties?.last_name,
+  };
 }
 
 /** Extract a property value from entity properties, direct fields, or observations */
@@ -110,7 +134,10 @@ function getContactRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows for a company entity */
-function getCompanyRows(entity: EntityData): InfoRow[] {
+function getCompanyRows(
+  entity: EntityData,
+  contacts: ContactSummary[]
+): InfoRow[] {
   const rows: InfoRow[] = [];
   pushRow(
     rows,
@@ -121,6 +148,19 @@ function getCompanyRows(entity: EntityData): InfoRow[] {
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
+  if (contacts.length > 0) {
+    const preview = contacts.slice(0, 3).map((c) => {
+      const first = c.firstName ?? '';
+      const last = c.lastName ?? '';
+      return `${first} ${last}`.trim() || 'Unknown';
+    });
+    const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
+    rows.push({
+      icon: <Users size={13} />,
+      label: 'Contacts',
+      value: `${contacts.length} — ${preview.join(', ')}${more}`,
+    });
+  }
   return rows;
 }
 
@@ -137,10 +177,14 @@ function getTagRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows based on entity type */
-function getInfoRows(entity: EntityData): InfoRow[] {
-  const type = entity.entityType?.toLowerCase();
+function getInfoRows(
+  entity: EntityData,
+  resolvedType: string,
+  contacts: ContactSummary[]
+): InfoRow[] {
+  const type = resolvedType.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
-  if (type === 'company') return getCompanyRows(entity);
+  if (type === 'company') return getCompanyRows(entity, contacts);
   if (type === 'tag') return getTagRows(entity);
   return [];
 }
@@ -216,15 +260,48 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
   const switchToClassic = useUIStore((state) => state.switchToClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
+  const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setCompanyContacts([]);
+
+    const loadCompanyContacts = async (companyId: string) => {
+      try {
+        const relsResult = await kgRelationClient.query({
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          limit: 50,
+        });
+        if (
+          !relsResult?.success ||
+          !Array.isArray(relsResult.data) ||
+          relsResult.data.length === 0
+        )
+          return;
+        const contactIds: string[] = relsResult.data.map(
+          (r) => r.from_entity_id
+        );
+        const batchResult = await kgEntityClient.getBatch({ ids: contactIds });
+        if (batchResult?.success && Array.isArray(batchResult.data)) {
+          setCompanyContacts(
+            (batchResult.data as EntityBatchRow[]).map(toContactSummary)
+          );
+        }
+      } catch (relError) {
+        logger.warn('Failed to fetch company contacts', { relError });
+      }
+    };
+
     const fetchEntity = async () => {
       setLoading(true);
       try {
         const result = await entityDirectClient.get({ id: entityId });
         if (result?.success && result.data) {
           setEntity(result.data);
+          if (result.data.entityType?.toLowerCase() === 'company') {
+            await loadCompanyContacts(entityId);
+          }
         } else {
           logger.warn('Entity not found for detail overlay', {
             entityId,
@@ -261,7 +338,9 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const entityType = entity?.entityType || 'Contact';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const infoRows = entity ? getInfoRows(entity) : [];
+  const infoRows = entity
+    ? getInfoRows(entity, entityType, companyContacts)
+    : [];
 
   return (
     <div

@@ -1135,6 +1135,12 @@ i18n.use(initReactI18next).init({
           },
         },
       },
+      provenance: {
+        badge: {
+          ariaLabel: 'Source: {{source}}, set on {{date}}',
+          tooltip: 'Set on {{date}}',
+        },
+      },
     },
   },
 });

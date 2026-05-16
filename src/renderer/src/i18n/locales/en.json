@@ -961,6 +961,10 @@
       "appleContacts": {
         "name": "Apple Contacts",
         "description": "Import and sync contacts from macOS Contacts"
+      },
+      "calendar": {
+        "name": "Google Calendar",
+        "description": "Track meetings with contacts and surface last-meeting dates"
       }
     },
     "general": "General",

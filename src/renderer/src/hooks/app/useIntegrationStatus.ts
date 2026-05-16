@@ -10,6 +10,7 @@ interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
   linkedinStatus: IntegrationStatus | null;
   macContactsStatus: IntegrationStatus | null;
+  calendarStatus: IntegrationStatus | null;
   connectIntegration: (serviceId: string) => Promise<void>;
   disconnectIntegration: (serviceId: string) => Promise<void>;
   refreshIntegration: (serviceId: string) => Promise<void>;
@@ -28,6 +29,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const [linkedinStatus, setLinkedinStatus] =
     useState<IntegrationStatus | null>(null);
   const [macContactsStatus, setMacContactsStatus] =
+    useState<IntegrationStatus | null>(null);
+  const [calendarStatus, setCalendarStatus] =
     useState<IntegrationStatus | null>(null);
 
   const toast = useToast();
@@ -149,13 +152,33 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     }
   }, []);
 
+  const loadCalendarStatus = useCallback(async () => {
+    try {
+      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      const result = await window.kg.invoke('calendar:getStatus', {});
+      if (result.success) {
+        setCalendarStatus({
+          connected: result.data.connected,
+          lastSync: result.data.lastSyncAt
+            ? new Date(result.data.lastSyncAt)
+            : undefined,
+        });
+      }
+    } catch (error) {
+      logger.debug('Calendar status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, []);
+
   const loadAllStatuses = useCallback(async () => {
     await Promise.all([
       loadGmailStatus(),
       loadLinkedinStatus(),
       loadMacContactsStatus(),
+      loadCalendarStatus(),
     ]);
-  }, [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus]);
+  }, [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, loadCalendarStatus]);
 
   // Service-specific OAuth flows require conditionals
 
@@ -182,6 +205,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           logger.debug('Requesting Apple Contacts permission');
           // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke('macContacts:requestPermission', {});
+        } else if (serviceId === 'calendar') {
+          logger.debug('Connecting Google Calendar');
+          // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+          result = await window.kg.invoke('calendar:connect', {});
         } else {
           // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
           result = await window.kg.invoke(`${serviceId}:connect`, {});
@@ -194,6 +221,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             await loadLinkedinStatus();
           } else if (serviceId === 'macContacts') {
             await loadMacContactsStatus();
+          } else if (serviceId === 'calendar') {
+            await loadCalendarStatus();
           }
 
           toast.success(
@@ -276,6 +305,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             setLinkedinStatus({ connected: false });
           } else if (serviceId === 'macContacts') {
             setMacContactsStatus({ connected: false });
+          } else if (serviceId === 'calendar') {
+            setCalendarStatus({ connected: false });
           }
 
           toast.success(
@@ -330,6 +361,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
             await loadLinkedinStatus();
           } else if (serviceId === 'macContacts') {
             await loadMacContactsStatus();
+          } else if (serviceId === 'calendar') {
+            await loadCalendarStatus();
           }
 
           toast.success(
@@ -387,6 +420,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     gmailStatus,
     linkedinStatus,
     macContactsStatus,
+    calendarStatus,
     connectIntegration,
     disconnectIntegration,
     refreshIntegration,

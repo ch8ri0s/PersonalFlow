@@ -20,8 +20,12 @@ import { meetingSource } from './meetingEntity';
 function stripHtml(input: string): string {
   if (!input) return '';
   // Remove <style>/<script> blocks entirely, then strip all tags.
+  // Two separate patterns (no backreference) avoids the S5852 ReDoS hotspot on
+  // attacker-controlled HTML — backreferenced lazy quantifiers can backtrack
+  // polynomially on crafted input.
   const withoutBlocks = input
-    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
     .replace(/<[^>]+>/g, ' ');
   // Decode a minimal set of named entities we actually see from providers.
   const decoded = withoutBlocks

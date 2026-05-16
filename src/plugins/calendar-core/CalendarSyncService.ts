@@ -250,18 +250,17 @@ export class CalendarSyncService {
     contactId: string
   ): Promise<boolean> {
     const rs = this.deps.relationshipService;
-    // Prefer `relationExists` when the impl offers it.
-    const maybe = (
-      rs as unknown as {
-        relationExists?: (
-          from: string,
-          to: string,
-          type: string
-        ) => Promise<boolean>;
-      }
-    ).relationExists;
-    if (typeof maybe === 'function') {
-      return maybe.call(rs, meetingId, contactId, MEETING_ATTENDED_BY_RELATION);
+    // Prefer `relationExists` when the impl offers it (avoids the heavier
+    // queryRelations round-trip). Narrow type prevents `as unknown as` spread.
+    type RSWithExists = typeof rs & {
+      relationExists(from: string, to: string, type: string): Promise<boolean>;
+    };
+    if (typeof (rs as RSWithExists).relationExists === 'function') {
+      return await (rs as RSWithExists).relationExists(
+        meetingId,
+        contactId,
+        MEETING_ATTENDED_BY_RELATION
+      );
     }
     const result = await rs.queryRelations({
       from_entity_id: meetingId,

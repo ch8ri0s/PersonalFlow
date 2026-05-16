@@ -314,10 +314,7 @@ export class CalendarPlugin implements IConnectorPlugin {
    * round-trip to the keychain, which is fast enough for the 15-minute
    * poll cadence.
    */
-  // eslint-disable-next-line max-lines-per-function -- token-refresh state machine is inherently linear
-  private buildTokenAdapter(
-    ctx: ElectronConnectorContext
-  ): GoogleTokenAdapter {
+  private buildTokenAdapter(ctx: ElectronConnectorContext): GoogleTokenAdapter {
     const KEYCHAIN_SERVICE = 'personalflow-gmail-oauth';
     return {
       async getValidAccessToken(
@@ -339,10 +336,7 @@ export class CalendarPlugin implements IConnectorPlugin {
             return { success: false, error: 'Invalid stored credentials.' };
           }
           // Still valid (or no expiry stamp) — return as-is.
-          if (
-            !tokens.expires_at ||
-            new Date() < new Date(tokens.expires_at)
-          ) {
+          if (!tokens.expires_at || new Date() < new Date(tokens.expires_at)) {
             return { success: true, data: tokens.access_token };
           }
           // Expired — must refresh.

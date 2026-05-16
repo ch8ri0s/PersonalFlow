@@ -11,20 +11,59 @@
  *
  * Pattern notes:
  * - The `integrations` CHECK constraint can't be altered in-place in SQLite,
- *   so we use `safeTableRecreate` (see `migrationHelpers.ts`).
+ *   so we use a local `safeTableRecreate` helper (inlined below).
+ * - Migrations run via native ESM dynamic import without a bundler in dev,
+ *   so relative imports to sibling source files (`../migrationHelpers`) fail
+ *   to resolve at runtime. The helper is inlined here, mirroring the pattern
+ *   used by `20260424120000-normalize-phone-entities.ts` (libphonenumber glue
+ *   inlined for the same reason).
  * - Both new tables are idempotent (`CREATE TABLE IF NOT EXISTS`) so reruns
  *   after a partial failure don't corrupt state.
  * - `calendar_sync_state.cursor_data` stores a JSON-serialized SyncCursor
  *   (see `src/plugins/calendar-core/types.ts`). Don't parse it in SQL.
- *
- * IMPORTANT: Never use SELECT * in data migration queries.
- * Always list columns explicitly to prevent column count mismatches.
  */
 
 import type Database from 'better-sqlite3-multiple-ciphers';
-import { safeTableRecreate } from '../migrationHelpers';
 
 export const id = '20260417000000-add-calendar-sync-state';
+
+// --- Inlined safeTableRecreate (see migrationHelpers.ts for the canonical
+//     version; kept in sync manually because of the dev-loader limitation
+//     described above) -----------------------------------------------------
+const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+function getColumns(db: Database.Database, table: string): string[] {
+  if (!SAFE_IDENTIFIER.test(table)) {
+    throw new Error(`Invalid table name: ${table}`);
+  }
+  const rows = db.pragma(`table_info("${table}")`) as Array<{ name: string }>;
+  return rows.map((r) => r.name);
+}
+
+function safeTableRecreate(
+  db: Database.Database,
+  tableName: string,
+  newSchema: string
+): void {
+  if (!SAFE_IDENTIFIER.test(tableName)) {
+    throw new Error(`Invalid table name: ${tableName}`);
+  }
+  const tempName = `${tableName}_new`;
+  db.exec(`DROP TABLE IF EXISTS "${tempName}";`);
+  db.exec(`CREATE TABLE "${tempName}" (${newSchema});`);
+  const sourceColumns = getColumns(db, tableName);
+  const targetColumns = getColumns(db, tempName);
+  const shared = targetColumns.filter((c) => sourceColumns.includes(c));
+  if (shared.length > 0) {
+    const cols = shared.map((c) => `"${c}"`).join(', ');
+    db.exec(`
+      INSERT OR IGNORE INTO "${tempName}" (${cols})
+      SELECT ${cols} FROM "${tableName}";
+    `);
+  }
+  db.exec(`DROP TABLE IF EXISTS "${tableName}";`);
+  db.exec(`ALTER TABLE "${tempName}" RENAME TO "${tableName}";`);
+}
 
 /**
  * Expanded CHECK constraint. The existing providers ('gmail', 'linkedin',

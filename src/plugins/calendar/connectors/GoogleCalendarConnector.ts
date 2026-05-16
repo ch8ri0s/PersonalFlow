@@ -95,12 +95,13 @@ const INITIAL_LOOKBACK_DAYS = 7;
 const PAGE_SIZE = 250;
 const EMPTY_CURSOR: SyncCursor = { kind: 'google-sync-token', token: '' };
 
-const RESPONSE_STATUS_MAP: Record<string, CalendarAttendee['responseStatus']> = {
-  accepted: 'accepted',
-  declined: 'declined',
-  tentative: 'tentative',
-  needsAction: 'needsAction',
-};
+const RESPONSE_STATUS_MAP: Record<string, CalendarAttendee['responseStatus']> =
+  {
+    accepted: 'accepted',
+    declined: 'declined',
+    tentative: 'tentative',
+    needsAction: 'needsAction',
+  };
 
 function normalizeResponseStatus(
   raw?: string
@@ -168,8 +169,7 @@ export class GoogleCalendarConnector implements ICalendarConnector {
       if (!token) return [];
 
       const params = new URLSearchParams({
-        fields:
-          'items(id,summary,primary,accessRole,timeZone,backgroundColor)',
+        fields: 'items(id,summary,primary,accessRole,timeZone,backgroundColor)',
       });
       const response = await fetch(
         `${CALENDAR_API_BASE}/users/me/calendarList?${params.toString()}`,
@@ -214,61 +214,7 @@ export class GoogleCalendarConnector implements ICalendarConnector {
       if (!token) {
         return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
       }
-
-      const useSyncToken =
-        cursor?.kind === 'google-sync-token' && cursor.token.length > 0;
-      const events: CalendarEvent[] = [];
-      let pageToken: string | undefined;
-      let nextSyncToken: string | undefined;
-
-      do {
-        const params = this.buildEventsQuery({
-          useSyncToken,
-          syncToken: useSyncToken ? cursor!.token : undefined,
-          pageToken,
-        });
-        const url = `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(
-          calendarExternalId
-        )}/events?${params.toString()}`;
-        const response = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-
-        if (response.status === 410) {
-          return {
-            events: [],
-            nextCursor: EMPTY_CURSOR,
-            isFullResync: true,
-          };
-        }
-
-        if (!response.ok) {
-          logger.error('Google Calendar pullEvents failed', {
-            status: response.status,
-            statusText: response.statusText,
-            calendarExternalId,
-          });
-          return {
-            events: [],
-            nextCursor: EMPTY_CURSOR,
-            isFullResync: false,
-          };
-        }
-
-        const data = (await response.json()) as GoogleEventsResponse;
-        for (const item of data.items ?? []) {
-          const ev = mapEvent(item, calendarExternalId);
-          if (ev) events.push(ev);
-        }
-        pageToken = data.nextPageToken;
-        if (data.nextSyncToken) nextSyncToken = data.nextSyncToken;
-      } while (pageToken);
-
-      const nextCursor: SyncCursor = nextSyncToken
-        ? { kind: 'google-sync-token', token: nextSyncToken }
-        : EMPTY_CURSOR;
-
-      return { events, nextCursor, isFullResync: false };
+      return await this.collectEvents(calendarExternalId, cursor, token);
     } catch (error) {
       logger.error('Google Calendar pullEvents error', {
         error: error instanceof Error ? error.message : String(error),
@@ -276,6 +222,84 @@ export class GoogleCalendarConnector implements ICalendarConnector {
       });
       return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
     }
+  }
+
+  private async collectEvents(
+    calendarExternalId: string,
+    cursor: SyncCursor | null,
+    token: string
+  ): Promise<PullEventsResult> {
+    const useSyncToken =
+      cursor?.kind === 'google-sync-token' && cursor.token.length > 0;
+    const events: CalendarEvent[] = [];
+    let pageToken: string | undefined;
+    let nextSyncToken: string | undefined;
+
+    do {
+      const page = await this.fetchEventsPage(calendarExternalId, token, {
+        useSyncToken,
+        syncToken: useSyncToken ? cursor!.token : undefined,
+        pageToken,
+      });
+      if (page.status === 'full_resync') {
+        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: true };
+      }
+      if (page.status === 'error') {
+        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+      }
+      events.push(...page.events);
+      pageToken = page.nextPageToken;
+      if (page.nextSyncToken) nextSyncToken = page.nextSyncToken;
+    } while (pageToken);
+
+    const nextCursor: SyncCursor = nextSyncToken
+      ? { kind: 'google-sync-token', token: nextSyncToken }
+      : EMPTY_CURSOR;
+    return { events, nextCursor, isFullResync: false };
+  }
+
+  private async fetchEventsPage(
+    calendarExternalId: string,
+    token: string,
+    opts: { useSyncToken: boolean; syncToken?: string; pageToken?: string }
+  ): Promise<
+    | {
+        status: 'ok';
+        events: CalendarEvent[];
+        nextPageToken?: string;
+        nextSyncToken?: string;
+      }
+    | { status: 'full_resync' }
+    | { status: 'error' }
+  > {
+    const params = this.buildEventsQuery(opts);
+    const url = `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(
+      calendarExternalId
+    )}/events?${params.toString()}`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (response.status === 410) return { status: 'full_resync' };
+    if (!response.ok) {
+      logger.error('Google Calendar pullEvents failed', {
+        status: response.status,
+        statusText: response.statusText,
+        calendarExternalId,
+      });
+      return { status: 'error' };
+    }
+    const data = (await response.json()) as GoogleEventsResponse;
+    const pageEvents: CalendarEvent[] = [];
+    for (const item of data.items ?? []) {
+      const ev = mapEvent(item, calendarExternalId);
+      if (ev) pageEvents.push(ev);
+    }
+    return {
+      status: 'ok',
+      events: pageEvents,
+      nextPageToken: data.nextPageToken,
+      nextSyncToken: data.nextSyncToken,
+    };
   }
 
   async testConnection(

@@ -86,7 +86,11 @@ async function getGmailIntegration(
 ): Promise<IntegrationLookup | null> {
   if (!entityService) return null;
   const result = await entityService.queryEntities(
-    { type: 'Integration', is_current: true, properties: { provider: 'gmail' } },
+    {
+      type: 'Integration',
+      is_current: true,
+      properties: { provider: 'gmail' },
+    },
     { limit: 1 }
   );
   if (!result?.success || !result.data?.entities?.length) return null;
@@ -109,7 +113,6 @@ function selectSyncTargets(calendars: CalendarList[]): CalendarList[] {
 // Registration
 // ---------------------------------------------------------------------------
 
-// eslint-disable-next-line max-lines-per-function -- six channel registrations are intentionally inlined for locality.
 export function registerCalendarHandlers(
   factory: IPCHandlerFactory,
   services: CalendarHandlerServices

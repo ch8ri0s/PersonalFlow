@@ -178,7 +178,12 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       loadMacContactsStatus(),
       loadCalendarStatus(),
     ]);
-  }, [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, loadCalendarStatus]);
+  }, [
+    loadGmailStatus,
+    loadLinkedinStatus,
+    loadMacContactsStatus,
+    loadCalendarStatus,
+  ]);
 
   // Service-specific OAuth flows require conditionals
 
@@ -249,7 +254,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast, t]
+    [
+      loadGmailStatus,
+      loadLinkedinStatus,
+      loadMacContactsStatus,
+      loadCalendarStatus,
+      toast,
+      t,
+    ]
   );
 
   const disconnectIntegration = useCallback(
@@ -413,7 +425,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         throw error;
       }
     },
-    [loadGmailStatus, loadLinkedinStatus, loadMacContactsStatus, toast, t]
+    [
+      loadGmailStatus,
+      loadLinkedinStatus,
+      loadMacContactsStatus,
+      loadCalendarStatus,
+      toast,
+      t,
+    ]
   );
 
   return {

@@ -67,7 +67,7 @@ describe('MergeFieldComparison — provenance (Story 39.3)', () => {
         entity_id: 'e1',
         field: 'first_name',
         source: 'manual',
-        confidence: 1.0,
+        confidence: 1,
         set_at: 1000,
       },
     ];
@@ -102,7 +102,7 @@ describe('MergeFieldComparison — provenance (Story 39.3)', () => {
         entity_id: 'e1',
         field: 'first_name',
         source: 'gmail',
-        confidence: 1.0,
+        confidence: 1,
         set_at: 1000,
       },
     ];

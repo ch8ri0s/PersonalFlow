@@ -11,5 +11,13 @@ npm run typecheck || exit 1
 echo "Running affected tests..."
 npm run test:affected || exit 1
 
+# Run local SonarQube analysis (skipped if SONAR_TOKEN is not set)
+if [ -n "$SONAR_TOKEN" ]; then
+  echo "Running SonarQube analysis..."
+  sonar-scanner -Dsonar.token="$SONAR_TOKEN" || exit 1
+else
+  echo "Skipping SonarQube analysis (SONAR_TOKEN not set)"
+fi
+
 echo "Pre-push checks passed!"
 exit 0

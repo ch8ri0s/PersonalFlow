@@ -392,6 +392,9 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Open Extension Folder in file manager
+  // Returns the resolved extension path on success AND on failure so the
+  // renderer can copy it to the clipboard for manual paste into Chrome's
+  // "Load unpacked" picker (Finder reveal doesn't pre-fill Chrome's picker).
   reg({
     channel: 'linkedin:openExtensionFolder',
     schema: schemas.linkedIn.openExtensionFolder,
@@ -406,9 +409,13 @@ export function registerLinkedInHandlers(
         logger.error(
           `Failed to open extension folder: ${error} (path: ${extensionPath})`
         );
-        return { success: false, error: `Could not open folder: ${error}` };
+        return {
+          success: false,
+          error: `Could not open folder: ${error}`,
+          data: { path: extensionPath },
+        };
       }
-      return { success: true, data: true };
+      return { success: true, data: { path: extensionPath } };
     },
   });
 

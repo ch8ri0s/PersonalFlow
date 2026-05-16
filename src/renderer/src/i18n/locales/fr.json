@@ -982,7 +982,11 @@
       "extensionDescription": "Capturez des profils LinkedIn en navigant",
       "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
       "extensionConnected": "Extension connectée",
-      "sideloadingGuide": "Guide d'installation de l'extension Chrome"
+      "sideloadingGuide": "Guide d'installation de l'extension Chrome",
+      "openFolderSuccess": "Dossier ouvert — chemin copié",
+      "openFolderSuccessTip": "Collez le chemin dans le sélecteur « Charger l'extension non empaquetée » de Chrome (⇧⌘G sur Mac).",
+      "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
+      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
     },
     "gmailHelp": "Guide de connexion Gmail",
     "connected": "Connecté",
@@ -3098,7 +3102,11 @@
         "sideloadStep1": "Cliquez sur « Ouvrir le dossier de l'extension » pour afficher les fichiers",
         "sideloadStep2": "Allez sur chrome://extensions dans votre navigateur et activez le mode développeur",
         "sideloadStep3": "Cliquez sur « Charger l'extension non empaquetée » et sélectionnez le dossier ouvert",
-        "alreadyInstalled": "Je l'ai déjà installée"
+        "alreadyInstalled": "Je l'ai déjà installée",
+        "openFolderSuccess": "Dossier ouvert — chemin copié",
+        "openFolderSuccessTip": "Dans le sélecteur « Charger l'extension non empaquetée » de Chrome, appuyez sur ⇧⌘G (Mac) ou collez le chemin dans la barre d'adresse (Windows), puis collez le chemin copié.",
+        "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
+        "openFolderErrorTip": "Le chemin du dossier a été copié dans votre presse-papiers — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
       },
       "connect": {
         "waiting": "En attente de connexion de l'extension...",

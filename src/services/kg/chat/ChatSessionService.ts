@@ -90,7 +90,7 @@ const PLURAL_PRONOUNS = new Set([
 export class ChatSessionService {
   private readonly repository: ChatMessageRepository;
   private readonly sessions: Map<string, SessionState> = new Map();
-  private currentSessionId: string;
+  private readonly currentSessionId: string;
 
   constructor(repository: ChatMessageRepository) {
     this.repository = repository;

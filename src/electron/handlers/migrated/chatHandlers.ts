@@ -6,8 +6,19 @@
  * Handles enrichment and session persistence (Story 38-3)
  */
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
-import { Services } from '../../../types/serviceManager';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { RequestContext } from '../../../types/RequestContext';
+
+/** Narrow dependency interface for chat handlers (replaces deprecated Services aggregate). */
+interface ChatHandlerDeps {
+  kgIntelligenceService: any | null;
+  kgSearchService: any | null;
+  kgEntityService: any | null;
+  kgRelationshipService: any | null;
+  llmRegistry: any | null;
+  db: IDatabaseAccess | null;
+  noteFileService: { getNotesDir(): string } | null;
+}
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { ChatExtractionService } from '../../../services/kg/chat/ChatExtractionService';
@@ -41,7 +52,7 @@ type ContextualHandler = (
 
 export function registerChatHandlers(
   factory: IPCHandlerFactory,
-  services: Services
+  services: ChatHandlerDeps
 ): void {
   // Lazily construct service singletons
   let chatExtractionService: ChatExtractionService | null = null;

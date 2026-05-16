@@ -8,7 +8,7 @@
  * Part of Story 38-3: Multi-Turn Conversation + Enrichment
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 

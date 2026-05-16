@@ -75,7 +75,6 @@ export const QueryResultMessage: React.FC<QueryResultMessageProps> = ({
             <li
               key={item.entityId}
               className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm"
-              role="listitem"
             >
               <IconComponent className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
               {/* P-48: dir="auto" prevents RTL-override or mixed-script

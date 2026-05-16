@@ -5,8 +5,31 @@
  * (P-24/26/31/32/33 + SERVICE_UNAVAILABLE codes).
  */
 import { randomUUID } from 'node:crypto';
-import { Services } from '../../../types/serviceManager';
 import { logger } from '../../../utils/logger';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+
+/** Narrow service interface for chat helper functions (replaces deprecated Services aggregate). */
+export interface ChatHelperServices {
+  kgEntityService: {
+    createEntity(
+      type: string,
+      properties: Record<string, unknown>
+    ): Promise<{ success: boolean; data?: { id: string } }>;
+  } | null;
+  kgRelationshipService: {
+    createRelation(params: {
+      from: string;
+      to: string;
+      type: string;
+      properties?: Record<string, unknown>;
+    }): Promise<{ success: boolean }>;
+  } | null;
+  noteFileService: {
+    getNotesDir(): string;
+  } | null;
+  db: IDatabaseAccess | null;
+}
+
 import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
@@ -81,7 +104,7 @@ export function normalizeTagName(name: string): string {
 /** Resolve a single tag to its entity id, creating it when needed. */
 async function resolveSingleTag(
   tag: { name: string; action: string; existing_entity_id?: string },
-  services: Services
+  services: ChatHelperServices
 ): Promise<string | undefined> {
   // P-31: normalise here so downstream writes + dedup see a consistent
   // canonical form regardless of what the LLM produced.
@@ -119,7 +142,7 @@ async function resolveSingleTag(
 /** Resolve tag entity IDs: apply existing or create new tags */
 export async function resolveTagEntityIds(
   tags: Array<{ name: string; action: string; existing_entity_id?: string }>,
-  services: Services
+  services: ChatHelperServices
 ): Promise<string[]> {
   const activeTagIds: string[] = [];
   if (!services.kgEntityService) return activeTagIds;
@@ -136,7 +159,7 @@ export async function resolveTagEntityIds(
 export async function createTagRelations(
   entityIds: string[],
   tagIds: string[],
-  services: Services
+  services: ChatHelperServices
 ): Promise<void> {
   if (!services.kgRelationshipService) return;
   for (const entityId of entityIds) {
@@ -162,7 +185,7 @@ export async function createTagRelations(
 export async function createEventNoteWithRelations(options: {
   params: any;
   confirmedEntityIds: string[];
-  services: Services;
+  services: ChatHelperServices;
 }): Promise<string | undefined> {
   const { params, confirmedEntityIds, services } = options;
   if (!services.noteFileService) return undefined;
@@ -204,7 +227,7 @@ export async function createEventNoteWithRelations(options: {
             note_id: noteResult.data.note_id,
             note_title: params.event_title,
           },
-          confidence: 1.0,
+          confidence: 1,
           source: 'chat',
         });
       } catch (error) {

@@ -3288,6 +3288,10 @@
     "badge": {
       "ariaLabel": "Source : {{source}}, défini le {{date}}",
       "tooltip": "Défini le {{date}}"
+    },
+    "preAuditMarker": {
+      "label": "Importé avant le journal de provenance",
+      "ariaLabel": "Source non enregistrée — entité antérieure au journal de provenance"
     }
   }
 }

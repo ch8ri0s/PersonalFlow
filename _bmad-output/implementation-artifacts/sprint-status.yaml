@@ -369,7 +369,7 @@ development_status:
   epic-39: backlog
   39-1-persist-field-provenance-from-merge: backlog
   39-2-show-source-badge-in-merge-field-comparison-ui: backlog
-  39-3-honest-empty-state-for-pre-audit-entities: backlog
+  39-3-honest-empty-state-for-pre-audit-entities: in-progress
   epic-39-retrospective: optional
 
   # Epic 40: Universal Audit Log for Contact Changes (4 stories)

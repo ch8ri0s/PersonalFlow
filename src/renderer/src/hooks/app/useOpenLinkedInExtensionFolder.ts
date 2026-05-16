@@ -25,8 +25,11 @@ export function useOpenLinkedInExtensionFolder(
     let path: string | undefined;
     let opened = false;
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.invoke('linkedin:openExtensionFolder', {});
+      // TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      const result = await globalThis.window.kg.invoke(
+        'linkedin:openExtensionFolder',
+        {}
+      );
       const envelope = result as
         | { success?: boolean; data?: { path?: string } }
         | null
@@ -38,7 +41,7 @@ export function useOpenLinkedInExtensionFolder(
     }
     if (path) {
       try {
-        await navigator.clipboard.writeText(path);
+        await globalThis.navigator.clipboard.writeText(path);
       } catch {
         // Clipboard rejected (focus/permission) — toast still useful
       }

@@ -3,7 +3,7 @@
  * Intelligence and AI operation validation schemas.
  */
 import { z } from 'zod';
-import { entityTypeSchema } from './commonSchemas';
+import { entityTypeSchema, urlSchema } from './commonSchemas';
 
 // ===== INTELLIGENCE OPERATION SCHEMAS =====
 export const intelligenceGenerateTextSchema = z.object({
@@ -19,7 +19,7 @@ export const intelligenceEnrichEntitySchema = z.object({
 export const intelligenceExtractEntitiesSchema = z.object({
   text: z.string().optional(),
   html: z.string().optional(),
-  url: z.string().url().optional(),
+  url: urlSchema.optional(),
   parse_html: z.boolean().optional().default(false),
   use_llm: z.boolean().optional().default(true),
   entity_types: z.array(entityTypeSchema).optional(),
@@ -124,7 +124,7 @@ export const aiEnrichEntitySchema = z.object({
 
 export const aiParseHtmlSchema = z.object({
   html: z.string().min(1),
-  url: z.string().url().optional(),
+  url: urlSchema.optional(),
   parse_type: z.string().optional(),
 });
 

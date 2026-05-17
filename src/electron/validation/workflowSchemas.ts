@@ -3,7 +3,12 @@
  * Workflow operation validation schemas.
  */
 import { z } from 'zod';
-import { uuidSchema, entityTypeSchema } from './commonSchemas';
+import {
+  uuidSchema,
+  entityTypeSchema,
+  emailSchema,
+  urlSchema,
+} from './commonSchemas';
 
 export const workflowCreateContactSchema = z.object({
   contact_data: z.record(z.string(), z.any()).default({}), // Contact data payload
@@ -16,7 +21,7 @@ export const workflowUpdateContactSchema = z.object({
   add_emails: z
     .array(
       z.object({
-        address: z.string().email(),
+        address: emailSchema,
         type: z.string().optional().default(''),
         is_primary: z.boolean().optional().default(false),
         is_verified: z.boolean().optional().default(false),
@@ -158,7 +163,7 @@ export const workflowCheckDuplicatesSchema = z.object({
 export const videoPlatformSchema = z.object({
   platform: z.enum(['zoom', 'teams', 'google_meet', 'webex', 'other']),
   account_id: z.string().min(1, 'Account ID required'),
-  personal_link: z.string().url().optional(),
+  personal_link: urlSchema.optional(),
   display_name: z.string().optional(),
   is_primary: z.boolean().optional().default(false),
   type: z.enum(['personal', 'work']).optional(),
@@ -208,7 +213,7 @@ export const workflowStreamlinedCreateSchema = z
         z
           .array(
             z.object({
-              address: z.string().email(),
+              address: emailSchema,
               is_primary: z.boolean().optional().default(false),
               type: z.string().optional().default('work'),
               is_verified: z.boolean().optional().default(false),

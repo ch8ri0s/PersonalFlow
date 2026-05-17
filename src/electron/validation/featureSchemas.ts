@@ -4,7 +4,7 @@
  * metrics, privacy, bulk import, export, network, and activity registry.
  */
 import { z } from 'zod';
-import { uuidSchema, safeFilePathSchema } from './commonSchemas';
+import { uuidSchema, safeFilePathSchema, urlSchema } from './commonSchemas';
 
 // ===== UPDATE OPERATION SCHEMAS =====
 export const updateCheckSchema = z.object({
@@ -179,7 +179,7 @@ export const privacyGetTelemetryDataDescriptionSchema = z.object({}).optional();
 export const privacyGetNetworkAllowlistSchema = z.object({}).optional();
 
 export const privacyVerifyRequestSchema = z.object({
-  url: z.string().url(),
+  url: urlSchema,
 });
 
 // ===== BULK IMPORT SCHEMAS (Feature: 001-csv-bulk-import) =====

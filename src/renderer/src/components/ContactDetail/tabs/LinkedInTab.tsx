@@ -291,8 +291,12 @@ const ConnectedSurface: React.FC<{
             isSearchInsteadVisible={ctrl.isSearchInsteadVisible}
             saveButtonRef={saveButtonRef}
             onSaveUrl={ctrl.handleSaveUrl}
-            onSearchInstead={() => void ctrl.handleSearchInstead()}
-            onSignOut={() => void ctrl.handleSignOut()}
+            onSearchInstead={() => {
+              ctrl.handleSearchInstead().catch(() => {});
+            }}
+            onSignOut={() => {
+              ctrl.handleSignOut().catch(() => {});
+            }}
             t={ctrl.t}
           />
         )}
@@ -304,10 +308,16 @@ const ConnectedSurface: React.FC<{
           errorMessage={ctrl.checkUpdatesError}
           diagnostic={ctrl.checkUpdatesDiagnostic}
           currentUrl={ctrl.currentUrl}
-          onCheck={() => void ctrl.handleCheckUpdates()}
+          onCheck={() => {
+            ctrl.handleCheckUpdates().catch(() => {});
+          }}
           onToggleField={ctrl.handleToggleDiffField}
-          onApply={() => void ctrl.handleApplyDiff()}
-          onDismiss={() => void ctrl.handleDismissDiff()}
+          onApply={() => {
+            ctrl.handleApplyDiff().catch(() => {});
+          }}
+          onDismiss={() => {
+            ctrl.handleDismissDiff().catch(() => {});
+          }}
           t={ctrl.t}
         />
       )}

@@ -3370,8 +3370,11 @@
         "selectorFailure": "Couldn't read profile fields — LinkedIn may have updated their layout. Update manually instead.",
         "noEmployment": "No active employment recorded for this contact yet — open it for editing to add company and job title.",
         "checkFailed": "Couldn't check for updates. Please try again.",
-        "applyFailed": "Couldn't apply the update. Please try again."
+        "applyFailed": "Couldn't apply the update. Please try again.",
+        "diagnosticCopied": "Diagnostic copied to clipboard",
+        "diagnosticCopyFailed": "Couldn't copy diagnostic to clipboard"
       },
+      "copyDiagnostic": "Copy diagnostic",
       "toast": {
         "success": "Contact updated from LinkedIn profile"
       }

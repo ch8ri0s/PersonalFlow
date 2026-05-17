@@ -26,6 +26,7 @@ import {
   onLinkedInTabSignInDetected,
   resizeLinkedInTab,
   signOutLinkedInTab,
+  type CheckLinkedInUpdatesDiagnostic,
   type LinkedInDiffEntry,
   type LinkedInTabBounds,
 } from '../../../ipc/operations/linkedinTabOperations';
@@ -370,6 +371,8 @@ export interface LinkedInTabController {
   checkUpdatesDiff: LinkedInDiffEntry[];
   checkUpdatesSelectedFields: Set<DiffField>;
   checkUpdatesError: string | null;
+  /** Diagnostic payload exposed on selector-failure for stale-selector triage. */
+  checkUpdatesDiagnostic: CheckLinkedInUpdatesDiagnostic | null;
   handleCheckUpdates: () => Promise<void>;
   handleToggleDiffField: (field: DiffField) => void;
   handleApplyDiff: () => Promise<void>;
@@ -524,6 +527,7 @@ export const useLinkedInTabController = (params: {
     checkUpdatesDiff: checkUpdates.diff,
     checkUpdatesSelectedFields: checkUpdates.selectedFields,
     checkUpdatesError: checkUpdates.errorMessage,
+    checkUpdatesDiagnostic: checkUpdates.diagnostic,
     handleCheckUpdates: checkUpdates.handleCheckUpdates,
     handleToggleDiffField: checkUpdates.handleToggleField,
     handleApplyDiff: checkUpdates.handleApplyDiff,

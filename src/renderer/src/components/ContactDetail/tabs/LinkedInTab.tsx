@@ -265,6 +265,80 @@ const OverwriteModalMessage: React.FC<OverwriteModalMessageProps> = ({
   </div>
 );
 
+/**
+ * Renders the post-loading surface: ChromeBar (when connected + not on
+ * the saved profile), CheckUpdatesPanel (when connected), and the
+ * webview container with its empty-state / error overlays. Extracted
+ * to keep the main `LinkedInTab` function under the project's
+ * max-lines-per-function ceiling.
+ */
+const ConnectedSurface: React.FC<{
+  ctrl: ReturnType<typeof useLinkedInTabController>;
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  saveButtonRef: React.RefObject<HTMLButtonElement | null>;
+}> = ({ ctrl, containerRef, saveButtonRef }) => {
+  const containerStyle: CSSProperties = { minHeight: '32rem' };
+  return (
+    <>
+      {ctrl.state === 'connected' &&
+        ctrl.saveDisabledReason !== 'alreadySaved' && (
+          <ChromeBar
+            currentUrl={ctrl.currentUrl}
+            saveDisabledReason={ctrl.saveDisabledReason}
+            isSaving={ctrl.isSaving}
+            isSearching={ctrl.isSearching}
+            isSigningOut={ctrl.isSigningOut}
+            isSearchInsteadVisible={ctrl.isSearchInsteadVisible}
+            saveButtonRef={saveButtonRef}
+            onSaveUrl={ctrl.handleSaveUrl}
+            onSearchInstead={() => void ctrl.handleSearchInstead()}
+            onSignOut={() => void ctrl.handleSignOut()}
+            t={ctrl.t}
+          />
+        )}
+      {ctrl.state === 'connected' && (
+        <CheckUpdatesPanel
+          state={ctrl.checkUpdatesState}
+          diff={ctrl.checkUpdatesDiff}
+          selectedFields={ctrl.checkUpdatesSelectedFields}
+          errorMessage={ctrl.checkUpdatesError}
+          diagnostic={ctrl.checkUpdatesDiagnostic}
+          currentUrl={ctrl.currentUrl}
+          onCheck={() => void ctrl.handleCheckUpdates()}
+          onToggleField={ctrl.handleToggleDiffField}
+          onApply={() => void ctrl.handleApplyDiff()}
+          onDismiss={() => void ctrl.handleDismissDiff()}
+          t={ctrl.t}
+        />
+      )}
+      <div
+        ref={containerRef}
+        className="relative flex-1 rounded-md border border-border bg-muted/30"
+        style={containerStyle}
+        data-testid="linkedin-tab-webview-container"
+      >
+        {ctrl.state === 'empty' && (
+          <EmptyStateContent
+            isConnecting={ctrl.isConnecting}
+            errorMessage={ctrl.errorMessage}
+            onConnect={ctrl.handleConnect}
+            t={ctrl.t}
+          />
+        )}
+        {ctrl.state === 'connected' && ctrl.errorMessage && (
+          <p
+            className="absolute bottom-2 left-2 right-2 rounded bg-destructive/10 px-2 py-1 text-sm text-destructive"
+            role="alert"
+            data-testid="linkedin-tab-error"
+          >
+            {ctrl.errorMessage}
+          </p>
+        )}
+      </div>
+    </>
+  );
+};
+
 export const LinkedInTab: React.FC<LinkedInTabProps> = ({
   contactId,
   isActive,
@@ -272,43 +346,24 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
   onUrlSaved,
   onContactRefreshed,
 }) => {
-  const {
-    t,
-    state,
-    statusMessage,
-    errorMessage,
-    isConnecting,
-    isSigningOut,
-    containerRef,
-    handleConnect,
-    handleSignOut,
-    currentUrl,
-    saveDisabledReason,
-    isSaving,
-    isSearching,
-    showOverwriteModal,
-    isSearchInsteadVisible,
-    handleSaveUrl,
-    handleConfirmOverwrite,
-    handleCancelOverwrite,
-    handleSearchInstead,
-    // Story 44.3
-    checkUpdatesState,
-    checkUpdatesDiff,
-    checkUpdatesSelectedFields,
-    checkUpdatesError,
-    handleCheckUpdates,
-    handleToggleDiffField,
-    handleApplyDiff,
-    handleDismissDiff,
-  } = useLinkedInTabController({
+  const ctrl = useLinkedInTabController({
     contactId,
     isActive,
     contactLinkedInUrl,
     onUrlSaved,
     onContactRefreshed,
   });
-
+  const {
+    t,
+    state,
+    statusMessage,
+    currentUrl,
+    isSaving,
+    showOverwriteModal,
+    handleConfirmOverwrite,
+    handleCancelOverwrite,
+  } = ctrl;
+  const { containerRef } = ctrl;
   const saveButtonRef = useRef<HTMLButtonElement | null>(null);
 
   // Story 44.2 AC10: return focus to the Save URL button after the
@@ -334,8 +389,6 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
     return undefined;
   }, [showOverwriteModal]);
 
-  const containerStyle: CSSProperties = { minHeight: '32rem' };
-
   return (
     <div className="flex flex-col h-full" data-testid="linkedin-tab">
       <div className="sr-only" aria-live="polite" role="status">
@@ -352,61 +405,11 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
       )}
 
       {state !== 'loading' && (
-        <>
-          {state === 'connected' && saveDisabledReason !== 'alreadySaved' && (
-            <ChromeBar
-              currentUrl={currentUrl}
-              saveDisabledReason={saveDisabledReason}
-              isSaving={isSaving}
-              isSearching={isSearching}
-              isSigningOut={isSigningOut}
-              isSearchInsteadVisible={isSearchInsteadVisible}
-              saveButtonRef={saveButtonRef}
-              onSaveUrl={handleSaveUrl}
-              onSearchInstead={() => void handleSearchInstead()}
-              onSignOut={() => void handleSignOut()}
-              t={t}
-            />
-          )}
-          {state === 'connected' && (
-            <CheckUpdatesPanel
-              state={checkUpdatesState}
-              diff={checkUpdatesDiff}
-              selectedFields={checkUpdatesSelectedFields}
-              errorMessage={checkUpdatesError}
-              currentUrl={currentUrl}
-              onCheck={() => void handleCheckUpdates()}
-              onToggleField={handleToggleDiffField}
-              onApply={() => void handleApplyDiff()}
-              onDismiss={() => void handleDismissDiff()}
-              t={t}
-            />
-          )}
-          <div
-            ref={containerRef}
-            className="relative flex-1 rounded-md border border-border bg-muted/30"
-            style={containerStyle}
-            data-testid="linkedin-tab-webview-container"
-          >
-            {state === 'empty' && (
-              <EmptyStateContent
-                isConnecting={isConnecting}
-                errorMessage={errorMessage}
-                onConnect={handleConnect}
-                t={t}
-              />
-            )}
-            {state === 'connected' && errorMessage && (
-              <p
-                className="absolute bottom-2 left-2 right-2 rounded bg-destructive/10 px-2 py-1 text-sm text-destructive"
-                role="alert"
-                data-testid="linkedin-tab-error"
-              >
-                {errorMessage}
-              </p>
-            )}
-          </div>
-        </>
+        <ConnectedSurface
+          ctrl={ctrl}
+          containerRef={containerRef}
+          saveButtonRef={saveButtonRef}
+        />
       )}
 
       <ConfirmationModal

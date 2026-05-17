@@ -28,6 +28,7 @@ import { logger } from '../../../utils/logger';
 import {
   applyLinkedInDiff,
   checkLinkedInUpdates,
+  type CheckLinkedInUpdatesDiagnostic,
   type LinkedInDiffEntry,
 } from '../../../ipc/operations/linkedinTabOperations';
 
@@ -46,6 +47,13 @@ export interface CheckUpdatesActions {
   diff: LinkedInDiffEntry[];
   selectedFields: Set<DiffField>;
   errorMessage: string | null;
+  /**
+   * Populated on `selector-failure` state with the URL + per-field hits
+   * + timestamp so the panel can render an actionable error and the
+   * user can copy the payload for triage. `null` outside the failure
+   * state.
+   */
+  diagnostic: CheckLinkedInUpdatesDiagnostic | null;
   handleCheckUpdates: () => Promise<void>;
   handleToggleField: (field: DiffField) => void;
   handleApplyDiff: () => Promise<void>;
@@ -72,9 +80,12 @@ export const useLinkedInTabCheckUpdates = (params: {
     new Set()
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [diagnostic, setDiagnostic] =
+    useState<CheckLinkedInUpdatesDiagnostic | null>(null);
 
   const handleCheckUpdates = useCallback(async (): Promise<void> => {
     setErrorMessage(null);
+    setDiagnostic(null);
     setState('checking');
     try {
       const result = await checkLinkedInUpdates({ contactId });
@@ -82,6 +93,7 @@ export const useLinkedInTabCheckUpdates = (params: {
         if (result.error === 'LINKEDIN_TAB_SELECTOR_FAILURE') {
           setState('selector-failure');
           setErrorMessage(t('linkedinTab.checkUpdates.errors.selectorFailure'));
+          setDiagnostic(result.data?.diagnostic ?? null);
           return;
         }
         logger.error('LinkedInTab.checkUpdates failed', {
@@ -211,6 +223,7 @@ export const useLinkedInTabCheckUpdates = (params: {
     diff,
     selectedFields,
     errorMessage,
+    diagnostic,
     handleCheckUpdates,
     handleToggleField,
     handleApplyDiff,

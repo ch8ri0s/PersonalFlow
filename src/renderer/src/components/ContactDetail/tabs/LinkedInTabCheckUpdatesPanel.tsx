@@ -8,9 +8,13 @@
  */
 import React from 'react';
 import type { TFunction } from 'i18next';
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, ClipboardCopy, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '../../../ui';
-import type { LinkedInDiffEntry } from '../../../ipc/operations/linkedinTabOperations';
+import { useToast } from '../../../hooks/app/useToast';
+import type {
+  CheckLinkedInUpdatesDiagnostic,
+  LinkedInDiffEntry,
+} from '../../../ipc/operations/linkedinTabOperations';
 import type {
   CheckUpdatesState,
   DiffField,
@@ -22,6 +26,12 @@ export interface CheckUpdatesPanelProps {
   diff: LinkedInDiffEntry[];
   selectedFields: Set<DiffField>;
   errorMessage: string | null;
+  /**
+   * Diagnostic payload returned by the backend on
+   * `LINKEDIN_TAB_SELECTOR_FAILURE`. Surfaced in the failure UI so the
+   * user can copy URL + per-field hits for triage.
+   */
+  diagnostic: CheckLinkedInUpdatesDiagnostic | null;
   currentUrl: string | null;
   onCheck: () => void;
   onToggleField: (field: DiffField) => void;
@@ -29,6 +39,47 @@ export interface CheckUpdatesPanelProps {
   onDismiss: () => void;
   t: TFunction;
 }
+
+interface SelectorFailureDiagnosticProps {
+  diagnostic: CheckLinkedInUpdatesDiagnostic;
+  t: TFunction;
+}
+
+const SelectorFailureDiagnostic: React.FC<SelectorFailureDiagnosticProps> = ({
+  diagnostic,
+  t,
+}) => {
+  const toast = useToast();
+  const handleCopy = async (): Promise<void> => {
+    try {
+      await globalThis.navigator.clipboard.writeText(
+        JSON.stringify(diagnostic, null, 2)
+      );
+      toast.success(t('linkedinTab.checkUpdates.errors.diagnosticCopied'));
+    } catch {
+      toast.error(t('linkedinTab.checkUpdates.errors.diagnosticCopyFailed'));
+    }
+  };
+  return (
+    <div
+      className="mt-2 rounded border border-border bg-muted/40 p-2 text-xs text-muted-foreground"
+      data-testid="linkedin-tab-check-updates-diagnostic"
+    >
+      <p className="break-all font-mono">{diagnostic.url || '—'}</p>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        onClick={() => void handleCopy()}
+        className="mt-1"
+        data-testid="linkedin-tab-check-updates-copy-diagnostic"
+      >
+        <ClipboardCopy className="mr-2 h-3 w-3" aria-hidden="true" />
+        {t('linkedinTab.checkUpdates.copyDiagnostic')}
+      </Button>
+    </div>
+  );
+};
 
 interface CheckButtonRowProps {
   onProfileUrl: boolean;
@@ -237,6 +288,7 @@ export const CheckUpdatesPanel: React.FC<CheckUpdatesPanelProps> = ({
   diff,
   selectedFields,
   errorMessage,
+  diagnostic,
   currentUrl,
   onCheck,
   onToggleField,
@@ -270,6 +322,9 @@ export const CheckUpdatesPanel: React.FC<CheckUpdatesPanelProps> = ({
           onCheck={onCheck}
           t={t}
         />
+      )}
+      {state === 'selector-failure' && diagnostic && (
+        <SelectorFailureDiagnostic diagnostic={diagnostic} t={t} />
       )}
       {showPreview && (
         <PreviewBody

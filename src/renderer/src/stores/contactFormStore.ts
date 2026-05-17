@@ -15,10 +15,7 @@ import { devtools } from 'zustand/middleware';
 
 import type { EmailEntry, PhoneEntry, WorkflowOptions } from '../types/domain';
 import type { ValidationErrors } from '../types/ui';
-import {
-  validateEmail,
-  validatePhone,
-} from '../../../shared/validation/contactFields';
+import { isValidEmail, isValidPhone } from '../../../shared/validation/field';
 
 // Re-export types for consumers that import from this file
 export type { EmailEntry, PhoneEntry, WorkflowOptions, ValidationErrors };
@@ -166,14 +163,14 @@ const validateFormData = (formData: ContactFormData): ValidationErrors => {
 
   // Email validation
   formData.emails?.forEach((email, index) => {
-    if (email.value && !validateEmail(email.value).valid) {
+    if (email.value && !isValidEmail(email.value)) {
       errors[`email-${index}`] = 'Invalid email format';
     }
   });
 
   // Phone validation
   formData.phones?.forEach((phone, index) => {
-    if (phone.value && !validatePhone(phone.value).valid) {
+    if (phone.value && !isValidPhone(phone.value)) {
       errors[`phone-${index}`] = 'Invalid phone format';
     }
   });

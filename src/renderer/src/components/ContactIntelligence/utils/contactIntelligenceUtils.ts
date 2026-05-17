@@ -11,11 +11,6 @@ import type {
   GetFrequencyBadgeFunction,
   GetRelevanceBadgeFunction,
 } from '../types/contactIntelligenceTypes';
-import {
-  validateEmail,
-  validatePhone,
-} from '../../../../../shared/validation/contactFields';
-
 /**
  * Get color class based on confidence score
  */
@@ -257,22 +252,6 @@ export const sanitizeContactForDisplay = (contact: any): any => {
     company: contact.company,
     title: contact.title,
   };
-};
-
-/**
- * Validate email format
- */
-export const isValidEmail = (email: string): boolean => {
-  if (!email) return false;
-  return validateEmail(email).valid;
-};
-
-/**
- * Validate phone number format (basic)
- */
-export const isValidPhone = (phone: string): boolean => {
-  if (!phone) return false;
-  return validatePhone(phone).valid;
 };
 
 /**

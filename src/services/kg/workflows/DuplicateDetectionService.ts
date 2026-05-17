@@ -28,7 +28,7 @@ import type {
   SingleContactCheckResult,
 } from '../../../types/duplicate';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import { normalizeEmail } from '../../../utils/validationUtils';
+import { normalizeEmailForMatch } from './duplicateMatchStrategies';
 import * as fuzz from 'fuzzball';
 import {
   DuplicateScanService,
@@ -66,7 +66,7 @@ export class DuplicateDetectionService extends BaseService {
           return [];
         }
 
-        const normalized = normalizeEmail(email);
+        const normalized = normalizeEmailForMatch(email);
 
         // Use SearchService to find contacts with this email
         const result = await this.searchService.findByEmail(normalized);
@@ -218,8 +218,8 @@ export class DuplicateDetectionService extends BaseService {
   ): void {
     if (!csvData.email || !existing.properties?.email) return;
     if (
-      normalizeEmail(csvData.email) ===
-      normalizeEmail(existing.properties.email)
+      normalizeEmailForMatch(csvData.email) ===
+      normalizeEmailForMatch(existing.properties.email)
     ) {
       scores.push({ score: 100, weight: 1 });
     }

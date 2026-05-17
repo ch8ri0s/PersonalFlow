@@ -6,9 +6,9 @@ import type {
 } from '../../types/streamlinedContact';
 import type { EmailEntry, PhoneEntry } from '../../types/domain/contact';
 import {
-  validateEmail,
-  validatePhone,
-} from '../../../../shared/validation/contactFields';
+  isValidEmail,
+  isValidPhone,
+} from '../../../../shared/validation/field';
 
 export interface ValidationErrors {
   [key: string]: string;
@@ -78,7 +78,7 @@ const validateFormData = (
   // Email validation
   if (formData.emails?.length) {
     formData.emails.forEach((email: EmailEntry, index: number) => {
-      if (email.value && !validateEmail(email.value).valid) {
+      if (email.value && !isValidEmail(email.value)) {
         errors[`email-${index}`] = 'Invalid email format';
       }
     });
@@ -87,7 +87,7 @@ const validateFormData = (
   // Phone validation
   if (formData.phones?.length) {
     formData.phones.forEach((phone: PhoneEntry, index: number) => {
-      if (phone.value && !validatePhone(phone.value).valid) {
+      if (phone.value && !isValidPhone(phone.value)) {
         errors[`phone-${index}`] = 'Invalid phone format';
       }
     });

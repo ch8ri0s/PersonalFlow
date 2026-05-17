@@ -155,7 +155,18 @@ const useAttachBridge = (params: {
           setErrorMessage(t('linkedinTab.errors.attachFailed'));
           toastError(t('linkedinTab.errors.attachFailed'));
         }
-        logger.error('LinkedInTab: attach failed', { error: result.error });
+        // ERR_ABORTED is Chromium's signal that the navigation was
+        // preempted (typically by an immediate detach during a fast
+        // re-mount). It's expected, not a real failure — log as warn
+        // without the alarming "attach failed" message.
+        const errMsg = result.error ?? '';
+        if (errMsg.includes('ERR_ABORTED')) {
+          logger.warn('LinkedInTab: attach aborted (navigation preempted)', {
+            error: errMsg,
+          });
+        } else {
+          logger.error('LinkedInTab: attach failed', { error: errMsg });
+        }
         return;
       }
 

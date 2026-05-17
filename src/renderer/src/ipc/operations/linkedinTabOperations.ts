@@ -373,7 +373,15 @@ function subscribeKgEvent(
   }
 
   kg.on(channel, handler);
+  // Guard against double-unsubscribe: React commit phases can flush effect
+  // cleanups twice (StrictMode double-mount in dev, deletion-tree passive
+  // unmount on rapid contact navigation). Without this flag the second
+  // kg.off finds nothing in the preload registry and logs the misleading
+  // "No registered listener found for channel" warning.
+  let unsubscribed = false;
   return () => {
+    if (unsubscribed) return;
+    unsubscribed = true;
     if (typeof kg.off === 'function') {
       kg.off(channel, handler as (arg?: unknown) => void);
     }

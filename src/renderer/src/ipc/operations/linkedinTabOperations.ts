@@ -294,8 +294,25 @@ export interface LinkedInDiffEntry {
   linkedin: string | null;
 }
 
+/**
+ * Optional diagnostic payload attached to a `LINKEDIN_TAB_SELECTOR_FAILURE`
+ * response so the renderer can render actionable info (URL, per-field
+ * hits, timestamp) for stale-selector triage.
+ */
+export interface CheckLinkedInUpdatesDiagnostic {
+  url: string;
+  fields: {
+    company: boolean;
+    jobTitle: boolean;
+    headline: boolean;
+    location: boolean;
+  };
+  timestamp: string;
+}
+
 export interface CheckLinkedInUpdatesResult {
   diff: LinkedInDiffEntry[];
+  diagnostic?: CheckLinkedInUpdatesDiagnostic;
 }
 
 /**

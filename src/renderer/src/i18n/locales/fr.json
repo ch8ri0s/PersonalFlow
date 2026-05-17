@@ -3370,8 +3370,11 @@
         "selectorFailure": "Impossible de lire les champs du profil — LinkedIn a peut-être modifié sa mise en page. Mettez à jour manuellement.",
         "noEmployment": "Aucun emploi actif enregistré pour ce contact — ouvrez la fiche pour ajouter l'entreprise et le poste.",
         "checkFailed": "Impossible de vérifier les mises à jour. Veuillez réessayer.",
-        "applyFailed": "Impossible d'appliquer la mise à jour. Veuillez réessayer."
+        "applyFailed": "Impossible d'appliquer la mise à jour. Veuillez réessayer.",
+        "diagnosticCopied": "Diagnostic copié dans le presse-papiers",
+        "diagnosticCopyFailed": "Impossible de copier le diagnostic dans le presse-papiers"
       },
+      "copyDiagnostic": "Copier le diagnostic",
       "toast": {
         "success": "Contact mis à jour depuis le profil LinkedIn"
       }

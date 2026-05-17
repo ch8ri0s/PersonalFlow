@@ -326,7 +326,22 @@ export function registerLinkedInTabHandlers(
   });
 
   // ===== kg:linkedin-tab:check-updates ===== (Story 44.3)
-  factory.register<{ contactId: string }, { diff: LinkedInDiffEntry[] }>({
+  factory.register<
+    { contactId: string },
+    {
+      diff: LinkedInDiffEntry[];
+      diagnostic?: {
+        url: string;
+        fields: {
+          company: boolean;
+          jobTitle: boolean;
+          headline: boolean;
+          location: boolean;
+        };
+        timestamp: string;
+      };
+    }
+  >({
     channel: 'kg:linkedin-tab:check-updates',
     schema: schemas.linkedInTab.checkUpdates,
     rateLimit: { maxRequests: 10, windowMs: 60_000 },
@@ -338,13 +353,36 @@ export function registerLinkedInTabHandlers(
         const linkedin = await service.readProfileFields();
         // Story 44.4: selector-failure check now covers all 4 fields —
         // when every selector misses, surface the AC3 inline error.
+        // Also attach a diagnostic payload (current URL + per-field hits)
+        // so the renderer can render actionable info and the user can
+        // copy it for stale-selector triage.
         if (
           linkedin.company === null &&
           linkedin.jobTitle === null &&
           linkedin.headline === null &&
           linkedin.location === null
         ) {
-          return { success: false, error: 'LINKEDIN_TAB_SELECTOR_FAILURE' };
+          const url = service.getCurrentUrl() ?? '';
+          logger.warn('LinkedInTab.checkUpdates: all selectors missed', {
+            url,
+          });
+          return {
+            success: false,
+            error: 'LINKEDIN_TAB_SELECTOR_FAILURE',
+            data: {
+              diff: [],
+              diagnostic: {
+                url,
+                fields: {
+                  company: false,
+                  jobTitle: false,
+                  headline: false,
+                  location: false,
+                },
+                timestamp: new Date().toISOString(),
+              },
+            },
+          };
         }
         const current = await readCurrentEmployment(contactId, {
           entityService: services.kgEntityService,

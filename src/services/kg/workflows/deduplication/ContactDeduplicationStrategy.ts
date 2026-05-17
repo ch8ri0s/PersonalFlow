@@ -40,9 +40,11 @@ import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,
 } from '../../../../utils/hashUtils';
-import { EmailNormalizer } from './normalization/EmailNormalizer';
-import { NameNormalizer } from './normalization/NameNormalizer';
-import { PhoneNormalizer } from './normalization/PhoneNormalizer';
+import {
+  EmailNormalizer,
+  NameNormalizer,
+  PhoneNormalizer,
+} from '../../../../shared/matching/normalize';
 import * as fuzz from 'fuzzball';
 
 /**

@@ -1,13 +1,38 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Email Normalizer
+ * Email match-normalization.
  *
- * Normalizes email addresses for accurate deduplication comparison.
- * Handles case normalization, +alias stripping, and optional Gmail dot handling.
+ * Two surfaces:
+ *   - `EmailNormalizer` class — full-fidelity normalization with alias stripping,
+ *     Gmail-dot handling, and `googlemail.com → gmail.com` domain canonicalization.
+ *     Used by the scoring pipeline (`ContactDeduplicationStrategy`, `DedupeKeyService`).
+ *   - `normalizeForMatch(email)` — minimal `trim().toLowerCase()` only. Preserves
+ *     invalid-but-non-empty inputs so bulk-import dedup still groups data-quality
+ *     outliers (`"bademail"` → `"bademail"`). Used by `DuplicateDetectionService`
+ *     and `ValidationService` cross-row matching.
  *
- * @module deduplication/normalization
+ * **Match-side, NOT validation-side.** For acceptable-to-store checks, use
+ * `src/shared/validation/field/Email.ts` — different concerns, must not unify.
+ *
+ * @module shared/matching/normalize
  * @see FR-028: Contact normalization - emails
  */
+
+/**
+ * Minimal email normalization for cross-row match comparison.
+ *
+ * Returns `email.trim().toLowerCase()` — no alias stripping, no domain
+ * canonicalization. Empty/non-string input returns `""`. Invalid-but-non-empty
+ * inputs (no `@`, malformed domain) pass through unchanged so bulk-import
+ * dedup still pairs data-quality outliers.
+ *
+ * Use this instead of `EmailNormalizer.normalize()` when you need to compare
+ * raw stored emails without the canonicalization transforms applied.
+ */
+export function normalizeForMatch(email: string): string {
+  if (!email || typeof email !== 'string') return '';
+  return email.trim().toLowerCase();
+}
 
 /**
  * Configuration options for EmailNormalizer

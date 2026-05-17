@@ -4,6 +4,7 @@
 import type { Entity } from '../../../types/kg';
 import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
 import { cosineSimilarity } from '../../ai/helpers/TransformersHelpers';
+import { normalizeForMatch } from '../../../shared/matching/normalize';
 import * as fuzz from 'fuzzball';
 
 /**
@@ -13,9 +14,13 @@ import * as fuzz from 'fuzzball';
  * so this does NOT route through the canonical {@link Email.check} which
  * would return `null` for malformed inputs and break dup detection on
  * data-quality outliers.
+ *
+ * Canonical implementation lives at `src/shared/matching/normalize/Email.ts`
+ * as `normalizeForMatch`. This export is kept as the stable name for the
+ * three existing consumers (`DuplicateDetectionService`, `ValidationService`,
+ * and the local `checkEmailExactMatch`).
  */
-export const normalizeEmailForMatch = (email: string): string =>
-  email.trim().toLowerCase();
+export const normalizeEmailForMatch = normalizeForMatch;
 
 /**
  * Cosine-similarity threshold above which a candidate pair earns the

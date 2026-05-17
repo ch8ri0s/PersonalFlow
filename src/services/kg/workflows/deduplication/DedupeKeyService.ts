@@ -21,8 +21,10 @@ import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,
 } from '../../../../utils/hashUtils';
-import { EmailNormalizer } from './normalization/EmailNormalizer';
-import { PhoneNormalizer } from './normalization/PhoneNormalizer';
+import {
+  EmailNormalizer,
+  PhoneNormalizer,
+} from '../../../../shared/matching/normalize';
 import type {
   DedupeKeySet,
   DedupeMatchResult,

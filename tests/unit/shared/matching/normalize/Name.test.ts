@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { NameNormalizer } from '../../../../../../../src/services/kg/workflows/deduplication/normalization/NameNormalizer';
+import { NameNormalizer } from '../../../../../src/shared/matching/normalize';
 
 describe('NameNormalizer', () => {
   const normalizer = new NameNormalizer();

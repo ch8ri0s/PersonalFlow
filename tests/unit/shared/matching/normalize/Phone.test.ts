@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { PhoneNormalizer } from '../../../../../../../src/services/kg/workflows/deduplication/normalization/PhoneNormalizer';
+import { PhoneNormalizer } from '../../../../../src/shared/matching/normalize';
 
 describe('PhoneNormalizer', () => {
   const normalizer = new PhoneNormalizer();

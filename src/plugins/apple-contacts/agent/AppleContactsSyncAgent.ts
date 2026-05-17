@@ -7,7 +7,7 @@
 
 import { logger } from '../../../utils/logger';
 import type { Entity } from '../../../services/kg/EntityService.types';
-import { validateEmail } from '../../../shared/validation/contactFields';
+import { Email } from '../../../shared/validation/field';
 import type { AppleContact } from '../services/AppleContactsSyncService';
 
 export interface SyncEnrichmentResult {
@@ -125,7 +125,8 @@ export class ContactValidationAgent implements IAgent {
 
     for (const email of contact.emailAddresses) {
       if (!email.value) continue;
-      if (!validateEmail(email.value).valid) {
+      const result = Email.check(email.value, { required: true });
+      if (!result.ok || result.value === null) {
         warnings.push(`Invalid email format: ${email.value}`);
       }
     }

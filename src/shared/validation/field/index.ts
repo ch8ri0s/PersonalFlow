@@ -19,3 +19,5 @@ export { Text, makeText } from './Text';
 export type { TextOptions } from './Text';
 export { File, makeFile } from './File';
 export type { FileMeta, FileFieldOptions } from './File';
+
+export { isValidEmail, isValidPhone, isValidUrl } from './predicates';

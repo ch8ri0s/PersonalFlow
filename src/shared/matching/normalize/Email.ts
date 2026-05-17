@@ -76,8 +76,20 @@ export class EmailNormalizer {
     ['googlemail.com', 'gmail.com'],
   ]);
 
-  /** Basic email regex for validation */
-  private static readonly EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  /**
+   * Basic email regex for validation.
+   *
+   * Domain segments use `[^\s@.]+` (dots forbidden inside a segment) so each
+   * dot in the domain part is unambiguously a separator. This avoids the
+   * backtracking ambiguity Sonar's S5852 / S5856 flags on patterns like
+   * `[^\s@]+\.[^\s@]+` where both classes can match dots.
+   *
+   * For validation-grade email checks, prefer `src/shared/validation/field/Email.ts`.
+   */
+  private static readonly EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+
+  /** RFC 5321 maximum email length (254 chars). Defense against ReDoS via long inputs. */
+  private static readonly MAX_EMAIL_LENGTH = 254;
 
   /**
    * Creates a new EmailNormalizer
@@ -190,7 +202,7 @@ export class EmailNormalizer {
     }
 
     const trimmed = email.trim();
-    if (!trimmed) {
+    if (!trimmed || trimmed.length > EmailNormalizer.MAX_EMAIL_LENGTH) {
       return false;
     }
 

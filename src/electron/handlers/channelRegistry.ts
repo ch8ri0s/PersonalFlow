@@ -31,6 +31,7 @@ export const PRELOAD_PREFIXES: readonly string[] = [
   'public-linkedin:',
   'mac-contacts:',
   'macContacts:',
+  'calendar:',
   'analytics:',
   'settings:',
   'user:',

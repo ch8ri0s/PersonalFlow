@@ -1,5 +1,14 @@
 #!/bin/sh
 
+# Load project-local secrets (gitignored .env.local) so SONAR_TOKEN and other
+# tokens are available to the gates below regardless of the parent shell's
+# config. `set -a` auto-exports each VAR=value line; `set +a` reverts.
+if [ -f .env.local ]; then
+  set -a
+  . ./.env.local
+  set +a
+fi
+
 echo "Running pre-push checks..."
 
 # Run TypeScript type checking (both main and renderer)

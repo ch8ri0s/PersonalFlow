@@ -1,14 +1,5 @@
 #!/bin/sh
 
-# Load project-local secrets (gitignored .env.local) so SONAR_TOKEN and other
-# tokens are available to the gates below regardless of the parent shell's
-# config. `set -a` auto-exports each VAR=value line; `set +a` reverts.
-if [ -f .env.local ]; then
-  set -a
-  . ./.env.local
-  set +a
-fi
-
 echo "Running pre-push checks..."
 
 # Run TypeScript type checking (both main and renderer)
@@ -20,13 +11,14 @@ npm run typecheck || exit 1
 echo "Running affected tests..."
 npm run test:affected || exit 1
 
-# Run local SonarQube analysis (skipped if SONAR_TOKEN is not set)
-if [ -n "$SONAR_TOKEN" ]; then
-  echo "Running SonarQube analysis..."
-  sonar-scanner -Dsonar.token="$SONAR_TOKEN" || exit 1
-else
-  echo "Skipping SonarQube analysis (SONAR_TOKEN not set — export it to enable local Sonar parity with CI; see https://sonarcloud.io/account/security)"
-fi
+# SonarCloud Automatic Analysis is enabled on the server side
+# (https://sonarcloud.io/project/configuration?id=ch8ri0s_PersonalFlow), so
+# the server analyses every push to PR / main automatically. A local
+# `sonar-scanner` run conflicts with that ("ERROR You are running manual
+# analysis while Automatic Analysis is enabled"). Local Sonar parity is
+# therefore handled by CI, not by this hook. The .env.local source block
+# was removed alongside the Sonar step — there are no other secrets the
+# remaining gates need.
 
 echo "Pre-push checks passed!"
 exit 0

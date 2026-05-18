@@ -28,13 +28,15 @@ describe('Merge IPC Handlers', () => {
     } as any;
 
     mockServices = {
-      kgEntityMergeService: {
-        previewMerge: vi.fn(),
-        mergeEntities: vi.fn(),
-        undoMerge: vi.fn(),
-        canUndoMerge: vi.fn(),
-        getMergeHistory: vi.fn(),
-        getRecentMerges: vi.fn(),
+      duplicatesFacade: {
+        merge: {
+          previewMerge: vi.fn(),
+          mergeEntities: vi.fn(),
+          undoMerge: vi.fn(),
+          canUndoMerge: vi.fn(),
+          getMergeHistory: vi.fn(),
+          getRecentMerges: vi.fn(),
+        },
       },
       kgEntityService: {
         getEntity: vi.fn(),
@@ -100,7 +102,7 @@ describe('Merge IPC Handlers', () => {
 
   describe('merge:preview Handler', () => {
     it('should return error when merge service unavailable', async () => {
-      const noMergeServices = { kgEntityMergeService: undefined } as any;
+      const noMergeServices = { duplicatesFacade: undefined } as any;
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
@@ -120,7 +122,7 @@ describe('Merge IPC Handlers', () => {
     });
 
     it('should preview merge successfully', async () => {
-      mockServices.kgEntityMergeService!.previewMerge = vi
+      mockServices.duplicatesFacade!.merge.previewMerge = vi
         .fn()
         .mockResolvedValue({
           success: true,
@@ -142,7 +144,7 @@ describe('Merge IPC Handlers', () => {
     });
 
     it('should handle preview errors', async () => {
-      mockServices.kgEntityMergeService!.previewMerge = vi
+      mockServices.duplicatesFacade!.merge.previewMerge = vi
         .fn()
         .mockRejectedValue(new Error('Preview failed'));
 
@@ -158,7 +160,7 @@ describe('Merge IPC Handlers', () => {
 
   describe('merge:execute Handler', () => {
     it('should execute merge successfully', async () => {
-      mockServices.kgEntityMergeService!.mergeEntities = vi
+      mockServices.duplicatesFacade!.merge.mergeEntities = vi
         .fn()
         .mockResolvedValue({
           success: true,
@@ -188,7 +190,7 @@ describe('Merge IPC Handlers', () => {
     });
 
     it('should convert auto strategy to properties', async () => {
-      mockServices.kgEntityMergeService!.mergeEntities = vi
+      mockServices.duplicatesFacade!.merge.mergeEntities = vi
         .fn()
         .mockResolvedValue({
           success: true,
@@ -212,14 +214,14 @@ describe('Merge IPC Handlers', () => {
       );
 
       expect(
-        mockServices.kgEntityMergeService!.mergeEntities
+        mockServices.duplicatesFacade!.merge.mergeEntities
       ).toHaveBeenCalledWith(
         expect.objectContaining({ merge_strategy: 'properties' })
       );
     });
 
     it('should return error when merge service unavailable', async () => {
-      const noMergeServices = { kgEntityMergeService: undefined } as any;
+      const noMergeServices = { duplicatesFacade: undefined } as any;
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
@@ -306,12 +308,10 @@ describe('Merge IPC Handlers', () => {
     });
 
     it('should require at least 2 entities', async () => {
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'e-1', type: 'Contact' },
-        });
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'e-1', type: 'Contact' },
+      });
 
       const handler = registeredHandlers.get('merge:validate');
       const result = await handler.handler({
@@ -332,7 +332,7 @@ describe('Merge IPC Handlers', () => {
         success: true,
         data: { restored_entities: ['e-1', 'e-2'] },
       };
-      mockServices.kgEntityMergeService!.undoMerge = vi
+      mockServices.duplicatesFacade!.merge.undoMerge = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -345,7 +345,7 @@ describe('Merge IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgEntityMergeService!.undoMerge
+        mockServices.duplicatesFacade!.merge.undoMerge
       ).toHaveBeenCalledWith('hist-1', 'user-1', 'Mistake');
     });
   });
@@ -356,7 +356,7 @@ describe('Merge IPC Handlers', () => {
         success: true,
         data: { can_undo: true },
       };
-      mockServices.kgEntityMergeService!.canUndoMerge = vi
+      mockServices.duplicatesFacade!.merge.canUndoMerge = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -375,7 +375,7 @@ describe('Merge IPC Handlers', () => {
         success: true,
         data: { history: [{ id: 'hist-1' }] },
       };
-      mockServices.kgEntityMergeService!.getMergeHistory = vi
+      mockServices.duplicatesFacade!.merge.getMergeHistory = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -388,7 +388,7 @@ describe('Merge IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgEntityMergeService!.getMergeHistory
+        mockServices.duplicatesFacade!.merge.getMergeHistory
       ).toHaveBeenCalledWith({
         entityId: 'e-1',
         limit: 10,
@@ -403,7 +403,7 @@ describe('Merge IPC Handlers', () => {
         success: true,
         data: [{ id: 'hist-1' }, { id: 'hist-2' }],
       };
-      mockServices.kgEntityMergeService!.getRecentMerges = vi
+      mockServices.duplicatesFacade!.merge.getRecentMerges = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -411,10 +411,7 @@ describe('Merge IPC Handlers', () => {
       const result = await handler.handler({ limit: 5 });
 
       expect(result.success).toBe(true);
-      expect(result.data.merges).toEqual([
-        { id: 'hist-1' },
-        { id: 'hist-2' },
-      ]);
+      expect(result.data.merges).toEqual([{ id: 'hist-1' }, { id: 'hist-2' }]);
     });
   });
 

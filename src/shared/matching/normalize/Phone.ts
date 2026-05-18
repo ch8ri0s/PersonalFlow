@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Phone Normalizer
+ * Phone match-normalization. Converts to E.164 format, Swiss-default.
  *
- * Normalizes phone numbers for accurate deduplication comparison.
- * Converts to E.164 format and handles Swiss-specific formats.
+ * **Match-side, NOT validation-side.** For acceptable-to-store checks, use
+ * `src/shared/validation/field/Phone.ts` — different concerns, must not unify.
  *
- * @module deduplication/normalization
+ * @module shared/matching/normalize
  * @see FR-028: Contact normalization - phones
  */
 

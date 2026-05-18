@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { EmailNormalizer } from '../../../../../../../src/services/kg/workflows/deduplication/normalization/EmailNormalizer';
+import { EmailNormalizer } from '../../../../../src/shared/matching/normalize';
 
 describe('EmailNormalizer', () => {
   const normalizer = new EmailNormalizer();
@@ -268,9 +268,9 @@ describe('EmailNormalizer', () => {
     });
 
     it('should make googlemail.com and gmail.com compare as equal', () => {
-      expect(
-        normalizer.areEqual('john@googlemail.com', 'john@gmail.com')
-      ).toBe(true);
+      expect(normalizer.areEqual('john@googlemail.com', 'john@gmail.com')).toBe(
+        true
+      );
     });
   });
 });

@@ -25,8 +25,10 @@ import {
   generateDedupeKey,
   generatePrimaryDedupeKey,
 } from '../../../src/utils/hashUtils';
-import { EmailNormalizer } from '../../../src/services/kg/workflows/deduplication/normalization/EmailNormalizer';
-import { PhoneNormalizer } from '../../../src/services/kg/workflows/deduplication/normalization/PhoneNormalizer';
+import {
+  EmailNormalizer,
+  PhoneNormalizer,
+} from '../../../src/shared/matching/normalize';
 
 describe('Index Usage Integration Tests (FR-013, FR-014, SC-006)', () => {
   let db: Database.Database;

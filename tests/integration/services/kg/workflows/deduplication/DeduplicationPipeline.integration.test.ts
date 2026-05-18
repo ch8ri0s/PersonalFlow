@@ -16,9 +16,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
 // Normalization services
-import { EmailNormalizer } from '../../../../../../src/services/kg/workflows/deduplication/normalization/EmailNormalizer';
-import { PhoneNormalizer } from '../../../../../../src/services/kg/workflows/deduplication/normalization/PhoneNormalizer';
-import { NameNormalizer } from '../../../../../../src/services/kg/workflows/deduplication/normalization/NameNormalizer';
+import {
+  EmailNormalizer,
+  PhoneNormalizer,
+  NameNormalizer,
+} from '../../../../../../src/shared/matching/normalize';
 
 // Similarity calculators
 import {

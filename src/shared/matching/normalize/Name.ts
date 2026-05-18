@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Name Normalizer
+ * Name match-normalization. NFD accent stripping, title removal, phonetic codes.
  *
- * Normalizes names for accurate deduplication comparison.
- * Handles case normalization, NFD decomposition for accents, and title stripping.
+ * **Match-side, NOT validation-side.** For acceptable-to-store checks, use
+ * `src/shared/validation/field/ContactName.ts` — different concerns, must not unify.
  *
- * @module deduplication/normalization
+ * @module shared/matching/normalize
  * @see FR-028: Contact normalization - names
  */
 
@@ -217,6 +217,7 @@ export class NameNormalizer {
     // Check for last name prefixes
     let lastNameStartIndex = parts.length - 1;
     for (let i = parts.length - 2; i >= 1; i--) {
+      // eslint-disable-next-line security/detect-object-injection -- loop index into local string[]
       const lowerPart = parts[i].toLowerCase();
       if (
         NameNormalizer.LAST_NAME_PREFIXES.some(
@@ -339,6 +340,7 @@ export class NameNormalizer {
         }
         prevCode = '';
       } else {
+        // eslint-disable-next-line security/detect-object-injection -- char is a single a-z letter, METAPHONE_MAP keys are static
         const mapped = NameNormalizer.METAPHONE_MAP[char] || '';
         if (mapped && mapped !== prevCode) {
           code += mapped;

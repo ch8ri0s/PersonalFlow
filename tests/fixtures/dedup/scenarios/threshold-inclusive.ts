@@ -8,48 +8,38 @@
  * Locks in MatchingService's `score >= threshold` rule (not `>`).
  */
 
-import type { DedupScenario } from '../types';
-import { createContact } from '../helpers';
+import { defineScenario } from '../helpers';
 
-export const scenario: DedupScenario = {
+export const scenario = defineScenario({
   id: 'threshold-inclusive',
   description:
     'Pairs at or above the configured threshold cluster (score >= threshold, inclusive)',
   invariant: 'threshold-inclusive',
-  entityType: 'Contact',
   threshold: 1.0, // strictest possible — only exact-similarity pairs cluster
-  input: [
+  contacts: {
     // Identical pair — similarity 1.0, equals threshold → must cluster
-    createContact('c-thresh-exact-1', {
-      properties: {
-        email: 'exact@example.com',
-        first_name: 'Exact',
-        last_name: 'Match',
-      },
-    }),
-    createContact('c-thresh-exact-2', {
-      properties: {
-        email: 'exact@example.com',
-        first_name: 'Exact',
-        last_name: 'Match',
-      },
-    }),
+    'c-thresh-exact-1': {
+      email: 'exact@example.com',
+      first_name: 'Exact',
+      last_name: 'Match',
+    },
+    'c-thresh-exact-2': {
+      email: 'exact@example.com',
+      first_name: 'Exact',
+      last_name: 'Match',
+    },
     // Near-but-not-identical pair — similarity < 1.0, below threshold → must NOT cluster
-    createContact('c-thresh-near-1', {
-      properties: {
-        email: 'near1@example.com',
-        first_name: 'Near',
-        last_name: 'Miss',
-      },
-    }),
-    createContact('c-thresh-near-2', {
-      properties: {
-        email: 'near2@example.com',
-        first_name: 'Near',
-        last_name: 'Miss',
-      },
-    }),
-  ],
+    'c-thresh-near-1': {
+      email: 'near1@example.com',
+      first_name: 'Near',
+      last_name: 'Miss',
+    },
+    'c-thresh-near-2': {
+      email: 'near2@example.com',
+      first_name: 'Near',
+      last_name: 'Miss',
+    },
+  },
   expected: {
     clusters: [['c-thresh-exact-1', 'c-thresh-exact-2']],
     pairs: [
@@ -57,4 +47,4 @@ export const scenario: DedupScenario = {
       { a: 'c-thresh-near-1', b: 'c-thresh-near-2', sameCluster: false },
     ],
   },
-};
+});

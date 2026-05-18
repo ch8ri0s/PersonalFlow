@@ -9,33 +9,28 @@
  * clusters the pair under default config.
  */
 
-import type { DedupScenario } from '../types';
-import { createContact } from '../helpers';
+import { defineScenario } from '../helpers';
 
-export const scenario: DedupScenario = {
+export const scenario = defineScenario({
   id: 'name-typo-tolerance',
   description:
     'Single-letter name typos cluster when blocking keys (email domain) also match — Jaro-Winkler fuzzy match',
   invariant: 'name-typo-tolerance',
-  entityType: 'Contact',
-  input: [
-    createContact('c-typo-correct', {
-      properties: {
-        email: 'roger@tennis.com',
-        first_name: 'Roger',
-        last_name: 'Federer',
-      },
-    }),
-    createContact('c-typo-mistyped', {
-      properties: {
-        email: 'roger@tennis.com', // same email → cluster on exact email match
-        first_name: 'Roger',
-        last_name: 'Fedrer', // single-letter typo
-      },
-    }),
-  ],
+  contacts: {
+    'c-typo-correct': {
+      email: 'roger@tennis.com',
+      first_name: 'Roger',
+      last_name: 'Federer',
+    },
+    // same email → cluster on exact email match; last_name has single-letter typo
+    'c-typo-mistyped': {
+      email: 'roger@tennis.com',
+      first_name: 'Roger',
+      last_name: 'Fedrer',
+    },
+  },
   expected: {
     clusters: [['c-typo-correct', 'c-typo-mistyped']],
     pairs: [{ a: 'c-typo-correct', b: 'c-typo-mistyped', sameCluster: true }],
   },
-};
+});

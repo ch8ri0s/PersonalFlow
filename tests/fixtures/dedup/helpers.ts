@@ -10,12 +10,57 @@
  */
 
 import type { EntityCluster } from '../../../src/services/kg/workflows/deduplication/orchestration';
+import type { Entity, EntityType } from '../../../src/types/kg';
 import { expect } from 'vitest';
-
-export {
+import type { DedupScenario } from './types';
+import {
   createContact,
   createCompany,
 } from '../deduplication-orchestrator-fixtures';
+
+export { createContact, createCompany };
+
+/**
+ * Compact builder for the DedupScenario format. Lets each scenario file
+ * declare just the unique parts (id, description, contacts by id, expected
+ * output) and have the boilerplate (import shape, `input` array construction)
+ * generated.
+ *
+ * Use a `Record<entityId, properties>` shape for `contacts` so each
+ * scenario reads as a labelled bag of inputs rather than a positional array
+ * of `createContact(...)` calls.
+ */
+export function defineScenario(spec: {
+  id: string;
+  description: string;
+  invariant: DedupScenario['invariant'];
+  /** Contacts keyed by entity id. Defaults to entityType 'Contact'. */
+  contacts: Record<string, Entity['properties']>;
+  entityType?: EntityType;
+  threshold?: number;
+  config?: DedupScenario['config'];
+  expected: DedupScenario['expected'];
+}): DedupScenario {
+  const factory =
+    (spec.entityType ?? 'Contact') === 'Company'
+      ? createCompany
+      : createContact;
+
+  const input: Entity[] = Object.entries(spec.contacts).map(([id, props]) =>
+    factory(id, { properties: props })
+  );
+
+  return {
+    id: spec.id,
+    description: spec.description,
+    invariant: spec.invariant,
+    entityType: spec.entityType ?? 'Contact',
+    threshold: spec.threshold,
+    config: spec.config,
+    input,
+    expected: spec.expected,
+  };
+}
 
 /**
  * Assert two cluster lists are set-equal: same number of clusters, each

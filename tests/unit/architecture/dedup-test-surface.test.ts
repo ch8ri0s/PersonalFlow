@@ -18,14 +18,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { join, relative } from 'path';
-
-// Use CommonJS require() to bypass the global fs mock applied by
-// tests/setup/vitest.setup.base.ts. The ESM `import { readdirSync } from 'fs'`
-// returns a mocked module that yields no entries; require('fs') resolves to
-// the real implementation. See MEMORY note `vitest-fs-mock-combined-runs`.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const fs = require('fs') as typeof import('fs');
-const { readdirSync, readFileSync, statSync } = fs;
+import { walkFiles, readFileUtf8 } from './_helpers/walkFiles';
 
 const REPO_ROOT = process.cwd();
 const TEST_ROOT = join(
@@ -73,26 +66,14 @@ const KNOWN_PIERCED_FILES: ReadonlyArray<string> = [
   'scoring/CompositeScorer.test.ts',
 ];
 
-function listTestFiles(dir: string, accumulator: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) {
-      listTestFiles(full, accumulator);
-    } else if (entry.endsWith('.test.ts')) {
-      accumulator.push(full);
-    }
-  }
-  return accumulator;
-}
-
 function fileImportsForbidden(filePath: string): boolean {
-  const content = readFileSync(filePath, 'utf-8');
+  const content = readFileUtf8(filePath);
   return FORBIDDEN_IMPORT_PATTERNS.some((pattern) => pattern.test(content));
 }
 
 describe('ADR-009 dedup test surface gate', () => {
   it('matches the shrinking allowlist of facade-piercing tests', () => {
-    const actual = listTestFiles(TEST_ROOT)
+    const actual = walkFiles(TEST_ROOT, (entry) => entry.endsWith('.test.ts'))
       .filter(fileImportsForbidden)
       .map((p) => relative(TEST_ROOT, p))
       .map((p) => p.replace(/\\/g, '/'))

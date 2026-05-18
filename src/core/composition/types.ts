@@ -43,6 +43,7 @@ import type { EntityMergeService } from '../../services/kg/workflows/EntityMerge
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
 import type { ContactRelationService } from '../../services/kg/workflows/ContactRelationService';
 import type { DuplicateReviewService } from '../../services/kg/workflows/DuplicateReviewService';
+import type { DuplicatesFacade } from '../../services/kg/workflows/duplicates';
 import type { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
 import type { DeduplicationService } from '../../services/kg/workflows/deduplication/DeduplicationService';
 
@@ -119,10 +120,17 @@ export interface WorkflowServices {
 
 /**
  * Electron-only workflow services: extends base workflows with the AI-backed
- * AIWorkflowService (requires local LLM / Ollama).
+ * AIWorkflowService (requires local LLM / Ollama) and the duplicates facade.
+ *
+ * `duplicatesFacade` is the canonical workflow-tier entry point for duplicate
+ * handling — composes detection/review/merge into one surface so handlers
+ * and MCP can wire one dependency instead of three. Lives only on the
+ * Electron interface because `DuplicateDetectionService` (the `detect`
+ * namespace) is initialized in CSV-import services which are Electron-only.
  */
 export interface ElectronWorkflowServices extends WorkflowServices {
   workflowService: AIWorkflowService;
+  duplicatesFacade: DuplicatesFacade;
 }
 
 // ---------------------------------------------------------------------------

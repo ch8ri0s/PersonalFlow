@@ -77,9 +77,11 @@ describe('ADR-009 dedup test surface gate', () => {
       .filter(fileImportsForbidden)
       .map((p) => relative(TEST_ROOT, p))
       .map((p) => p.replace(/\\/g, '/'))
-      .sort();
+      .sort((a, b) => a.localeCompare(b));
 
-    const expected = [...KNOWN_PIERCED_FILES].sort();
+    const expected = [...KNOWN_PIERCED_FILES].sort((a, b) =>
+      a.localeCompare(b)
+    );
 
     expect(actual).toEqual(expected);
   });

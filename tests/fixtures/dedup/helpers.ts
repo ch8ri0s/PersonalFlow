@@ -73,15 +73,17 @@ export function expectClusterEquality(
   actual: ReadonlyArray<EntityCluster>,
   expectedClusters: ReadonlyArray<ReadonlyArray<string>>
 ): void {
+  const byString = (a: string, b: string): number => a.localeCompare(b);
+
   const actualNormalized = actual
-    .map((cluster) => [...cluster.entityIds].sort())
+    .map((cluster) => [...cluster.entityIds].sort(byString))
     .filter((ids) => ids.length > 1)
     .map((ids) => ids.join('|'))
-    .sort();
+    .sort(byString);
 
   const expectedNormalized = expectedClusters
-    .map((ids) => [...ids].sort().join('|'))
-    .sort();
+    .map((ids) => [...ids].sort(byString).join('|'))
+    .sort(byString);
 
   expect(actualNormalized).toEqual(expectedNormalized);
 }

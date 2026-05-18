@@ -54,10 +54,12 @@ describe('Workflow IPC Handlers', () => {
           data: { id: 'note-123', type: 'Note', properties: {} },
         }),
       },
-      kgEntityMergeService: {
-        mergeEntities: vi.fn(),
-        previewMerge: vi.fn(),
-        findMergeCandidates: vi.fn(),
+      duplicatesFacade: {
+        merge: {
+          mergeEntities: vi.fn(),
+          previewMerge: vi.fn(),
+          findMergeCandidates: vi.fn(),
+        },
       },
       kgSearchService: {
         findDuplicates: vi.fn(),
@@ -419,7 +421,7 @@ describe('Workflow IPC Handlers', () => {
         },
       };
 
-      mockServices.kgEntityMergeService!.mergeEntities = vi
+      mockServices.duplicatesFacade!.merge.mergeEntities = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -432,7 +434,7 @@ describe('Workflow IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.merged_count).toBe(2);
       expect(
-        mockServices.kgEntityMergeService!.mergeEntities
+        mockServices.duplicatesFacade!.merge.mergeEntities
       ).toHaveBeenCalledWith(
         expect.objectContaining({
           primary_entity_id: 'primary-123',
@@ -442,7 +444,7 @@ describe('Workflow IPC Handlers', () => {
     });
 
     it('should throw error when service is not available', async () => {
-      mockServices.kgEntityMergeService = undefined;
+      mockServices.duplicatesFacade = undefined;
 
       const handlerConfig = registeredHandlers.get('kg:workflow:mergeEntities');
 
@@ -474,7 +476,7 @@ describe('Workflow IPC Handlers', () => {
         },
       };
 
-      mockServices.kgEntityMergeService!.previewMerge = vi
+      mockServices.duplicatesFacade!.merge.previewMerge = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -487,7 +489,7 @@ describe('Workflow IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data.conflicts).toHaveLength(0);
       expect(
-        mockServices.kgEntityMergeService!.previewMerge
+        mockServices.duplicatesFacade!.merge.previewMerge
       ).toHaveBeenCalled();
     });
 
@@ -511,7 +513,7 @@ describe('Workflow IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgEntityMergeService!.findMergeCandidates = vi
+      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -526,13 +528,13 @@ describe('Workflow IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data).toHaveLength(2);
       expect(
-        mockServices.kgEntityMergeService!.findMergeCandidates
+        mockServices.duplicatesFacade!.merge.findMergeCandidates
       ).toHaveBeenCalledWith('entity-123', 0.8);
     });
 
     it('should use default threshold of 0.8', async () => {
       const mockResult = { success: true, data: [] };
-      mockServices.kgEntityMergeService!.findMergeCandidates = vi
+      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -542,12 +544,12 @@ describe('Workflow IPC Handlers', () => {
       await handlerConfig.handler({ entity_id: 'entity-123' });
 
       expect(
-        mockServices.kgEntityMergeService!.findMergeCandidates
+        mockServices.duplicatesFacade!.merge.findMergeCandidates
       ).toHaveBeenCalledWith('entity-123', 0.8);
     });
 
     it('should throw error when service is not available', async () => {
-      mockServices.kgEntityMergeService = undefined;
+      mockServices.duplicatesFacade = undefined;
 
       const handlerConfig = registeredHandlers.get(
         'kg:workflow:findMergeCandidates'
@@ -1024,7 +1026,7 @@ describe('Workflow IPC Handlers', () => {
     });
 
     it('should handle service returning error result', async () => {
-      mockServices.kgEntityMergeService!.mergeEntities = vi
+      mockServices.duplicatesFacade!.merge.mergeEntities = vi
         .fn()
         .mockResolvedValue({
           success: false,

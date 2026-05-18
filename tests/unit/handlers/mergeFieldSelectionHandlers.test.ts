@@ -38,8 +38,10 @@ describe('Merge Field Selection IPC Handlers', () => {
       kgRelationshipService: {
         getEntityRelations: vi.fn(),
       },
-      kgEntityMergeService: {
-        mergeWithFieldSelections: vi.fn(),
+      duplicatesFacade: {
+        merge: {
+          mergeWithFieldSelections: vi.fn(),
+        },
       },
     } as any;
 
@@ -192,7 +194,7 @@ describe('Merge Field Selection IPC Handlers', () => {
 
   describe('merge:execute-with-selections Handler', () => {
     it('should return error when merge service is not available', async () => {
-      const noMergeServices = { kgEntityMergeService: undefined } as any;
+      const noMergeServices = { duplicatesFacade: undefined } as any;
       const localHandlers = new Map<string, any>();
       const localFactory = {
         register: vi.fn((config: any) => {
@@ -223,7 +225,7 @@ describe('Merge Field Selection IPC Handlers', () => {
     });
 
     it('should execute merge with field selections', async () => {
-      mockServices.kgEntityMergeService!.mergeWithFieldSelections = vi
+      mockServices.duplicatesFacade!.merge.mergeWithFieldSelections = vi
         .fn()
         .mockResolvedValue({
           success: true,
@@ -252,7 +254,7 @@ describe('Merge Field Selection IPC Handlers', () => {
     });
 
     it('should handle merge errors', async () => {
-      mockServices.kgEntityMergeService!.mergeWithFieldSelections = vi
+      mockServices.duplicatesFacade!.merge.mergeWithFieldSelections = vi
         .fn()
         .mockRejectedValue(new Error('Merge failed'));
 

@@ -30,13 +30,15 @@ describe('Duplicate IPC Handlers', () => {
 
     // Create mock services
     mockServices = {
-      kgDuplicateReviewService: {
-        detectDuplicates: vi.fn(),
-        getDuplicateGroups: vi.fn(),
-        getGroupDetails: vi.fn(),
-        getBatchQueue: vi.fn(),
-        markAsReviewed: vi.fn(),
-        dismissGroup: vi.fn(),
+      duplicatesFacade: {
+        review: {
+          detectDuplicates: vi.fn(),
+          getDuplicateGroups: vi.fn(),
+          getGroupDetails: vi.fn(),
+          getBatchQueue: vi.fn(),
+          markAsReviewed: vi.fn(),
+          dismissGroup: vi.fn(),
+        },
       },
       kgEntityService: {
         getEntity: vi.fn(),
@@ -143,7 +145,7 @@ describe('Duplicate IPC Handlers', () => {
         },
       };
 
-      mockServices.kgDuplicateReviewService!.detectDuplicates = vi
+      mockServices.duplicatesFacade!.review.detectDuplicates = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -152,7 +154,7 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgDuplicateReviewService!.detectDuplicates
+        mockServices.duplicatesFacade!.review.detectDuplicates
       ).toHaveBeenCalledWith({
         entity_type: 'Contact',
         threshold: 0.85,
@@ -175,7 +177,7 @@ describe('Duplicate IPC Handlers', () => {
         },
       };
 
-      mockServices.kgDuplicateReviewService!.detectDuplicates = vi
+      mockServices.duplicatesFacade!.review.detectDuplicates = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -190,7 +192,7 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgDuplicateReviewService!.detectDuplicates
+        mockServices.duplicatesFacade!.review.detectDuplicates
       ).toHaveBeenCalledWith({
         entity_type: 'Company',
         threshold: 0.9,
@@ -219,7 +221,7 @@ describe('Duplicate IPC Handlers', () => {
     });
 
     it('should handle service errors', async () => {
-      mockServices.kgDuplicateReviewService!.detectDuplicates = vi
+      mockServices.duplicatesFacade!.review.detectDuplicates = vi
         .fn()
         .mockRejectedValue(new Error('Detection failed'));
 
@@ -260,10 +262,10 @@ describe('Duplicate IPC Handlers', () => {
       mockServices.kgEntityService!.getEntity = vi
         .fn()
         .mockResolvedValue(mockEntityResult);
-      mockServices.kgDuplicateReviewService!.detectDuplicates = vi
+      mockServices.duplicatesFacade!.review.detectDuplicates = vi
         .fn()
         .mockResolvedValue(mockDetectResult);
-      mockServices.kgDuplicateReviewService!.getGroupDetails = vi
+      mockServices.duplicatesFacade!.review.getGroupDetails = vi
         .fn()
         .mockResolvedValue(mockDetailsResult);
 
@@ -319,7 +321,7 @@ describe('Duplicate IPC Handlers', () => {
         },
       };
 
-      mockServices.kgDuplicateReviewService!.getDuplicateGroups = vi
+      mockServices.duplicatesFacade!.review.getDuplicateGroups = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -332,7 +334,7 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgDuplicateReviewService!.getDuplicateGroups
+        mockServices.duplicatesFacade!.review.getDuplicateGroups
       ).toHaveBeenCalledWith(
         { status: 'pending' },
         { includeMembers: true, limit: 10, offset: 0 }
@@ -345,7 +347,7 @@ describe('Duplicate IPC Handlers', () => {
         data: { groups: [], total_count: 0, has_more: false },
       };
 
-      mockServices.kgDuplicateReviewService!.getDuplicateGroups = vi
+      mockServices.duplicatesFacade!.review.getDuplicateGroups = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -353,7 +355,7 @@ describe('Duplicate IPC Handlers', () => {
       await handler.handler({});
 
       expect(
-        mockServices.kgDuplicateReviewService!.getDuplicateGroups
+        mockServices.duplicatesFacade!.review.getDuplicateGroups
       ).toHaveBeenCalledWith(undefined, {
         includeMembers: true,
         limit: 50,
@@ -376,7 +378,7 @@ describe('Duplicate IPC Handlers', () => {
         },
       };
 
-      mockServices.kgDuplicateReviewService!.getGroupDetails = vi
+      mockServices.duplicatesFacade!.review.getGroupDetails = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -385,7 +387,7 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgDuplicateReviewService!.getGroupDetails
+        mockServices.duplicatesFacade!.review.getGroupDetails
       ).toHaveBeenCalledWith('group-123');
     });
   });
@@ -417,7 +419,7 @@ describe('Duplicate IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgDuplicateReviewService!.getBatchQueue = vi
+      mockServices.duplicatesFacade!.review.getBatchQueue = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -444,7 +446,7 @@ describe('Duplicate IPC Handlers', () => {
         ],
       };
 
-      mockServices.kgDuplicateReviewService!.getBatchQueue = vi
+      mockServices.duplicatesFacade!.review.getBatchQueue = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -467,7 +469,7 @@ describe('Duplicate IPC Handlers', () => {
         data: { id: 'group-123', status: 'reviewed', decision: 'merge' },
       };
 
-      mockServices.kgDuplicateReviewService!.markAsReviewed = vi
+      mockServices.duplicatesFacade!.review.markAsReviewed = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -484,7 +486,7 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgDuplicateReviewService!.markAsReviewed
+        mockServices.duplicatesFacade!.review.markAsReviewed
       ).toHaveBeenCalledWith(
         'group-123',
         'merge',
@@ -496,7 +498,7 @@ describe('Duplicate IPC Handlers', () => {
     it('should use system as default user', async () => {
       const mockResult = { success: true, data: {} };
 
-      mockServices.kgDuplicateReviewService!.markAsReviewed = vi
+      mockServices.duplicatesFacade!.review.markAsReviewed = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -508,7 +510,7 @@ describe('Duplicate IPC Handlers', () => {
       );
 
       expect(
-        mockServices.kgDuplicateReviewService!.markAsReviewed
+        mockServices.duplicatesFacade!.review.markAsReviewed
       ).toHaveBeenCalledWith('group-123', 'not_duplicate', 'system', undefined);
     });
   });
@@ -520,7 +522,7 @@ describe('Duplicate IPC Handlers', () => {
         data: { id: 'group-123', status: 'dismissed' },
       };
 
-      mockServices.kgDuplicateReviewService!.dismissGroup = vi
+      mockServices.duplicatesFacade!.review.dismissGroup = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -536,12 +538,12 @@ describe('Duplicate IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgDuplicateReviewService!.dismissGroup
+        mockServices.duplicatesFacade!.review.dismissGroup
       ).toHaveBeenCalledWith('group-123', 'user-123', 'False positive');
     });
 
     it('should handle dismissal errors', async () => {
-      mockServices.kgDuplicateReviewService!.dismissGroup = vi
+      mockServices.duplicatesFacade!.review.dismissGroup = vi
         .fn()
         .mockRejectedValue(new Error('Dismissal failed'));
 

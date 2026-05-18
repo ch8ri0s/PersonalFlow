@@ -26,19 +26,26 @@
  * Phase 3.1 wider — batch 6.
  */
 
-import type { EntityMergeService } from '../../../services/kg/workflows/EntityMergeService';
+import type { DuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import type { EntityService } from '../../../services/kg/EntityService.types';
 
 export interface MergeHandlerServices {
   /**
-   * Entity merge orchestrator — backs all merge channels except the
-   * snapshot stubs: `merge:preview` (previewMerge), `merge:execute`
-   * (mergeEntities), `merge:undo` (undoMerge), `merge:can-undo`
-   * (canUndoMerge), `merge:get-history` (getMergeHistory),
-   * `merge:get-recent` (getRecentMerges). Also gated on by
-   * `merge:validate` for the service-availability check.
+   * DuplicatesFacade — workflow-tier facade composing detect/review/merge.
+   * The merge handlers consume the `merge` namespace exclusively
+   * (EntityMergeService), backing all merge channels except the snapshot
+   * stubs: `merge:preview` (previewMerge), `merge:execute` (mergeEntities),
+   * `merge:undo` (undoMerge), `merge:can-undo` (canUndoMerge),
+   * `merge:get-history` (getMergeHistory), `merge:get-recent`
+   * (getRecentMerges). Also gated on by `merge:validate` for the
+   * service-availability check.
+   *
+   * Migrated from the per-service `kgEntityMergeService` field as part
+   * of PR 3b. Structurally equivalent at the call site —
+   * `services.duplicatesFacade?.merge.X` calls the same EntityMergeService
+   * method.
    */
-  kgEntityMergeService: EntityMergeService | null;
+  duplicatesFacade: DuplicatesFacade | null;
 
   /**
    * Entity facade — used only by `merge:validate` to call `getEntity()`

@@ -21,21 +21,23 @@
  * Phase 3.1 wider — batch 6.
  */
 
-import type { DuplicateReviewService } from '../../../services/kg/workflows/DuplicateReviewService';
+import type { DuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 
 export interface DuplicateHandlerServices {
   /**
-   * DuplicateReviewService — backs the `duplicate:find-all`,
+   * DuplicatesFacade — workflow-tier facade composing detect/review/merge.
+   * The duplicate handlers consume the `review` namespace exclusively
+   * (DuplicateReviewService), backing `duplicate:find-all`,
    * `duplicate:find-for-entity`, `duplicate:get-groups`, `duplicate:get-group`,
    * `duplicate:create-batch`, `duplicate:get-batch-queue`,
-   * `duplicate:mark-reviewed`, and `duplicate:dismiss` channels.
+   * `duplicate:mark-reviewed`, and `duplicate:dismiss`.
    *
-   * Typed as the concrete `DuplicateReviewService` class because every method
-   * the handler invokes (`detectDuplicates`, `getDuplicateGroups`,
-   * `getGroupDetails`, `getBatchQueue`, `markAsReviewed`, `dismissGroup`) is
-   * already public on the facade.
+   * Migrated from the per-service `kgDuplicateReviewService` field as part
+   * of PR 3b. The facade is structurally equivalent at the call site —
+   * `services.duplicatesFacade?.review.X` calls the same DuplicateReviewService
+   * method `services.kgDuplicateReviewService.X` used to.
    */
-  kgDuplicateReviewService: DuplicateReviewService | null;
+  duplicatesFacade: DuplicatesFacade | null;
 
   /**
    * EntityService facade — the `duplicate:find-for-entity` channel calls

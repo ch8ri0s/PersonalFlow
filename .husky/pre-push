@@ -16,7 +16,7 @@ if [ -n "$SONAR_TOKEN" ]; then
   echo "Running SonarQube analysis..."
   sonar-scanner -Dsonar.token="$SONAR_TOKEN" || exit 1
 else
-  echo "Skipping SonarQube analysis (SONAR_TOKEN not set)"
+  echo "Skipping SonarQube analysis (SONAR_TOKEN not set — export it to enable local Sonar parity with CI; see https://sonarcloud.io/account/security)"
 fi
 
 echo "Pre-push checks passed!"

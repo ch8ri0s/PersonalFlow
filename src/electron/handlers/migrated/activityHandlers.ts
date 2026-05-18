@@ -94,7 +94,7 @@ async function reinvokeWorkflow(
     case 'gmail_scan': {
       // Gmail is managed by GmailPlugin — route through PluginRegistry
       const gmailEntry = services.pluginRegistry?.getPlugin('gmail');
-      if (!gmailEntry || gmailEntry.status !== 'loaded') {
+      if (gmailEntry?.status !== 'loaded') {
         throw new Error('Gmail plugin not available');
       }
       // Access scan service exposed via the plugin's IScanCapablePlugin getter

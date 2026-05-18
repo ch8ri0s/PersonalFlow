@@ -118,8 +118,8 @@ export interface HttpServerAccess {
   registerRoutes(
     prefix: string,
     handler: (
-      req: import('http').IncomingMessage,
-      res: import('http').ServerResponse,
+      req: import('node:http').IncomingMessage,
+      res: import('node:http').ServerResponse,
       url: URL
     ) => boolean | void
   ): void;

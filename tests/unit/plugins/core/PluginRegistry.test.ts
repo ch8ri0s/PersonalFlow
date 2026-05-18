@@ -48,8 +48,8 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       const entry = registry.getPlugin('gmail');
       expect(entry).toBeDefined();
-      expect(entry!.plugin).toBe(plugin);
-      expect(entry!.status).toBe('registered');
+      expect(entry?.plugin).toBe(plugin);
+      expect(entry?.status).toBe('registered');
     });
 
     it('rejects invalid plugin names', () => {
@@ -94,7 +94,7 @@ describe('PluginRegistry', () => {
       const plugin2 = createMockPlugin('gmail');
       registry.register(plugin1);
       registry.register(plugin2);
-      expect(registry.getPlugin('gmail')!.plugin).toBe(plugin2);
+      expect(registry.getPlugin('gmail')?.plugin).toBe(plugin2);
     });
   });
 
@@ -108,7 +108,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       const entry = registry.getPlugin('gmail');
       expect(entry).toBeDefined();
-      expect(entry!.plugin).toBe(plugin);
+      expect(entry?.plugin).toBe(plugin);
     });
   });
 
@@ -137,7 +137,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       await registry.loadAll(() => createMockContext(true));
       expect(plugin.onLoad).toHaveBeenCalledTimes(1);
-      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
+      expect(registry.getPlugin('gmail')?.status).toBe('loaded');
     });
 
     it('loads a plugin when enabled setting is null (default ENABLED)', async () => {
@@ -145,7 +145,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       await registry.loadAll(() => createMockContext(null));
       expect(plugin.onLoad).toHaveBeenCalledTimes(1);
-      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
+      expect(registry.getPlugin('gmail')?.status).toBe('loaded');
     });
 
     it('skips loading when enabled setting is false', async () => {
@@ -153,7 +153,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       await registry.loadAll(() => createMockContext(false));
       expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+      expect(registry.getPlugin('gmail')?.status).toBe('disabled');
     });
 
     it('skips loading when enabled setting is "false" string', async () => {
@@ -161,7 +161,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       await registry.loadAll(() => createMockContext('false'));
       expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+      expect(registry.getPlugin('gmail')?.status).toBe('disabled');
     });
 
     it('skips loading when enabled setting is "0"', async () => {
@@ -169,7 +169,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       await registry.loadAll(() => createMockContext('0'));
       expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+      expect(registry.getPlugin('gmail')?.status).toBe('disabled');
     });
 
     it('marks plugin as error if onLoad throws', async () => {
@@ -179,7 +179,7 @@ describe('PluginRegistry', () => {
       );
       registry.register(plugin);
       await registry.loadAll(() => createMockContext(true));
-      expect(registry.getPlugin('gmail')!.status).toBe('error');
+      expect(registry.getPlugin('gmail')?.status).toBe('error');
     });
 
     it('marks plugin as error if settings.get throws', async () => {
@@ -193,7 +193,7 @@ describe('PluginRegistry', () => {
         return ctx;
       });
       expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('error');
+      expect(registry.getPlugin('gmail')?.status).toBe('error');
     });
   });
 
@@ -238,7 +238,7 @@ describe('PluginRegistry', () => {
       registry.register(plugin);
       await registry.loadAll(() => createMockContext(true));
       await registry.unloadAll();
-      expect(registry.getPlugin('gmail')!.status).toBe('error');
+      expect(registry.getPlugin('gmail')?.status).toBe('error');
     });
   });
 
@@ -258,7 +258,7 @@ describe('PluginRegistry', () => {
       const plugin = createMockPlugin('gmail');
       registry.register(plugin);
       await registry.loadAll(() => createMockContext(true));
-      expect(registry.getPlugin('gmail')!.status).toBe('loaded');
+      expect(registry.getPlugin('gmail')?.status).toBe('loaded');
 
       await registry.clear();
       expect(plugin.onUnload).toHaveBeenCalledTimes(1);
@@ -277,7 +277,7 @@ describe('PluginRegistry', () => {
       await registry.loadAll(() => createMockContext(false));
 
       expect(plugin.onLoad).not.toHaveBeenCalled();
-      expect(registry.getPlugin('gmail')!.status).toBe('disabled');
+      expect(registry.getPlugin('gmail')?.status).toBe('disabled');
     });
 
     it('disabled plugin does not appear in loaded plugins list', async () => {
@@ -312,9 +312,9 @@ describe('PluginRegistry', () => {
 
       await registry.loadAll(() => createMockContext(true));
 
-      expect(registry.getPlugin('gmail')!.status).toBe('error');
-      expect(registry.getPlugin('linkedin')!.status).toBe('loaded');
-      expect(registry.getPlugin('apple-contacts')!.status).toBe('loaded');
+      expect(registry.getPlugin('gmail')?.status).toBe('error');
+      expect(registry.getPlugin('linkedin')?.status).toBe('loaded');
+      expect(registry.getPlugin('apple-contacts')?.status).toBe('loaded');
     });
 
     it('error plugin is skipped during unloadAll', async () => {

@@ -46,7 +46,7 @@ interface OAuthState {
 }
 
 export class LinkedInService {
-  private ctx: PluginContext;
+  private readonly ctx: PluginContext;
   private initialized: boolean = false;
 
   constructor(ctx: PluginContext) {

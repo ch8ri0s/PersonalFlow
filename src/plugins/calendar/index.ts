@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Calendar Plugin — IConnectorPlugin implementation.
+ * Calendar Plugin — Plugin implementation.
  *
  * Loads:
  *   - SqliteCalendarSyncStateStore (cursor persistence)
@@ -18,8 +18,7 @@
  */
 
 import { logger } from '../../utils/logger';
-import type { IConnectorPlugin, IPluginContext } from '../core/types';
-import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
+import type { Plugin, PluginContext } from '../core/types';
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
 import { CalendarSyncService } from '../calendar-core/CalendarSyncService';
@@ -52,10 +51,10 @@ interface GoogleTokenAdapter {
   getValidAccessToken(integration_id: string): Promise<ServiceResult<string>>;
 }
 
-export class CalendarPlugin implements IConnectorPlugin {
+export class CalendarPlugin implements Plugin {
   readonly name = 'calendar';
 
-  private context: ElectronConnectorContext | null = null;
+  private context: PluginContext | null = null;
   private _syncService: CalendarSyncService | null = null;
   private _connector: GoogleCalendarConnector | null = null;
   private _scheduler: CalendarAutoSyncScheduler | null = null;
@@ -72,8 +71,7 @@ export class CalendarPlugin implements IConnectorPlugin {
     return this._scheduler;
   }
 
-  async onLoad(context: IPluginContext): Promise<void> {
-    const ctx = context as ElectronConnectorContext;
+  async onLoad(ctx: PluginContext): Promise<void> {
     if (!ctx.db) {
       throw new Error(
         'CalendarPlugin requires ctx.db (IDatabaseAccess). Cannot load without database access.'
@@ -140,7 +138,7 @@ export class CalendarPlugin implements IConnectorPlugin {
   }
 
   /** Rollback partial state if onLoad fails after any registration. */
-  private async rollbackLoad(ctx: ElectronConnectorContext): Promise<void> {
+  private async rollbackLoad(ctx: PluginContext): Promise<void> {
     try {
       for (const channel of this.registeredChannels) {
         ctx.ipcFactory.unregister(channel);
@@ -227,9 +225,7 @@ export class CalendarPlugin implements IConnectorPlugin {
    * factories accept. If you add a field here, also update
    * `CalendarHandlerServices` in `./handlers/handler-services.types.ts`.
    */
-  private buildServicesAdapter(
-    ctx: ElectronConnectorContext
-  ): CalendarHandlerServices {
+  private buildServicesAdapter(ctx: PluginContext): CalendarHandlerServices {
     return {
       syncService: this._syncService,
       connector: this._connector,
@@ -243,7 +239,7 @@ export class CalendarPlugin implements IConnectorPlugin {
    * tick (so revoking Gmail propagates without restart) and syncs the
    * primary calendar (or the only calendar) for that account.
    */
-  private buildSyncTrigger(ctx: ElectronConnectorContext): SyncTrigger {
+  private buildSyncTrigger(ctx: PluginContext): SyncTrigger {
     const findAccountId = async (): Promise<string | null> => {
       const r = await ctx.entityService.queryEntities(
         {
@@ -318,7 +314,7 @@ export class CalendarPlugin implements IConnectorPlugin {
    * round-trip to the keychain, which is fast enough for the 15-minute
    * poll cadence.
    */
-  private buildTokenAdapter(ctx: ElectronConnectorContext): GoogleTokenAdapter {
+  private buildTokenAdapter(ctx: PluginContext): GoogleTokenAdapter {
     const KEYCHAIN_SERVICE = 'personalflow-gmail-oauth';
     return {
       async getValidAccessToken(

@@ -17,7 +17,7 @@ import { logger } from '../../../utils/logger.js';
 import type { ServiceResult } from '../../../types/services';
 import type { EntityService } from '../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../services/kg/SettingsService';
-import type { SecureStorage } from '../../core/ElectronConnectorContext';
+import type { SecureStorage } from '../../core/types';
 import { GmailOAuthService } from './oauth/GmailOAuthService';
 import type { OAuthTokens } from './oauth/gmailOAuthTypes';
 

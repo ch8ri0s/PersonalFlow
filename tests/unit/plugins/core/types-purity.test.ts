@@ -40,10 +40,9 @@ describe('src/plugins/core/types.ts purity', () => {
     expect(content).not.toMatch(/eslint-disable/);
   });
 
-  it('exports IConnectorPlugin, IPluginContext, ConnectorResult, PluginStatus, and PluginSettingsAccessor', () => {
-    expect(content).toMatch(/export\s+(interface|type)\s+IConnectorPlugin/);
-    expect(content).toMatch(/export\s+(interface|type)\s+IPluginContext/);
-    expect(content).toMatch(/export\s+(interface|type)\s+ConnectorResult/);
+  it('exports Plugin, PluginContext, PluginStatus, and PluginSettingsAccessor', () => {
+    expect(content).toMatch(/export\s+(interface|type)\s+Plugin\b/);
+    expect(content).toMatch(/export\s+(interface|type)\s+PluginContext/);
     expect(content).toMatch(/export\s+(interface|type)\s+PluginStatus/);
     expect(content).toMatch(
       /export\s+(interface|type)\s+PluginSettingsAccessor/

@@ -2,14 +2,14 @@
  * LinkedInConnector Unit Tests
  * Tests LinkedIn connector wrapper implementation
  *
- * Updated for Story 35.1: constructor now takes ElectronConnectorContext
+ * Updated for Story 35.1: constructor now takes PluginContext
  * instead of (entityService, settingsService). LinkedInService mock path
  * updated to src/plugins/linkedin/services/LinkedInService.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { LinkedInConnector } from '../../../src/plugins/linkedin/LinkedInConnector';
-import type { ElectronConnectorContext } from '../../../src/plugins/core/ElectronConnectorContext';
+import type { PluginContext } from '../../../src/plugins/core/types';
 
 // Use vi.hoisted so mock fns are available in hoisted vi.mock factories
 const {
@@ -52,7 +52,7 @@ vi.mock('../../../src/utils/logger', () => ({
   },
 }));
 
-const mockCtx: Partial<ElectronConnectorContext> = {
+const mockCtx: Partial<PluginContext> = {
   entityService: {
     queryEntities: vi.fn(),
     createEntity: vi.fn(),
@@ -95,7 +95,7 @@ describe('LinkedInConnector', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    connector = new LinkedInConnector(mockCtx as ElectronConnectorContext);
+    connector = new LinkedInConnector(mockCtx as PluginContext);
   });
 
   describe('metadata', () => {

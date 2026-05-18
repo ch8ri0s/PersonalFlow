@@ -8,7 +8,7 @@ import * as crypto from 'crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
 import type { Entity } from '../../../services/kg/EntityService.types';
-import type { ElectronConnectorContext } from '../../core/ElectronConnectorContext';
+import type { PluginContext } from '../../core/types';
 import {
   buildLinkedInAuthHeaders,
   fetchLinkedInProfile,
@@ -46,14 +46,11 @@ interface OAuthState {
 }
 
 export class LinkedInService {
-  private ctx: ElectronConnectorContext;
+  private ctx: PluginContext;
   private initialized: boolean = false;
 
-  constructor(ctx: ElectronConnectorContext) {
-    if (!ctx)
-      throw new Error(
-        'ElectronConnectorContext is required for LinkedInService'
-      );
+  constructor(ctx: PluginContext) {
+    if (!ctx) throw new Error('PluginContext is required for LinkedInService');
     this.ctx = ctx;
   }
 

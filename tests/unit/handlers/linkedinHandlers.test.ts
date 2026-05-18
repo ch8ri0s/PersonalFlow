@@ -7,12 +7,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerLinkedInHandlers } from '../../../src/plugins/linkedin/handlers/linkedinHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { LinkedInService } from '../../../src/plugins/linkedin/services/LinkedInService';
-import type { ElectronConnectorContext } from '../../../src/plugins/core/ElectronConnectorContext';
+import type { PluginContext } from '../../../src/plugins/core/types';
 
 describe('LinkedIn IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockLinkedinService: LinkedInService;
-  let mockCtx: ElectronConnectorContext;
+  let mockCtx: PluginContext;
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {

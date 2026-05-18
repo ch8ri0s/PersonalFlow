@@ -25,7 +25,7 @@
 
 import { logger } from '../../../../utils/logger.js';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
-import type { SecureStorage } from '../../../core/ElectronConnectorContext';
+import type { SecureStorage } from '../../../core/types';
 import type { OAuthState } from './gmailOAuthTypes';
 
 const KEYCHAIN_SERVICE = 'PersonalFlow-Gmail-OAuth-State';

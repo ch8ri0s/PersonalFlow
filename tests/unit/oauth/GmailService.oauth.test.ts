@@ -23,7 +23,7 @@ import {
 } from '../../../src/plugins/gmail/services/oauth/gmailOAuthHelpers';
 import type { EntityService } from '../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../src/services/kg/SettingsService';
-import type { SecureStorage } from '../../../src/plugins/core/ElectronConnectorContext';
+import type { SecureStorage } from '../../../src/plugins/core/types';
 import { shell } from 'electron';
 import { withGoogleClientIdEnv } from '../../helpers/withGoogleClientIdEnv';
 

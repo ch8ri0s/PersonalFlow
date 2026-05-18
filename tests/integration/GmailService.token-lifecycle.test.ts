@@ -16,7 +16,7 @@ import { GmailService } from '../../src/plugins/gmail/services/GmailService';
 import type { OAuthTokens } from '../../src/plugins/gmail/services/GmailService';
 import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../src/services/kg/SettingsService';
-import type { SecureStorage } from '../../src/plugins/core/ElectronConnectorContext';
+import type { SecureStorage } from '../../src/plugins/core/types';
 import { withGoogleClientIdEnv } from '../helpers/withGoogleClientIdEnv';
 
 // Mock dependencies

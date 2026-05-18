@@ -2,8 +2,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createPluginContext } from '../../../../src/plugins/core/PluginContextFactory';
 import type { PluginContextDependencies } from '../../../../src/plugins/core/PluginContextFactory';
-import type { ConnectorResult } from '../../../../src/plugins/core/types';
-import type { PluginRegistry } from '../../../../src/plugins/core/PluginRegistry';
 
 function createMockDeps(): PluginContextDependencies {
   return {
@@ -18,40 +16,28 @@ function createMockDeps(): PluginContextDependencies {
   };
 }
 
-function createMockRegistry(): PluginRegistry {
-  return {
-    getConnector: vi.fn().mockReturnValue({
-      available: false,
-      reason: 'not_installed',
-    } as ConnectorResult),
-  } as unknown as PluginRegistry;
-}
-
 describe('PluginContextFactory', () => {
   let deps: PluginContextDependencies;
-  let registry: PluginRegistry;
 
   beforeEach(() => {
     vi.clearAllMocks();
     deps = createMockDeps();
-    registry = createMockRegistry();
   });
 
   describe('createPluginContext()', () => {
     it('returns context with all service accessors', () => {
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       expect(ctx.entityService).toBe(deps.entityService);
       expect(ctx.relationshipService).toBe(deps.relationshipService);
       expect(ctx.searchService).toBe(deps.searchService);
       expect(ctx.transactionManager).toBe(deps.transactionManager);
       expect(ctx.settings).toBeDefined();
-      expect(ctx.getConnector).toBeInstanceOf(Function);
     });
   });
 
   describe('PluginSettingsAccessor (auto-prefix)', () => {
     it('get() prefixes key with plugin.{name}.', async () => {
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       await ctx.settings.get('enabled');
       expect(deps.settingsService.getSetting).toHaveBeenCalledWith(
         'plugin.gmail.enabled'
@@ -62,7 +48,7 @@ describe('PluginContextFactory', () => {
       (
         deps.settingsService.getSetting as ReturnType<typeof vi.fn>
       ).mockResolvedValue({ success: true, data: 'my-value' });
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       const result = await ctx.settings.get('lastSync');
       expect(result).toBe('my-value');
     });
@@ -71,7 +57,7 @@ describe('PluginContextFactory', () => {
       (
         deps.settingsService.getSetting as ReturnType<typeof vi.fn>
       ).mockResolvedValue({ success: true, data: null });
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       const result = await ctx.settings.get('unknown');
       expect(result).toBeNull();
     });
@@ -83,14 +69,14 @@ describe('PluginContextFactory', () => {
         success: false,
         error: 'Database connection lost',
       });
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       await expect(ctx.settings.get('enabled')).rejects.toThrow(
         'Failed to read plugin setting "plugin.gmail.enabled"'
       );
     });
 
     it('set() prefixes key with plugin.{name}.', async () => {
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       await ctx.settings.set('lastSync', '2026-01-01');
       expect(deps.settingsService.setSetting).toHaveBeenCalledWith({
         key: 'plugin.gmail.lastSync',
@@ -102,15 +88,15 @@ describe('PluginContextFactory', () => {
       (
         deps.settingsService.setSetting as ReturnType<typeof vi.fn>
       ).mockResolvedValue({ success: false, error: 'Validation failed' });
-      const ctx = createPluginContext('gmail', deps, registry);
+      const ctx = createPluginContext('gmail', deps);
       await expect(ctx.settings.set('lastSync', '2026-01-01')).rejects.toThrow(
         'Failed to write plugin setting "plugin.gmail.lastSync"'
       );
     });
 
     it('different plugin names produce different prefixes', async () => {
-      const gmailCtx = createPluginContext('gmail', deps, registry);
-      const linkedinCtx = createPluginContext('linkedin', deps, registry);
+      const gmailCtx = createPluginContext('gmail', deps);
+      const linkedinCtx = createPluginContext('linkedin', deps);
 
       await gmailCtx.settings.get('enabled');
       await linkedinCtx.settings.get('enabled');
@@ -121,24 +107,6 @@ describe('PluginContextFactory', () => {
       expect(deps.settingsService.getSetting).toHaveBeenCalledWith(
         'plugin.linkedin.enabled'
       );
-    });
-  });
-
-  describe('getConnector()', () => {
-    it('delegates to registry.getConnector()', () => {
-      const expected: ConnectorResult = {
-        available: false,
-        reason: 'disabled',
-      };
-      (registry.getConnector as ReturnType<typeof vi.fn>).mockReturnValue(
-        expected
-      );
-
-      const ctx = createPluginContext('gmail', deps, registry);
-      const result = ctx.getConnector('linkedin');
-
-      expect(registry.getConnector).toHaveBeenCalledWith('linkedin');
-      expect(result).toBe(expected);
     });
   });
 });

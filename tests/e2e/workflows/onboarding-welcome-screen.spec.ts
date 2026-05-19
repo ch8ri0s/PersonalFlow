@@ -14,7 +14,9 @@
  *    on the Welcome page) + URL containing "/welcome"
  *  - Gmail path:    button[aria-label="Connect Gmail"]
  *  - LinkedIn path: data-testid="welcome-path-linkedin"
- *  - Manual path:   button[aria-label="Add Your First Contact"]
+ *  - Manual path:   data-testid="welcome-path-manual" (translation was renamed
+ *    from "Add Your First Contact" to "Add Contacts Manually"; the testid is
+ *    the stable anchor and matches the LinkedIn-path locator strategy)
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 
@@ -64,9 +66,9 @@ test.describe('Onboarding Welcome screen @regression @workflows @onboarding', ()
     await expect(linkedinPath).not.toHaveAttribute('aria-disabled', 'true');
 
     // Assert Manual path option is visible and enabled.
-    const manualPath = mainWindow.getByRole('button', {
-      name: 'Add Your First Contact',
-    });
+    const manualPath = mainWindow.locator(
+      '[data-testid="welcome-path-manual"]'
+    );
     await expect(manualPath).toBeVisible();
     await expect(manualPath).not.toHaveAttribute('aria-disabled', 'true');
   });

@@ -1,11 +1,17 @@
 # MCP-Exposed Knowledge Graph — Technical Implementation Specification
 
-> **Document type**: Technical implementation specification  
-> **Date**: 2026-05-19  
-> **Status**: Draft — awaiting security review gate and PR #466/#467 merge  
-> **Branch**: `claude/mcp-exposed-kg-discovery`  
-> **Audience**: implementing engineer, architect  
-> **Companion**: discovery doc at `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md`
+> **Document type**: Technical implementation specification
+> **Date**: 2026-05-19
+> **Status**: Reviewed (3 specialists 2026-05-19) — awaiting ADR-013 approval, security review gate, and PR #466/#467 hard dependencies
+> **Branch**: `claude/mcp-exposed-kg-discovery`
+> **Audience**: implementing engineer, architect
+> **Companion docs**:
+> - `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md` — strategic framing (now flagged as needing reform-not-greenfield correction)
+> - `docs/architecture-decisions/ADR-013-external-agent-surface.md` — layer naming + governance
+> - `docs/05-implementation/2026-05-19-mcp-exposed-kg-architecture-spec.md` — architecture integration, sequencing, risks
+> - `docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md` — threat model + mitigations + audit log spec
+
+> **Naming reconciliation across the three review specs.** This document uses tool names with underscores (`kg_search`) and the settings key `mcp.enabled` — the mcp-server-architect's chosen ergonomic convention. The security spec uses `kg:search` (colons) and `mcp_server_enabled`. **Resolution against production reality:** existing shipped tools use kebab-case names (`find-contacts`, `get-contact`, `add-contact`, etc.) and the settings key is `mcp_enabled` (snake_case, no dot — see `src/services/kg/settings/appSettings/AppSettingsService.ts:483`). Implementation must use the existing names for backward compatibility. When new tools are added under a `kg_*` namespace, prefer underscores per MCP ecosystem norms. The settings key is **`mcp_enabled`** — match production.
 
 ---
 

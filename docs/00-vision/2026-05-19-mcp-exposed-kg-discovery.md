@@ -1,11 +1,21 @@
 # MCP-Exposed Knowledge Graph — Discovery Doc
 
+> **2026-05-19 update — post-review correction.** This discovery was written assuming MCP exposure was greenfield. **It is not.** A three-agent parallel review (`mcp-server-architect`, `personalflow-security-auditor`, `software-architect`) on 2026-05-19 found that PersonalFLOW already ships an MCP server at `src/mcp/` with 15 tools (including write tools — `add-contact`, `update-contact`, `add-note`, `merge-contacts`, `link-contacts`), wired through `McpAdapter` (`src/core/composition/adapters/McpAdapter.ts`), gated by the `mcp_enabled` settings flag (`src/services/kg/settings/appSettings/AppSettingsService.ts:483`, default `false`), with build pipeline (`build:mcp`) and launcher (`scripts/start-mcp-server.cjs`). Stories 32.1–32.6 and 30.5 already shipped this.
+>
+> The strategic framing below is still useful as the **product positioning** rationale ("PersonalFLOW as the memory layer for AI agents"). The technical "should we build it" question is moot — we already did. The actual work is **reform**: name the layer (`External Agent Surface` — see ADR-013), contract the tool scope (freeze write tools behind per-tool consent flags, default off), wire into PR #466 / #467 once they land, harden the security posture.
+>
+> See companion artefacts produced from this discovery:
+> - `docs/architecture-decisions/ADR-013-external-agent-surface.md` — layer naming + governance
+> - `docs/05-implementation/2026-05-19-mcp-exposed-kg-architecture-spec.md` — architecture integration (sequencing, risks, layer model)
+> - `docs/05-implementation/2026-05-19-mcp-exposed-kg-implementation-plan.md` — technical implementation (transport, SDK, tool schemas, lifecycle)
+> - `docs/05-implementation/2026-05-19-mcp-exposed-kg-security-spec.md` — threat model + mitigations + audit log spec
+
 > Exploratory discovery for letting coding agents (Claude Code, Cursor, Continue, etc.) query the user's PersonalFLOW Knowledge Graph over MCP — strictly local, strictly read-only at v1. Inspired by [girard-g/polaris](https://github.com/girard-g/polaris), which exposes a Markdown-doc index to coding agents via stdio MCP. This doc explores whether the same pattern fits PersonalFLOW's KG and what the privacy, security, and product implications would be.
 
 | Field | Value |
 |---|---|
 | **Date** | 2026-05-19 |
-| **Status** | Discovery (not a commitment to build) |
+| **Status** | Reviewed; reframed as reform of existing surface (not greenfield) |
 | **Type** | Exploratory / strategic |
 | **Audience** | product-manager, software-architect, personalflow-security-auditor |
 | **Outcome sought** | Go / no-go signal + scoped epic if go |

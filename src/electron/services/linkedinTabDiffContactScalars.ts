@@ -103,7 +103,7 @@ function emitContactScalarObservation(params: EmitParams): void {
   params.observationRepository.create({
     id: randomUUID(),
     entity_id: params.contactId,
-    type: OBSERVATION_TYPE_DIFF_APPLIED,
+    observation_type: OBSERVATION_TYPE_DIFF_APPLIED,
     category: OBSERVATION_CATEGORY,
     content: `linkedin_diff applied: ${params.field}: "${priorRendered}" -> "${params.next}"`,
     properties: {

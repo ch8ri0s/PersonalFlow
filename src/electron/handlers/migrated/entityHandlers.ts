@@ -174,7 +174,7 @@ export function registerEntityHandlers(
             services.observationRepository.create({
               id: randomUUID(),
               entity_id: params.id,
-              type: params.observation.type,
+              observation_type: params.observation.type,
               category: params.observation.category ?? 'integration',
               content: params.observation.content,
               properties: params.observation.properties ?? {},

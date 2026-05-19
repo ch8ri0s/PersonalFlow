@@ -237,7 +237,7 @@ describe('applyProfileDiff — Story 44.4 contact-scalar branches', () => {
     const [observationArg] = mock.observationCreate.mock.calls[0];
     expect(observationArg).toMatchObject({
       entity_id: 'contact-123',
-      type: 'linkedin_diff_applied',
+      observation_type: 'linkedin_diff_applied',
       category: 'integration',
       content: expect.stringContaining('headline'),
       properties: {
@@ -276,7 +276,7 @@ describe('applyProfileDiff — Story 44.4 contact-scalar branches', () => {
     // One observation: linkedin_diff_checked timestamp.
     expect(mock.observationCreate).toHaveBeenCalledTimes(1);
     const [observationArg] = mock.observationCreate.mock.calls[0];
-    expect(observationArg.type).toBe('linkedin_diff_checked');
+    expect(observationArg.observation_type).toBe('linkedin_diff_checked');
   });
 });
 

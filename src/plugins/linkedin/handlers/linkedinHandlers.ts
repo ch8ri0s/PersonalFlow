@@ -9,12 +9,12 @@ import type {
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { LinkedInService } from '../services/LinkedInService';
-import type { ElectronConnectorContext } from '../../core/ElectronConnectorContext';
+import type { PluginContext } from '../../core/types';
 
 export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
   linkedinService: LinkedInService,
-  ctx: ElectronConnectorContext
+  ctx: PluginContext
 ): string[] {
   const registeredChannels: string[] = [];
   // Wrapper that registers a handler and tracks the channel name for onUnload cleanup.
@@ -427,7 +427,7 @@ export function registerLinkedInHandlers(
  * Check if OAuth tokens are valid
  */
 async function checkTokenValidity(
-  ctx: ElectronConnectorContext,
+  ctx: PluginContext,
   integrationId: string
 ): Promise<boolean> {
   try {

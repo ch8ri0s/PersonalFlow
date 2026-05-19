@@ -105,7 +105,7 @@ vi.mock('../../../../src/plugins/calendar/handlers/calendarHandlers', () => ({
 }));
 
 import { CalendarPlugin } from '../../../../src/plugins/calendar/index';
-import type { ElectronConnectorContext } from '../../../../src/plugins/core/ElectronConnectorContext';
+import type { PluginContext } from '../../../../src/plugins/core/types';
 
 const CALENDAR_CHANNELS = [
   'calendar:connect',
@@ -125,9 +125,7 @@ interface MockCtxOptions {
   storedTokens?: string | null;
 }
 
-function createMockElectronContext(
-  opts: MockCtxOptions = {}
-): ElectronConnectorContext {
+function createMockElectronContext(opts: MockCtxOptions = {}): PluginContext {
   const {
     dbNull = false,
     channelsAfterRegister = CALENDAR_CHANNELS,
@@ -172,7 +170,6 @@ function createMockElectronContext(
     searchService: {} as any,
     transactionManager: {} as any,
     settings: { get: vi.fn(), set: vi.fn() } as any,
-    getConnector: vi.fn(),
     ipcFactory: ipcFactory as any,
     settingsService: {
       getSetting: vi.fn().mockResolvedValue({ success: true, data: false }),

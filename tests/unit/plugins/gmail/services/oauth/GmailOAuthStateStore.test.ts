@@ -17,7 +17,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GmailOAuthStateStore } from '../../../../../../src/plugins/gmail/services/oauth/GmailOAuthStateStore';
 import type { OAuthState } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthTypes';
 import type { SettingsService } from '../../../../../../src/services/kg/SettingsService';
-import type { SecureStorage } from '../../../../../../src/plugins/core/ElectronConnectorContext';
+import type { SecureStorage } from '../../../../../../src/plugins/core/types';
 
 const KEYCHAIN_SERVICE = 'PersonalFlow-Gmail-OAuth-State';
 

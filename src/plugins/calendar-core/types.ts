@@ -7,7 +7,7 @@
  *
  * Design notes:
  * - `ICalendarConnector` is the provider-agnostic seam. Each provider plugin
- *   implements it and registers its plugin-level wrapper via IConnectorPlugin.
+ *   implements it and registers its plugin-level wrapper via Plugin.
  * - `CalendarEvent` is the normalized shape that feeds `eventToMeeting()`.
  *   Provider-specific fields live in `raw` for later reinterpretation.
  * - `SyncCursor` is a tagged union so the persistence layer can round-trip

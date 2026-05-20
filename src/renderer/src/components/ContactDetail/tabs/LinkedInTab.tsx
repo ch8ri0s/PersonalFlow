@@ -19,7 +19,7 @@
  * partition with no preload script — Chromium owns the cookies.
  */
 
-import React, { useEffect, useRef, type CSSProperties } from 'react';
+import React, { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { TFunction } from 'i18next';
 import { Linkedin, Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '../../../ui';
@@ -29,7 +29,7 @@ import {
   useLinkedInTabController,
   type SaveDisabledReason,
 } from './useLinkedInTabController';
-import { CheckUpdatesPanel } from './LinkedInTabCheckUpdatesPanel';
+import { CheckUpdatesDialog } from './LinkedInTabCheckUpdatesDialog';
 
 interface LinkedInTabProps {
   /** ID of the contact whose profile is being viewed. */
@@ -276,7 +276,15 @@ const ConnectedSurface: React.FC<{
   ctrl: ReturnType<typeof useLinkedInTabController>;
   containerRef: React.RefObject<HTMLDivElement | null>;
   saveButtonRef: React.RefObject<HTMLButtonElement | null>;
-}> = ({ ctrl, containerRef, saveButtonRef }) => {
+  isCheckUpdatesOpen: boolean;
+  onCheckUpdatesOpenChange: (open: boolean) => void;
+}> = ({
+  ctrl,
+  containerRef,
+  saveButtonRef,
+  isCheckUpdatesOpen,
+  onCheckUpdatesOpenChange,
+}) => {
   const containerStyle: CSSProperties = { minHeight: '32rem' };
   return (
     <>
@@ -301,24 +309,10 @@ const ConnectedSurface: React.FC<{
           />
         )}
       {ctrl.state === 'connected' && (
-        <CheckUpdatesPanel
-          state={ctrl.checkUpdatesState}
-          diff={ctrl.checkUpdatesDiff}
-          selectedFields={ctrl.checkUpdatesSelectedFields}
-          errorMessage={ctrl.checkUpdatesError}
-          diagnostic={ctrl.checkUpdatesDiagnostic}
-          currentUrl={ctrl.currentUrl}
-          onCheck={() => {
-            ctrl.handleCheckUpdates().catch(() => {});
-          }}
-          onToggleField={ctrl.handleToggleDiffField}
-          onApply={() => {
-            ctrl.handleApplyDiff().catch(() => {});
-          }}
-          onDismiss={() => {
-            ctrl.handleDismissDiff().catch(() => {});
-          }}
-          t={ctrl.t}
+        <CheckUpdatesDialog
+          ctrl={ctrl}
+          open={isCheckUpdatesOpen}
+          onOpenChange={onCheckUpdatesOpenChange}
         />
       )}
       <div
@@ -356,9 +350,18 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
   onUrlSaved,
   onContactRefreshed,
 }) => {
+  // Detach the embedded `WebContentsView` while the check-updates
+  // modal is open — Electron's native webview layer always renders
+  // ABOVE the renderer's DOM regardless of `z-index`, so without
+  // detaching the modal appears behind it. We synthesize an
+  // `effectiveIsActive` flag so the controller's existing attach /
+  // detach `useEffect` handles both transitions automatically; the
+  // webContents itself stays alive (no page reload on re-attach).
+  const [isCheckUpdatesOpen, setCheckUpdatesOpen] = useState(false);
+  const effectiveIsActive = isActive && !isCheckUpdatesOpen;
   const ctrl = useLinkedInTabController({
     contactId,
-    isActive,
+    isActive: effectiveIsActive,
     contactLinkedInUrl,
     onUrlSaved,
     onContactRefreshed,
@@ -417,6 +420,8 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
       {state !== 'loading' && (
         <ConnectedSurface
           ctrl={ctrl}
+          isCheckUpdatesOpen={isCheckUpdatesOpen}
+          onCheckUpdatesOpenChange={setCheckUpdatesOpen}
           containerRef={containerRef}
           saveButtonRef={saveButtonRef}
         />

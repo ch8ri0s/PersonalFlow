@@ -35,18 +35,91 @@
  *
  * Story reference: _bmad-output/implementation-artifacts/44-1-linkedin-tab-shell-and-connect-flow.md
  */
-import { BrowserWindow, Rectangle, WebContentsView, session } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Rectangle,
+  WebContentsView,
+  session,
+} from 'electron';
 import { EventEmitter } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { logger } from '../../utils/logger';
 import {
   buildPeopleSearchUrl,
   canonicaliseLinkedInUrl,
 } from './linkedinTabUrls';
-import { buildProfileExtractionScript } from './linkedinDomSelectors';
+import { buildProfileExtractionScriptFromBundle } from './linkedinDomSelectors';
+
+/**
+ * Relative path to the committed shared-extractor bundle, built by
+ * `scripts/build-extension-bundle.mjs` and CI-guarded for staleness by
+ * `tests/unit/architecture/extension-bundle-sync.test.ts`. The bundle
+ * is shipped via `extensions/linkedin` extraResources (see
+ * `electron-builder.config.cjs`) — so the same relative segment
+ * resolves in dev (`app.getAppPath()`) and in packaged builds
+ * (`process.resourcesPath`).
+ */
+const EXTRACTOR_BUNDLE_REL = path.join(
+  'extensions',
+  'linkedin',
+  'content',
+  '_shared-extractor.bundle.js'
+);
+
+let cachedExtractorBundle: string | null = null;
+let pendingExtractorBundle: Promise<string> | null = null;
+
+function resolveExtractorBundlePath(): string {
+  const basePath = app.isPackaged ? process.resourcesPath : app.getAppPath();
+  return path.join(basePath, EXTRACTOR_BUNDLE_REL);
+}
+
+/**
+ * Lazily load the shared-extractor bundle source, caching for the
+ * lifetime of the process. The first call awaits a single
+ * `readFile`; subsequent calls return the cached string immediately.
+ * Concurrent first callers share the same pending promise.
+ */
+async function loadExtractorBundle(): Promise<string> {
+  if (cachedExtractorBundle !== null) return cachedExtractorBundle;
+  pendingExtractorBundle ??= readFile(resolveExtractorBundlePath(), 'utf8')
+    .then((src) => {
+      cachedExtractorBundle = src;
+      return src;
+    })
+    .catch((err) => {
+      // Clear the pending slot so a retry can re-attempt the read
+      // (e.g. dev workflow where the bundle is regenerated mid-session).
+      pendingExtractorBundle = null;
+      throw err;
+    });
+  return pendingExtractorBundle;
+}
 
 const LINKEDIN_PARTITION = 'persist:linkedin-tab';
 const LINKEDIN_LOGIN_URL = 'https://www.linkedin.com/login';
 const LINKEDIN_LI_AT_COOKIE = 'li_at';
+
+/**
+ * Recognises top-frame URLs we treat as the embedded tab's "current
+ * page". LinkedIn's internal click-tracking / affiliate hops (notably
+ * `*.ns1p.net`) and external links fire `did-navigate` as the browser
+ * passes through them, but they are NOT pages the user actually lands
+ * on — surfacing them in the renderer makes the URL indicator flicker
+ * to non-LinkedIn hostnames and prevents the "Save URL" gate from
+ * recognising that the displayed page IS the saved profile. Filtering
+ * at the service boundary fixes both surfaces.
+ */
+function isTrackedLinkedInUrl(url: string): boolean {
+  try {
+    const { hostname } = new URL(url);
+    return hostname === 'linkedin.com' || hostname.endsWith('.linkedin.com');
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Pattern matching post-login LinkedIn URLs (per AC5).
@@ -131,6 +204,12 @@ export class LinkedInTabBrowserService
   private currentBounds: Rectangle | null = null;
   private resizeHandler: (() => void) | null = null;
   private destroyed = false;
+  /**
+   * Last URL we observed on linkedin.com (or a subdomain of it). Used
+   * to keep `getCurrentUrl()` stable across transient redirects through
+   * tracking domains like `cs.ns1p.net` — see `isTrackedLinkedInUrl`.
+   */
+  private lastLinkedInUrl: string | null = null;
 
   /**
    * Attach the embedded LinkedIn view to the given window. Lazily creates
@@ -342,6 +421,12 @@ export class LinkedInTabBrowserService
     if (!this.view || this.view.webContents.isDestroyed()) {
       return null;
     }
+    // Prefer the last LinkedIn-host navigation we observed.
+    // `webContents.getURL()` can transiently report tracking/affiliate
+    // redirect URLs (e.g. cs.ns1p.net) that aren't pages the user
+    // landed on; surfacing them would break the "Save URL" gate's
+    // `alreadySaved` check and leave the chrome bar stuck open.
+    if (this.lastLinkedInUrl) return this.lastLinkedInUrl;
     const url = this.view.webContents.getURL();
     return url && url.length > 0 ? url : null;
   }
@@ -370,14 +455,15 @@ export class LinkedInTabBrowserService
     }
     const view = this.view;
     try {
+      const bundleSource = await loadExtractorBundle();
       const result: unknown = await view.webContents.executeJavaScript(
-        buildProfileExtractionScript(),
+        buildProfileExtractionScriptFromBundle(bundleSource),
         true /* userGesture */
       );
       if (result === null || typeof result !== 'object') {
         return { ...EMPTY_PROFILE_READ };
       }
-      // The script (linkedinDomSelectors.buildProfileExtractionScript)
+      // The shared extractor (src/shared/linkedin/profileExtractor.ts)
       // emits snake_case keys matching ProfileFieldKey. Translate the
       // one casing mismatch (`job_title` → `jobTitle`) at this boundary
       // so the rest of the main-process code stays on the existing
@@ -430,6 +516,12 @@ export class LinkedInTabBrowserService
     });
 
     const handleNavigation = (url: string, isInPage: boolean): void => {
+      // Drop transient redirects through tracking/affiliate hosts
+      // (e.g. cs.ns1p.net) — they're not pages the user lands on, and
+      // surfacing them confuses the renderer's URL indicator + the
+      // "Save URL" gate. See `isTrackedLinkedInUrl`.
+      if (!isTrackedLinkedInUrl(url)) return;
+      this.lastLinkedInUrl = url;
       this.emit('navigation', { url, isInPage });
       void this.maybeEmitSignInDetected(url);
     };

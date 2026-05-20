@@ -700,9 +700,20 @@ function mergeExperienceWithHeadline(
 ): CurrentExperience {
   if (experience.jobTitle && experience.company) return experience;
   const parsed = parseHeadline(headline);
+  // Only use the parsed headline as a fallback when BOTH parts of a
+  // "Title at Company" pattern were detected. `parseHeadline`'s
+  // no-match fallback returns the *whole* headline as `jobTitle` with
+  // an empty `company` — without this guard a free-form headline
+  // ("Turning AI into products | 20yrs SaaS | …") would leak its
+  // entire text into the contact's job_title field. We only synthesize
+  // when the headline really looks like a structured `X at Y` (so
+  // `parsed.company` is non-empty).
+  const parseLooksStructured =
+    parsed.jobTitle.length > 0 && parsed.company.length > 0;
   return {
-    jobTitle: experience.jobTitle || parsed.jobTitle,
-    company: experience.company || parsed.company,
+    jobTitle:
+      experience.jobTitle || (parseLooksStructured ? parsed.jobTitle : ''),
+    company: experience.company || (parseLooksStructured ? parsed.company : ''),
     companyLogoUrl: experience.companyLogoUrl,
   };
 }

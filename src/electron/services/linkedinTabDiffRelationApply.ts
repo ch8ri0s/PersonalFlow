@@ -155,6 +155,16 @@ interface EmitFieldObservationParams {
   observationRepository: ObservationWriteLike;
 }
 
+/**
+ * Emit a single audit observation for an applied relation-level field
+ * (`company` or `job_title`). The `observations` table FKs
+ * `entity_id → entities(id)`, so we can't write a second observation
+ * keyed by the works_at relation UUID — relations live in a different
+ * table. The `relation_id` traceability we used to record on the
+ * relation-side observation is now embedded in `properties.relation_id`
+ * on the contact-side observation, which keeps the audit complete and
+ * the FK satisfied.
+ */
 function emitFieldAppliedObservations(
   params: EmitFieldObservationParams
 ): number {
@@ -173,6 +183,7 @@ function emitFieldAppliedObservations(
     field,
     prior_value: prior,
     new_value: next,
+    relation_id: relationId,
   };
   observationRepository.create({
     id: randomUUID(),
@@ -184,17 +195,7 @@ function emitFieldAppliedObservations(
     confidence: 1,
     source,
   });
-  observationRepository.create({
-    id: randomUUID(),
-    entity_id: relationId,
-    observation_type: OBSERVATION_TYPE_DIFF_APPLIED,
-    category: OBSERVATION_CATEGORY,
-    content,
-    properties,
-    confidence: 1,
-    source,
-  });
-  return 2;
+  return 1;
 }
 
 async function findOrCreateCompany(

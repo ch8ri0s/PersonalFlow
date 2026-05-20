@@ -177,7 +177,7 @@ function emitFieldAppliedObservations(
   observationRepository.create({
     id: randomUUID(),
     entity_id: contactId,
-    type: OBSERVATION_TYPE_DIFF_APPLIED,
+    observation_type: OBSERVATION_TYPE_DIFF_APPLIED,
     category: OBSERVATION_CATEGORY,
     content,
     properties,
@@ -187,7 +187,7 @@ function emitFieldAppliedObservations(
   observationRepository.create({
     id: randomUUID(),
     entity_id: relationId,
-    type: OBSERVATION_TYPE_DIFF_APPLIED,
+    observation_type: OBSERVATION_TYPE_DIFF_APPLIED,
     category: OBSERVATION_CATEGORY,
     content,
     properties,

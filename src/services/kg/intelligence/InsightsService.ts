@@ -415,7 +415,7 @@ export class InsightsService extends BaseService {
         this.observationRepo.create({
           id: crypto.randomUUID(),
           entity_id: insight.entity_id,
-          type: insight.insight_type,
+          observation_type: insight.insight_type,
           category: 'ai_generated',
           content: insight.description,
           properties: {

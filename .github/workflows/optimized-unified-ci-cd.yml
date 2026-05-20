@@ -110,6 +110,9 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: Repository test-coverage invariant
+        run: npm run check:repo-coverage
+
       - name: Security audit
         run: |
           npm audit --audit-level moderate --json > audit.json || true

@@ -78,6 +78,7 @@
     "check:deps": "npx depcheck",
     "check:circular": "npx madge --circular src/",
     "check:legacy": "node scripts/check-legacy-markers.cjs",
+    "check:repo-coverage": "node scripts/check-repository-test-coverage.cjs",
     "workflows:apply": "node scripts/manage-workflows.js apply",
     "workflows:list": "node scripts/manage-workflows.js list",
     "workflows:enable": "node scripts/manage-workflows.js enable",

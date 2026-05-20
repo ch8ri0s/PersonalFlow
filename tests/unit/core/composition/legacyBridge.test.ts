@@ -21,6 +21,7 @@ const mockEntityMergeService = { __mock: 'entityMergeService' } as any;
 const mockContactWorkflowService = { __mock: 'contactWorkflowService' } as any;
 const mockContactRelationService = { __mock: 'contactRelationService' } as any;
 const mockDuplicateReviewService = { __mock: 'duplicateReviewService' } as any;
+const mockDuplicatesFacade = { __mock: 'duplicatesFacade' } as any;
 const mockDeduplicationService = { __mock: 'deduplicationService' } as any;
 const mockContactHydrationService = {
   __mock: 'contactHydrationService',
@@ -86,6 +87,7 @@ const mockElectronServices: ElectronServices = {
     contactWorkflowService: mockContactWorkflowService,
     contactRelationService: mockContactRelationService,
     duplicateReviewService: mockDuplicateReviewService,
+    duplicatesFacade: mockDuplicatesFacade,
     deduplicationService: mockDeduplicationService,
     contactHydrationService: mockContactHydrationService,
   },

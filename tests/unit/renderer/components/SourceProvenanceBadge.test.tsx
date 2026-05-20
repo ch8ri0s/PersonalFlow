@@ -53,10 +53,9 @@ describe('SourceProvenanceBadge', () => {
     expect(screen.getByTestId('provenance-source-badge')).toBeInTheDocument();
   });
 
-  it('is keyboard-focusable (tabIndex=0)', () => {
+  it('is keyboard-focusable (native button element)', () => {
     render(<SourceProvenanceBadge source="csv" setAt={1000} t={t} />);
-    expect(
-      screen.getByTestId('provenance-source-badge').getAttribute('tabindex')
-    ).toBe('0');
+    const el = screen.getByTestId('provenance-source-badge');
+    expect(el.tagName).toBe('BUTTON');
   });
 });

@@ -1,0 +1,28 @@
+{
+  "name": "softcom-facts-first-squad",
+  "version": "0.5.0",
+  "description": "Charter and toolkit for 3-4 engineer squads across all Softcom Tribes (eGov, Energy, Mobility) and personal / local-first projects (Personal CRM / Local-first Desktop). Treats verifiable facts (passing scenarios, contract tests, schema validations) as the atomic truth, not specs. Enforces the non-negotiable rule that spec drift is fixed in the same commit — specification debt compounds faster than technical debt because it corrupts every future AI generation cycle. Addresses spec drift, over-speccing, merge friction, and unclear acceptance. Sector-specific reference packs are layered on top of the universal core; the squad-frame skill detects existing docs/ conventions and adapts.",
+  "keywords": [
+    "softcom",
+    "squad",
+    "charter",
+    "spec-driven",
+    "bmad",
+    "spec-kit",
+    "superpowers",
+    "tribe",
+    "egov",
+    "energy",
+    "mobility",
+    "personal-crm",
+    "local-first",
+    "electron",
+    "knowledge-graph",
+    "bdd",
+    "gherkin"
+  ],
+  "author": {
+    "name": "Softcom Technologies"
+  },
+  "license": "Internal-Softcom"
+}

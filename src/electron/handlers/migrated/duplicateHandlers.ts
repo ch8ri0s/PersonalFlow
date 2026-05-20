@@ -42,7 +42,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -105,7 +107,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -205,7 +209,9 @@ export function registerDuplicateHandlers(
       logger.debug('Getting duplicate groups', { filters: params.filters });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -261,7 +267,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -304,7 +312,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -340,7 +350,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -406,7 +418,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -453,7 +467,9 @@ export function registerDuplicateHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGDuplicateReviewService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',

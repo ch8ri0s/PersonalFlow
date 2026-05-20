@@ -42,7 +42,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -109,7 +111,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -181,7 +185,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -261,7 +267,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -325,7 +333,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -367,7 +377,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -411,7 +423,9 @@ export function registerMergeHandlers(
       });
 
       if (!services.duplicatesFacade) {
-        logger.error('KGEntityMergeService not initialized');
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',

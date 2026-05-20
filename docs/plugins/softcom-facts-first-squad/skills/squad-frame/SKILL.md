@@ -33,21 +33,38 @@ This skill drives the Frame beat for a new slice. It is the most common entry po
 
 4. **Produce the Frame doc.** Render the `frame-doc.md` template from the `facts-first-templates` skill, filled with the user's answers.
 
-5. **Choose the slice-doc location — adaptive to the existing repo.** Before offering a save path, inspect the user's repo and pick the *least disruptive* option using the decision tree below. Do **not** invent a new folder if a convention already exists. Confirm the choice with the user in one sentence; if they refuse, fall back to the canonical layout.
+5. **Choose the slice-doc location — adaptive to the existing repo.** Before offering a save path, inspect the user's repo and pick the *least disruptive* option using the rule below. Do **not** invent a new folder if a convention already exists. Do **not** add a redundant `slices/` interstitial when the parent already groups work-units (e.g. `docs/05-implementation/`) or when a plural-folder vocabulary is already in use (e.g. `docs/plans/`, `docs/stories/`). The slice's own name (`YYYY-MM-<topic>`) is enough disambiguation when the parent is unambiguous. Confirm the choice with the user in one sentence; if they refuse, fall back to the canonical layout.
 
-   **Adaptive decision tree:**
+   **Adaptive decision rule — three steps, in order:**
 
-   | If the repo already has…                                                                                          | Save Frame to…                                                  | Notes                                                                                                |
-   | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-   | `docs/05-implementation/` (numbered-section docs, e.g. PersonalFLOW)                                              | `docs/05-implementation/slices/<slice-name>/frame.md`           | Inherit the numbered convention; create the `slices/` sub-folder once.                               |
-   | `docs/04-specification/` (specs but no `05-implementation/`)                                                       | `docs/04-specification/slices/<slice-name>/frame.md`            | Frame is closer to spec than to impl in this layout.                                                 |
-   | `docs/specs/` or `docs/specifications/`                                                                            | `docs/specs/slices/<slice-name>/frame.md`                       | Sit next to existing specs.                                                                          |
-   | `docs/adr/` or `docs/decisions/` (ADR-style flat doc layout)                                                       | `docs/slices/<slice-name>/frame.md`                             | Keep ADRs alongside; create `docs/slices/` as a peer.                                                |
-   | Any `docs/` folder, no clear sub-convention                                                                       | `docs/slices/<slice-name>/frame.md`                             | The canonical layout from beat 2 templates.                                                          |
-   | No `docs/` folder at all                                                                                          | **Offer to scaffold** `docs/slices/<slice-name>/` and a `docs/README.md` stub pointing at the slice. | The user opted in to Facts-First; create the minimum infra. Never write to repo root.                |
-   | Monorepo with multiple package-level `docs/`                                                                       | `<package>/docs/slices/<slice-name>/frame.md` for the package the slice belongs to                  | Ask the user which package owns the slice.                                                            |
+   **Step 1 — Mirror the host repo's plural-folder vocabulary.** If the repo has a folder whose noun matches "slice" semantics (a unit of work or planning), reuse it as the parent. Do **not** introduce a new `slices/` word.
 
-   Always echo the chosen path back to the user in one sentence (e.g. *"Saving to `docs/05-implementation/slices/2026-05-linkedin-capture/frame.md` to match this repo's numbered docs layout."*) so they can override.
+   | Host folder spotted              | Slice folder lives at                          |
+   | -------------------------------- | ---------------------------------------------- |
+   | `docs/plans/`                    | `docs/plans/<slice-name>/`                     |
+   | `docs/stories/`                  | `docs/stories/<slice-name>/`                   |
+   | `docs/sprints/`                  | `docs/sprints/<slice-name>/`                   |
+   | `docs/work-items/` / `tickets/`  | `docs/work-items/<slice-name>/`                |
+   | `docs/features/`                 | `docs/features/<slice-name>/`                  |
+
+   **Step 2 — Sit directly under a numbered or topical parent.** If the parent folder *already* implies "this is where work-units go" (a numbered section, an explicit implementation tier, or a single-purpose specs folder), drop the slice folder right under it — **no** `slices/` interstitial.
+
+   | Host folder spotted                                | Slice folder lives at                          |
+   | -------------------------------------------------- | ---------------------------------------------- |
+   | `docs/05-implementation/` (e.g. PersonalFLOW)      | `docs/05-implementation/<slice-name>/`         |
+   | `docs/04-specification/` only                      | `docs/04-specification/<slice-name>/`          |
+   | `docs/specs/` or `docs/specifications/`            | `docs/specs/<slice-name>/`                     |
+
+   **Step 3 — Scaffold the canonical `docs/slices/` only when there is nothing to respect.** This is the greenfield default.
+
+   | Host state                                                       | Slice folder lives at                          |
+   | ---------------------------------------------------------------- | ---------------------------------------------- |
+   | `docs/adr/` or `docs/decisions/` only (flat ADR-style layout)    | `docs/slices/<slice-name>/`                    |
+   | Other `docs/` with no clear sub-convention                       | `docs/slices/<slice-name>/`                    |
+   | No `docs/` folder at all                                         | **Offer to scaffold** `docs/slices/<slice-name>/` and a `docs/README.md` stub. Never write to repo root. |
+   | Monorepo with package-level `docs/`                              | Re-apply steps 1-3 inside `<package>/docs/`; ask the user which package owns the slice. |
+
+   Always echo the chosen path back to the user in one sentence (e.g. *"Saving to `docs/05-implementation/2026-05-linkedin-capture/frame.md` to sit under your numbered impl docs — no extra `slices/` folder needed."*) so they can override.
 
 6. **Name the next beat.** Always end by saying: "Beat 1 is green when outcome, appetite, no-gos, out-of-scope, and contract pair are agreed. Ready for beat 2 (Contract)?"
 

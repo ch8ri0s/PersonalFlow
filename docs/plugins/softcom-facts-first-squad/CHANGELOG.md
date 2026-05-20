@@ -3,6 +3,51 @@
 All notable changes to the **softcom-facts-first-squad** plugin. The
 canonical source of truth is the MD; HTML is regenerated.
 
+## [0.5.1] — 2026-05-20
+
+### Added
+
+- **Six explicit slash commands** in `commands/`:
+  - `/facts-charter [section]` — load the charter / one-pager
+  - `/squad-frame <one-liner-or-path>` — beat 1 driver
+  - `/facts-sectors <tribe> [file]` — load a Tribe's reference pack
+  - `/facts-templates <template> [filled|blank]` — hand out a template
+  - `/contract-check <spec-path-or-paste>` — the plan ↔ tasks gate
+  - `/facts-render <md-path> [tribe]` — render any report as branded HTML
+  Each command wraps the matching skill with an explicit `argument-hint`
+  and a deterministic step-by-step body. Skills still auto-trigger from
+  natural language — the commands are the deliberate entry points.
+- **README rewritten for crystal clarity**: TL;DR five-liner up top, a
+  *Commands at a glance* table, a *Logical steps — day-in-the-life*
+  walkthrough with the exact command per beat, and the *Where files
+  land* adaptive rule documented in the README itself (not just
+  buried in the skill files).
+
+### Changed
+
+- **Adaptive docs/ rule refined** in `squad-frame/SKILL.md` and
+  `facts-first-templates/SKILL.md`. New three-step rule:
+  1. **Mirror the host's plural-folder vocabulary** (`plans/`,
+     `stories/`, `sprints/`, `work-items/`, `features/`) — reuse the
+     existing noun rather than introducing `slices/`.
+  2. **Sit directly under a numbered or topical parent** (`docs/05-
+     implementation/`, `docs/04-specification/`, `docs/specs/`) —
+     **drop the redundant `slices/` interstitial**.
+  3. **Scaffold canonical `docs/slices/`** only when there is nothing
+     to respect (flat `docs/adr/` repo, generic `docs/`, no `docs/`).
+  For PersonalFLOW the slice now lives at
+  `docs/05-implementation/<slice>/` (was: `…/slices/<slice>/`).
+- `plugin.json` description updated to advertise the six commands and
+  the refined adaptive rule.
+
+### Why drop `slices/`?
+
+The previous decision tree added `slices/` under every parent, which
+was redundant whenever the parent itself already grouped work-units.
+`docs/05-implementation/slices/2026-05-linkedin-capture/` was a
+category word doubled by the slice-name's date prefix. The new rule
+respects the host repo's vocabulary instead of imposing the plugin's.
+
 ## [0.5.0] — 2026-05-20
 
 ### Added

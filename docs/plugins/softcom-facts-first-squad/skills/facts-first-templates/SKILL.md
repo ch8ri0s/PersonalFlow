@@ -49,16 +49,18 @@ When a squad asks for a template, do **not** paste it inline. Instead:
 - **Replace placeholders, do not delete them.** A placeholder left blank is a signal that beat 1 / beat 2 is not yet done.
 - **Public-sector context.** When in eGov context, copy the relevant no-go defaults from the `one-pager.md` in the `facts-first-charter` skill rather than re-listing them.
 
-## Where to store filled-in templates — adaptive
+## Where to store filled-in templates — adaptive, three-step rule
 
 The `squad-frame` skill detects existing `docs/` conventions and picks
 the least disruptive slice path. The same rule applies to every template
 this skill produces: **respect what the repo already has; only scaffold
-when there is nothing to respect.**
+when there is nothing to respect.** The `slices/` interstitial is added
+only when no other parent unambiguously groups work-units.
 
-### Canonical layout (greenfield repos)
+### Canonical layout (greenfield repos only)
 
-When the repo has no `docs/` convention, scaffold:
+When the repo has no `docs/` convention, scaffold the canonical layout
+— `slices/` is justified here because it *is* the parent category.
 
 ```
 repo-root/
@@ -77,10 +79,12 @@ repo-root/
     └── form-schema.json
 ```
 
-### Adaptive layouts (existing docs/ conventions)
+### Adaptive layouts — drop the redundant `slices/`
 
-When the repo already documents itself, slot the slice folder under the
-existing convention. Example for a PersonalFLOW-style numbered layout:
+When the repo already documents itself, the host's own folder is the
+parent. Example for a PersonalFLOW-style numbered layout — note **no**
+`slices/` folder, because `05-implementation/` already means "this is
+where work-units live":
 
 ```
 repo-root/
@@ -90,28 +94,50 @@ repo-root/
 │   ├── 04-specification/
 │   │   └── patterns/
 │   ├── 05-implementation/
-│   │   └── slices/
-│   │       └── 2026-05-linkedin-capture/
-│   │           ├── frame.md
-│   │           ├── contract-sketch.md
-│   │           ├── pr-description.md (kept in PR; copy here on merge)
-│   │           └── scenarios.feature
-│   └── architecture-decisions/         # already-existing ADR home
-└── specs/                              # if the repo already has one
+│   │   └── 2026-05-linkedin-capture/             # no `slices/` interstitial
+│   │       ├── frame.md
+│   │       ├── contract-sketch.md
+│   │       ├── pr-description.md (kept in PR; copy here on merge)
+│   │       └── scenarios.feature
+│   ├── plans/                                    # alt. host vocabulary
+│   │   └── 2026-05-linkedin-capture/             # reuse `plans/`, not `slices/`
+│   └── architecture-decisions/                   # already-existing ADR home
+└── specs/                                         # if the repo already has one
     └── linkedin-capture.openapi.yaml
 ```
 
-### Decision tree (mirrors `squad-frame`)
+### The three-step decision rule (mirrors `squad-frame`)
 
-| Existing convention                                               | Slice folder lives at                                            |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `docs/05-implementation/`                                          | `docs/05-implementation/slices/<slice>/`                         |
-| `docs/04-specification/` only                                     | `docs/04-specification/slices/<slice>/`                          |
-| `docs/specs/` or `docs/specifications/`                           | `docs/specs/slices/<slice>/`                                     |
-| `docs/adr/` or `docs/decisions/` (flat docs layout)               | `docs/slices/<slice>/`                                           |
-| Other `docs/` with no clear sub-convention                        | `docs/slices/<slice>/`                                           |
-| No `docs/` at all                                                  | Offer to scaffold `docs/slices/<slice>/` + `docs/README.md` stub |
-| Monorepo with `<package>/docs/`                                    | `<package>/docs/slices/<slice>/` for the slice's package          |
+**Step 1 — Mirror the host repo's plural-folder vocabulary** when one
+matches "slice" semantics:
+
+| Host folder spotted              | Slice folder lives at                          |
+| -------------------------------- | ---------------------------------------------- |
+| `docs/plans/`                    | `docs/plans/<slice>/`                          |
+| `docs/stories/`                  | `docs/stories/<slice>/`                        |
+| `docs/sprints/`                  | `docs/sprints/<slice>/`                        |
+| `docs/work-items/` / `tickets/`  | `docs/work-items/<slice>/`                     |
+| `docs/features/`                 | `docs/features/<slice>/`                       |
+
+**Step 2 — Sit directly under a numbered or topical parent** that
+already implies "this is where work-units go" — drop the `slices/`
+interstitial:
+
+| Host folder spotted                                | Slice folder lives at                          |
+| -------------------------------------------------- | ---------------------------------------------- |
+| `docs/05-implementation/` (e.g. PersonalFLOW)      | `docs/05-implementation/<slice>/`              |
+| `docs/04-specification/` only                      | `docs/04-specification/<slice>/`               |
+| `docs/specs/` or `docs/specifications/`            | `docs/specs/<slice>/`                          |
+
+**Step 3 — Scaffold the canonical `docs/slices/`** only when there is
+nothing to respect:
+
+| Host state                                                       | Slice folder lives at                          |
+| ---------------------------------------------------------------- | ---------------------------------------------- |
+| `docs/adr/` or `docs/decisions/` only (flat ADR-style layout)    | `docs/slices/<slice>/`                         |
+| Other `docs/` with no clear sub-convention                       | `docs/slices/<slice>/`                         |
+| No `docs/` folder at all                                         | Offer to scaffold `docs/slices/<slice>/` + `docs/README.md` stub |
+| Monorepo with `<package>/docs/`                                  | Re-apply steps 1-3 inside `<package>/docs/`; ask which package owns the slice |
 
 The Gherkin `.feature` files and the schema / OpenAPI files are *also*
 the repo's executable contract — they get pulled into CI directly, not

@@ -26,4 +26,4 @@ The user wants to audit a spec, PRD, plan, or BMAD output for verifiable facts. 
 
 **Save path:** save both files alongside the source spec under the slice folder. Re-use the same adaptive three-step path rule from `squad-frame`.
 
-**End with:** *"Cleaned doc is ready. Feed this into `/tasks` (spec-kit) or hand it to your superpowers pass for beat 3. Re-run `/contract-check` anytime to catch drift."*
+**End with:** *"Cleaned doc is ready. Feed this into `/tasks` (spec-kit) or hand it to your superpowers pass for beat 3. Re-run `/softcom-check` anytime to catch drift."*

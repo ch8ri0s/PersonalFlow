@@ -22,7 +22,7 @@ This is the only anti-pattern that blocks merge unconditionally.
 
 **Why it happens:** BMAD or spec-kit produces nice prose. Prose feels like progress. The team confuses "the doc exists" with "the squad has a contract."
 
-**How to fix:** Run `/contract-check` against the doc. Every line is either tagged `→ fact` (and a corresponding test/contract/budget exists) or `→ commentary` (and is explicitly marked) or **deleted**.
+**How to fix:** Run `/softcom-check` against the doc. Every line is either tagged `→ fact` (and a corresponding test/contract/budget exists) or `→ commentary` (and is explicitly marked) or **deleted**.
 
 ---
 

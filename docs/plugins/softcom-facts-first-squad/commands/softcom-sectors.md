@@ -26,4 +26,4 @@ The user wants the sector reference pack for a specific Softcom Tribe (or the Pe
   2. The full six-no-go table from `no-go-preset.md` rendered inline.
   3. Pointers to `gherkin-example.feature` and `contract-sketch-example.md` with a one-sentence preview of each.
 
-**End with:** *"Want the worked Gherkin? Run `/facts-sectors <tribe> gherkin`. Want the contract sketch? `/facts-sectors <tribe> contract`. Ready to audit your spec? `/contract-check <path-or-paste>`."*
+**End with:** *"Want the worked Gherkin? Run `/softcom-sectors <tribe> gherkin`. Want the contract sketch? `/softcom-sectors <tribe> contract`. Ready to audit your spec? `/softcom-check <path-or-paste>`."*

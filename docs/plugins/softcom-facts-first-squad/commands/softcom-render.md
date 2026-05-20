@@ -26,4 +26,4 @@ The user wants to render a Facts-First markdown report as a Softcom-branded HTML
 - The HTML carries a visible link to its canonical MD source at the top.
 - Accessibility AA (sufficient contrast, semantic HTML, focusable controls). The renderer must not violate the plugin's own accessibility no-go.
 
-**End with:** the `computer://` path to the saved HTML file, and a reminder: *"The MD is canonical. If you spot an issue, fix the MD and re-run `/facts-render` — never edit the HTML directly."*
+**End with:** the `computer://` path to the saved HTML file, and a reminder: *"The MD is canonical. If you spot an issue, fix the MD and re-run `/softcom-render` — never edit the HTML directly."*

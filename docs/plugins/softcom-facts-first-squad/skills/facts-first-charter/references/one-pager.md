@@ -90,11 +90,11 @@ No check, no no-go. (See the `facts-first-sectors` skill for the exact gates per
 
 ```
    BMAD ─────────────▶  Frame
-   spec-kit ─────────▶  Contract  (gate: /contract-check)
+   spec-kit ─────────▶  Contract  (gate: /softcom-check)
    superpowers ──────▶  Facts + Code
 ```
 
-The `/contract-check` gate between *plan* and *tasks* is what stops the
+The `/softcom-check` gate between *plan* and *tasks* is what stops the
 spec from being fiction. Use it.
 
 ---

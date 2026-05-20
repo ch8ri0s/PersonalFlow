@@ -3,17 +3,59 @@
 All notable changes to the **softcom-facts-first-squad** plugin. The
 canonical source of truth is the MD; HTML is regenerated.
 
+## [0.5.2] — 2026-05-20
+
+### Changed
+
+- **All six slash commands renamed under a single `/softcom-*` prefix**
+  for marketplace discoverability and collision avoidance. Coworkers can
+  now type `/softcom-` and see every plugin command at once.
+
+  | Was                   | Is now              |
+  | --------------------- | ------------------- |
+  | `/facts-charter`      | `/softcom-charter`  |
+  | `/squad-frame`        | `/softcom-frame`    |
+  | `/facts-sectors`      | `/softcom-sectors`  |
+  | `/facts-templates`    | `/softcom-templates`|
+  | `/contract-check`     | `/softcom-check`    |
+  | `/facts-render`       | `/softcom-render`   |
+
+  Command files renamed via `git mv`; all in-plugin references
+  (README, skill SKILL.md bodies, charter `references/` files,
+  anti-patterns, beat-2-contract, one-pager) updated to point at
+  the new commands.
+
+### Not changed
+
+- **Skill identifiers stay as-is** (`facts-first-charter`,
+  `facts-first-templates`, `facts-first-html-renderer`,
+  `facts-first-sectors`, `contract-check`, `squad-frame`). Skills are
+  cross-referenced internally by name; they don't appear in the
+  user-facing slash-command palette, so they don't need the prefix.
+- **File paths and directory names stay as-is**
+  (`skills/contract-check/SKILL.md`, `references/contract-check-pattern.md`,
+  generated `contract-check-report.{md,html}` output files). These name
+  the concept, not the command — renaming them would be churn without
+  benefit.
+
+### Why drop `facts-` from sub-names?
+
+Four of the six commands already started with `facts-`, so a naive
+`softcom-` prefix produced `/softcom-facts-charter` and friends —
+double-namespaced and verbose. The new scheme consolidates to one
+prefix: `/softcom-charter`, `/softcom-check`, etc.
+
 ## [0.5.1] — 2026-05-20
 
 ### Added
 
 - **Six explicit slash commands** in `commands/`:
-  - `/facts-charter [section]` — load the charter / one-pager
-  - `/squad-frame <one-liner-or-path>` — beat 1 driver
-  - `/facts-sectors <tribe> [file]` — load a Tribe's reference pack
-  - `/facts-templates <template> [filled|blank]` — hand out a template
-  - `/contract-check <spec-path-or-paste>` — the plan ↔ tasks gate
-  - `/facts-render <md-path> [tribe]` — render any report as branded HTML
+  - `/softcom-charter [section]` — load the charter / one-pager
+  - `/softcom-frame <one-liner-or-path>` — beat 1 driver
+  - `/softcom-sectors <tribe> [file]` — load a Tribe's reference pack
+  - `/softcom-templates <template> [filled|blank]` — hand out a template
+  - `/softcom-check <spec-path-or-paste>` — the plan ↔ tasks gate
+  - `/softcom-render <md-path> [tribe]` — render any report as branded HTML
   Each command wraps the matching skill with an explicit `argument-hint`
   and a deterministic step-by-step body. Skills still auto-trigger from
   natural language — the commands are the deliberate entry points.

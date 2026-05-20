@@ -27,4 +27,4 @@ The user needs a Facts-First template. Invoke the `facts-first-templates` skill.
 
 **Save path:** apply the same adaptive three-step rule from `squad-frame` — mirror host vocabulary (`plans/`, `stories/`, …), sit under the topical parent (`05-implementation/`, …), or fall back to `docs/slices/`. Save next to the existing `frame.md` whenever possible.
 
-**End with:** the next-step in the 4-beat loop. After `frame-doc` → suggest `contract-sketch` and `gherkin`. After `contract-sketch` → suggest `/contract-check` against the contract. After `pr-description` → suggest `/facts-render` to ship the DoD dashboard.
+**End with:** the next-step in the 4-beat loop. After `frame-doc` → suggest `contract-sketch` and `gherkin`. After `contract-sketch` → suggest `/softcom-check` against the contract. After `pr-description` → suggest `/softcom-render` to ship the DoD dashboard.

@@ -114,7 +114,7 @@ Each slice (≈ 1-3 engineer-days of work) cycles through four beats. The first 
 The charter does not replace existing tooling — it adds a single mandatory gate.
 
 - **BMAD** produces the PRD, architecture, and story drafts. Use as-is in Frame. Before leaving Frame, every line of the PRD/story is tagged either `→ fact` (becomes a Gherkin scenario / contract / budget) or `→ commentary`. Any line that cannot be tagged is deleted.
-- **spec-kit** generates plan and tasks. Insert a `/contract-check` pass between *plan* and *tasks* (see the `contract-check` skill in this plugin). If the plan contains non-verifiable claims, they are rewritten or deleted before tasks generation begins.
+- **spec-kit** generates plan and tasks. Insert a `/softcom-check` pass between *plan* and *tasks* (see the `contract-check` skill in this plugin). If the plan contains non-verifiable claims, they are rewritten or deleted before tasks generation begins.
 - **superpowers** drives implementation. Use it in the Facts and Code beats. The red facts written in beat 3 are the constraints superpowers operates under.
 
 The gate is `contract-check`. It is what stops the spec from being aspirational fiction.

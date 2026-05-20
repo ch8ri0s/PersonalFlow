@@ -29,4 +29,4 @@ The user is starting a new Facts-First slice. Invoke the `squad-frame` skill and
 
 Inspect the repo with a single `find docs -maxdepth 2 -type d 2>/dev/null | sort` before deciding. Echo the chosen path back in one sentence so the user can override (e.g. *"Saving to `docs/05-implementation/2026-05-linkedin-capture/frame.md` to sit under your numbered impl docs — no extra `slices/` folder needed."*).
 
-**End with:** the exit-criteria check (*"Outcome ✓ · Appetite ✓ · No-gos ✓ (all with checks) · Out-of-scope ✓ · Pair ✓ → ready for beat 2."*) and a `/facts-templates contract-sketch` suggestion to start beat 2.
+**End with:** the exit-criteria check (*"Outcome ✓ · Appetite ✓ · No-gos ✓ (all with checks) · Out-of-scope ✓ · Pair ✓ → ready for beat 2."*) and a `/softcom-templates contract-sketch` suggestion to start beat 2.

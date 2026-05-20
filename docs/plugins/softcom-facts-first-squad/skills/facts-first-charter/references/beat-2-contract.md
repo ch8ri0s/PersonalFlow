@@ -55,7 +55,7 @@ For every line in the BMAD PRD or spec-kit plan that survived into this beat, th
 
 If neither tag applies, the line is **deleted**. This is the moment that prevents spec drift later.
 
-Run the `/contract-check` skill on the plan before leaving beat 2 — it surfaces ungated lines automatically.
+Run the `/softcom-check` skill on the plan before leaving beat 2 — it surfaces ungated lines automatically.
 
 ## What beat 2 is NOT
 
@@ -70,7 +70,7 @@ Three artifacts are merged to main (yes, merged — they are the contract, other
 - Schema file committed.
 - API contract committed (OpenAPI / SDL / interface).
 - Gherkin `.feature` file committed — scenarios are red in CI.
-- `/contract-check` reports zero ungated spec lines.
+- `/softcom-check` reports zero ungated spec lines.
 - The squad has done a 10-minute consent review of the three artifacts.
 
 If any artifact is missing, do not start beat 3. The whole point of this beat is that beat 3 onward is parallelizable — if the contract is incomplete, the parallelism breaks.

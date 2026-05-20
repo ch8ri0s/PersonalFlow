@@ -9,4 +9,4 @@ If `$ARGUMENTS` names a specific section ("frame" / "beat 1" / "beat 2" / "contr
 
 Otherwise, present the **one-pager** view from `references/one-pager.md` — the atomic principle, THE NON-NEGOTIABLE, the three rules, the 4-beat loop diagram, and the six no-go categories. Keep the response under one screen; do **not** dump the full charter prose.
 
-End with a one-line next-step suggestion based on what the user appears to be doing — e.g. *"Ready to frame a slice? Run `/squad-frame <one-line description>`."* or *"Have a spec to audit? Run `/contract-check <path-or-paste>`."*.
+End with a one-line next-step suggestion based on what the user appears to be doing — e.g. *"Ready to frame a slice? Run `/softcom-frame <one-line description>`."* or *"Have a spec to audit? Run `/softcom-check <path-or-paste>`."*.

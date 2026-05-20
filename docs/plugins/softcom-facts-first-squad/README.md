@@ -9,9 +9,9 @@ A Claude Code plugin for 3-4 engineer squads across **all Softcom Tribes — eGo
 ## TL;DR — five lines
 
 1. Install the `.plugin` → Claude Code picks up six `/commands` and six auto-trigger skills.
-2. Type `/facts-charter` once to anchor your squad on the principles.
-3. Type `/squad-frame <one-liner>` to start any new slice (beat 1).
-4. Type `/contract-check <spec-path>` between *plan* and *tasks* — this is the gate that stops aspirational specs.
+2. Type `/softcom-charter` once to anchor your squad on the principles.
+3. Type `/softcom-frame <one-liner>` to start any new slice (beat 1).
+4. Type `/softcom-check <spec-path>` between *plan* and *tasks* — this is the gate that stops aspirational specs.
 5. The non-negotiable: **if code and spec diverge, fix the spec in the SAME commit.** No "next sprint".
 
 ---
@@ -22,12 +22,12 @@ The plugin exposes six explicit slash commands plus the same six skills that aut
 
 | Command                                       | Beat   | What it does                                                                                                     | Use when…                                                                       |
 | --------------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `/facts-charter [section]`                    | —      | Loads the charter — atomic principle, the non-negotiable, the three rules, the 4-beat loop, anti-patterns.       | First-time onboarding; squad disagrees on process; you need a quick refresher.  |
-| `/squad-frame <one-liner-or-path>`            | **1**  | Walks the five Frame prompts (Outcome · Appetite · Tribe + No-gos · Out-of-scope · Open questions). Saves `frame.md`. | Starting any new slice.                                                         |
-| `/facts-sectors <tribe> [file]`               | —      | Loads the Tribe-specific reference pack — standards, no-go preset, worked Gherkin, contract sketch.              | After framing; when invoking standards (eCH-0046, OCPP, GTFS, KG, IPC, …).      |
-| `/facts-templates <template> [filled\|blank]` | 2 / 4  | Hands you a ready-to-fill template — frame-doc, gherkin, contract-sketch, pr-description, adr.                   | Beat 2 (contract sketch + Gherkin) and beat 4 (PR DoD).                         |
-| `/contract-check <spec-path-or-paste>`        | **2**  | Audits a spec line-by-line: each statement → `fact` (with method) / `commentary` / `delete`. MD + HTML output.   | **Between `/plan` and `/tasks`** in spec-kit. Also re-runnable to detect drift. |
-| `/facts-render <md-path> [tribe]`             | Any    | Renders any Facts-First MD report as a Softcom-branded, self-contained HTML view (per-Tribe accent).             | Sharing reports outside review tools — Tribe lead, client readout, wall print.  |
+| `/softcom-charter [section]`                    | —      | Loads the charter — atomic principle, the non-negotiable, the three rules, the 4-beat loop, anti-patterns.       | First-time onboarding; squad disagrees on process; you need a quick refresher.  |
+| `/softcom-frame <one-liner-or-path>`            | **1**  | Walks the five Frame prompts (Outcome · Appetite · Tribe + No-gos · Out-of-scope · Open questions). Saves `frame.md`. | Starting any new slice.                                                         |
+| `/softcom-sectors <tribe> [file]`               | —      | Loads the Tribe-specific reference pack — standards, no-go preset, worked Gherkin, contract sketch.              | After framing; when invoking standards (eCH-0046, OCPP, GTFS, KG, IPC, …).      |
+| `/softcom-templates <template> [filled\|blank]` | 2 / 4  | Hands you a ready-to-fill template — frame-doc, gherkin, contract-sketch, pr-description, adr.                   | Beat 2 (contract sketch + Gherkin) and beat 4 (PR DoD).                         |
+| `/softcom-check <spec-path-or-paste>`        | **2**  | Audits a spec line-by-line: each statement → `fact` (with method) / `commentary` / `delete`. MD + HTML output.   | **Between `/plan` and `/tasks`** in spec-kit. Also re-runnable to detect drift. |
+| `/softcom-render <md-path> [tribe]`             | Any    | Renders any Facts-First MD report as a Softcom-branded, self-contained HTML view (per-Tribe accent).             | Sharing reports outside review tools — Tribe lead, client readout, wall print.  |
 
 Skills (auto-triggered, no slash needed):
 
@@ -49,8 +49,8 @@ The full 4-beat loop, with the exact command you run at each step. Follow it the
 ### Day 0 — Onboarding (run once per squad)
 
 ```bash
-/facts-charter                           # read the one-pager with your squad
-/facts-sectors <your-tribe>              # load the no-go preset for your Tribe
+/softcom-charter                           # read the one-pager with your squad
+/softcom-sectors <your-tribe>              # load the no-go preset for your Tribe
 ```
 
 That's it. The charter and sector pack are reference material — you don't need to fork them. Re-run when you want a refresher.
@@ -58,7 +58,7 @@ That's it. The charter and sector pack are reference material — you don't need
 ### Beat 1 — Frame (15-30 min, whole squad)
 
 ```bash
-/squad-frame "A canton agent can issue a residence certificate in <90s"
+/softcom-frame "A canton agent can issue a residence certificate in <90s"
 ```
 
 The command walks the five prompts, one at a time. It asks for the Tribe, preloads the matching no-go preset, and saves `frame.md` under the *least disruptive* path in your repo:
@@ -75,19 +75,19 @@ The command echoes the chosen path back so you can override.
 ### Beat 2 — Contract (½ – 1 day, a pair)
 
 ```bash
-/facts-templates contract-sketch         # API contract draft (or skip if OpenAPI is the source)
-/facts-templates gherkin                 # acceptance scenarios — one per outcome
+/softcom-templates contract-sketch         # API contract draft (or skip if OpenAPI is the source)
+/softcom-templates gherkin                 # acceptance scenarios — one per outcome
 ```
 
 Or, if you're already using **spec-kit**:
 
 ```bash
 # (spec-kit)  /specify  →  /plan
-/contract-check docs/<your-slice>/plan.md    # ← THE GATE between /plan and /tasks
+/softcom-check docs/<your-slice>/plan.md    # ← THE GATE between /plan and /tasks
 # (spec-kit)  /tasks    ← feed the cleaned doc from contract-check
 ```
 
-`/contract-check` tags every line of the plan as `→ fact` (with a verification method), `→ commentary` (move under a separate section), or `→ delete` (aspirational fluff, implementation detail, truism). It also renders an HTML companion automatically. **Do not skip this step** — without it, `/tasks` generates work for commentary.
+`/softcom-check` tags every line of the plan as `→ fact` (with a verification method), `→ commentary` (move under a separate section), or `→ delete` (aspirational fluff, implementation detail, truism). It also renders an HTML companion automatically. **Do not skip this step** — without it, `/tasks` generates work for commentary.
 
 **Beat 2 is green when:** schema · API contract · Gherkin `.feature` files are all in the repo, every spec line is tagged, no `manual review gate` is left unowned.
 
@@ -98,7 +98,7 @@ Write the failing tests against the Gherkin / OpenAPI / schemas. No production c
 This step lives outside the plugin (you're in your test framework, not in Claude Code). When you're done:
 
 ```bash
-/contract-check docs/<your-slice>/         # re-run to catch any drift introduced in beat 3
+/softcom-check docs/<your-slice>/         # re-run to catch any drift introduced in beat 3
 ```
 
 **Beat 3 is green when:** every fact from beat 2 is a failing test in CI. Nothing more.
@@ -108,8 +108,8 @@ This step lives outside the plugin (you're in your test framework, not in Claude
 Implement until the red facts turn green. Merge as soon as green. When you open the PR:
 
 ```bash
-/facts-templates pr-description          # the DoD checklist — green facts only, no prose
-/facts-render docs/<your-slice>/pr-description.md   # optional: branded HTML for a readout
+/softcom-templates pr-description          # the DoD checklist — green facts only, no prose
+/softcom-render docs/<your-slice>/pr-description.md   # optional: branded HTML for a readout
 ```
 
 **Beat 4 is green when:** every checkbox in the PR DoD is `[x]`, linked to a CI run.
@@ -117,7 +117,7 @@ Implement until the red facts turn green. Merge as soon as green. When you open 
 ### Anytime — Drift detection
 
 ```bash
-/contract-check docs/<your-slice>/        # re-tags the spec against current code reality
+/softcom-check docs/<your-slice>/        # re-tags the spec against current code reality
 ```
 
 Per **THE NON-NEGOTIABLE**, every drift point must be fixed in a same-commit spec update — never "next sprint". If a fix is non-trivial, split into two PRs (spec correction, then implementation).
@@ -147,7 +147,7 @@ The full charter is in `skills/facts-first-charter/SKILL.md`, with deep dives in
 >
 > Specification debt compounds faster than technical debt because it corrupts the input to every future AI generation cycle. Stale spec → corrupted BMAD output → corrupted spec-kit plan → corrupted superpowers code. The fix is cheap today and expensive in three slices.
 
-Both directions, same commit: spec changed → facts updated; code changed → spec updated. If you can't update the spec in the same merge, the change is not ready. The PR template and `/contract-check` enforce this mechanically.
+Both directions, same commit: spec changed → facts updated; code changed → spec updated. If you can't update the spec in the same merge, the change is not ready. The PR template and `/softcom-check` enforce this mechanically.
 
 ---
 
@@ -170,12 +170,12 @@ This plugin adds a single mandatory gate between *plan* and *tasks*: every line 
 
 | Type    | Name                        | Purpose                                                                                                                                                                  |
 | ------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Command | `/facts-charter`            | Load the charter (anchors the squad).                                                                                                                                    |
-| Command | `/squad-frame`              | Beat 1 driver.                                                                                                                                                            |
-| Command | `/facts-sectors`            | Load a Tribe's reference pack.                                                                                                                                            |
-| Command | `/facts-templates`          | Hand out a template.                                                                                                                                                      |
-| Command | `/contract-check`           | The plan ↔ tasks gate (and drift detector).                                                                                                                              |
-| Command | `/facts-render`             | Render any MD report as Softcom-branded HTML.                                                                                                                             |
+| Command | `/softcom-charter`            | Load the charter (anchors the squad).                                                                                                                                    |
+| Command | `/softcom-frame`              | Beat 1 driver.                                                                                                                                                            |
+| Command | `/softcom-sectors`            | Load a Tribe's reference pack.                                                                                                                                            |
+| Command | `/softcom-templates`          | Hand out a template.                                                                                                                                                      |
+| Command | `/softcom-check`           | The plan ↔ tasks gate (and drift detector).                                                                                                                              |
+| Command | `/softcom-render`             | Render any MD report as Softcom-branded HTML.                                                                                                                             |
 | Skill   | `facts-first-charter`       | The principles, the 4-beat loop, the wall-friendly one-pager, anti-patterns.                                                                                              |
 | Skill   | `facts-first-templates`     | Five copy-paste templates for the beats.                                                                                                                                  |
 | Skill   | `squad-frame`               | Action: walk a squad through beat 1 (Frame) for a new slice. Adaptive docs/ folder detection.                                                                             |
@@ -189,7 +189,7 @@ Generated reports (contract-check, drift detection, PR DoD dashboards) ship as *
 
 ### Where files land — the adaptive rule
 
-`/squad-frame` and `/facts-templates` save to the least disruptive path in your repo using a three-step rule:
+`/softcom-frame` and `/softcom-templates` save to the least disruptive path in your repo using a three-step rule:
 
 1. **Mirror the host repo's plural-folder vocabulary** when one matches "slice" semantics — reuse `docs/plans/`, `docs/stories/`, `docs/sprints/`, `docs/work-items/`, `docs/features/` rather than introducing a new `slices/` word.
 2. **Sit directly under a numbered or topical parent** — `docs/05-implementation/<slice>/`, `docs/04-specification/<slice>/`, `docs/specs/<slice>/`. Drop the redundant `slices/` interstitial.
@@ -202,13 +202,13 @@ The chosen path is always echoed back so you can override.
 ## How it integrates with BMAD / spec-kit / superpowers
 
 ```
-   BMAD  ─────────────────────▶  Frame      (raw PRD/story → distilled 5 fields via /squad-frame)
-   spec-kit  ─/specify, /plan ─▶  Contract  (gate: /contract-check)
+   BMAD  ─────────────────────▶  Frame      (raw PRD/story → distilled 5 fields via /softcom-frame)
+   spec-kit  ─/specify, /plan ─▶  Contract  (gate: /softcom-check)
    spec-kit  ─/tasks  ────────▶  Facts      (red tests against the cleaned contract)
    superpowers  ──────────────▶  Code       (turn red facts green)
 ```
 
-`/contract-check` is the gate between `/plan` and `/tasks`. Run it; the cleaned doc becomes the input to `/tasks`. Without this gate, `/tasks` generates work for commentary lines.
+`/softcom-check` is the gate between `/plan` and `/tasks`. Run it; the cleaned doc becomes the input to `/tasks`. Without this gate, `/tasks` generates work for commentary lines.
 
 ---
 
@@ -232,7 +232,7 @@ The **concrete check** for each category is what varies by Tribe:
 - **Mobility** — GTFS / GTFS-RT validators · geographic accuracy bounds · multi-modal partner contracts · passenger-data RGPD log scanner · service-disruption fallbacks.
 - **Personal CRM / Local-first Desktop** — desktop a11y (DialogDescription · `aria-label` · axe-core) · local-first egress audit (zero outbound calls with integrations off) · immutable observations + soft-delete (`is_current`, `valid_to`) · Knowledge Graph + IPC + Zod schema conformance · IPC / FTS / embedding latency budgets · forward-only migrations + additive contract diffs · **portability** (lossless export/import round-trip).
 
-Sector reference packs (`/facts-sectors <tribe>`) provide each Tribe's preset with the exact standards or architectural invariants and the named checks.
+Sector reference packs (`/softcom-sectors <tribe>`) provide each Tribe's preset with the exact standards or architectural invariants and the named checks.
 
 ---
 
@@ -254,15 +254,17 @@ This is a self-contained Claude Code plugin. Drop the `.plugin` file into your C
 After install, validate with:
 
 ```bash
-/facts-charter                  # should show the one-pager
-/facts-sectors personalflow     # should load the Personal CRM pack (or pick your Tribe)
+/softcom-charter                  # should show the one-pager
+/softcom-sectors personalflow     # should load the Personal CRM pack (or pick your Tribe)
 ```
 
 ---
 
 ## Versioning
 
-`0.5.1` — adds six explicit slash commands (`/facts-charter`, `/squad-frame`, `/facts-sectors`, `/facts-templates`, `/contract-check`, `/facts-render`) as deliberate entry points alongside the auto-triggered skills. Refines the adaptive docs/ rule to *mirror host vocabulary first*, *sit under numbered/topical parents second*, and only scaffold `docs/slices/` in greenfield. Drops the redundant `slices/` interstitial when the parent already groups work-units.
+`0.5.2` — renames the six slash commands under a single `/softcom-*` prefix for marketplace discoverability and collision avoidance (`/softcom-charter`, `/softcom-frame`, `/softcom-sectors`, `/softcom-templates`, `/softcom-check`, `/softcom-render`). A coworker can now type `/softcom-` and see every plugin command at once. Skill names (used internally for cross-referencing) are unchanged.
+
+`0.5.1` — adds the six explicit slash commands as deliberate entry points alongside the auto-triggered skills. Refines the adaptive docs/ rule to *mirror host vocabulary first*, *sit under numbered/topical parents second*, and only scaffold `docs/slices/` in greenfield. Drops the redundant `slices/` interstitial when the parent already groups work-units.
 
 `0.5.0` — adds the **Personal CRM / Local-first Desktop** sector pack (Knowledge Graph + Electron + local LLM architecture pattern, canonical example: PersonalFLOW) and makes the `squad-frame` slice path adaptive to existing `docs/` conventions.
 
@@ -278,4 +280,4 @@ Internal Softcom Technologies use.
 
 ---
 
-*Facts-First Squad — Softcom Technologies — v0.5.1*
+*Facts-First Squad — Softcom Technologies — v0.5.2*

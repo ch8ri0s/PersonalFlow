@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en" data-tribe="egov">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contract-check · residence-certificate · Softcom</title>
+  <style>
+    :root {
+      --bg: #FFFCF5; --surface: #FFFFFF; --surface-border: #e8e9eb;
+      --text: #000000; --text-secondary: #717276;
+      --accent-red: #e83834; --accent-egov: #746d69; --accent-energy: #476146; --accent-mobility: #142850;
+      --accent: var(--accent-red);
+      --tag-fact-bg: #e7efe7; --tag-fact-fg: #2e4a2e;
+      --tag-commentary-bg: #eeeeef; --tag-commentary-fg: #3d3d3f;
+      --tag-delete-bg: #fde9e8; --tag-delete-fg: #8b1c19;
+      --ok: #476146; --warn: #9a6b00; --err: #e83834; --dim: #bcbcbf;
+      --code-bg: #1a1a1a; --code-fg: #FFFCF5;
+      --font-sans: 'Alright Sans','Inter','Helvetica Neue',Arial,sans-serif;
+      --font-mono: 'JetBrains Mono','SF Mono',Menlo,Consolas,monospace;
+      --fs-title: clamp(28px,4vw,44px); --fs-section: clamp(20px,2.4vw,26px);
+      --fs-body: clamp(15px,1.5vw,18px); --fs-meta: 13px;
+      --ls-smallcaps: 0.06em; --lh-body: 1.55;
+      --weight-regular: 400; --weight-medium: 500; --weight-light: 300;
+      --page-max-w: 1100px; --page-pad-x: clamp(20px,5vw,80px); --page-pad-y: clamp(32px,6vh,80px);
+      --card-pad: 24px; --card-radius: 6px;
+      --gap-sm: 8px; --gap-md: 16px; --gap-lg: 32px; --gap-xl: 64px;
+    }
+    [data-tribe="energy"]   { --accent: var(--accent-energy); }
+    [data-tribe="egov"]     { --accent: var(--accent-egov); }
+    [data-tribe="mobility"] { --accent: var(--accent-mobility); }
+    * { box-sizing: border-box; }
+    html,body { margin:0; padding:0; background:var(--bg); color:var(--text); font-family:var(--font-sans); font-size:var(--fs-body); font-weight:var(--weight-regular); line-height:var(--lh-body); -webkit-font-smoothing:antialiased; }
+    a { color:var(--accent); text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:3px; }
+    a:hover { text-decoration-thickness:2px; }
+    .page { max-width:var(--page-max-w); margin:0 auto; padding:var(--page-pad-y) var(--page-pad-x); }
+    header.report { border-bottom:1px solid var(--surface-border); padding-bottom:var(--gap-lg); margin-bottom:var(--gap-xl); }
+    .topbar { display:flex; justify-content:space-between; align-items:center; gap:var(--gap-md); margin-bottom:var(--gap-lg); }
+    .logo { display:inline-flex; align-items:center; gap:10px; color:var(--text); text-decoration:none; font-variant:small-caps; letter-spacing:var(--ls-smallcaps); font-weight:var(--weight-medium); }
+    .logo-mark { width:28px; height:28px; background:var(--accent-red); border-radius:50%; display:inline-block; }
+    .topbar .crumb { font-size:var(--fs-meta); color:var(--text-secondary); font-variant:small-caps; letter-spacing:var(--ls-smallcaps); }
+    h1.title { font-size:var(--fs-title); font-weight:var(--weight-medium); font-variant:small-caps; letter-spacing:var(--ls-smallcaps); margin:0 0 var(--gap-md) 0; line-height:1.15; }
+    .accent-bar { width:64px; height:4px; background:var(--accent); margin:var(--gap-md) 0; border-radius:2px; }
+    .meta-strip { display:flex; flex-wrap:wrap; gap:var(--gap-md); font-size:var(--fs-meta); color:var(--text-secondary); }
+    .meta-strip span strong { color:var(--text); font-weight:var(--weight-medium); }
+    section { margin-bottom:var(--gap-xl); }
+    h2.section { font-size:var(--fs-section); font-weight:var(--weight-medium); font-variant:small-caps; letter-spacing:var(--ls-smallcaps); margin:0 0 var(--gap-md) 0; }
+    .summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:var(--gap-md); margin-bottom:var(--gap-lg); }
+    .summary .stat { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--card-radius); padding:18px 20px; }
+    .summary .stat .label { font-size:var(--fs-meta); color:var(--text-secondary); font-variant:small-caps; letter-spacing:var(--ls-smallcaps); display:block; margin-bottom:4px; }
+    .summary .stat .value { font-size:32px; font-weight:var(--weight-medium); color:var(--text); line-height:1.1; }
+    .summary .stat .value.ok { color:var(--ok); } .summary .stat .value.warn { color:var(--warn); } .summary .stat .value.err { color:var(--err); }
+    .red-flag { background:var(--tag-delete-bg); border:1px solid var(--err); border-left:4px solid var(--err); border-radius:var(--card-radius); padding:var(--card-pad); margin-bottom:var(--gap-lg); }
+    .red-flag .label { font-variant:small-caps; letter-spacing:var(--ls-smallcaps); color:var(--err); font-weight:var(--weight-medium); margin-bottom:var(--gap-sm); display:block; }
+    .red-flag ul { margin:0; padding-left:20px; } .red-flag li + li { margin-top:4px; }
+    .tag { display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:var(--weight-medium); font-variant:small-caps; letter-spacing:var(--ls-smallcaps); padding:3px 9px; border-radius:999px; white-space:nowrap; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    .tag-fact { background:var(--tag-fact-bg); color:var(--tag-fact-fg); }
+    .tag-commentary { background:var(--tag-commentary-bg); color:var(--tag-commentary-fg); }
+    .tag-delete { background:var(--tag-delete-bg); color:var(--tag-delete-fg); }
+    .tag::before { font-family:var(--font-mono); font-size:11px; }
+    .tag-fact::before { content:"✓"; } .tag-commentary::before { content:"…"; } .tag-delete::before { content:"✕"; }
+    table.report-table { width:100%; border-collapse:collapse; font-size:15px; background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--card-radius); overflow:hidden; }
+    table.report-table th { text-align:left; font-variant:small-caps; letter-spacing:var(--ls-smallcaps); font-weight:var(--weight-medium); font-size:12px; color:var(--text-secondary); background:var(--bg); padding:10px 14px; border-bottom:1px solid var(--surface-border); }
+    table.report-table td { padding:12px 14px; vertical-align:top; border-bottom:1px solid var(--surface-border); }
+    table.report-table tr:last-child td { border-bottom:none; }
+    table.report-table tr:hover { background:rgba(0,0,0,0.015); }
+    table.report-table td.num { font-family:var(--font-mono); color:var(--text-secondary); width:36px; }
+    table.report-table td.method { font-family:var(--font-mono); font-size:13px; color:var(--text-secondary); }
+    p code, li code { background:var(--surface); border:1px solid var(--surface-border); padding:1px 6px; border-radius:4px; font-family:var(--font-mono); font-size:14px; }
+    details { background:var(--surface); border:1px solid var(--surface-border); border-radius:var(--card-radius); padding:12px 16px; margin-bottom:var(--gap-sm); }
+    details[open] { padding-bottom:var(--card-pad); }
+    summary { cursor:pointer; font-weight:var(--weight-medium); font-variant:small-caps; letter-spacing:var(--ls-smallcaps); color:var(--text); }
+    summary:hover { color:var(--accent); }
+    details > *:not(summary) { margin-top:var(--gap-md); }
+    details ul { margin:0; padding-left:20px; }
+    details li + li { margin-top:4px; }
+    footer.report { border-top:1px solid var(--surface-border); padding-top:var(--gap-lg); margin-top:var(--gap-xl); display:flex; justify-content:space-between; flex-wrap:wrap; gap:var(--gap-md); font-size:var(--fs-meta); color:var(--text-secondary); }
+    footer.report a { color:var(--text-secondary); }
+    @media print { :root { --page-pad-x:24px; --page-pad-y:24px; } body { font-size:13px; } a { color:var(--text); } }
+  </style>
+</head>
+<body>
+  <div class="page">
+
+    <header class="report">
+      <div class="topbar">
+        <a href="#" class="logo" aria-label="Softcom Technologies">
+          <span class="logo-mark" aria-hidden="true"></span>
+          <span>Softcom</span>
+        </a>
+        <span class="crumb">Contract-check report · eGov</span>
+      </div>
+      <h1 class="title">Contract-check — residence-certificate slice</h1>
+      <div class="accent-bar" aria-hidden="true"></div>
+      <div class="meta-strip">
+        <span><strong>Slice:</strong> 2026-05-residence-certificate</span>
+        <span><strong>Tribe:</strong> eGov</span>
+        <span><strong>Generated:</strong> 2026-05-15 09:14 CET</span>
+        <span><strong>MD source:</strong> <a href="./contract-check-report.md">contract-check-report.md</a></span>
+      </div>
+    </header>
+
+    <main>
+
+      <section class="summary" aria-label="Report summary">
+        <div class="stat"><span class="label">Facts</span><span class="value ok">14</span></div>
+        <div class="stat"><span class="label">Commentary</span><span class="value">5</span></div>
+        <div class="stat"><span class="label">Deleted</span><span class="value warn">4</span></div>
+        <div class="stat"><span class="label">Red flags</span><span class="value err">3</span></div>
+      </section>
+
+      <section class="red-flag" role="alert" aria-label="Red flags">
+        <span class="label">Red flags · 3</span>
+        <ul>
+          <li>3 facts use <code>manual review gate</code> — automate before merge.</li>
+          <li>1 fact mentions "secure" without a check — propose: auth policy test for canton_agent role.</li>
+          <li>The spec contains no audit-trail claim — Softcom no-go category missing. Add a Gherkin assertion in beat 2.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2 class="section">Tagged statements</h2>
+        <table class="report-table" data-sortable>
+          <thead>
+            <tr><th>#</th><th>Statement</th><th>Tag</th><th>Verification / Note</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="num">1</td>
+              <td>"Anna can issue a residence certificate in &lt;90 seconds end-to-end"</td>
+              <td><span class="tag tag-fact">fact</span></td>
+              <td class="method">gherkin scenario + performance gate (p95 e2e &lt; 90s)</td>
+            </tr>
+            <tr>
+              <td class="num">2</td>
+              <td>"Citizens expect quick service"</td>
+              <td><span class="tag tag-commentary">commentary</span></td>
+              <td>Move to ## Commentary. No rewrite needed.</td>
+            </tr>
+            <tr>
+              <td class="num">3</td>
+              <td>"The code will be clean and maintainable"</td>
+              <td><span class="tag tag-delete">delete</span></td>
+              <td>Aspirational, no enforceable substance.</td>
+            </tr>
+            <tr>
+              <td class="num">4</td>
+              <td>"POST /certificates returns 201 with certId, pdfUrl"</td>
+              <td><span class="tag tag-fact">fact</span></td>
+              <td class="method">openapi contract test</td>
+            </tr>
+            <tr>
+              <td class="num">5</td>
+              <td>"No PII (AVS, full name) appears in application logs"</td>
+              <td><span class="tag tag-fact">fact</span></td>
+              <td class="method">log scanner test (regex: AVS pattern, citizen full name)</td>
+            </tr>
+            <tr>
+              <td class="num">6</td>
+              <td>"We will use React hooks"</td>
+              <td><span class="tag tag-delete">delete</span></td>
+              <td>Implementation detail, not contract.</td>
+            </tr>
+            <tr>
+              <td class="num">7</td>
+              <td>"Issuance form passes axe-core with zero serious/critical violations"</td>
+              <td><span class="tag tag-fact">fact</span></td>
+              <td class="method">axe-core check (WCAG AA)</td>
+            </tr>
+            <tr>
+              <td class="num">8</td>
+              <td>"The certificate payload validates against eCH-0094"</td>
+              <td><span class="tag tag-fact">fact</span></td>
+              <td class="method">schema validator</td>
+            </tr>
+            <tr>
+              <td class="num">9</td>
+              <td>"Re-issuance within 24h returns the existing certificate (idempotency)"</td>
+              <td><span class="tag tag-fact">fact</span></td>
+              <td class="method">gherkin scenario + property test (idempotency)</td>
+            </tr>
+            <tr>
+              <td class="num">10</td>
+              <td>"The audit team prefers Kafka"</td>
+              <td><span class="tag tag-commentary">commentary</span></td>
+              <td>Rationale for ADR-0002. No rewrite needed.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 class="section">Verification distribution</h2>
+        <div class="meta-strip">
+          <span><strong>Distribution:</strong></span>
+          <span>gherkin · 6</span>
+          <span>openapi · 3</span>
+          <span>schema · 2</span>
+          <span>axe-core · 1</span>
+          <span>performance · 1</span>
+          <span>log scanner · 1</span>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="section">Commentary &amp; removed</h2>
+        <details>
+          <summary>Commentary (5 items)</summary>
+          <ul>
+            <li>"Citizens expect quick service." <em>(context, not contract)</em></li>
+            <li>"The audit team prefers Kafka." <em>(rationale for ADR-0002)</em></li>
+            <li>"This is the canton of Vaud's priority for 2026." <em>(business context)</em></li>
+            <li>"Anna is the typical user persona." <em>(persona reference)</em></li>
+            <li>"The deadline is end of Q2." <em>(planning context)</em></li>
+          </ul>
+        </details>
+        <details>
+          <summary>Removed during contract-check (4 items)</summary>
+          <ul>
+            <li>"The code will be clean and maintainable" — aspirational, no enforceable substance.</li>
+            <li>"We will use React hooks" — implementation detail, not contract.</li>
+            <li>"The system should be performant" — duplicates statement #1, vague form.</li>
+            <li>"Best practices will be followed" — truism.</li>
+          </ul>
+        </details>
+      </section>
+
+    </main>
+
+    <footer class="report">
+      <span><a href="https://www.softcom.pro">softcom.pro</a> · Facts-First v0.3.0 · Renderer v0.1.0</span>
+      <span>Generated 2026-05-15 09:14 CET · This HTML is a view of the canonical MD source.</span>
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      document.querySelectorAll('table.report-table[data-sortable] th').forEach(function (th, idx) {
+        th.style.cursor = 'pointer';
+        th.title = 'Click to sort';
+        th.addEventListener('click', function () {
+          var tbody = th.closest('table').tBodies[0];
+          var rows = Array.prototype.slice.call(tbody.rows);
+          var asc = th.dataset.asc !== 'true';
+          th.dataset.asc = asc ? 'true' : 'false';
+          rows.sort(function (a, b) {
+            var av = a.cells[idx].innerText.trim();
+            var bv = b.cells[idx].innerText.trim();
+            var an = parseFloat(av), bn = parseFloat(bv);
+            if (!isNaN(an) && !isNaN(bn)) return asc ? an - bn : bn - an;
+            return asc ? av.localeCompare(bv) : bv.localeCompare(av);
+          });
+          rows.forEach(function (r) { tbody.appendChild(r); });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

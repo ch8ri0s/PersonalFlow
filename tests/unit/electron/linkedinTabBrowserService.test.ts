@@ -81,6 +81,15 @@ vi.mock('electron', () => {
   return {
     WebContentsView: WebContentsViewMock,
     BrowserWindow: vi.fn(),
+    // `readProfileFields` loads the shared-extractor bundle via
+    // `app.isPackaged` + `app.getAppPath()`. Under vitest we resolve
+    // to the project root so the real committed bundle file at
+    // `extensions/linkedin/content/_shared-extractor.bundle.js` is
+    // reachable from disk without packaging.
+    app: {
+      isPackaged: false,
+      getAppPath: vi.fn().mockReturnValue(process.cwd()),
+    },
     session: {
       fromPartition: electronMockState.fromPartition,
     },
@@ -453,6 +462,81 @@ describe('LinkedInTabBrowserService', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(onSignIn).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * LinkedIn fires intermediate top-frame `did-navigate` events through
+   * its click-tracking / affiliate domain `*.ns1p.net` when the user
+   * follows certain links. Those URLs are not pages the user lands on;
+   * they're transient hops. Surfacing them in the renderer breaks two
+   * surfaces:
+   *   1. The chrome bar's URL indicator flickers to a non-LinkedIn host.
+   *   2. The "Save URL" gate can no longer match the displayed page
+   *      against the contact's saved URL (so the bar stays expanded
+   *      even though the user IS on the saved profile).
+   * The service filters these at the navigation-handler boundary.
+   */
+  describe('navigation event tracking-host filter', () => {
+    it('does NOT emit navigation for tracking redirects (cs.ns1p.net)', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+
+      const onNavigation = vi.fn();
+      service.on('navigation', onNavigation);
+
+      electronMockState.navigationHandlers.didNavigate!(
+        {},
+        'https://cs.ns1p.net/abc123'
+      );
+      // Also covers in-page navigation events going through trackers.
+      electronMockState.navigationHandlers.didNavigateInPage!(
+        {},
+        'https://other-tracker.example.com/'
+      );
+
+      expect(onNavigation).not.toHaveBeenCalled();
+    });
+
+    it('still emits navigation for linkedin.com and subdomains', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+
+      const onNavigation = vi.fn();
+      service.on('navigation', onNavigation);
+
+      electronMockState.navigationHandlers.didNavigate!(
+        {},
+        'https://www.linkedin.com/in/petar-photos/'
+      );
+
+      expect(onNavigation).toHaveBeenCalledWith({
+        url: 'https://www.linkedin.com/in/petar-photos/',
+        isInPage: false,
+      });
+    });
+
+    it('getCurrentUrl() keeps the last linkedin.com URL across a tracking hop', async () => {
+      const win = makeFakeWindow();
+      await service.attach(win as any, bounds());
+      const view = win.contentView.children[0];
+
+      // First, a legitimate LinkedIn navigation.
+      electronMockState.navigationHandlers.didNavigate!(
+        {},
+        'https://www.linkedin.com/in/petar-photos/'
+      );
+      // Then a tracking redirect — webContents.getURL() now reports the
+      // tracker URL, but the service should keep the LinkedIn URL.
+      view.webContents.url = 'https://cs.ns1p.net/abc123';
+      electronMockState.navigationHandlers.didNavigate!(
+        {},
+        'https://cs.ns1p.net/abc123'
+      );
+
+      expect(service.getCurrentUrl()).toBe(
+        'https://www.linkedin.com/in/petar-photos/'
+      );
     });
   });
 

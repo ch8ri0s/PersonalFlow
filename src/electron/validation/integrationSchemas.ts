@@ -68,6 +68,73 @@ export const linkedInSearchWithManualSelectionSchema = z.object({
     .optional(),
 });
 
+// ===== LINKEDIN TAB OPERATION SCHEMAS (Story 44.1) =====
+// Embedded WebContentsView for inline LinkedIn profiles. Channels live
+// under `kg:linkedin-tab:*` and are intentionally separate from the
+// LinkedIn plugin's `linkedin:*` namespace (see Epic 44 Architecture
+// Decision in the story spec).
+const linkedInTabBoundsSchema = z
+  .object({
+    x: z.number().finite().min(0),
+    y: z.number().finite().min(0),
+    width: z.number().finite().positive(),
+    height: z.number().finite().positive(),
+  })
+  .strict();
+
+export const linkedInTabAttachSchema = z
+  .object({
+    contactId: z.string().min(1),
+    bounds: linkedInTabBoundsSchema,
+  })
+  .strict();
+
+export const linkedInTabDetachSchema = z.object({}).strict();
+export const linkedInTabDestroySchema = z.object({}).strict();
+export const linkedInTabStatusSchema = z.object({}).strict();
+export const linkedInTabSignOutSchema = z.object({}).strict();
+
+export const linkedInTabResizeSchema = z
+  .object({
+    bounds: linkedInTabBoundsSchema,
+  })
+  .strict();
+
+// Story 44.2: one new channel — navigate the embedded view to a
+// people-search URL pre-filled from the contact's name + current
+// employment. The handler resolves the contact via injected services.
+export const linkedInTabNavigateSearchSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
+// Story 44.3: opt-in diff against the contact's stored employment.
+// `check-updates` reads the BrowserView's DOM (narrow: company +
+// jobTitle only) and returns the diff payload to the renderer for the
+// preview card.
+export const linkedInTabCheckUpdatesSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
+// `apply-diff` performs the user-confirmed write. Both apply fields
+// optional — when both are omitted, the handler records the
+// `linkedin_diff_checked_at` observation only (no-changes path).
+export const linkedInTabApplyDiffSchema = z
+  .object({
+    contactId: z.string().min(1),
+    applyCompany: z.string().min(1).optional(),
+    applyJobTitle: z.string().min(1).optional(),
+    // Story 44.4 — contact-entity scalars. Same `optional + min(1)`
+    // semantics as the Story 44.3 relation-level fields: when omitted,
+    // the field is skipped; when supplied, it's written.
+    applyHeadline: z.string().min(1).optional(),
+    applyLocation: z.string().min(1).optional(),
+  })
+  .strict();
+
 // ===== GMAIL OPERATION SCHEMAS =====
 export const gmailGetStatusSchema = z.object({});
 
@@ -296,6 +363,18 @@ export const linkedInSchemas = {
   openExtensionFolder: linkedInOpenExtensionFolderSchema,
 };
 
+export const linkedInTabSchemas = {
+  attach: linkedInTabAttachSchema,
+  detach: linkedInTabDetachSchema,
+  destroy: linkedInTabDestroySchema,
+  status: linkedInTabStatusSchema,
+  signOut: linkedInTabSignOutSchema,
+  resize: linkedInTabResizeSchema,
+  navigateSearch: linkedInTabNavigateSearchSchema,
+  checkUpdates: linkedInTabCheckUpdatesSchema,
+  applyDiff: linkedInTabApplyDiffSchema,
+};
+
 export const gmailSchemas = {
   getStatus: gmailGetStatusSchema,
   startOAuth: gmailStartOAuthSchema,
@@ -342,4 +421,25 @@ export const macContactsSchemas = {
   resolveAllConflicts: macContactsResolveAllConflictsSchema,
   retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
   setAutoSync: z.object({ enabled: z.boolean() }),
+};
+
+// ===== CALENDAR OPERATION SCHEMAS =====
+// All six channels currently take no parameters — calendar v1 reuses the
+// Gmail integration entity for account scoping. Each schema is `.strict()`
+// so accidental future params surface as validation errors instead of
+// silently routing through the handler.
+export const calendarConnectSchema = z.object({}).strict();
+export const calendarDisconnectSchema = z.object({}).strict();
+export const calendarGetStatusSchema = z.object({}).strict();
+export const calendarSyncNowSchema = z.object({}).strict();
+export const calendarListCalendarsSchema = z.object({}).strict();
+export const calendarRefreshSchema = z.object({}).strict();
+
+export const calendarSchemas = {
+  connect: calendarConnectSchema,
+  disconnect: calendarDisconnectSchema,
+  getStatus: calendarGetStatusSchema,
+  syncNow: calendarSyncNowSchema,
+  listCalendars: calendarListCalendarsSchema,
+  refresh: calendarRefreshSchema,
 };

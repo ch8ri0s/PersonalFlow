@@ -5,7 +5,7 @@ import { ArrowLeft, CheckCircle2, AlertCircle, UserPlus } from 'lucide-react';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { workflowContactClient } from '../../ipc/clients';
-import { validateEmail } from '../../../../shared/validation/contactFields';
+import { isValidEmail } from '../../../../shared/validation/field';
 
 type FormState = 'form' | 'success' | 'error';
 
@@ -59,10 +59,7 @@ export const ManualOnboarding: React.FC = () => {
       newErrors.firstName = t('onboarding.manual.validation.nameRequired');
     }
 
-    if (
-      formData.email.trim() &&
-      !validateEmail(formData.email.trim()).valid
-    ) {
+    if (formData.email.trim() && !isValidEmail(formData.email.trim())) {
       newErrors.email = t('onboarding.manual.validation.emailInvalid');
     }
 

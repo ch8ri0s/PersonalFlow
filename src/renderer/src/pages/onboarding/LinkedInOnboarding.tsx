@@ -15,6 +15,7 @@ import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 import { useLinkedInExtensionStatus } from '../../hooks/app/useLinkedInExtensionStatus';
 import { useLinkedInFirstImport } from '../../hooks/app/useLinkedInFirstImport';
+import { useOpenLinkedInExtensionFolder } from '../../hooks/app/useOpenLinkedInExtensionFolder';
 
 /** Wizard step identifiers */
 type WizardStep = 'install' | 'connect' | 'capture';
@@ -71,14 +72,9 @@ export const LinkedInOnboarding: React.FC = () => {
     }
   }, [isServerReady, step]);
 
-  const handleOpenExtensionFolder = useCallback(async () => {
-    try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('linkedin:openExtensionFolder', {});
-    } catch {
-      // Best-effort — user can navigate manually
-    }
-  }, []);
+  const handleOpenExtensionFolder = useOpenLinkedInExtensionFolder(
+    'onboarding.linkedin.install'
+  );
 
   const handleAlreadyInstalled = useCallback(() => {
     setStep('connect');

@@ -7,6 +7,8 @@
  */
 
 import * as fs from 'fs';
+import type { CountryCode } from 'libphonenumber-js';
+
 import { BaseService } from '../../BaseService';
 import type { DatabaseService } from '../../../types/services';
 import type { RepositoryManager } from '../../../repositories/RepositoryManager';
@@ -16,15 +18,17 @@ import type {
   ValidationError,
   ContactImportData,
 } from '../../../types/bulkImport';
-import {
-  validateEmail,
-  normalizeEmail,
-  validatePhone,
-  isEmpty,
-  findDuplicates,
-} from '../../../utils/validationUtils';
+import { Email, Phone } from '../../../shared/validation/field';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { escapeCsvValue } from '../../../utils/csvUtils';
+import { normalizeEmailForMatch } from './duplicateMatchStrategies';
+
+/** Lightweight empty-input predicate (null/undefined/whitespace-only string). */
+function isEmpty(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'string') return value.trim().length === 0;
+  return false;
+}
 
 export class ValidationService extends BaseService {
   constructor(db: DatabaseService, repositoryManager: RepositoryManager) {
@@ -55,19 +59,21 @@ export class ValidationService extends BaseService {
         };
       }
 
-      const isValid = validateEmail(email);
-      if (!isValid) {
+      const r = Email.check(email, { required: true });
+      if (!r.ok || r.value === null) {
+        const message = r.ok
+          ? 'Invalid email format'
+          : (r.issues[0]?.message ?? 'Invalid email format');
         return {
           success: false,
-          error: 'Invalid email format',
-          data: { valid: false, error: 'Invalid email format' },
+          error: message,
+          data: { valid: false, error: message },
         };
       }
 
-      const normalized = normalizeEmail(email);
       return {
         success: true,
-        data: { valid: true, normalized },
+        data: { valid: true, normalized: r.value },
       };
     } catch (error) {
       return {
@@ -99,15 +105,21 @@ export class ValidationService extends BaseService {
         };
       }
 
-      const result = validatePhone(phone, defaultCountry as any);
-      if (!result.is_valid) {
+      const r = Phone.check(phone, {
+        required: true,
+        defaultCountry: defaultCountry as CountryCode,
+      });
+      if (!r.ok || r.value === null) {
+        const message = r.ok
+          ? 'Invalid phone number format'
+          : (r.issues[0]?.message ?? 'Invalid phone number format');
         return {
           success: false,
-          error: 'Invalid phone number format',
+          error: message,
           data: {
             valid: false,
-            display: result.display,
-            error: 'Invalid phone number format',
+            display: phone,
+            error: message,
           },
         };
       }
@@ -116,8 +128,8 @@ export class ValidationService extends BaseService {
         success: true,
         data: {
           valid: true,
-          normalized: result.normalized || undefined,
-          display: result.display,
+          normalized: r.value,
+          display: Phone.format(r.value, 'international'),
         },
       };
     } catch (error) {
@@ -137,8 +149,11 @@ export class ValidationService extends BaseService {
     defaultCountry: string = 'US'
   ): ServiceResult<string> {
     try {
-      const result = validatePhone(phone, defaultCountry as any);
-      if (!result.is_valid || !result.normalized) {
+      const r = Phone.check(phone, {
+        required: true,
+        defaultCountry: defaultCountry as CountryCode,
+      });
+      if (!r.ok || r.value === null) {
         return {
           success: false,
           error: 'Cannot normalize invalid phone number',
@@ -148,7 +163,7 @@ export class ValidationService extends BaseService {
 
       return {
         success: true,
-        data: result.normalized,
+        data: r.value,
       };
     } catch (error) {
       return {
@@ -261,29 +276,34 @@ export class ValidationService extends BaseService {
   > {
     return safeExecute(
       async () => {
-        // Find duplicates by email (exact match)
-        const emailDuplicates = findDuplicates(
-          rows.map((row, index) => ({ index, row })),
-          (item) => {
-            const email = item.row.email;
-            return email && !isEmpty(email) ? normalizeEmail(email) : '';
-          }
-        );
+        // Group rows by normalized email (preserves invalid emails for
+        // match-time comparison — see normalizeEmailForMatch contract).
+        const grouped = new Map<
+          string,
+          Array<{ index: number; data: ContactImportData }>
+        >();
 
-        // Convert to output format
+        rows.forEach((row, index) => {
+          const email = row.email;
+          if (!email || isEmpty(email)) return;
+          const key = normalizeEmailForMatch(email);
+          const existing = grouped.get(key) ?? [];
+          existing.push({ index, data: row });
+          grouped.set(key, existing);
+        });
+
         const duplicateGroups: Array<{
           duplicateKey: string;
           rows: Array<{ index: number; data: ContactImportData }>;
         }> = [];
 
-        for (const [email, items] of emailDuplicates.entries()) {
-          duplicateGroups.push({
-            duplicateKey: email,
-            rows: items.map((item) => ({
-              index: item.index,
-              data: item.row,
-            })),
-          });
+        for (const [email, items] of grouped.entries()) {
+          if (items.length > 1) {
+            duplicateGroups.push({
+              duplicateKey: email,
+              rows: items,
+            });
+          }
         }
 
         return duplicateGroups;

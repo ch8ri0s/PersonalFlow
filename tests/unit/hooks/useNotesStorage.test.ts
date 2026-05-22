@@ -107,10 +107,7 @@ describe('useNotesStorage', () => {
 
     expect(result.current.notesInfo?.notesPath).toBe(newPath);
     expect(result.current.actionError).toBeNull();
-    expect(mockInvoke).toHaveBeenCalledWith(
-      'kg:settings:changeNotesPath',
-      {}
-    );
+    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:changeNotesPath', {});
   });
 
   it('should not set actionError when user cancels folder picker', async () => {
@@ -195,10 +192,7 @@ describe('useNotesStorage', () => {
       await result.current.showInFolder();
     });
 
-    expect(mockInvoke).toHaveBeenCalledWith(
-      'kg:settings:showNotesFolder',
-      {}
-    );
+    expect(mockInvoke).toHaveBeenCalledWith('kg:settings:showNotesFolder', {});
     expect(result.current.actionError).toBeNull();
   });
 

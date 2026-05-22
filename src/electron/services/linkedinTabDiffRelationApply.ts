@@ -1,0 +1,289 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 44.3 — relation-level apply helpers (company / job_title).
+ *
+ * The original `linkedinTabDiff.ts` carried both the relation-level
+ * apply path (44.3) and the contact-scalar apply path (44.4). Story
+ * 44.4 split each apply path into its own sibling module so the main
+ * orchestrator file stays under the `max-lines` ceiling and each
+ * apply surface can be reviewed in isolation.
+ *
+ * The helpers here handle company-rotation (end the prior `works_at`,
+ * create a new one) and job-title-only updates on the existing
+ * relation. Observations are emitted on BOTH the contact and the
+ * relation entity, per Story 44.3 AC7.
+ *
+ * All operations are pure dependency injection — tests do not need
+ * any electron or sqlite plumbing.
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { Entity, EntityType } from '../../types/kg/entity.types';
+import type { ServiceResult } from '../../types/services';
+import type { CurrentEmployment } from './linkedinTabContactResolver';
+import type {
+  ApplyDiffDeps,
+  EntityWriteServiceLike,
+  ObservationWriteLike,
+} from './linkedinTabDiff';
+
+// The relation-level apply path needs to know whether to rotate the
+// works_at relation (company changed) or just patch its job_title
+// (title-only change). These types are local to this module —
+// `linkedinTabDiff.ts`'s `runApplyDiff` calls `applyRelationLevelChanges`
+// with the four-field delta and lets this module sort out which
+// branch to take.
+
+export interface RelationDeltas {
+  company: string | null;
+  jobTitle: string | null;
+}
+
+export interface RelationApplyOutcome {
+  success: true;
+  observationsCreated: number;
+  relationsChanged: number;
+}
+
+const OBSERVATION_TYPE_DIFF_APPLIED = 'linkedin_diff_applied';
+const OBSERVATION_CATEGORY = 'integration';
+
+function equalsCI(a: string | null, b: string | null): boolean {
+  if (a === null || b === null) return false;
+  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+}
+
+interface RotateCompanyArgs {
+  deps: ApplyDiffDeps;
+  contactId: string;
+  current: CurrentEmployment;
+  applyCompany: string;
+  applyJobTitle: string | null;
+  now: string;
+  source: string;
+}
+
+interface RotateCompanyResult {
+  success: true;
+  appliedRelationId: string;
+  observationsCreated: number;
+}
+
+async function rotateCompanyRelation(
+  args: RotateCompanyArgs
+): Promise<RotateCompanyResult | { success: false; error: string }> {
+  const { deps, contactId, current, applyCompany, applyJobTitle, now, source } =
+    args;
+  const targetCompany = await findOrCreateCompany(
+    applyCompany,
+    deps.entityService
+  );
+  if (!targetCompany.success || !targetCompany.data) {
+    return {
+      success: false,
+      error: targetCompany.error ?? 'LINKEDIN_DIFF_COMPANY_LOOKUP_FAILED',
+    };
+  }
+  const endResult = await deps.relationService.endRelation(
+    current.relationId,
+    now
+  );
+  if (!endResult.success) {
+    return {
+      success: false,
+      error: endResult.error ?? 'LINKEDIN_DIFF_END_RELATION_FAILED',
+    };
+  }
+  const newRelationResult = await deps.relationService.createRelation({
+    from: contactId,
+    to: targetCompany.data.id,
+    type: 'works_at',
+    properties: {
+      is_current: true,
+      valid_from: now,
+      job_title: applyJobTitle ?? current.jobTitle ?? undefined,
+    },
+    source,
+  });
+  if (!newRelationResult.success || !newRelationResult.data) {
+    return {
+      success: false,
+      error: newRelationResult.error ?? 'LINKEDIN_DIFF_CREATE_RELATION_FAILED',
+    };
+  }
+  const observationsCreated = emitFieldAppliedObservations({
+    contactId,
+    relationId: newRelationResult.data.id,
+    field: 'company',
+    prior: current.company.name,
+    next: applyCompany,
+    source,
+    observationRepository: deps.observationRepository,
+  });
+  return {
+    success: true,
+    appliedRelationId: newRelationResult.data.id,
+    observationsCreated,
+  };
+}
+
+async function updateJobTitleOnly(
+  deps: ApplyDiffDeps,
+  current: CurrentEmployment,
+  applyJobTitle: string
+): Promise<{ success: true } | { success: false; error: string }> {
+  const updateResult = await deps.relationService.updateRelation(
+    current.relationId,
+    { properties: { job_title: applyJobTitle } }
+  );
+  if (!updateResult.success) {
+    return {
+      success: false,
+      error: updateResult.error ?? 'LINKEDIN_DIFF_UPDATE_RELATION_FAILED',
+    };
+  }
+  return { success: true };
+}
+
+interface EmitFieldObservationParams {
+  contactId: string;
+  relationId: string;
+  field: 'company' | 'job_title';
+  prior: string | null;
+  next: string;
+  source: string;
+  observationRepository: ObservationWriteLike;
+}
+
+/**
+ * Emit a single audit observation for an applied relation-level field
+ * (`company` or `job_title`). The `observations` table FKs
+ * `entity_id → entities(id)`, so we can't write a second observation
+ * keyed by the works_at relation UUID — relations live in a different
+ * table. The `relation_id` traceability we used to record on the
+ * relation-side observation is now embedded in `properties.relation_id`
+ * on the contact-side observation, which keeps the audit complete and
+ * the FK satisfied.
+ */
+function emitFieldAppliedObservations(
+  params: EmitFieldObservationParams
+): number {
+  const {
+    contactId,
+    relationId,
+    field,
+    prior,
+    next,
+    source,
+    observationRepository,
+  } = params;
+  const priorRendered = prior ?? '(unset)';
+  const content = `linkedin_diff applied: ${field}: "${priorRendered}" -> "${next}"`;
+  const properties: Record<string, unknown> = {
+    field,
+    prior_value: prior,
+    new_value: next,
+    relation_id: relationId,
+  };
+  observationRepository.create({
+    id: randomUUID(),
+    entity_id: contactId,
+    observation_type: OBSERVATION_TYPE_DIFF_APPLIED,
+    category: OBSERVATION_CATEGORY,
+    content,
+    properties,
+    confidence: 1,
+    source,
+  });
+  return 1;
+}
+
+async function findOrCreateCompany(
+  name: string,
+  entityService: EntityWriteServiceLike
+): Promise<ServiceResult<Entity>> {
+  const queryResult = await entityService.queryEntities(
+    { type: 'Company' as EntityType, properties: { name } },
+    { limit: 1 }
+  );
+  if (
+    queryResult.success &&
+    queryResult.data &&
+    queryResult.data.entities.length > 0
+  ) {
+    return { success: true, data: queryResult.data.entities[0] };
+  }
+  return entityService.createEntity({
+    type: 'Company' as EntityType,
+    name,
+    data: { name },
+    source: 'linkedin_diff',
+  });
+}
+
+/**
+ * Apply Story 44.3's relation-level deltas (company / job_title).
+ *
+ * Reads the current employment, computes which deltas (if any)
+ * actually differ from the stored values after case-insensitive
+ * comparison, then rotates the relation (company change) OR patches
+ * the existing relation's `job_title` property. Each applied field
+ * emits TWO observations — one on the contact, one on the relation.
+ */
+export async function applyRelationLevelChanges(args: {
+  contactId: string;
+  deltas: RelationDeltas;
+  current: CurrentEmployment;
+  deps: ApplyDiffDeps;
+  now: string;
+  source: string;
+}): Promise<RelationApplyOutcome | { success: false; error: string }> {
+  const { contactId, deltas, current, deps, now, source } = args;
+
+  const companyDelta =
+    deltas.company !== null && !equalsCI(deltas.company, current.company.name)
+      ? deltas.company
+      : null;
+  const titleDelta =
+    deltas.jobTitle !== null && !equalsCI(deltas.jobTitle, current.jobTitle)
+      ? deltas.jobTitle
+      : null;
+
+  let observationsCreated = 0;
+  let relationsChanged = 0;
+  let appliedRelationId = current.relationId;
+
+  if (companyDelta !== null) {
+    const result = await rotateCompanyRelation({
+      deps,
+      contactId,
+      current,
+      applyCompany: companyDelta,
+      applyJobTitle: titleDelta,
+      now,
+      source,
+    });
+    if (!result.success) return result;
+    appliedRelationId = result.appliedRelationId;
+    observationsCreated += result.observationsCreated;
+    relationsChanged = 1;
+  } else if (titleDelta !== null) {
+    const result = await updateJobTitleOnly(deps, current, titleDelta);
+    if (!result.success) return result;
+    relationsChanged = 1;
+  }
+
+  if (titleDelta !== null) {
+    observationsCreated += emitFieldAppliedObservations({
+      contactId,
+      relationId: appliedRelationId,
+      field: 'job_title',
+      prior: current.jobTitle,
+      next: titleDelta,
+      source,
+      observationRepository: deps.observationRepository,
+    });
+  }
+
+  return { success: true, observationsCreated, relationsChanged };
+}

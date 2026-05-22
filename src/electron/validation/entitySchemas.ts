@@ -3,7 +3,12 @@
  * Entity CRUD and type-specific validation schemas.
  */
 import { z } from 'zod';
-import { uuidSchema, entityTypeSchema, emailSchema } from './commonSchemas';
+import {
+  uuidSchema,
+  entityTypeSchema,
+  emailSchema,
+  urlSchema,
+} from './commonSchemas';
 
 export const entityCreateSchema = z.object({
   type: entityTypeSchema,
@@ -39,11 +44,11 @@ const contactUpdateDataSchema = z
     title: z.string().max(255).optional(),
     job_title: z.string().max(255).optional(),
     bio: z.string().max(10000).optional(),
-    linkedin_url: z.string().url().optional().or(z.literal('')),
+    linkedin_url: urlSchema.optional().or(z.literal('')),
     company: z.string().max(255).optional(),
     company_id: uuidSchema.optional(),
     location: z.string().max(500).optional(),
-    website: z.string().url().optional().or(z.literal('')),
+    website: urlSchema.optional().or(z.literal('')),
     notes: z.string().max(10000).optional(),
   })
   .passthrough(); // Allow additional fields for flexibility
@@ -77,7 +82,7 @@ const companyUpdateDataSchema = z
     name: z.string().min(1).max(255).optional(),
     industry: z.string().max(255).optional(),
     size: z.string().max(50).optional(),
-    website: z.string().url().optional().or(z.literal('')),
+    website: urlSchema.optional().or(z.literal('')),
     description: z.string().max(5000).optional(),
     location: z.string().max(500).optional(),
     founded: z.string().max(50).optional(),
@@ -88,13 +93,26 @@ const companyUpdateDataSchema = z
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const genericUpdateDataSchema = z.record(z.string(), z.any());
 
-// Update schema with optional type field for backward compatibility
-// When type is provided, apply type-specific validation
+// Update schema with optional type field for backward compatibility.
+// When `type` is provided, apply type-specific validation.
+// When `observation` is provided, the handler atomically records an
+// audit observation on the contact entity alongside the update (P10 —
+// originally deferred from Story 44.2's Save URL flow which wanted an
+// audit row but had no IPC hook to produce one).
 export const entityUpdateSchema = z
   .object({
     id: uuidSchema,
     type: entityTypeSchema.optional(), // Optional for backward compatibility
     data: z.record(z.string(), z.any()),
+    observation: z
+      .object({
+        type: z.string().min(1),
+        category: z.string().min(1).optional(),
+        content: z.string().min(1),
+        source: z.string().min(1),
+        properties: z.record(z.string(), z.unknown()).optional(),
+      })
+      .optional(),
   })
   .superRefine((val, ctx) => {
     // Apply type-specific validation if type is provided

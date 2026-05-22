@@ -18,6 +18,8 @@ import {
   type MergeHistory,
 } from '../../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import { writeProvenanceFromMerge } from './merge/mergeProvenanceHelpers';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
 import { MergeHistoryService } from './merge/MergeHistoryService';
@@ -51,6 +53,7 @@ export class EntityMergeService extends BaseService {
   private transactionManager: TransactionManager;
   private mergeHistoryRepo: MergeHistoryRepository;
   private snapshotRepo: ContactSnapshotRepository;
+  private fieldProvenanceRepo: FieldProvenanceRepository;
   private validationService: MergeValidationService;
   private snapshotService: MergeSnapshotService;
   private historyService: MergeHistoryService;
@@ -67,6 +70,7 @@ export class EntityMergeService extends BaseService {
     this.transactionManager = dependencies.transactionManager;
     this.mergeHistoryRepo = dependencies.mergeHistoryRepo;
     this.snapshotRepo = dependencies.snapshotRepo;
+    this.fieldProvenanceRepo = dependencies.fieldProvenanceRepo;
 
     // Initialize helper services
     this.validationService = new MergeValidationService(
@@ -215,6 +219,13 @@ export class EntityMergeService extends BaseService {
               }
             );
           }
+
+          // Persist field provenance in same transaction (throws → rolls back)
+          writeProvenanceFromMerge(
+            this.fieldProvenanceRepo,
+            primary_entity_id,
+            [primary, ...duplicates]
+          );
 
           const result: EntityMergeResult = {
             merged_entity: updateResult.data,

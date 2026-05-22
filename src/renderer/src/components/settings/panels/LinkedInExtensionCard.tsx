@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { FC, useCallback } from 'react';
+import { FC } from 'react';
 import { CheckCircle, FolderOpen, HelpCircle } from 'lucide-react';
 import { Badge, Button } from '../../../ui';
 import { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
 import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
+import { useOpenLinkedInExtensionFolder } from '../../../hooks/app/useOpenLinkedInExtensionFolder';
 
 /** LinkedIn extension card — sideloading UI with help link */
 const LinkedInExtensionCard: FC<{
@@ -13,15 +14,9 @@ const LinkedInExtensionCard: FC<{
   const { tSettings } = useTranslation();
   const { icon: Icon, name } = service;
   const { isServerReady } = useLinkedInExtensionStatus();
-
-  const handleOpenExtensionFolder = useCallback(async () => {
-    try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      await window.kg.invoke('linkedin:openExtensionFolder', {});
-    } catch {
-      // Best-effort — user can navigate manually
-    }
-  }, []);
+  const handleOpenExtensionFolder = useOpenLinkedInExtensionFolder(
+    'settings.linkedinExtension'
+  );
 
   return (
     <div

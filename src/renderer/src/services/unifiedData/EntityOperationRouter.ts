@@ -7,10 +7,7 @@
  *
  * Phase 2.3a split — extracted from UnifiedDataService.ts.
  */
-import {
-  entityDirectClient,
-  searchClient,
-} from '../../ipc/clients';
+import { entityDirectClient, searchClient } from '../../ipc/clients';
 import type { UnifiedQuery, EntityType } from './UnifiedDataFacade.types';
 
 /**

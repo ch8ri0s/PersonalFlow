@@ -165,9 +165,9 @@ describe('ManualOnboarding page', () => {
 
       // contact_data MUST be non-empty post-parse — this is the
       // bug-class-defeating assertion.
-      expect(
-        Object.keys(parseResult.data.contact_data).length
-      ).toBeGreaterThan(0);
+      expect(Object.keys(parseResult.data.contact_data).length).toBeGreaterThan(
+        0
+      );
       expect(parseResult.data.contact_data.first_name).toBe('Alice');
       expect(parseResult.data.contact_data.last_name).toBe('Anders');
       expect(parseResult.data.contact_data.email).toBe('alice@example.com');

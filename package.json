@@ -1,6 +1,6 @@
 {
   "name": "personalflow",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
@@ -51,7 +51,9 @@
     "build:signed:sectigo": "cross-env NODE_ENV=production TIMESTAMP_SERVER=http://timestamp.sectigo.com npm run build:signed",
     "build:electron": "node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build",
     "build:renderer": "electron-vite build --mode=renderer",
+    "build:extension-bundle": "node -e \"import('./scripts/build-extension-bundle.mjs').then(m => m.runCli())\"",
     "build:mcp": "npm run test:mcp && tsc -p tsconfig.mcp.json && echo '{\"type\":\"commonjs\"}' > dist-mcp/package.json",
+    "build:extension-zip": "node scripts/build-extension-zip.cjs",
     "build:publish": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=always",
     "build:draft": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=draft",
     "build:mac": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --mac",
@@ -76,6 +78,7 @@
     "check:deps": "npx depcheck",
     "check:circular": "npx madge --circular src/",
     "check:legacy": "node scripts/check-legacy-markers.cjs",
+    "check:repo-coverage": "node scripts/check-repository-test-coverage.cjs",
     "workflows:apply": "node scripts/manage-workflows.js apply",
     "workflows:list": "node scripts/manage-workflows.js list",
     "workflows:enable": "node scripts/manage-workflows.js enable",
@@ -344,7 +347,7 @@
     "zustand": "^5.0.11"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^0.82.0",
+    "@anthropic-ai/sdk": "^0.98.0",
     "@axe-core/playwright": "^4.11.1",
     "@chromatic-com/storybook": "^5.0.1",
     "@electron/rebuild": "^4.0.3",

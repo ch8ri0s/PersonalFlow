@@ -13,10 +13,7 @@
  */
 import { logger } from '../../utils/logger';
 import { contactStreamlinedClient } from '../../ipc/clients';
-import type {
-  QueryResult,
-  UnifiedQuery,
-} from './UnifiedDataFacade.types';
+import type { QueryResult, UnifiedQuery } from './UnifiedDataFacade.types';
 import type { UnifiedDataCache } from './UnifiedDataCache';
 import type { UnifiedDataSubscriptionManager } from './UnifiedDataSubscriptionManager';
 
@@ -68,13 +65,9 @@ export class WorkflowOperationRouter {
       show_confirmation:
         rawOptions.show_confirmation ?? rawOptions.showConfirmation ?? false,
       duplicate_threshold:
-        rawOptions.duplicate_threshold ??
-        rawOptions.duplicateThreshold ??
-        0.7,
+        rawOptions.duplicate_threshold ?? rawOptions.duplicateThreshold ?? 0.7,
       auto_merge_threshold:
-        rawOptions.auto_merge_threshold ??
-        rawOptions.autoMergeThreshold ??
-        0.9,
+        rawOptions.auto_merge_threshold ?? rawOptions.autoMergeThreshold ?? 0.9,
       create_missing_companies:
         rawOptions.create_missing_companies ??
         rawOptions.createMissingCompanies ??

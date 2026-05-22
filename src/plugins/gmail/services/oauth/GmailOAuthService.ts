@@ -32,7 +32,7 @@ import type {
   Entity,
 } from '../../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
-import type { SecureStorage } from '../../../core/ElectronConnectorContext';
+import type { SecureStorage } from '../../../core/types';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
 import {
   buildAuthUrl,

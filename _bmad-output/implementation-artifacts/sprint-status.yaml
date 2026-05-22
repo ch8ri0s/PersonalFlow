@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-03 # updated: 5-14 done (epic 5 follow-up complete)
+last_updated: 2026-05-14 # 44-4 in-progress (Task 1: shared profile extractor module)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -357,19 +357,20 @@ development_status:
   37-2-outlook-architecture-spike-people-api-vs-mail-api: backlog
   epic-37-retrospective: optional
 
-  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (4 stories)
+  # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (5 stories)
   epic-38: in-progress
-  38-1-extraction-engine-and-fast-confirmation: in-progress
-  38-2-event-notes-and-tags-and-batch-extraction: ready-for-dev
-  38-3-multi-turn-conversation-and-enrichment: ready-for-dev
-  38-4-enhanced-llm-modes-and-nl-queries: ready-for-dev
+  38-1-extraction-engine-and-fast-confirmation: review
+  38-2-event-notes-and-tags-and-batch-extraction: review
+  38-3-multi-turn-conversation-and-enrichment: review
+  38-4-enhanced-llm-modes-and-nl-queries: review
+  38-5-mount-ai-chat-panel-in-right-sidebar: ready-for-dev
   epic-38-retrospective: optional
 
   # Epic 39: Visible Provenance on Merged Contacts (3 stories) — observation-sourced slice
-  epic-39: backlog
-  39-1-persist-field-provenance-from-merge: backlog
-  39-2-show-source-badge-in-merge-field-comparison-ui: backlog
-  39-3-honest-empty-state-for-pre-audit-entities: backlog
+  epic-39: done
+  39-1-persist-field-provenance-from-merge: done
+  39-2-show-source-badge-in-merge-field-comparison-ui: done
+  39-3-honest-empty-state-for-pre-audit-entities: done
   epic-39-retrospective: optional
 
   # Epic 40: Universal Audit Log for Contact Changes (4 stories)
@@ -398,9 +399,10 @@ development_status:
   epic-43: backlog # deferred — trigger: Epic 40 stable in prod ≥ 4 weeks + no NFR1/2/3 breach + stakeholder request
   epic-43-retrospective: optional
 
-  # Epic 44: LinkedIn Profile Tab in Contact Details (3 stories) — added 2026-04-26
+  # Epic 44: LinkedIn Profile Tab in Contact Details (4 stories) — original 3 added 2026-04-26; 44.4 follow-up added 2026-05-14
   epic-44: in-progress
-  44-1-linkedin-tab-shell-and-connect-flow: in-progress
-  44-2-profile-url-display-and-search-fallback: ready-for-dev
-  44-3-opt-in-diff-and-update-contact-from-profile: backlog
+  44-1-linkedin-tab-shell-and-connect-flow: done
+  44-2-profile-url-display-and-search-fallback: done
+  44-3-opt-in-diff-and-update-contact-from-profile: done
+  44-4-shared-extractor-and-expanded-diff-fields: in-progress
   epic-44-retrospective: optional

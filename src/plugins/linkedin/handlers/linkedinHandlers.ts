@@ -9,12 +9,12 @@ import type {
 import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { LinkedInService } from '../services/LinkedInService';
-import type { ElectronConnectorContext } from '../../core/ElectronConnectorContext';
+import type { PluginContext } from '../../core/types';
 
 export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
   linkedinService: LinkedInService,
-  ctx: ElectronConnectorContext
+  ctx: PluginContext
 ): string[] {
   const registeredChannels: string[] = [];
   // Wrapper that registers a handler and tracks the channel name for onUnload cleanup.
@@ -392,6 +392,9 @@ export function registerLinkedInHandlers(
   });
 
   // LinkedIn: Open Extension Folder in file manager
+  // Returns the resolved extension path on success AND on failure so the
+  // renderer can copy it to the clipboard for manual paste into Chrome's
+  // "Load unpacked" picker (Finder reveal doesn't pre-fill Chrome's picker).
   reg({
     channel: 'linkedin:openExtensionFolder',
     schema: schemas.linkedIn.openExtensionFolder,
@@ -406,9 +409,13 @@ export function registerLinkedInHandlers(
         logger.error(
           `Failed to open extension folder: ${error} (path: ${extensionPath})`
         );
-        return { success: false, error: `Could not open folder: ${error}` };
+        return {
+          success: false,
+          error: `Could not open folder: ${error}`,
+          data: { path: extensionPath },
+        };
       }
-      return { success: true, data: true };
+      return { success: true, data: { path: extensionPath } };
     },
   });
 
@@ -420,7 +427,7 @@ export function registerLinkedInHandlers(
  * Check if OAuth tokens are valid
  */
 async function checkTokenValidity(
-  ctx: ElectronConnectorContext,
+  ctx: PluginContext,
   integrationId: string
 ): Promise<boolean> {
   try {

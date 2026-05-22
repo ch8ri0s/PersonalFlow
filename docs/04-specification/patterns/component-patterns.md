@@ -1,6 +1,21 @@
 # Component Composition Patterns
 
-This guide establishes reusable component patterns for PersonalFLOW to ensure consistent, maintainable, and scalable component architecture.
+## How to read this guide
+
+This guide has two halves:
+
+1. **Enforced rules** — the four numeric guardrails (below) and the six
+   no-go category rules (next section). These have automated checks; PR CI
+   gates them. A new component MUST comply.
+2. **Patterns reference** — the rest of the document. Catalog entries
+   illustrating common shapes (Container/Presentation, Custom Hook,
+   Compound Component, Render Props, HOC, Page Layout, Card, Form,
+   Memoization, Virtual Scrolling). These are _recommendations_, not
+   contracts — pick the one that fits, propose a new one if none do.
+
+If you're skimming for "what will fail CI", read the next two sections only.
+If you're writing a new component and want a template, jump to
+[Patterns reference](#core-patterns).
 
 ## Design Principles
 
@@ -13,12 +28,95 @@ Each component should have one clear purpose:
 - **Hook Components**: Encapsulate reusable logic
 - **Layout Components**: Define structure and positioning
 
-### Component Size Guidelines
+### Component Size Guidelines (script-enforced, CI integration pending)
 
-- **Maximum 500 lines** per component file
-- **Maximum 100 lines** per function
-- **Maximum 10 props** per component
-- **Maximum 6 levels** of JSX nesting
+These are the four mechanically-checked guardrails. All four are enforced
+by `scripts/check-component-sizes.cjs` — run via `npm run check:components`.
+
+> **Current state (2026-05-21):** the gate is NOT yet wired into the
+> Quality job in `.github/workflows/optimized-unified-ci-cd.yml`. As of
+> this writing the script is RED on four pre-existing offenders:
+> `useCompaniesLogic` (172/100 lines), `useContactsLogic` (230/100),
+> `buildSettingsItems` (166/100), `useSettingsLogic` (205/100). The gate
+> must be wired in by the PR that finishes refactoring those four —
+> not before, or it would block every merge.
+
+| Rule                                | Enforcement                                                  |
+| ----------------------------------- | ------------------------------------------------------------ |
+| Maximum **500 lines** per component | `LIMITS.MAX_LINES` in `scripts/check-component-sizes.cjs`    |
+| Maximum **100 lines** per function  | `LIMITS.MAX_FUNCTION_LINES` in the same script               |
+| Maximum **10 props** per component  | `LIMITS.MAX_PROPS` — no native ESLint equivalent             |
+| Maximum **6 levels** of JSX nesting | `LIMITS.MAX_JSX_DEPTH` in the same script                    |
+
+## Universal no-go coverage (component layer)
+
+This guide covers the _component-layer_ rules from PersonalFLOW's six
+universal no-go categories. The full preset lives at
+`.claude/skills/facts-first-sectors/references/personalflow/no-go-preset.md`;
+the cuts below are what specifically governs UI code.
+
+### Accessibility
+
+- Every modal carries `DialogDescription` (`sr-only` if visually hidden),
+  `aria-labelledby` on the title, a focus trap, and Escape-to-close.
+- Icon-only buttons have `aria-label`.
+- Every interactive element is reachable via Tab with a visible focus
+  ring. Color is never the sole carrier of meaning.
+- Every list uses **stable IDs** (`entity.id`, `relation.id`,
+  `emp.relationId`) as the React key — **never** array indices.
+- Every user-visible string goes through `useTranslation()`.
+- **Check:** axe-core in component + e2e CI; zero `serious`/`critical`.
+  Keyboard-only manual pass once per slice on the critical path.
+
+### Privacy / data-protection
+
+- Components MUST NOT log PII (names, emails, phones, LinkedIn URLs,
+  free-form notes) — not via `console.log`, not via error reporting,
+  not via telemetry.
+- Components that surface destructive actions show a **10-30 s undo
+  window** before the action is hard-applied.
+- **Check:** log-scanner test in CI fails on PII regex.
+
+### Audit trail
+
+- Components never write directly to the database. They invoke
+  service-facade methods which write an immutable observation row for
+  every state change.
+- Plugin-driven components tag observations with the plugin name +
+  source event.
+- **Check:** Gherkin assertion on every state-changing scenario:
+  `Then a new observation is written with action "<name>" and source "<user | plugin:<name>>"`.
+
+### Domain conformance
+
+- Backend payloads cross the IPC seam in **snake_case**; the transformer
+  converts to **camelCase** for React state and props.
+- Forms work in camelCase; the transformer converts to snake_case on
+  submit. See [`naming-conventions.md`](./naming-conventions.md).
+- Every IPC payload validates against a Zod schema in both directions.
+- **Check:** Zod at every handler; round-trip transformer unit test;
+  snapshot of the entity-type / relation-type registries.
+
+### Performance / SLO
+
+The patterns in this guide must support PersonalFLOW's global budgets:
+
+- IPC read p95 < 50 ms on a 50k-entity graph.
+- FCP < 1.5 s; cold startup < 2.5 s to a usable contact list.
+- Lists with > ~200 items use virtualization (see Virtual Scrolling).
+- **Check:** Vitest performance gates with the 50k fixture; CI fails on
+  > 20 % regression vs. main.
+
+### Backward compatibility
+
+- i18n keys are **renames-only-with-migration**. A removed key with live
+  translations is a breaking change.
+- React keys are stable across reorderings (same as the Accessibility
+  rule above).
+- IPC channel adds are additive; shape changes are breaking and the
+  renderer's Zod schema must move in the same commit.
+- **Check:** translation-coverage test fails on missing keys;
+  contract-diff in CI vs. previous tag.
 
 ## Core Patterns
 
@@ -85,12 +183,17 @@ export function useContact(contactId: string) {
     async function fetchContact() {
       try {
         setLoading(true);
-        const result = await window.api.invoke('contact:getById', contactId);
-        if (result.success) {
-          setContact(result.data);
-        } else {
-          setError(result.error);
+        setError(null);
+        // Canonical KG IPC channel — `<domain>:<resource>:<action>` per
+        // naming-conventions.md. `contact:getById` was an earlier
+        // shorthand and no longer exists.
+        const result = await window.api.invoke('kg:entity:get', { id: contactId });
+        if (!result.success) {
+          // Surface the typed error rather than dropping it silently.
+          setError(result.error?.message ?? 'Unknown error');
+          return;
         }
+        setContact(result.data);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Unknown error');
       } finally {
@@ -419,10 +522,14 @@ export function useContactForm({ initialData, onSubmit }: {
   initialData?: Contact;
   onSubmit: (data: ContactFormData) => void;
 }) {
+  // Form state is camelCase per the naming-convention boundary —
+  // the transformer converts to snake_case on submit. See
+  // naming-conventions.md. Reading from `initialData` (which arrives
+  // from the wire as snake_case) is the seam.
   const [formData, setFormData] = useState<ContactFormData>(() => ({
-    first_name: initialData?.first_name || '',
-    last_name: initialData?.last_name || '',
-    email: initialData?.email || '',
+    firstName: initialData?.first_name ?? '',
+    lastName: initialData?.last_name ?? '',
+    email: initialData?.email ?? '',
     // ... other fields
   }));
 
@@ -484,16 +591,20 @@ export function useContactForm({ initialData, onSubmit }: {
 
 ```typescript
 // ContactCard.test.tsx
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ContactCard } from './ContactCard';
-import { MOCK_DATA } from '../../utils/test-mocks';
+// Real mock paths in this repo:
+//   - tests/helpers/* for fixture factories
+//   - tests/__mocks__/* for vi.mock module replacements
+import { MOCK_DATA } from '../../../tests/helpers/contact-fixtures';
 
 describe('ContactCard', () => {
-  const mockOnEdit = jest.fn();
-  const mockOnDelete = jest.fn();
+  const mockOnEdit = vi.fn();
+  const mockOnDelete = vi.fn();
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('renders contact information correctly', () => {
@@ -544,19 +655,20 @@ describe('ContactCard', () => {
 
 ```typescript
 // useContact.test.ts
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useContact } from './useContact';
-import { MOCK_DATA } from '../../utils/test-mocks';
+import { MOCK_DATA } from '../../../tests/helpers/contact-fixtures';
 
 // Mock API
 const mockApi = {
-  invoke: jest.fn(),
+  invoke: vi.fn(),
 };
 Object.defineProperty(window, 'api', { value: mockApi });
 
 describe('useContact', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   it('fetches contact successfully', async () => {
@@ -575,16 +687,15 @@ describe('useContact', () => {
 
     expect(result.current.contact).toEqual(MOCK_DATA.contact);
     expect(result.current.error).toBeNull();
-    expect(mockApi.invoke).toHaveBeenCalledWith(
-      'contact:getById',
-      'contact-123'
-    );
+    expect(mockApi.invoke).toHaveBeenCalledWith('kg:entity:get', {
+      id: 'contact-123',
+    });
   });
 
   it('handles fetch error', async () => {
     mockApi.invoke.mockResolvedValue({
       success: false,
-      error: 'Contact not found',
+      error: { code: 'NOT_FOUND', message: 'Contact not found' },
     });
 
     const { result } = renderHook(() => useContact('invalid-id'));
@@ -717,7 +828,11 @@ export function VirtualizedContactList({
 
 ## Best Practices
 
-### 1. Component Organization
+### 1. Component Organization (current layout — illustrative)
+
+> This tree reflects the layout as of 2026-05. It is **not enforced** by
+> any automated check. Treat it as a recommended convention; deviations
+> are PR-review-bound, not CI-bound.
 
 ```
 src/components/
@@ -754,10 +869,13 @@ interface ContactCardProps {
   className?: string;
 }
 
-// ❌ Bad: Vague or overly broad props
+// ❌ Bad: Vague or overly broad props — caught by
+//    `@typescript-eslint/no-explicit-any` (configured in eslint.config.ts).
+//    Do not disable the rule per-line; either name the type or accept
+//    that the prop should be lifted into a typed parent context.
 interface ContactCardProps {
-  data: any;
-  config: object;
+  data: any;            // eslint will fail this
+  config: object;       // accepted but a code smell; name a real type
   handlers: { [key: string]: Function };
 }
 ```
@@ -777,4 +895,6 @@ export function ContactDetail({ contactId }: { contactId: string }) {
 }
 ```
 
-This pattern library ensures consistent, maintainable component development across PersonalFLOW while promoting code reusability and testability.
+> If you reach for a pattern not in this guide, that's a signal worth a
+> 5-minute conversation before the slice ships. PR review is the
+> ultimate gate; the guardrails above are the only mechanical gates.

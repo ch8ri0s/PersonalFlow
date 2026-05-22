@@ -42,10 +42,15 @@ export interface EncryptionStatus {
  */
 export interface SettingsOperations {
   /** Get a single setting by key. Channel: kg:settings:get */
-  get: (params: { key: string; user_id?: string }) => Promise<ServiceResult<{ value: unknown }>>;
+  get: (params: {
+    key: string;
+    user_id?: string;
+  }) => Promise<ServiceResult<{ value: unknown }>>;
 
   /** Update a setting (single key-value or bulk object). Channel: kg:settings:update */
-  update: (params: { key: string; value: unknown } | Record<string, unknown>) => Promise<ServiceResult<void>>;
+  update: (
+    params: { key: string; value: unknown } | Record<string, unknown>
+  ) => Promise<ServiceResult<void>>;
 
   /** Batch update multiple settings. Channel: kg:settings:batchUpdate */
   batchUpdate: (params: {

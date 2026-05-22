@@ -291,7 +291,7 @@
     "title": "Contacts",
     "name": "Nom",
     "searchPlaceholder": "Rechercher des contacts...",
-    "description": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
+    "description": "Description",
     "subtitle": "Tous les enregistrements de personnes de votre espace de travail en un seul endroit",
     "allContacts": "Tous les Contacts",
     "importContacts": "Importer des Contacts",
@@ -299,7 +299,7 @@
     "newContact": "Nouveau Contact",
     "addContact": "Ajouter un Contact",
     "editContact": "Modifier le Contact",
-    "createContact": "Créer un Contact",
+    "createContact": "Créer le Contact",
     "deleteContact": "Supprimer le Contact",
     "contactDetails": "Détails du Contact",
     "form": {
@@ -401,7 +401,6 @@
     "notes": "Notes",
     "noNotes": "Aucune note",
     "loadingNotes": "Chargement des notes...",
-    "description": "Description",
     "tags": "Étiquettes",
     "lastContacted": "Dernier Contact",
     "addNote": "Ajouter une Note",
@@ -454,7 +453,6 @@
     "nextCheckDuplicates": "Suivant : Vérifier les Doublons",
     "nextDuplicateCheck": "Suivant : Vérifier les Doublons",
     "nextCompanyEmployment": "Suivant : Entreprise et Emploi",
-    "createContact": "Créer le Contact",
     "validating": "Validation...",
     "areYouSureDeleteMultiple": "Êtes-vous sûr de vouloir supprimer {{count}} contacts ?",
     "contactMethods": "Méthodes de Contact",
@@ -665,131 +663,16 @@
       "appleContacts": {
         "name": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis macOS"
+      },
+      "calendar": {
+        "name": "Google Agenda",
+        "description": "Suivez les réunions avec vos contacts et affichez les dates de dernière rencontre"
       }
     },
     "general": "Général",
     "appearance": "Apparence",
     "sync": "Synchronisation",
     "ai": "IA et automatisation",
-    "integrations": "Intégrations",
-    "privacy": "Confidentialité",
-    "about": "À propos",
-    "language": "Langue",
-    "languageDescription": "Sélectionnez votre langue d'affichage préférée",
-    "theme": "Thème",
-    "lightMode": "Clair",
-    "darkMode": "Sombre",
-    "systemMode": "Système",
-    "themeDescription": "Choisissez l'apparence de PersonalFlow",
-    "colorPalette": "Palette de couleurs",
-    "colorPaletteDescription": "Choisissez un jeu de couleurs pour l'interface",
-    "paletteNavy": "Marine",
-    "paletteDefault": "Par défaut",
-    "paletteOcean": "Océan",
-    "paletteSlate": "Ardoise",
-    "displayDensity": "Densité d'affichage",
-    "displayDensityDescription": "Ajustez l'espacement entre les éléments de l'interface",
-    "comfortable": "Confortable",
-    "compact": "Compact",
-    "saveSettings": "Enregistrer les paramètres",
-    "settingsSaved": "Paramètres enregistrés avec succès",
-    "errorSavingSettings": "Erreur lors de l'enregistrement des paramètres",
-    "enableCloudSync": "Activer la synchronisation cloud",
-    "syncDescription": "Synchronisez vos données sur tous vos appareils via le stockage cloud",
-    "syncFrequency": "Fréquence de synchronisation (minutes)",
-    "prompts": {
-      "resetSuccess": "Invites réinitialisées avec succès",
-      "resetError": "Échec de la réinitialisation des invites"
-    },
-    "enableAI": "Activer les fonctionnalités IA",
-    "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
-    "aiProvider": "Fournisseur d'IA",
-    "localModel": "Modèle Local",
-    "openai": "OpenAI",
-    "anthropic": "Anthropic Claude",
-    "useLocalModel": "Utiliser le modèle local",
-    "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
-    "apiKey": "Clé API",
-    "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
-    "clearModelCache": "Vider le cache du modèle",
-    "availableModels": "Modèles disponibles",
-    "tabs": {
-      "general": "Général",
-      "profile": "Profil",
-      "privacy": "Confidentialité",
-      "integrations": "Intégrations",
-      "ai": "IA et automatisation",
-      "aiProviders": "Fournisseurs IA",
-      "sync": "Synchronisation",
-      "analytics": "Analytique"
-    },
-    "profile": {
-      "title": "Profil Utilisateur",
-      "description": "Gérez vos informations de profil",
-      "name": "Nom d'affichage",
-      "namePlaceholder": "Entrez votre nom",
-      "email": "Email",
-      "emailPlaceholder": "Entrez une adresse email",
-      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous identifier dans vos calendriers et réunions.",
-      "emailsHeading": "Adresses email",
-      "addEmail": "Ajouter un email",
-      "removeEmail": "Retirer l'email",
-      "primary": "Principale",
-      "setPrimary": "Définir comme principale",
-      "noEmails": "Aucun email pour le moment",
-      "defaultName": "Utilisateur",
-      "noEmail": "Aucun email défini",
-      "changeAvatar": "Changer l'avatar",
-      "saving": "Enregistrement...",
-      "region": "Pays / région",
-      "regionNote": "Utilisé pour formater les numéros de téléphone lorsque vous les saisissez sans indicatif.",
-      "regionSystemLabel": "Utiliser la valeur système ({{country}})",
-      "emailType": {
-        "work": "Professionnel",
-        "personal": "Personnel",
-        "other": "Autre"
-      }
-    },
-    "tablePagination": "Pagination des tableaux",
-    "tablePaginationDescription": "Nombre d'éléments par page dans les tableaux",
-    "applicationSettings": "Paramètres de l'Application",
-    "customizePreferences": "Personnalisez vos préférences d'application",
-    "aiSettings": "Paramètres IA et Automatisation",
-    "modelSelection": "Sélection du Modèle",
-    "apiConfiguration": "Configuration API",
-    "modelCache": "Cache du Modèle",
-    "clearCache": "Vider le Cache",
-    "cacheCleared": "Cache vidé avec succès",
-    "privacySettings": "Paramètres de Confidentialité",
-    "dataCollection": "Collecte de Données",
-    "consentManagement": "Gestion du Consentement",
-    "consentManagementDescription": "Contrôlez quelles intégrations peuvent accéder à vos données. Chaque intégration nécessite un consentement explicite.",
-    "consentGmailLabel": "Intégration Gmail",
-    "consentGmailDescription": "Permettre à PersonalFlow d'accéder à vos données Gmail pour la découverte de contacts et l'intelligence email.",
-    "consentMacContactsLabel": "Contacts Mac",
-    "consentMacContactsDescription": "Permettre à PersonalFlow de se synchroniser avec votre application Contacts macOS.",
-    "consentLinkedInLabel": "Intégration LinkedIn",
-    "consentLinkedInDescription": "Permettre à PersonalFlow d'accéder à vos connexions LinkedIn pour l'enrichissement du réseau professionnel.",
-    "consentGrantedAt": "Activé le {{date}}",
-    "consentRevokeTitle": "Révoquer le Consentement",
-    "consentRevokeDescription": "Êtes-vous sûr de vouloir révoquer le consentement pour {{integration}} ? Les fonctionnalités dépendant de cette intégration cesseront de fonctionner.",
-    "consentRevokeConfirm": "Révoquer le Consentement",
-    "consentRequiredTitle": "Consentement d'Intégration Requis",
-    "consentRequiredMessage": "Cette fonctionnalité nécessite l'intégration {{integration}}. Souhaitez-vous l'activer ?",
-    "consentEnableNow": "Activer Maintenant",
-    "syncSettings": "Paramètres de Synchronisation",
-    "cloudSync": "Synchronisation Cloud",
-    "syncInterval": "Intervalle de Synchronisation",
-    "lastSync": "Dernière Synchronisation",
-    "linkedInIntegration": "Intégration LinkedIn",
-    "linkedinExtension": {
-      "openExtensionFolder": "Ouvrir le dossier de l'extension",
-      "extensionDescription": "Capturez des profils LinkedIn en navigant",
-      "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
-      "extensionConnected": "Extension connectée",
-      "sideloadingGuide": "Guide d'installation de l'extension Chrome"
-    },
-    "gmailHelp": "Guide de connexion Gmail",
     "integrations": {
       "macContacts": {
         "title": "Contacts Apple",
@@ -984,6 +867,128 @@
         "toggleLabel": "Activer l'accès agent IA via MCP"
       }
     },
+    "privacy": "Confidentialité",
+    "about": "À propos",
+    "language": "Langue",
+    "languageDescription": "Sélectionnez votre langue d'affichage préférée",
+    "theme": "Thème",
+    "lightMode": "Clair",
+    "darkMode": "Sombre",
+    "systemMode": "Système",
+    "themeDescription": "Choisissez l'apparence de PersonalFlow",
+    "colorPalette": "Palette de couleurs",
+    "colorPaletteDescription": "Choisissez un jeu de couleurs pour l'interface",
+    "paletteNavy": "Marine",
+    "paletteDefault": "Par défaut",
+    "paletteOcean": "Océan",
+    "paletteSlate": "Ardoise",
+    "displayDensity": "Densité d'affichage",
+    "displayDensityDescription": "Ajustez l'espacement entre les éléments de l'interface",
+    "comfortable": "Confortable",
+    "compact": "Compact",
+    "saveSettings": "Enregistrer les paramètres",
+    "settingsSaved": "Paramètres enregistrés avec succès",
+    "errorSavingSettings": "Erreur lors de l'enregistrement des paramètres",
+    "enableCloudSync": "Activer la synchronisation cloud",
+    "syncDescription": "Synchronisez vos données sur tous vos appareils via le stockage cloud",
+    "syncFrequency": "Fréquence de synchronisation (minutes)",
+    "prompts": {
+      "resetSuccess": "Invites réinitialisées avec succès",
+      "resetError": "Échec de la réinitialisation des invites"
+    },
+    "enableAI": "Activer les fonctionnalités IA",
+    "aiDescription": "Utilisez l'IA pour améliorer votre gestion des contacts",
+    "aiProvider": "Fournisseur d'IA",
+    "localModel": "Modèle Local",
+    "openai": "OpenAI",
+    "anthropic": "Anthropic Claude",
+    "useLocalModel": "Utiliser le modèle local",
+    "localModelDescription": "Exécutez l'IA directement sur votre appareil sans partage de données",
+    "apiKey": "Clé API",
+    "apiKeyDescription": "Votre clé API est stockée localement et jamais partagée",
+    "clearModelCache": "Vider le cache du modèle",
+    "availableModels": "Modèles disponibles",
+    "tabs": {
+      "general": "Général",
+      "profile": "Profil",
+      "privacy": "Confidentialité",
+      "integrations": "Intégrations",
+      "ai": "IA et automatisation",
+      "aiProviders": "Fournisseurs IA",
+      "sync": "Synchronisation",
+      "analytics": "Analytique"
+    },
+    "profile": {
+      "title": "Profil Utilisateur",
+      "description": "Gérez vos informations de profil",
+      "name": "Nom d'affichage",
+      "namePlaceholder": "Entrez votre nom",
+      "email": "Email",
+      "emailPlaceholder": "Entrez une adresse email",
+      "emailNote": "Vos emails sont stockés localement et jamais transmis. Ajoutez chaque adresse que vous utilisez afin que PersonalFLOW puisse vous identifier dans vos calendriers et réunions.",
+      "emailsHeading": "Adresses email",
+      "addEmail": "Ajouter un email",
+      "removeEmail": "Retirer l'email",
+      "primary": "Principale",
+      "setPrimary": "Définir comme principale",
+      "noEmails": "Aucun email pour le moment",
+      "defaultName": "Utilisateur",
+      "noEmail": "Aucun email défini",
+      "changeAvatar": "Changer l'avatar",
+      "saving": "Enregistrement...",
+      "region": "Pays / région",
+      "regionNote": "Utilisé pour formater les numéros de téléphone lorsque vous les saisissez sans indicatif.",
+      "regionSystemLabel": "Utiliser la valeur système ({{country}})",
+      "emailType": {
+        "work": "Professionnel",
+        "personal": "Personnel",
+        "other": "Autre"
+      }
+    },
+    "tablePagination": "Pagination des tableaux",
+    "tablePaginationDescription": "Nombre d'éléments par page dans les tableaux",
+    "applicationSettings": "Paramètres de l'Application",
+    "customizePreferences": "Personnalisez vos préférences d'application",
+    "aiSettings": "Paramètres IA et Automatisation",
+    "modelSelection": "Sélection du Modèle",
+    "apiConfiguration": "Configuration API",
+    "modelCache": "Cache du Modèle",
+    "clearCache": "Vider le Cache",
+    "cacheCleared": "Cache vidé avec succès",
+    "privacySettings": "Paramètres de Confidentialité",
+    "dataCollection": "Collecte de Données",
+    "consentManagement": "Gestion du Consentement",
+    "consentManagementDescription": "Contrôlez quelles intégrations peuvent accéder à vos données. Chaque intégration nécessite un consentement explicite.",
+    "consentGmailLabel": "Intégration Gmail",
+    "consentGmailDescription": "Permettre à PersonalFlow d'accéder à vos données Gmail pour la découverte de contacts et l'intelligence email.",
+    "consentMacContactsLabel": "Contacts Mac",
+    "consentMacContactsDescription": "Permettre à PersonalFlow de se synchroniser avec votre application Contacts macOS.",
+    "consentLinkedInLabel": "Intégration LinkedIn",
+    "consentLinkedInDescription": "Permettre à PersonalFlow d'accéder à vos connexions LinkedIn pour l'enrichissement du réseau professionnel.",
+    "consentGrantedAt": "Activé le {{date}}",
+    "consentRevokeTitle": "Révoquer le Consentement",
+    "consentRevokeDescription": "Êtes-vous sûr de vouloir révoquer le consentement pour {{integration}} ? Les fonctionnalités dépendant de cette intégration cesseront de fonctionner.",
+    "consentRevokeConfirm": "Révoquer le Consentement",
+    "consentRequiredTitle": "Consentement d'Intégration Requis",
+    "consentRequiredMessage": "Cette fonctionnalité nécessite l'intégration {{integration}}. Souhaitez-vous l'activer ?",
+    "consentEnableNow": "Activer Maintenant",
+    "syncSettings": "Paramètres de Synchronisation",
+    "cloudSync": "Synchronisation Cloud",
+    "syncInterval": "Intervalle de Synchronisation",
+    "lastSync": "Dernière Synchronisation",
+    "linkedInIntegration": "Intégration LinkedIn",
+    "linkedinExtension": {
+      "openExtensionFolder": "Ouvrir le dossier de l'extension",
+      "extensionDescription": "Capturez des profils LinkedIn en navigant",
+      "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
+      "extensionConnected": "Extension connectée",
+      "sideloadingGuide": "Guide d'installation de l'extension Chrome",
+      "openFolderSuccess": "Dossier ouvert — chemin copié",
+      "openFolderSuccessTip": "Collez le chemin dans le sélecteur « Charger l'extension non empaquetée » de Chrome (⇧⌘G sur Mac).",
+      "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
+      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
+    },
+    "gmailHelp": "Guide de connexion Gmail",
     "connected": "Connecté",
     "notConnected": "Non Connecté",
     "connect": "Connecter",
@@ -1091,7 +1096,6 @@
     "copyPath": "Copier le chemin",
     "pathCopied": "Chemin copié dans le presse-papiers",
     "refresh": "Actualiser",
-    "dismiss": "Fermer",
     "databaseInfoError": "Impossible de charger les informations de la base de données",
     "notesPath": "Emplacement des notes",
     "notesPathDescription": "Dossier où vos notes markdown sont stockées sur le disque",
@@ -1200,7 +1204,6 @@
     "telemetry.description": "Contrôlez la collecte anonyme de données d'utilisation",
     "telemetry.toggleLabel": "Partager des analytiques d'utilisation anonymes",
     "telemetry.toggleDescription": "Aidez à améliorer PersonalFLOW en partageant des données d'utilisation anonymes. C'est complètement optionnel et désactivé par défaut.",
-
     "telemetry.changeAnytime": "Vous pouvez modifier ce paramètre à tout moment.",
     "telemetry.whatIsCollected": "Quelles données sont collectées",
     "telemetry.enableConfirmTitle": "Activer les analytiques d'utilisation",
@@ -1480,7 +1483,7 @@
     "loadingCompanies": "Chargement des entreprises...",
     "errorLoadingCompanies": "Erreur lors du chargement des entreprises",
     "retry": "Réessayer",
-    "viewDetails": "Voir les Détails",
+    "viewDetails": "Voir les détails",
     "editCompany": "Modifier l'Entreprise",
     "deleteCompany": "Supprimer l'Entreprise",
     "notFound": "Entreprise introuvable",
@@ -1591,7 +1594,6 @@
     "headquarters": "Siège social",
     "companyIntelligence": "Intelligence d'Entreprise",
     "aiPoweredAnalysis": "Analyse et informations alimentées par l'IA sur les entreprises",
-    "totalCompanies": "Total des Entreprises",
     "analyzed": "Analysé",
     "strongHealth": "Santé Forte",
     "industries": "Industries",
@@ -1658,7 +1660,6 @@
     "configurationOptions": "Configuration",
     "autoSyncEnabled": "Synchronisation automatique activée",
     "configure": "Configurer",
-    "viewDetails": "Voir les détails",
     "disconnectTitle": "Déconnecter {{name}} ?",
     "disconnectDescription": "Êtes-vous sûr de vouloir déconnecter {{name}} ? Vous pouvez vous reconnecter à tout moment.",
     "disconnect": "Déconnecter",
@@ -1928,7 +1929,6 @@
     "contactsScannedCount": "{{count}} contacts analysés",
     "scanForDuplicates": "Scanner",
     "scanningDuplicates": "Analyse en cours...",
-    "loadingDuplicates": "Chargement des doublons...",
     "contactsAnalyzedCount": "{{count}} contacts analysés",
     "noDuplicateContactsFound": "Aucun contact en double trouvé",
     "foundDuplicates": "{{count}} doublon(s) potentiel(s) trouvé(s)",
@@ -3005,18 +3005,19 @@
   "onboarding": {
     "welcome": {
       "title": "Bienvenue dans PersonalFLOW",
-      "subtitle": "Votre CRM privé et local. Choisissez comment vous souhaitez commencer.",
+      "subtitle": "Connectez Gmail pour découvrir automatiquement votre réseau — cela prend environ 2 minutes et rien ne quitte votre Mac.",
       "gmailPath": {
         "title": "Connecter Gmail",
-        "description": "Découvrez automatiquement vos contacts à partir de votre historique d'e-mails"
+        "description": "Scannez votre historique d'e-mails et ajoutez automatiquement les personnes avec qui vous échangez le plus. Vos e-mails restent sur votre Mac — seuls les noms et adresses sont importés.",
+        "recommended": "Recommandé"
       },
       "manualPath": {
-        "title": "Ajouter votre premier contact",
-        "description": "Commencez en saisissant manuellement vos contacts principaux"
+        "title": "Ajouter des contacts manuellement",
+        "description": "Commencez avec quelques contacts importants. Vous pourrez connecter Gmail ou LinkedIn plus tard depuis les Paramètres."
       },
       "linkedinPath": {
-        "title": "Extension LinkedIn Chrome",
-        "description": "Capturez des profils LinkedIn avec notre extension Chrome",
+        "title": "Utiliser l'extension LinkedIn",
+        "description": "Capturez un contact lors de votre prochaine visite sur son profil LinkedIn. Installez l'extension sur Chrome, Edge, Brave ou Arc.",
         "compatibility": "Compatible avec Chrome, Edge, Brave et Arc"
       },
       "skip": "Passer pour l'instant",
@@ -3101,7 +3102,11 @@
         "sideloadStep1": "Cliquez sur « Ouvrir le dossier de l'extension » pour afficher les fichiers",
         "sideloadStep2": "Allez sur chrome://extensions dans votre navigateur et activez le mode développeur",
         "sideloadStep3": "Cliquez sur « Charger l'extension non empaquetée » et sélectionnez le dossier ouvert",
-        "alreadyInstalled": "Je l'ai déjà installée"
+        "alreadyInstalled": "Je l'ai déjà installée",
+        "openFolderSuccess": "Dossier ouvert — chemin copié",
+        "openFolderSuccessTip": "Dans le sélecteur « Charger l'extension non empaquetée » de Chrome, appuyez sur ⇧⌘G (Mac) ou collez le chemin dans la barre d'adresse (Windows), puis collez le chemin copié.",
+        "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
+        "openFolderErrorTip": "Le chemin du dossier a été copié dans votre presse-papiers — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
       },
       "connect": {
         "waiting": "En attente de connexion de l'extension...",
@@ -3174,12 +3179,12 @@
     "page": "Page",
     "of": "sur",
     "rowsPerPage": "Lignes",
-    "firstPage": "Premi\u00e8re page",
-    "previousPage": "Page pr\u00e9c\u00e9dente",
+    "firstPage": "Première page",
+    "previousPage": "Page précédente",
     "nextPage": "Page suivante",
-    "lastPage": "Derni\u00e8re page",
-    "goToPage": "Aller \u00e0 la page",
-    "showingRange": "{{start}}\u2013{{end}} sur {{total}}",
+    "lastPage": "Dernière page",
+    "goToPage": "Aller à la page",
+    "showingRange": "{{start}}–{{end}} sur {{total}}",
     "perPage": "{{count}} par page"
   },
   "contactIntelligence": {
@@ -3223,6 +3228,87 @@
     "canirunLink": "Vérifier sur CanIRun.ai",
     "canirunTooltip": "Voir la compatibilité matérielle détaillée pour notre modèle IA"
   },
+  "chat": {
+    "clarifyDefault": "Je n'ai pas pu extraire suffisamment d'informations. Veuillez inclure un nom, un email ou une entreprise.",
+    "extractionError": "Une erreur est survenue lors de l'extraction. Veuillez réessayer.",
+    "confirmSuccess": "Contact créé avec succès !",
+    "confirmError": "Échec de la création du contact. Veuillez réessayer.",
+    "dismissSuccess": "Suggestion ignorée.",
+    "messagesLogLabel": "Conversation",
+    "preview": {
+      "createTitle": "Créer un nouveau contact",
+      "linkTitle": "Lier à un contact existant",
+      "name": "Nom",
+      "title": "Titre",
+      "company": "Entreprise",
+      "email": "Email",
+      "phone": "Téléphone",
+      "action": "Action",
+      "actionCreate": "Créer",
+      "actionLink": "Lier"
+    },
+    "confirm": "Confirmer",
+    "dismiss": "Ignorer",
+    "batch": {
+      "title": "Extraction de contacts en lot",
+      "contactCount_one": "{{count}} contact trouvé",
+      "contactCount_other": "{{count}} contacts trouvés",
+      "contactStateIncluded": "Contact « {{name}} » — inclus ; cliquez pour exclure",
+      "contactStateExcluded": "Contact « {{name}} » — exclu ; cliquez pour inclure",
+      "confirmAll": "Tout confirmer",
+      "dismissAll": "Tout ignorer",
+      "confirmSelected": "Confirmer la sélection",
+      "contactAction": {
+        "create": "Créer",
+        "link": "Lier"
+      },
+      "success": "Lot confirmé : {{confirmed}} créés, {{dismissed}} ignorés.",
+      "error": "Échec de la confirmation du lot. Veuillez réessayer.",
+      "partialSuccess": "{{succeeded}} sur {{total}} éléments traités avec succès."
+    },
+    "tag": {
+      "title": "Tags",
+      "existing": "Existant",
+      "new": "Nouveau",
+      "createNew": "Créer un tag",
+      "dismiss": "Supprimer le tag",
+      "apply": "Appliquer",
+      "chipStateIncluded": "Tag « {{name}} » — inclus ; cliquez pour exclure",
+      "chipStateExcluded": "Tag « {{name}} » — exclu ; cliquez pour inclure"
+    },
+    "note": {
+      "title": "Note d'événement",
+      "createNote": "Créer une note d'événement",
+      "editTitle": "Modifier le titre de la note",
+      "noteCreated": "Note d'événement créée",
+      "noteError": "Échec de la création de la note d'événement"
+    },
+    "enrichment": {
+      "title": "Mettre à jour le contact",
+      "updateFor": "Mises à jour pour {{name}}",
+      "fieldUpdates": "Champs modifiés",
+      "relations": "Relations",
+      "currentValue": "Actuel",
+      "proposedValue": "Proposé",
+      "newRelation": "Nouveau : {{type}} {{name}}",
+      "confirmSuccess": "Contact mis à jour avec succès !",
+      "confirmError": "Échec de la mise à jour du contact. Veuillez réessayer.",
+      "noChanges": "Je n'ai pas pu extraire de mises à jour de votre message."
+    },
+    "query": {
+      "title": "Résultats de la recherche",
+      "resultCount_one": "{{count}} résultat trouvé",
+      "resultCount_other": "{{count}} résultats trouvés",
+      "noResults": "Aucun contact trouvé correspondant à votre requête.",
+      "noProvider": "Les requêtes en langage naturel nécessitent un fournisseur IA configuré. Veuillez configurer Ollama ou un fournisseur cloud dans les Paramètres.",
+      "entityType": {
+        "Contact": "Contact",
+        "Company": "Entreprise",
+        "Note": "Note",
+        "Tag": "Tag"
+      }
+    }
+  },
   "linkedinTab": {
     "tabLabel": "LinkedIn",
     "connect": {
@@ -3238,6 +3324,70 @@
     "errors": {
       "attachFailed": "Impossible d'ouvrir l'onglet LinkedIn. Veuillez réessayer.",
       "signOutFailed": "Impossible de se déconnecter. Veuillez réessayer."
+    },
+    "chrome": {
+      "currentUrlLabel": "Page actuelle",
+      "saveUrl": {
+        "cta": "Enregistrer cette URL pour le contact",
+        "disabled": {
+          "notProfile": "Ouvrez un profil LinkedIn pour activer l'enregistrement",
+          "alreadySaved": "Cette URL est déjà enregistrée pour le contact"
+        },
+        "confirmOverwrite": {
+          "title": "Remplacer l'URL LinkedIn enregistrée ?",
+          "currentLabel": "Actuellement enregistrée",
+          "newLabel": "À enregistrer",
+          "confirm": "Remplacer l'URL"
+        },
+        "toast": {
+          "success": "URL LinkedIn enregistrée pour le contact",
+          "error": "Échec de l'enregistrement de l'URL LinkedIn. Veuillez réessayer."
+        }
+      },
+      "searchInstead": {
+        "cta": "Rechercher à la place"
+      }
+    },
+    "checkUpdates": {
+      "cta": "Vérifier les mises à jour",
+      "disabled": {
+        "notProfile": "Ouvrez un profil LinkedIn pour activer la vérification"
+      },
+      "preview": {
+        "title": "Mises à jour du profil LinkedIn",
+        "currentLabel": "Actuellement enregistré",
+        "linkedinLabel": "Profil LinkedIn chargé à l'instant",
+        "fieldCompany": "Entreprise",
+        "fieldJobTitle": "Poste",
+        "fieldHeadline": "Titre",
+        "fieldLocation": "Localisation",
+        "upToDate": "Le contact est à jour avec LinkedIn",
+        "applyCta": "Appliquer les mises à jour sélectionnées",
+        "applyDisabled": "Sélectionnez au moins un champ à appliquer",
+        "dismissCta": "Fermer"
+      },
+      "errors": {
+        "selectorFailure": "Impossible de lire les champs du profil — LinkedIn a peut-être modifié sa mise en page. Mettez à jour manuellement.",
+        "noEmployment": "Aucun emploi actif enregistré pour ce contact — ouvrez la fiche pour ajouter l'entreprise et le poste.",
+        "checkFailed": "Impossible de vérifier les mises à jour. Veuillez réessayer.",
+        "applyFailed": "Impossible d'appliquer la mise à jour. Veuillez réessayer.",
+        "diagnosticCopied": "Diagnostic copié dans le presse-papiers",
+        "diagnosticCopyFailed": "Impossible de copier le diagnostic dans le presse-papiers"
+      },
+      "copyDiagnostic": "Copier le diagnostic",
+      "toast": {
+        "success": "Contact mis à jour depuis le profil LinkedIn"
+      }
+    }
+  },
+  "provenance": {
+    "badge": {
+      "ariaLabel": "Source : {{source}}, défini le {{date}}",
+      "tooltip": "Défini le {{date}}"
+    },
+    "preAuditMarker": {
+      "label": "Importé avant le journal de provenance",
+      "ariaLabel": "Source non enregistrée — entité antérieure au journal de provenance"
     }
   }
 }

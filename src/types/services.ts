@@ -669,7 +669,10 @@ export interface Services {
   kgWorkflowService: BaseService | null; // AIWorkflowService - AI workflow execution and entity extraction
   kgEntityMergeService: EntityMergeServiceInterface | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: BaseService | null; // ContactWorkflowService - contact-specific workflows
-  kgDuplicateReviewService: DuplicateReviewServiceInterface | null; // DuplicateReviewService - duplicate detection and review
+  kgDuplicateReviewService: DuplicateReviewServiceInterface | null; // DuplicateReviewService - duplicate detection and review (legacy; retire after PR 3c)
+  duplicatesFacade:
+    | import('../services/kg/workflows/duplicates').DuplicatesFacade
+    | null; // DuplicatesFacade - workflow-tier facade composing detect/review/merge (PR 3a)
   kgDuplicateDetectionService: DuplicateDetectionServiceInterface | null; // DuplicateDetectionService - AI-powered duplicate detection (Story 4.1)
   kgSettingsService: SettingsService | null; // SettingsService - settings as KG entities
   kgUserService: UserService | null; // UserService - user management as KG entities

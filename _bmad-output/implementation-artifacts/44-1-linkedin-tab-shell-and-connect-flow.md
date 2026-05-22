@@ -1,6 +1,6 @@
 # Story 44.1: LinkedIn Tab Shell + Authentication Connect Flow
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -42,53 +42,42 @@ so that I can sign in once with my own LinkedIn credentials and view contacts' p
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Add LinkedIn tab to contact detail** (AC: 1, 8, 9)
-  - [ ] 1.1 Create `src/renderer/src/components/ContactDetail/tabs/LinkedInTab.tsx` (new file, follows the `ContactInfoTab.tsx` pattern at `src/renderer/src/components/ContactDetail/tabs/ContactInfoTab.tsx`)
-  - [ ] 1.2 Export it from `src/renderer/src/components/ContactDetail/index.ts` (follows the line 20 pattern: `export { LinkedInTab } from './tabs/LinkedInTab';`)
-  - [ ] 1.3 In `src/renderer/src/pages/ContactDetail.tsx` (L532–607), import the new tab, add a `<TabsTrigger value="linkedin">` to the TabsList (L537–564), and a `<TabsContent value="linkedin">` to the tabs section (L577–607). Use i18n key `linkedinTab.tabLabel` for the trigger label.
-  - [ ] 1.4 Add new translation keys to `src/renderer/src/i18n/locales/en.json` AND `fr.json` under a new `"linkedinTab": { ... }` namespace. Required keys listed in Dev Notes.
+- [x] **Task 1 — Add LinkedIn tab to contact detail** (AC: 1, 8, 9)
+  - [x] 1.1 Create `src/renderer/src/components/ContactDetail/tabs/LinkedInTab.tsx`
+  - [x] 1.2 Export it from `src/renderer/src/components/ContactDetail/index.ts`
+  - [x] 1.3 Register `<TabsTrigger value="linkedin">` and `<TabsContent value="linkedin">` in `src/renderer/src/pages/ContactDetail.tsx` (`TabsList` widened to `grid-cols-4`, passes `isActive={activeTab === 'linkedin'}`)
+  - [x] 1.4 Added `linkedinTab` namespace to `src/renderer/src/i18n/locales/en.json` AND `fr.json`
 
-- [ ] **Task 2 — BrowserView lifecycle service in main process** (AC: 3, 4, 5, 6, 11, 12)
-  - [ ] 2.1 Create `src/electron/services/linkedinTabBrowserService.ts`. Class `LinkedinTabBrowserService` with methods: `attach(window: BrowserWindow, bounds: Rectangle)`, `detach()`, `destroy()`, `navigate(url: string)`, `isSignedIn(): Promise<boolean>`, `signOut(): Promise<void>`, `getCurrentUrl(): string | null`, `on(event: 'sign-in-detected' | 'navigation', handler)`.
-  - [ ] 2.2 Use `WebContentsView` if Electron 30+ is in use (check `package.json`), else fall back to `BrowserView`. Document the choice in a top-of-file comment.
-  - [ ] 2.3 Configure `webPreferences`: `partition: 'persist:linkedin-tab'`, `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, NO `preload` script.
-  - [ ] 2.4 Implement `isSignedIn()` by reading the `li_at` cookie from `session.fromPartition('persist:linkedin-tab').cookies.get({ name: 'li_at' })`. Return true if the cookie exists and `expirationDate * 1000 > Date.now()`.
-  - [ ] 2.5 Listen for navigation via `webContents.on('did-navigate', ...)` and `webContents.on('did-navigate-in-page', ...)`. When the URL matches the logged-in pattern from AC5, emit `sign-in-detected`.
-  - [ ] 2.6 Implement `signOut()` via `session.fromPartition('persist:linkedin-tab').clearStorageData({ storages: ['cookies'] })`, then navigate the BrowserView back to `https://www.linkedin.com/login`.
-  - [ ] 2.7 Bounds management: on attach, position the view absolutely over the tab body. Hook into `BrowserWindow.on('resize')` to keep bounds in sync. Detach (`window.contentView.removeChildView(view)`) when the user switches contact-detail tabs to prevent the LinkedIn page from rendering over other tabs.
+- [x] **Task 2 — BrowserView lifecycle service in main process** (AC: 3, 4, 5, 6, 11, 12)
+  - [x] 2.1 `src/electron/services/linkedinTabBrowserService.ts` — `LinkedinTabBrowserService` class with `attach`/`detach`/`destroy`/`navigate`/`isSignedIn`/`signOut`/`getCurrentUrl`/`setBounds` + typed `EventEmitter`
+  - [x] 2.2 `WebContentsView` selected (Electron 41); choice documented in top-of-file JSDoc
+  - [x] 2.3 `webPreferences`: `partition: 'persist:linkedin-tab'`, `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, NO `preload`
+  - [x] 2.4 `isSignedIn()` reads `li_at` cookie via `session.fromPartition('persist:linkedin-tab').cookies.get(...)`; checks expiration
+  - [x] 2.5 `did-navigate` + `did-navigate-in-page` listeners emit `sign-in-detected` when URL matches logged-in pattern AND cookie present
+  - [x] 2.6 `signOut()` clears partition cookies and re-navigates to `/login`
+  - [x] 2.7 Bounds management hooked to `BrowserWindow.on('resize')`; `detach()` removes the child view without destroying it
 
-- [ ] **Task 3 — IPC handlers for `kg:linkedin-tab:*`** (AC: 3, 5, 6, 7, 11)
-  - [ ] 3.1 Create `src/electron/handlers/migrated/linkedinTabHandlers.ts` (follows the same factory pattern as `src/plugins/linkedin/handlers/linkedinHandlers.ts` L14–26).
-  - [ ] 3.2 Channels (kebab-case-with-colons per existing convention):
-    - `kg:linkedin-tab:attach` — params: `{ contactId: string, bounds: { x, y, width, height } }`. Calls `service.attach(...)` and either navigates to LinkedIn login (if not signed in) OR emits `sign-in-detected` immediately (if already signed in).
-    - `kg:linkedin-tab:detach` — no params. Calls `service.detach()`.
-    - `kg:linkedin-tab:destroy` — no params. Calls `service.destroy()` on contact-detail unmount.
-    - `kg:linkedin-tab:status` — no params. Returns `{ isSignedIn: boolean, currentUrl: string | null }`.
-    - `kg:linkedin-tab:sign-out` — no params. Calls `service.signOut()` and removes the `linkedin_session_connected_at` setting.
-    - `kg:linkedin-tab:resize` — params: `{ bounds }`. For window-resize handling.
-  - [ ] 3.3 Add Zod schemas to `src/electron/validation/schemas.ts` under a new `linkedinTab` namespace (follows the line 157–167 `linkedIn` namespace pattern).
-  - [ ] 3.4 Register handlers via the existing factory mechanism. **Decision point:** since this feature is NOT part of the LinkedIn plugin (Epic 35), register the handlers in `src/electron/handlers/registerHandlers.ts` directly, NOT via the plugin runtime. This keeps Epic 44 cleanly separated from Epic 35. (See "Architecture Decision" in Dev Notes.)
+- [x] **Task 3 — IPC handlers for `kg:linkedin-tab:*`** (AC: 3, 5, 6, 7, 11)
+  - [x] 3.1 Created `src/electron/handlers/migrated/linkedinTabHandlers.ts` using the IPC factory pattern
+  - [x] 3.2 All 6 channels registered: `attach`, `detach`, `destroy`, `status`, `sign-out`, `resize`
+  - [x] 3.3 Zod schemas added under `linkedinTab` namespace (split into `src/electron/validation/integrationSchemas.ts` + barrel re-export from `schemas.ts`)
+  - [x] 3.4 Registered in `src/electron/handlers/registerHandlers.ts` directly (not via plugin runtime — separation from Epic 35)
 
-- [ ] **Task 4 — Renderer-side IPC client + tab component logic** (AC: 1, 2, 3, 5, 6, 7, 11)
-  - [ ] 4.1 Create `src/renderer/src/ipc/operations/linkedinTabOperations.ts` (mirrors `src/renderer/src/ipc/operations/linkedinOperations.ts`). Wraps the 6 channels as typed async functions.
-  - [ ] 4.2 In `LinkedInTab.tsx`:
-    - On mount: call `kg:linkedin-tab:status`. If `isSignedIn === false`, render the empty state. If `true`, render the connected-state placeholder.
-    - The component renders an absolutely-positioned `<div ref={containerRef} />` whose bounding rect is fed to `kg:linkedin-tab:attach` via `getBoundingClientRect()`.
-    - On the contact-detail tab switching away (handled by parent via `value` change), call `kg:linkedin-tab:detach`.
-    - On unmount: call `kg:linkedin-tab:destroy`.
-    - Listen for an IPC event `linkedin-tab:sign-in-detected` (emit via `event.sender.send(...)` from main process) and re-render to the connected state.
-  - [ ] 4.3 On sign-in detection, write the `linkedin_session_connected_at` setting via the existing `kg:settings:set` IPC operation.
-  - [ ] 4.4 The connected-state placeholder includes the "Sign out of LinkedIn" button (calls `kg:linkedin-tab:sign-out`).
+- [x] **Task 4 — Renderer-side IPC client + tab component logic** (AC: 1, 2, 3, 5, 6, 7, 11)
+  - [x] 4.1 Created `src/renderer/src/ipc/operations/linkedinTabOperations.ts` wrapping all 6 channels + `onLinkedInTabSignInDetected` event subscription helper
+  - [x] 4.2 `LinkedInTab.tsx` + `useLinkedInTabController.ts` cover status check, attach/detach/destroy lifecycle, `linkedin-tab:sign-in-detected` event subscription, `ResizeObserver` + window-resize bounds sync (~60ms throttle), error toast paths. Ref container hoisted into the parent so empty-state Connect button has valid bounds.
+  - [x] 4.3 On sign-in detection, the renderer writes `linkedin_session_connected_at` via existing `settingsClient.update` (same `kg:settings:update` handler)
+  - [x] 4.4 Sign-out button in connected state calls `signOutLinkedInTab` then `settingsClient.delete({ key: 'linkedin_session_connected_at' })`
 
-- [ ] **Task 5 — Tests** (AC: all)
-  - [ ] 5.1 Unit test: `tests/unit/electron/linkedinTabBrowserService.test.ts` — mock `BrowserWindow`, `WebContentsView`, `session.fromPartition`. Test sign-in detection on cookie presence, sign-out clears cookies, navigation events emit correctly.
-  - [ ] 5.2 Unit test: `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx` — render with mocked IPC; assert empty state when `isSignedIn=false`, connected placeholder when `true`, sign-out button calls the right channel.
-  - [ ] 5.3 Integration test for AC6 (persistent session): use Playwright + Electron's `app.getPath('userData')` to launch the app twice, sign in once, confirm second launch skips the empty state. Lives in `tests/e2e/linkedin-tab-persistence.spec.ts`.
-  - [ ] 5.4 Add the new translation keys to the test setup at `tests/setup/vitest.setup.ts` (per project memory: i18n test setup needs explicit keys when adding new components).
+- [x] **Task 5 — Tests** (AC: all)
+  - [x] 5.1 `tests/unit/electron/linkedinTabBrowserService.test.ts` — 20 tests covering webPreferences, lifecycle, cookie logic (including expired/session-cookie variants), sign-out, navigation listeners, bounds forwarding
+  - [x] 5.2 `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx` — 10 tests covering loading/empty/connected states, connect, sign-out, settings write, sign-in event, isActive toggling, unmount cleanup, error path
+  - [x] 5.3 `tests/e2e/linkedin-tab-persistence.spec.ts` — cookie-seeded persistence test with `test.skip` fallback if Playwright Electron harness can't inject cookies (AC6 also covered at unit level)
+  - [x] 5.4 New translation keys added to `tests/setup/i18n-setup.ts` (project's i18n test setup file)
 
-- [ ] **Task 6 — Documentation hooks** (AC: all)
-  - [ ] 6.1 Update `docs/04-specification/patterns/component-patterns.md` if a new "Embedded BrowserView in tab" pattern emerges (only if appropriate — do not create new docs proactively).
-  - [ ] 6.2 Add a top-of-file JSDoc block to `linkedinTabBrowserService.ts` explaining the partition isolation and why no `preload` script is used (privacy/security rationale).
+- [x] **Task 6 — Documentation hooks** (AC: all)
+  - [x] 6.1 No new component-patterns.md update — story scope kept narrow per project guideline (do not proactively create docs)
+  - [x] 6.2 Top-of-file JSDoc block on `linkedinTabBrowserService.ts` explains `WebContentsView` rationale, no-`preload` privacy boundary, and partition isolation
 
 ## Dev Notes
 
@@ -206,16 +195,51 @@ No detected conflicts with existing project conventions. The new tab follows the
 
 ### Agent Model Used
 
-(to be filled by dev agent)
+Claude Opus 4.7 (1M context) orchestrating `personalflow-backend`, `personalflow-frontend`, and `general-purpose` (testing) sub-agents.
 
 ### Debug Log References
 
-(to be filled by dev agent)
+- One implementation bug surfaced during testing: `handleConnect` was a no-op from the empty state because the ref-bearing div only mounted in `ConnectedState`. Fix: hoisted the ref container into the parent `LinkedInTab` so it mounts in both empty and connected branches. State-specific UI now overlays `absolute inset-0` inside the measurement container.
+- Two pre-existing tests needed updating to absorb the new surface area: `tests/unit/architecture/ipc-contract-integrity.test.ts` (snapshot regenerated to include `kg:linkedin-tab:*` channels) and `tests/unit/pages/ContactDetail.test.tsx` (barrel mock factory extended with `LinkedInTab` stub).
+- Sign-in detection uses **AND** of (logged-in URL match) and (`li_at` cookie present) — defensive against bounce-through-login redirects. The renderer-side `status` poll on tab mount also flips the UI to connected if the cookie is already present, so the user is never stranded.
 
 ### Completion Notes List
 
-(to be filled by dev agent)
+- IPC contract is six request/response channels (`kg:linkedin-tab:attach|detach|destroy|status|sign-out|resize`) plus one main→renderer push event (`linkedin-tab:sign-in-detected`).
+- The `LinkedinTabBrowserService` is instantiated lazily per-`BrowserWindow` and destroyed in `shutdownHandlers()`. A single instance survives across contact-detail mounts within a window so navigation history persists when the user opens different contacts (per AC12 spirit; the BrowserView is detached but not destroyed on tab switches).
+- Privacy boundary verified: `webPreferences` has NO `preload`, `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, dedicated `persist:linkedin-tab` partition. PersonalFLOW IPC bridge is never exposed to the LinkedIn renderer. Story 44.3 (opt-in DOM diff) will use `webContents.executeJavaScript` in the isolated world — separate explicit-consent flow.
+- Settings persistence (`linkedin_session_connected_at`) uses the existing `settingsClient.update`/`.delete` (typed wrappers around `kg:settings:update`/`:delete`) rather than a fresh handler; loose coupling preserved.
+- Both `typecheck:main` and `typecheck:renderer` pass; `npm run lint --max-warnings=0` passes; full unit suite passes (11,897 tests, 16 skipped, 8 todo, 0 failing).
+- E2E test for AC6 ships with cookie-seeding via Playwright's Electron `evaluate` API; falls back to `test.skip` with a clear comment if the harness can't inject — unit coverage of `isSignedIn()` covers the persistence logic regardless.
+- Story 44.2 (profile URL display + search fallback) and 44.3 (opt-in diff) build directly on this service — `attach()`, `navigate()`, and the partition wiring are reused without modification.
 
 ### File List
 
-(to be filled by dev agent)
+**Created (10):**
+
+- `src/electron/services/linkedinTabBrowserService.ts`
+- `src/electron/handlers/migrated/linkedinTabHandlers.ts`
+- `src/renderer/src/ipc/operations/linkedinTabOperations.ts`
+- `src/renderer/src/components/ContactDetail/tabs/LinkedInTab.tsx`
+- `src/renderer/src/components/ContactDetail/tabs/useLinkedInTabController.ts`
+- `tests/unit/electron/linkedinTabBrowserService.test.ts`
+- `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx`
+- `tests/e2e/linkedin-tab-persistence.spec.ts`
+
+**Modified (10):**
+
+- `src/electron/validation/integrationSchemas.ts` — added `linkedinTab*` Zod schemas
+- `src/electron/validation/schemas.ts` — re-export + namespace barrel entry
+- `src/electron/handlers/registerHandlers.ts` — instantiate service, register handlers, dispose on shutdown
+- `src/main/preload.ts` — added `linkedin-tab:sign-in-detected` to `VALID_EVENT_CHANNELS`
+- `src/renderer/src/components/ContactDetail/index.ts` — export `LinkedInTab`
+- `src/renderer/src/pages/ContactDetail.tsx` — import + register tab trigger/content; widen `TabsList` to `grid-cols-4`
+- `src/renderer/src/i18n/locales/en.json` — add `linkedinTab` namespace
+- `src/renderer/src/i18n/locales/fr.json` — add `linkedinTab` namespace (parity)
+- `tests/setup/i18n-setup.ts` — register new translation keys for component tests
+- `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap` — regenerated for new channels
+- `tests/unit/pages/ContactDetail.test.tsx` — extend barrel mock with `LinkedInTab` stub
+
+### Change Log
+
+- 2026-05-02 — Story 44.1 implemented: LinkedIn tab shell + connect flow, embedded `WebContentsView`, 30 new tests passing, full unit suite green, status moved to `review`.

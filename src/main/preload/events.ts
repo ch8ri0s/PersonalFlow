@@ -4,10 +4,7 @@
  * whitelisted event channels.
  */
 import { ipcRenderer, type IpcRendererEvent } from 'electron';
-import {
-  isValidEventChannel,
-  VALID_EVENT_CHANNELS,
-} from './helpers/channels';
+import { isValidEventChannel, VALID_EVENT_CHANNELS } from './helpers/channels';
 import { listenerRegistry } from './helpers/listenerRegistry';
 import { log } from './helpers/log';
 

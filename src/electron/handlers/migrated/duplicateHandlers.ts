@@ -41,8 +41,10 @@ export function registerDuplicateHandlers(
         threshold: params.options?.threshold,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -50,7 +52,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        const result = await services.kgDuplicateReviewService.detectDuplicates(
+        const result = await services.duplicatesFacade?.review.detectDuplicates(
           {
             entity_type: entityType,
             threshold: params.options?.threshold ?? 0.85,
@@ -104,8 +106,10 @@ export function registerDuplicateHandlers(
         threshold: params.options?.threshold,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -135,7 +139,7 @@ export function registerDuplicateHandlers(
         // Detect duplicates for the entity type. detection_method is
         // hardcoded — see find-all handler comment above.
         const detectResult =
-          await services.kgDuplicateReviewService.detectDuplicates({
+          await services.duplicatesFacade?.review.detectDuplicates({
             entity_type: entityResult.data.type,
             threshold: params.options?.threshold ?? 0.8,
             detection_method: 'fuzzy',
@@ -155,7 +159,7 @@ export function registerDuplicateHandlers(
           // Access the repository through the service (DuplicateReviewService has access to DuplicateGroupRepository)
           // Since we don't have direct repository access here, we use getGroupDetails which hydrates members
           const detailsResult =
-            await services.kgDuplicateReviewService?.getGroupDetails(group.id);
+            await services.duplicatesFacade?.review.getGroupDetails(group.id);
 
           if (detailsResult?.success && detailsResult.data?.members) {
             const hasTargetEntity = detailsResult.data.members.some(
@@ -204,8 +208,10 @@ export function registerDuplicateHandlers(
     handler: async (params: GetDuplicateGroupsRequest) => {
       logger.debug('Getting duplicate groups', { filters: params.filters });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -214,7 +220,7 @@ export function registerDuplicateHandlers(
 
       try {
         const result =
-          await services.kgDuplicateReviewService.getDuplicateGroups(
+          await services.duplicatesFacade?.review.getDuplicateGroups(
             params.filters,
             {
               includeMembers: params.include_members ?? true,
@@ -260,8 +266,10 @@ export function registerDuplicateHandlers(
         group_id: params.group_id,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -269,7 +277,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        const result = await services.kgDuplicateReviewService.getGroupDetails(
+        const result = await services.duplicatesFacade?.review.getGroupDetails(
           params.group_id
         );
 
@@ -303,8 +311,10 @@ export function registerDuplicateHandlers(
         batch_name: params.batch_name,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -339,8 +349,10 @@ export function registerDuplicateHandlers(
         direction: params.direction,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -348,7 +360,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        const result = await services.kgDuplicateReviewService.getBatchQueue(
+        const result = await services.duplicatesFacade?.review.getBatchQueue(
           params.batch_id
         );
 
@@ -405,8 +417,10 @@ export function registerDuplicateHandlers(
         reviewed_by: context.userId,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -414,7 +428,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        const result = await services.kgDuplicateReviewService.markAsReviewed(
+        const result = await services.duplicatesFacade?.review.markAsReviewed(
           params.group_id,
           params.decision,
           context.userId || 'system',
@@ -452,8 +466,10 @@ export function registerDuplicateHandlers(
         dismissed_by: context.userId,
       });
 
-      if (!services.kgDuplicateReviewService) {
-        logger.error('KGDuplicateReviewService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
         return {
           success: false,
           error: 'Duplicate review service not available',
@@ -461,7 +477,7 @@ export function registerDuplicateHandlers(
       }
 
       try {
-        const result = await services.kgDuplicateReviewService.dismissGroup(
+        const result = await services.duplicatesFacade?.review.dismissGroup(
           params.group_id,
           context.userId || 'system',
           params.reason

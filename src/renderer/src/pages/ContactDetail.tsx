@@ -56,7 +56,11 @@ import {
 } from '../components/DetailPage/DetailPageHeader';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ErrorState } from '../components/ErrorState';
-import { ContactInfoTab, CompanyTab } from '../components/ContactDetail';
+import {
+  ContactInfoTab,
+  CompanyTab,
+  LinkedInTab,
+} from '../components/ContactDetail';
 import { AddTagDialog } from '../components/ContactDetail/components/AddTagDialog';
 import { EntityNotesTab } from '../components/Notes';
 import { NoteEditorDialog } from '../components/CompanyDetail';
@@ -436,7 +440,10 @@ const ContactDetail: React.FC = () => {
         });
       }}
     >
-      <div className="flex flex-col h-full" data-testid="contact-detail-page">
+      <div
+        className="flex flex-col min-h-full"
+        data-testid="contact-detail-page"
+      >
         {/* Header */}
         <DetailPageHeader
           backLabel={t('contacts.backToContacts')}
@@ -524,18 +531,20 @@ const ContactDetail: React.FC = () => {
           />
         </DetailPageHeader>
 
-        {/* Tabs */}
-        <div
-          className="flex-1 overflow-auto p-6"
-          data-testid="contact-detail-content"
-        >
+        {/* Tabs — the page grows with content; the outer <main>
+            scrolls. We intentionally do NOT nest an `overflow-auto`
+            here, otherwise the inner scroll captures the wheel and
+            the page-level scroll never fires. The LinkedIn tab's
+            embedded WebContentsView is the only surface that
+            "scrolls" internally (its own content, not the page). */}
+        <div className="p-6" data-testid="contact-detail-content">
           <Tabs
             value={activeTab}
             onValueChange={setActiveTab}
             data-testid="contact-detail-tabs"
           >
             <TabsList
-              className="grid w-full grid-cols-3 mb-6"
+              className="grid w-full grid-cols-4 mb-6"
               data-testid="contact-tabs-list"
             >
               <TabsTrigger
@@ -560,6 +569,9 @@ const ContactDetail: React.FC = () => {
                 >
                   {notes.length}
                 </Badge>
+              </TabsTrigger>
+              <TabsTrigger value="linkedin" data-testid="contact-tab-linkedin">
+                {t('linkedinTab.tabLabel')}
               </TabsTrigger>
             </TabsList>
 
@@ -602,6 +614,38 @@ const ContactDetail: React.FC = () => {
                 onEditNote={openEditNoteDialog}
                 t={t}
                 data-testid="contact-entity-notes"
+              />
+            </TabsContent>
+
+            {/* LinkedIn Tab (Story 44.1) — embedded WebContentsView shell */}
+            {/* Story 44.2 (D2): thread the stored linkedinUrl + an */}
+            {/* onUrlSaved callback so the parent's Contact record stays */}
+            {/* in sync after Save URL without depending on kg:change. */}
+            <TabsContent value="linkedin" data-testid="contact-linkedin-tab">
+              <LinkedInTab
+                contactId={contact.id}
+                isActive={activeTab === 'linkedin'}
+                contactLinkedInUrl={
+                  contact.linkedinUrl ?? contact.linkedin ?? null
+                }
+                onUrlSaved={(url) =>
+                  setContact((prev) =>
+                    prev ? { ...prev, linkedinUrl: url } : prev
+                  )
+                }
+                onContactRefreshed={() => {
+                  // Story 44.3: after a diff apply (or no-changes
+                  // observation write), re-fetch the contact so the
+                  // employment block + last-updated reflect the new
+                  // state. Fire-and-forget — log on failure, never
+                  // throw out of the callback.
+                  refetchContactDetails().catch((error) => {
+                    logger.warn(
+                      'ContactDetail: refetch after LinkedIn diff failed',
+                      { error: (error as Error).message }
+                    );
+                  });
+                }}
               />
             </TabsContent>
           </Tabs>

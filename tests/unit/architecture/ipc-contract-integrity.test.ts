@@ -11,8 +11,9 @@ import { describe, it, expect, vi } from 'vitest';
 // Unmock fs — the global setup mocks it, but this test reads real source files
 vi.unmock('fs');
 
-import { readFileSync, readdirSync, statSync } from 'fs';
+import { readFileSync } from 'fs';
 import { join } from 'path';
+import { walkFiles } from './_helpers/walkFiles';
 import {
   PRELOAD_PREFIXES,
   PRELOAD_EXACT_CHANNELS,
@@ -27,30 +28,32 @@ import { defaultIPCSecurityConfig } from '../../../src/electron/handlers/securit
 // ---------------------------------------------------------------------------
 
 function findTsFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const fullPath = join(dir, entry);
-    if (statSync(fullPath).isDirectory()) {
-      results.push(...findTsFiles(fullPath));
-    } else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts')) {
-      results.push(fullPath);
-    }
-  }
-  return results;
+  return walkFiles(
+    dir,
+    (entry) => entry.endsWith('.ts') && !entry.endsWith('.test.ts')
+  );
 }
 
 function extractHandlerChannels(handlerDir: string): string[] {
+  return [...new Set(extractHandlerChannelsWithDuplicates(handlerDir))].sort(
+    (a, b) => a.localeCompare(b)
+  );
+}
+
+// P-75 helper: walks handler files but preserves multiplicities so the
+// uniqueness test can see when two files register the same channel.
+function extractHandlerChannelsWithDuplicates(handlerDir: string): string[] {
   const files = findTsFiles(handlerDir);
   const channels: string[] = [];
   const channelRegex = /channel:\s*'([^']+)'/g;
   for (const file of files) {
     const content = readFileSync(file, 'utf-8');
-    let match: RegExpExecArray | null;
-    while ((match = channelRegex.exec(content)) !== null) {
-      channels.push(match[1]);
+    let m: RegExpExecArray | null;
+    while ((m = channelRegex.exec(content)) !== null) {
+      channels.push(m[1]);
     }
   }
-  return [...new Set(channels)].sort();
+  return channels;
 }
 
 /**
@@ -65,7 +68,7 @@ function extractPreloadChannelsFromSource(preloadPath: string): string[] {
   while ((match = invokeRegex.exec(content)) !== null) {
     channels.push(match[1]);
   }
-  return [...new Set(channels)].sort();
+  return [...new Set(channels)].sort((a, b) => a.localeCompare(b));
 }
 
 function extractPreloadPrefixesFromSource(preloadPath: string): string[] {
@@ -80,7 +83,7 @@ function extractPreloadPrefixesFromSource(preloadPath: string): string[] {
   while ((match = stringRegex.exec(blockMatch[1])) !== null) {
     prefixes.push(match[1]);
   }
-  return prefixes.sort();
+  return prefixes.sort((a, b) => a.localeCompare(b));
 }
 
 /**
@@ -118,7 +121,7 @@ const pluginChannels = extractHandlerChannels(PLUGIN_HANDLER_DIR);
 const mainProcessChannels = extractMainProcessChannels(MAIN_INDEX_PATH);
 const registeredChannels = [
   ...new Set([...factoryChannels, ...pluginChannels, ...mainProcessChannels]),
-].sort();
+].sort((a, b) => a.localeCompare(b));
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -127,6 +130,29 @@ const registeredChannels = [
 describe('IPC Contract Integrity', () => {
   it('extracts a non-empty set of handler channels', () => {
     expect(registeredChannels.length).toBeGreaterThan(200);
+  });
+
+  // P-75: assert no two handler registrations share a channel name.
+  // Duplicate `channel: 'kg:foo:bar'` across handler files means the
+  // second registration silently overwrites the first (bug pattern
+  // reproduced in P-17, the removed `registerAiProviderHandlers` block).
+  it('no handler channel is registered more than once', () => {
+    const collected = [
+      ...extractHandlerChannelsWithDuplicates(HANDLER_DIR),
+      ...extractHandlerChannelsWithDuplicates(PLUGIN_HANDLER_DIR),
+      ...mainProcessChannels,
+    ];
+    const seen = new Map<string, number>();
+    for (const ch of collected) {
+      seen.set(ch, (seen.get(ch) ?? 0) + 1);
+    }
+    const duplicates = [...seen.entries()]
+      .filter(([, count]) => count > 1)
+      .map(([ch, count]) => `${ch} (x${count})`);
+    expect(
+      duplicates,
+      `Duplicate handler registrations detected:\n  ${duplicates.join('\n  ')}`
+    ).toEqual([]);
   });
 
   describe('preload allowlist coverage', () => {
@@ -224,7 +250,9 @@ describe('IPC Contract Integrity', () => {
       const sourcePrefixes = extractPreloadPrefixesFromSource(
         PRELOAD_CHANNELS_HELPER_PATH
       );
-      const registryPrefixes = [...PRELOAD_PREFIXES].sort();
+      const registryPrefixes = [...PRELOAD_PREFIXES].sort((a, b) =>
+        a.localeCompare(b)
+      );
 
       expect(registryPrefixes).toEqual(sourcePrefixes);
     });

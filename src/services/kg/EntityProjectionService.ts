@@ -132,11 +132,7 @@ export class EntityProjectionService {
     entity: Entity,
     preloadedContactCount?: number
   ): Promise<any> {
-    return transformEntityToCompany(
-      entity,
-      this.db,
-      preloadedContactCount
-    );
+    return transformEntityToCompany(entity, this.db, preloadedContactCount);
   }
 
   /**

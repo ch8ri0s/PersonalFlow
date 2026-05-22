@@ -6,7 +6,7 @@
 
 import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
 import { LinkedInService } from './services/LinkedInService';
-import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
+import type { PluginContext } from '../core/types';
 import type { ServiceResult } from '../../types/services';
 import type {
   ConnectorMetadata,
@@ -47,10 +47,7 @@ export class LinkedInConnector extends BaseDataConnector {
     icon: 'linkedin',
   };
 
-  constructor(
-    ctx: ElectronConnectorContext,
-    existingService?: LinkedInService
-  ) {
+  constructor(ctx: PluginContext, existingService?: LinkedInService) {
     super();
     this.linkedInService = existingService ?? new LinkedInService(ctx);
   }

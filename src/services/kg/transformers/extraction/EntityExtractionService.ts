@@ -45,9 +45,7 @@ function validateEntityTypes(entityTypes: string[]): string[] {
 }
 
 export class EntityExtractionService {
-  constructor(
-    private readonly textGenerationService: TextGenerationService
-  ) {}
+  constructor(private readonly textGenerationService: TextGenerationService) {}
 
   async extractEntitiesWithLLM(
     text: string,

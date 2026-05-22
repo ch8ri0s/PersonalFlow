@@ -2,7 +2,7 @@
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { MergeHandlerServices } from './merge-services.types';
 import { logger } from '../../../utils/logger';
-import { getMainWindow } from '../../windowManager';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import {
   MergePreviewRequestSchema,
   MergeExecuteRequestSchema,
@@ -41,8 +41,10 @@ export function registerMergeHandlers(
         field_selections: params.field_selections,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -55,7 +57,7 @@ export function registerMergeHandlers(
         const [primary_entity_id, ...duplicate_entity_ids] =
           params.source_entity_ids;
 
-        const result = await services.kgEntityMergeService.previewMerge({
+        const result = await services.duplicatesFacade?.merge.previewMerge({
           primary_entity_id,
           duplicate_entity_ids,
           merge_strategy: 'manual',
@@ -108,8 +110,10 @@ export function registerMergeHandlers(
         create_snapshot: true,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -128,7 +132,7 @@ export function registerMergeHandlers(
             ? 'properties'
             : params.merge_strategy || 'manual';
 
-        const result = await services.kgEntityMergeService.mergeEntities({
+        const result = await services.duplicatesFacade?.merge.mergeEntities({
           primary_entity_id,
           duplicate_entity_ids,
           merge_strategy: mergeStrategy,
@@ -180,8 +184,10 @@ export function registerMergeHandlers(
         source_entity_ids: params.source_entity_ids,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -260,8 +266,10 @@ export function registerMergeHandlers(
         undone_by: context.userId,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -269,7 +277,7 @@ export function registerMergeHandlers(
       }
 
       try {
-        const result = await services.kgEntityMergeService.undoMerge(
+        const result = await services.duplicatesFacade?.merge.undoMerge(
           params.merge_history_id,
           context.userId || 'system',
           params.reason
@@ -286,22 +294,19 @@ export function registerMergeHandlers(
         // a different route and back. List-query subscriptions only need
         // entityType to match; per-id subscriptions also key on entityId.
         if (result.success && result.data) {
-          const mainWindow = getMainWindow();
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            for (const entity of result.data.restored_entities ?? []) {
-              mainWindow.webContents.send('kg:change', {
-                entityType: 'contact',
-                operation: 'created',
-                entityId: entity.id,
-              });
-            }
-            if (result.data.deleted_entity_id) {
-              mainWindow.webContents.send('kg:change', {
-                entityType: 'contact',
-                operation: 'updated',
-                entityId: result.data.deleted_entity_id,
-              });
-            }
+          for (const entity of result.data.restored_entities ?? []) {
+            broadcastKgChange({
+              entityType: 'Contact',
+              operation: 'created',
+              entityId: entity.id,
+            });
+          }
+          if (result.data.deleted_entity_id) {
+            broadcastKgChange({
+              entityType: 'Contact',
+              operation: 'updated',
+              entityId: result.data.deleted_entity_id,
+            });
           }
         }
 
@@ -327,8 +332,10 @@ export function registerMergeHandlers(
         merge_history_id: params.merge_history_id,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -336,7 +343,7 @@ export function registerMergeHandlers(
       }
 
       try {
-        const result = await services.kgEntityMergeService.canUndoMerge(
+        const result = await services.duplicatesFacade?.merge.canUndoMerge(
           params.merge_history_id
         );
 
@@ -369,8 +376,10 @@ export function registerMergeHandlers(
         entity_id: params.entity_id,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -378,7 +387,7 @@ export function registerMergeHandlers(
       }
 
       try {
-        const result = await services.kgEntityMergeService.getMergeHistory({
+        const result = await services.duplicatesFacade?.merge.getMergeHistory({
           entityId: params.entity_id,
           limit: params.limit,
           offset: params.offset,
@@ -413,8 +422,10 @@ export function registerMergeHandlers(
         limit: params.limit,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -422,7 +433,7 @@ export function registerMergeHandlers(
       }
 
       try {
-        const result = await services.kgEntityMergeService.getRecentMerges(
+        const result = await services.duplicatesFacade?.merge.getRecentMerges(
           params.limit
         );
 

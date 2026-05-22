@@ -11,5 +11,14 @@ npm run typecheck || exit 1
 echo "Running affected tests..."
 npm run test:affected || exit 1
 
+# SonarCloud Automatic Analysis is enabled on the server side
+# (https://sonarcloud.io/project/configuration?id=ch8ri0s_PersonalFlow), so
+# the server analyses every push to PR / main automatically. A local
+# `sonar-scanner` run conflicts with that ("ERROR You are running manual
+# analysis while Automatic Analysis is enabled"). Local Sonar parity is
+# therefore handled by CI, not by this hook. The .env.local source block
+# was removed alongside the Sonar step — there are no other secrets the
+# remaining gates need.
+
 echo "Pre-push checks passed!"
 exit 0

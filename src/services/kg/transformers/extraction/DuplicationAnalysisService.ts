@@ -22,9 +22,7 @@ interface DuplicationResult {
 }
 
 export class DuplicationAnalysisService {
-  constructor(
-    private readonly textGenerationService: TextGenerationService
-  ) {}
+  constructor(private readonly textGenerationService: TextGenerationService) {}
 
   async analyzeForDuplication(
     entity1Text: string,

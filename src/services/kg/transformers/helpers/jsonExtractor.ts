@@ -35,8 +35,7 @@ export function extractFirstJsonValue(s: string): string | null {
 
   if (objStart === -1 && arrStart === -1) return null;
 
-  const useArray =
-    objStart === -1 || (arrStart !== -1 && arrStart < objStart);
+  const useArray = objStart === -1 || (arrStart !== -1 && arrStart < objStart);
 
   return useArray
     ? extractFirstBalanced(s, '[', ']')

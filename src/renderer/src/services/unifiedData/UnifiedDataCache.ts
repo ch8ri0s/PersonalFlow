@@ -8,10 +8,7 @@
  *
  * Phase 2.3a split — extracted from UnifiedDataService.ts.
  */
-import type {
-  EntityType,
-  UnifiedQuery,
-} from './UnifiedDataFacade.types';
+import type { EntityType, UnifiedQuery } from './UnifiedDataFacade.types';
 
 export class UnifiedDataCache {
   private readonly entries = new Map<string, any>();

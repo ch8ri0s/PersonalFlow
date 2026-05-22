@@ -23,6 +23,7 @@ import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
+import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
 
@@ -72,6 +73,7 @@ export async function initializeWorkflowServices(
   // Initialize repositories for merge operations
   const mergeHistoryRepo = new MergeHistoryRepository(db);
   const snapshotRepo = new ContactSnapshotRepository(db);
+  const fieldProvenanceRepo = new FieldProvenanceRepository(db);
 
   // Initialize deduplication service early so EntityMergeService can use it
   const deduplicationService = new DeduplicationService(db);
@@ -84,6 +86,7 @@ export async function initializeWorkflowServices(
     transactionManager,
     mergeHistoryRepo,
     snapshotRepo,
+    fieldProvenanceRepo,
     deduplicationService,
   });
   await kgEntityMergeService.initialize();

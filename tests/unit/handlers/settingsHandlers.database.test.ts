@@ -139,9 +139,7 @@ describe('Settings Database IPC Handlers', () => {
 
   describe('kg:settings:showDatabaseFolder', () => {
     it('should call shell.showItemInFolder with database path', async () => {
-      const handler = registeredHandlers.get(
-        'kg:settings:showDatabaseFolder'
-      );
+      const handler = registeredHandlers.get('kg:settings:showDatabaseFolder');
       expect(handler).toBeDefined();
 
       const result = await handler.handler();
@@ -153,9 +151,7 @@ describe('Settings Database IPC Handlers', () => {
     });
 
     it('should have a restrictive rate limit', () => {
-      const handler = registeredHandlers.get(
-        'kg:settings:showDatabaseFolder'
-      );
+      const handler = registeredHandlers.get('kg:settings:showDatabaseFolder');
       expect(handler.rateLimit.maxRequests).toBe(10);
     });
   });
@@ -176,9 +172,7 @@ describe('Settings Database IPC Handlers', () => {
         },
       });
 
-      const handler = registeredHandlers.get(
-        'kg:settings:getEncryptionStatus'
-      );
+      const handler = registeredHandlers.get('kg:settings:getEncryptionStatus');
       expect(handler).toBeDefined();
 
       const result = await handler.handler();
@@ -205,9 +199,7 @@ describe('Settings Database IPC Handlers', () => {
         },
       });
 
-      const handler = registeredHandlers.get(
-        'kg:settings:getEncryptionStatus'
-      );
+      const handler = registeredHandlers.get('kg:settings:getEncryptionStatus');
       const result = await handler.handler();
 
       expect(result.success).toBe(true);

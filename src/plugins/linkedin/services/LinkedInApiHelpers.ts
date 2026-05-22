@@ -9,7 +9,7 @@
 import { logger } from '../../../utils/logger';
 import type { OAuthTokens } from './LinkedInService';
 import type { ServiceResult } from '../../../types/services';
-import type { SecureStorage } from '../../core/ElectronConnectorContext';
+import type { SecureStorage } from '../../core/types';
 
 type LinkedInLocalized = { en_US?: string };
 type LinkedInProfile = {

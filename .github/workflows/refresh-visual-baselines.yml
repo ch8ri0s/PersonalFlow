@@ -1,0 +1,127 @@
+name: Refresh Visual Baselines
+
+# Manually-triggered workflow that captures fresh Playwright
+# `toHaveScreenshot` baselines from the same runner (macos-latest)
+# that gates the E2E @visual tests in CI. Local baselines render
+# slightly differently due to font hinting / GPU / system theme,
+# so PRs that touch UI need a baseline refresh from CI to pass.
+#
+# Output: a branch + PR with the regenerated PNGs under
+# `tests/e2e/visual-baselines/`. The maintainer reviews and merges.
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Why baselines need refresh (intentional UI change, runner update, etc.)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: refresh-visual-baselines
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22.x'
+
+jobs:
+  refresh:
+    name: Refresh visual baselines (CI macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Need full history so the auto-PR branches push cleanly.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # `npm ci` (no --ignore-scripts) runs the project's postinstall:
+      # `electron-builder install-app-deps && rebuild-native.cjs electron`.
+      # Required so Playwright can launch the real electron binary.
+      - run: npm ci --prefer-offline
+      - run: npx playwright install --with-deps chromium
+      - run: npx electron-vite build
+
+      # `--update-snapshots` regenerates every PNG under
+      # tests/e2e/visual-baselines/. Limited to the visual/ folder so
+      # we don't accidentally touch any non-visual snapshots that
+      # other tests might rely on.
+      - name: Capture baselines
+        run: npx playwright test tests/e2e/visual/ --project=electron --update-snapshots
+
+      - name: Check for diff
+        id: diff
+        run: |
+          if git diff --quiet -- tests/e2e/visual-baselines/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            CHANGED_PNGS=$(git diff --name-only -- tests/e2e/visual-baselines/ | wc -l | tr -d ' ')
+            echo "changed_pngs=$CHANGED_PNGS" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: No diff
+        if: steps.diff.outputs.changed == 'false'
+        run: echo "Baselines already match CI output — nothing to refresh."
+
+      - name: Configure git
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit + push refreshed baselines
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          REASON: ${{ github.event.inputs.reason }}
+          CHANGED: ${{ steps.diff.outputs.changed_pngs }}
+        run: |
+          BRANCH="ci/refresh-visual-baselines-${GITHUB_RUN_ID}"
+          git checkout -b "$BRANCH"
+          git add tests/e2e/visual-baselines/
+          MSG="ci(visual): refresh ${CHANGED} baseline(s) from CI macos-latest"
+          if [ -n "$REASON" ]; then
+            MSG="${MSG}"$'\n\nReason: '"$REASON"
+          fi
+          git commit -m "$MSG"
+          git push origin "$BRANCH"
+          echo "BRANCH=$BRANCH" >> "$GITHUB_ENV"
+
+      - name: Open PR
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REASON: ${{ github.event.inputs.reason }}
+          CHANGED: ${{ steps.diff.outputs.changed_pngs }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          REASON_TEXT="${REASON:-_not specified_}"
+          # Write PR body to a temp file to keep the multi-line content
+          # out of the YAML block-scalar (avoids the pre-commit YAML
+          # linter mis-parsing markdown headings as YAML keys).
+          cat > /tmp/pr-body.md <<EOF
+          Automated baseline refresh triggered by workflow_dispatch.
+
+          Reason: ${REASON_TEXT}
+
+          The Playwright toHaveScreenshot baselines were captured on local macOS, which renders pixels slightly differently from the macos-latest GitHub runner (font hinting, GPU, system theme). This PR re-captures them from the runner that actually gates the @visual tests so they pass deterministically.
+
+          Files changed: ${CHANGED} PNG(s) under tests/e2e/visual-baselines/visual/.
+
+          Action required: visually inspect each regenerated PNG before merging — this workflow blindly accepts whatever the runner renders. Eyeballs are still the source of truth for whether the UI looks right.
+
+          Run: ${RUN_URL}
+          EOF
+          gh pr create \
+            --base dev \
+            --head "$BRANCH" \
+            --title "ci(visual): refresh ${CHANGED} visual-regression baseline(s) from CI" \
+            --body-file /tmp/pr-body.md

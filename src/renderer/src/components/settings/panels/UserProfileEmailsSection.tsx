@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Star, Trash2 } from 'lucide-react';
 import { Button, Input, Label } from '../../../ui';
 import type { UserEmail } from '../../../hooks/app/useUserProfile';
-import { validateEmail } from '../../../../../shared/validation/contactFields';
+import { isValidEmail } from '../../../../../shared/validation/field';
 
 export interface UserProfileEmailsSectionProps {
   emails: UserEmail[];
@@ -52,7 +52,7 @@ const UserProfileEmailsSection: React.FC<UserProfileEmailsSectionProps> = ({
   const handleAdd = async () => {
     const trimmed = newEmail.trim();
     if (!trimmed) return;
-    if (!validateEmail(trimmed).valid) {
+    if (!isValidEmail(trimmed)) {
       setNewEmailError(t('settings.profile.emailPlaceholder'));
       return;
     }
@@ -172,7 +172,7 @@ const EmailRow: React.FC<EmailRowProps> = ({
   const handleAddressBlur = () => {
     const trimmed = address.trim();
     if (!trimmed || trimmed === email.address) return;
-    if (!validateEmail(trimmed).valid) return;
+    if (!isValidEmail(trimmed)) return;
     void onUpdate({ id: email.id, address: trimmed });
   };
 

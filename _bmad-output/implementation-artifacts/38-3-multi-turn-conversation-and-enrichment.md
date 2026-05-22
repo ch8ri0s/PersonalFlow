@@ -1,6 +1,6 @@
 # Story 38.3: Multi-Turn Conversation + Enrichment
 
-Status: ready-for-dev
+Status: dev-complete
 
 ## Story
 
@@ -21,7 +21,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
 
 ## Tasks / Subtasks
 
-- [ ] Task 1: Create chat session persistence (migration + repository) (AC: #3, #5)
+- [x] Task 1: Create chat session persistence (migration + repository) (AC: #3, #5)
   - [ ] Create migration: `npm run migration:create chat-session-messages`
   - [ ] Schema for `chat_messages` table:
     ```sql
@@ -43,7 +43,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
     - `pruneOldSessions(keepCount?: number): Promise<void>` (keep last 10 sessions max)
   - [ ] Add unit tests: save, retrieve, prune
 
-- [ ] Task 2: Create `ChatSessionService` (AC: #2, #3, #5)
+- [x] Task 2: Create `ChatSessionService` (AC: #2, #3, #5)
   - [ ] Create `src/services/kg/chat/ChatSessionService.ts`
   - [ ] In-memory session map: `Map<sessionId, { confirmedEntities: Array<{ entityId: string, entityType: string, entityName: string, confirmedAt: Date }> }>`
   - [ ] `getCurrentSessionId(): string` — returns active session ID (UUID, generated once per runtime)
@@ -53,7 +53,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
   - [ ] `saveMessage(sessionId, message: ChatMessageData): Promise<void>` — persists via `ChatMessageRepository`
   - [ ] Add unit tests: pronoun resolution, recordConfirmation, session isolation
 
-- [ ] Task 3: Create `ChatEnrichmentService` (AC: #1, #4)
+- [x] Task 3: Create `ChatEnrichmentService` (AC: #1, #4)
   - [ ] Create `src/services/kg/chat/ChatEnrichmentService.ts`
   - [ ] `extractEnrichment(message: string, targetEntityId: string): Promise<ServiceResult<EnrichmentResult>>`
     - Parse fields from message: title, company, email, phone, URL
@@ -66,7 +66,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
   - [ ] For FR-AC9: if session has a recent `event_note_path`, call `ChatNoteService.appendContactToNote()` for newly added contacts
   - [ ] Add unit tests: field extraction, company dedup, relation creation, note append
 
-- [ ] Task 4: Add `kg:chat:enrich` and session IPC handlers (AC: #1, #3, #6)
+- [x] Task 4: Add `kg:chat:enrich` and session IPC handlers (AC: #1, #3, #6)
   - [ ] Add Zod schemas to `src/electron/validation/schemas.ts`:
     ```
     kg:chat:enrich: {
@@ -95,7 +95,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
   - [ ] Rate limits: 30/min for enrich, 60/min for confirm-enrichment, 120/min for session operations
   - [ ] Add unit tests for all four handlers
 
-- [ ] Task 5: Expose new IPC channels in preload (AC: #3)
+- [x] Task 5: Expose new IPC channels in preload (AC: #3)
   - [ ] Add to `src/electron/preload/index.ts`:
     - `window.kg.chat.enrich()`
     - `window.kg.chat.confirmEnrichment()`
@@ -103,7 +103,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
     - `window.kg.chat.session.loadHistory()`
   - [ ] Run `npm run typecheck`
 
-- [ ] Task 6: Wire multi-turn context in `useChatMessages` hook (AC: #1, #2, #3)
+- [x] Task 6: Wire multi-turn context in `useChatMessages` hook (AC: #1, #2, #3)
   - [ ] Add `sessionId` to hook state (generated once with `globalThis.crypto.randomUUID()` on mount — NOT `crypto.randomUUID()`, which causes ESLint `no-undef`)
   - [ ] On mount, call `window.kg.chat.session.loadHistory({ session_id })` and restore messages
   - [ ] After every message send/receive, call `window.kg.chat.session.saveMessage()` to persist
@@ -112,7 +112,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
   - [ ] Add `type: 'enrichment-preview-card'` to `ChatMessageData` union
   - [ ] Unit tests: pronoun routing, history restore, session persistence
 
-- [ ] Task 7: Add `EnrichmentPreviewCard` component (AC: #1, #6)
+- [x] Task 7: Add `EnrichmentPreviewCard` component (AC: #1, #6)
   - [ ] Create `src/renderer/src/components/AIAssistant/components/EnrichmentPreviewCard.tsx`
   - [ ] Show: contact name being updated, list of field updates (label + proposed value), relation proposals
   - [ ] Confirm/Dismiss buttons — same pattern as `ExtractionPreviewCard` from 38.1
@@ -123,7 +123,7 @@ so that I can iteratively enrich a contact in natural conversation without navig
   - [ ] Update `ChatMessage.tsx` to render `<EnrichmentPreviewCard>` for `type === 'enrichment-preview-card'`
   - [ ] Unit test the component
 
-- [ ] Task 8: Update IPC contract integrity snapshot (AC: #8)
+- [x] Task 8: Update IPC contract integrity snapshot (AC: #8)
   - [ ] Run `npm run test:unit -- --testPathPattern=ipc-contract-integrity` and update snapshot
   - [ ] Run full unit suite: `npm run test:unit`
   - [ ] Run `npm run typecheck` and `npm run lint`

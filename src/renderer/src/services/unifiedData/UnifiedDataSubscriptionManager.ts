@@ -18,10 +18,7 @@
  * Phase 2.3a split — extracted from UnifiedDataService.ts.
  */
 import { logger } from '../../utils/logger';
-import type {
-  Change,
-  EntityType,
-} from './UnifiedDataFacade.types';
+import type { Change, EntityType } from './UnifiedDataFacade.types';
 
 type ChangeCallback = (changes: Change[]) => void;
 
@@ -132,9 +129,7 @@ export class UnifiedDataSubscriptionManager {
     }
   }
 
-  private async unsubscribeFromBackend(
-    entityType: EntityType
-  ): Promise<void> {
+  private async unsubscribeFromBackend(entityType: EntityType): Promise<void> {
     if (!this.initialized || !this.backendSubscriptions.has(entityType)) {
       return;
     }

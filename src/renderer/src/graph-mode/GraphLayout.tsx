@@ -15,6 +15,7 @@ import { AiChatSidebar } from '../components/AiChatSidebar';
 import { useTheme } from '../hooks/app/useTheme';
 import { useSidebar } from '../hooks/app/useSidebar';
 import { useCommandPalette } from '../hooks/ui/useCommandPalette';
+import { useAiChatShortcut } from '../hooks/ui/useAiChatShortcut';
 import { useUIStore, selectViewMode } from '../stores/uiStore';
 import type { ContactSubmissionData } from '../components/ContactModal/types';
 import { logger } from '../utils/logger';
@@ -44,6 +45,8 @@ export const GraphLayout: React.FC = () => {
   const { sidebarCollapsed, toggleSidebar } = useSidebar();
   const { isOpen: commandPaletteOpen, setOpen: setCommandPaletteOpen } =
     useCommandPalette();
+  // Story 38.5 AC #4: ⌘⇧A toggles the AI chat panel from anywhere.
+  useAiChatShortcut();
   const viewMode = useUIStore(selectViewMode);
   const switchToGraph = useUIStore((state) => state.switchToGraph);
   const switchToClassic = useUIStore((state) => state.switchToClassic);
@@ -131,7 +134,10 @@ export const GraphLayout: React.FC = () => {
 
           {/* AI Chat Sidebar — flex child, collapsible */}
           {aiAssistantOpen && (
-            <AiChatSidebar onClose={() => setAiAssistantOpen(false)} />
+            <AiChatSidebar
+              onClose={() => setAiAssistantOpen(false)}
+              currentPage="graph"
+            />
           )}
         </div>
       </div>

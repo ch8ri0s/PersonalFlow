@@ -7,12 +7,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerLinkedInHandlers } from '../../../src/plugins/linkedin/handlers/linkedinHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { LinkedInService } from '../../../src/plugins/linkedin/services/LinkedInService';
-import type { ElectronConnectorContext } from '../../../src/plugins/core/ElectronConnectorContext';
+import type { PluginContext } from '../../../src/plugins/core/types';
 
 describe('LinkedIn IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockLinkedinService: LinkedInService;
-  let mockCtx: ElectronConnectorContext;
+  let mockCtx: PluginContext;
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
@@ -45,6 +45,16 @@ describe('LinkedIn IPC Handlers', () => {
       },
       httpServer: {
         getPort: vi.fn().mockReturnValue(0),
+      },
+      electron: {
+        openExternalUrl: vi.fn().mockResolvedValue(undefined),
+        openPath: vi.fn().mockResolvedValue(''),
+        getResourcePath: vi
+          .fn()
+          .mockResolvedValue(
+            '/Applications/PersonalFLOW.app/Contents/Resources/extensions/linkedin'
+          ),
+        sendToRenderer: vi.fn(),
       },
     } as any;
 
@@ -429,6 +439,36 @@ describe('LinkedIn IPC Handlers', () => {
         registeredHandlers.get('linkedin:openExtensionFolder').rateLimit
           .maxRequests
       ).toBe(10);
+    });
+
+    it('should return resolved path in data on success', async () => {
+      const handler = registeredHandlers.get(
+        'linkedin:openExtensionFolder'
+      ).handler;
+      const result = await handler({});
+      expect(result).toEqual({
+        success: true,
+        data: {
+          path: '/Applications/PersonalFLOW.app/Contents/Resources/extensions/linkedin',
+        },
+      });
+    });
+
+    it('should return path in data even on openPath failure', async () => {
+      // shell.openPath returns a non-empty error string on failure
+      (mockCtx as any).electron.openPath.mockResolvedValueOnce(
+        'No such file or directory'
+      );
+      const handler = registeredHandlers.get(
+        'linkedin:openExtensionFolder'
+      ).handler;
+      const result = await handler({});
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('No such file or directory');
+      // Renderer needs the path so the user can still copy and paste it
+      expect(result.data).toEqual({
+        path: '/Applications/PersonalFLOW.app/Contents/Resources/extensions/linkedin',
+      });
     });
   });
 

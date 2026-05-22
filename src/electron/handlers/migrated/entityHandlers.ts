@@ -3,11 +3,13 @@
  * Entity IPC Handlers using Factory Pattern
  * Migrated from unifiedHandlers.ts with Zod validation
  */
+import { randomUUID } from 'node:crypto';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { EntityHandlerServices } from './entity-services.types';
 import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
@@ -29,10 +31,21 @@ export function registerEntityHandlers(
         };
       }
 
-      return await services.kgEntityService.createEntity(
+      const result = await services.kgEntityService.createEntity(
         params.type as any,
         params.data
       );
+      // System-wide kg:change emit — live list views (contact list,
+      // dashboard, graph) refresh without each caller wiring its own
+      // post-mutation broadcast.
+      if (result.success && result.data?.id) {
+        broadcastKgChange({
+          entityType: params.type,
+          operation: 'created',
+          entityId: result.data.id,
+        });
+      }
+      return result;
     },
   });
 
@@ -144,10 +157,48 @@ export function registerEntityHandlers(
         };
       }
 
-      return await services.kgEntityService.updateEntity(
+      const updateResult = await services.kgEntityService.updateEntity(
         params.id,
         params.data
       );
+      if (updateResult.success) {
+        // Optional audit observation (P10 — Story 44.2 deferred-work).
+        // Callers attach `params.observation` to record a structured
+        // audit trail alongside the update. Write happens BEFORE the
+        // kg:change broadcast so the renderer's cache invalidation
+        // sees a coherent state. Failure logs at warn but never breaks
+        // the update return path — the caller's mutation already
+        // committed.
+        if (params.observation && services.observationRepository) {
+          try {
+            services.observationRepository.create({
+              id: randomUUID(),
+              entity_id: params.id,
+              observation_type: params.observation.type,
+              category: params.observation.category ?? 'integration',
+              content: params.observation.content,
+              properties: params.observation.properties ?? {},
+              confidence: 1,
+              source: params.observation.source,
+            });
+          } catch (error) {
+            logger.warn('kg:entity:update: observation write failed', {
+              entityId: params.id,
+              observationType: params.observation.type,
+              error: (error as Error).message,
+            });
+          }
+        }
+        // System-wide kg:change emit (Story 44.2 deferred-work P1).
+        // entityResult.data.type carries the canonical PascalCase form;
+        // the helper lowercases for the renderer cache contract.
+        broadcastKgChange({
+          entityType: entityResult.data.type,
+          operation: 'updated',
+          entityId: params.id,
+        });
+      }
+      return updateResult;
     },
   });
 
@@ -167,7 +218,33 @@ export function registerEntityHandlers(
         };
       }
 
-      return await services.kgEntityService.deleteEntity(params.id);
+      // Resolve the type BEFORE delete so the broadcast payload still
+      // carries the entityType after the row is soft-deleted. Optional-
+      // chained at the METHOD call (`getEntity?.(...)`) so a partial
+      // mock that only stubs `deleteEntity` silently skips the broadcast
+      // rather than throwing TypeError: getEntity is not a function —
+      // which `safeExecute` would then wrap as `code: 'INTERNAL_ERROR'`
+      // and swallow the service's real error code (regression caught by
+      // `tests/unit/handlers/error-scenarios.test.ts` "should handle
+      // unauthorized access attempts" expecting `code: 401`).
+      const beforeDelete = await services.kgEntityService.getEntity?.(
+        params.id
+      );
+      const entityType = beforeDelete?.success
+        ? (beforeDelete.data?.type ?? null)
+        : null;
+
+      const deleteResult = await services.kgEntityService.deleteEntity(
+        params.id
+      );
+      if (deleteResult.success && entityType) {
+        broadcastKgChange({
+          entityType,
+          operation: 'deleted',
+          entityId: params.id,
+        });
+      }
+      return deleteResult;
     },
   });
 

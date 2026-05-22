@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect } from 'vitest';
-import {
-  sqliteToBool,
-  boolToSqlite,
-} from '../../../src/utils/sqliteBooleans';
+import { sqliteToBool, boolToSqlite } from '../../../src/utils/sqliteBooleans';
 
 describe('sqliteToBool', () => {
   it('returns true for SQLite 1', () => {

@@ -152,6 +152,79 @@ i18n.use(initReactI18next).init({
           confidence: 'confidence',
           analysisDetails: 'Analysis Details',
         },
+        linkedinTab: {
+          tabLabel: 'LinkedIn',
+          connect: {
+            headline: 'Connect your LinkedIn account',
+            explanation:
+              "View this contact's LinkedIn profile inline. You stay signed in across app restarts.",
+            cta: 'Connect LinkedIn',
+            privacyNote:
+              'PersonalFLOW never sees your LinkedIn credentials. You sign in directly with LinkedIn in the embedded window.',
+          },
+          connected: {
+            placeholder:
+              'Connected. Profile loading will be added in the next story.',
+            signOut: 'Sign out of LinkedIn',
+          },
+          errors: {
+            attachFailed: "Couldn't open the LinkedIn tab. Please try again.",
+            signOutFailed: "Couldn't sign out. Please try again.",
+          },
+          chrome: {
+            currentUrlLabel: 'Current page',
+            saveUrl: {
+              cta: 'Save this URL to contact',
+              disabled: {
+                notProfile: 'Open a LinkedIn profile to enable saving',
+                alreadySaved: 'This URL is already saved on the contact',
+              },
+              confirmOverwrite: {
+                title: 'Replace saved LinkedIn URL?',
+                currentLabel: 'Currently saved',
+                newLabel: 'About to save',
+                confirm: 'Replace URL',
+              },
+              toast: {
+                success: 'LinkedIn URL saved to contact',
+                error: "Couldn't save the LinkedIn URL. Please try again.",
+              },
+            },
+            searchInstead: {
+              cta: 'Search instead',
+            },
+          },
+          checkUpdates: {
+            cta: 'Check for updates',
+            disabled: {
+              notProfile: 'Open a LinkedIn profile to enable updates check',
+            },
+            preview: {
+              title: 'LinkedIn profile updates',
+              currentLabel: 'Currently saved',
+              linkedinLabel: 'From LinkedIn profile loaded just now',
+              fieldCompany: 'Company',
+              fieldJobTitle: 'Job title',
+              fieldHeadline: 'Headline',
+              fieldLocation: 'Location',
+              upToDate: 'Contact is up to date with LinkedIn',
+              applyCta: 'Apply selected updates',
+              applyDisabled: 'Toggle at least one field to apply',
+              dismissCta: 'Dismiss',
+            },
+            errors: {
+              selectorFailure:
+                "Couldn't read profile fields — LinkedIn may have updated their layout. Update manually instead.",
+              noEmployment:
+                'No active employment recorded for this contact yet — open it for editing to add company and job title.',
+              checkFailed: "Couldn't check for updates. Please try again.",
+              applyFailed: "Couldn't apply the update. Please try again.",
+            },
+            toast: {
+              success: 'Contact updated from LinkedIn profile',
+            },
+          },
+        },
         companies: {
           title: 'Companies',
           name: 'Company Name',
@@ -1060,6 +1133,96 @@ i18n.use(initReactI18next).init({
               'Explore your network graph to visualize relationships between contacts',
             dismiss: 'Got it',
           },
+        },
+        chat: {
+          clarifyDefault:
+            'I could not extract enough information. Please include a name, email, or company.',
+          extractionError:
+            'Something went wrong during extraction. Please try again.',
+          confirmSuccess: 'Contact created successfully!',
+          confirmError: 'Failed to create contact. Please try again.',
+          dismissSuccess: 'Suggestion dismissed.',
+          preview: {
+            createTitle: 'Create new contact',
+            linkTitle: 'Link to existing contact',
+            name: 'Name',
+            title: 'Title',
+            company: 'Company',
+            email: 'Email',
+            phone: 'Phone',
+            action: 'Action',
+            actionCreate: 'Create',
+            actionLink: 'Link',
+          },
+          confirm: 'Confirm',
+          dismiss: 'Dismiss',
+          batch: {
+            title: 'Batch Contact Extraction',
+            contactCount: '{{count}} contacts found',
+            confirmAll: 'Confirm All',
+            dismissAll: 'Dismiss All',
+            confirmSelected: 'Confirm Selected',
+            contactAction: {
+              create: 'Create',
+              link: 'Link',
+            },
+            success:
+              'Batch confirmed: {{confirmed}} created, {{dismissed}} dismissed.',
+            error: 'Failed to confirm batch. Please try again.',
+            partialSuccess:
+              '{{succeeded}} of {{total}} items processed successfully.',
+          },
+          tag: {
+            title: 'Tags',
+            existing: 'Existing',
+            new: 'New',
+            createNew: 'Create tag',
+            dismiss: 'Remove tag',
+            apply: 'Apply',
+          },
+          note: {
+            title: 'Event Note',
+            createNote: 'Create event note',
+            editTitle: 'Edit note title',
+            noteCreated: 'Event note created',
+            noteError: 'Failed to create event note',
+          },
+          enrichment: {
+            title: 'Update Contact',
+            updateFor: 'Updates for {{name}}',
+            fieldUpdates: 'Field Updates',
+            relations: 'Relations',
+            currentValue: 'Current',
+            proposedValue: 'Proposed',
+            newRelation: 'New: {{type}} {{name}}',
+            confirmSuccess: 'Contact updated successfully!',
+            confirmError: 'Failed to update contact. Please try again.',
+            noChanges: 'I could not extract any updates from your message.',
+          },
+          query: {
+            title: 'Query Results',
+            resultCount: '{{count}} result found',
+            resultCount_other: '{{count}} results found',
+            noResults: 'No contacts found matching your query.',
+            noProvider:
+              'Natural language queries require a configured AI provider. Please set up Ollama or a cloud provider in Settings.',
+            entityType: {
+              Contact: 'Contact',
+              Company: 'Company',
+              Note: 'Note',
+              Tag: 'Tag',
+            },
+          },
+        },
+      },
+      provenance: {
+        badge: {
+          ariaLabel: 'Source: {{source}}, set on {{date}}',
+          tooltip: 'Set on {{date}}',
+        },
+        preAuditMarker: {
+          label: 'Imported before provenance log',
+          ariaLabel: 'No source recorded — entity predates provenance log',
         },
       },
     },

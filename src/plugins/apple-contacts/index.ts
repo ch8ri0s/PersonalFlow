@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Apple Contacts Plugin -- IConnectorPlugin implementation
+ * Apple Contacts Plugin -- Plugin implementation
  *
  * Extracts Apple Contacts integration from the core and registers it as the
  * third architectural connector plugin, with a commercial license boundary.
@@ -9,8 +9,7 @@
  * Story 36.1: Apple Contacts Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { IConnectorPlugin, IPluginContext } from '../core/types';
-import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
+import type { Plugin, PluginContext } from '../core/types';
 import { AppleContactsSyncService } from './services/AppleContactsSyncService';
 import { MacContactsChangeDetector } from './services/MacContactsChangeDetector';
 import { MacContactsChangeService } from './services/MacContactsChangeService';
@@ -30,10 +29,10 @@ import type { MacContactHandlerServices } from './handlers/handler-services.type
  * Apple Contacts plugin -- loads sync service, change detection, write-back,
  * auto-sync scheduler, IPC handlers, and connector when on macOS.
  */
-export class AppleContactsPlugin implements IConnectorPlugin {
+export class AppleContactsPlugin implements Plugin {
   readonly name = 'apple-contacts';
 
-  private context: ElectronConnectorContext | null = null;
+  private context: PluginContext | null = null;
   private _appleSyncService: AppleContactsSyncService | null = null;
   private _macContactsChangeService: MacContactsChangeService | null = null;
   private _writeBackQueueService: WriteBackQueueService | null = null;
@@ -59,15 +58,12 @@ export class AppleContactsPlugin implements IConnectorPlugin {
     return this._autoSyncScheduler;
   }
 
-  async onLoad(context: IPluginContext): Promise<void> {
+  async onLoad(ctx: PluginContext): Promise<void> {
     // Platform guard: Apple Contacts is macOS only
     if (process.platform !== 'darwin') {
       logger.info('Apple Contacts plugin: skipping on non-macOS platform');
       return;
     }
-
-    // Cast to ElectronConnectorContext to access Electron-specific dependencies
-    const ctx = context as ElectronConnectorContext;
 
     // Database is required — fail fast if missing rather than crashing later
     if (!ctx.db) {
@@ -173,7 +169,7 @@ export class AppleContactsPlugin implements IConnectorPlugin {
   }
 
   /** Rollback partial state if onLoad fails after any registration. */
-  private async rollbackLoad(ctx: ElectronConnectorContext): Promise<void> {
+  private async rollbackLoad(ctx: PluginContext): Promise<void> {
     try {
       for (const channel of this.registeredChannels) {
         ctx.ipcFactory.unregister(channel);
@@ -277,9 +273,7 @@ export class AppleContactsPlugin implements IConnectorPlugin {
    * partial-adapter bugs surface as TypeScript errors instead of `undefined`
    * at runtime.
    */
-  private buildServicesAdapter(
-    ctx: ElectronConnectorContext
-  ): MacContactHandlerServices {
+  private buildServicesAdapter(ctx: PluginContext): MacContactHandlerServices {
     return {
       appleSyncService: this._appleSyncService,
       macContactsChangeService: this._macContactsChangeService,

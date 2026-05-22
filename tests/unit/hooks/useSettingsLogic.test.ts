@@ -201,9 +201,10 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    expect(result.current.integrationServices).toHaveLength(2); // Gmail and LinkedIn
+    expect(result.current.integrationServices).toHaveLength(3); // Gmail, LinkedIn, Calendar
     expect(result.current.integrationServices[0].id).toBe('gmail');
     expect(result.current.integrationServices[1].id).toBe('linkedin');
+    expect(result.current.integrationServices[2].id).toBe('calendar');
   });
 
   it('should include macOS Contacts on darwin platform', () => {
@@ -221,8 +222,10 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    expect(result.current.integrationServices).toHaveLength(3);
+    // Darwin: gmail, linkedin, macContacts, calendar
+    expect(result.current.integrationServices).toHaveLength(4);
     expect(result.current.integrationServices[2]?.id).toBe('macContacts');
+    expect(result.current.integrationServices[3]?.id).toBe('calendar');
 
     global.window = originalWindow;
   });

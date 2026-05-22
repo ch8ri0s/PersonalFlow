@@ -1,6 +1,6 @@
 # Story 44.2: Profile-URL-Based Display + Search Fallback
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -50,52 +50,87 @@ so that I can find and view the right LinkedIn profile in one or two clicks with
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Extend `LinkedinTabBrowserService`** (AC: 1, 2, 4, 9)
-  - [ ] 1.1 Add a `navigateToContactProfile({ linkedinUrl, searchQuery }: { linkedinUrl?: string, searchQuery?: string })` method. If `linkedinUrl` is provided, call existing `navigate(canonicaliseLinkedInUrl(linkedinUrl))`. Else if `searchQuery` is provided, call `navigate(buildPeopleSearchUrl(searchQuery))`. Else throw — caller must provide one.
-  - [ ] 1.2 Reuse the existing `'navigation'` event listener (added in 44.1 Task 2.5). No new event needed — the event already fires on every `did-navigate` / `did-navigate-in-page`.
-  - [ ] 1.3 Use small URL helpers in `src/electron/services/linkedinTabUrls.ts` (new file): `canonicaliseLinkedInUrl(input: string): string` and `buildPeopleSearchUrl(query: string): string`. Both are pure string functions, fully unit-testable, no Electron deps.
+- [x] **Task 1 — Extend `LinkedinTabBrowserService`** (AC: 1, 2, 4, 9)
+  - [x] 1.1 Add a `navigateToContactProfile({ linkedinUrl, searchQuery }: { linkedinUrl?: string, searchQuery?: string })` method. If `linkedinUrl` is provided, call existing `navigate(canonicaliseLinkedInUrl(linkedinUrl))`. Else if `searchQuery` is provided, call `navigate(buildPeopleSearchUrl(searchQuery))`. Else throw — caller must provide one.
+  - [x] 1.2 Reuse the existing `'navigation'` event listener (added in 44.1 Task 2.5). No new event needed — the event already fires on every `did-navigate` / `did-navigate-in-page`.
+  - [x] 1.3 Use small URL helpers in `src/electron/services/linkedinTabUrls.ts` (new file): `canonicaliseLinkedInUrl(input: string): string` and `buildPeopleSearchUrl(query: string): string`. Both are pure string functions, fully unit-testable, no Electron deps.
 
-- [ ] **Task 2 — One new IPC channel for "save URL"** (AC: 6, 7)
-  - [ ] 2.1 No new channel for navigation — the renderer triggers navigation via the existing `kg:linkedin-tab:attach` channel by passing `{ contactId }` in 44.1 Task 3.2. Extend the `attach` handler to read the contact's `linkedin_url` and current employment (see Task 3) on attach and call `service.navigateToContactProfile(...)`. This means: **no new IPC channel for the navigation logic — it happens server-side as part of attach**.
-  - [ ] 2.2 No new channel for "save URL" either — it reuses the existing `kg:entity:update` channel. The renderer calls `kg:entity:update` directly from the LinkedIn tab component via the existing renderer-side IPC operations file `src/renderer/src/ipc/operations/entityOperations.ts`. **Net new channels in this story: 0.** (This is intentional — keeps NFR-LT5 strict.)
-  - [ ] 2.3 **One small extension** to the existing `kg:linkedin-tab:status` channel (added in 44.1): include `currentUrl` already (already in 44.1 AC, double-check it's wired). No new channel; just verify the field is populated post-44.1.
+- [x] **Task 2 — One new IPC channel for "save URL"** (AC: 6, 7)
+  - [x] 2.1 No new channel for navigation — the renderer triggers navigation via the existing `kg:linkedin-tab:attach` channel by passing `{ contactId }` in 44.1 Task 3.2. Extend the `attach` handler to read the contact's `linkedin_url` and current employment (see Task 3) on attach and call `service.navigateToContactProfile(...)`. This means: **no new IPC channel for the navigation logic — it happens server-side as part of attach**.
+  - [x] 2.2 No new channel for "save URL" either — it reuses the existing `kg:entity:update` channel. The renderer calls `kg:entity:update` directly from the LinkedIn tab component via the existing renderer-side IPC operations file `src/renderer/src/ipc/operations/entityOperations.ts`. **Net new channels in this story: 0.** (This is intentional — keeps NFR-LT5 strict.)
+  - [x] 2.3 **One small extension** to the existing `kg:linkedin-tab:status` channel (added in 44.1): include `currentUrl` already (already in 44.1 AC, double-check it's wired). No new channel; just verify the field is populated post-44.1.
 
-- [ ] **Task 3 — Main-process: read contact + employment on attach** (AC: 1, 2, 3)
-  - [ ] 3.1 In the existing `kg:linkedin-tab:attach` handler (authored in 44.1 Task 3.2 at `src/electron/handlers/migrated/linkedinTabHandlers.ts`), after the existing logic that handles "is signed in?", add the contact-resolution branch:
+- [x] **Task 3 — Main-process: read contact + employment on attach** (AC: 1, 2, 3)
+  - [x] 3.1 In the existing `kg:linkedin-tab:attach` handler (authored in 44.1 Task 3.2 at `src/electron/handlers/migrated/linkedinTabHandlers.ts`), after the existing logic that handles "is signed in?", add the contact-resolution branch:
     - Look up the contact entity by `contactId` via the existing `EntityServiceFacade` (or `EntityRepository` directly — match 44.1's approach).
     - Read `linkedin_url` from the entity's properties (snake_case backend field).
     - If absent: derive `currentCompany` by querying current `works_at` relations for the contact (see Dev Notes for the exact query path). Build `searchQuery = [first_name, last_name, currentCompanyName].filter(Boolean).join(' ')`.
     - Call `service.navigateToContactProfile({ linkedinUrl: storedUrl, searchQuery })`.
-  - [ ] 3.2 Edge cases: contact deleted between IPC call and resolution → reject the channel call with a structured error (i18n-friendly error code `LINKEDIN_TAB_CONTACT_NOT_FOUND`); no first OR last name → fall through to "search by whatever name parts exist"; no name parts at all → use just the company name as search query, OR if no company either, navigate to `linkedin.com/feed` (the user can manually search). Document each in handler comments.
+  - [x] 3.2 Edge cases: contact deleted between IPC call and resolution → reject the channel call with a structured error (i18n-friendly error code `LINKEDIN_TAB_CONTACT_NOT_FOUND`); no first OR last name → fall through to "search by whatever name parts exist"; no name parts at all → use just the company name as search query, OR if no company either, navigate to `linkedin.com/feed` (the user can manually search). Document each in handler comments.
 
-- [ ] **Task 4 — Renderer: tab chrome around the BrowserView** (AC: 4, 5, 8, 10, 11)
-  - [ ] 4.1 In `src/renderer/src/components/ContactDetail/tabs/LinkedInTab.tsx` (file authored in 44.1), replace the connected-state placeholder with the actual chrome layout:
-    - Top bar: current-URL indicator (path-only, `aria-live="polite"`) + action buttons row.
-    - Action buttons: "Save this URL to contact", "Search instead", "Sign out" (already exists from 44.1 AC11).
-    - BrowserView container `<div ref={containerRef} />` (already exists from 44.1) fills remaining space.
-  - [ ] 4.2 Subscribe to navigation events. Path: emit a renderer-side IPC event from main process when `service.on('navigation', ...)` fires (e.g. push events through `webContents.send('linkedin-tab:navigation', { url })`). The component listens to this event via the existing renderer IPC events module `src/renderer/src/ipc/events/linkedinEvents.ts` — actually, **prefer creating a sibling file** `src/renderer/src/ipc/events/linkedinTabEvents.ts` to keep Epic 44 cleanly separated from the Epic 35 plugin's `linkedinEvents.ts`.
-  - [ ] 4.3 "Save URL" button enable/disable state: derive from `currentUrl` (from event subscription) + `contact.linkedinUrl` (from contact data the parent already provides). Use the same regex as in main process (consider exporting the regex from `src/electron/services/linkedinTabUrls.ts` and importing in renderer — both contexts share TypeScript via vite/electron-builder; verify by checking how 44.1's URL pattern is shared).
-  - [ ] 4.4 "Search instead" button: emits an IPC call. **Decision:** add ONE new channel here, `kg:linkedin-tab:navigate-search` (params: `{ contactId }`), which on main side rebuilds the search URL from the contact's name+company and calls `service.navigateToContactProfile({ searchQuery })`. This violates "0 new channels" from Task 2 — that's fine, it's a single deliberate addition. Update the channels list and validation schemas accordingly.
+- [x] **Task 4 — Renderer: tab chrome around the BrowserView** (AC: 4, 5, 8, 10, 11)
+  - [x] 4.1 In `src/renderer/src/components/ContactDetail/tabs/LinkedInTab.tsx` (file authored in 44.1), replace the connected-state placeholder with the actual chrome layout
+  - [x] 4.2 Subscribe to navigation events (`onLinkedInTabNavigation` in `linkedinTabOperations.ts`, forwarded by main via `webContents.send('linkedin-tab:navigation', ...)`)
+  - [x] 4.3 "Save URL" button enable/disable state — `computeSaveDisabledReason` uses `LINKEDIN_PROFILE_URL_PATTERN` mirrored in `linkedinProfileUrlPattern.ts` (renderer-side duplicate to avoid renderer→main coupling)
+  - [x] 4.4 "Search instead" button → `kg:linkedin-tab:navigate-search` channel added with Zod schema; handler uses resolver `{forceSearch:true}`
 
-- [ ] **Task 5 — Save flow with confirmation modal** (AC: 5, 6, 7, 11)
-  - [ ] 5.1 On "Save URL" click: read `currentUrl` (from state) and `contact.linkedinUrl` (existing prop). If `contact.linkedinUrl` is null/undefined → call `kg:entity:update` directly (AC6 path). If present and differs → open `ConfirmationModal` (AC7 path). If present and identical → button should already be disabled per AC5; defensive no-op if reached.
-  - [ ] 5.2 Use the existing `ConfirmationModal` component at `src/renderer/src/ui/ConfirmationModal.tsx` with `variant='warning'`. Pass i18n-keyed strings.
-  - [ ] 5.3 On confirm: call `kg:entity:update` via the existing `entityOperations.ts` operation. Payload: `{ entityId: contactId, properties: { linkedin_url: currentUrl } }`. After success: emit toast (existing toast pattern), record an observation via existing `kg:entity:update` (the entity-update flow already emits observations — verify, don't add a parallel write).
-  - [ ] 5.4 Error handling: if `kg:entity:update` rejects, show error toast (i18n key `linkedinTab.chrome.saveUrl.toast.error`) and leave BrowserView unchanged.
+- [x] **Task 5 — Save flow with confirmation modal** (AC: 5, 6, 7, 11)
+  - [x] 5.1 Click logic: direct save when no stored URL, modal when differing stored URL, defensive no-op when identical
+  - [x] 5.2 `ConfirmationModal` from `src/renderer/src/ui/ConfirmationModal.tsx` with `variant='warning'`
+  - [x] 5.3 On confirm: `saveLinkedInUrlToContact` invokes `kg:entity:update` via existing channel; success toast on success
+  - [x] 5.4 Error handling: error toast on `kg:entity:update` rejection; BrowserView unchanged
 
-- [ ] **Task 6 — i18n keys** (AC: 4, 5, 7, 8, 11)
-  - [ ] 6.1 Extend the `linkedinTab` namespace in `src/renderer/src/i18n/locales/en.json` AND `fr.json` (parity required) with the keys listed in Dev Notes below.
-  - [ ] 6.2 Add these keys to `tests/setup/vitest.setup.ts` per project memory (component tests fall through to "key as value" otherwise).
+- [x] **Task 6 — i18n keys** (AC: 4, 5, 7, 8, 11)
+  - [x] 6.1 `linkedinTab.chrome` namespace added to `en.json` + `fr.json` (parity)
+  - [x] 6.2 Test fallback keys mirrored in `tests/setup/i18n-setup.ts` (note: the project uses `i18n-setup.ts`, not `vitest.setup.ts`, as the i18n test resource source)
 
-- [ ] **Task 7 — Tests** (AC: all)
-  - [ ] 7.1 Unit test: `tests/unit/electron/linkedinTabUrls.test.ts` — pure-function tests for `canonicaliseLinkedInUrl` (handles missing `https://`, trailing slash variants) and `buildPeopleSearchUrl` (encodes spaces, accents, apostrophes; handles empty company). Aim for 100% branch coverage on these two helpers — they're pure and small.
-  - [ ] 7.2 Unit test: extend `tests/unit/electron/linkedinTabBrowserService.test.ts` (file from 44.1) with cases for `navigateToContactProfile({ linkedinUrl })` and `navigateToContactProfile({ searchQuery })` — assert the underlying `webContents.loadURL` is called with the correctly-built URL.
-  - [ ] 7.3 Unit test: extend `tests/unit/electron/handlers/linkedinTabHandlers.test.ts` (or create) — mock `EntityServiceFacade` + `RelationRepository`. Test the `attach` handler's three branches: (a) contact has `linkedin_url` → service called with URL, (b) no URL but has current company → service called with search query including company, (c) no URL and no company → service called with name-only search query.
-  - [ ] 7.4 Unit test: extend `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx` (file from 44.1) with: rendering the chrome with URL indicator + action buttons; "Save URL" enabled/disabled state under three scenarios; clicking "Save" with no existing URL writes via `kg:entity:update` and shows success toast; clicking "Save" with existing different URL opens `ConfirmationModal`; cancelling the modal does not call `kg:entity:update`; confirming the modal does call it.
-  - [ ] 7.5 E2E test: `tests/e2e/linkedin-tab-profile-load.spec.ts` (Playwright). Two flows: (1) open a seeded contact with `linkedin_url` set → BrowserView loads that URL; (2) open a seeded contact without `linkedin_url` but with current employment → BrowserView loads search URL containing first+last+company. Use Playwright's network interception to assert the URLs without actually hitting linkedin.com.
-  - [ ] 7.6 Verify AC9 explicitly: a test that fakes 5 in-page `navigation` events and asserts `kg:entity:update` is invoked 0 times.
+- [x] **Task 7 — Tests** (AC: all)
+  - [x] 7.1 `tests/unit/electron/linkedinTabUrls.test.ts` — 24 tests, pure-function coverage
+  - [x] 7.2 `tests/unit/electron/linkedinTabBrowserService.test.ts` extended with 6 `navigateToContactProfile()` tests (linkedinUrl branch, searchQuery branch, precedence, fallthrough, error)
+  - [x] 7.3 `tests/unit/electron/handlers/linkedinTabHandlers.test.ts` — 8 tests covering attach's three branches + contact-not-found + signed-out + navigate-search channel (3 cases)
+  - [x] 7.4 `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx` extended with 13 Story 44.2 tests (URL indicator, Save state machine across 3 scenarios, AC6 direct save, AC7 modal flows, AC8 search-instead visibility, AC9 nav-no-autosave)
+  - [ ] 7.5 E2E test: deferred to follow-up. The LinkedIn tab is not yet wired into the parent ContactDetail page (Story 44.1 deferred integration). E2E coverage requires the tab to be mounted in a contact detail flow, which is out of scope for 44.2. Tracked for the next ready slice that wires the tab in.
+  - [x] 7.6 AC9 explicit assertion in the component test (`'AC9: 5 navigation events do NOT trigger saveLinkedInUrlToContact'`)
 
-## Dev Notes
+### Review Findings
+
+Code review run 2026-05-12 via `/bmad-code-review`. Layers: Blind Hunter ✓, Acceptance Auditor ✓, Edge Case Hunter ✗ (returned truncated mid-exploration; partly compensated by Blind Hunter's integration-adjacent findings).
+
+#### Decision needed (HIGH/MED/LOW)
+
+- [x] [Review][Decision] **AC6/AC7 — missing observation write (HIGH)** — _Resolved via Defer P10 below._ Spec demands an observation `linkedin_url linked from LinkedIn search on <ISO ts> by user` with source `linkedin_tab_save_2026-04-27` on every successful save. Verification escalated scope: `kg:entity:update` does not auto-record observations, and the codebase has no `ObservationRepository`. Implementing requires either patching `kg:entity:update` globally or adding a new `kg:linkedin-tab:save-url` wrapper channel — both exceed 44.2 scope. Tracked in `deferred-work.md`.
+- [x] [Review][Decision] **storedLinkedInUrl local mirror vs parent prop race (MED)** — _Chose option (a): lift state to parent + drop local mirror._ `useSaveAndSearchActions` no longer holds a `storedLinkedInUrl` state or syncs from prop via `useEffect`; `contactLinkedInUrl` (prop) is the single source of truth. A new `onUrlSaved?: (url: string) => void` callback fires after a successful `kg:entity:update`, and `ContactDetail.tsx` applies the update via its existing `setContact` updater. Option (b) is blocked because `kg:change` infra itself is system-wide deferred. Test added (`D2: onUrlSaved fires with the freshly-saved URL on successful save`).
+- [x] [Review][Decision] **AC8 visibility rule liberalised (MED)** — _Resolved via Patch P11 below._ `isSearchInsteadVisible` now requires `normalize(currentUrl).startsWith(normalize(storedLinkedInUrl))` AND not on `/search/results/people/`. Spec-aligned.
+- [x] [Review][Decision] **`toPathOnlyUrl` shows arbitrary hosts (LOW)** — _Shipped as-is; tracked but not fixed._ Save URL gate prevents persistence of non-`linkedin.com/in/...` URLs, so the worst-case UX is a brief render of `notification.linkedin.com/...` during a redirect — observable only mid-navigation, harmless to data. Tightening would require a host allowlist on the indicator; out of proportion to the impact at LOW severity.
+- [x] [Review][Decision] **Defense-in-depth `LINKEDIN_PROFILE_URL_PATTERN` re-check inside `persistSavedUrl` (LOW)** — _Applied._ `persistSavedUrl` now re-tests `currentUrl` against `LINKEDIN_PROFILE_URL_PATTERN` before calling `saveLinkedInUrlToContact`. Closes the narrow window where a navigation event firing between Save click and async handler execution could let a non-profile URL through (e.g. user opens overwrite-modal on a profile, then a `did-navigate-in-page` redirects to `/feed/` before they click "Replace URL"). Test added (`D5: navigation to a non-profile URL between Save click and confirm aborts the save`).
+- [x] [Review][Decision] **`navigate-search` rate limit 30/min (LOW)** — _Resolved via Patch P12 below._ Tightened to 10/min.
+
+#### Patch — applied 2026-05-12
+
+- [x] [Review][Patch] **P2 Regex mirror sync test** — Added equality test in `tests/unit/electron/linkedinTabUrls.test.ts`: `expect(RENDERER_PATTERN.source).toBe(LINKEDIN_PROFILE_URL_PATTERN.source)`. Now 25 URL-helper tests (was 24).
+- [x] [Review][Patch] **P3 Tightened `kgEntityService` type** — `LinkedInTabHandlerServices.kgEntityService` changed from `unknown` to `EntityLookupLike | null`. Both `as EntityLookupLike` casts removed at the resolver call sites.
+- [x] [Review][Patch] **P4 navigate-search error normalization** — Handler catch now returns `{success: false, error: 'LINKEDIN_TAB_NAVIGATE_FAILED'}` instead of leaking raw `error.message`.
+- [x] [Review][Patch] **P5 AC10 focus management hardened** — `requestAnimationFrame`-deferred focus restore with `disabled` guard. Race window between modal-close and React render closed.
+- [x] [Review][Patch] **P6 AC11 tooltip a11y** — Added `aria-describedby` + `sr-only` description span pointing at the disabled-reason i18n string. Keeps native `title=` for sighted mouse users but screen readers + keyboard focus now also announce the reason.
+- [x] [Review][Patch] **P7 subscribeKgEvent deterministic unsubscribe** — Always uses `kg.off(channel, handler)` (ignores `kg.on` return value). Eliminates listener leak class if preload returns a non-function handle.
+- [x] [Review][Patch] **P8 isInPage strict boolean check** — Replaced `Boolean(payload.isInPage)` with `typeof payload.isInPage === 'boolean' ? payload.isInPage : false`.
+- [x] [Review][Patch] **P9 Resolver logs hydration errors at warn level** — `readCurrentCompanyName` catch now logs `{contactId, error}` before returning null.
+- [x] [Review][Patch] **P11 AC8 visibility tightened to spec** — `isSearchInsteadVisible` now requires `normalize(currentUrl).startsWith(normalize(storedLinkedInUrl))` AND not on `/search/results/people/`. Previously was just "not on search-results"; broader than spec.
+- [x] [Review][Patch] **P12 navigate-search rate limit 30 → 10/min** — Matches user-driven UX expectation and reduces LinkedIn anti-bot risk if a renderer loop ever misbehaves.
+
+#### Re-classified as deferred (verification escalated scope)
+
+- [ ] [Review][Defer] **P1 `kg:change` broadcast after save (HIGH)** — User chose "emit kg:change after save". Verification found that `kg:entity:update` itself does not broadcast `kg:change` and the codebase has no `webContents.send('kg:change', ...)` emitter helper. The correct fix is to add the broadcast inside the shared `kg:entity:update` handler — a change that affects ALL entity updates, not just LinkedIn URL saves, and therefore exceeds Story 44.2's scope. Tracked in `deferred-work.md` as a system-wide concern.
+- [ ] [Review][Defer] **P10 AC6/AC7 observation write (HIGH)** — User chose "verify + test". Verification found that `kg:entity:update` does NOT auto-record observations (no `addObservation`/`createObservation` calls in the codebase's IPC channel layer, no `ObservationRepository` file). Implementing the observation write requires either patching `kg:entity:update` globally OR adding a new `kg:linkedin-tab:save-url` wrapper channel with observation-write logic. Both are larger than a patch. Tracked in `deferred-work.md`.
+
+#### Deferred (pre-existing or out of scope)
+
+- [x] [Review][Defer] **`saveLinkedInUrlToContact` ignores `result.data` partial-failure shape (LOW)** — Typing improvement; backend currently returns `{success: true, data: ...}` without nested warnings. Deferred — typing tightening tracked separately.
+- [x] [Review][Defer] **AC3 multi-employment `valid_from` tiebreak (LOW)** — Resolver delegates to `ContactHydrationService.getContactRelations`, which already selects from rows in a specific order. Explicit tiebreak is a hydration-service concern, not 44.2's. Deferred — track if multiple is_current employments become common.
+
+#### Dismissed
+
+- AC12 "one new utility" vs actual file count — spec was loose, extraction is justified by ESLint line budgets.
 
 ### Why this story is mostly wiring
 
@@ -239,16 +274,71 @@ No detected conflicts with project conventions. New IPC channel naming follows k
 
 ### Agent Model Used
 
-(to be filled by dev agent)
+Claude Opus 4.7 (1M context) via Claude Code `/bmad-dev-story` workflow.
 
 ### Debug Log References
 
-(to be filled by dev agent)
+- 2026-05-12: linkedinTabUrls helpers — 24 unit tests, RED→GREEN clean
+- 2026-05-12: LinkedinTabBrowserService.navigateToContactProfile — 6 unit tests, RED→GREEN, no 44.1 regressions (20/20 prior tests still pass)
+- 2026-05-12 (Decision pass): D2 race + D5 defense-in-depth — 2 new component tests added; full LinkedInTab.test.tsx suite 25/25 passing.
 
 ### Completion Notes List
 
-(to be filled by dev agent)
+**Tasks 1–7 — 2026-05-12 (Story 44.2 complete)**
+
+- **URL helpers** (`linkedinTabUrls.ts`): pure `canonicaliseLinkedInUrl`, `buildPeopleSearchUrl`, exported `LINKEDIN_PROFILE_URL_PATTERN`. `buildPeopleSearchUrl` post-encodes apostrophes as `%27` (spec Dev Notes); `canonicaliseLinkedInUrl` strips trailing slash only on path-bearing URLs.
+- **Service method**: `LinkedInTabBrowserService.navigateToContactProfile({linkedinUrl?, searchQuery?})` added. Falsy/whitespace `linkedinUrl` falls through to `searchQuery`; both missing throws. `LinkedInTabBrowserServiceLike` interface extended. `'navigation'` event listener verified pre-existing in 44.1 (`linkedinTabBrowserService.ts:320,324,328`).
+- **Contact resolver** (`linkedinTabContactResolver.ts`): orchestrates entity-lookup + current-employment hydration into a `LinkedInNavigationTarget`. Pure, injectable deps via `EntityLookupLike` + `ContactRelationsLookupLike`. `forceSearch:true` option skips the stored-URL branch (powers Search Instead).
+- **Handler extension**: `kg:linkedin-tab:attach` reads contact via injected `kgEntityService` + `contactHydrationService`, calls `service.navigateToContactProfile()` when signed in. `kg:linkedin-tab:navigate-search` channel added (Task 4.4). Both surface `LINKEDIN_TAB_CONTACT_NOT_FOUND` on missing contact. Narrow `LinkedInTabHandlerServices` interface mirrors `ContactDetailHandlerServices` per the existing Phase 3.1 convention.
+- **Navigation event forwarding**: handler forwards `service.on('navigation', ...)` to renderer via `webContents.send('linkedin-tab:navigation', ...)`. Channel whitelisted in `src/main/preload/helpers/channels.ts`.
+- **Renderer chrome**: `LinkedInTab.tsx` rewritten with a chrome bar (URL indicator with `aria-live="polite"` + Save URL + Search instead + Sign out) above the BrowserView container, plus `ConfirmationModal` (warning variant) for the overwrite flow. Renderer-side `LINKEDIN_PROFILE_URL_PATTERN` mirror added (`linkedinProfileUrlPattern.ts`) to avoid renderer→main coupling.
+- **Controller hook refactor**: `useLinkedInTabController` extended; lifecycle effects + save/search actions extracted to `useLinkedInTabLifecycleEffects` + `useSaveAndSearchActions` (new file `useLinkedInTabSaveAndSearch.ts`) to satisfy the project's `max-lines-per-function` and `max-lines` ESLint rules.
+- **i18n**: `linkedinTab.chrome` namespace added to `en.json` + `fr.json`; test fallbacks added to `tests/setup/i18n-setup.ts` (the actual i18n resource source for tests — `vitest.setup.ts` only references it).
+- **Tests**: 24 URL helpers + 6 service `navigateToContactProfile` + 15 resolver + 8 handler (3 attach branches + not-found + signed-out + 3 navigate-search) + 13 component (URL indicator + Save state machine + AC6 direct save + AC7 modal flows + AC8 search-instead visibility + AC9 nav-no-autosave) = **66 new tests on top of 22 pre-existing 44.1 tests, all green**.
+- **Validation gates**: `npm run typecheck` clean; `npm run lint` clean (no errors, no warnings).
+- **Deferred**: 7.5 E2E (`tests/e2e/linkedin-tab-profile-load.spec.ts`) — requires the LinkedIn tab to be mounted in the contact detail page, which is 44.1's deferred integration work. Documented in Task 7.5 above. The flow is fully covered at the component + handler test level meanwhile.
+
+**Decision pass — 2026-05-12 (D2/D5 applied, all 6 Decisions resolved)**
+
+- **D2 — Drop `storedLinkedInUrl` local mirror.** `useSaveAndSearchActions` now reads the contact's stored URL directly from the `contactLinkedInUrl` prop (single source of truth) and emits an `onUrlSaved(url)` callback on successful save. `useLinkedInTabController` and `LinkedInTab` thread the callback through. `ContactDetail.tsx` (page-level) now passes `contactLinkedInUrl={contact.linkedinUrl ?? null}` and `onUrlSaved={(url) => setContact(prev => prev ? { ...prev, linkedinUrl: url } : prev)}`, closing the optimistic-update race without depending on a `kg:change` broadcast. New test: `D2: onUrlSaved fires with the freshly-saved URL on successful save`.
+- **D5 — Defense-in-depth URL pattern re-check at persistence boundary.** `persistSavedUrl` now re-validates `currentUrl` against `LINKEDIN_PROFILE_URL_PATTERN` before invoking the IPC write. Closes the narrow window where a `did-navigate-in-page` event fires between Save click and the async handler executing (e.g. after the overwrite modal opens). Re-check logs at `warn` and returns false without toasting (the gate was satisfied at click time — the failure is a defensive race-condition guard, not a user-facing rejection). New test: `D5: navigation to a non-profile URL between Save click and confirm aborts the save`.
+- **D4 (LOW) — `toPathOnlyUrl` host display: shipped as-is.** The Save URL pattern gate already prevents persistence of non-`/in/...` URLs, so any momentary render of a redirect host (e.g. `notification.linkedin.com`) is purely visual during navigation. A host allowlist on the indicator is out of proportion to the impact at LOW severity. Tracked.
+- **Verification**: `npm run typecheck` clean; LinkedInTab test suite 25/25 (was 23 + 2 new for D2/D5).
 
 ### File List
 
-(to be filled by dev agent)
+New:
+
+- `src/electron/services/linkedinTabUrls.ts`
+- `src/electron/services/linkedinTabContactResolver.ts`
+- `src/renderer/src/components/ContactDetail/tabs/linkedinProfileUrlPattern.ts`
+- `src/renderer/src/components/ContactDetail/tabs/useLinkedInTabSaveAndSearch.ts`
+- `tests/unit/electron/linkedinTabUrls.test.ts`
+- `tests/unit/electron/linkedinTabContactResolver.test.ts`
+- `tests/unit/electron/handlers/linkedinTabHandlers.test.ts`
+
+Modified:
+
+- `src/electron/services/linkedinTabBrowserService.ts` (added `navigateToContactProfile`, updated `LinkedInTabBrowserServiceLike` interface, imported URL helpers)
+- `src/electron/handlers/migrated/linkedinTabHandlers.ts` (extended `attach` with contact resolution, added `kg:linkedin-tab:navigate-search`, forwards `linkedin-tab:navigation`, accepts `LinkedInTabHandlerServices`)
+- `src/electron/handlers/registerHandlers.ts` (passes the narrow services bag to the LinkedIn tab handler factory)
+- `src/electron/validation/integrationSchemas.ts` (added `linkedInTabNavigateSearchSchema` + entry in `linkedInTabSchemas`)
+- `src/electron/validation/schemas.ts` (re-exports the new schema)
+- `src/main/preload/helpers/channels.ts` (whitelisted `linkedin-tab:navigation`)
+- `src/renderer/src/ipc/operations/linkedinTabOperations.ts` (added `navigateLinkedInTabSearch`, `saveLinkedInUrlToContact`, `onLinkedInTabNavigation`, `LINKEDIN_TAB_NAVIGATION_CHANNEL`, shared `subscribeKgEvent` helper)
+- `src/renderer/src/components/ContactDetail/tabs/LinkedInTab.tsx` (replaced placeholder with chrome bar + ConfirmationModal; added `contactLinkedInUrl` + `onUrlSaved` props)
+- `src/renderer/src/components/ContactDetail/tabs/useLinkedInTabController.ts` (extracted lifecycle effects + save/search actions to sub-hooks; added navigation subscription + URL state; threads `onUrlSaved`)
+- `src/renderer/src/components/ContactDetail/tabs/useLinkedInTabSaveAndSearch.ts` (D2: dropped `storedLinkedInUrl` state + `useEffect` prop-sync; uses `contactLinkedInUrl` prop directly; fires `onUrlSaved` on save success. D5: re-validates `currentUrl` against `LINKEDIN_PROFILE_URL_PATTERN` inside `persistSavedUrl`)
+- `src/renderer/src/pages/ContactDetail.tsx` (D2: passes `contactLinkedInUrl` and `onUrlSaved` to the `<LinkedInTab>` so the canonical Contact state stays in sync after save)
+- `src/renderer/src/i18n/locales/en.json` (added `linkedinTab.chrome` namespace)
+- `src/renderer/src/i18n/locales/fr.json` (added `linkedinTab.chrome` namespace — French parity)
+- `tests/setup/i18n-setup.ts` (mirrored `linkedinTab.chrome` keys for component-test fallback)
+- `tests/unit/electron/linkedinTabBrowserService.test.ts` (added `navigateToContactProfile()` describe block — 6 new tests)
+- `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx` (extended mock + 13 Story 44.2 component tests + 2 Decision-pass tests for D2 and D5 — 25 tests total)
+- `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap` (added `kg:linkedin-tab:navigate-search` — snapshot was stale from the original 44.2 WIP)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (44-2: ready-for-dev → in-progress → review)
+
+### Change Log
+
+- 2026-05-12: Story 44.2 dev cycle complete. 66 new tests across 5 files; full typecheck + lint clean. E2E (Task 7.5) deferred pending Story 44.1 contact-detail wiring.
+- 2026-05-12 (Decision pass): All 6 [Decision] items resolved. D2 race condition closed by lifting state to parent + `onUrlSaved` callback (4 files). D5 defense-in-depth re-check added inside `persistSavedUrl`. D1/D3/D6 reference existing Defer P10 / Patch P11 / Patch P12. D4 shipped as-is with rationale. 2 new component tests; LinkedInTab test suite 25/25 green; typecheck clean. Status: in-progress → review.

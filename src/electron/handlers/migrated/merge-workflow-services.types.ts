@@ -21,16 +21,20 @@
  * Phase 3.1 wider — batch 4.
  */
 
-import type { EntityMergeService } from '../../../services/kg/workflows/EntityMergeService';
+import type { DuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import type { SearchService } from '../../../services/kg/SearchService.types';
 
 export interface MergeWorkflowHandlerServices {
   /**
-   * Entity merge orchestrator — backs the `kg:workflow:mergeEntities`,
-   * `kg:workflow:previewMerge`, and `kg:workflow:findMergeCandidates`
-   * channels (merge/preview/candidate-discovery flows).
+   * DuplicatesFacade — workflow-tier facade composing detect/review/merge.
+   * The merge-workflow handlers consume the `merge` namespace exclusively
+   * (EntityMergeService), backing `kg:workflow:mergeEntities`,
+   * `kg:workflow:previewMerge`, and `kg:workflow:findMergeCandidates`.
+   *
+   * Migrated from the per-service `kgEntityMergeService` field as part
+   * of PR 3c (deepening series final cleanup).
    */
-  kgEntityMergeService: EntityMergeService | null;
+  duplicatesFacade: DuplicatesFacade | null;
 
   /**
    * Unified search facade — used by the legacy `contact:checkDuplicates`

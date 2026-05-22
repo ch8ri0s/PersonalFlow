@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * LinkedIn Plugin — IConnectorPlugin implementation
+ * LinkedIn Plugin — Plugin implementation
  *
  * Extracts LinkedIn integration from the core and registers it as the second
  * architectural connector plugin, with a commercial license boundary.
@@ -8,8 +8,7 @@
  * Story 35.1: LinkedIn Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { IConnectorPlugin, IPluginContext } from '../core/types';
-import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
+import type { Plugin, PluginContext } from '../core/types';
 import { LinkedInService } from './services/LinkedInService';
 import { LinkedInConnector } from './LinkedInConnector';
 import { routeLinkedinApi } from './server/linkedinApiServer';
@@ -21,17 +20,15 @@ const LINKEDIN_HTTP_PREFIX = '/api/linkedin/';
  * LinkedIn plugin — loads LinkedIn service, HTTP server routes, IPC handlers,
  * and deep link handler when the plugin is enabled in settings.
  */
-export class LinkedInPlugin implements IConnectorPlugin {
+export class LinkedInPlugin implements Plugin {
   readonly name = 'linkedin';
 
-  private context: ElectronConnectorContext | null = null;
+  private context: PluginContext | null = null;
   private _linkedInService: LinkedInService | null = null;
   private _connector: LinkedInConnector | null = null;
   private registeredChannels: string[] = [];
 
-  async onLoad(context: IPluginContext): Promise<void> {
-    // Cast to ElectronConnectorContext to access Electron-specific dependencies
-    const ctx = context as ElectronConnectorContext;
+  async onLoad(ctx: PluginContext): Promise<void> {
     this.context = ctx;
 
     logger.info('LinkedIn plugin loading...');

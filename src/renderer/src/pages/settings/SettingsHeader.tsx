@@ -38,12 +38,6 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
           >
             {tSettings('title')}
           </h1>
-          <p
-            className="mt-0.5 text-xs text-muted-foreground"
-            data-testid="page-settings-subtitle-text"
-          >
-            {tSettings('subtitle')}
-          </p>
         </div>
 
         {onSave && (

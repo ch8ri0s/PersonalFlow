@@ -3,7 +3,7 @@
  * AI suggestion operation validation schemas (Story 2.6).
  */
 import { z } from 'zod';
-import { uuidSchema } from './commonSchemas';
+import { uuidSchema, emailSchema } from './commonSchemas';
 
 export const suggestionTypeSchema = z.enum([
   'contact',
@@ -66,13 +66,13 @@ export const suggestionAuditHistorySchema = z.object({
 });
 
 export const suggestionIsEmailBlockedSchema = z.object({
-  email: z.string().email(),
+  email: emailSchema,
 });
 
 export const suggestionBlockedEmailsSchema = z.object({});
 
 export const suggestionUnblockEmailSchema = z.object({
-  email: z.string().email(),
+  email: emailSchema,
 });
 
 export const suggestionSchemas = {

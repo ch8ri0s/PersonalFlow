@@ -19,12 +19,7 @@ import type {
   InferredRelation,
 } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import {
-  isCompany,
-  isContact,
-  isEmail,
-  isPhone,
-} from '../entityType';
+import { isCompany, isContact, isEmail, isPhone } from '../entityType';
 
 export class RelationshipInferenceService extends BaseService {
   constructor(

@@ -77,10 +77,10 @@ function resolveExtractorBundlePath(): string {
 }
 
 /**
- * Lazily load the shared-extractor bundle source, caching for the
- * lifetime of the process. The first call awaits a single
- * `readFile`; subsequent calls return the cached string immediately.
- * Concurrent first callers share the same pending promise.
+ * Lazily load the shared-extractor bundle source.
+ *
+ * Single-flight: concurrent first callers share the same pending
+ * promise so we never schedule the `readFile` twice.
  */
 async function loadExtractorBundle(): Promise<string> {
   if (cachedExtractorBundle !== null) return cachedExtractorBundle;
@@ -204,11 +204,7 @@ export class LinkedInTabBrowserService
   private currentBounds: Rectangle | null = null;
   private resizeHandler: (() => void) | null = null;
   private destroyed = false;
-  /**
-   * Last URL we observed on linkedin.com (or a subdomain of it). Used
-   * to keep `getCurrentUrl()` stable across transient redirects through
-   * tracking domains like `cs.ns1p.net` — see `isTrackedLinkedInUrl`.
-   */
+  /** Last URL accepted by `isTrackedLinkedInUrl` — see that fn for why. */
   private lastLinkedInUrl: string | null = null;
 
   /**
@@ -227,6 +223,11 @@ export class LinkedInTabBrowserService
     if (!this.view) {
       this.view = this.createView();
     }
+    // Pre-warm the shared-extractor bundle on first attach so the first
+    // Check-for-Updates click doesn't pay the ~17KB disk read in line
+    // with the user's gesture. Fire-and-forget — `readProfileFields`
+    // awaits the same single-flight promise if pre-warm hasn't landed.
+    void loadExtractorBundle().catch(() => {});
     const view = this.view;
 
     this.attachedWindow = window;
@@ -410,6 +411,10 @@ export class LinkedInTabBrowserService
       }
     }
 
+    // Defensive: if loadURL failed before did-navigate fired, the cached
+    // pre-signOut URL would leak across re-login. Reset explicitly.
+    this.lastLinkedInUrl = null;
+
     this.detach();
   }
 
@@ -421,11 +426,8 @@ export class LinkedInTabBrowserService
     if (!this.view || this.view.webContents.isDestroyed()) {
       return null;
     }
-    // Prefer the last LinkedIn-host navigation we observed.
-    // `webContents.getURL()` can transiently report tracking/affiliate
-    // redirect URLs (e.g. cs.ns1p.net) that aren't pages the user
-    // landed on; surfacing them would break the "Save URL" gate's
-    // `alreadySaved` check and leave the chrome bar stuck open.
+    // Prefer the cached LinkedIn-host URL over `webContents.getURL()`
+    // for the reason documented on `isTrackedLinkedInUrl`.
     if (this.lastLinkedInUrl) return this.lastLinkedInUrl;
     const url = this.view.webContents.getURL();
     return url && url.length > 0 ? url : null;
@@ -516,10 +518,6 @@ export class LinkedInTabBrowserService
     });
 
     const handleNavigation = (url: string, isInPage: boolean): void => {
-      // Drop transient redirects through tracking/affiliate hosts
-      // (e.g. cs.ns1p.net) — they're not pages the user lands on, and
-      // surfacing them confuses the renderer's URL indicator + the
-      // "Save URL" gate. See `isTrackedLinkedInUrl`.
       if (!isTrackedLinkedInUrl(url)) return;
       this.lastLinkedInUrl = url;
       this.emit('navigation', { url, isInPage });

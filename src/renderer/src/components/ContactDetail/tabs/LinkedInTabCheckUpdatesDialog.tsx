@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * `CheckUpdatesDialog` — extracted from `LinkedInTab.tsx` to keep that
- * file under the project's `max-lines` budget after Story 44.x moved
- * the check-updates flow into a modal.
+ * `CheckUpdatesDialog` — external trigger + shadcn `Dialog` wrapping
+ * the existing `CheckUpdatesPanel`. Open state is lifted to
+ * `LinkedInTab` so it can synthesize `effectiveIsActive` for the
+ * controller — Electron's native `WebContentsView` renders ABOVE the
+ * renderer's DOM, so we detach the webview while the modal is open.
  *
- * Renders the external "Check for updates" trigger button (visible
- * inline within the LinkedIn tab's connected surface) and the shadcn
- * `Dialog` that wraps the existing `CheckUpdatesPanel`. The trigger
- * both opens the dialog AND fires `handleCheckUpdates()` so the user
- * sees the loading state inside the modal rather than the panel's
- * (now-redundant) inline idle button.
+ * The trigger fires `handleCheckUpdates()` and opens the dialog in the
+ * same tick, so the user sees the loading state inside the modal
+ * rather than the panel's now-redundant inline idle button.
  */
 import React from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
@@ -24,14 +23,29 @@ import {
 import { CheckUpdatesPanel } from './LinkedInTabCheckUpdatesPanel';
 import type { useLinkedInTabController } from './useLinkedInTabController';
 
+/**
+ * Narrow slice of the controller this component actually reads. Using
+ * `Pick` (vs. `ReturnType<typeof useLinkedInTabController>`) documents
+ * the contract while staying in lockstep with the source of truth —
+ * adding a field to the controller doesn't silently widen this prop.
+ */
+type CheckUpdatesDialogCtrl = Pick<
+  ReturnType<typeof useLinkedInTabController>,
+  | 't'
+  | 'currentUrl'
+  | 'checkUpdatesState'
+  | 'checkUpdatesDiff'
+  | 'checkUpdatesSelectedFields'
+  | 'checkUpdatesError'
+  | 'checkUpdatesDiagnostic'
+  | 'handleCheckUpdates'
+  | 'handleApplyDiff'
+  | 'handleDismissDiff'
+  | 'handleToggleDiffField'
+>;
+
 interface CheckUpdatesDialogProps {
-  ctrl: ReturnType<typeof useLinkedInTabController>;
-  /**
-   * Controlled open state — lifted to `LinkedInTab` so the parent can
-   * synthesize `effectiveIsActive` for the controller (Electron's
-   * native `WebContentsView` renders ABOVE the renderer's DOM, so the
-   * webview is detached while the modal is open).
-   */
+  ctrl: CheckUpdatesDialogCtrl;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -48,7 +62,7 @@ export const CheckUpdatesDialog: React.FC<CheckUpdatesDialogProps> = ({
   return (
     <>
       <div
-        className="flex items-center justify-end gap-2 px-3 py-2"
+        className="flex justify-end px-3 py-2"
         data-testid="linkedin-tab-check-updates-trigger-row"
       >
         <Button

@@ -60,17 +60,25 @@ export const searchAPI = {
       mmrLambda?: number;
       similarityThreshold?: number;
     }
-  ) =>
-    ipcRenderer.invoke('kg:search:hybrid', {
-      query,
-      entity_types: options?.entityTypes,
-      top_k: options?.topK,
-      candidate_multiplier: options?.candidateMultiplier,
-      rrf_k: options?.rrfK,
-      heading_boost: options?.headingBoost,
-      mmr_lambda: options?.mmrLambda,
-      similarity_threshold: options?.similarityThreshold,
-    }),
+  ) => {
+    // Pure, total translation per contract sketch §3 obligation #11:
+    // present renderer key → snake_case sibling with same value;
+    // absent renderer key → absent IPC field, no `null` defaulting.
+    const payload: Record<string, unknown> = { query };
+    if (options?.entityTypes !== undefined)
+      payload.entity_types = options.entityTypes;
+    if (options?.topK !== undefined) payload.top_k = options.topK;
+    if (options?.candidateMultiplier !== undefined)
+      payload.candidate_multiplier = options.candidateMultiplier;
+    if (options?.rrfK !== undefined) payload.rrf_k = options.rrfK;
+    if (options?.headingBoost !== undefined)
+      payload.heading_boost = options.headingBoost;
+    if (options?.mmrLambda !== undefined)
+      payload.mmr_lambda = options.mmrLambda;
+    if (options?.similarityThreshold !== undefined)
+      payload.similarity_threshold = options.similarityThreshold;
+    return ipcRenderer.invoke('kg:search:hybrid', payload);
+  },
   // Story 3-5: Find path between two entities in Knowledge Graph
   findPath: (fromEntityId: string, toEntityId: string, maxDepth?: number) =>
     ipcRenderer.invoke('kg:search:findPath', {

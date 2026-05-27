@@ -184,6 +184,52 @@ describe('Hybrid search — integration', () => {
       expect(johnIds.length).toBeLessThanOrEqual(2);
     });
   });
+
+  describe('Soft-delete race tolerance', () => {
+    it('skips entities soft-deleted between FTS hit and hydration without crashing', async () => {
+      // Seed 3 contacts all matching "ghost", with embeddings written to BOTH
+      // the entities table (so mmrRerank can read them) AND the stub vector
+      // repo (so the vector branch contributes RRF candidates).
+      const insertWithEmbedding = db.prepare(
+        `INSERT INTO entities (id, type, name, properties, embedding, is_current, valid_from, valid_to, created_at, updated_at)
+         VALUES (?, 'Contact', ?, '{}', ?, 1, datetime('now'), NULL, datetime('now'), datetime('now'))`
+      );
+
+      for (let i = 0; i < 3; i++) {
+        const id = `ghost-${i}`;
+        const name = `Ghost ${i}`;
+        const emb = await transformers.generateEmbedding(name);
+        if (!emb.success || !emb.data) {
+          throw new Error(`stub embedding failed for "${name}"`);
+        }
+        const f32 = emb.data.embedding;
+        const buf = Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength);
+        insertWithEmbedding.run(id, name, buf);
+        await vectorRepo.indexEmbedding(id, f32);
+      }
+
+      // Simulate the race by soft-deleting one BETWEEN FTS index ingestion and
+      // our call. better-sqlite3 + the FTS triggers will sync, but the FTS row
+      // is read first; the hydration query filters by is_current via
+      // EntityRepository.batchGetByIds.
+      //
+      // Easiest reproduction: mark `ghost-1` is_current=0 AFTER initial insert
+      // (but BEFORE the search), then run the search. FTS triggers delete the
+      // FTS row too — so this only models the "rebuilt FTS still has stale id"
+      // edge case. We assert: search returns success and does not include the
+      // deleted id.
+      db.prepare(`UPDATE entities SET is_current = 0 WHERE id = ?`).run(
+        'ghost-1'
+      );
+
+      const result = await facade.hybridSearch({ query: 'ghost' });
+
+      expect(result.success).toBe(true);
+      const ids = result.data!.map((r) => r.entity.id);
+      expect(ids).not.toContain('ghost-1');
+      // No crash, no error.
+    });
+  });
 });
 
 /**

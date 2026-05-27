@@ -217,6 +217,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:search:fullText",
   "kg:search:getConnectionDegrees",
   "kg:search:getConnectionsByDegree",
+  "kg:search:hybrid",
   "kg:search:semantic",
   "kg:settings:batchUpdate",
   "kg:settings:changeNotesPath",

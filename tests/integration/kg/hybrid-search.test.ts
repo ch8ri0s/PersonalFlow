@@ -166,7 +166,95 @@ describe('Hybrid search — integration', () => {
       expect(topIds).toContain(recruiterId);
     });
   });
+
+  describe('MMR diversity — 5 John Smiths', () => {
+    it('returns at most 2 near-identical John Smiths in top-5', async () => {
+      await seedFiveJohnSmiths(db, vectorRepo, transformers);
+
+      const result = await facade.hybridSearch({
+        query: 'John Smith',
+        top_k: 5,
+        mmr_lambda: 0.5, // give diversity weight
+      });
+
+      expect(result.success).toBe(true);
+      const johnIds = result
+        .data!.slice(0, 5)
+        .filter((r) => r.entity.id.startsWith('john-smith-'));
+      expect(johnIds.length).toBeLessThanOrEqual(2);
+    });
+  });
 });
+
+/**
+ * Seed 5 near-identical "John Smith" contacts with tiny property variations,
+ * plus 5 distinct "Person N Smith" contacts to fill the remaining slots.
+ *
+ * Critical: each John Smith's embedding is computed from `name` ONLY (not
+ * name + properties), so all 5 share an IDENTICAL 384-dim vector. That makes
+ * pairwise cosine == 1, and MMR with λ=0.5 maximally penalises duplicates.
+ * The "Person N Smith" rows use their distinct names, so they each get a
+ * different vector and absorb the freed-up slots.
+ *
+ * Embeddings are written BOTH to the `entities.embedding` column (so
+ * `mmrRerank` can read them via `EntityRepository.batchGetByIds`) AND to the
+ * stub vector repo (so `SemanticSearchService.vectorSemanticSearch` returns
+ * candidates for the RRF fusion stage).
+ */
+async function seedFiveJohnSmiths(
+  db: Database.Database,
+  vectorRepo: IVectorRepository,
+  transformers: TransformersService
+): Promise<void> {
+  const insertWithEmbedding = db.prepare(
+    `INSERT INTO entities (id, type, name, properties, embedding, is_current, valid_from, valid_to, created_at, updated_at)
+     VALUES (?, 'Contact', ?, ?, ?, 1, datetime('now'), NULL, datetime('now'), datetime('now'))`
+  );
+
+  async function embedName(name: string): Promise<Buffer> {
+    const emb = await transformers.generateEmbedding(name);
+    if (!emb.success || !emb.data) {
+      throw new Error(`stub embedding failed for "${name}"`);
+    }
+    const f32 = emb.data.embedding;
+    // Float32Array → Buffer (LE bytes), same shape SQLite stores natively.
+    return Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength);
+  }
+
+  // 5 near-identical John Smiths — same name → same embedding.
+  const johnBuf = await embedName('John Smith');
+  const cities = ['NYC', 'SF', 'LA', 'Boston', 'Austin'];
+  for (let i = 0; i < 5; i++) {
+    const id = `john-smith-${i}`;
+    insertWithEmbedding.run(
+      id,
+      'John Smith',
+      JSON.stringify({ city: cities[i] }),
+      johnBuf
+    );
+    // Re-use the same vector in the repo so vector search returns them all.
+    await vectorRepo.indexEmbedding(
+      id,
+      new Float32Array(
+        johnBuf.buffer,
+        johnBuf.byteOffset,
+        johnBuf.byteLength / 4
+      )
+    );
+  }
+
+  // 5 distinct "Smith" people — different names → distinct embeddings.
+  for (let i = 0; i < 5; i++) {
+    const id = `other-${i}`;
+    const name = `Person ${i} Smith`;
+    const buf = await embedName(name);
+    insertWithEmbedding.run(id, name, '{}', buf);
+    await vectorRepo.indexEmbedding(
+      id,
+      new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4)
+    );
+  }
+}
 
 /**
  * Seed 40 contact distractors + 9 companies (one Stripe) + 1 recruiter-at-Stripe

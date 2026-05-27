@@ -121,7 +121,7 @@ export class HybridSearchService extends BaseService {
     const entityMap = new Map(
       this.entityRepository
         .batchGetByIds([...fused.keys()])
-        .map((e) => [e.id, e as Entity])
+        .map((e) => [e.id, e as unknown as Entity])
     );
 
     const boosted: ScoredCandidate[] = [];

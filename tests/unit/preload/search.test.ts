@@ -51,6 +51,9 @@ describe('preload search.hybrid translator', () => {
     const payload = invokeMock.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(payload).toEqual({ query: 'q', top_k: 5 });
     // Defensive: no other keys present at all.
-    expect(Object.keys(payload).sort()).toEqual(['query', 'top_k']);
+    expect(Object.keys(payload).sort((a, b) => a.localeCompare(b))).toEqual([
+      'query',
+      'top_k',
+    ]);
   });
 });

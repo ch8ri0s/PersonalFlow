@@ -108,4 +108,70 @@ describe('HybridSearchService', () => {
     expect(b?.bm25_rank).toBe(2);
     expect(b?.vector_rank).toBe(1);
   });
+
+  describe('graceful degradation', () => {
+    it('falls back to vector-only when FTS rejects', async () => {
+      const ftsBroken = {
+        fullTextSearch: vi.fn(async () => {
+          throw new Error('FTS table missing');
+        }),
+      };
+      const sem = makeSemantic(['x', 'y']);
+      const s = new HybridSearchService(makeDb(), ftsBroken as any, sem as any);
+      await s.initialize();
+      const result = await s.hybridSearch({ query: 'q' });
+      expect(result.success).toBe(true);
+      expect(result.data!.length).toBeGreaterThan(0);
+    });
+
+    it('falls back to fts-only when vector rejects', async () => {
+      const fts = makeFts(['a', 'b']);
+      const semBroken = {
+        semanticSearch: vi.fn(async () => {
+          throw new Error('embeddings unavailable');
+        }),
+      };
+      const s = new HybridSearchService(makeDb(), fts as any, semBroken as any);
+      await s.initialize();
+      const result = await s.hybridSearch({ query: 'q' });
+      expect(result.success).toBe(true);
+      expect(result.data!.length).toBeGreaterThan(0);
+    });
+
+    it('returns ServiceResult.error when both retrievers reject', async () => {
+      const ftsBroken = {
+        fullTextSearch: vi.fn(async () => {
+          throw new Error('FTS down');
+        }),
+      };
+      const semBroken = {
+        semanticSearch: vi.fn(async () => {
+          throw new Error('embeddings down');
+        }),
+      };
+      const s = new HybridSearchService(
+        makeDb(),
+        ftsBroken as any,
+        semBroken as any
+      );
+      await s.initialize();
+      const result = await s.hybridSearch({ query: 'q' });
+      expect(result.success).toBe(false);
+      expect(result.error).toBeDefined();
+    });
+
+    it('returns ServiceResult.error when both retrievers return empty success', async () => {
+      const ftsEmpty = makeFts([]);
+      const semEmpty = makeSemantic([]);
+      const s = new HybridSearchService(
+        makeDb(),
+        ftsEmpty as any,
+        semEmpty as any
+      );
+      await s.initialize();
+      const result = await s.hybridSearch({ query: 'q' });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/both BM25 and vector/i);
+    });
+  });
 });

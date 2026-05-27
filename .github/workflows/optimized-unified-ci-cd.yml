@@ -279,6 +279,8 @@ jobs:
     needs: release
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -308,6 +310,8 @@ jobs:
     # all artifacts had already uploaded), but skip if release never started.
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
         with:

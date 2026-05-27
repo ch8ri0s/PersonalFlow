@@ -1,0 +1,111 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { HybridSearchService } from '../../../../../src/services/kg/search/HybridSearchService';
+import type { ServiceResult } from '../../../../../src/types/services';
+import type { SearchResult } from '../../../../../src/services/kg/search/SemanticSearchService';
+
+// Light-weight mocks — we only assert composition behaviour.
+function makeDb(): any {
+  return {
+    db: {
+      prepare: () => ({
+        get: () => ({ name: 'entities_fts' }),
+        all: () => [],
+        run: () => ({}),
+      }),
+    },
+    isConnected: () => true,
+    initialize: async () => {},
+    shutdown: async () => {},
+  };
+}
+
+function makeFts(results: string[]) {
+  return {
+    fullTextSearch: vi.fn(
+      async (): Promise<ServiceResult<SearchResult[]>> => ({
+        success: true,
+        data: results.map((id) => ({
+          entity: { id, name: id } as any,
+          score: 1,
+        })),
+        error: undefined,
+      })
+    ),
+  };
+}
+
+function makeSemantic(results: string[]) {
+  return {
+    semanticSearch: vi.fn(
+      async (): Promise<ServiceResult<SearchResult[]>> => ({
+        success: true,
+        data: results.map((id) => ({
+          entity: { id, name: id, embedding: Float32Array.from([1, 0]) } as any,
+          score: 1,
+        })),
+        error: undefined,
+      })
+    ),
+  };
+}
+
+// Patch EntityRepository.batchGetByIds via the global module mock.
+vi.mock('../../../../../src/repositories/EntityRepository', () => ({
+  EntityRepository: class {
+    batchGetByIds(ids: string[]) {
+      return ids.map((id) => ({
+        id,
+        name: id,
+        type: 'Contact',
+        embedding: Float32Array.from([1, 0]),
+        is_current: 1,
+      }));
+    }
+  },
+}));
+
+describe('HybridSearchService', () => {
+  let svc: HybridSearchService;
+  let fts: ReturnType<typeof makeFts>;
+  let semantic: ReturnType<typeof makeSemantic>;
+
+  beforeEach(async () => {
+    fts = makeFts(['a', 'b', 'c']);
+    semantic = makeSemantic(['b', 'd', 'e']);
+    svc = new HybridSearchService(makeDb(), fts as any, semantic as any);
+    await svc.initialize();
+  });
+
+  it('returns a fused, ranked list with normalised top score = 1.0', async () => {
+    const result = await svc.hybridSearch({ query: 'a b c' });
+    expect(result.success).toBe(true);
+    expect(result.data).toBeDefined();
+    expect(result.data!.length).toBeGreaterThan(0);
+    // Highest-scoring entry is normalised to exactly 1.
+    expect(result.data![0]?.score).toBeCloseTo(1, 5);
+  });
+
+  it('calls both retrievers with candidate_pool = top_k * candidate_multiplier', async () => {
+    await svc.hybridSearch({ query: 'foo', top_k: 4, candidate_multiplier: 5 });
+    // FTS receives (query, entityTypes, limit)
+    expect(fts.fullTextSearch).toHaveBeenCalledWith('foo', undefined, 20);
+    // Semantic receives the candidate-pool size via `limit`
+    expect(semantic.semanticSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 20, use_embeddings: true })
+    );
+  });
+
+  it('honours top_k by truncating the final list', async () => {
+    const result = await svc.hybridSearch({ query: 'a', top_k: 2 });
+    expect(result.success).toBe(true);
+    expect(result.data!.length).toBeLessThanOrEqual(2);
+  });
+
+  it('attaches bm25_rank and vector_rank when present in both rankings', async () => {
+    // 'b' appears in both fts (rank 2) and semantic (rank 1)
+    const result = await svc.hybridSearch({ query: 'b', top_k: 5 });
+    const b = result.data!.find((r) => r.entity.id === 'b');
+    expect(b?.bm25_rank).toBe(2);
+    expect(b?.vector_rank).toBe(1);
+  });
+});

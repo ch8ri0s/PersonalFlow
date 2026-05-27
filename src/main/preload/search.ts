@@ -49,6 +49,28 @@ export const searchAPI = {
           }
         : {}
     ),
+  hybrid: (
+    query: string,
+    options?: {
+      entityTypes?: string[];
+      topK?: number;
+      candidateMultiplier?: number;
+      rrfK?: number;
+      headingBoost?: number;
+      mmrLambda?: number;
+      similarityThreshold?: number;
+    }
+  ) =>
+    ipcRenderer.invoke('kg:search:hybrid', {
+      query,
+      entity_types: options?.entityTypes,
+      top_k: options?.topK,
+      candidate_multiplier: options?.candidateMultiplier,
+      rrf_k: options?.rrfK,
+      heading_boost: options?.headingBoost,
+      mmr_lambda: options?.mmrLambda,
+      similarity_threshold: options?.similarityThreshold,
+    }),
   // Story 3-5: Find path between two entities in Knowledge Graph
   findPath: (fromEntityId: string, toEntityId: string, maxDepth?: number) =>
     ipcRenderer.invoke('kg:search:findPath', {

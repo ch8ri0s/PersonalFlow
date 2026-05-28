@@ -45,6 +45,8 @@ import { TransactionManager } from '../../src/services/kg/TransactionManager';
 import type { AIProviderManager } from '../../src/services/ai/AIProviderManager';
 import type { HTMLParserService } from '../../src/services/kg/HTMLParserService';
 import type { StructuredOutputValidator } from '../../src/services/kg/StructuredOutputValidator';
+import type { TransformersService } from '../../src/services/kg/TransformersService';
+import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
 
 /**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
@@ -219,13 +221,27 @@ export function createRelationshipServiceFacade(
 }
 
 /**
- * Create SearchServiceFacade with all specialized services
+ * Create SearchServiceFacade with all specialized services.
+ *
+ * Pass `transformersService` and `vectorRepository` (e.g. from
+ * `tests/helpers/mock-ai-services.ts`) when integration tests need a working
+ * hybrid- or semantic-search path. Omit for FTS- and structured-query-only
+ * tests.
  */
-export function createSearchServiceFacade(db: Database): SearchServiceFacade {
+export function createSearchServiceFacade(
+  db: Database,
+  transformersService?: TransformersService,
+  vectorRepository?: IVectorRepository
+): SearchServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
-  // Create facade (it creates its own specialized services internally)
-  return new SearchServiceFacade(dbWrapper);
+  return new SearchServiceFacade(
+    dbWrapper,
+    /* vectorService */ undefined,
+    /* opikService */ undefined,
+    transformersService,
+    vectorRepository
+  );
 }
 
 /**

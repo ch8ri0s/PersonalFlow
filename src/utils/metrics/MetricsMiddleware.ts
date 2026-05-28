@@ -374,7 +374,7 @@ export function trackRelationCreation(
  * Helper to track search operations
  */
 export function trackSearchOperation(
-  searchType: 'semantic' | 'keyword' | 'duplicate',
+  searchType: 'semantic' | 'keyword' | 'duplicate' | 'hybrid',
   resultCount: number,
   duration: number
 ): void {

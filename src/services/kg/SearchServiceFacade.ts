@@ -8,7 +8,11 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
-import type { EntityQuery } from './SearchService.types';
+import type {
+  EntityQuery,
+  HybridSearchOptions,
+  HybridSearchResult,
+} from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
@@ -21,6 +25,7 @@ import {
   DuplicateSearchService,
   NetworkSearchService,
   EntitySearchService,
+  HybridSearchService,
 } from './search';
 
 // Import types from specialized services
@@ -78,6 +83,8 @@ export type {
   CompanyDashboardOptions,
   CompanyDashboardItem,
   PathResult,
+  HybridSearchOptions,
+  HybridSearchResult,
 };
 
 /**
@@ -90,6 +97,7 @@ export class SearchServiceFacade extends BaseService {
   private duplicateSearchService: DuplicateSearchService;
   private networkSearchService: NetworkSearchService;
   private entitySearchService: EntitySearchService;
+  private readonly hybridSearchService: HybridSearchService;
 
   constructor(
     db: IDatabaseAccess,
@@ -115,6 +123,13 @@ export class SearchServiceFacade extends BaseService {
     );
     this.networkSearchService = new NetworkSearchService(db);
     this.entitySearchService = new EntitySearchService(db);
+    this.hybridSearchService = new HybridSearchService(
+      db,
+      this.fullTextSearchService,
+      this.semanticSearchService,
+      transformersService,
+      vectorRepository
+    );
   }
 
   protected async initializeService(): Promise<void> {
@@ -124,6 +139,7 @@ export class SearchServiceFacade extends BaseService {
     await this.duplicateSearchService.initialize();
     await this.networkSearchService.initialize();
     await this.entitySearchService.initialize();
+    await this.hybridSearchService.initialize();
   }
 
   /**
@@ -154,6 +170,18 @@ export class SearchServiceFacade extends BaseService {
     context?: RequestContext
   ): Promise<ServiceResult<SearchResult[]>> {
     return this.semanticSearchService.semanticSearch(options, context);
+  }
+
+  /**
+   * Hybrid search: fuses FTS5 (BM25) and vector candidates via RRF, applies a
+   * name-match boost, and reranks with Maximal Marginal Relevance for diversity.
+   * Delegates to HybridSearchService.
+   */
+  async hybridSearch(
+    options: HybridSearchOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<HybridSearchResult[]>> {
+    return this.hybridSearchService.hybridSearch(options, context);
   }
 
   /**

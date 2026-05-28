@@ -133,6 +133,56 @@ function registerAdvancedSearchHandlers(
     },
   });
 
+  // Hybrid Search (RRF + heading boost + MMR)
+  factory.register({
+    channel: 'kg:search:hybrid',
+    schema: schemas.search.hybrid,
+    rateLimit: { maxRequests: 60, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Hybrid search', params);
+      const result = await services.kgSearchService?.hybridSearch({
+        query: params.query,
+        entity_types: params.entity_types,
+        top_k: params.top_k,
+        candidate_multiplier: params.candidate_multiplier,
+        rrf_k: params.rrf_k,
+        heading_boost: params.heading_boost,
+        mmr_lambda: params.mmr_lambda,
+        similarity_threshold: params.similarity_threshold,
+      });
+      if (!result) {
+        return {
+          success: false,
+          error: 'Search service not available',
+          code: 'SERVICE_UNAVAILABLE' as const,
+        };
+      }
+      // Translate the both-retrievers-failed sentinel into the contract code.
+      // BaseService.handleError today does not propagate `error.code` from
+      // typed errors thrown inside `withRetryAndContext`; we recognise the
+      // canonical message instead. See contract-sketch.md §3 "Implementation
+      // note" for the rationale, and follow-up note below.
+      if (
+        !result.success &&
+        result.error?.startsWith('Hybrid search: both BM25 and vector')
+      ) {
+        return {
+          success: false,
+          error: result.error,
+          code: 'BOTH_RETRIEVERS_FAILED' as const,
+        };
+      }
+      return result;
+    },
+  });
+  // Follow-up (tracked in docs/05-implementation/2026-05-27-baseservice-code-propagation/):
+  // Extend `BaseService.handleError` to read `(error as { code?: string }).code`
+  // and include it in the returned `ServiceResult`. That eliminates the brittle
+  // message-match above and generalises to every service in the codebase. Out
+  // of scope for the hybrid search slice (would touch every facade); landed as
+  // its own micro-slice with a contract test asserting `code` round-trips
+  // through `withRetryAndContext`.
+
   // Find Duplicates
   factory.register({
     channel: 'kg:search:duplicates',

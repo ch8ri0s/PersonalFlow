@@ -50,8 +50,8 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 11 search handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(11);
+    it('should register all 12 search handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(12);
     });
 
     it('should register kg:search:byName handler', () => {

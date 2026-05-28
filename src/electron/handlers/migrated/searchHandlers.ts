@@ -157,31 +157,9 @@ function registerAdvancedSearchHandlers(
           code: 'SERVICE_UNAVAILABLE' as const,
         };
       }
-      // Translate the both-retrievers-failed sentinel into the contract code.
-      // BaseService.handleError today does not propagate `error.code` from
-      // typed errors thrown inside `withRetryAndContext`; we recognise the
-      // canonical message instead. See contract-sketch.md §3 "Implementation
-      // note" for the rationale, and follow-up note below.
-      if (
-        !result.success &&
-        result.error?.startsWith('Hybrid search: both BM25 and vector')
-      ) {
-        return {
-          success: false,
-          error: result.error,
-          code: 'BOTH_RETRIEVERS_FAILED' as const,
-        };
-      }
       return result;
     },
   });
-  // Follow-up (tracked in docs/05-implementation/2026-05-27-baseservice-code-propagation/):
-  // Extend `BaseService.handleError` to read `(error as { code?: string }).code`
-  // and include it in the returned `ServiceResult`. That eliminates the brittle
-  // message-match above and generalises to every service in the codebase. Out
-  // of scope for the hybrid search slice (would touch every facade); landed as
-  // its own micro-slice with a contract test asserting `code` round-trips
-  // through `withRetryAndContext`.
 
   // Find Duplicates
   factory.register({

@@ -31,8 +31,8 @@ export function extractRanked(
   if (!success || !data || data.length === 0) return [];
 
   const out: RankedCandidate[] = [];
-  for (let i = 0; i < data.length; i++) {
-    const id = data[i]?.entity?.id;
+  for (const row of data) {
+    const id = row?.entity?.id;
     if (!id) continue;
     out.push({ id, rank: out.length + 1 });
   }

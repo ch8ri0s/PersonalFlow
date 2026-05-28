@@ -8,7 +8,11 @@ import { BaseService } from '../BaseService';
 import type { ServiceResult } from '../../types/services';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
-import type { EntityQuery } from './SearchService.types';
+import type {
+  EntityQuery,
+  HybridSearchOptions,
+  HybridSearchResult,
+} from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
 import type { TransformersService } from './TransformersService';
 import type { IVectorRepository } from '../../repositories/interfaces/IVectorRepository';
@@ -45,11 +49,6 @@ import type {
   CompanyDashboardOptions,
   CompanyDashboardItem,
 } from './search/EntitySearchService';
-
-import type {
-  HybridSearchOptions,
-  HybridSearchResult,
-} from './SearchService.types';
 
 // Re-export VectorService types for compatibility
 export interface VectorSearchResult {
@@ -98,7 +97,7 @@ export class SearchServiceFacade extends BaseService {
   private duplicateSearchService: DuplicateSearchService;
   private networkSearchService: NetworkSearchService;
   private entitySearchService: EntitySearchService;
-  private hybridSearchService: HybridSearchService;
+  private readonly hybridSearchService: HybridSearchService;
 
   constructor(
     db: IDatabaseAccess,

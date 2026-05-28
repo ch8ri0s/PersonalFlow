@@ -165,7 +165,10 @@ export class HybridSearchService extends BaseService {
 function normaliseScores(rows: ScoredCandidate[]): HybridSearchResult[] {
   if (rows.length === 0) return [];
   const max = rows.reduce((m, r) => (r.score > m ? r.score : m), 0);
-  const denom = max > 0 ? max : 1;
+  // Guard against the impossible-in-practice max=0 (would divide-by-zero in
+  // .map below). For any positive max — even 0.016 from raw RRF scores — we
+  // want THAT value as the divisor so the top result normalises to 1.0.
+  const denom = max || 1;
   return rows.map((r) => ({
     entity: r.entity,
     score: r.score / denom,

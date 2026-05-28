@@ -161,7 +161,7 @@ function registerAdvancedSearchHandlers(
       // BaseService.handleError today does not propagate `error.code` from
       // typed errors thrown inside `withRetryAndContext`; we recognise the
       // canonical message instead. See contract-sketch.md §3 "Implementation
-      // note" for the rationale, and follow-up FIXME below.
+      // note" for the rationale, and follow-up note below.
       if (
         !result.success &&
         result.error?.startsWith('Hybrid search: both BM25 and vector')
@@ -175,12 +175,13 @@ function registerAdvancedSearchHandlers(
       return result;
     },
   });
-  // FIXME (follow-up slice): Extend `BaseService.handleError` to read
-  // `(error as { code?: string }).code` and include it in the returned
-  // `ServiceResult`. That eliminates the brittle message-match above and
-  // generalises to every service in the codebase. Out of scope for THIS slice
-  // (would touch every facade); raise as its own micro-slice with a contract
-  // test asserting `code` round-trips through `withRetryAndContext`.
+  // Follow-up (tracked in docs/05-implementation/2026-05-27-baseservice-code-propagation/):
+  // Extend `BaseService.handleError` to read `(error as { code?: string }).code`
+  // and include it in the returned `ServiceResult`. That eliminates the brittle
+  // message-match above and generalises to every service in the codebase. Out
+  // of scope for the hybrid search slice (would touch every facade); landed as
+  // its own micro-slice with a contract test asserting `code` round-trips
+  // through `withRetryAndContext`.
 
   // Find Duplicates
   factory.register({

@@ -33,7 +33,7 @@ describe('mmrRerank', () => {
       { entity: { id: 'b', embedding: vec(1, 0) } as any, score: 0.8 }, // near-duplicate
       { entity: { id: 'c', embedding: vec(0, 1) } as any, score: 0.7 }, // diverse
     ];
-    const out = mmrRerank(cs, 3, 1.0);
+    const out = mmrRerank(cs, 3, 1);
     expect(out.map((r) => r.entity.id)).toEqual(['a', 'b', 'c']);
   });
 
@@ -43,7 +43,7 @@ describe('mmrRerank', () => {
       { entity: { id: 'b', embedding: vec(0.99, 0.01) } as any, score: 0.98 }, // near-dup of a
       { entity: { id: 'c', embedding: vec(0, 1) } as any, score: 0.1 }, // diverse
     ];
-    const out = mmrRerank(cs, 2, 0.0);
+    const out = mmrRerank(cs, 2, 0);
     // First pick is highest score (a). Second pick is most dissimilar — c.
     expect(out[0]?.entity.id).toBe('a');
     expect(out[1]?.entity.id).toBe('c');

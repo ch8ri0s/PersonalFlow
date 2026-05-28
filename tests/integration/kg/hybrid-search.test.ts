@@ -41,7 +41,7 @@ function makeStubTransformers(): TransformersService {
     generateEmbedding: async (text: string) => {
       const v = new Float32Array(384);
       let h = 0;
-      for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      for (const ch of text) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
       for (let i = 0; i < 384; i++) {
         v[i] = ((h >>> (i % 32)) & 1) === 1 ? 1 : -1;
       }

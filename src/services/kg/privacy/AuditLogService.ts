@@ -114,6 +114,9 @@ export class AuditLogService extends BaseService {
           );
         }
 
+        // non-null asserted after !success guard above — ServiceResult is not
+        // a discriminated union in TS so the narrowing can't be expressed
+        // structurally.
         const entity = createResult.data as Entity;
 
         return {

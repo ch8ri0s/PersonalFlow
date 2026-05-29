@@ -158,6 +158,10 @@ describe('HybridSearchService', () => {
       const result = await s.hybridSearch({ query: 'q' });
       expect(result.success).toBe(false);
       expect(result.error).toBeDefined();
+      // Code now propagates through BaseService.handleError.
+      expect((result as { code?: unknown }).code).toBe(
+        'BOTH_RETRIEVERS_FAILED'
+      );
     });
 
     it('returns ServiceResult.error when both retrievers return empty success', async () => {
@@ -171,7 +175,11 @@ describe('HybridSearchService', () => {
       await s.initialize();
       const result = await s.hybridSearch({ query: 'q' });
       expect(result.success).toBe(false);
-      expect(result.error).toMatch(/both BM25 and vector/i);
+      // Assert on the typed code (contract surface) — the message text
+      // remains for human-readability but is no longer load-bearing.
+      expect((result as { code?: unknown }).code).toBe(
+        'BOTH_RETRIEVERS_FAILED'
+      );
     });
   });
 });

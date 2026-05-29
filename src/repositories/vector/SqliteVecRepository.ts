@@ -46,9 +46,9 @@ export class SqliteVecRepository implements IVectorRepository {
     // Resolve distance threshold: canonical similarityThreshold takes precedence.
     // Formula: cosine distance = 2*(1 − similarity), so similarity ≥ t ↔ distance ≤ 2*(1−t).
     const distanceThreshold =
-      options?.similarityThreshold !== undefined
-        ? 2 * (1 - options.similarityThreshold)
-        : options?.distanceThreshold;
+      options?.similarityThreshold === undefined
+        ? options?.distanceThreshold // NOSONAR — intentional backward-compat read of deprecated option
+        : 2 * (1 - options.similarityThreshold);
 
     try {
       const embeddingBuffer = Buffer.from(embedding.buffer);

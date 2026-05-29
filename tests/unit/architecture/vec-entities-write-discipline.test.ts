@@ -14,8 +14,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.unmock('fs');
 
-import { readdirSync, readFileSync, statSync } from 'fs';
-import { join, relative } from 'path';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

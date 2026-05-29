@@ -13,21 +13,21 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import type { TransformersService } from '../../../../../src/services/kg/TransformersService';
-import type { IVectorRepository } from '../../../../../src/repositories/interfaces/IVectorRepository';
-import type { VectorSearchOptions } from '../../../../../src/repositories/interfaces/IVectorRepository';
+import type {
+  IVectorRepository,
+  VectorSearchOptions,
+} from '../../../../../src/repositories/interfaces/IVectorRepository';
 import { DuplicateSearchService } from '../../../../../src/services/kg/search/DuplicateSearchService';
 
 // ── Minimal doubles ──────────────────────────────────────────────────────────
 
 function makeMockDb(): IDatabaseAccess {
   const rawDb = {
-    prepare: vi
-      .fn()
-      .mockReturnValue({
-        all: () => [],
-        get: () => undefined,
-        run: () => ({ changes: 0, lastInsertRowid: 0 }),
-      }),
+    prepare: vi.fn().mockReturnValue({
+      all: () => [],
+      get: () => undefined,
+      run: () => ({ changes: 0, lastInsertRowid: 0 }),
+    }),
   };
   return {
     db: rawDb as any,
@@ -65,7 +65,7 @@ function makeMockVectorRepository(): {
     searchSimilar: vi
       .fn()
       .mockImplementation((_emb: Float32Array, opts: VectorSearchOptions) => {
-        capturedOptions.push(opts ?? {});
+        capturedOptions.push(opts);
         return Promise.resolve([]);
       }),
     findDuplicates: vi.fn().mockResolvedValue([]),
@@ -76,25 +76,21 @@ function makeMockVectorRepository(): {
     rebuildIndex: vi.fn().mockResolvedValue(undefined),
     getIndexedCount: vi.fn().mockResolvedValue(0),
     isIndexed: vi.fn().mockResolvedValue(false),
-    getPerformanceMetrics: vi
-      .fn()
-      .mockReturnValue({
-        totalSearches: 0,
-        totalIndexed: 0,
-        averageSearchTimeMs: 0,
-        averageIndexTimeMs: 0,
-      }),
+    getPerformanceMetrics: vi.fn().mockReturnValue({
+      totalSearches: 0,
+      totalIndexed: 0,
+      averageSearchTimeMs: 0,
+      averageIndexTimeMs: 0,
+    }),
     resetPerformanceMetrics: vi.fn(),
     healthCheck: vi.fn().mockResolvedValue(true),
-    getInfo: vi
-      .fn()
-      .mockReturnValue({
-        implementation: 'mock',
-        version: '0',
-        supportsANN: false,
-        supportsBinaryQuantization: false,
-        supportsMetadataFiltering: false,
-      }),
+    getInfo: vi.fn().mockReturnValue({
+      implementation: 'mock',
+      version: '0',
+      supportsANN: false,
+      supportsBinaryQuantization: false,
+      supportsMetadataFiltering: false,
+    }),
   } as unknown as IVectorRepository;
   return { repo, capturedOptions };
 }

@@ -241,7 +241,7 @@ export class DuplicateSearchService extends BaseService {
     entityType: EntityType,
     properties: Record<string, any>,
     threshold = 0.954,
-    maxResults: number
+    maxResults = 10
   ): Promise<SearchResult[]> {
     // Check if required services are available
     if (!this.transformersService || !this.vectorRepository) {

@@ -285,10 +285,11 @@ describe('vec_entities KNN sync invariants', () => {
         // L2 formula 1/(1+d) also ∈ [0,1] but values diverge for d > 0.
         // For a self-match (d≈0) both formulas produce ≈1, so test cross-match:
         if (r.distance !== undefined && r.distance > 0.01) {
-          const cosineSim = 1 - r.distance / 2;
+          // NOSONAR — intentional deprecated field access to verify cosine formula
+          const cosineSim = 1 - r.distance / 2; // NOSONAR
           expect(r.similarity).toBeCloseTo(cosineSim, 3);
           // Verify it's NOT the L2 formula
-          const l2Sim = 1 / (1 + r.distance);
+          const l2Sim = 1 / (1 + r.distance); // NOSONAR
           expect(r.similarity).not.toBeCloseTo(l2Sim, 3);
         }
       }

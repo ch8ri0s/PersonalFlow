@@ -12,9 +12,9 @@
  */
 
 import { BaseRepository } from '../BaseRepository';
+import type { Entity } from '../../types/kg/entity.types';
 import type {
   IEntityRepository,
-  Entity,
   EntityCreateData,
   EntityUpdateData,
   EntitySearchOptions,

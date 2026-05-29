@@ -9,8 +9,8 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { BaseRepository } from '../BaseRepository';
+import type { Entity } from '../../types/kg/entity.types';
 import type {
-  Entity,
   EntityCreateData,
   EntityUpdateData,
 } from '../interfaces/IEntityRepository';

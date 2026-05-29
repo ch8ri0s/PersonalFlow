@@ -5,7 +5,7 @@
  * Extracted mapping logic from EntityRepository.
  */
 
-import type { Entity } from '../interfaces/IEntityRepository';
+import type { Entity } from '../../types/kg/entity.types';
 import { sqliteToBool } from '../../utils/sqliteBooleans';
 
 /**

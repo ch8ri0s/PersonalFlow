@@ -90,7 +90,7 @@ export class DuplicateSearchService extends BaseService {
         const {
           entity_type,
           properties,
-          similarity_threshold = 0.7,
+          similarity_threshold = 0.954,
           max_results = 10,
         } = options;
 
@@ -240,7 +240,7 @@ export class DuplicateSearchService extends BaseService {
   async findVectorDuplicates(
     entityType: EntityType,
     properties: Record<string, any>,
-    threshold: number,
+    threshold = 0.954,
     maxResults: number
   ): Promise<SearchResult[]> {
     // Check if required services are available
@@ -278,10 +278,9 @@ export class DuplicateSearchService extends BaseService {
       const queryEmbedding = embeddingResult.data.embedding;
 
       // 3. Search for similar entities using VectorRepository
-      // Convert similarity threshold to distance threshold
-      // similarity = 1 / (1 + distance)
-      // distance = (1 / similarity) - 1
-      const distanceThreshold = threshold > 0 ? 1 / threshold - 1 : undefined;
+      // Convert cosine similarity threshold to cosine distance threshold.
+      // similarity = 1 − distance/2  →  distance = 2*(1 − similarity)
+      const distanceThreshold = threshold > 0 ? 2 * (1 - threshold) : undefined;
 
       const vectorResults = await this.vectorRepository.searchSimilar(
         queryEmbedding,

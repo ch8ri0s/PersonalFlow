@@ -390,6 +390,21 @@ export default [
     },
   },
 
+  // Type-safety pre-check for the vector search layer — catches Sonar S1874 (deprecated)
+  // before they reach the scanner.
+  // Intentional backward-compat usages are suppressed with eslint-disable-next-line.
+  {
+    files: [
+      'src/repositories/vector/**/*.ts',
+      'src/repositories/interfaces/IVectorRepository.ts',
+      'src/repositories/entity/EntityEmbeddingRepository.ts',
+      'src/services/kg/search/**/*.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-deprecated': 'error',
+    },
+  },
+
   // Global ignores (replaces .eslintignore)
   {
     ignores: [

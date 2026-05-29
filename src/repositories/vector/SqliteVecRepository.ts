@@ -47,7 +47,8 @@ export class SqliteVecRepository implements IVectorRepository {
     // Formula: cosine distance = 2*(1 − similarity), so similarity ≥ t ↔ distance ≤ 2*(1−t).
     const distanceThreshold =
       options?.similarityThreshold === undefined
-        ? options?.distanceThreshold // NOSONAR — intentional backward-compat read of deprecated option
+        ? // eslint-disable-next-line @typescript-eslint/no-deprecated
+          options?.distanceThreshold // NOSONAR — intentional backward-compat read of deprecated option
         : 2 * (1 - options.similarityThreshold);
 
     try {

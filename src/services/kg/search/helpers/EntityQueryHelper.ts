@@ -21,7 +21,7 @@ export class EntityQueryHelper {
         AND json_extract(properties, '$.address') = ?
         AND is_current = 1
     `;
-    const rows = db.prepare(sql).all(email) as any[];
+    const rows = db.prepare(sql).all(email);
     return rows.map(rowToEntity);
   }
 
@@ -43,7 +43,7 @@ export class EntityQueryHelper {
           OR json_extract(properties, '$.number') = ?)
         AND is_current = 1
     `;
-    const rows = db.prepare(sql).all(phone, normalizedPhone) as any[];
+    const rows = db.prepare(sql).all(phone, normalizedPhone);
     return rows.map(rowToEntity);
   }
 
@@ -64,7 +64,7 @@ export class EntityQueryHelper {
       ORDER BY created_at DESC
       LIMIT 100
     `;
-    const rows = db.prepare(sql).all(entityType, `%${name}%`) as any[];
+    const rows = db.prepare(sql).all(entityType, `%${name}%`);
     return rows.map(rowToEntity);
   }
 
@@ -79,7 +79,7 @@ export class EntityQueryHelper {
     const stmt = db.prepare(`
       SELECT * FROM entities WHERE id = ? AND is_current = 1
     `);
-    const row = stmt.get(entityId) as any;
+    const row = stmt.get(entityId);
     return row ? rowToEntity(row) : null;
   }
 

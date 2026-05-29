@@ -6,6 +6,7 @@
 
 export { FullTextSearchService } from './FullTextSearchService';
 export { SemanticSearchService } from './SemanticSearchService';
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- intentional: barrel re-export during migration to DeduplicationService (Epic A3.1)
 export { DuplicateSearchService } from './DuplicateSearchService';
 export { NetworkSearchService } from './NetworkSearchService';
 export { EntitySearchService } from './EntitySearchService';

@@ -256,7 +256,7 @@ export class SemanticSearchService extends BaseService {
     if (!entityTypes || entityTypes.length === 0) {
       return true;
     }
-    return entityTypes.includes(entity.type as EntityType);
+    return entityTypes.includes(entity.type);
   }
 
   /**

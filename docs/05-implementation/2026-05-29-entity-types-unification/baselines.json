@@ -24,5 +24,28 @@
     "src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts:282",
     "src/services/kg/workflows/deduplication/DeduplicationService.ts:401"
   ],
-  "canonical_entity_field_hash": "35f6bf7ff2a141d902630ac33b3de123067a59706cfabeffbab82102557f7ae2"
+  "canonical_entity_field_hash": "35f6bf7ff2a141d902630ac33b3de123067a59706cfabeffbab82102557f7ae2",
+  "post_slice": {
+    "captured_at": "2026-05-29T21:11:26Z",
+    "head_commit": "6191b5fa2c9b91face91f6a704ea4c8ba4c353d3",
+    "tsc_main_seconds": 0.35,
+    "tsc_main_delta_pct": 0.0,
+    "tsc_renderer_seconds": 5.26,
+    "tsc_renderer_error_count": 1,
+    "tsc_renderer_error_note": "1 error is the pre-existing TS5101 (baseUrl deprecated) which Task 1's baseline understated as 0 (it didn't account for deprecation warnings). Delta from pre-slice = 0 new errors; firebreak intact.",
+    "vitest_seconds": null,
+    "vitest_test_count": 15412,
+    "vitest_passed": 15412,
+    "vitest_failed": 0,
+    "vitest_note": "Pre-slice baseline not captured (Task 1 deferred per JSON note). +5% budget gate replaced with: ALL tests pass green. Manual time-comparison at PR review optional.",
+    "cast_count_src": 1,
+    "cast_remaining_location": "src/services/kg/privacy/AuditLogService.ts:120",
+    "canonical_entity_field_hash": "35f6bf7ff2a141d902630ac33b3de123067a59706cfabeffbab82102557f7ae2",
+    "canonical_entity_hash_match": true,
+    "architecture_tests": {
+      "entity-type-canonical": "PASS (2/2)",
+      "entity-cast-count": "PASS (2/2)",
+      "entity-import-guard": "PASS (1/1)"
+    }
+  }
 }

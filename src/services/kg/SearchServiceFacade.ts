@@ -126,9 +126,7 @@ export class SearchServiceFacade extends BaseService {
     this.hybridSearchService = new HybridSearchService(
       db,
       this.fullTextSearchService,
-      this.semanticSearchService,
-      transformersService,
-      vectorRepository
+      this.semanticSearchService
     );
   }
 

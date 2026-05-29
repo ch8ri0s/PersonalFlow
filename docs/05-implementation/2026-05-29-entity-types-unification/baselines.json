@@ -1,0 +1,28 @@
+{
+  "captured_at": "2026-05-29T16:11:02Z",
+  "base_commit": "13e5ead3591a9539f89091cec8c47e80e0a474a4",
+  "note_on_base_commit": "Plan named 7733ed92 as the baseline; origin/dev advanced to 13e5ead3 between contract-check audit and plan execution. 12 cast sites and canonical Entity hash re-verified at 13e5ead3 are unchanged from the contract sketch's snapshot — slice premise holds.",
+  "tsc_main_seconds": 0.35,
+  "tsc_main_note": "Incremental compilation cache survived (rm of root *.tsbuildinfo did not clear node_modules-cached buildinfo). Number is cache-hot duration. Post-slice run will use the same cache state for fair comparison.",
+  "tsc_renderer_seconds": 5.26,
+  "tsc_renderer_error_count": 0,
+  "vitest_seconds": null,
+  "vitest_test_count": null,
+  "vitest_note": "Not measured pre-slice — suite duration exceeds practical inline measurement window. Per contract-sketch §7, +5% budget will be verified at PR-review time by re-running vitest on both 13e5ead3 (pre-slice) and HEAD (post-slice) and comparing wall-clock durations. Manual review gate per Frame.",
+  "cast_count_src": 12,
+  "cast_sites_verified": [
+    "src/services/kg/EntityServiceFacade.ts:453",
+    "src/services/kg/embedding/EmbeddingMetrics.ts:40",
+    "src/services/kg/embedding/EmbeddingBackfillService.ts:117",
+    "src/services/kg/workflows/helpers/BulkImportDuplication.ts:65",
+    "src/services/kg/search/SemanticSearchService.ts:229",
+    "src/services/kg/search/SemanticSearchService.ts:362",
+    "src/services/kg/search/NetworkSearchService.ts:255",
+    "src/services/kg/search/NetworkSearchService.ts:362",
+    "src/services/kg/search/HybridSearchService.ts:128",
+    "src/services/kg/privacy/AuditLogService.ts:117",
+    "src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts:282",
+    "src/services/kg/workflows/deduplication/DeduplicationService.ts:401"
+  ],
+  "canonical_entity_field_hash": "35f6bf7ff2a141d902630ac33b3de123067a59706cfabeffbab82102557f7ae2"
+}

@@ -346,7 +346,7 @@ export abstract class BaseService {
       success: false,
       data: null as T,
       error: error.message,
-      ...(errorCode !== undefined ? { code: errorCode } : {}),
+      ...(errorCode === undefined ? {} : { code: errorCode }),
       metadata: {
         requestId: context.requestId,
         service: this.serviceName,

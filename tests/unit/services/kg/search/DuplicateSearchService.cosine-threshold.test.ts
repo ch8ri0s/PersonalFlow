@@ -62,12 +62,10 @@ function makeMockVectorRepository(): {
 } {
   const capturedOptions: VectorSearchOptions[] = [];
   const repo = {
-    searchSimilar: vi
-      .fn()
-      .mockImplementation((_emb: Float32Array, opts: VectorSearchOptions) => {
-        capturedOptions.push(opts);
-        return Promise.resolve([]);
-      }),
+    searchSimilar: vi.fn().mockImplementation((_emb: Float32Array, opts) => {
+      capturedOptions.push(opts);
+      return Promise.resolve([]);
+    }),
     findDuplicates: vi.fn().mockResolvedValue([]),
     indexEmbedding: vi.fn().mockResolvedValue(undefined),
     batchIndex: vi.fn().mockResolvedValue(undefined),
@@ -121,7 +119,7 @@ describe('DuplicateSearchService — cosine threshold (§B4)', () => {
       );
 
       expect(capturedOptions).toHaveLength(1);
-      const { distanceThreshold } = capturedOptions[0];
+      const { distanceThreshold } = capturedOptions[0]; // NOSONAR — intentional deprecated field access to verify pre-filter formula
 
       // cosine formula: 2*(1-0.954) = 0.092
       expect(distanceThreshold).toBeCloseTo(0.092, 3);
@@ -142,7 +140,7 @@ describe('DuplicateSearchService — cosine threshold (§B4)', () => {
         10
       );
 
-      const { distanceThreshold } = capturedOptions[0];
+      const { distanceThreshold } = capturedOptions[0]; // NOSONAR — intentional deprecated field access to verify pre-filter formula
       // Derivation from contract-sketch.md §B4:
       // 2 * (1 - 0.954) = 2 * 0.046 = 0.092
       expect(distanceThreshold).toBeCloseTo(0.092, 3);
@@ -167,12 +165,12 @@ describe('DuplicateSearchService — cosine threshold (§B4)', () => {
       await service.findVectorDuplicates(
         'Contact',
         { first_name: 'Alice' },
-        undefined as any,
+        undefined,
         10
       );
 
       expect(capturedOptions).toHaveLength(1);
-      const { distanceThreshold } = capturedOptions[0];
+      const { distanceThreshold } = capturedOptions[0]; // NOSONAR — intentional deprecated field access to verify pre-filter formula
 
       // If default is 0.954 (cosine): distanceThreshold = 0.092
       // If default is 0.7 (L2):       distanceThreshold = 1/0.7 - 1 ≈ 0.4286

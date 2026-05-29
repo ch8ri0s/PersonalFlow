@@ -4,8 +4,6 @@ import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { RequestContext } from '../../../types/RequestContext';
-import type { TransformersService } from '../TransformersService';
-import type { IVectorRepository } from '../../../repositories/interfaces/IVectorRepository';
 import { logger } from '../../../utils/logger';
 import { logService } from '../../../utils/logging';
 import { trackSearchOperation } from '../../../utils/metrics';
@@ -41,12 +39,18 @@ export class HybridBothRetrieversFailedError extends Error {
 export class HybridSearchService extends BaseService {
   private readonly entityRepository: EntityRepository;
 
+  /**
+   * Inner retrievers (FTS + semantic) are injected by `SearchServiceFacade`
+   * to keep FTS5 single-init. `transformersService` and `vectorRepository`
+   * — the embedding-generation dependencies — are consumed by the injected
+   * `SemanticSearchService` itself, not this class. They were previously
+   * passed through here but never read; removed 2026-05-29 (PR #482 review
+   * follow-up).
+   */
   constructor(
     db: IDatabaseAccess,
     private readonly fts: FullTextSearchService,
-    private readonly semantic: SemanticSearchService,
-    private readonly transformersService?: TransformersService,
-    private readonly vectorRepository?: IVectorRepository
+    private readonly semantic: SemanticSearchService
   ) {
     super('HybridSearchService', db as any);
     this.entityRepository = new EntityRepository(db);

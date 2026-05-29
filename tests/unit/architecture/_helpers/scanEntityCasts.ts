@@ -14,6 +14,10 @@ import { join } from 'path';
 const fs = require('fs') as typeof import('fs');
 
 const CAST_RE = /as unknown as Entity\b|as Entity\b/;
+// Exclude casts on compound Entity-derived names — these are not the canonical
+// Entity type itself. Caveat: the test fires on the whole line, so a line that
+// contains both `as Entity` AND one of these substrings is incorrectly excluded.
+// No such line exists in the codebase today; revisit if one is introduced.
 const EXCLUDE_RE = /EntityType|EntityCreateData|EntityUpdateData/;
 
 export interface CastMatch {
@@ -24,10 +28,15 @@ export interface CastMatch {
 
 export function* walkTsFiles(root: string): Generator<string> {
   for (const entry of fs.readdirSync(root)) {
-    const path = join(root, entry);
-    const st = fs.statSync(path);
-    if (st.isDirectory()) yield* walkTsFiles(path);
-    else if (entry.endsWith('.ts') || entry.endsWith('.tsx')) yield path;
+    const fullPath = join(root, entry);
+    const st = fs.statSync(fullPath);
+    if (st.isDirectory()) yield* walkTsFiles(fullPath);
+    else if (
+      (entry.endsWith('.ts') || entry.endsWith('.tsx')) &&
+      !entry.endsWith('.d.ts')
+    ) {
+      yield fullPath;
+    }
   }
 }
 

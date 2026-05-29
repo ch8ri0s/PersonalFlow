@@ -9,13 +9,15 @@ const fs = require('fs') as typeof import('fs');
 const SRC_DIR = join(__dirname, '../../../src');
 
 describe('Architecture: Entity cast count', () => {
+  // Single scan shared by both assertions — avoids redundant fs walks and
+  // guarantees both `it` blocks see the same snapshot of src/.
+  const matches = scanCasts(SRC_DIR);
+
   it('has at most 1 justified `as Entity` cast in src/', () => {
-    const matches = scanCasts(SRC_DIR);
     expect(matches.length).toBeLessThanOrEqual(1);
   });
 
   it('the one remaining cast is in AuditLogService.ts with a justification comment', () => {
-    const matches = scanCasts(SRC_DIR);
     if (matches.length === 0) return; // zero is also acceptable
     expect(matches).toHaveLength(1);
     expect(matches[0]?.file).toContain(

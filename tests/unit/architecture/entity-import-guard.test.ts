@@ -1,22 +1,33 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { ESLint } from 'eslint';
 
 describe('Architecture: Entity import guard (ESLint)', () => {
-  it('ESLint blocks `import { Entity }` from IEntityRepository', () => {
-    const result = spawnSync(
-      'npx',
-      [
-        'eslint',
-        '--no-warn-ignored',
-        '--no-ignore',
-        'tests/fixtures/entity-import-guard/fixture-bad-import.ts',
-      ],
-      { encoding: 'utf8' }
+  it('ESLint blocks `import { Entity }` from IEntityRepository', async () => {
+    // Use the ESLint Node API directly instead of spawning `npx eslint` —
+    // avoids the PATH-resolution security concern (Sonar S4036) of invoking
+    // executables by bare name through a subprocess shell.
+    const eslint = new ESLint({
+      // Mirror the CLI's `--no-ignore`: the fixture's path is in the
+      // top-level `ignores` block of eslint.config.js so the main lint pass
+      // skips it; this test must bypass that and run the rule against it.
+      ignore: false,
+    });
+
+    const results = await eslint.lintFiles([
+      'tests/fixtures/entity-import-guard/fixture-bad-import.ts',
+    ]);
+
+    expect(results).toHaveLength(1);
+    const fileResult = results[0]!;
+    expect(fileResult.errorCount).toBeGreaterThan(0);
+
+    const restrictedImportMessage = fileResult.messages.find(
+      (m) => m.ruleId === 'no-restricted-imports'
     );
-    const output = (result.stdout ?? '') + (result.stderr ?? '');
-    expect(result.status).not.toBe(0);
-    expect(output).toMatch(/no-restricted-imports/);
-    expect(output).toMatch(/canonical Knowledge Graph shape/);
+    expect(restrictedImportMessage).toBeDefined();
+    expect(restrictedImportMessage!.message).toContain(
+      'canonical Knowledge Graph shape'
+    );
   });
 });

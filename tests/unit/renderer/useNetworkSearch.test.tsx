@@ -36,6 +36,62 @@ const setHybridEngineDefault = () => {
   });
 };
 
+describe('useNetworkSearch — Scenario 7 (isSearching surface)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    setHybridEngineDefault();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The hook MUST expose isSearching=true between debounce-fire and first
+  // result. The Network page consumer (Task 11) renders skeleton rows on
+  // (isSearching && results.length === 0). This test pins the surface so
+  // accidental setIsSearching leaks (forgetting !signal.aborted guard,
+  // missing finally clause, etc.) are caught.
+  it('isSearching transitions: false → true (debounce fires) → false (results arrive)', async () => {
+    let resolveHybrid: ((v: unknown) => void) | undefined;
+    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockImplementation(
+      () =>
+        new Promise((r) => {
+          resolveHybrid = r;
+        })
+    );
+
+    const { result } = renderHook(() => useNetworkSearch('Alice'));
+
+    // Initial: idle, isSearching=false
+    expect(result.current.isSearching).toBe(false);
+
+    // After debounce (200ms) and settings flush microtask:
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // Request in flight — isSearching=true, results not yet populated
+    expect(result.current.isSearching).toBe(true);
+    expect(result.current.results).toEqual([]);
+
+    // Resolve hybrid
+    await act(async () => {
+      resolveHybrid?.({
+        success: true,
+        data: [{ entity: { id: 'x', type: 'Contact', name: 'X' }, score: 1 }],
+      });
+      await Promise.resolve();
+    });
+
+    // Settled — isSearching=false
+    expect(result.current.isSearching).toBe(false);
+    expect(result.current.lane).toBe('hybrid');
+  });
+});
+
 describe('useNetworkSearch — Scenario 1 (happy path)', () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -541,35 +541,48 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     it('should refresh tokens without client_secret', async () => {
       const integrationId = 'int-123';
 
-      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
-        JSON.stringify({
-          access_token: 'old_access',
-          refresh_token: 'refresh_token',
-          token_type: 'Bearer',
-          expires_at: new Date(Date.now() - 1000), // Expired
-        })
-      );
+      // Snapshot and clear GOOGLE_CLIENT_SECRET for this test only.
+      // gmailOAuthHelpers.buildGmailOAuthConfig falls back to this env var when
+      // no keychain secret is present, which would cause the assertion below to
+      // fail whenever the var happens to be set in the outer shell.
+      const savedClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+      delete process.env.GOOGLE_CLIENT_SECRET;
 
-      (global.fetch as any).mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          access_token: 'new_access',
-          refresh_token: 'new_refresh',
-          token_type: 'Bearer',
-          expires_in: 3600,
-        }),
-      });
+      try {
+        (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+          JSON.stringify({
+            access_token: 'old_access',
+            refresh_token: 'refresh_token',
+            token_type: 'Bearer',
+            expires_at: new Date(Date.now() - 1000), // Expired
+          })
+        );
 
-      const result = await gmailService.refreshTokens(integrationId);
+        (global.fetch as any).mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: 'new_access',
+            refresh_token: 'new_refresh',
+            token_type: 'Bearer',
+            expires_in: 3600,
+          }),
+        });
 
-      expect(result.success).toBe(true);
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          method: 'POST',
-          body: expect.not.stringContaining('client_secret'),
-        })
-      );
+        const result = await gmailService.refreshTokens(integrationId);
+
+        expect(result.success).toBe(true);
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            method: 'POST',
+            body: expect.not.stringContaining('client_secret'),
+          })
+        );
+      } finally {
+        if (savedClientSecret !== undefined) {
+          process.env.GOOGLE_CLIENT_SECRET = savedClientSecret;
+        }
+      }
     });
 
     it('should handle refresh token failure', async () => {

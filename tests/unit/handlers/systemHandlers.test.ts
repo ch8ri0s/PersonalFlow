@@ -61,8 +61,8 @@ describe('System IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 6 system handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(6);
+    it('should register all 7 system handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(7);
     });
 
     it('should register system:openExternal handler', () => {
@@ -92,6 +92,72 @@ describe('System IPC Handlers', () => {
 
     it('should register kg:system:operation handler', () => {
       expect(registeredHandlers.has('kg:system:operation')).toBe(true);
+    });
+
+    it('should register kg:system:storageStats handler', () => {
+      expect(registeredHandlers.has('kg:system:storageStats')).toBe(true);
+    });
+  });
+
+  describe('kg:system:storageStats Handler (Story 40.4)', () => {
+    function mockSqlite(opts: {
+      pageCount: number;
+      pageSize: number;
+      obsCount: number;
+      obsBytes: number;
+    }) {
+      return {
+        pragma: (name: string) =>
+          name === 'page_count'
+            ? opts.pageCount
+            : name === 'page_size'
+              ? opts.pageSize
+              : 0,
+        prepare: (sql: string) => ({
+          get: () =>
+            sql.includes('COUNT(*)')
+              ? { n: opts.obsCount }
+              : sql.includes('dbstat')
+                ? { bytes: opts.obsBytes }
+                : undefined,
+        }),
+      };
+    }
+
+    it('returns numeric stats with no warning when under 10%', async () => {
+      (mockServices as any).db.db = mockSqlite({
+        pageCount: 1000,
+        pageSize: 4096,
+        obsCount: 500,
+        obsBytes: 100_000,
+      });
+      const handler = registeredHandlers.get('kg:system:storageStats').handler;
+      const res = await handler({}, {} as any, {} as any);
+      expect(res.success).toBe(true);
+      expect(res.data.total_db_bytes).toBe(4_096_000);
+      expect(res.data.observations_row_count).toBe(500);
+      expect(res.data.warning).toBeUndefined();
+    });
+
+    it('flags NFR3_BREACH when observations exceed 10%', async () => {
+      (mockServices as any).db.db = mockSqlite({
+        pageCount: 100,
+        pageSize: 4096,
+        obsCount: 5000,
+        obsBytes: 100_000,
+      });
+      const handler = registeredHandlers.get('kg:system:storageStats').handler;
+      const res = await handler({}, {} as any, {} as any);
+      expect(res.success).toBe(true);
+      expect(res.data.warning).toBe('NFR3_BREACH');
+    });
+
+    it('fails gracefully when the database is unavailable', async () => {
+      (mockServices as any).db = null;
+      const handler = registeredHandlers.get('kg:system:storageStats').handler;
+      const res = await handler({}, {} as any, {} as any);
+      expect(res.success).toBe(false);
+      expect(res.error).toMatch(/not available/i);
     });
   });
 

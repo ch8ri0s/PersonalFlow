@@ -8,4 +8,8 @@ export const systemAPI = {
   isServicesReady: () => ipcRenderer.invoke('kg:system:isReady'),
   system: (action: string, data?: any) =>
     ipcRenderer.invoke('kg:system:operation', { action, data }),
+  // Story 40.4 — observation storage growth guard. Exposed as
+  // `window.kg.storageStats()` because `window.kg.system` is already the
+  // `kg:system:operation` function (see preload root), not a namespace.
+  storageStats: () => ipcRenderer.invoke('kg:system:storageStats'),
 };

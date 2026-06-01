@@ -53,7 +53,7 @@ export class BulkImportDuplication {
   ): Promise<ServiceResult<Entity | null>> {
     // Prefer DeduplicationService canonical pipeline when available
     if (this.deduplicationService) {
-      const entity = {
+      const entity: Entity = {
         id: '',
         type: 'Contact',
         name: `${data.first_name || ''} ${data.last_name || ''}`.trim(),
@@ -62,7 +62,10 @@ export class BulkImportDuplication {
           last_name: data.last_name,
           email: data.email,
         },
-      } as unknown as Entity;
+        confidence: 1,
+        is_current: 1,
+        deleted_at: null,
+      };
 
       const flatResult = await this.deduplicationService.findDuplicatesFlat(
         entity,

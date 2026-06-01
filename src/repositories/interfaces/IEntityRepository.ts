@@ -5,6 +5,7 @@
  */
 
 import { IRepository } from './IRepository';
+import type { Entity } from '../../types/kg/entity.types';
 
 export interface EntityData {
   id?: string;
@@ -16,14 +17,6 @@ export interface EntityData {
   embedding?: Buffer;
   created_by?: string;
   updated_by?: string;
-}
-
-export interface Entity extends Required<Omit<EntityData, 'id' | 'embedding'>> {
-  id: string;
-  embedding?: Buffer;
-  is_current: boolean;
-  created_at: Date;
-  updated_at: Date;
 }
 
 export interface EntitySearchOptions {

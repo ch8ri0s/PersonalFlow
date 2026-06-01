@@ -4,7 +4,7 @@
  * Extracted to reduce EntityRepository.ts file size
  */
 
-import type { Entity } from '../interfaces/IEntityRepository';
+import type { Entity } from '../../types/kg/entity.types';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 
 /**

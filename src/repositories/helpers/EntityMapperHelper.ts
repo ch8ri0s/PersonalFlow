@@ -5,8 +5,7 @@
  * Extracted mapping logic from EntityRepository.
  */
 
-import type { Entity } from '../interfaces/IEntityRepository';
-import { sqliteToBool } from '../../utils/sqliteBooleans';
+import type { Entity } from '../../types/kg/entity.types';
 
 /**
  * Convert database row to Entity object
@@ -23,9 +22,10 @@ export function mapRowToEntity(row: any): Entity {
     confidence: row.confidence,
     source: row.source,
     embedding: row.embedding,
-    is_current: sqliteToBool(row.is_current),
-    created_at: new Date(row.created_at),
-    updated_at: new Date(row.updated_at),
+    is_current: row.is_current ? 1 : 0,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    deleted_at: row.deleted_at ?? null,
     created_by: row.created_by || '',
     updated_by: row.updated_by || '',
   };

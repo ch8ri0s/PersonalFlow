@@ -7,7 +7,7 @@
  */
 
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
-import type { Entity } from '../interfaces/IEntityRepository';
+import type { Entity } from '../../types/kg/entity.types';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as EmbeddingHelper from '../helpers/EntityEmbeddingHelper';

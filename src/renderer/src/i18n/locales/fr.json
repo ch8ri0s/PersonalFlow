@@ -2457,7 +2457,11 @@
     "fallback": {
       "lexicalOnly": "Résultats lexicaux uniquement — moteur sémantique indisponible"
     },
-    "error": { "serviceUnavailable": "Service de recherche indisponible" }
+    "error": { "serviceUnavailable": "Service de recherche indisponible" },
+    "results": {
+      "count_one": "{{count}} résultat",
+      "count_other": "{{count}} résultats"
+    }
   },
   "connectionPath": {
     "searching": "Recherche du chemin de connexion...",

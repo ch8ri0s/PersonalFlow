@@ -2457,7 +2457,11 @@
     "fallback": {
       "lexicalOnly": "Showing lexical results — semantic engine unavailable"
     },
-    "error": { "serviceUnavailable": "Search service unavailable" }
+    "error": { "serviceUnavailable": "Search service unavailable" },
+    "results": {
+      "count_one": "{{count}} result",
+      "count_other": "{{count}} results"
+    }
   },
   "connectionPath": {
     "searching": "Finding connection path...",

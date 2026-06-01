@@ -93,6 +93,12 @@ const electronMock = {
       return str.replace('encrypted:', '');
     }),
   },
+  // `net` is consumed by NetworkStatusService. The global Module.require
+  // patch below pre-empts per-file vi.mock('electron', …) overrides, so any
+  // electron sub-API used by source code must be present here.
+  net: {
+    isOnline: vi.fn().mockReturnValue(true),
+  },
 };
 
 vi.hoisted(() => {

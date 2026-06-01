@@ -75,6 +75,11 @@ const electronMock = {
       return str.replace('encrypted:', '');
     }),
   },
+  // `net` is consumed by NetworkStatusService. Must stay in sync with
+  // the global mock in `tests/setup/vitest.setup.base.ts`.
+  net: {
+    isOnline: vi.fn().mockReturnValue(true),
+  },
 };
 
 /**

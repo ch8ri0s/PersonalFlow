@@ -8,10 +8,15 @@
  *
  * @see MEMORY note `vitest-fs-mock-combined-runs`
  */
-import { join } from 'path';
+import { join } from 'node:path';
 
+// `require()` is typed as `(name: string) => any` in this project's tsconfig,
+// so the explicit `as typeof import('node:fs')` is load-bearing — without it,
+// `fs.readFileSync` returns `any` and propagates implicit-any errors through
+// the .split('\n').forEach loops below. Sonar's "unnecessary assertion"
+// finding is a false positive against this tsconfig.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const fs = require('fs') as typeof import('fs');
+const fs = require('node:fs') as typeof import('node:fs');
 
 const CAST_RE = /as unknown as Entity\b|as Entity\b/;
 // Exclude casts on compound Entity-derived names — these are not the canonical

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect } from 'vitest';
-import { join } from 'path';
+import { join } from 'node:path';
 import { scanCasts } from './_helpers/scanEntityCasts';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const fs = require('fs') as typeof import('fs');
+const fs = require('node:fs') as typeof import('node:fs');
 
 const SRC_DIR = join(__dirname, '../../../src');
 

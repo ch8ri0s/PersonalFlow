@@ -62,7 +62,7 @@ export class BulkImportDuplication {
           last_name: data.last_name,
           email: data.email,
         },
-        confidence: 1.0,
+        confidence: 1,
         is_current: 1,
         deleted_at: null,
       };

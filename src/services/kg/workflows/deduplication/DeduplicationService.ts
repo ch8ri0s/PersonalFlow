@@ -402,7 +402,7 @@ export class DeduplicationService extends BaseService {
             type: ne.type as EntityType,
             name: ne.normalizedFields?.name || '',
             properties: ne.normalizedFields,
-            confidence: 1.0,
+            confidence: 1,
             is_current: 1,
             deleted_at: null,
           } satisfies Entity)

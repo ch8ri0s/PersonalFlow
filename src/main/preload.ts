@@ -115,6 +115,7 @@ const chatAPI = {
 contextBridge.exposeInMainWorld('kg', {
   isServicesReady: systemAPI.isServicesReady,
   system: systemAPI.system,
+  storageStats: systemAPI.storageStats,
   invoke: invokeAPI.invoke,
   query: invokeAPI.query,
   entity: entityAPI,

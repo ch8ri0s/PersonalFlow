@@ -12,6 +12,7 @@ import { logger } from '../../../utils/logger';
 import { DatabaseEncryptionService } from '../../../services/database/security/DatabaseEncryptionService';
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
+import { readStorageStats } from './storageStats';
 
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
@@ -324,6 +325,26 @@ export function registerSystemHandlers(
       },
     });
   }
+
+  // ===== OBSERVATION STORAGE GROWTH GUARD (Story 40.4) =====
+  // Read-only: reports observations-table size vs total DB size and flags an
+  // NFR3 breach (> 10%). No params; no writes; local SQLite only.
+  factory.register({
+    channel: 'kg:system:storageStats',
+    schema: undefined,
+    handler: async () => {
+      try {
+        if (!services.db) {
+          return { success: false, error: 'Database not available' };
+        }
+        const data = readStorageStats(services.db.db);
+        return { success: true, data };
+      } catch (error: any) {
+        logger.error('kg:system:storageStats error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
 
   logger.info('✅ System handlers registered with factory pattern');
 }

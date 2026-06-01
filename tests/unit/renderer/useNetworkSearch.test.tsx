@@ -14,15 +14,33 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
     hybrid: vi.fn(),
     fullText: vi.fn(),
   },
+  settingsClient: {
+    get: vi
+      .fn()
+      .mockResolvedValue({ success: true, data: { value: 'hybrid' } }),
+  },
 }));
 
-import { searchClient } from '../../../src/renderer/src/ipc/clients';
+import {
+  searchClient,
+  settingsClient,
+} from '../../../src/renderer/src/ipc/clients';
 import { useNetworkSearch } from '../../../src/renderer/src/hooks/domain/useNetworkSearch';
+
+// Default settings mock: engine === 'hybrid' (no bypass).
+// Each scenario's beforeEach re-applies this default after vi.clearAllMocks().
+const setHybridEngineDefault = () => {
+  (settingsClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    success: true,
+    data: { value: 'hybrid' },
+  });
+};
 
 describe('useNetworkSearch — Scenario 1 (happy path)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    setHybridEngineDefault();
   });
 
   afterEach(() => {
@@ -71,6 +89,7 @@ describe('useNetworkSearch — Scenario 2 (SERVICE_UNAVAILABLE → fullText fall
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    setHybridEngineDefault();
   });
 
   afterEach(() => {
@@ -118,6 +137,7 @@ describe('useNetworkSearch — Scenario 3 (RATE_LIMIT → fullText fallback, no 
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    setHybridEngineDefault();
   });
 
   afterEach(() => {
@@ -154,6 +174,7 @@ describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)'
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    setHybridEngineDefault();
   });
 
   afterEach(() => {
@@ -176,6 +197,11 @@ describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)'
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200);
     });
+    // Flush microtasks so the async settings-read (settings.search.engine)
+    // resolves and execution proceeds to schedule the timeout race.
+    await act(async () => {
+      await Promise.resolve();
+    });
     // Advance past the 500ms fallbackTimeoutMs so the timeout fires
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
@@ -195,10 +221,91 @@ describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)'
   });
 });
 
+describe('useNetworkSearch — Scenario 5 (both lanes fail → hard error)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    setHybridEngineDefault();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('surfaces hard error when both hybrid and fullText fail', async () => {
+    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'embeddings not initialised',
+    });
+    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: false,
+      error: 'db read failed',
+    });
+
+    const { result } = renderHook(() => useNetworkSearch('Alice'));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.lane).toBe('idle');
+    expect(result.current.results).toHaveLength(0);
+    expect(result.current.error).not.toBeNull();
+    expect(result.current.error?.code).toBe('SERVICE_UNAVAILABLE');
+  });
+});
+
+describe('useNetworkSearch — Scenario 9 (settings toggle → bypass hybrid)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('skips hybrid when settings.search.engine === "fullText"', async () => {
+    (settingsClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: true,
+      data: { value: 'fullText' },
+    });
+    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: true,
+      data: [],
+    });
+
+    const { result } = renderHook(() => useNetworkSearch('Alice'));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.lane).toBe('fullText');
+    expect(result.current.fallbackUsed).toBe(false);
+    expect(searchClient.hybrid).not.toHaveBeenCalled();
+    expect(searchClient.fullText).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('useNetworkSearch — Scenario 6 (cancellation drops stale response)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    setHybridEngineDefault();
   });
 
   afterEach(() => {

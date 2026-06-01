@@ -11,7 +11,7 @@
  * tests/unit/architecture/no-pii-in-search-logs.test.ts.
  */
 import { useEffect, useRef, useState } from 'react';
-import { searchClient } from '../../ipc/clients';
+import { searchClient, settingsClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 import type { EntityType } from '../../../../types/kg/entity.types';
 import type { HybridSearchResult } from '../../../../services/kg/SearchService.types';
@@ -76,8 +76,8 @@ export function useNetworkSearch(
     };
   }, [rawQuery, opts.debounceMs]);
 
-  // Search effect — happy path only (Scenario 1).
-  // Tasks 7-9 add: SERVICE_UNAVAILABLE / RATE_LIMIT / TIMEOUT / dual-failure paths.
+  // Search effect: happy path + SERVICE_UNAVAILABLE / RATE_LIMIT / TIMEOUT /
+  // dual-failure paths + settings.search.engine bypass (Tasks 6-9).
   useEffect(() => {
     if (debouncedQuery.length < opts.minQueryLength) {
       setResults([]);
@@ -99,6 +99,57 @@ export function useNetworkSearch(
 
     void (async () => {
       try {
+        // Settings bypass: read settings.search.engine per-query so toggling
+        // the (hidden v1) setting takes effect on the next keystroke. When
+        // engine === 'fullText', skip hybrid entirely. This is NOT a fallback
+        // — it's an intentional bypass, so fallbackUsed stays false.
+        let engine: 'hybrid' | 'fullText' = 'hybrid';
+        try {
+          const engineResult = await settingsClient.get({
+            key: 'search.engine',
+          });
+          if (
+            engineResult.success &&
+            engineResult.data &&
+            engineResult.data.value === 'fullText'
+          ) {
+            engine = 'fullText';
+          }
+        } catch {
+          // Settings read failed → fall through with default 'hybrid'.
+        }
+        if (signal.aborted) return;
+
+        if (engine === 'fullText') {
+          const ftResult = await searchClient.fullText({
+            query: debouncedQuery,
+            entityTypes: opts.entityTypes,
+            limit: opts.topK,
+          });
+          if (signal.aborted) return;
+          if (ftResult.success && ftResult.data) {
+            setResults(
+              ftResult.data.map((r: any) => ({
+                entity: r.entity,
+                score: r.score ?? 0,
+                bm25_rank: undefined,
+                vector_rank: undefined,
+                boosted_terms: undefined,
+              }))
+            );
+            setLane('fullText');
+            setFallbackUsed(false);
+            logger.debug('useNetworkSearch fullText (settings bypass) ok', {
+              queryLength: debouncedQuery.length,
+              resultCount: ftResult.data.length,
+              durationMs: performance.now() - startTime,
+              lane: 'fullText',
+              fallbackUsed: false,
+            });
+          }
+          return;
+        }
+
         // Race the hybrid IPC call against a 500ms timeout. If the timeout
         // wins, we abort the in-flight signal (stale-response guard) and
         // demote to the fullText lane with a TIMEOUT error.
@@ -134,7 +185,21 @@ export function useNetworkSearch(
             entityTypes: opts.entityTypes,
             limit: opts.topK,
           });
-          if (ftResult.success && ftResult.data) {
+          // Do NOT guard on signal.aborted here — the timeout branch
+          // self-aborts above (stale-hybrid guard) and we still need to
+          // surface fullText fallback results.
+          if (!ftResult.success) {
+            // Dual failure: hybrid timed out AND fullText also failed.
+            setResults([]);
+            setLane('idle');
+            setFallbackUsed(false);
+            setError({
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'both hybrid and fullText unavailable',
+            });
+            return;
+          }
+          if (ftResult.data) {
             setResults(
               ftResult.data.map((r: any) => ({
                 entity: r.entity,
@@ -181,7 +246,19 @@ export function useNetworkSearch(
             limit: opts.topK,
           });
           if (signal.aborted) return;
-          if (ftResult.success && ftResult.data) {
+          if (!ftResult.success) {
+            // Dual failure: hybrid SERVICE_UNAVAILABLE/RATE_LIMIT AND
+            // fullText also failed.
+            setResults([]);
+            setLane('idle');
+            setFallbackUsed(false);
+            setError({
+              code: 'SERVICE_UNAVAILABLE',
+              message: 'both hybrid and fullText unavailable',
+            });
+            return;
+          }
+          if (ftResult.data) {
             // Widen SearchResult -> HybridSearchResult by leaving optional
             // ranked fields undefined. Consumers infer fallback from `lane`,
             // NOT from probing these fields (see contract §3.2).

@@ -2452,7 +2452,12 @@
     "text": "Texte",
     "fallbackTooltip": "Ce résultat a été trouvé par recherche textuelle. La pertinence sémantique n'est pas disponible.",
     "partialResults": "Certains résultats peuvent être incomplets. La recherche sémantique n'est pas disponible pour toutes les entités.",
-    "relevanceScore": "{{percentage}}% de pertinence"
+    "relevanceScore": "{{percentage}}% de pertinence",
+    "badge": { "semantic": "Correspondance sémantique" },
+    "fallback": {
+      "lexicalOnly": "Résultats lexicaux uniquement — moteur sémantique indisponible"
+    },
+    "error": { "serviceUnavailable": "Service de recherche indisponible" }
   },
   "connectionPath": {
     "searching": "Recherche du chemin de connexion...",

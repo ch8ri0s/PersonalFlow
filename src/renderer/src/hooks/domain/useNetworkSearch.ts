@@ -118,8 +118,42 @@ export function useNetworkSearch(
             lane: 'hybrid',
             fallbackUsed: false,
           });
+        } else if (
+          hybridResult.code === 'SERVICE_UNAVAILABLE' ||
+          hybridResult.code === 'RATE_LIMIT'
+        ) {
+          // Demote to fullText fallback lane
+          const ftResult = await searchClient.fullText({
+            query: debouncedQuery,
+            entityTypes: opts.entityTypes,
+            limit: opts.topK,
+          });
+          if (signal.aborted) return;
+          if (ftResult.success && ftResult.data) {
+            // Widen SearchResult -> HybridSearchResult by leaving optional
+            // ranked fields undefined. Consumers infer fallback from `lane`,
+            // NOT from probing these fields (see contract §3.2).
+            setResults(
+              ftResult.data.map((r: any) => ({
+                entity: r.entity,
+                score: r.score ?? 0,
+                bm25_rank: undefined,
+                vector_rank: undefined,
+                boosted_terms: undefined,
+              }))
+            );
+            setLane('fullText');
+            setFallbackUsed(true);
+            logger.debug('useNetworkSearch fullText fallback ok', {
+              queryLength: debouncedQuery.length,
+              resultCount: ftResult.data.length,
+              durationMs: performance.now() - startTime,
+              lane: 'fullText',
+              fallbackUsed: true,
+            });
+          }
         }
-        // Tasks 7-9 add: SERVICE_UNAVAILABLE / RATE_LIMIT / TIMEOUT / dual-failure paths
+        // Tasks 8-9 add: TIMEOUT / dual-failure paths
       } catch {
         if (signal.aborted) return;
         // Task 8 adds: AbortError handling. For now, swallow to avoid noise.

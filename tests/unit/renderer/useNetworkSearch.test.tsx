@@ -66,3 +66,86 @@ describe('useNetworkSearch — Scenario 1 (happy path)', () => {
     expect(searchClient.fullText).not.toHaveBeenCalled();
   });
 });
+
+describe('useNetworkSearch — Scenario 2 (SERVICE_UNAVAILABLE → fullText fallback)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('demotes to fullText when hybrid returns SERVICE_UNAVAILABLE', async () => {
+    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: false,
+      code: 'SERVICE_UNAVAILABLE',
+      error: 'embeddings not initialised',
+    });
+    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: true,
+      data: [
+        {
+          entity: {
+            id: 'alice-eng-lead-stripe',
+            type: 'Contact',
+            name: 'Alice Chen',
+          },
+          score: 0.5,
+        },
+      ],
+    });
+
+    const { result } = renderHook(() => useNetworkSearch('Alice'));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.lane).toBe('fullText');
+    expect(result.current.fallbackUsed).toBe(true);
+    expect(result.current.results).toHaveLength(1);
+    expect(result.current.results[0].entity.id).toBe('alice-eng-lead-stripe');
+    expect(searchClient.fullText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useNetworkSearch — Scenario 3 (RATE_LIMIT → fullText fallback, no retry)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('demotes to fullText when hybrid returns RATE_LIMIT (no retry)', async () => {
+    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: false,
+      code: 'RATE_LIMIT',
+      error: 'rate limit exceeded',
+    });
+    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: true,
+      data: [],
+    });
+
+    const { result } = renderHook(() => useNetworkSearch('Stripe'));
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.fallbackUsed).toBe(true);
+    expect(searchClient.hybrid).toHaveBeenCalledTimes(1);
+    expect(searchClient.fullText).toHaveBeenCalledTimes(1);
+  });
+});

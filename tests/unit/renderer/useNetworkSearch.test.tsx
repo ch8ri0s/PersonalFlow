@@ -149,3 +149,109 @@ describe('useNetworkSearch — Scenario 3 (RATE_LIMIT → fullText fallback, no 
     expect(searchClient.fullText).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('falls back to fullText with TIMEOUT error when hybrid exceeds 500ms', async () => {
+    // Hybrid never resolves — pure timeout case
+    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockImplementation(
+      () => new Promise(() => {})
+    );
+    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: true,
+      data: [],
+    });
+
+    const { result } = renderHook(() => useNetworkSearch('Alice'));
+
+    // Advance past the 200ms debounce so the search effect kicks off
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    // Advance past the 500ms fallbackTimeoutMs so the timeout fires
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    // Flush microtasks so the fullText fallback resolves and state updates
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(result.current.lane).toBe('fullText');
+    expect(result.current.fallbackUsed).toBe(true);
+    expect(result.current.error?.code).toBe('TIMEOUT');
+    expect(searchClient.fullText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useNetworkSearch — Scenario 6 (cancellation drops stale response)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('drops a late-resolving hybrid response from a stale (cancelled) query', async () => {
+    // First call: capture resolve so we can resolve it AFTER the rerender
+    let resolveFirst: (v: unknown) => void = () => {};
+    const firstHybridPromise = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+
+    (searchClient.hybrid as ReturnType<typeof vi.fn>)
+      .mockImplementationOnce(() => firstHybridPromise)
+      .mockResolvedValueOnce({ success: true, data: [] });
+
+    const { result, rerender } = renderHook(
+      ({ q }: { q: string }) => useNetworkSearch(q),
+      { initialProps: { q: 'Ali' } }
+    );
+
+    // First debounce fires → first hybrid call in flight (never resolves yet)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+
+    // User types — query changes; previous search must be cancelled
+    rerender({ q: 'Alic' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    // Second hybrid call resolves with empty data
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // NOW resolve the stale first promise — must be discarded by AbortController guard
+    await act(async () => {
+      resolveFirst({
+        success: true,
+        data: [
+          {
+            entity: { id: 'stale', type: 'Contact', name: 'Stale Result' },
+            score: 1,
+          },
+        ],
+      });
+      await Promise.resolve();
+    });
+
+    expect(result.current.results.some((r) => r.entity.id === 'stale')).toBe(
+      false
+    );
+  });
+});

@@ -99,13 +99,65 @@ export function useNetworkSearch(
 
     void (async () => {
       try {
-        const hybridResult = await searchClient.hybrid({
-          query: debouncedQuery,
-          entity_types: opts.entityTypes,
-          top_k: opts.topK,
+        // Race the hybrid IPC call against a 500ms timeout. If the timeout
+        // wins, we abort the in-flight signal (stale-response guard) and
+        // demote to the fullText lane with a TIMEOUT error.
+        const timeoutPromise = new Promise<{ timeout: true }>((resolve) => {
+          setTimeout(() => {
+            resolve({ timeout: true });
+          }, opts.fallbackTimeoutMs);
         });
 
+        const hybridRacePromise = searchClient
+          .hybrid({
+            query: debouncedQuery,
+            entity_types: opts.entityTypes,
+            top_k: opts.topK,
+          })
+          .then((r) => ({ timeout: false as const, result: r }));
+
+        const raced = await Promise.race([hybridRacePromise, timeoutPromise]);
+
         if (signal.aborted) return;
+
+        if ('timeout' in raced && raced.timeout === true) {
+          // Timeout: drop the late hybrid response by aborting, then fall
+          // back to fullText. The renderer surfaces lane='fullText' + a
+          // TIMEOUT error so the badge can explain the demotion.
+          abortControllerRef.current?.abort();
+          setError({
+            code: 'TIMEOUT',
+            message: `hybrid search exceeded ${opts.fallbackTimeoutMs}ms`,
+          });
+          const ftResult = await searchClient.fullText({
+            query: debouncedQuery,
+            entityTypes: opts.entityTypes,
+            limit: opts.topK,
+          });
+          if (ftResult.success && ftResult.data) {
+            setResults(
+              ftResult.data.map((r: any) => ({
+                entity: r.entity,
+                score: r.score ?? 0,
+                bm25_rank: undefined,
+                vector_rank: undefined,
+                boosted_terms: undefined,
+              }))
+            );
+            setLane('fullText');
+            setFallbackUsed(true);
+            logger.debug('useNetworkSearch fullText fallback (timeout) ok', {
+              queryLength: debouncedQuery.length,
+              resultCount: ftResult.data.length,
+              durationMs: performance.now() - startTime,
+              lane: 'fullText',
+              fallbackUsed: true,
+            });
+          }
+          return;
+        }
+
+        const hybridResult = raced.result;
 
         if (hybridResult.success && hybridResult.data) {
           setResults(hybridResult.data as HybridSearchResult[]);
@@ -153,10 +205,10 @@ export function useNetworkSearch(
             });
           }
         }
-        // Tasks 8-9 add: TIMEOUT / dual-failure paths
+        // Task 9 adds: dual-failure path
       } catch {
         if (signal.aborted) return;
-        // Task 8 adds: AbortError handling. For now, swallow to avoid noise.
+        // Swallow non-abort errors to avoid log noise; Task 9 surfaces them.
       } finally {
         if (!signal.aborted) setIsSearching(false);
       }
@@ -166,7 +218,13 @@ export function useNetworkSearch(
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [debouncedQuery, opts.entityTypes, opts.topK, opts.minQueryLength]);
+  }, [
+    debouncedQuery,
+    opts.entityTypes,
+    opts.topK,
+    opts.minQueryLength,
+    opts.fallbackTimeoutMs,
+  ]);
 
   return {
     results,

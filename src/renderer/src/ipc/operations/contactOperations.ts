@@ -511,6 +511,18 @@ export interface SearchOperations {
     include_relations?: boolean;
   }) => Promise<ServiceResult<any[]>>;
 
+  /** Hybrid search (BM25 + vector RRF fusion) across entities */
+  hybrid: (params: {
+    query: string;
+    entity_types?: string[];
+    top_k?: number;
+    candidate_multiplier?: number;
+    rrf_k?: number;
+    heading_boost?: number;
+    mmr_lambda?: number;
+    similarity_threshold?: number;
+  }) => Promise<ServiceResult<any[]>>;
+
   /** Find shortest path between two entities */
   findPath: (params: {
     from_entity_id: string;

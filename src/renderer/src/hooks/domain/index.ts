@@ -95,9 +95,10 @@ export type {
 
 export { useNetworkSearch } from './useNetworkSearch';
 export type {
-  SemanticSearchOptions,
-  SemanticSearchResult,
-  UseSemanticSearchReturn,
+  SearchLane,
+  SearchError,
+  UseNetworkSearchOptions,
+  UseNetworkSearchReturn,
 } from './useNetworkSearch';
 
 // Last Interaction (Story 3-4)

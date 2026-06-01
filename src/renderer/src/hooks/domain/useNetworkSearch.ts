@@ -1,375 +1,146 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useNetworkSearch - Hook for semantic search across Knowledge Graph
+ * useNetworkSearch — Network page search hook.
  *
- * Story 3.2: Semantic Search Across Knowledge Graph
+ * Primary lane: hybrid (kg:search:hybrid). Fallback to fullText is added
+ * in Tasks 7-9 of the Semantic Search Renderer Wiring slice. See contract
+ * sketch §3.2 for the full API spec.
  *
- * Provides natural language search using vector embeddings with:
- * - Automatic fallback to text search when embeddings unavailable
- * - Relevance scoring for results
- * - Debounced search to prevent excessive API calls
- * - Performance monitoring
+ * IMPORTANT: Logs only METADATA (queryLength, resultCount, durationMs,
+ * lane, fallbackUsed) — never the raw query string. Enforced by
+ * tests/unit/architecture/no-pii-in-search-logs.test.ts.
  */
-
-import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { logger } from '../../utils/logger';
+import { useEffect, useRef, useState } from 'react';
 import { searchClient } from '../../ipc/clients';
+import { logger } from '../../utils/logger';
+import type { EntityType } from '../../../../types/kg/entity.types';
+import type { HybridSearchResult } from '../../../../services/kg/SearchService.types';
 
-/**
- * Entity types supported by semantic search
- */
-type EntityType = 'Contact' | 'Company' | 'Email' | 'Phone' | 'Observation';
+export type SearchLane = 'idle' | 'hybrid' | 'fullText';
 
-/**
- * Raw search result item from IPC response
- */
-interface IPCSearchResultItem {
-  entity: {
-    id: string;
-    type: string;
-    name: string;
-    properties: Record<string, unknown>;
-  };
-  similarity?: number;
-  score?: number;
-  relations?: Array<{
-    id: string;
-    relation_type: string;
-    from_entity_id: string;
-    to_entity_id: string;
-  }>;
-}
+export type SearchError =
+  | { code: 'SERVICE_UNAVAILABLE'; message: string }
+  | { code: 'TIMEOUT'; message: string }
+  | { code: 'RATE_LIMIT'; message: string }
+  | { code: 'VALIDATION'; message: string };
 
-/**
- * Search result from semantic search
- */
-export interface SemanticSearchResult {
-  /** The matched entity */
-  entity: {
-    id: string;
-    type: string;
-    name: string;
-    properties: Record<string, unknown>;
-  };
-  /** Similarity score (0-1) from vector search */
-  similarity?: number;
-  /** Score (0-100) for display */
-  score?: number;
-  /** Whether this result came from fallback text search */
-  isFallback?: boolean;
-  /** Related entities if requested */
-  relations?: Array<{
-    id: string;
-    relation_type: string;
-    from_entity_id: string;
-    to_entity_id: string;
-  }>;
-}
-
-/**
- * Search options for semantic search
- */
-export interface SemanticSearchOptions {
-  /** Entity types to search (default: all) */
+export interface UseNetworkSearchOptions {
   entityTypes?: EntityType[];
-  /** Maximum results to return */
-  limit?: number;
-  /** Similarity threshold (0-1, default: 0.7) */
-  threshold?: number;
-  /** Debounce delay in ms (default: 300ms for semantic search) */
   debounceMs?: number;
-  /** Minimum query length before searching */
   minQueryLength?: number;
+  fallbackTimeoutMs?: number;
+  topK?: number;
 }
 
-/**
- * Return type for useNetworkSearch hook
- */
-export interface UseSemanticSearchReturn {
-  /** Current search results */
-  results: SemanticSearchResult[];
-  /** Whether search is in progress */
+export interface UseNetworkSearchReturn {
+  results: HybridSearchResult[];
   isSearching: boolean;
-  /** Error message if search failed */
-  error: string | null;
-  /** Whether some results are from fallback text search */
-  hasFallbackResults: boolean;
-  /** Whether embeddings are available for semantic search */
-  embeddingsAvailable: boolean;
-  /** Total results count */
-  totalResults: number;
-  /** Search performance in ms */
-  searchDurationMs: number | null;
-  /** Execute search with given query */
-  search: (query: string) => void;
-  /** Clear search results */
-  clearResults: () => void;
+  lane: SearchLane;
+  fallbackUsed: boolean;
+  error: SearchError | null;
+  query: string;
 }
 
-/**
- * Default options for semantic search
- */
-const DEFAULT_OPTIONS: Required<SemanticSearchOptions> = {
-  entityTypes: [],
-  limit: 20,
-  threshold: 0.7,
-  debounceMs: 300, // Longer debounce for semantic search (more expensive)
-  minQueryLength: 3, // Semantic search needs meaningful queries
+const DEFAULTS: Required<UseNetworkSearchOptions> = {
+  entityTypes: ['Contact', 'Company'],
+  debounceMs: 200,
+  minQueryLength: 2,
+  fallbackTimeoutMs: 500,
+  topK: 10,
 };
 
-/**
- * Hook for semantic search across the Knowledge Graph
- */
 export function useNetworkSearch(
-  options: SemanticSearchOptions = {}
-): UseSemanticSearchReturn {
-  // Merge options with defaults
-  const mergedOptions = useMemo(
-    () => ({ ...DEFAULT_OPTIONS, ...options }),
-    [options]
-  );
+  rawQuery: string,
+  options: UseNetworkSearchOptions = {}
+): UseNetworkSearchReturn {
+  const opts = { ...DEFAULTS, ...options };
 
-  // State
-  const [results, setResults] = useState<SemanticSearchResult[]>([]);
+  const [results, setResults] = useState<HybridSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hasFallbackResults, setHasFallbackResults] = useState(false);
-  const [embeddingsAvailable, setEmbeddingsAvailable] = useState(true);
-  const [searchDurationMs, setSearchDurationMs] = useState<number | null>(null);
+  const [lane, setLane] = useState<SearchLane>('idle');
+  const [fallbackUsed, setFallbackUsed] = useState(false);
+  const [error, setError] = useState<SearchError | null>(null);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
 
-  // Refs for debouncing and cancellation
-  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const lastQueryRef = useRef<string>('');
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  /**
-   * Fallback to text search when semantic search fails
-   * Note: Defined before executeSearch since it's called by executeSearch
-   */
-  const executeFallbackSearch = useCallback(
-    async (query: string, startTime: number) => {
-      try {
-        logger.debug('Falling back to text search', { query });
-
-        // Use full-text search as fallback
-        const result = await searchClient.fullText({
-          query,
-          entityTypes: mergedOptions.entityTypes,
-        });
-
-        const duration = performance.now() - startTime;
-        setSearchDurationMs(duration);
-
-        if (result.success && result.data) {
-          const fallbackResults: SemanticSearchResult[] = result.data.map(
-            (item: IPCSearchResultItem) => ({
-              entity:
-                item.entity ||
-                (item as unknown as SemanticSearchResult['entity']),
-              similarity: undefined,
-              score: item.score || 50, // Default score for text matches
-              isFallback: true,
-            })
-          );
-
-          setResults(fallbackResults);
-          setHasFallbackResults(true);
-          setEmbeddingsAvailable(false);
-
-          logger.debug('Fallback text search completed', {
-            query,
-            resultCount: fallbackResults.length,
-            durationMs: duration,
-          });
-        }
-      } catch (fallbackErr) {
-        logger.error('Fallback text search failed', fallbackErr as Error);
-        // Keep original error
-      }
-    },
-    [mergedOptions.entityTypes]
-  );
-
-  /**
-   * Execute semantic search via IPC
-   */
-  const executeSearch = useCallback(
-    async (query: string) => {
-      // Skip if query too short
-      if (query.length < mergedOptions.minQueryLength) {
-        setResults([]);
-        setError(null);
-        setHasFallbackResults(false);
-        return;
-      }
-
-      // Cancel any pending search
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
-      abortControllerRef.current = new AbortController();
-
-      setIsSearching(true);
-      setError(null);
-      const startTime = performance.now();
-
-      try {
-        // Call semantic search IPC
-        // Note: use_embeddings and include_relations are not in the schema
-        // Backend always uses embeddings when available, relations are not returned
-        const result = await searchClient.semantic({
-          query,
-          entity_types: mergedOptions.entityTypes,
-          limit: mergedOptions.limit,
-          threshold: mergedOptions.threshold,
-        });
-
-        // Check if search was cancelled
-        if (abortControllerRef.current?.signal.aborted) {
-          return;
-        }
-
-        const duration = performance.now() - startTime;
-        setSearchDurationMs(duration);
-
-        if (result.success && result.data && result.data.length > 0) {
-          const searchResults: SemanticSearchResult[] = result.data.map(
-            (item: IPCSearchResultItem) => ({
-              entity: item.entity,
-              similarity: item.similarity,
-              score:
-                item.score ?? (item.similarity ? item.similarity * 100 : 0),
-              isFallback: !item.similarity || item.similarity === 0,
-              relations: item.relations,
-            })
-          );
-
-          setResults(searchResults);
-          setEmbeddingsAvailable(true);
-
-          // Check if any results are from fallback
-          const hasFallback = searchResults.some((r) => r.isFallback);
-          setHasFallbackResults(hasFallback);
-
-          logger.debug('Semantic search completed', {
-            query,
-            resultCount: searchResults.length,
-            durationMs: duration,
-            hasFallback,
-          });
-        } else if (
-          result.success &&
-          (!result.data || result.data.length === 0)
-        ) {
-          // Empty results - try fallback to text search
-          await executeFallbackSearch(query, startTime);
-        } else {
-          // Handle error
-          setError(result.error || 'Search failed');
-          setResults([]);
-
-          // Check if error indicates embeddings unavailable
-          if (
-            result.error?.includes('embedding') ||
-            result.error?.includes('not available')
-          ) {
-            setEmbeddingsAvailable(false);
-            // Try fallback search
-            await executeFallbackSearch(query, startTime);
-          }
-        }
-      } catch (err) {
-        // Check if aborted
-        if (err instanceof Error && err.name === 'AbortError') {
-          return;
-        }
-
-        const errorMessage =
-          err instanceof Error ? err.message : 'Search failed';
-        setError(errorMessage);
-        setResults([]);
-
-        logger.error('Semantic search failed', err as Error);
-
-        // Try fallback on any error
-        await executeFallbackSearch(query, startTime);
-      } finally {
-        setIsSearching(false);
-      }
-    },
-    [mergedOptions, executeFallbackSearch]
-  );
-
-  /**
-   * Debounced search function
-   */
-  const search = useCallback(
-    (query: string) => {
-      lastQueryRef.current = query;
-
-      // Clear previous debounce timer
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-
-      // If query is empty or too short, clear results immediately
-      if (!query || query.length < mergedOptions.minQueryLength) {
-        setResults([]);
-        setError(null);
-        setHasFallbackResults(false);
-        setSearchDurationMs(null);
-        return;
-      }
-
-      // Set up debounce
-      debounceTimerRef.current = setTimeout(() => {
-        executeSearch(query);
-      }, mergedOptions.debounceMs);
-    },
-    [executeSearch, mergedOptions.debounceMs, mergedOptions.minQueryLength]
-  );
-
-  /**
-   * Clear search results
-   */
-  const clearResults = useCallback(() => {
-    // Cancel any pending operations
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-
-    setResults([]);
-    setError(null);
-    setHasFallbackResults(false);
-    setSearchDurationMs(null);
-    lastQueryRef.current = '';
-  }, []);
-
-  // Cleanup on unmount
+  // Debounce raw → debounced
   useEffect(() => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      setDebouncedQuery(rawQuery);
+    }, opts.debounceMs);
     return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      if (abortControllerRef.current) {
-        abortControllerRef.current.abort();
-      }
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, []);
+  }, [rawQuery, opts.debounceMs]);
+
+  // Search effect — happy path only (Scenario 1).
+  // Tasks 7-9 add: SERVICE_UNAVAILABLE / RATE_LIMIT / TIMEOUT / dual-failure paths.
+  useEffect(() => {
+    if (debouncedQuery.length < opts.minQueryLength) {
+      setResults([]);
+      setLane('idle');
+      setError(null);
+      setFallbackUsed(false);
+      setIsSearching(false);
+      return;
+    }
+
+    // Cancel any in-flight request from a prior query
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = new AbortController();
+    const signal = abortControllerRef.current.signal;
+
+    setIsSearching(true);
+    setError(null);
+    const startTime = performance.now();
+
+    void (async () => {
+      try {
+        const hybridResult = await searchClient.hybrid({
+          query: debouncedQuery,
+          entity_types: opts.entityTypes,
+          top_k: opts.topK,
+        });
+
+        if (signal.aborted) return;
+
+        if (hybridResult.success && hybridResult.data) {
+          setResults(hybridResult.data as HybridSearchResult[]);
+          setLane('hybrid');
+          setFallbackUsed(false);
+          logger.debug('useNetworkSearch hybrid ok', {
+            queryLength: debouncedQuery.length,
+            resultCount: hybridResult.data.length,
+            durationMs: performance.now() - startTime,
+            lane: 'hybrid',
+            fallbackUsed: false,
+          });
+        }
+        // Tasks 7-9 add: SERVICE_UNAVAILABLE / RATE_LIMIT / TIMEOUT / dual-failure paths
+      } catch {
+        if (signal.aborted) return;
+        // Task 8 adds: AbortError handling. For now, swallow to avoid noise.
+      } finally {
+        if (!signal.aborted) setIsSearching(false);
+      }
+    })();
+
+    // Cleanup: abort on dep change or unmount
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, [debouncedQuery, opts.entityTypes, opts.topK, opts.minQueryLength]);
 
   return {
     results,
     isSearching,
+    lane,
+    fallbackUsed,
     error,
-    hasFallbackResults,
-    embeddingsAvailable,
-    totalResults: results.length,
-    searchDurationMs,
-    search,
-    clearResults,
+    query: debouncedQuery,
   };
 }
 

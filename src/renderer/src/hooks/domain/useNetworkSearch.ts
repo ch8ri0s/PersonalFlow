@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useSemanticSearch - Hook for semantic search across Knowledge Graph
+ * useNetworkSearch - Hook for semantic search across Knowledge Graph
  *
  * Story 3.2: Semantic Search Across Knowledge Graph
  *
@@ -83,7 +83,7 @@ export interface SemanticSearchOptions {
 }
 
 /**
- * Return type for useSemanticSearch hook
+ * Return type for useNetworkSearch hook
  */
 export interface UseSemanticSearchReturn {
   /** Current search results */
@@ -120,7 +120,7 @@ const DEFAULT_OPTIONS: Required<SemanticSearchOptions> = {
 /**
  * Hook for semantic search across the Knowledge Graph
  */
-export function useSemanticSearch(
+export function useNetworkSearch(
   options: SemanticSearchOptions = {}
 ): UseSemanticSearchReturn {
   // Merge options with defaults
@@ -373,4 +373,4 @@ export function useSemanticSearch(
   };
 }
 
-export default useSemanticSearch;
+export default useNetworkSearch;

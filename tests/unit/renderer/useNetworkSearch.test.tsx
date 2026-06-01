@@ -1,8 +1,8 @@
 /**
- * Unit tests for useSemanticSearch hook
+ * Unit tests for useNetworkSearch hook
  *
  * Story 3.2: Semantic Search Across Knowledge Graph
- * Task 5.1: Unit tests for useSemanticSearch hook
+ * Task 5.1: Unit tests for useNetworkSearch hook
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -19,7 +19,7 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   },
 }));
 
-import { useSemanticSearch } from '../../../src/renderer/src/hooks/domain/useSemanticSearch';
+import { useNetworkSearch } from '../../../src/renderer/src/hooks/domain/useNetworkSearch';
 
 // Helper to wait for state updates after async operations
 async function flushPromises(): Promise<void> {
@@ -77,10 +77,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('useSemanticSearch', () => {
+describe('useNetworkSearch', () => {
   describe('Basic Functionality', () => {
     it('should initialize with empty results and not searching', () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       expect(result.current.results).toEqual([]);
       expect(result.current.isSearching).toBe(false);
@@ -90,7 +90,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should not search when query is too short', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('ab');
@@ -103,7 +103,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should search when query meets minimum length', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -121,7 +121,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should return results with similarity scores', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('people in healthcare');
@@ -140,7 +140,7 @@ describe('useSemanticSearch', () => {
 
   describe('Debouncing (AC #2: Performance)', () => {
     it('should debounce search calls', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('he');
@@ -169,7 +169,7 @@ describe('useSemanticSearch', () => {
 
     it('should use custom debounce time', async () => {
       const { result } = renderHook(() =>
-        useSemanticSearch({ debounceMs: 500 })
+        useNetworkSearch({ debounceMs: 500 })
       );
 
       act(() => {
@@ -184,7 +184,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should track search duration', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -205,7 +205,7 @@ describe('useSemanticSearch', () => {
         data: [],
       });
 
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('unknown query');
@@ -223,7 +223,7 @@ describe('useSemanticSearch', () => {
         new Error('Embedding service unavailable')
       );
 
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -243,7 +243,7 @@ describe('useSemanticSearch', () => {
         data: [],
       });
 
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -262,7 +262,7 @@ describe('useSemanticSearch', () => {
         error: 'Embedding service not available',
       });
 
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -278,7 +278,7 @@ describe('useSemanticSearch', () => {
   describe('Options', () => {
     it('should pass entity types to search', async () => {
       const { result } = renderHook(() =>
-        useSemanticSearch({ entityTypes: ['Contact', 'Company'] })
+        useNetworkSearch({ entityTypes: ['Contact', 'Company'] })
       );
 
       act(() => {
@@ -296,9 +296,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should use custom similarity threshold', async () => {
-      const { result } = renderHook(() =>
-        useSemanticSearch({ threshold: 0.9 })
-      );
+      const { result } = renderHook(() => useNetworkSearch({ threshold: 0.9 }));
 
       act(() => {
         result.current.search('healthcare');
@@ -315,7 +313,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should use custom limit', async () => {
-      const { result } = renderHook(() => useSemanticSearch({ limit: 50 }));
+      const { result } = renderHook(() => useNetworkSearch({ limit: 50 }));
 
       act(() => {
         result.current.search('healthcare');
@@ -333,7 +331,7 @@ describe('useSemanticSearch', () => {
 
     it('should use custom minimum query length', async () => {
       const { result } = renderHook(() =>
-        useSemanticSearch({ minQueryLength: 5 })
+        useNetworkSearch({ minQueryLength: 5 })
       );
 
       act(() => {
@@ -357,7 +355,7 @@ describe('useSemanticSearch', () => {
 
   describe('Clear Results', () => {
     it('should clear results when clearResults is called', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -379,7 +377,7 @@ describe('useSemanticSearch', () => {
     });
 
     it('should clear results when query becomes empty', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -405,7 +403,7 @@ describe('useSemanticSearch', () => {
         new Error('Fallback also failed')
       );
 
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -423,7 +421,7 @@ describe('useSemanticSearch', () => {
         error: 'Service unavailable',
       });
 
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');
@@ -438,7 +436,7 @@ describe('useSemanticSearch', () => {
 
   describe('Loading State', () => {
     it('should set isSearching to false after search completes', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       // Initially not searching
       expect(result.current.isSearching).toBe(false);
@@ -460,7 +458,7 @@ describe('useSemanticSearch', () => {
 
   describe('Result Count', () => {
     it('should report total results count', async () => {
-      const { result } = renderHook(() => useSemanticSearch());
+      const { result } = renderHook(() => useNetworkSearch());
 
       act(() => {
         result.current.search('healthcare');

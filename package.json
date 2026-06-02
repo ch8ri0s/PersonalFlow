@@ -17,7 +17,7 @@
     "prepare": "husky",
     "prepack": "npm run build:cli",
     "start": "node scripts/verify-native-modules.cjs && electron .",
-    "predev": "node scripts/native-cache-manager.cjs ensure electron && node scripts/verify-native-modules.cjs",
+    "predev": "node scripts/native-cache-manager.cjs ensure electron && node scripts/verify-native-modules.cjs && node scripts/ensure-mac-helper.cjs",
     "dev": "cross-env NODE_ENV=development ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 VITE_DEV_SERVER_PORT=3003 npm run copy-native-deps && electron-vite dev",
     "dev:electron": "cross-env VITE_DEV_SERVER_PORT=3003 ELECTRON_PRELOAD_TS=1 BETTER_SQLITE3_SKIP_PREBUILD_DOWNLOAD=0 npm run copy-native-deps && electron-vite dev",
     "dev:debug": "cross-env VITE_DEV_SERVER_PORT=3003 concurrently \"npm run dev:vite\" \"npm run dev:electron-only\"",

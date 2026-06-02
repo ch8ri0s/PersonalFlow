@@ -85,7 +85,7 @@ export class GmailScanService {
    * the explicit SENT-folder pass doesn't double-count `to_count` for
    * messages the unlabeled inbox pass already surfaced.
    */
-  private processedMessageIds = new Set<string>();
+  private readonly processedMessageIds = new Set<string>();
 
   constructor(
     private gmailService: GmailService,

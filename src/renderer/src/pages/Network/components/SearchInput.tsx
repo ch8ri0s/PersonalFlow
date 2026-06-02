@@ -101,13 +101,12 @@ export const SearchInput: React.FC<SearchInputProps> = ({
           )}
 
           {showFallback && (
-            <div
-              role="status"
-              className="px-2 py-1.5 text-xs text-muted-foreground"
+            <output
+              className="block px-2 py-1.5 text-xs text-muted-foreground"
               data-testid="page-network-search-fallback"
             >
               {t('search.fallback.lexicalOnly')}
-            </div>
+            </output>
           )}
 
           {showSkeletons && (

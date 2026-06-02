@@ -62,7 +62,7 @@ describe('Integration: useNetworkSearch round-trip emits zero kg:change events',
     vi.useFakeTimers();
     // The kg-mocks setup file pre-installs window.kg.on as a vi.fn(); clear
     // any spurious calls so the assertion is scoped to this test only.
-    (window.kg.on as ReturnType<typeof vi.fn>).mockClear();
+    vi.mocked(globalThis.kg.on).mockClear();
   });
 
   afterEach(() => {
@@ -89,7 +89,7 @@ describe('Integration: useNetworkSearch round-trip emits zero kg:change events',
     // Audit assertion: the hook MUST NOT register a kg:change listener.
     // Search is read-only — registering a listener would imply the search
     // path participates in the broadcast lifecycle, which is forbidden.
-    const onCalls = (window.kg.on as ReturnType<typeof vi.fn>).mock.calls;
+    const onCalls = vi.mocked(globalThis.kg.on).mock.calls;
     const kgChangeSubscriptions = onCalls.filter(
       (callArgs) => callArgs[0] === 'kg:change'
     );

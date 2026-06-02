@@ -62,7 +62,7 @@ describe('Performance gate: useNetworkSearch (renderer-side overhead)', () => {
 
   it(`renderer overhead p95 < ${RENDERER_P95_BUDGET_MS} ms across ${ITERATIONS} queries`, async () => {
     // Mock hybrid with a fixed simulated latency.
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockImplementation(
+    vi.mocked(searchClient.hybrid).mockImplementation(
       () =>
         new Promise((resolve) =>
           setTimeout(
@@ -93,9 +93,7 @@ describe('Performance gate: useNetworkSearch (renderer-side overhead)', () => {
       // Wait for: debounce fire → settings read microtasks → hybrid IPC
       // (ENGINE_P95_MS) → state settle. The 50 ms tail covers React reconcile
       // + any microtask flush.
-      await new Promise((r) =>
-        setTimeout(r, DEBOUNCE_MS + ENGINE_P95_MS + 50)
-      );
+      await new Promise((r) => setTimeout(r, DEBOUNCE_MS + ENGINE_P95_MS + 50));
 
       const t1 = performance.now();
 
@@ -114,7 +112,7 @@ describe('Performance gate: useNetworkSearch (renderer-side overhead)', () => {
     const sorted = [...samples].sort((a, b) => a - b);
     const p50 = sorted[Math.floor(sorted.length * 0.5)];
     const p95 = sorted[Math.floor(sorted.length * 0.95)];
-    const max = sorted[sorted.length - 1];
+    const max = sorted.at(-1)!;
 
     // eslint-disable-next-line no-console
     console.log(

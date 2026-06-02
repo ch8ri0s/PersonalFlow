@@ -50,7 +50,7 @@ test.describe('Network search — semantic search renderer wiring @regression @s
 
     // Navigate to /network via hash route (no sidebar entry yet).
     await mainWindow.evaluate(() => {
-      window.location.hash = '#/network';
+      globalThis.location.hash = '#/network';
     });
     await mainWindow.locator('[data-testid="page-network"]').waitFor({
       timeout: 10_000,

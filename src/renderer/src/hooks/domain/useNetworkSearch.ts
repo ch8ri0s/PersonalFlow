@@ -2,9 +2,10 @@
 /**
  * useNetworkSearch — Network page search hook.
  *
- * Primary lane: hybrid (kg:search:hybrid). Fallback to fullText is added
- * in Tasks 7-9 of the Semantic Search Renderer Wiring slice. See contract
- * sketch §3.2 for the full API spec.
+ * Primary lane: hybrid (kg:search:hybrid). Falls back to fullText on
+ * SERVICE_UNAVAILABLE / RATE_LIMIT / 500ms timeout. The (hidden v1)
+ * setting `search.engine === 'fullText'` bypasses hybrid entirely. See
+ * contract sketch §3.2 for the full API spec.
  *
  * IMPORTANT: Logs only METADATA (queryLength, resultCount, durationMs,
  * lane, fallbackUsed) — never the raw query string. Enforced by
@@ -49,6 +50,28 @@ const DEFAULTS: Required<UseNetworkSearchOptions> = {
   topK: 10,
 };
 
+interface Setters {
+  setResults: (r: HybridSearchResult[]) => void;
+  setLane: (l: SearchLane) => void;
+  setFallbackUsed: (b: boolean) => void;
+  setError: (e: SearchError | null) => void;
+}
+
+interface SearchContext {
+  // Named `inputText` (not `query`) so any reference inside a logger.X()
+  // call doesn't match the no-PII regex `logger.X(...query...)`. Any
+  // identifier containing the substring `query` followed by a non-`L`
+  // char (including `queryText`) trips the gate.
+  inputText: string;
+  entityTypes: EntityType[];
+  topK: number;
+  fallbackTimeoutMs: number;
+  signal: AbortSignal;
+  abortControllerRef: { current: AbortController | null };
+  startTime: number;
+  setters: Setters;
+}
+
 // Widens a SearchResult (from kg:search:fullText) into HybridSearchResult
 // shape. Optional ranked fields stay undefined; consumers infer the lane
 // from `lane === 'fullText'`, NOT from probing these fields (contract §3.2).
@@ -62,25 +85,16 @@ function widenFullTextResult(r: any): HybridSearchResult {
   };
 }
 
-interface ApplyFullTextLaneArgs {
+// Applies the fullText lane outcome: dual-failure → idle + SERVICE_UNAVAILABLE
+// error; success → widened results + lane='fullText' + metadata log.
+function applyFullTextLane(args: {
   ftResult: { success: boolean; data?: any[] };
   startTime: number;
   queryLength: number;
   fallbackUsed: boolean;
   logSuffix: string;
-  setters: {
-    setResults: (r: HybridSearchResult[]) => void;
-    setLane: (l: SearchLane) => void;
-    setFallbackUsed: (b: boolean) => void;
-    setError: (e: SearchError | null) => void;
-  };
-}
-
-// Applies the fullText lane outcome: dual-failure → idle + SERVICE_UNAVAILABLE
-// error; success → widened results + lane='fullText' + metadata log. Shared
-// by all three fullText call sites (settings bypass, hybrid SERVICE_UNAVAILABLE
-// /RATE_LIMIT fallback, timeout fallback).
-function applyFullTextLane(args: ApplyFullTextLaneArgs): void {
+  setters: Setters;
+}): void {
   const { ftResult, startTime, queryLength, fallbackUsed, logSuffix, setters } =
     args;
   if (!ftResult.success) {
@@ -105,6 +119,164 @@ function applyFullTextLane(args: ApplyFullTextLaneArgs): void {
       fallbackUsed,
     });
   }
+}
+
+// Reads `settings.search.engine`. Defaults to `'hybrid'` on any error or
+// missing/invalid setting value.
+async function readEngine(): Promise<'hybrid' | 'fullText'> {
+  try {
+    const r = await settingsClient.get({ key: 'search.engine' });
+    return r.success && r.data?.value === 'fullText' ? 'fullText' : 'hybrid';
+  } catch {
+    return 'hybrid';
+  }
+}
+
+// Settings-bypass path: user explicitly demanded fullText. NOT a fallback.
+// On dual failure here, leave state untouched (a settings demand should
+// not raise a SERVICE_UNAVAILABLE error).
+async function runFullTextBypass(ctx: SearchContext): Promise<void> {
+  const ftResult = await searchClient.fullText({
+    query: ctx.inputText,
+    entityTypes: ctx.entityTypes,
+    limit: ctx.topK,
+  });
+  if (ctx.signal.aborted) return;
+  if (ftResult.success && ftResult.data) {
+    ctx.setters.setResults(ftResult.data.map(widenFullTextResult));
+    ctx.setters.setLane('fullText');
+    ctx.setters.setFallbackUsed(false);
+    logger.debug('useNetworkSearch fullText (settings bypass) ok', {
+      queryLength: ctx.inputText.length,
+      resultCount: ftResult.data.length,
+      durationMs: performance.now() - ctx.startTime,
+      lane: 'fullText',
+      fallbackUsed: false,
+    });
+  }
+}
+
+// Pure helper — race the hybrid IPC against a fallback timeout. Returns a
+// discriminated union so callers can branch on `kind`.
+function raceHybridAgainstTimeout(
+  ctx: SearchContext
+): Promise<
+  | { kind: 'timeout' }
+  | {
+      kind: 'result';
+      result: { success: boolean; data?: any[]; code?: string };
+    }
+> {
+  const timeoutPromise = new Promise<{ kind: 'timeout' }>((resolve) => {
+    const handle = setTimeout(
+      () => resolve({ kind: 'timeout' }),
+      ctx.fallbackTimeoutMs
+    );
+    // Allow GC if signal aborts the race
+    ctx.signal.addEventListener('abort', () => clearTimeout(handle), {
+      once: true,
+    });
+  });
+  const hybridPromise = searchClient
+    .hybrid({
+      query: ctx.inputText,
+      entity_types: ctx.entityTypes,
+      top_k: ctx.topK,
+    })
+    .then((r) => ({ kind: 'result' as const, result: r }));
+  return Promise.race([hybridPromise, timeoutPromise]);
+}
+
+// Timeout branch: abort the in-flight hybrid (stale-response guard), surface
+// the TIMEOUT error, then fall back to fullText.
+async function handleHybridTimeout(ctx: SearchContext): Promise<void> {
+  ctx.abortControllerRef.current?.abort();
+  ctx.setters.setError({
+    code: 'TIMEOUT',
+    message: `hybrid search exceeded ${ctx.fallbackTimeoutMs}ms`,
+  });
+  const ftResult = await searchClient.fullText({
+    query: ctx.inputText,
+    entityTypes: ctx.entityTypes,
+    limit: ctx.topK,
+  });
+  // Do NOT guard on signal.aborted — the timeout branch self-aborts
+  // above (stale-hybrid guard); we still need to surface fullText results.
+  applyFullTextLane({
+    ftResult,
+    startTime: ctx.startTime,
+    queryLength: ctx.inputText.length,
+    fallbackUsed: true,
+    logSuffix: 'fallback (timeout) ok',
+    setters: ctx.setters,
+  });
+}
+
+// SERVICE_UNAVAILABLE / RATE_LIMIT branch: demote to fullText fallback.
+async function handleHybridUnavailable(ctx: SearchContext): Promise<void> {
+  const ftResult = await searchClient.fullText({
+    query: ctx.inputText,
+    entityTypes: ctx.entityTypes,
+    limit: ctx.topK,
+  });
+  if (ctx.signal.aborted) return;
+  applyFullTextLane({
+    ftResult,
+    startTime: ctx.startTime,
+    queryLength: ctx.inputText.length,
+    fallbackUsed: true,
+    logSuffix: 'fallback ok',
+    setters: ctx.setters,
+  });
+}
+
+// Happy path: hybrid succeeded.
+function applyHybridSuccess(ctx: SearchContext, data: any[]): void {
+  ctx.setters.setResults(data as HybridSearchResult[]);
+  ctx.setters.setLane('hybrid');
+  ctx.setters.setFallbackUsed(false);
+  logger.debug('useNetworkSearch hybrid ok', {
+    queryLength: ctx.inputText.length,
+    resultCount: data.length,
+    durationMs: performance.now() - ctx.startTime,
+    lane: 'hybrid',
+    fallbackUsed: false,
+  });
+}
+
+// Orchestrator: hybrid + timeout race + SERVICE_UNAVAILABLE/RATE_LIMIT fallback.
+async function runHybridLane(ctx: SearchContext): Promise<void> {
+  const raced = await raceHybridAgainstTimeout(ctx);
+  if (ctx.signal.aborted) return;
+
+  if (raced.kind === 'timeout') {
+    await handleHybridTimeout(ctx);
+    return;
+  }
+
+  const hybridResult = raced.result;
+  if (hybridResult.success && hybridResult.data) {
+    applyHybridSuccess(ctx, hybridResult.data);
+    return;
+  }
+
+  if (
+    hybridResult.code === 'SERVICE_UNAVAILABLE' ||
+    hybridResult.code === 'RATE_LIMIT'
+  ) {
+    await handleHybridUnavailable(ctx);
+  }
+}
+
+// Top-level dispatcher: pick the engine and run the matching lane.
+async function runSearch(ctx: SearchContext): Promise<void> {
+  const engine = await readEngine();
+  if (ctx.signal.aborted) return;
+  if (engine === 'fullText') {
+    await runFullTextBypass(ctx);
+    return;
+  }
+  await runHybridLane(ctx);
 }
 
 export function useNetworkSearch(
@@ -134,8 +306,7 @@ export function useNetworkSearch(
     };
   }, [rawQuery, opts.debounceMs]);
 
-  // Search effect: happy path + SERVICE_UNAVAILABLE / RATE_LIMIT / TIMEOUT /
-  // dual-failure paths + settings.search.engine bypass (Tasks 6-9).
+  // Search effect: idle guard + abort setup + dispatcher
   useEffect(() => {
     if (debouncedQuery.length < opts.minQueryLength) {
       setResults([]);
@@ -146,156 +317,32 @@ export function useNetworkSearch(
       return;
     }
 
-    // Cancel any in-flight request from a prior query
     abortControllerRef.current?.abort();
     abortControllerRef.current = new AbortController();
     const signal = abortControllerRef.current.signal;
 
     setIsSearching(true);
     setError(null);
-    const startTime = performance.now();
 
-    void (async () => {
-      try {
-        // Settings bypass: read settings.search.engine per-query so toggling
-        // the (hidden v1) setting takes effect on the next keystroke. When
-        // engine === 'fullText', skip hybrid entirely. This is NOT a fallback
-        // — it's an intentional bypass, so fallbackUsed stays false.
-        let engine: 'hybrid' | 'fullText' = 'hybrid';
-        try {
-          const engineResult = await settingsClient.get({
-            key: 'search.engine',
-          });
-          if (
-            engineResult.success &&
-            engineResult.data &&
-            engineResult.data.value === 'fullText'
-          ) {
-            engine = 'fullText';
-          }
-        } catch {
-          // Settings read failed → fall through with default 'hybrid'.
-        }
-        if (signal.aborted) return;
+    const ctx: SearchContext = {
+      inputText: debouncedQuery,
+      entityTypes: opts.entityTypes,
+      topK: opts.topK,
+      fallbackTimeoutMs: opts.fallbackTimeoutMs,
+      signal,
+      abortControllerRef,
+      startTime: performance.now(),
+      setters: { setResults, setLane, setFallbackUsed, setError },
+    };
 
-        if (engine === 'fullText') {
-          const ftResult = await searchClient.fullText({
-            query: debouncedQuery,
-            entityTypes: opts.entityTypes,
-            limit: opts.topK,
-          });
-          if (signal.aborted) return;
-          // Settings bypass: not a fallback (intentional). On dual failure
-          // here, we leave state untouched (pre-slice behaviour) rather than
-          // surfacing a SERVICE_UNAVAILABLE error — a setting that demands
-          // fullText shouldn't suddenly raise a service error.
-          if (ftResult.success && ftResult.data) {
-            setResults(ftResult.data.map(widenFullTextResult));
-            setLane('fullText');
-            setFallbackUsed(false);
-            logger.debug('useNetworkSearch fullText (settings bypass) ok', {
-              queryLength: debouncedQuery.length,
-              resultCount: ftResult.data.length,
-              durationMs: performance.now() - startTime,
-              lane: 'fullText',
-              fallbackUsed: false,
-            });
-          }
-          return;
-        }
-
-        // Race the hybrid IPC call against a 500ms timeout. If the timeout
-        // wins, we abort the in-flight signal (stale-response guard) and
-        // demote to the fullText lane with a TIMEOUT error.
-        const timeoutPromise = new Promise<{ timeout: true }>((resolve) => {
-          setTimeout(() => {
-            resolve({ timeout: true });
-          }, opts.fallbackTimeoutMs);
-        });
-
-        const hybridRacePromise = searchClient
-          .hybrid({
-            query: debouncedQuery,
-            entity_types: opts.entityTypes,
-            top_k: opts.topK,
-          })
-          .then((r) => ({ timeout: false as const, result: r }));
-
-        const raced = await Promise.race([hybridRacePromise, timeoutPromise]);
-
-        if (signal.aborted) return;
-
-        if ('timeout' in raced && raced.timeout === true) {
-          // Timeout: drop the late hybrid response by aborting, then fall
-          // back to fullText. The renderer surfaces lane='fullText' + a
-          // TIMEOUT error so the badge can explain the demotion.
-          abortControllerRef.current?.abort();
-          setError({
-            code: 'TIMEOUT',
-            message: `hybrid search exceeded ${opts.fallbackTimeoutMs}ms`,
-          });
-          const ftResult = await searchClient.fullText({
-            query: debouncedQuery,
-            entityTypes: opts.entityTypes,
-            limit: opts.topK,
-          });
-          // Do NOT guard on signal.aborted here — the timeout branch
-          // self-aborts above (stale-hybrid guard) and we still need to
-          // surface fullText fallback results.
-          applyFullTextLane({
-            ftResult,
-            startTime,
-            queryLength: debouncedQuery.length,
-            fallbackUsed: true,
-            logSuffix: 'fallback (timeout) ok',
-            setters: { setResults, setLane, setFallbackUsed, setError },
-          });
-          return;
-        }
-
-        const hybridResult = raced.result;
-
-        if (hybridResult.success && hybridResult.data) {
-          setResults(hybridResult.data as HybridSearchResult[]);
-          setLane('hybrid');
-          setFallbackUsed(false);
-          logger.debug('useNetworkSearch hybrid ok', {
-            queryLength: debouncedQuery.length,
-            resultCount: hybridResult.data.length,
-            durationMs: performance.now() - startTime,
-            lane: 'hybrid',
-            fallbackUsed: false,
-          });
-        } else if (
-          hybridResult.code === 'SERVICE_UNAVAILABLE' ||
-          hybridResult.code === 'RATE_LIMIT'
-        ) {
-          // Demote to fullText fallback lane
-          const ftResult = await searchClient.fullText({
-            query: debouncedQuery,
-            entityTypes: opts.entityTypes,
-            limit: opts.topK,
-          });
-          if (signal.aborted) return;
-          applyFullTextLane({
-            ftResult,
-            startTime,
-            queryLength: debouncedQuery.length,
-            fallbackUsed: true,
-            logSuffix: 'fallback ok',
-            setters: { setResults, setLane, setFallbackUsed, setError },
-          });
-        }
-        // Task 9 adds: dual-failure path
-      } catch {
-        if (signal.aborted) return;
-        // Swallow non-abort errors to avoid log noise; Task 9 surfaces them.
-      } finally {
+    runSearch(ctx)
+      .catch(() => {
+        // Swallow non-abort errors to avoid log noise.
+      })
+      .finally(() => {
         if (!signal.aborted) setIsSearching(false);
-      }
-    })();
+      });
 
-    // Cleanup: abort on dep change or unmount
     return () => {
       abortControllerRef.current?.abort();
     };

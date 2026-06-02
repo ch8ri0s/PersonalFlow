@@ -35,7 +35,7 @@ const setupHookTest = () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    (settingsClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(settingsClient.get).mockResolvedValue({
       success: true,
       data: { value: 'hybrid' },
     });
@@ -55,8 +55,8 @@ describe('useNetworkSearch — Scenario 7 (isSearching surface)', () => {
   // accidental setIsSearching leaks (forgetting !signal.aborted guard,
   // missing finally clause, etc.) are caught.
   it('isSearching transitions: false → true (debounce fires) → false (results arrive)', async () => {
-    let resolveHybrid: ((v: unknown) => void) | undefined;
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockImplementation(
+    let resolveHybrid: ((v: any) => void) | undefined;
+    vi.mocked(searchClient.hybrid).mockImplementation(
       () =>
         new Promise((r) => {
           resolveHybrid = r;
@@ -98,7 +98,7 @@ describe('useNetworkSearch — Scenario 1 (happy path)', () => {
   setupHookTest();
 
   it('returns hybrid results on success, lane="hybrid", fallbackUsed=false', async () => {
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.hybrid).mockResolvedValue({
       success: true,
       data: [
         {
@@ -107,7 +107,7 @@ describe('useNetworkSearch — Scenario 1 (happy path)', () => {
             type: 'Contact',
             name: 'Alice Chen',
           },
-          score: 1.0,
+          score: 1,
           vector_rank: 1,
         },
       ],
@@ -139,12 +139,12 @@ describe('useNetworkSearch — Scenario 2 (SERVICE_UNAVAILABLE → fullText fall
   setupHookTest();
 
   it('demotes to fullText when hybrid returns SERVICE_UNAVAILABLE', async () => {
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.hybrid).mockResolvedValue({
       success: false,
       code: 'SERVICE_UNAVAILABLE',
       error: 'embeddings not initialised',
     });
-    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.fullText).mockResolvedValue({
       success: true,
       data: [
         {
@@ -179,12 +179,12 @@ describe('useNetworkSearch — Scenario 3 (RATE_LIMIT → fullText fallback, no 
   setupHookTest();
 
   it('demotes to fullText when hybrid returns RATE_LIMIT (no retry)', async () => {
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.hybrid).mockResolvedValue({
       success: false,
       code: 'RATE_LIMIT',
       error: 'rate limit exceeded',
     });
-    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.fullText).mockResolvedValue({
       success: true,
       data: [],
     });
@@ -209,10 +209,10 @@ describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)'
 
   it('falls back to fullText with TIMEOUT error when hybrid exceeds 500ms', async () => {
     // Hybrid never resolves — pure timeout case
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockImplementation(
+    vi.mocked(searchClient.hybrid).mockImplementation(
       () => new Promise(() => {})
     );
-    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.fullText).mockResolvedValue({
       success: true,
       data: [],
     });
@@ -251,12 +251,12 @@ describe('useNetworkSearch — Scenario 5 (both lanes fail → hard error)', () 
   setupHookTest();
 
   it('surfaces hard error when both hybrid and fullText fail', async () => {
-    (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.hybrid).mockResolvedValue({
       success: false,
       code: 'SERVICE_UNAVAILABLE',
       error: 'embeddings not initialised',
     });
-    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.fullText).mockResolvedValue({
       success: false,
       error: 'db read failed',
     });
@@ -291,11 +291,11 @@ describe('useNetworkSearch — Scenario 9 (settings toggle → bypass hybrid)', 
   });
 
   it('skips hybrid when settings.search.engine === "fullText"', async () => {
-    (settingsClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(settingsClient.get).mockResolvedValue({
       success: true,
       data: { value: 'fullText' },
     });
-    (searchClient.fullText as ReturnType<typeof vi.fn>).mockResolvedValue({
+    vi.mocked(searchClient.fullText).mockResolvedValue({
       success: true,
       data: [],
     });
@@ -324,12 +324,12 @@ describe('useNetworkSearch — Scenario 6 (cancellation drops stale response)', 
 
   it('drops a late-resolving hybrid response from a stale (cancelled) query', async () => {
     // First call: capture resolve so we can resolve it AFTER the rerender
-    let resolveFirst: (v: unknown) => void = () => {};
-    const firstHybridPromise = new Promise((resolve) => {
+    let resolveFirst: (v: any) => void = () => {};
+    const firstHybridPromise = new Promise<any>((resolve) => {
       resolveFirst = resolve;
     });
 
-    (searchClient.hybrid as ReturnType<typeof vi.fn>)
+    vi.mocked(searchClient.hybrid)
       .mockImplementationOnce(() => firstHybridPromise)
       .mockResolvedValueOnce({ success: true, data: [] });
 

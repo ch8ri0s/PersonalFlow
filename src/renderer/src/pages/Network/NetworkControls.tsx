@@ -3,6 +3,7 @@ import React from 'react';
 import { DepthControl } from './components/DepthControl';
 import { RelationsFilter } from './components/RelationsFilter';
 import { SearchInput } from './components/SearchInput';
+import type { SearchError } from '../../hooks/domain/useNetworkSearch';
 
 interface NetworkControlsProps {
   degrees: number;
@@ -14,12 +15,20 @@ interface NetworkControlsProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onClearSearch: () => void;
-  searchResults: Array<{ id: string; name: string; type: string }>;
+  searchResults: Array<{
+    id: string;
+    name: string;
+    type: string;
+    isSemanticOnly: boolean;
+  }>;
   showResults: boolean;
   searching: boolean;
+  fallbackUsed: boolean;
+  searchError: SearchError | null;
   onPickEntity: (entity: { id: string; name: string; type: string }) => void;
   onSearchFocus: () => void;
   tNetwork: (key: string) => string;
+  t: (key: string, params?: Record<string, any>) => string;
 }
 
 export const NetworkControls: React.FC<NetworkControlsProps> = ({
@@ -35,9 +44,12 @@ export const NetworkControls: React.FC<NetworkControlsProps> = ({
   searchResults,
   showResults,
   searching,
+  fallbackUsed,
+  searchError,
   onPickEntity,
   onSearchFocus,
   tNetwork,
+  t,
 }) => {
   return (
     <div
@@ -65,9 +77,12 @@ export const NetworkControls: React.FC<NetworkControlsProps> = ({
         searchResults={searchResults}
         showResults={showResults}
         searching={searching}
+        fallbackUsed={fallbackUsed}
+        searchError={searchError}
         onPickEntity={onPickEntity}
         onSearchFocus={onSearchFocus}
         tNetwork={tNetwork}
+        t={t}
       />
     </div>
   );

@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from '../hooks';
+import { useNetworkSearch } from '../hooks/domain/useNetworkSearch';
 import { NetworkHeader } from './Network/NetworkHeader';
 import { NetworkControls } from './Network/NetworkControls';
 import { NetworkGraphContainer } from './Network/NetworkGraphContainer';
-import { useNetworkSearch } from './Network/useNetworkSearch';
 import { useBootstrapEntity } from './Network/useBootstrapEntity';
 import { useNetworkState } from './Network/useNetworkState';
 
 const degreeOptions = [1, 2, 3];
 
+type SearchEntity = {
+  id: string;
+  name: string;
+  type: string;
+  isSemanticOnly: boolean;
+};
+
 const Network: React.FC = () => {
-  const { tNetwork, tCommon } = useTranslation();
+  const { tNetwork, tCommon, t } = useTranslation();
 
   const {
     degrees,
@@ -25,14 +32,36 @@ const Network: React.FC = () => {
     relationTypeOptions,
   } = useNetworkState(tNetwork);
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showResults, setShowResults] = useState(false);
+
+  // Wire to the global hybrid+fallback hook. The hook handles its own
+  // debounce (200ms), 500ms timeout, and SERVICE_UNAVAILABLE/RATE_LIMIT
+  // demotion to the fullText lane.
   const {
-    searchQuery,
-    setSearchQuery,
-    searching,
-    results,
-    showResults,
-    setShowResults,
-  } = useNetworkSearch({ tNetwork });
+    results: hybridResults,
+    isSearching,
+    fallbackUsed,
+    error,
+  } = useNetworkSearch(searchQuery);
+
+  // Adapt HybridSearchResult[] -> the {id, name, type, isSemanticOnly} shape
+  // SearchInput consumes. Semantic-only rows are those present in the vector
+  // ranking but absent from the BM25 ranking (Scenario 8).
+  const results = useMemo<SearchEntity[]>(() => {
+    return hybridResults.map((r) => ({
+      id: r.entity.id,
+      name: r.entity.name || tNetwork('untitled'),
+      type: r.entity.type || tNetwork('entity'),
+      isSemanticOnly: r.vector_rank !== undefined && r.bm25_rank === undefined,
+    }));
+  }, [hybridResults, tNetwork]);
+
+  // Surface results panel as soon as the user types (so skeletons render).
+  // Hides only on explicit clear or selection.
+  React.useEffect(() => {
+    if (searchQuery.length > 0) setShowResults(true);
+  }, [searchQuery]);
 
   useBootstrapEntity({ selectedEntityId, setSelectedEntityId });
 
@@ -74,10 +103,13 @@ const Network: React.FC = () => {
         onClearSearch={clearSelection}
         searchResults={results}
         showResults={showResults}
-        searching={searching}
+        searching={isSearching}
+        fallbackUsed={fallbackUsed}
+        searchError={error}
         onPickEntity={handlePickEntity}
         onSearchFocus={() => results.length && setShowResults(true)}
         tNetwork={tNetwork}
+        t={t}
       />
 
       <div key={refreshKey}>

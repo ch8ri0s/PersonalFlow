@@ -56,8 +56,30 @@ Human touchpoints are marked **👤**. Everything else is autonomous.
 2.4 **Lock the contract:** surviving scenarios are the executable acceptance set; client (or PM) signs off **per epic/capability**, not per story.
 
 ### Phase 3 — Slice
-3.1 Break the locked spec into **slices = one outcome each = one PR** (`/opsx:propose` per capability or `/softcom-frame`).
-3.2 Each slice carries: outcome · appetite · no-gos (from the Tribe preset) · out-of-scope.
+
+Turn the locked spec into the **smallest independently-shippable, independently-verifiable outcomes**. One slice = one outcome = one OpenSpec change = one PR.
+
+**A candidate is a slice only if all five hold:**
+1. **One outcome** — one observable behavior change, one real role, present tense.
+2. **Vertical** — cuts through every layer it needs (UI→IPC→service→repo→DB), never "do all the DB" / "do all the UI."
+3. **Owns ≥1 acceptance scenario** from the contract. No scenario ⇒ it's a *task*, not a slice.
+4. **Mergeable green on its own** — no sibling slice required in the same PR.
+5. **Fits the appetite** — RED→GREEN→PR and reviewable fast.
+
+Too big → split again; too trivial (no scenario) → merge into a neighbour.
+
+**Procedure:**
+3.1 **Capability map** — requirements + their Given/When/Then (OpenSpec groups by domain; that's the starting partition).
+3.2 **Walking skeleton first** — the thinnest end-to-end path that proves the architecture is slice #1.
+3.3 **Split with SPIDR** until each candidate passes the 5-point test: **S**pike (unknown → investigation slice) · **P**ath (workflow steps, happy path first) · **I**nterface (one entry point first) · **D**ata (one type/source first) · **R**ules (happy path, then each rule/edge/guard). Also: defer performance (make it work, then make it fast).
+3.4 **Contract-first** — the one thing negotiated up front is the shared interface (schema · API/IPC contract). Make defining it an early slice so later slices are independently owned and never fight over shared files.
+3.5 **Sequence by dependency + risk** — contract-defining and riskiest slices early.
+
+> Reference example (this repo): Epic 40 sliced **Spike (40.1 inventory+baseline) → Path (40.2 emit observations) → cross-cutting (40.3 observability) → Rule (40.4 storage guard)** — not one PR. 40.4 was self-contained (no UI), which is why it was the POC slice.
+
+**Anti-patterns:** horizontal slices · no-scenario slices · mega-slice (whole epic = one PR) · contract drift (a slice silently changes the shared interface). A sprawling `/opsx:propose` delta is the signal to split again.
+
+3.6 Each slice carries: outcome · appetite · no-gos (from the Tribe preset) · out-of-scope.
 
 ### Phase 4 — Per-slice autonomous loop (`/softcom-ship <slice> --engine=openspec`)
 Cut `feature/<slice>` from the integration branch, then per slice:

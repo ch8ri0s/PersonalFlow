@@ -44,12 +44,27 @@ export interface ContactExtractionContext {
    * first sighting (cache miss) or when no classifier is wired.
    */
   onClassificationCacheHit?: () => void;
+  /**
+   * Story 5.14: optional set of already-processed Gmail message IDs. Used to
+   * dedupe across multiple folder passes (e.g. an unlabeled scan that already
+   * surfaced some SENT messages by natural ordering, followed by an explicit
+   * `labelIds: ['SENT']` pass for guaranteed Sent coverage). When set, the
+   * extractor short-circuits on a hit so per-participant counts (`from_count`,
+   * `to_count`, `occurrence_count`) don't double-increment.
+   */
+  processedMessageIds?: Set<string>;
 }
 
 export async function extractContactsFromMessage(
   metadata: GmailMessageMetadata,
   ctx: ContactExtractionContext
 ): Promise<void> {
+  // Story 5.14: dedupe across folder passes when a tracking set is wired.
+  if (ctx.processedMessageIds) {
+    if (ctx.processedMessageIds.has(metadata.id)) return;
+    ctx.processedMessageIds.add(metadata.id);
+  }
+
   const contactHeaders = ['From', 'To', 'Cc'];
   const messageDate = metadata.internal_date
     ? new Date(Number(metadata.internal_date)).toISOString()

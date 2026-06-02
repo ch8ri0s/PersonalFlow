@@ -90,6 +90,14 @@ describe('GmailScanService', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Story 5.14: scan now makes additional fetchMessageList calls
+    // (Sent-folder size estimate + explicit SENT pass). Provide a safe
+    // empty-page default so tests that explicitly mock only the first N
+    // calls don't trip undefined returns on the trailing calls.
+    mockFetchMessageList.mockResolvedValue({
+      messages: [],
+      resultSizeEstimate: 0,
+    });
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
     service = new GmailScanService(
@@ -371,6 +379,104 @@ describe('GmailScanService', () => {
         ['msg-1'],
         expect.any(Function)
       );
+    });
+  });
+
+  describe('SENT-folder pass (Story 5.14)', () => {
+    it('runs an explicit SENT pass and populates to_count from sent messages', async () => {
+      // Sequence of fetchMessageList calls under the new flow:
+      //   1. unlabeled size estimate (resultSizeEstimate only)
+      //   2. unlabeled page          → returns 1 message (inbox-style)
+      //   3. SENT page               → returns 1 message (sent-style)
+      mockFetchMessageList
+        .mockResolvedValueOnce({ messages: [], resultSizeEstimate: 10 })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'inbox-1' }],
+          resultSizeEstimate: 10,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'sent-1' }],
+          resultSizeEstimate: 5,
+        });
+
+      mockFetchBatchMetadata
+        .mockResolvedValueOnce([
+          buildMetadata('inbox-1', [
+            { name: 'From', value: 'bob@example.com' },
+            { name: 'To', value: 'me@example.com' },
+          ]),
+        ])
+        .mockResolvedValueOnce([
+          buildMetadata('sent-1', [
+            { name: 'From', value: 'me@example.com' },
+            { name: 'To', value: 'bob@example.com' },
+          ]),
+        ]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      // The SENT pass must have asked for labelIds=['SENT'] at least once.
+      const labelIdsSeen = mockFetchMessageList.mock.calls
+        .map((args) => args[1]?.labelIds)
+        .filter((v): v is string[] => Array.isArray(v));
+      expect(labelIdsSeen).toContainEqual(['SENT']);
+
+      // Bob should have BOTH from_count (inbox sighting) AND to_count (sent
+      // sighting). Before Story 5.14, to_count would have stayed 0 because
+      // the unlabeled pass alone often misses the user's outgoing mail.
+      const contacts = service.getDiscoveredContacts();
+      const bob = contacts.data!.find((c) => c.email === 'bob@example.com');
+      expect(bob).toBeDefined();
+      expect(bob!.from_count).toBe(1);
+      expect(bob!.to_count).toBe(1);
+    });
+
+    it('skips a SENT message that was already processed in the unlabeled pass', async () => {
+      // Same message ID surfaces in BOTH passes. Without dedup, bob's
+      // to_count would be 2; with dedup it must stay at 1.
+      const shared = buildMetadata('shared-1', [
+        { name: 'From', value: 'me@example.com' },
+        { name: 'To', value: 'bob@example.com' },
+      ]);
+
+      mockFetchMessageList
+        .mockResolvedValueOnce({ messages: [], resultSizeEstimate: 1 })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'shared-1' }],
+          resultSizeEstimate: 1,
+        })
+        .mockResolvedValueOnce({
+          messages: [{ id: 'shared-1' }],
+          resultSizeEstimate: 1,
+        });
+
+      mockFetchBatchMetadata
+        .mockResolvedValueOnce([shared])
+        .mockResolvedValueOnce([shared]);
+
+      await service.startScan();
+
+      await vi.waitFor(
+        () => {
+          const progress = service.getProgress();
+          expect(progress.data!.status).toBe('completed');
+        },
+        { timeout: 3000 }
+      );
+
+      const contacts = service.getDiscoveredContacts();
+      const bob = contacts.data!.find((c) => c.email === 'bob@example.com');
+      expect(bob).toBeDefined();
+      expect(bob!.to_count).toBe(1);
+      expect(bob!.occurrence_count).toBe(1);
     });
   });
 

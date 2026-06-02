@@ -80,6 +80,12 @@ export class GmailScanService {
   };
   /** Story 5.13: per-scan classification-cache hit counter. */
   private llmCacheHits = 0;
+  /**
+   * Story 5.14: tracks Gmail message IDs already processed in this scan so
+   * the explicit SENT-folder pass doesn't double-count `to_count` for
+   * messages the unlabeled inbox pass already surfaced.
+   */
+  private processedMessageIds = new Set<string>();
 
   constructor(
     private gmailService: GmailService,
@@ -142,6 +148,9 @@ export class GmailScanService {
       this.llmFallbackState.callsMade = 0;
       this.llmFallbackState.capWarned = false;
       this.llmCacheHits = 0;
+      // Story 5.14: clear dedup set so a previous scan's IDs cannot suppress
+      // this scan's first pass.
+      this.processedMessageIds.clear();
 
       // Get Gmail integration
       const integrationResult = await this.entityService.queryEntities({
@@ -359,7 +368,20 @@ export class GmailScanService {
           completed_stages: 1,
         });
       }
-      await this.processAllMessages(integrationId, options, afterTimestamp);
+      await this.processAllMessages(integrationId, options, {
+        afterTimestamp,
+      });
+      // Story 5.14: explicit SENT-folder pass so `to_count` reflects the
+      // user's outgoing correspondence even when the unlabeled pass didn't
+      // surface enough Sent messages by natural date ordering. Dedup via
+      // `this.processedMessageIds` prevents double-incrementing counts on
+      // messages both passes see. Skipped on cancel / cap-hit.
+      if (!this.cancelled && !this.isScanComplete()) {
+        await this.processAllMessages(integrationId, options, {
+          afterTimestamp,
+          labelIds: ['SENT'],
+        });
+      }
       await this.finalizeScan();
     } catch (error) {
       this.activityId = applyGmailScanError({
@@ -392,6 +414,11 @@ export class GmailScanService {
     afterTimestamp: string | null
   ): Promise<void> {
     const accessToken = await this.requireAccessToken(integrationId);
+    // Note: this estimate covers the unlabeled (INBOX + archived) pass only.
+    // The Story 5.14 SENT pass adds to `scanned_emails` as it runs but is
+    // not pre-counted here — keeps this method to a single API call and
+    // accepts that the progress bar may briefly exceed 100% during the SENT
+    // pass. `scanned_emails` in the final log is still accurate.
     const countResult = await fetchMessageList(accessToken, {
       maxResults: 1,
       afterTimestamp,
@@ -406,7 +433,7 @@ export class GmailScanService {
   private async processAllMessages(
     integrationId: string,
     options: ScanOptions | undefined,
-    afterTimestamp: string | null
+    pageQuery: { afterTimestamp: string | null; labelIds?: string[] }
   ): Promise<void> {
     const state = {
       pageToken: undefined as string | undefined,
@@ -420,12 +447,7 @@ export class GmailScanService {
       // Story 5.12: stop early when the cap was hit inside the previous batch.
       if (this.isScanComplete()) break;
 
-      await this.runBatchIteration(
-        integrationId,
-        options,
-        afterTimestamp,
-        state
-      );
+      await this.runBatchIteration(integrationId, options, state, pageQuery);
     } while (
       !state.done &&
       state.pageToken &&
@@ -439,21 +461,21 @@ export class GmailScanService {
   private async runBatchIteration(
     integrationId: string,
     options: ScanOptions | undefined,
-    afterTimestamp: string | null,
     state: {
       pageToken: string | undefined;
       totalProcessed: number;
       retryCount: number;
       done: boolean;
-    }
+    },
+    pageQuery: { afterTimestamp: string | null; labelIds?: string[] }
   ): Promise<void> {
     try {
       const processed = await this.processMessageBatch(
         integrationId,
         state.pageToken,
-        afterTimestamp,
         state.totalProcessed,
-        options
+        options,
+        pageQuery
       );
 
       state.totalProcessed += processed.count;
@@ -495,22 +517,24 @@ export class GmailScanService {
   private async processMessageBatch(
     integrationId: string,
     pageToken: string | undefined,
-    afterTimestamp: string | null,
     totalProcessed: number,
-    options?: ScanOptions
+    options: ScanOptions | undefined,
+    pageQuery: { afterTimestamp: string | null; labelIds?: string[] }
   ): Promise<{ count: number; nextPageToken?: string }> {
     const accessToken = await this.requireAccessToken(integrationId);
 
     const listResult = await fetchMessageList(accessToken, {
       pageToken,
       maxResults: GMAIL_SCAN_CONFIG.max_results,
-      afterTimestamp,
+      afterTimestamp: pageQuery.afterTimestamp,
+      labelIds: pageQuery.labelIds,
     });
 
     if (!listResult.messages || listResult.messages.length === 0) {
       logger.info('GmailScanService: no messages found in batch', {
         pageToken,
-        afterTimestamp,
+        afterTimestamp: pageQuery.afterTimestamp,
+        labelIds: pageQuery.labelIds,
       });
       return { count: 0 };
     }
@@ -546,6 +570,8 @@ export class GmailScanService {
           this.scanProgress.llm_cache_hits = this.llmCacheHits;
         }
       },
+      // Story 5.14: dedupe across the unlabeled + SENT passes.
+      processedMessageIds: this.processedMessageIds,
     };
     for (const metadata of batchMetadata) {
       if (this.cancelled) break;

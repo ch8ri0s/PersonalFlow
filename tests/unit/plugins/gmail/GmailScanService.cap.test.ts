@@ -130,6 +130,13 @@ describe('GmailScanService — Story 5.12 cap + since', () => {
     // Use resetAllMocks (not clearAllMocks) to also drain queued
     // mockResolvedValueOnce values across tests.
     vi.resetAllMocks();
+    // Story 5.14: the SENT-folder pass adds extra fetchMessageList calls
+    // beyond what these cap-focused tests mock explicitly. Default to an
+    // empty page so the SENT loop terminates after one call.
+    mockFetchMessageList.mockResolvedValue({
+      messages: [],
+      resultSizeEstimate: 0,
+    });
     loggerInfoSpy.mockClear();
     mockGmailService = createMockGmailService();
     mockEntityService = createMockEntityService();
@@ -265,8 +272,8 @@ describe('GmailScanService — Story 5.12 cap + since', () => {
     const contacts = service.getDiscoveredContacts();
     expect(contacts.data!.length).toBe(30);
 
-    // init + page 1 + page 2 = 3 fetchMessageList calls.
-    expect(mockFetchMessageList).toHaveBeenCalledTimes(3);
+    // Story 5.14: init + unlabeled page 1 + unlabeled page 2 + SENT page = 4.
+    expect(mockFetchMessageList).toHaveBeenCalledTimes(4);
     expect(mockFetchBatchMetadata).toHaveBeenCalledTimes(2);
   });
 

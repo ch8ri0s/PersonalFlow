@@ -52,6 +52,9 @@ export async function fetchMessageList(
     pageToken?: string;
     maxResults?: number;
     afterTimestamp?: string | null;
+    // Story 5.14: optional Gmail system labels (e.g. ['SENT']) so callers can
+    // scope a pass to a specific folder. Allowed under `gmail.metadata` scope.
+    labelIds?: string[];
   }
 ): Promise<MessageListResult> {
   if (!accessToken || typeof accessToken !== 'string') {
@@ -70,6 +73,12 @@ export async function fetchMessageList(
     const afterDate = new Date(options.afterTimestamp);
     const afterEpochSec = Math.floor(afterDate.getTime() / 1000);
     params.set('q', `after:${afterEpochSec}`);
+  }
+
+  if (options?.labelIds) {
+    for (const labelId of options.labelIds) {
+      params.append('labelIds', labelId);
+    }
   }
 
   const response = await fetch(

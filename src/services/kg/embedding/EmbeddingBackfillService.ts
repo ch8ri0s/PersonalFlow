@@ -110,11 +110,7 @@ export class EmbeddingBackfillService {
       if (batch.length === 0) break;
 
       for (const entity of batch) {
-        // IEntityRepository.Entity has narrower types than canonical Entity
-        // (type: string vs EntityType union; no deleted_at). At runtime
-        // findWithoutEmbeddings is filtered to BACKFILL_TYPES so the cast
-        // is safe. Full type alignment is tracked separately.
-        const wasQueued = await this.enqueueOne(entity as unknown as Entity);
+        const wasQueued = await this.enqueueOne(entity);
         if (wasQueued) {
           queued += 1;
           if (queued % PROGRESS_LOG_INTERVAL === 0) {

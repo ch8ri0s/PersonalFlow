@@ -95,12 +95,13 @@ export type {
   HighlightRange,
 } from './useContactTextSearch';
 
-export { useSemanticSearch } from './useSemanticSearch';
+export { useNetworkSearch } from './useNetworkSearch';
 export type {
-  SemanticSearchOptions,
-  SemanticSearchResult,
-  UseSemanticSearchReturn,
-} from './useSemanticSearch';
+  SearchLane,
+  SearchError,
+  UseNetworkSearchOptions,
+  UseNetworkSearchReturn,
+} from './useNetworkSearch';
 
 // Last Interaction (Story 3-4)
 export { useLastInteraction } from './useLastInteraction';

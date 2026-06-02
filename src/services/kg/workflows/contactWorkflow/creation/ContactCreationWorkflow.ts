@@ -279,7 +279,7 @@ export class ContactCreationWorkflow {
       checkOnly: check_only,
       userId: user_id,
       result: {
-        contact: {} as Entity,
+        contact: null,
         was_merged: false,
         created_relations: [],
         duplicates_found: [],
@@ -562,7 +562,8 @@ export class ContactCreationWorkflow {
     traceId: string | undefined,
     ctx: CreationContext
   ): Promise<void> {
-    if (!this.dedupeKeyService || !ctx.result.contact.id) return;
+    const contact = ctx.result.contact;
+    if (!this.dedupeKeyService || !contact?.id) return;
 
     const keyGenSpan = await this.opikStartSpan(
       traceId,
@@ -570,13 +571,13 @@ export class ContactCreationWorkflow {
     );
 
     const keyGenResult = await this.dedupeKeyService.generateAndSaveKeys(
-      ctx.result.contact.id
+      contact.id
     );
 
     if (!keyGenResult.success) {
       // Log warning but don't fail the creation
       logger.warn('Failed to generate dedupe keys for new contact', {
-        contactId: ctx.result.contact.id,
+        contactId: contact.id,
         error: keyGenResult.error,
       });
       ctx.result.warnings.push('Failed to generate dedupe keys');
@@ -594,7 +595,7 @@ export class ContactCreationWorkflow {
     traceId: string | undefined,
     ctx: CreationContext
   ): Promise<void> {
-    if (!ctx.createRelationsFlag) return;
+    if (!ctx.createRelationsFlag || !ctx.result.contact) return;
 
     const relationsSpan = await this.opikStartSpan(traceId, 'create_relations');
     const relations = await this.contactRelationService.createContactRelations(
@@ -615,7 +616,8 @@ export class ContactCreationWorkflow {
     traceId: string | undefined,
     ctx: CreationContext
   ): void {
-    if (!this.duplicateDetectionService || !ctx.result.contact.id) return;
+    const contact = ctx.result.contact;
+    if (!this.duplicateDetectionService || !contact?.id) return;
 
     const dupCheckSpanPromise = this.opikStartSpan(
       traceId,
@@ -624,7 +626,7 @@ export class ContactCreationWorkflow {
 
     this.duplicateDetectionService
       .checkSingleContact({
-        contact_id: ctx.result.contact.id,
+        contact_id: contact.id,
         skip_recent_check: true, // Always check new contacts
         time_window_days: 90, // Check last 90 days of contacts
       })
@@ -636,7 +638,7 @@ export class ContactCreationWorkflow {
         ) {
           // Subtask 4.4: Event emission for new duplicates
           logger.info('Background duplicate check found matches', {
-            contactId: ctx.result.contact.id,
+            contactId: contact.id,
             duplicatesFound: dupResult.data.duplicates_found,
           });
           // Event system can listen to this log or we can emit an event here
@@ -647,7 +649,7 @@ export class ContactCreationWorkflow {
         // Don't fail contact creation if background check fails
         // Code Review Fix: Track errors for monitoring
         logger.error('Background duplicate check failed', {
-          contactId: ctx.result.contact.id,
+          contactId: contact.id,
           error: error.message,
           stack: error.stack,
           operation: 'background_duplicate_check',

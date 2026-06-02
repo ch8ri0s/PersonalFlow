@@ -21,7 +21,7 @@ import { GmailOAuthService } from '../../../../../../src/plugins/gmail/services/
 import type { OAuthTokens } from '../../../../../../src/plugins/gmail/services/oauth/gmailOAuthTypes';
 import type { EntityService } from '../../../../../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../../../../../src/services/kg/SettingsService';
-import type { SecureStorage } from '../../../../../../src/plugins/core/ElectronConnectorContext';
+import type { SecureStorage } from '../../../../../../src/plugins/core/types';
 import { withGoogleClientIdEnv } from '../../../../../helpers/withGoogleClientIdEnv';
 
 vi.mock('electron', () => ({

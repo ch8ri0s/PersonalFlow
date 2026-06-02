@@ -17,7 +17,8 @@
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
     "vitest.config.ts",
-    "vitest.workspace.ts"
+    "vitest.workspace.ts",
+    "tests/fixtures/entity-import-guard/**/*.ts"
   ],
   "exclude": [
     "src/renderer/src/ui/shadcn/**/*",

@@ -133,11 +133,11 @@ describe('activityHandlers', () => {
       startScan: vi.fn().mockResolvedValue(undefined),
     };
 
-    // Gmail is now accessed via PluginRegistry (Story 34.2)
+    // Gmail is now accessed via PluginRegistry (Story 34.2 / ADR-011 refactor)
     mockPluginRegistry = {
-      getConnector: vi.fn().mockReturnValue({
-        available: true,
-        connector: { scanService: mockGmailScanService },
+      getPlugin: vi.fn().mockReturnValue({
+        status: 'loaded',
+        plugin: { scanService: mockGmailScanService },
       }),
     };
 
@@ -537,7 +537,7 @@ describe('activityHandlers', () => {
         await vi.runAllTimersAsync().catch(() => {});
         await new Promise((r) => setTimeout(r, 0));
 
-        expect(mockPluginRegistry.getConnector).toHaveBeenCalledWith('gmail');
+        expect(mockPluginRegistry.getPlugin).toHaveBeenCalledWith('gmail');
         expect(mockGmailScanService.startScan).toHaveBeenCalledTimes(1);
       });
 
@@ -604,8 +604,8 @@ describe('activityHandlers', () => {
       });
 
       it('should fail when gmail plugin is not available in registry', async () => {
-        mockPluginRegistry.getConnector.mockReturnValue({
-          available: false,
+        mockPluginRegistry.getPlugin.mockReturnValue({
+          status: 'error',
           reason: 'disabled',
         });
         const handler = registeredHandlers.get('activity:retry');
@@ -626,9 +626,9 @@ describe('activityHandlers', () => {
       });
 
       it('should fail when gmail plugin has no scanService', async () => {
-        mockPluginRegistry.getConnector.mockReturnValue({
-          available: true,
-          connector: { scanService: null },
+        mockPluginRegistry.getPlugin.mockReturnValue({
+          status: 'loaded',
+          plugin: { scanService: null },
         });
         const handler = registeredHandlers.get('activity:retry');
 

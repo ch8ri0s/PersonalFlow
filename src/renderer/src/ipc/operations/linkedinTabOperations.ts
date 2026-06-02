@@ -294,8 +294,25 @@ export interface LinkedInDiffEntry {
   linkedin: string | null;
 }
 
+/**
+ * Optional diagnostic payload attached to a `LINKEDIN_TAB_SELECTOR_FAILURE`
+ * response so the renderer can render actionable info (URL, per-field
+ * hits, timestamp) for stale-selector triage.
+ */
+export interface CheckLinkedInUpdatesDiagnostic {
+  url: string;
+  fields: {
+    company: boolean;
+    jobTitle: boolean;
+    headline: boolean;
+    location: boolean;
+  };
+  timestamp: string;
+}
+
 export interface CheckLinkedInUpdatesResult {
   diff: LinkedInDiffEntry[];
+  diagnostic?: CheckLinkedInUpdatesDiagnostic;
 }
 
 /**
@@ -373,7 +390,15 @@ function subscribeKgEvent(
   }
 
   kg.on(channel, handler);
+  // Guard against double-unsubscribe: React commit phases can flush effect
+  // cleanups twice (StrictMode double-mount in dev, deletion-tree passive
+  // unmount on rapid contact navigation). Without this flag the second
+  // kg.off finds nothing in the preload registry and logs the misleading
+  // "No registered listener found for channel" warning.
+  let unsubscribed = false;
   return () => {
+    if (unsubscribed) return;
+    unsubscribed = true;
     if (typeof kg.off === 'function') {
       kg.off(channel, handler as (arg?: unknown) => void);
     }

@@ -58,58 +58,55 @@ export const EMBEDDED_TAB_DEFAULT_FIELDS: readonly ProfileFieldKey[] = [
 
 /**
  * Build the JavaScript source executed inside the LinkedIn renderer's
- * isolated world. The emitted script:
+ * isolated world.
  *
- *  - Encodes the requested fields' selector lists as JSON literals,
- *    so no main-process closure variables leak into the page.
- *  - Tries each candidate selector in order, returning the first
- *    non-empty `textContent` match.
- *  - Returns a plain object whose keys are the requested fields and
- *    whose values are `string` (hit) or `null` (miss).
+ * The emitted script:
+ *
+ *  - Inlines the pre-built shared extractor bundle
+ *    (`extensions/linkedin/content/_shared-extractor.bundle.js`), which
+ *    installs `globalThis.__pf_extract_profile_fields` — the SAME
+ *    extractor the Chrome extension uses. This gives the embedded tab
+ *    the full class-based + visual-hierarchy + headline-parse fallback
+ *    chain that survives LinkedIn's frequent class-name rotations
+ *    (modern LinkedIn DOM ships with obfuscated, rotating class names,
+ *    so a CSS-selector-only path bails on most live profiles).
+ *  - Calls `__pf_extract_profile_fields(fields)` with the caller's
+ *    statically-declared field subset and resolves to a plain object
+ *    whose keys are the requested fields and whose values are `string`
+ *    (hit) or `null` (miss).
+ *
+ * Privacy boundary (unchanged from Story 44.3/44.4):
+ *  - The bundle source is a committed build artifact derived from
+ *    `src/shared/linkedin/profileExtractor.ts`. CI guard
+ *    (`tests/unit/architecture/extension-bundle-sync.test.ts`) keeps it
+ *    in sync with the TS source.
+ *  - Bundle source is passed in as a parameter — no `fs` calls happen
+ *    inside this module. Callers (`LinkedInTabBrowserService`) own the
+ *    disk read so this module stays unit-testable without IO.
+ *  - `fields` is a statically-declared array from the caller — never
+ *    taken from runtime input or plugin config.
+ *  - No main-process closure variables leak: only the bundle source
+ *    (from a vetted shared module) and the inlined `fields` JSON.
  *
  * The outermost expression's value is what
- * `webContents.executeJavaScript` resolves with. Each emitted call is
- * pure synchronous DOM reading — no `await`, no async work.
+ * `webContents.executeJavaScript` resolves with. The bundle's
+ * `extractProfileFields` is `async`, so the wrapper is an async IIFE.
  *
- * @param fields  Subset of {@link ProfileFieldKey}s to read. Caller
- *                MUST pass a statically declared array (per the
- *                privacy-boundary docs above); the function does not
- *                validate this — it trusts the caller.
+ * @param bundleSource  Source text of the shared-extractor bundle.
+ *                      Loaded once and cached by the caller.
+ * @param fields        Subset of {@link ProfileFieldKey}s to read.
+ *                      Caller MUST pass a statically declared array.
  */
-export function buildProfileExtractionScript(
+export function buildProfileExtractionScriptFromBundle(
+  bundleSource: string,
   fields: readonly ProfileFieldKey[] = EMBEDDED_TAB_DEFAULT_FIELDS
 ): string {
-  // Pick only the selector lists we actually need. JSON.stringify
-  // encodes them inline; the runtime script holds no reference to
-  // anything from the main-process module scope.
-  const selectorMap: Record<string, readonly string[]> = {};
-  for (const field of fields) {
-    selectorMap[field] = SHARED_SELECTORS[field];
-  }
-  const selectorMapJson = JSON.stringify(selectorMap);
   const fieldsJson = JSON.stringify(fields);
 
-  return `(() => {
-  const selectors = ${selectorMapJson};
-  const fields = ${fieldsJson};
-  const readFirst = (sels) => {
-    for (const sel of sels) {
-      try {
-        const el = document.querySelector(sel);
-        if (el && typeof el.textContent === 'string') {
-          const trimmed = el.textContent.trim();
-          if (trimmed.length > 0) return trimmed;
-        }
-      } catch (_e) {
-        // Invalid selector — skip to next candidate.
-      }
-    }
-    return null;
-  };
-  const out = {};
-  for (const f of fields) {
-    out[f] = readFirst(selectors[f] || []);
-  }
-  return out;
+  return `(async () => {
+${bundleSource}
+  const fn = globalThis.__pf_extract_profile_fields;
+  if (typeof fn !== 'function') return null;
+  return await fn(${fieldsJson});
 })()`;
 }

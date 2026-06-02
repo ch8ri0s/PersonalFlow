@@ -417,7 +417,7 @@ describe('Entity IPC Handlers', () => {
       const [observationArg] = observationCreate.mock.calls[0];
       expect(observationArg).toMatchObject({
         entity_id: 'entity-123',
-        type: 'linkedin_url_linked',
+        observation_type: 'linkedin_url_linked',
         category: 'integration',
         content:
           'linkedin_url linked from LinkedIn search on 2026-05-13T22:55:00Z by user',

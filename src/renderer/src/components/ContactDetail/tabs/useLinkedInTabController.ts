@@ -26,6 +26,7 @@ import {
   onLinkedInTabSignInDetected,
   resizeLinkedInTab,
   signOutLinkedInTab,
+  type CheckLinkedInUpdatesDiagnostic,
   type LinkedInDiffEntry,
   type LinkedInTabBounds,
 } from '../../../ipc/operations/linkedinTabOperations';
@@ -155,7 +156,18 @@ const useAttachBridge = (params: {
           setErrorMessage(t('linkedinTab.errors.attachFailed'));
           toastError(t('linkedinTab.errors.attachFailed'));
         }
-        logger.error('LinkedInTab: attach failed', { error: result.error });
+        // ERR_ABORTED is Chromium's signal that the navigation was
+        // preempted (typically by an immediate detach during a fast
+        // re-mount). It's expected, not a real failure — log as warn
+        // without the alarming "attach failed" message.
+        const errMsg = result.error ?? '';
+        if (errMsg.includes('ERR_ABORTED')) {
+          logger.warn('LinkedInTab: attach aborted (navigation preempted)', {
+            error: errMsg,
+          });
+        } else {
+          logger.error('LinkedInTab: attach failed', { error: errMsg });
+        }
         return;
       }
 
@@ -370,6 +382,8 @@ export interface LinkedInTabController {
   checkUpdatesDiff: LinkedInDiffEntry[];
   checkUpdatesSelectedFields: Set<DiffField>;
   checkUpdatesError: string | null;
+  /** Diagnostic payload exposed on selector-failure for stale-selector triage. */
+  checkUpdatesDiagnostic: CheckLinkedInUpdatesDiagnostic | null;
   handleCheckUpdates: () => Promise<void>;
   handleToggleDiffField: (field: DiffField) => void;
   handleApplyDiff: () => Promise<void>;
@@ -524,6 +538,7 @@ export const useLinkedInTabController = (params: {
     checkUpdatesDiff: checkUpdates.diff,
     checkUpdatesSelectedFields: checkUpdates.selectedFields,
     checkUpdatesError: checkUpdates.errorMessage,
+    checkUpdatesDiagnostic: checkUpdates.diagnostic,
     handleCheckUpdates: checkUpdates.handleCheckUpdates,
     handleToggleDiffField: checkUpdates.handleToggleField,
     handleApplyDiff: checkUpdates.handleApplyDiff,

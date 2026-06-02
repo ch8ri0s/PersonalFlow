@@ -24,7 +24,7 @@
  */
 
 import type { EntityService } from '../../../services/kg/EntityService.types';
-import type { EntityMergeService } from '../../../services/kg/workflows/EntityMergeService';
+import type { DuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 
 export interface MergeFieldSelectionHandlerServices {
   /**
@@ -56,9 +56,13 @@ export interface MergeFieldSelectionHandlerServices {
   kgRelationshipService: any;
 
   /**
-   * Entity merge orchestrator — backs `merge:execute-with-selections`
-   * via `mergeWithFieldSelections(params)` for N-way contact merges with
-   * explicit field choices.
+   * DuplicatesFacade — workflow-tier facade composing detect/review/merge.
+   * Consumed via the `merge` namespace for `merge:execute-with-selections`
+   * (calls `mergeWithFieldSelections(params)` on the merge service for
+   * N-way contact merges with explicit field choices).
+   *
+   * Migrated from the per-service `kgEntityMergeService` field as part
+   * of PR 3c (deepening series final cleanup).
    */
-  kgEntityMergeService: EntityMergeService | null;
+  duplicatesFacade: DuplicatesFacade | null;
 }

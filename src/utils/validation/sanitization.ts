@@ -7,7 +7,17 @@
  * SQL input validation, XSS pattern detection.
  */
 
-import type { ValidationResult } from './types';
+/**
+ * Local shape for sanitization results — formerly imported from the
+ * deleted `./types` module. Kept inline because sanitization is the
+ * only remaining consumer in this directory.
+ */
+interface ValidationResult<T = unknown> {
+  isValid: boolean;
+  errors: string[];
+  warnings: string[];
+  sanitizedValue?: T;
+}
 
 // Conditional DOMPurify import for browser environment only
 interface DOMPurifyAPI {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Gmail Plugin — IConnectorPlugin implementation
+ * Gmail Plugin — Plugin implementation
  *
  * Extracts Gmail integration from the core and registers it as the first
  * architectural connector plugin, providing a commercial license boundary.
@@ -8,12 +8,7 @@
  * Story 34.2: Gmail Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type {
-  IConnectorPlugin,
-  IPluginContext,
-  IScanCapablePlugin,
-} from '../core/types';
-import type { ElectronConnectorContext } from '../core/ElectronConnectorContext';
+import type { Plugin, IScanCapablePlugin, PluginContext } from '../core/types';
 import { GmailService } from './services/GmailService';
 import { GmailScanService } from './services/GmailScanService';
 import { GmailConnector } from './GmailConnector';
@@ -28,10 +23,10 @@ import type { GmailHandlerServices } from './handlers/handler-services.types';
  * Gmail plugin — loads Gmail service, scan service, connector, IPC handlers,
  * and scan adapter when the plugin is enabled in settings.
  */
-export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
+export class GmailPlugin implements Plugin, IScanCapablePlugin {
   readonly name = 'gmail';
 
-  private context: ElectronConnectorContext | null = null;
+  private context: PluginContext | null = null;
   private _gmailService: GmailService | null = null;
   private _gmailScanService: GmailScanService | null = null;
   private _connector: GmailConnector | null = null;
@@ -42,10 +37,7 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
   }
   private registeredChannels: string[] = [];
 
-  async onLoad(context: IPluginContext): Promise<void> {
-    // Cast to ElectronConnectorContext to access Electron-specific dependencies
-    const ctx = context as ElectronConnectorContext;
-
+  async onLoad(ctx: PluginContext): Promise<void> {
     this.context = ctx;
 
     logger.info('Gmail plugin loading...');
@@ -135,7 +127,7 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
   }
 
   /** Rollback partial state if onLoad fails after any registration. */
-  private async rollbackLoad(ctx: ElectronConnectorContext): Promise<void> {
+  private async rollbackLoad(ctx: PluginContext): Promise<void> {
     try {
       for (const channel of this.registeredChannels) {
         ctx.ipcFactory.unregister(channel);
@@ -209,9 +201,7 @@ export class GmailPlugin implements IConnectorPlugin, IScanCapablePlugin {
    * accept. Replaces the previous `as unknown as Services` adapter — every
    * field the handlers consume is now type-checked at compile time.
    */
-  private buildServicesAdapter(
-    ctx: ElectronConnectorContext
-  ): GmailHandlerServices {
+  private buildServicesAdapter(ctx: PluginContext): GmailHandlerServices {
     return {
       gmailService: this._gmailService,
       gmailScanService: this._gmailScanService,

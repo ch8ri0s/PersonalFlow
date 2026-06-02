@@ -33,6 +33,7 @@ import {
 } from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
+import { createDuplicatesFacade } from '../../../services/kg/workflows/duplicates';
 import { NoteFileService } from '../../../services/kg/NoteFileService';
 import { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
 import { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
@@ -124,7 +125,11 @@ export class ElectronAdapter {
       opikService: integrations.opikService,
     });
 
-    const workflows: ElectronWorkflowServices = {
+    // Note: `duplicatesFacade` is composed AFTER initializeCSVImportServices()
+    // returns the third dependency (duplicateDetectionService); see below.
+    // We declare it here as `null` and overwrite, then narrow the type when
+    // returning. Avoids re-declaring the workflows object.
+    const workflows = {
       workflowService: workflowResult.kgWorkflowService,
       entityMergeService: workflowResult.kgEntityMergeService,
       contactWorkflowService: workflowResult.kgContactWorkflowService,
@@ -132,7 +137,7 @@ export class ElectronAdapter {
       duplicateReviewService: workflowResult.kgDuplicateReviewService,
       contactHydrationService: workflowResult.contactHydrationService,
       deduplicationService: workflowResult.deduplicationService,
-    };
+    } as Omit<ElectronWorkflowServices, 'duplicatesFacade'>;
 
     // Story 35.1: Wire the ContactWorkflowService into the LinkedIn plugin context.
     // Plugins captured a lazy getter during loadAll(); this fills it.
@@ -165,11 +170,28 @@ export class ElectronAdapter {
       },
     });
 
+    // Compose the workflow-tier duplicates facade now that all three
+    // underlying services are in scope (review + merge from workflowResult,
+    // detect from csvImport). This is PR 3a of the dedup deepening — adds
+    // the facade alongside the existing services; future PRs migrate
+    // handlers + MCP to consume `workflows.duplicatesFacade` and retire
+    // the per-service references.
+    const duplicatesFacade = createDuplicatesFacade({
+      detect: csvImport.duplicateDetectionService,
+      review: workflowResult.kgDuplicateReviewService,
+      merge: workflowResult.kgEntityMergeService,
+    });
+
+    const electronWorkflows: ElectronWorkflowServices = {
+      ...workflows,
+      duplicatesFacade,
+    };
+
     return {
       infrastructure,
       kgCore,
       userSettings,
-      workflows,
+      workflows: electronWorkflows,
       intelligence,
       integrations,
       csvImport,

@@ -11,7 +11,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { GmailService } from '../../../../src/plugins/gmail/services/GmailService';
 import type { EntityService } from '../../../../src/services/kg/EntityService.types';
 import type { SettingsService } from '../../../../src/services/kg/SettingsService';
-import type { SecureStorage } from '../../../../src/plugins/core/ElectronConnectorContext';
+import type { SecureStorage } from '../../../../src/plugins/core/types';
 
 vi.mock('electron', () => ({
   shell: { openExternal: vi.fn().mockResolvedValue(undefined) },

@@ -220,7 +220,7 @@ export async function createEventNoteWithRelations(options: {
         observationRepo.create({
           id: randomUUID(),
           entity_id: entityId,
-          type: 'fact',
+          observation_type: 'fact',
           category: 'note_reference',
           content: noteResult.data.relative_path,
           properties: {

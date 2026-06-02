@@ -17,7 +17,7 @@ import {
   type UseEntityInlineEditReturn,
 } from '../shared/useEntityInlineEdit';
 import type { Contact } from '../../types/contacts';
-import { validateEmail } from '../../../../shared/validation/contactFields';
+import { isValidEmail } from '../../../../shared/validation/field';
 
 /**
  * Options for the useContactInlineEdit hook
@@ -40,7 +40,7 @@ export type UseContactInlineEditReturn = UseEntityInlineEditReturn;
 
 /** Email validation */
 const emailValidator = (value: unknown): string | null => {
-  if (!validateEmail(String(value)).valid) {
+  if (!isValidEmail(String(value))) {
     return 'Invalid email format';
   }
   return null;

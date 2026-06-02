@@ -53,9 +53,9 @@ test.describe('Onboarding manual create-contact full path @regression @workflows
     ).toBeVisible({ timeout: 15_000 });
 
     // ── Click the Manual path ──────────────────────────────────────────
-    await mainWindow
-      .getByRole('button', { name: /Add Your First Contact/i })
-      .click();
+    // i18n label was renamed to "Add Contacts Manually" — anchor on the
+    // stable data-testid instead.
+    await mainWindow.locator('[data-testid="welcome-path-manual"]').click();
     await expect(mainWindow).toHaveURL(/\/onboarding\/manual/, {
       timeout: 10_000,
     });

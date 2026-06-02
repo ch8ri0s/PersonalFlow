@@ -38,10 +38,12 @@ describe('Merge Workflow IPC Handlers', () => {
     } as any;
 
     mockServices = {
-      kgEntityMergeService: {
-        mergeEntities: vi.fn(),
-        previewMerge: vi.fn(),
-        findMergeCandidates: vi.fn(),
+      duplicatesFacade: {
+        merge: {
+          mergeEntities: vi.fn(),
+          previewMerge: vi.fn(),
+          findMergeCandidates: vi.fn(),
+        },
       },
       kgSearchService: {
         findDuplicates: vi.fn(),
@@ -99,7 +101,7 @@ describe('Merge Workflow IPC Handlers', () => {
         success: true,
         data: { merged_entity: { id: 'merged-1' } },
       };
-      mockServices.kgEntityMergeService!.mergeEntities = vi
+      mockServices.duplicatesFacade!.merge.mergeEntities = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -112,7 +114,7 @@ describe('Merge Workflow IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgEntityMergeService!.mergeEntities
+        mockServices.duplicatesFacade!.merge.mergeEntities
       ).toHaveBeenCalledWith({
         primary_entity_id: 'e-1',
         duplicate_entity_ids: ['e-2', 'e-3'],
@@ -153,7 +155,7 @@ describe('Merge Workflow IPC Handlers', () => {
           relation_count: 2,
         },
       };
-      mockServices.kgEntityMergeService!.previewMerge = vi
+      mockServices.duplicatesFacade!.merge.previewMerge = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -173,7 +175,7 @@ describe('Merge Workflow IPC Handlers', () => {
         success: true,
         data: [{ entity: { id: 'e-2' }, similarity: 0.9 }],
       };
-      mockServices.kgEntityMergeService!.findMergeCandidates = vi
+      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -182,12 +184,12 @@ describe('Merge Workflow IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        mockServices.kgEntityMergeService!.findMergeCandidates
+        mockServices.duplicatesFacade!.merge.findMergeCandidates
       ).toHaveBeenCalledWith('e-1', 0.8);
     });
 
     it('should find merge candidates with custom threshold', async () => {
-      mockServices.kgEntityMergeService!.findMergeCandidates = vi
+      mockServices.duplicatesFacade!.merge.findMergeCandidates = vi
         .fn()
         .mockResolvedValue({ success: true, data: [] });
 
@@ -195,7 +197,7 @@ describe('Merge Workflow IPC Handlers', () => {
       await handler.handler({ entity_id: 'e-1', threshold: 0.5 });
 
       expect(
-        mockServices.kgEntityMergeService!.findMergeCandidates
+        mockServices.duplicatesFacade!.merge.findMergeCandidates
       ).toHaveBeenCalledWith('e-1', 0.5);
     });
   });

@@ -132,7 +132,12 @@ export interface ContactCreationWorkflowOptions {
 }
 
 export interface ContactCreationResult {
-  contact: Entity;
+  /**
+   * The created (or merged) contact entity. `null` only during workflow
+   * setup before the deduplication/creation stage writes it; readers
+   * MUST narrow against null before accessing fields.
+   */
+  contact: Entity | null;
   was_merged: boolean;
   created_relations: Relation[];
   duplicates_found: Entity[];

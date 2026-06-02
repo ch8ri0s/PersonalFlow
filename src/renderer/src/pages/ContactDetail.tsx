@@ -440,7 +440,10 @@ const ContactDetail: React.FC = () => {
         });
       }}
     >
-      <div className="flex flex-col h-full" data-testid="contact-detail-page">
+      <div
+        className="flex flex-col min-h-full"
+        data-testid="contact-detail-page"
+      >
         {/* Header */}
         <DetailPageHeader
           backLabel={t('contacts.backToContacts')}
@@ -528,11 +531,13 @@ const ContactDetail: React.FC = () => {
           />
         </DetailPageHeader>
 
-        {/* Tabs */}
-        <div
-          className="flex-1 overflow-auto p-6"
-          data-testid="contact-detail-content"
-        >
+        {/* Tabs — the page grows with content; the outer <main>
+            scrolls. We intentionally do NOT nest an `overflow-auto`
+            here, otherwise the inner scroll captures the wheel and
+            the page-level scroll never fires. The LinkedIn tab's
+            embedded WebContentsView is the only surface that
+            "scrolls" internally (its own content, not the page). */}
+        <div className="p-6" data-testid="contact-detail-content">
           <Tabs
             value={activeTab}
             onValueChange={setActiveTab}
@@ -620,7 +625,9 @@ const ContactDetail: React.FC = () => {
               <LinkedInTab
                 contactId={contact.id}
                 isActive={activeTab === 'linkedin'}
-                contactLinkedInUrl={contact.linkedinUrl ?? null}
+                contactLinkedInUrl={
+                  contact.linkedinUrl ?? contact.linkedin ?? null
+                }
                 onUrlSaved={(url) =>
                   setContact((prev) =>
                     prev ? { ...prev, linkedinUrl: url } : prev

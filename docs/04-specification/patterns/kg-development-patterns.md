@@ -96,6 +96,19 @@ const similar = await searchService.semanticSearch(
 const duplicates = await searchService.findDuplicateContacts(contactData);
 ```
 
+## Hybrid Search (RRF + Heading Boost + MMR)
+
+`SearchServiceFacade.hybridSearch(options)` fuses FTS5 (BM25) and vector candidates via Reciprocal Rank Fusion, applies a name-match boost, and reranks for diversity with Maximal Marginal Relevance.
+
+- **When to use:** natural-language queries where neither pure FTS ("recruiter Stripe") nor pure vector ("five near-identical John Smiths in top results") gives the right answer alone.
+- **When NOT to use:** exact-name lookup (use `searchByName`), pure-modality benchmarking (use `fullTextSearch` or `semanticSearch`).
+- **IPC channel:** `kg:search:hybrid` (rate-limited 60/min).
+- **Defaults:** `top_k=5`, `candidate_multiplier=3`, `rrf_k=60`, `heading_boost=0.05`, `mmr_lambda=0.7`.
+- **Score normalisation:** final scores divided by max so top result = 1.000.
+- **Graceful degradation:** if FTS rejects → vector-only path. If vector rejects → FTS-only path. If both reject → `ServiceResult.error`.
+
+Implementation details: [`docs/05-implementation/2026-05-19-hybrid-search-rrf-mmr.md`](../../05-implementation/2026-05-19-hybrid-search-rrf-mmr.md).
+
 ## Relationship Patterns
 
 ### Contact has Email

@@ -961,6 +961,10 @@
       "appleContacts": {
         "name": "Apple Contacts",
         "description": "Import and sync contacts from macOS Contacts"
+      },
+      "calendar": {
+        "name": "Google Calendar",
+        "description": "Track meetings with contacts and surface last-meeting dates"
       }
     },
     "general": "General",
@@ -1276,7 +1280,11 @@
       "extensionDescription": "Capture LinkedIn profiles while browsing",
       "browserCompat": "Works with Chrome, Edge, Brave, and Arc",
       "extensionConnected": "Extension Connected",
-      "sideloadingGuide": "Chrome extension sideloading guide"
+      "sideloadingGuide": "Chrome extension sideloading guide",
+      "openFolderSuccess": "Folder opened — path copied",
+      "openFolderSuccessTip": "Paste the path in Chrome's \"Load unpacked\" picker (⇧⌘G on Mac).",
+      "openFolderError": "Could not open extension folder",
+      "openFolderErrorTip": "The path was copied — paste it manually into Chrome's \"Load unpacked\" picker."
     },
     "gmailHelp": "Gmail connection guide",
     "connected": "Connected",
@@ -2444,7 +2452,16 @@
     "text": "Text",
     "fallbackTooltip": "This result was found using text search. Semantic relevance is not available.",
     "partialResults": "Some results may be incomplete. Semantic search is not available for all entities.",
-    "relevanceScore": "{{percentage}}% relevance"
+    "relevanceScore": "{{percentage}}% relevance",
+    "badge": { "semantic": "Semantic match" },
+    "fallback": {
+      "lexicalOnly": "Showing lexical results — semantic engine unavailable"
+    },
+    "error": { "serviceUnavailable": "Search service unavailable" },
+    "results": {
+      "count_one": "{{count}} result",
+      "count_other": "{{count}} results"
+    }
   },
   "connectionPath": {
     "searching": "Finding connection path...",
@@ -3122,7 +3139,11 @@
         "sideloadStep1": "Click \"Open Extension Folder\" to reveal the extension files",
         "sideloadStep2": "Go to chrome://extensions in your browser and enable Developer Mode",
         "sideloadStep3": "Click \"Load unpacked\" and select the opened folder",
-        "alreadyInstalled": "I already have it installed"
+        "alreadyInstalled": "I already have it installed",
+        "openFolderSuccess": "Folder opened — path copied",
+        "openFolderSuccessTip": "In Chrome's \"Load unpacked\" picker, press ⇧⌘G (Mac) or paste the path in the address bar (Windows), then paste the copied path.",
+        "openFolderError": "Could not open extension folder",
+        "openFolderErrorTip": "The folder path was copied to your clipboard — paste it manually into Chrome's \"Load unpacked\" picker."
       },
       "connect": {
         "waiting": "Waiting for extension to connect...",
@@ -3386,8 +3407,11 @@
         "selectorFailure": "Couldn't read profile fields — LinkedIn may have updated their layout. Update manually instead.",
         "noEmployment": "No active employment recorded for this contact yet — open it for editing to add company and job title.",
         "checkFailed": "Couldn't check for updates. Please try again.",
-        "applyFailed": "Couldn't apply the update. Please try again."
+        "applyFailed": "Couldn't apply the update. Please try again.",
+        "diagnosticCopied": "Diagnostic copied to clipboard",
+        "diagnosticCopyFailed": "Couldn't copy diagnostic to clipboard"
       },
+      "copyDiagnostic": "Copy diagnostic",
       "toast": {
         "success": "Contact updated from LinkedIn profile"
       }

@@ -128,11 +128,11 @@ vi.mock('../../../../src/utils/PlatformChecker', () => ({
 }));
 
 import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
-import type { ElectronConnectorContext } from '../../../../src/plugins/core/ElectronConnectorContext';
+import type { PluginContext } from '../../../../src/plugins/core/types';
 
 function createMockElectronContext(
-  overrides: Partial<ElectronConnectorContext> = {}
-): ElectronConnectorContext {
+  overrides: Partial<PluginContext> = {}
+): PluginContext {
   const ipcFactory = {
     getMetrics: vi.fn().mockReturnValue({ registeredChannels: [] }),
     unregister: vi.fn(),
@@ -147,7 +147,6 @@ function createMockElectronContext(
     searchService: {} as any,
     transactionManager: {} as any,
     settings: { get: vi.fn(), set: vi.fn() } as any,
-    getConnector: vi.fn(),
     ipcFactory: ipcFactory as any,
     settingsService: {} as any,
     suggestionRepository: {} as any,

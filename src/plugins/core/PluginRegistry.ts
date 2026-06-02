@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logger } from '../../utils/logger';
-import type {
-  ConnectorResult,
-  IConnectorPlugin,
-  IPluginContext,
-  PluginStatus,
-} from './types';
+import type { Plugin, PluginContext, PluginStatus } from './types';
 
 interface PluginEntry {
-  plugin: IConnectorPlugin;
+  plugin: Plugin;
   status: PluginStatus;
 }
 
@@ -18,14 +13,14 @@ interface PluginEntry {
  * Manages plugin lifecycle (register → load → unload) with:
  * - Settings-based enable/disable per plugin
  * - Error isolation — one plugin's failure never blocks another
- * - Cross-plugin discovery via getConnector()
+ * - Cross-plugin discovery via getPlugin()
  */
 const VALID_PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
 
 export class PluginRegistry {
   private plugins = new Map<string, PluginEntry>();
 
-  register(plugin: IConnectorPlugin): void {
+  register(plugin: Plugin): void {
     if (!VALID_PLUGIN_NAME.test(plugin.name)) {
       throw new Error(
         `Invalid plugin name "${plugin.name}". Names must be lowercase alphanumeric with hyphens (e.g. "gmail", "apple-contacts").`
@@ -41,7 +36,7 @@ export class PluginRegistry {
    *   gets its own PluginSettingsAccessor with unique key prefix).
    */
   async loadAll(
-    contextFactory: (pluginName: string) => IPluginContext
+    contextFactory: (pluginName: string) => PluginContext
   ): Promise<void> {
     for (const [name, entry] of this.plugins) {
       try {
@@ -86,7 +81,7 @@ export class PluginRegistry {
 
   getPlugin(
     name: string
-  ): { plugin: IConnectorPlugin; status: PluginStatus } | undefined {
+  ): { plugin: Plugin; status: PluginStatus } | undefined {
     return this.plugins.get(name);
   }
 
@@ -95,23 +90,6 @@ export class PluginRegistry {
       name: e.plugin.name,
       status: e.status,
     }));
-  }
-
-  getConnector(name: string): ConnectorResult {
-    const entry = this.plugins.get(name);
-    if (!entry) {
-      return { available: false, reason: 'not_installed' };
-    }
-    switch (entry.status) {
-      case 'loaded':
-        return { available: true, connector: entry.plugin };
-      case 'disabled':
-        return { available: false, reason: 'disabled' };
-      case 'error':
-        return { available: false, reason: 'error' };
-      default:
-        return { available: false, reason: 'not_ready' };
-    }
   }
 
   async clear(): Promise<void> {

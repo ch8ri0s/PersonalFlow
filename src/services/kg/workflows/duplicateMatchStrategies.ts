@@ -3,9 +3,24 @@
 
 import type { Entity } from '../../../types/kg';
 import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
-import { normalizeEmail } from '../../../utils/validationUtils';
 import { cosineSimilarity } from '../../ai/helpers/TransformersHelpers';
+import { normalizeForMatch } from '../../../shared/matching/normalize';
 import * as fuzz from 'fuzzball';
+
+/**
+ * Email normalization for duplicate matching.
+ *
+ * Must preserve raw inputs (even invalid emails) for cross-row comparison,
+ * so this does NOT route through the canonical {@link Email.check} which
+ * would return `null` for malformed inputs and break dup detection on
+ * data-quality outliers.
+ *
+ * Canonical implementation lives at `src/shared/matching/normalize/Email.ts`
+ * as `normalizeForMatch`. This export is kept as the stable name for the
+ * three existing consumers (`DuplicateDetectionService`, `ValidationService`,
+ * and the local `checkEmailExactMatch`).
+ */
+export const normalizeEmailForMatch = normalizeForMatch;
 
 /**
  * Cosine-similarity threshold above which a candidate pair earns the
@@ -23,8 +38,8 @@ export function checkEmailExactMatch(
   const email2 = contact2.properties?.email;
 
   if (email1 && email2) {
-    const normalized1 = normalizeEmail(email1);
-    const normalized2 = normalizeEmail(email2);
+    const normalized1 = normalizeEmailForMatch(email1);
+    const normalized2 = normalizeEmailForMatch(email2);
 
     if (normalized1 === normalized2) {
       reasons.push({

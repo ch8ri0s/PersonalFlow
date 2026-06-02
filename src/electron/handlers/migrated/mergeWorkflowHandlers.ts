@@ -25,7 +25,7 @@ export function registerMergeWorkflowHandlers(
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
-      if (!services.kgEntityMergeService) {
+      if (!services.duplicatesFacade) {
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -33,7 +33,7 @@ export function registerMergeWorkflowHandlers(
         };
       }
 
-      return await services.kgEntityMergeService.mergeEntities(params);
+      return await services.duplicatesFacade?.merge.mergeEntities(params);
     },
   });
 
@@ -48,7 +48,7 @@ export function registerMergeWorkflowHandlers(
         duplicateCount: params.duplicate_entity_ids.length,
       });
 
-      if (!services.kgEntityMergeService) {
+      if (!services.duplicatesFacade) {
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -56,7 +56,7 @@ export function registerMergeWorkflowHandlers(
         };
       }
 
-      return await services.kgEntityMergeService.previewMerge(params);
+      return await services.duplicatesFacade?.merge.previewMerge(params);
     },
   });
 
@@ -71,7 +71,7 @@ export function registerMergeWorkflowHandlers(
         threshold: params.threshold,
       });
 
-      if (!services.kgEntityMergeService) {
+      if (!services.duplicatesFacade) {
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -79,7 +79,7 @@ export function registerMergeWorkflowHandlers(
         };
       }
 
-      return await services.kgEntityMergeService.findMergeCandidates(
+      return await services.duplicatesFacade?.merge.findMergeCandidates(
         params.entity_id,
         params.threshold || 0.8
       );

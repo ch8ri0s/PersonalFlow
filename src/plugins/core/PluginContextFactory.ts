@@ -4,8 +4,7 @@ import type { RelationshipService } from '../../services/kg/RelationshipService.
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
 import type { TransactionManager } from '../../services/kg/TransactionManager';
-import type { PluginRegistry } from './PluginRegistry';
-import type { IPluginContext, PluginSettingsAccessor } from './types';
+import type { PluginContext, PluginSettingsAccessor } from './types';
 
 export interface PluginContextDependencies {
   entityService: EntityService;
@@ -16,16 +15,29 @@ export interface PluginContextDependencies {
 }
 
 /**
- * Build a scoped IPluginContext for a single plugin.
+ * The Knowledge-Graph slice of PluginContext that this factory produces.
+ * Host wiring (integration-services.ts) adds the remaining Electron-bound
+ * fields to compose the full PluginContext that plugins actually receive.
+ */
+export type CorePluginContext = Pick<
+  PluginContext,
+  | 'entityService'
+  | 'relationshipService'
+  | 'searchService'
+  | 'transactionManager'
+  | 'settings'
+>;
+
+/**
+ * Build the Knowledge-Graph + scoped-settings slice of PluginContext for one Plugin.
  *
  * The settings accessor auto-prefixes all keys with `plugin.{pluginName}.`
  * so plugins use simple keys like `enabled`, `lastSyncDate`.
  */
 export function createPluginContext(
   pluginName: string,
-  deps: PluginContextDependencies,
-  registry: PluginRegistry
-): IPluginContext {
+  deps: PluginContextDependencies
+): CorePluginContext {
   const prefix = `plugin.${pluginName}.`;
 
   const settings: PluginSettingsAccessor = {
@@ -60,6 +72,5 @@ export function createPluginContext(
     searchService: deps.searchService,
     transactionManager: deps.transactionManager,
     settings,
-    getConnector: (name: string) => registry.getConnector(name),
   };
 }

@@ -83,7 +83,8 @@ export class FullTextSearchService extends BaseService {
    */
   private likeFallbackSearch(
     query: string,
-    entityTypes?: EntityType[]
+    entityTypes?: EntityType[],
+    limit?: number
   ): SearchResult[] {
     const pattern = `%${query}%`;
 
@@ -100,7 +101,8 @@ export class FullTextSearchService extends BaseService {
       params.push(...entityTypes);
     }
 
-    sql += ` ORDER BY name COLLATE NOCASE LIMIT 50`;
+    sql += ` ORDER BY name COLLATE NOCASE LIMIT ?`;
+    params.push(limit ?? 50);
 
     const stmt = this.prepare(sql);
     const rows = stmt.all(...params) as any[];
@@ -116,7 +118,8 @@ export class FullTextSearchService extends BaseService {
    */
   async fullTextSearch(
     query: string,
-    entityTypes?: EntityType[]
+    entityTypes?: EntityType[],
+    limit?: number
   ): Promise<ServiceResult<SearchResult[]>> {
     return safeExecute(
       async () => {
@@ -130,7 +133,7 @@ export class FullTextSearchService extends BaseService {
 
         if (!ftsExists) {
           logger.warn('FTS table not available, falling back to LIKE search');
-          return this.likeFallbackSearch(query, entityTypes);
+          return this.likeFallbackSearch(query, entityTypes, limit);
         }
 
         // Sanitize query for FTS5 MATCH syntax
@@ -157,6 +160,10 @@ export class FullTextSearchService extends BaseService {
 
           sql += ` ORDER BY f.rank`;
 
+          const effectiveLimit = limit ?? 100;
+          sql += ` LIMIT ?`;
+          params.push(effectiveLimit);
+
           const stmt = this.prepare(sql);
           const rows = stmt.all(...params) as any[];
 
@@ -171,7 +178,7 @@ export class FullTextSearchService extends BaseService {
             error:
               ftsError instanceof Error ? ftsError.message : String(ftsError),
           });
-          return this.likeFallbackSearch(query, entityTypes);
+          return this.likeFallbackSearch(query, entityTypes, limit);
         }
       },
       {

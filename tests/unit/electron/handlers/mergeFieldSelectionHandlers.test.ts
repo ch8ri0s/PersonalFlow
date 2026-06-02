@@ -38,8 +38,11 @@ describe('mergeFieldSelectionHandlers', () => {
       kgRelationshipService: {
         getEntityRelations: vi.fn(),
       } as any,
-      kgEntityMergeService: {
-        mergeWithFieldSelections: vi.fn(),
+      // ADR-011: merge operations are exposed via DuplicatesFacade
+      duplicatesFacade: {
+        merge: {
+          mergeWithFieldSelections: vi.fn(),
+        },
       } as any,
       db: {} as any,
     };
@@ -296,7 +299,7 @@ describe('mergeFieldSelectionHandlers', () => {
     it('should execute merge and return result', async () => {
       const handler = registeredHandlers.get('merge:execute-with-selections');
 
-      mockServices.kgEntityMergeService!.mergeWithFieldSelections = vi
+      (mockServices.duplicatesFacade as any).merge.mergeWithFieldSelections = vi
         .fn()
         .mockResolvedValue({
           success: true,

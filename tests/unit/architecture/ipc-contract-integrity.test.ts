@@ -11,8 +11,9 @@ import { describe, it, expect, vi } from 'vitest';
 // Unmock fs — the global setup mocks it, but this test reads real source files
 vi.unmock('fs');
 
-import { readFileSync, readdirSync, statSync } from 'fs';
+import { readFileSync } from 'fs';
 import { join } from 'path';
+import { walkFiles } from './_helpers/walkFiles';
 import {
   PRELOAD_PREFIXES,
   PRELOAD_EXACT_CHANNELS,
@@ -27,16 +28,10 @@ import { defaultIPCSecurityConfig } from '../../../src/electron/handlers/securit
 // ---------------------------------------------------------------------------
 
 function findTsFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const fullPath = join(dir, entry);
-    if (statSync(fullPath).isDirectory()) {
-      results.push(...findTsFiles(fullPath));
-    } else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts')) {
-      results.push(fullPath);
-    }
-  }
-  return results;
+  return walkFiles(
+    dir,
+    (entry) => entry.endsWith('.ts') && !entry.endsWith('.test.ts')
+  );
 }
 
 function extractHandlerChannels(handlerDir: string): string[] {

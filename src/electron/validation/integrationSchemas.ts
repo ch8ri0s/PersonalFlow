@@ -422,3 +422,24 @@ export const macContactsSchemas = {
   retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
   setAutoSync: z.object({ enabled: z.boolean() }),
 };
+
+// ===== CALENDAR OPERATION SCHEMAS =====
+// All six channels currently take no parameters — calendar v1 reuses the
+// Gmail integration entity for account scoping. Each schema is `.strict()`
+// so accidental future params surface as validation errors instead of
+// silently routing through the handler.
+export const calendarConnectSchema = z.object({}).strict();
+export const calendarDisconnectSchema = z.object({}).strict();
+export const calendarGetStatusSchema = z.object({}).strict();
+export const calendarSyncNowSchema = z.object({}).strict();
+export const calendarListCalendarsSchema = z.object({}).strict();
+export const calendarRefreshSchema = z.object({}).strict();
+
+export const calendarSchemas = {
+  connect: calendarConnectSchema,
+  disconnect: calendarDisconnectSchema,
+  getStatus: calendarGetStatusSchema,
+  syncNow: calendarSyncNowSchema,
+  listCalendars: calendarListCalendarsSchema,
+  refresh: calendarRefreshSchema,
+};

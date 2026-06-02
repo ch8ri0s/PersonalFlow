@@ -6,10 +6,8 @@
  */
 
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
-import type {
-  Entity,
-  EntitySearchOptions,
-} from '../interfaces/IEntityRepository';
+import type { Entity } from '../../types/kg/entity.types';
+import type { EntitySearchOptions } from '../interfaces/IEntityRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { logger } from '../../utils/logger';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';

@@ -5,6 +5,8 @@
 import * as path from 'node:path';
 import { z } from 'zod';
 
+import { Email, Url } from '../../shared/validation/field';
+
 export const uuidSchema = z.string().uuid();
 
 /**
@@ -25,7 +27,25 @@ export const safeFilePathSchema = z
     { message: 'Invalid file path: path traversal is not allowed' }
   );
 
-export const emailSchema = z.string().email();
+/**
+ * Email validation schema — refines the canonical {@link Email} field so the
+ * output type stays `string` for required fields. Consumers chain `.optional()`
+ * to opt into `string | undefined` semantics; the per-call empty-input gate is
+ * handled by the Field's check() function for non-Zod call sites.
+ */
+export const emailSchema = Email.zod.refine((v): v is string => v !== null, {
+  message: 'Invalid email',
+});
+
+/**
+ * URL validation schema — refines the canonical {@link Url} field. Same
+ * required-vs-optional pattern as {@link emailSchema}; consumers chain
+ * `.optional()` and/or `.or(z.literal(''))` for legacy empty-string semantics.
+ */
+export const urlSchema = Url.zod.refine((v): v is string => v !== null, {
+  message: 'Invalid URL',
+});
+
 export const dateSchema = z.union([z.string().datetime(), z.date()]);
 
 export const entityTypeSchema = z.enum([

@@ -110,6 +110,9 @@ jobs:
       - name: ESLint
         run: npm run lint
 
+      - name: Repository test-coverage invariant
+        run: npm run check:repo-coverage
+
       - name: Security audit
         run: |
           npm audit --audit-level moderate --json > audit.json || true
@@ -276,6 +279,8 @@ jobs:
     needs: release
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -305,6 +310,8 @@ jobs:
     # all artifacts had already uploaded), but skip if release never started.
     if: always() && github.event_name == 'release' && needs.release.result != 'skipped'
     timeout-minutes: 5
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
         with:

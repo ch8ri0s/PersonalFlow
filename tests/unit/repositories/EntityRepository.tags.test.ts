@@ -215,15 +215,16 @@ describe('EntityRepository - Tag Methods', () => {
       insertTag('tag-1', 'VIP');
 
       const result = repository.getTagsWithUsageCount();
+      // Canonical Entity: is_current is 0|1, timestamps are ISO strings.
       expect(result[0]).toMatchObject({
         id: 'tag-1',
         type: 'Tag',
         name: 'VIP',
-        is_current: true,
+        is_current: 1,
         usage_count: 0,
       });
-      expect(result[0].created_at).toBeInstanceOf(Date);
-      expect(result[0].updated_at).toBeInstanceOf(Date);
+      expect(typeof result[0].created_at).toBe('string');
+      expect(typeof result[0].updated_at).toBe('string');
     });
   });
 

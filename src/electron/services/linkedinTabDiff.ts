@@ -227,7 +227,7 @@ function recordNoChangesObservation(
   deps.observationRepository.create({
     id: randomUUID(),
     entity_id: contactId,
-    type: OBSERVATION_TYPE_DIFF_CHECKED,
+    observation_type: OBSERVATION_TYPE_DIFF_CHECKED,
     category: OBSERVATION_CATEGORY,
     content: `linkedin_diff_checked_at = ${now}`,
     properties: {},

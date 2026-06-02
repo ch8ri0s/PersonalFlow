@@ -11,7 +11,6 @@ export { BaseRepository } from './BaseRepository';
 export { IRepository } from './interfaces/IRepository';
 export {
   IEntityRepository,
-  Entity,
   EntityData,
   EntityCreateData,
   EntityUpdateData,

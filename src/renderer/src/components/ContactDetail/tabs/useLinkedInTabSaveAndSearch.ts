@@ -22,24 +22,43 @@ import {
   navigateLinkedInTabSearch,
   saveLinkedInUrlToContact,
 } from '../../../ipc/operations/linkedinTabOperations';
-import { LINKEDIN_PROFILE_URL_PATTERN } from './linkedinProfileUrlPattern';
+import {
+  LINKEDIN_PROFILE_URL_PATTERN,
+  extractProfileVanity,
+} from './linkedinProfileUrlPattern';
 
 export type SaveDisabledReason = 'notProfile' | 'alreadySaved' | null;
 
 /**
  * Compute the Save URL button's enable/disable state from the current
  * BrowserView URL and the contact's stored linkedinUrl.
+ *
+ * Two-tier check:
+ *  1. `alreadySaved` — fires whenever the user is anywhere on the
+ *     contact's profile (same `/in/<vanity>` slug), tolerantly of
+ *     LinkedIn's URL embellishments: trailing slash, query params it
+ *     appends during in-app navigation (`?miniProfileUrn=…`,
+ *     `?utm_source=…`), hash fragments, and sub-pages like
+ *     `/in/<vanity>/details/about/`. This is the signal the chrome bar
+ *     uses to collapse — "the user is already looking at the right
+ *     profile, no action available here."
+ *  2. `notProfile` — the strict pattern guard for the Save URL button.
+ *     We only enable Save when the user is on a *canonical* profile
+ *     URL (no query/hash/sub-path), since that's the only shape we'd
+ *     want to persist to the contact record.
  */
 export const computeSaveDisabledReason = (params: {
   currentUrl: string | null;
   contactLinkedInUrl: string | null;
 }): SaveDisabledReason => {
   const { currentUrl, contactLinkedInUrl } = params;
+  const currentVanity = extractProfileVanity(currentUrl);
+  const savedVanity = extractProfileVanity(contactLinkedInUrl);
+  if (currentVanity && savedVanity && currentVanity === savedVanity) {
+    return 'alreadySaved';
+  }
   if (!currentUrl || !LINKEDIN_PROFILE_URL_PATTERN.test(currentUrl)) {
     return 'notProfile';
-  }
-  if (contactLinkedInUrl && contactLinkedInUrl.trim() === currentUrl.trim()) {
-    return 'alreadySaved';
   }
   return null;
 };

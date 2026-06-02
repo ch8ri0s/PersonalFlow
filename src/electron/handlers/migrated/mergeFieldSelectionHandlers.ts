@@ -247,8 +247,10 @@ export function registerMergeFieldSelectionHandlers(
         user_id: context.userId,
       });
 
-      if (!services.kgEntityMergeService) {
-        logger.error('KGEntityMergeService not initialized');
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (merge namespace required)'
+        );
         return {
           success: false,
           error: 'Entity merge service not available',
@@ -257,7 +259,9 @@ export function registerMergeFieldSelectionHandlers(
 
       try {
         const result =
-          await services.kgEntityMergeService.mergeWithFieldSelections(params);
+          await services.duplicatesFacade?.merge.mergeWithFieldSelections(
+            params
+          );
 
         if (!result.success) {
           return {

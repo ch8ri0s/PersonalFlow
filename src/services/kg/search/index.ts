@@ -25,3 +25,9 @@ export type {
   CompanyDashboardOptions,
   CompanyDashboardItem,
 } from './EntitySearchService';
+
+export { HybridSearchService } from './HybridSearchService';
+export type {
+  HybridSearchOptions,
+  HybridSearchResult,
+} from '../SearchService.types';

@@ -47,6 +47,24 @@ export interface SemanticSearchOptions extends SearchOptions {
   similarity_threshold?: number;
 }
 
+export interface HybridSearchOptions {
+  query: string;
+  entity_types?: EntityType[];
+  top_k?: number; // default 5
+  candidate_multiplier?: number; // default 3
+  rrf_k?: number; // default 60
+  heading_boost?: number; // default 0.05
+  mmr_lambda?: number; // default 0.7
+  similarity_threshold?: number; // applied to vector candidates only
+}
+
+export interface HybridSearchResult<T = Entity> extends SearchResult<T> {
+  score: number; // normalised to [0, 1]
+  bm25_rank?: number; // 1-indexed; undefined if not in BM25 results
+  vector_rank?: number; // 1-indexed; undefined if not in vector results
+  boosted_terms?: string[]; // query terms that triggered name-match boost
+}
+
 export interface DuplicateSearchOptions {
   entity_type: EntityType;
   properties: Record<string, any>;

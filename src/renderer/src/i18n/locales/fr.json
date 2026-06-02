@@ -663,6 +663,10 @@
       "appleContacts": {
         "name": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis macOS"
+      },
+      "calendar": {
+        "name": "Google Agenda",
+        "description": "Suivez les réunions avec vos contacts et affichez les dates de dernière rencontre"
       }
     },
     "general": "Général",
@@ -978,7 +982,11 @@
       "extensionDescription": "Capturez des profils LinkedIn en navigant",
       "browserCompat": "Compatible avec Chrome, Edge, Brave et Arc",
       "extensionConnected": "Extension connectée",
-      "sideloadingGuide": "Guide d'installation de l'extension Chrome"
+      "sideloadingGuide": "Guide d'installation de l'extension Chrome",
+      "openFolderSuccess": "Dossier ouvert — chemin copié",
+      "openFolderSuccessTip": "Collez le chemin dans le sélecteur « Charger l'extension non empaquetée » de Chrome (⇧⌘G sur Mac).",
+      "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
+      "openFolderErrorTip": "Le chemin a été copié — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
     },
     "gmailHelp": "Guide de connexion Gmail",
     "connected": "Connecté",
@@ -2444,7 +2452,16 @@
     "text": "Texte",
     "fallbackTooltip": "Ce résultat a été trouvé par recherche textuelle. La pertinence sémantique n'est pas disponible.",
     "partialResults": "Certains résultats peuvent être incomplets. La recherche sémantique n'est pas disponible pour toutes les entités.",
-    "relevanceScore": "{{percentage}}% de pertinence"
+    "relevanceScore": "{{percentage}}% de pertinence",
+    "badge": { "semantic": "Correspondance sémantique" },
+    "fallback": {
+      "lexicalOnly": "Résultats lexicaux uniquement — moteur sémantique indisponible"
+    },
+    "error": { "serviceUnavailable": "Service de recherche indisponible" },
+    "results": {
+      "count_one": "{{count}} résultat",
+      "count_other": "{{count}} résultats"
+    }
   },
   "connectionPath": {
     "searching": "Recherche du chemin de connexion...",
@@ -3122,7 +3139,11 @@
         "sideloadStep1": "Cliquez sur « Ouvrir le dossier de l'extension » pour afficher les fichiers",
         "sideloadStep2": "Allez sur chrome://extensions dans votre navigateur et activez le mode développeur",
         "sideloadStep3": "Cliquez sur « Charger l'extension non empaquetée » et sélectionnez le dossier ouvert",
-        "alreadyInstalled": "Je l'ai déjà installée"
+        "alreadyInstalled": "Je l'ai déjà installée",
+        "openFolderSuccess": "Dossier ouvert — chemin copié",
+        "openFolderSuccessTip": "Dans le sélecteur « Charger l'extension non empaquetée » de Chrome, appuyez sur ⇧⌘G (Mac) ou collez le chemin dans la barre d'adresse (Windows), puis collez le chemin copié.",
+        "openFolderError": "Impossible d'ouvrir le dossier de l'extension",
+        "openFolderErrorTip": "Le chemin du dossier a été copié dans votre presse-papiers — collez-le manuellement dans le sélecteur « Charger l'extension non empaquetée » de Chrome."
       },
       "connect": {
         "waiting": "En attente de connexion de l'extension...",
@@ -3386,8 +3407,11 @@
         "selectorFailure": "Impossible de lire les champs du profil — LinkedIn a peut-être modifié sa mise en page. Mettez à jour manuellement.",
         "noEmployment": "Aucun emploi actif enregistré pour ce contact — ouvrez la fiche pour ajouter l'entreprise et le poste.",
         "checkFailed": "Impossible de vérifier les mises à jour. Veuillez réessayer.",
-        "applyFailed": "Impossible d'appliquer la mise à jour. Veuillez réessayer."
+        "applyFailed": "Impossible d'appliquer la mise à jour. Veuillez réessayer.",
+        "diagnosticCopied": "Diagnostic copié dans le presse-papiers",
+        "diagnosticCopyFailed": "Impossible de copier le diagnostic dans le presse-papiers"
       },
+      "copyDiagnostic": "Copier le diagnostic",
       "toast": {
         "success": "Contact mis à jour depuis le profil LinkedIn"
       }

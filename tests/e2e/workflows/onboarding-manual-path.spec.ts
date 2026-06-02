@@ -5,7 +5,7 @@
  * without triggering any OAuth or external authentication flows.
  *
  * Flow under test:
- *   Welcome screen → click "Add Your First Contact" → ManualOnboarding form
+ *   Welcome screen → click manual-path button → ManualOnboarding form
  *   → click "Skip for now" (short escape path) → main app shell visible
  *
  * The skip path exercises the complete "manual onboarding path" entry without
@@ -56,9 +56,11 @@ test.describe('Onboarding manual path @regression @workflows @onboarding @manual
     await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
 
     // ── Click the Manual path option ───────────────────────────────────
-    const manualPathButton = mainWindow.getByRole('button', {
-      name: /Add Your First Contact/i,
-    });
+    // i18n label was renamed to "Add Contacts Manually" — anchor on the
+    // stable data-testid instead.
+    const manualPathButton = mainWindow.locator(
+      '[data-testid="welcome-path-manual"]'
+    );
     await expect(manualPathButton).toBeVisible();
     await manualPathButton.click();
 

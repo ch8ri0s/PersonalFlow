@@ -476,8 +476,14 @@ async function renderConnected(
       contactLinkedInUrl={props.contactLinkedInUrl ?? null}
     />
   );
+  // Anchor on the webview container — ChromeBar may be hidden when the
+  // contact's saved URL matches the current URL (see Story 44.4 collapse
+  // behavior), but the webview container is always present in the
+  // connected state.
   await waitFor(() => {
-    expect(screen.getByTestId('linkedin-tab-chrome')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('linkedin-tab-webview-container')
+    ).toBeInTheDocument();
   });
 }
 
@@ -508,17 +514,21 @@ describe('LinkedInTab — Story 44.2 chrome', () => {
     expect(saveBtn.title).toBe('Open a LinkedIn profile to enable saving');
   });
 
-  it('disables Save URL with the "alreadySaved" tooltip when URLs match', async () => {
+  it("hides ChromeBar entirely when on the contact's saved profile", async () => {
+    // Story 44.4 collapse: when the embedded view is on the same URL as
+    // the contact's stored linkedin_url, the management bar (URL + Save +
+    // Sign out) hides to give a clean reading view. The bar reappears as
+    // soon as the user navigates to a different profile (see overwrite
+    // flow tests below).
     await renderConnected({
       contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
       currentUrl: 'https://www.linkedin.com/in/jane-doe',
     });
 
-    const saveBtn = screen.getByTestId(
-      'linkedin-tab-save-url'
-    ) as HTMLButtonElement;
-    expect(saveBtn.disabled).toBe(true);
-    expect(saveBtn.title).toBe('This URL is already saved on the contact');
+    expect(screen.queryByTestId('linkedin-tab-chrome')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('linkedin-tab-save-url')
+    ).not.toBeInTheDocument();
   });
 
   it('enables Save URL on a profile URL different from the stored one', async () => {
@@ -631,12 +641,57 @@ describe('LinkedInTab — Story 44.2 chrome', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('AC8: Search instead button is visible when a URL is stored, and dispatches navigate-search', async () => {
+  it('chrome bar (and Search Instead with it) hides on saved-profile sub-pages', async () => {
+    // Vanity-based `alreadySaved`: any URL whose `/in/<vanity>` slug
+    // matches the saved profile collapses the chrome bar. That covers
+    // LinkedIn's in-app navigation embellishments — query params it
+    // appends like `?miniProfileUrn=…`, hash fragments, AND sub-pages
+    // like `/details/experience` — none of which the user thinks of
+    // as "a different page" from the contact's profile.
     await renderConnected({
       contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
-      currentUrl: 'https://www.linkedin.com/in/jane-doe',
+      currentUrl: 'https://www.linkedin.com/in/jane-doe/details/experience',
     });
-    const btn = screen.getByTestId('linkedin-tab-search-instead');
+    expect(screen.queryByTestId('linkedin-tab-chrome')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('linkedin-tab-search-instead')
+    ).not.toBeInTheDocument();
+  });
+
+  it('chrome bar also hides when LinkedIn appends query params to the saved URL', async () => {
+    // The previous strict-equality check failed when LinkedIn appended
+    // tracking params like `?miniProfileUrn=…` during in-app navigation,
+    // even though the user was unambiguously on the saved profile.
+    await renderConnected({
+      contactLinkedInUrl: 'https://www.linkedin.com/in/jane-doe',
+      currentUrl:
+        'https://www.linkedin.com/in/jane-doe/?miniProfileUrn=urn%3Ali%3Afsd_profile%3AACoA',
+    });
+    expect(screen.queryByTestId('linkedin-tab-chrome')).not.toBeInTheDocument();
+  });
+
+  it('AC8: Search instead button is visible during initial load and dispatches navigate-search', async () => {
+    // After the vanity-based `alreadySaved` collapse, the surface for
+    // Search Instead is the initial-load state (no navigation event yet)
+    // — that's when contactLinkedInUrl is set but currentUrl is still
+    // null, so `isSearchInsteadVisible`'s null-currentUrl branch fires.
+    ipcMocks.getLinkedInTabStatus.mockResolvedValue({
+      success: true,
+      data: { isSignedIn: true, currentUrl: null },
+    });
+    ipcMocks.attachLinkedInTab.mockResolvedValue({
+      success: true,
+      data: { isSignedIn: true, currentUrl: null },
+    });
+    render(
+      <LinkedInTab
+        contactId="c-1"
+        isActive={true}
+        contactLinkedInUrl="https://www.linkedin.com/in/jane-doe"
+      />
+    );
+
+    const btn = await screen.findByTestId('linkedin-tab-search-instead');
     expect(btn).toBeInTheDocument();
 
     fireEvent.click(btn);

@@ -1,6 +1,6 @@
 {
   "name": "personalflow",
-  "version": "0.8.0",
+  "version": "0.10.0",
   "description": "A personal productivity and management tool",
   "type": "module",
   "main": "dist-electron/main/index.js",
@@ -78,6 +78,7 @@
     "check:deps": "npx depcheck",
     "check:circular": "npx madge --circular src/",
     "check:legacy": "node scripts/check-legacy-markers.cjs",
+    "check:repo-coverage": "node scripts/check-repository-test-coverage.cjs",
     "workflows:apply": "node scripts/manage-workflows.js apply",
     "workflows:list": "node scripts/manage-workflows.js list",
     "workflows:enable": "node scripts/manage-workflows.js enable",
@@ -353,7 +354,7 @@
     "zustand": "^5.0.11"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^0.82.0",
+    "@anthropic-ai/sdk": "^0.98.0",
     "@axe-core/playwright": "^4.11.1",
     "@chromatic-com/storybook": "^5.0.1",
     "@electron/rebuild": "^4.0.3",

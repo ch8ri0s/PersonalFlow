@@ -1,24 +1,12 @@
 /**
  * Unit tests for NetworkStatusService
  * Story 6-8: Offline Operation
+ *
+ * NOTE: electron + logger are mocked globally by tests/setup/vitest.setup.base.ts.
+ * The Module.require patch there pre-empts per-file vi.mock('electron', …), so we
+ * rely on the global `net` mock and just retune its return value per test.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-
-// Mock electron before importing
-vi.mock('electron', () => ({
-  net: {
-    isOnline: vi.fn().mockReturnValue(true),
-  },
-}));
-
-vi.mock('../../../src/utils/logger', () => ({
-  logger: {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-  },
-}));
 
 import { net } from 'electron';
 import { NetworkStatusService } from '../../../src/services/NetworkStatusService';

@@ -10,6 +10,7 @@ import React, {
 import Sigma from 'sigma';
 import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
 import { logger } from '../../utils/logger';
+import { settingsClient } from '../../ipc/clients';
 import { SigmaEventHandlers } from './SigmaEventHandlers';
 import { EntityContextMenu } from './EntityContextMenu';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
@@ -238,13 +239,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     if (hintChecked.current) return;
     hintChecked.current = true;
 
-    window.kg
-      .invoke('kg:settings:get', {
-        key: 'experimental.sigmaGraphHintDismissed',
-      })
-      .then((r: unknown) => {
-        const result = r as { success: boolean; data?: boolean };
-        if (!result.success || !result.data) {
+    settingsClient
+      .get({ key: 'experimental.sigmaGraphHintDismissed' })
+      .then((result) => {
+        // getSetting returns the raw value as `data`; the typed interface
+        // declares `{ value }`, so accept either shape defensively.
+        const dismissed =
+          (result.data as unknown) === true ||
+          (result.data as { value?: unknown } | null)?.value === true;
+        if (!result.success || !dismissed) {
           setShowHint(true);
         }
       })
@@ -256,10 +259,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
   const handleDismissHint = useCallback(() => {
     setShowHint(false);
-    window.kg
-      .invoke('kg:settings:update', {
-        'experimental.sigmaGraphHintDismissed': true,
-      })
+    settingsClient
+      .update({ 'experimental.sigmaGraphHintDismissed': true })
       .catch(() => {});
   }, []);
 
@@ -286,8 +287,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           'SigmaGraphCanvas: POC check failed, disabling sigma flag',
           { error: message }
         );
-        await window.kg
-          .invoke('kg:settings:update', { 'experimental.sigmaGraph': false })
+        await settingsClient
+          .update({ 'experimental.sigmaGraph': false })
           .catch(() => {});
         onFlagDisabled?.();
       }

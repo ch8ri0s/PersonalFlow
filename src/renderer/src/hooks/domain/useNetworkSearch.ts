@@ -49,6 +49,64 @@ const DEFAULTS: Required<UseNetworkSearchOptions> = {
   topK: 10,
 };
 
+// Widens a SearchResult (from kg:search:fullText) into HybridSearchResult
+// shape. Optional ranked fields stay undefined; consumers infer the lane
+// from `lane === 'fullText'`, NOT from probing these fields (contract §3.2).
+function widenFullTextResult(r: any): HybridSearchResult {
+  return {
+    entity: r.entity,
+    score: r.score ?? 0,
+    bm25_rank: undefined,
+    vector_rank: undefined,
+    boosted_terms: undefined,
+  };
+}
+
+interface ApplyFullTextLaneArgs {
+  ftResult: { success: boolean; data?: any[] };
+  startTime: number;
+  queryLength: number;
+  fallbackUsed: boolean;
+  logSuffix: string;
+  setters: {
+    setResults: (r: HybridSearchResult[]) => void;
+    setLane: (l: SearchLane) => void;
+    setFallbackUsed: (b: boolean) => void;
+    setError: (e: SearchError | null) => void;
+  };
+}
+
+// Applies the fullText lane outcome: dual-failure → idle + SERVICE_UNAVAILABLE
+// error; success → widened results + lane='fullText' + metadata log. Shared
+// by all three fullText call sites (settings bypass, hybrid SERVICE_UNAVAILABLE
+// /RATE_LIMIT fallback, timeout fallback).
+function applyFullTextLane(args: ApplyFullTextLaneArgs): void {
+  const { ftResult, startTime, queryLength, fallbackUsed, logSuffix, setters } =
+    args;
+  if (!ftResult.success) {
+    setters.setResults([]);
+    setters.setLane('idle');
+    setters.setFallbackUsed(false);
+    setters.setError({
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'both hybrid and fullText unavailable',
+    });
+    return;
+  }
+  if (ftResult.data) {
+    setters.setResults(ftResult.data.map(widenFullTextResult));
+    setters.setLane('fullText');
+    setters.setFallbackUsed(fallbackUsed);
+    logger.debug(`useNetworkSearch fullText ${logSuffix}`, {
+      queryLength,
+      resultCount: ftResult.data.length,
+      durationMs: performance.now() - startTime,
+      lane: 'fullText',
+      fallbackUsed,
+    });
+  }
+}
+
 export function useNetworkSearch(
   rawQuery: string,
   options: UseNetworkSearchOptions = {}
@@ -127,16 +185,12 @@ export function useNetworkSearch(
             limit: opts.topK,
           });
           if (signal.aborted) return;
+          // Settings bypass: not a fallback (intentional). On dual failure
+          // here, we leave state untouched (pre-slice behaviour) rather than
+          // surfacing a SERVICE_UNAVAILABLE error — a setting that demands
+          // fullText shouldn't suddenly raise a service error.
           if (ftResult.success && ftResult.data) {
-            setResults(
-              ftResult.data.map((r: any) => ({
-                entity: r.entity,
-                score: r.score ?? 0,
-                bm25_rank: undefined,
-                vector_rank: undefined,
-                boosted_terms: undefined,
-              }))
-            );
+            setResults(ftResult.data.map(widenFullTextResult));
             setLane('fullText');
             setFallbackUsed(false);
             logger.debug('useNetworkSearch fullText (settings bypass) ok', {
@@ -188,37 +242,14 @@ export function useNetworkSearch(
           // Do NOT guard on signal.aborted here — the timeout branch
           // self-aborts above (stale-hybrid guard) and we still need to
           // surface fullText fallback results.
-          if (!ftResult.success) {
-            // Dual failure: hybrid timed out AND fullText also failed.
-            setResults([]);
-            setLane('idle');
-            setFallbackUsed(false);
-            setError({
-              code: 'SERVICE_UNAVAILABLE',
-              message: 'both hybrid and fullText unavailable',
-            });
-            return;
-          }
-          if (ftResult.data) {
-            setResults(
-              ftResult.data.map((r: any) => ({
-                entity: r.entity,
-                score: r.score ?? 0,
-                bm25_rank: undefined,
-                vector_rank: undefined,
-                boosted_terms: undefined,
-              }))
-            );
-            setLane('fullText');
-            setFallbackUsed(true);
-            logger.debug('useNetworkSearch fullText fallback (timeout) ok', {
-              queryLength: debouncedQuery.length,
-              resultCount: ftResult.data.length,
-              durationMs: performance.now() - startTime,
-              lane: 'fullText',
-              fallbackUsed: true,
-            });
-          }
+          applyFullTextLane({
+            ftResult,
+            startTime,
+            queryLength: debouncedQuery.length,
+            fallbackUsed: true,
+            logSuffix: 'fallback (timeout) ok',
+            setters: { setResults, setLane, setFallbackUsed, setError },
+          });
           return;
         }
 
@@ -246,41 +277,14 @@ export function useNetworkSearch(
             limit: opts.topK,
           });
           if (signal.aborted) return;
-          if (!ftResult.success) {
-            // Dual failure: hybrid SERVICE_UNAVAILABLE/RATE_LIMIT AND
-            // fullText also failed.
-            setResults([]);
-            setLane('idle');
-            setFallbackUsed(false);
-            setError({
-              code: 'SERVICE_UNAVAILABLE',
-              message: 'both hybrid and fullText unavailable',
-            });
-            return;
-          }
-          if (ftResult.data) {
-            // Widen SearchResult -> HybridSearchResult by leaving optional
-            // ranked fields undefined. Consumers infer fallback from `lane`,
-            // NOT from probing these fields (see contract §3.2).
-            setResults(
-              ftResult.data.map((r: any) => ({
-                entity: r.entity,
-                score: r.score ?? 0,
-                bm25_rank: undefined,
-                vector_rank: undefined,
-                boosted_terms: undefined,
-              }))
-            );
-            setLane('fullText');
-            setFallbackUsed(true);
-            logger.debug('useNetworkSearch fullText fallback ok', {
-              queryLength: debouncedQuery.length,
-              resultCount: ftResult.data.length,
-              durationMs: performance.now() - startTime,
-              lane: 'fullText',
-              fallbackUsed: true,
-            });
-          }
+          applyFullTextLane({
+            ftResult,
+            startTime,
+            queryLength: debouncedQuery.length,
+            fallbackUsed: true,
+            logSuffix: 'fallback ok',
+            setters: { setResults, setLane, setFallbackUsed, setError },
+          });
         }
         // Task 9 adds: dual-failure path
       } catch {

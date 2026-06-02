@@ -27,25 +27,27 @@ import {
 } from '../../../src/renderer/src/ipc/clients';
 import { useNetworkSearch } from '../../../src/renderer/src/hooks/domain/useNetworkSearch';
 
-// Default settings mock: engine === 'hybrid' (no bypass).
-// Each scenario's beforeEach re-applies this default after vi.clearAllMocks().
-const setHybridEngineDefault = () => {
-  (settingsClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({
-    success: true,
-    data: { value: 'hybrid' },
-  });
-};
-
-describe('useNetworkSearch — Scenario 7 (isSearching surface)', () => {
+// Shared scenario setup. Replaces the per-describe beforeEach/afterEach
+// duplication (8 identical 8-line blocks → 1 call). Defaults `settings.search.
+// engine` to `'hybrid'` so scenarios that do not exercise the bypass path
+// can omit it.
+const setupHookTest = () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
-    setHybridEngineDefault();
+    (settingsClient.get as ReturnType<typeof vi.fn>).mockResolvedValue({
+      success: true,
+      data: { value: 'hybrid' },
+    });
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
+};
+
+describe('useNetworkSearch — Scenario 7 (isSearching surface)', () => {
+  setupHookTest();
 
   // The hook MUST expose isSearching=true between debounce-fire and first
   // result. The Network page consumer (Task 11) renders skeleton rows on
@@ -93,15 +95,7 @@ describe('useNetworkSearch — Scenario 7 (isSearching surface)', () => {
 });
 
 describe('useNetworkSearch — Scenario 1 (happy path)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    setHybridEngineDefault();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  setupHookTest();
 
   it('returns hybrid results on success, lane="hybrid", fallbackUsed=false', async () => {
     (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -142,15 +136,7 @@ describe('useNetworkSearch — Scenario 1 (happy path)', () => {
 });
 
 describe('useNetworkSearch — Scenario 2 (SERVICE_UNAVAILABLE → fullText fallback)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    setHybridEngineDefault();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  setupHookTest();
 
   it('demotes to fullText when hybrid returns SERVICE_UNAVAILABLE', async () => {
     (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -190,15 +176,7 @@ describe('useNetworkSearch — Scenario 2 (SERVICE_UNAVAILABLE → fullText fall
 });
 
 describe('useNetworkSearch — Scenario 3 (RATE_LIMIT → fullText fallback, no retry)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    setHybridEngineDefault();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  setupHookTest();
 
   it('demotes to fullText when hybrid returns RATE_LIMIT (no retry)', async () => {
     (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -227,15 +205,7 @@ describe('useNetworkSearch — Scenario 3 (RATE_LIMIT → fullText fallback, no 
 });
 
 describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    setHybridEngineDefault();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  setupHookTest();
 
   it('falls back to fullText with TIMEOUT error when hybrid exceeds 500ms', async () => {
     // Hybrid never resolves — pure timeout case
@@ -278,15 +248,7 @@ describe('useNetworkSearch — Scenario 4 (TIMEOUT 500ms → fullText fallback)'
 });
 
 describe('useNetworkSearch — Scenario 5 (both lanes fail → hard error)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    setHybridEngineDefault();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  setupHookTest();
 
   it('surfaces hard error when both hybrid and fullText fail', async () => {
     (searchClient.hybrid as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -358,15 +320,7 @@ describe('useNetworkSearch — Scenario 9 (settings toggle → bypass hybrid)', 
 });
 
 describe('useNetworkSearch — Scenario 6 (cancellation drops stale response)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useFakeTimers();
-    setHybridEngineDefault();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  setupHookTest();
 
   it('drops a late-resolving hybrid response from a stale (cancelled) query', async () => {
     // First call: capture resolve so we can resolve it AFTER the rerender

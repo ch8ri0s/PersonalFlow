@@ -3,11 +3,7 @@ import React from 'react';
 import { Search, X } from 'lucide-react';
 import { Badge } from '../../../ui/shadcn/badge';
 import { Skeleton } from '../../../ui/shadcn/skeleton';
-
-interface SearchError {
-  code: 'SERVICE_UNAVAILABLE' | 'TIMEOUT' | 'RATE_LIMIT' | 'VALIDATION';
-  message: string;
-}
+import type { SearchError } from '../../../hooks/domain/useNetworkSearch';
 
 interface SearchInputProps {
   searchQuery: string;

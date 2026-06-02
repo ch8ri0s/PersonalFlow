@@ -3,11 +3,7 @@ import React from 'react';
 import { DepthControl } from './components/DepthControl';
 import { RelationsFilter } from './components/RelationsFilter';
 import { SearchInput } from './components/SearchInput';
-
-interface SearchError {
-  code: 'SERVICE_UNAVAILABLE' | 'TIMEOUT' | 'RATE_LIMIT' | 'VALIDATION';
-  message: string;
-}
+import type { SearchError } from '../../hooks/domain/useNetworkSearch';
 
 interface NetworkControlsProps {
   degrees: number;

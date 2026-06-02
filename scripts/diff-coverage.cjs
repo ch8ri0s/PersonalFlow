@@ -145,7 +145,7 @@ let totalCov = 0;
 const rows = [];
 const unmeasured = [];
 
-for (const [file, lines] of [...changed].sort()) {
+for (const [file, lines] of [...changed].sort((a, b) => a[0].localeCompare(b[0]))) {
   const hitMap = lcov.get(file);
   if (!hitMap) {
     unmeasured.push(file);

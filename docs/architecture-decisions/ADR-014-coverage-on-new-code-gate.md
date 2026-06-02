@@ -56,10 +56,14 @@ bugs/smells/duplication/security. Coverage-on-new-code lives in CI.
   - Scope mirrors `vitest.config.ts` `coverage.include`/`exclude`, plus the
     preload bridge (`src/main/preload/**`) which is e2e-covered, not unit.
   - Threshold: **80%** of changed lines (`DIFF_COVERAGE_MIN`, default 80).
-- CI (`optimized-unified-ci-cd.yml` → `tests` job): `fetch-depth: 0`; tests run
-  with `--coverage` and `SKIP_VITEST_THRESHOLDS=1` (emit lcov **without**
-  enforcing the dormant legacy thresholds); a `New-code coverage gate` step runs
-  `coverage:diff` against `github.event.pull_request.base.sha`.
+- CI (`optimized-unified-ci-cd.yml`): the gate runs in a **dedicated,
+  non-blocking `coverage-gate` job** (`continue-on-error`, `fetch-depth: 0`),
+  **separate from the blocking `tests` job**. The coverage run uses
+  `--coverage --retry=1 || true` + `SKIP_VITEST_THRESHOLDS=1` (emit lcov without
+  enforcing the dormant legacy thresholds, tolerating flaky failures), then
+  `coverage:diff` runs against `github.event.pull_request.base.sha`. The blocking
+  `tests` job is **never** instrumented — v8 coverage slows the full renderer
+  suite enough to flake timing-sensitive `userEvent` tests (see PR #493).
 - `vitest.config.ts`: additive `SKIP_VITEST_THRESHOLDS` guard — no behavior
   change when the var is absent.
 

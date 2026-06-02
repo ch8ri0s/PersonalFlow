@@ -50,3 +50,24 @@
 - **Rule:** payload fields are snake_case (`total_db_bytes`); the renderer-facing
   method is camelCase (`storageStats`). (Reaffirms CLAUDE.md.)
 - **Evidence:** PR #487.
+
+## 2026-06-02 · PR #493 (pipeline scaffolding + CI coverage gate)
+
+### [sonar] SonarCloud's server enforces SonarJS rules local ESLint omits
+- **Trigger:** new code that `npm run lint` passes but Sonar flags (e.g. a new `.sort()`).
+- **Rule:** `eslint .` carries only a subset of `eslint-plugin-sonarjs`; the
+  SonarCloud server ruleset is larger. `Array.prototype.sort()` on non-strings
+  needs an explicit comparator (**S2871**) or Sonar drops Reliability to **D** and
+  **fails the quality gate**. Use e.g. `.sort((a, b) => a[0].localeCompare(b[0]))`.
+- **Evidence:** PR #493 — `diff-coverage.cjs` S2871 Reliability-D gate failure.
+
+### [ci/coverage] Never run `--coverage` on the blocking renderer test suite
+- **Trigger:** wiring a coverage run into a CI job that runs the full renderer
+  (happy-dom + `userEvent`) unit suite.
+- **Rule:** v8 coverage instrumentation slows the suite enough that
+  timing-sensitive `userEvent.type` / `waitFor` tests flake (scrambled input,
+  `waitFor` timeouts). Run coverage in a **separate, non-blocking** job
+  (`continue-on-error`, `--retry`, `|| true`); keep the blocking `tests` job
+  uninstrumented. lcov is emitted regardless of test pass/fail.
+- **Evidence:** PR #493 — `CompanyModal.test.tsx` flaked 4× under coverage; fixed
+  by isolating coverage into the `coverage-gate` job.

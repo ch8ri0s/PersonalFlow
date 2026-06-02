@@ -251,8 +251,7 @@ export class NetworkSearchService extends BaseService {
         );
 
         return {
-          // Cast repo Entity to service Entity — structurally compatible
-          central_entity: centralEntity as unknown as Entity,
+          central_entity: centralEntity,
           connected_entities: connectedEntities,
           relations,
           depth,
@@ -359,7 +358,7 @@ export class NetworkSearchService extends BaseService {
     // Batch-fetch all new entities via EntityRepository
     if (newEntityIds.length > 0) {
       const entities = this.getEntityRepo().batchGetByIds(newEntityIds);
-      connectedEntities.push(...(entities as unknown as Entity[]));
+      connectedEntities.push(...entities);
     }
   }
 

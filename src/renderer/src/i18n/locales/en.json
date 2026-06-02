@@ -2452,7 +2452,16 @@
     "text": "Text",
     "fallbackTooltip": "This result was found using text search. Semantic relevance is not available.",
     "partialResults": "Some results may be incomplete. Semantic search is not available for all entities.",
-    "relevanceScore": "{{percentage}}% relevance"
+    "relevanceScore": "{{percentage}}% relevance",
+    "badge": { "semantic": "Semantic match" },
+    "fallback": {
+      "lexicalOnly": "Showing lexical results — semantic engine unavailable"
+    },
+    "error": { "serviceUnavailable": "Search service unavailable" },
+    "results": {
+      "count_one": "{{count}} result",
+      "count_other": "{{count}} results"
+    }
   },
   "connectionPath": {
     "searching": "Finding connection path...",

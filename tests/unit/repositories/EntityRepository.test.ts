@@ -17,10 +17,8 @@ vi.unmock('better-sqlite3');
 import Database from 'better-sqlite3';
 import { EntityRepository } from '../../../src/repositories/EntityRepository';
 import type { DatabaseService } from '../../../src/types/services';
-import type {
-  Entity,
-  EntityCreateData,
-} from '../../../src/repositories/interfaces/IEntityRepository';
+import type { Entity } from '../../../src/types/kg/entity.types';
+import type { EntityCreateData } from '../../../src/repositories/interfaces/IEntityRepository';
 
 describe('EntityRepository', () => {
   let db: Database.Database;
@@ -107,10 +105,11 @@ describe('EntityRepository', () => {
       expect(entity.type).toBe('Contact');
       expect(entity.name).toBe('John Doe');
       expect(entity.properties.first_name).toBe('John');
-      expect(entity.confidence).toBe(1.0);
-      expect(entity.is_current).toBe(true);
-      expect(entity.created_at).toBeInstanceOf(Date);
-      expect(entity.updated_at).toBeInstanceOf(Date);
+      expect(entity.confidence).toBe(1);
+      // Canonical Entity: is_current is 0|1, timestamps are ISO strings.
+      expect(entity.is_current).toBe(1);
+      expect(typeof entity.created_at).toBe('string');
+      expect(typeof entity.updated_at).toBe('string');
     });
 
     it('should create entity with optional fields', async () => {
@@ -248,8 +247,9 @@ describe('EntityRepository', () => {
 
       expect(updated).toBeDefined();
       expect(updated?.name).toBe('Updated Name');
-      expect(updated?.updated_at.getTime()).toBeGreaterThanOrEqual(
-        testEntity.updated_at.getTime()
+      // Canonical Entity: updated_at is an ISO string. Compare via Date conversion.
+      expect(new Date(updated!.updated_at!).getTime()).toBeGreaterThanOrEqual(
+        new Date(testEntity.updated_at!).getTime()
       );
     });
 

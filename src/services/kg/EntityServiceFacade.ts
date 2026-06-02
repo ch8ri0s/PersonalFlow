@@ -446,11 +446,7 @@ export class EntityServiceFacade extends BaseService {
    * Returns entities ordered by created_at DESC
    */
   async getEntityHistory(id: string): Promise<ServiceResult<Entity[]>> {
-    // Cast is safe: the raw rows include all Entity fields (deleted_at etc.) even
-    // though IEntityRepository.Entity does not declare them.
-    const entities = (await this.entityRepository.getEntityHistory(
-      id
-    )) as unknown as Entity[];
+    const entities = await this.entityRepository.getEntityHistory(id);
     return {
       success: true,
       data: entities,

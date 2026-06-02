@@ -53,14 +53,8 @@ export function registerTagHandlers(
               ? JSON.parse(tag.properties)
               : tag.properties || {},
           is_current: tag.is_current,
-          created_at:
-            tag.created_at instanceof Date
-              ? tag.created_at.toISOString()
-              : tag.created_at,
-          updated_at:
-            tag.updated_at instanceof Date
-              ? tag.updated_at.toISOString()
-              : tag.updated_at,
+          created_at: tag.created_at,
+          updated_at: tag.updated_at,
           usage_count: tag.usage_count,
         }));
 

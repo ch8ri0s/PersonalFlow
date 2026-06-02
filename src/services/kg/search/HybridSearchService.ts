@@ -2,7 +2,6 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { Entity } from '../EntityService.types';
 import type { RequestContext } from '../../../types/RequestContext';
 import { logger } from '../../../utils/logger';
 import { logService } from '../../../utils/logging';
@@ -125,7 +124,7 @@ export class HybridSearchService extends BaseService {
     const entityMap = new Map(
       this.entityRepository
         .batchGetByIds([...fused.keys()])
-        .map((e) => [e.id, e as unknown as Entity])
+        .map((e) => [e.id, e])
     );
 
     const boosted: ScoredCandidate[] = [];

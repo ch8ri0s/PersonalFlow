@@ -10,7 +10,7 @@ import sonarjs from 'eslint-plugin-sonarjs';
 export default [
   // Global ignores — directories outside the main TypeScript project
   {
-    ignores: ['apps/**'],
+    ignores: ['apps/**', 'tests/fixtures/entity-import-guard/**'],
   },
   // Base configuration for all files
   {
@@ -161,6 +161,19 @@ export default [
               ],
               message:
                 'Legacy duplicate detected. Use the unified service module instead.',
+            },
+            {
+              // Entity-type unification: the canonical Entity lives at
+              // src/types/kg/entity.types.ts. IEntityRepository no longer
+              // exports an Entity symbol. See
+              // docs/05-implementation/2026-05-29-entity-types-unification/.
+              group: [
+                '**/IEntityRepository',
+                '**/repositories/interfaces/IEntityRepository',
+              ],
+              importNames: ['Entity'],
+              message:
+                'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
             },
           ],
         },

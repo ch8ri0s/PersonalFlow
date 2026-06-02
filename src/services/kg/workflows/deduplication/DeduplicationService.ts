@@ -395,10 +395,17 @@ export class DeduplicationService extends BaseService {
           ne.originalEntity ||
           ({
             id: ne.id,
-            type: ne.type,
+            // NormalizedEntity.type is a plain string (it accepts any
+            // pre-canonical entity type label). At this call site the
+            // values originate from rows whose type is always a valid
+            // canonical EntityType.
+            type: ne.type as EntityType,
             name: ne.normalizedFields?.name || '',
             properties: ne.normalizedFields,
-          } as Entity)
+            confidence: 1,
+            is_current: 1,
+            deleted_at: null,
+          } satisfies Entity)
       )
       .filter((e): e is Entity => e != null);
 

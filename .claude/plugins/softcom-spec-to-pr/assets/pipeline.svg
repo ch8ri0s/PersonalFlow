@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 680" font-family="'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="Softcom Spec to PR pipeline: receive, contract gate, slice, ship through constant gates, PR, CI and Sonar, human merge.">
+  <defs>
+    <style>
+      .ink{fill:#1A1A1A}.muted{fill:#6B6B6B}.red{fill:#E2231A}
+      .card{fill:#FFFFFF;stroke:#E6E0D8;stroke-width:1.5;rx:12}
+      .t{font-weight:700;font-size:15px;fill:#1A1A1A}
+      .s{font-size:12px;fill:#6B6B6B}
+      .badge{fill:#E2231A}.badgeT{font-weight:700;font-size:13px;fill:#FFFFFF}
+      .step{fill:#FDF3F1;stroke:#F0C5BF;stroke-width:1.25}
+      .stepT{font-weight:600;font-size:12.5px;fill:#8E1F15}
+      .pill{fill:#FFFFFF;stroke:#CFC8BE;stroke-width:1.25}
+      .pillT{font-weight:600;font-size:12.5px;fill:#1A1A1A}
+      .chipT{font-weight:600;font-size:12.5px;fill:#3A3A3A}
+      .human{fill:#C77700}
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#9A938A"/>
+    </marker>
+    <filter id="sh" x="-4%" y="-4%" width="108%" height="116%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000000" flood-opacity="0.07"/>
+    </filter>
+  </defs>
+
+  <rect width="1180" height="680" fill="#FBF8F3"/>
+
+  <!-- Header -->
+  <rect x="40" y="34" width="6" height="42" class="red"/>
+  <text x="60" y="58" class="ink" font-size="29" font-weight="700" letter-spacing="2">SPEC → PR PIPELINE</text>
+  <text x="61" y="80" class="muted" font-size="14">Engine-pluggable · gates constant · minimal human review</text>
+  <text x="1140" y="52" text-anchor="end" class="red" font-size="16" font-weight="700" letter-spacing="3">SOFTCOM</text>
+  <text x="1140" y="72" text-anchor="end" class="muted" font-size="11">Spec → PR Pipeline · v0.1.0</text>
+
+  <!-- Utility chips (WHY) -->
+  <g>
+    <rect x="40"  y="100" width="264" height="34" rx="17" class="pill"/>
+    <text x="172" y="122" text-anchor="middle" class="chipT">Spec is given — skip discovery</text>
+    <rect x="318" y="100" width="264" height="34" rx="17" class="pill"/>
+    <text x="450" y="122" text-anchor="middle" class="chipT">Any stack — engine-agnostic</text>
+    <rect x="596" y="100" width="264" height="34" rx="17" class="pill"/>
+    <text x="728" y="122" text-anchor="middle" class="chipT">Verified facts, not intent</text>
+    <rect x="874" y="100" width="266" height="34" rx="17" class="pill"/>
+    <text x="1007" y="122" text-anchor="middle" class="chipT">2–3 human touchpoints</text>
+  </g>
+
+  <!-- Row 1: Receive -> Contract -> Slice -->
+  <g filter="url(#sh)">
+    <rect x="40"  y="160" width="340" height="96" class="card"/>
+    <rect x="420" y="160" width="340" height="96" class="card"/>
+    <rect x="800" y="160" width="340" height="96" class="card"/>
+  </g>
+  <circle cx="66"  cy="186" r="14" class="badge"/><text x="66"  y="191" text-anchor="middle" class="badgeT">0</text>
+  <text x="90"  y="191" class="t">Receive &amp; triage</text>
+  <text x="58"  y="220" class="s">Archive spec immutably ·</text>
+  <text x="58"  y="238" class="s">classify type → pick engine</text>
+
+  <circle cx="446" cy="186" r="14" class="badge"/><text x="446" y="191" text-anchor="middle" class="badgeT">2</text>
+  <text x="470" y="191" class="t">Contract gate</text>
+  <circle cx="730" cy="184" r="11" class="human"/><text x="730" y="188" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">i</text>
+  <text x="438" y="220" class="s">/softcom-check: every line →</text>
+  <text x="438" y="238" class="s">fact · commentary · delete</text>
+
+  <circle cx="826" cy="186" r="14" class="badge"/><text x="826" y="191" text-anchor="middle" class="badgeT">3</text>
+  <text x="850" y="191" class="t">Slice</text>
+  <text x="818" y="220" class="s">1 outcome = 1 PR ·</text>
+  <text x="818" y="238" class="s">SPIDR · 5-point test</text>
+
+  <!-- arrows row1 -->
+  <line x1="384" y1="208" x2="414" y2="208" stroke="#9A938A" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="764" y1="208" x2="794" y2="208" stroke="#9A938A" stroke-width="2" marker-end="url(#arr)"/>
+  <!-- down connector slice -> ship -->
+  <path d="M970 256 L970 280 L210 280 L210 300" fill="none" stroke="#9A938A" stroke-width="2" marker-end="url(#arr)"/>
+  <!-- lessons loop -->
+  <path d="M1000 300 C1060 280 1095 250 1060 226 C1030 206 995 210 980 224" fill="none" stroke="#C77700" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arr)"/>
+  <text x="1062" y="206" text-anchor="end" font-size="11" font-weight="600" fill="#C77700">↻ MEMORY.md — lessons compound</text>
+
+  <!-- SHIP container -->
+  <g filter="url(#sh)"><rect x="40" y="304" width="1100" height="150" rx="14" fill="#FFFFFF" stroke="#E2231A" stroke-width="2"/></g>
+  <rect x="40" y="304" width="1100" height="6" rx="3" class="red"/>
+  <circle cx="66" cy="336" r="14" class="badge"/><text x="66" y="341" text-anchor="middle" class="badgeT">4</text>
+  <text x="90" y="335" class="t">/softcom-ship — per-slice loop</text>
+  <text x="90" y="352" class="s">the gate chain runs the same way, whichever engine produced the intent</text>
+
+  <!-- engine pills -->
+  <text x="300" y="335" class="muted" font-size="12" font-weight="700" letter-spacing="1">ENGINE ▸</text>
+  <rect x="360" y="322" width="92"  height="22" rx="11" class="pill"/><text x="406" y="337" text-anchor="middle" class="pillT">native</text>
+  <rect x="460" y="322" width="120" height="22" rx="11" fill="#FDECEA" stroke="#E2231A" stroke-width="1.25"/><text x="520" y="337" text-anchor="middle" class="pillT">openspec ★</text>
+  <rect x="588" y="322" width="80"  height="22" rx="11" class="pill"/><text x="628" y="337" text-anchor="middle" class="pillT">bmad</text>
+  <text x="680" y="337" class="muted" font-size="11">★ default when the spec is given</text>
+
+  <!-- gate chain -->
+  <g>
+    <rect x="64"  y="386" width="188" height="50" rx="9" class="step"/>
+    <text x="158" y="409" text-anchor="middle" class="stepT">RED tests first</text>
+    <text x="158" y="425" text-anchor="middle" font-size="10.5" fill="#8E1F15">one per scenario</text>
+
+    <rect x="278" y="386" width="170" height="50" rx="9" class="step"/>
+    <text x="363" y="409" text-anchor="middle" class="stepT">GREEN code</text>
+    <text x="363" y="425" text-anchor="middle" font-size="10.5" fill="#8E1F15">turn red → green</text>
+
+    <rect x="474" y="386" width="230" height="50" rx="9" class="step"/>
+    <text x="589" y="409" text-anchor="middle" class="stepT">QUALITY</text>
+    <text x="589" y="425" text-anchor="middle" font-size="10.5" fill="#8E1F15">types · lint · new-code coverage · Sonar</text>
+
+    <rect x="730" y="386" width="170" height="50" rx="9" class="step"/>
+    <text x="815" y="409" text-anchor="middle" class="stepT">SELF-REVIEW</text>
+    <text x="815" y="425" text-anchor="middle" font-size="10.5" fill="#8E1F15">adversarial pass</text>
+
+    <rect x="926" y="386" width="190" height="50" rx="9" class="step"/>
+    <text x="1021" y="409" text-anchor="middle" class="stepT">DRIFT-SYNC</text>
+    <text x="1021" y="425" text-anchor="middle" font-size="10.5" fill="#8E1F15">spec = code, same commit</text>
+
+    <line x1="254" y1="411" x2="276" y2="411" stroke="#C58A82" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="450" y1="411" x2="472" y2="411" stroke="#C58A82" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="706" y1="411" x2="728" y2="411" stroke="#C58A82" stroke-width="2" marker-end="url(#arr)"/>
+    <line x1="902" y1="411" x2="924" y2="411" stroke="#C58A82" stroke-width="2" marker-end="url(#arr)"/>
+  </g>
+
+  <!-- down to row 3 -->
+  <path d="M210 454 L210 484" fill="none" stroke="#9A938A" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Row 3: PR -> CI/Sonar/review -> Merge -->
+  <g filter="url(#sh)">
+    <rect x="40"  y="488" width="340" height="92" class="card"/>
+    <rect x="420" y="488" width="340" height="92" class="card"/>
+    <rect x="800" y="488" width="340" height="92" rx="12" fill="#F2FAF2" stroke="#BFE3C2" stroke-width="1.5"/>
+  </g>
+  <circle cx="66"  cy="514" r="14" class="badge"/><text x="66"  y="519" text-anchor="middle" class="badgeT">5</text>
+  <text x="90"  y="519" class="t">PR — green-facts DoD</text>
+  <text x="58"  y="550" class="s">challenge the facts,</text>
+  <text x="58"  y="568" class="s">not the prose</text>
+
+  <circle cx="446" cy="514" r="14" class="badge"/><text x="446" y="519" text-anchor="middle" class="badgeT">6</text>
+  <text x="470" y="519" class="t">Automated last gates</text>
+  <text x="438" y="550" class="s">CI · SonarCloud ·</text>
+  <text x="438" y="568" class="s">auto code review</text>
+
+  <circle cx="826" cy="514" r="13" class="human"/><text x="826" y="519" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">✓</text>
+  <text x="850" y="519" class="t" fill="#246B28">MERGE</text>
+  <text x="818" y="550" class="s">final human gate —</text>
+  <text x="818" y="568" class="s">the only required review</text>
+
+  <line x1="384" y1="534" x2="414" y2="534" stroke="#9A938A" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="764" y1="534" x2="794" y2="534" stroke="#9A938A" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Legend / footer -->
+  <line x1="40" y1="610" x2="1140" y2="610" stroke="#E6E0D8" stroke-width="1"/>
+  <circle cx="52" cy="636" r="9" class="human"/><text x="52" y="640" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">i</text>
+  <text x="70" y="640" class="muted" font-size="12">= human touchpoint.  Everything else is autonomous &amp; re-runnable.</text>
+  <text x="1140" y="632" text-anchor="end" class="ink" font-size="12" font-weight="600">Gates are constant — the engine is swappable.</text>
+  <text x="1140" y="650" text-anchor="end" class="muted" font-size="11">Non-negotiable: spec &amp; code change in the same commit.</text>
+</svg>

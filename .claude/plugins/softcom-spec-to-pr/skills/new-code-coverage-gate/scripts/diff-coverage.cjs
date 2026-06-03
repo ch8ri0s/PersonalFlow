@@ -72,11 +72,12 @@ function resolveBase() {
   return BASE;
 }
 
-function changedLines() {
-  const base = resolveBase();
-  let diff = '';
+const FILE_HEADER_RE = /^\+\+\+ b\/(.+)$/;
+const HUNK_HEADER_RE = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+
+function getDiff(base) {
   try {
-    diff = execSync(`git diff --diff-filter=ACM --unified=0 ${base} HEAD`, {
+    return execSync(`git diff --diff-filter=ACM --unified=0 ${base} HEAD`, {
       encoding: 'utf8',
       maxBuffer: 128 * 1024 * 1024,
       stdio: ['pipe', 'pipe', 'ignore'],
@@ -87,21 +88,26 @@ function changedLines() {
     );
     process.exit(0);
   }
+}
+
+function addAddedLines(lineSet, start, countRaw) {
+  const count = countRaw === undefined ? 1 : Number(countRaw);
+  for (let i = 0; i < count; i++) lineSet.add(start + i);
+}
+
+function changedLines() {
+  const diff = getDiff(resolveBase());
   const map = new Map();
   let cur = null;
   for (const line of diff.split('\n')) {
-    const f = line.match(/^\+\+\+ b\/(.+)$/);
-    if (f) {
-      cur = inScope(f[1]) ? f[1] : null;
+    const file = FILE_HEADER_RE.exec(line);
+    if (file) {
+      cur = inScope(file[1]) ? file[1] : null;
       if (cur && !map.has(cur)) map.set(cur, new Set());
       continue;
     }
-    const h = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
-    if (h && cur) {
-      const start = Number(h[1]);
-      const count = h[2] === undefined ? 1 : Number(h[2]);
-      for (let i = 0; i < count; i++) map.get(cur).add(start + i);
-    }
+    const hunk = cur && HUNK_HEADER_RE.exec(line);
+    if (hunk) addAddedLines(map.get(cur), Number(hunk[1]), hunk[2]);
   }
   return map;
 }

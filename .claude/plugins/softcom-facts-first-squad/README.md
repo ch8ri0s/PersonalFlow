@@ -262,6 +262,14 @@ After install, validate with:
 
 ## Versioning
 
+`0.6.0` — **self-contained bundle.** The six commands and six skills (with their
+full `references/` and `examples/` trees — charter beats, the four Tribe sector
+packs, templates, and the HTML renderer) are now vendored **inside** the plugin
+under `commands/` and `skills/`, so it installs and exports as a single portable
+unit with no repo-level dependencies. Behaviour is unchanged; this is a packaging
+release that makes the layout match what this README has always described
+(e.g. `skills/facts-first-charter/SKILL.md`).
+
 `0.5.2` — renames the six slash commands under a single `/softcom-*` prefix for marketplace discoverability and collision avoidance (`/softcom-charter`, `/softcom-frame`, `/softcom-sectors`, `/softcom-templates`, `/softcom-check`, `/softcom-render`). A coworker can now type `/softcom-` and see every plugin command at once. Skill names (used internally for cross-referencing) are unchanged.
 
 `0.5.1` — adds the six explicit slash commands as deliberate entry points alongside the auto-triggered skills. Refines the adaptive docs/ rule to _mirror host vocabulary first_, _sit under numbered/topical parents second_, and only scaffold `docs/slices/` in greenfield. Drops the redundant `slices/` interstitial when the parent already groups work-units.
@@ -280,4 +288,4 @@ Internal Softcom Technologies use.
 
 ---
 
-_Facts-First Squad — Softcom Technologies — v0.5.2_
+_Facts-First Squad — Softcom Technologies — v0.6.0_

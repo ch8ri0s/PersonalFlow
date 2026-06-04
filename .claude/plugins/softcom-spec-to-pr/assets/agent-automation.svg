@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 660" font-family="'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-label="GitHub Actions agent automation: a CI/CD workflow completes, a workflow_run trigger dispatches agents; on failure an autofix agent patches and re-runs CI in a loop; on success a human reviews and merges.">
+  <defs>
+    <style>
+      .ink{fill:#1A1A1A}.muted{fill:#6B6B6B}.red{fill:#E2231A}
+      .card{fill:#FFFFFF;stroke:#E6E0D8;stroke-width:1.5}
+      .t{font-weight:700;font-size:15px;fill:#1A1A1A}
+      .s{font-size:12px;fill:#6B6B6B}
+      .badge{fill:#E2231A}.badgeT{font-weight:700;font-size:13px;fill:#FFFFFF}
+      .mono{font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:11.5px;fill:#3A3A3A}
+      .pill{fill:#FFFFFF;stroke:#CFC8BE;stroke-width:1.25}
+      .pillT{font-weight:600;font-size:12.5px;fill:#1A1A1A}
+      .chipT{font-weight:600;font-size:12.5px;fill:#3A3A3A}
+      .ok{fill:#246B28}.human{fill:#C77700}
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#9A938A"/>
+    </marker>
+    <marker id="arrR" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#E2231A"/>
+    </marker>
+    <filter id="sh" x="-4%" y="-4%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000000" flood-opacity="0.07"/>
+    </filter>
+  </defs>
+
+  <rect width="1180" height="660" fill="#FBF8F3"/>
+
+  <!-- Header -->
+  <rect x="40" y="34" width="6" height="42" class="red"/>
+  <text x="60" y="58" class="ink" font-size="27" font-weight="700" letter-spacing="1.5">GITHUB ACTIONS · AGENT AUTOMATION</text>
+  <text x="61" y="80" class="muted" font-size="14">Agents auto-triggered on workflow completion — self-healing CI, human merge</text>
+  <text x="1140" y="52" text-anchor="end" class="red" font-size="16" font-weight="700" letter-spacing="3">SOFTCOM</text>
+  <text x="1140" y="72" text-anchor="end" class="muted" font-size="11">Agent Automation · v0.1</text>
+
+  <!-- Trigger chips -->
+  <text x="40" y="121" class="muted" font-size="12" font-weight="700" letter-spacing="1">EVENTS ▸</text>
+  <rect x="120" y="104" width="232" height="32" rx="16" class="pill"/>
+  <text x="236" y="125" text-anchor="middle" class="chipT">push · PR opened / sync</text>
+  <rect x="362" y="104" width="252" height="32" rx="16" fill="#FDECEA" stroke="#E2231A" stroke-width="1.5"/>
+  <text x="488" y="125" text-anchor="middle" class="pillT">workflow_run: completed ★</text>
+  <rect x="624" y="104" width="270" height="32" rx="16" class="pill"/>
+  <text x="759" y="125" text-anchor="middle" class="chipT">review comment · @claude</text>
+  <rect x="904" y="104" width="170" height="32" rx="16" class="pill"/>
+  <text x="989" y="125" text-anchor="middle" class="chipT">schedule (nightly)</text>
+
+  <!-- ① CI/CD workflow -->
+  <g filter="url(#sh)"><rect x="40" y="160" width="380" height="120" rx="12" class="card"/></g>
+  <circle cx="66" cy="186" r="14" class="badge"/><text x="66" y="191" text-anchor="middle" class="badgeT">1</text>
+  <text x="90" y="191" class="t">CI/CD workflow — the Action</text>
+  <text x="58" y="220" class="s">preflight → quality →</text>
+  <text x="58" y="238" class="s">tests · coverage-gate · build · e2e</text>
+  <text x="58" y="263" class="s">emits a run with</text>
+  <rect x="170" y="251" width="116" height="20" rx="10" fill="#F2FAF2" stroke="#BFE3C2"/>
+  <text x="228" y="265" text-anchor="middle" font-size="11.5" font-weight="700" class="ok">conclusion ✓ / ✗</text>
+
+  <!-- ② workflow_run dispatcher -->
+  <g filter="url(#sh)"><rect x="470" y="160" width="360" height="120" rx="12" fill="#FFFFFF" stroke="#E2231A" stroke-width="2"/></g>
+  <rect x="470" y="160" width="360" height="6" rx="3" class="red"/>
+  <circle cx="496" cy="190" r="14" class="badge"/><text x="496" y="195" text-anchor="middle" class="badgeT">2</text>
+  <text x="520" y="195" class="t">on: workflow_run [completed]</text>
+  <text class="mono"><tspan x="490" y="222">on:</tspan><tspan x="490" y="238">  workflow_run:</tspan><tspan x="490" y="254">    workflows: [CI/CD]</tspan><tspan x="490" y="270">    types: [completed]</tspan></text>
+  <text x="690" y="238" class="s">reads</text>
+  <text x="690" y="254" class="mono">.conclusion</text>
+  <text x="690" y="270" class="s">→ branch ↓</text>
+
+  <!-- ③ success → merge -->
+  <g filter="url(#sh)"><rect x="880" y="160" width="260" height="120" rx="12" fill="#F2FAF2" stroke="#BFE3C2" stroke-width="1.5"/></g>
+  <circle cx="906" cy="190" r="13" class="human"/><text x="906" y="195" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">✓</text>
+  <text x="928" y="195" class="t" fill="#246B28">success → Merge</text>
+  <text x="898" y="224" class="s">👤 human review +</text>
+  <text x="898" y="242" class="s">merge — the only</text>
+  <text x="898" y="260" class="s">required human gate</text>
+
+  <!-- ③b failure → autofix agent -->
+  <g filter="url(#sh)"><rect x="470" y="330" width="360" height="118" rx="12" class="card"/></g>
+  <circle cx="496" cy="356" r="14" class="badge"/><text x="496" y="361" text-anchor="middle" class="badgeT">3</text>
+  <text x="520" y="361" class="t">Autofix agent (claude-code-action)</text>
+  <text x="490" y="390" class="s">diagnose failed job → patch →</text>
+  <text x="490" y="408" class="s">commit → push</text>
+  <text x="490" y="432" class="s">(or post a fix / ask if ambiguous)</text>
+
+  <!-- arrows main flow -->
+  <line x1="420" y1="220" x2="466" y2="220" stroke="#9A938A" stroke-width="2.5" marker-end="url(#arr)"/>
+  <line x1="830" y1="220" x2="876" y2="220" stroke="#9A938A" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="853" y="210" text-anchor="middle" font-size="11" font-weight="700" class="ok">✓</text>
+  <line x1="650" y1="280" x2="650" y2="328" stroke="#9A938A" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="664" y="308" font-size="11" font-weight="700" class="red">✗ failure</text>
+
+  <!-- loop: autofix push re-runs the workflow -->
+  <path d="M470 408 L150 408 L150 280" fill="none" stroke="#E2231A" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arrR)"/>
+  <text x="300" y="402" text-anchor="middle" font-size="12" font-weight="700" class="red">↻ push → re-runs the workflow (loops until green)</text>
+
+  <!-- Parallel band: PR-event agents -->
+  <g filter="url(#sh)"><rect x="40" y="476" width="1100" height="86" rx="12" fill="#FFFFFF" stroke="#E6E0D8" stroke-width="1.5"/></g>
+  <text x="60" y="503" class="t">Also auto-triggered on PR events (annotate, don't gate)</text>
+  <rect x="60" y="516" width="232" height="30" rx="15" class="pill"/><text x="176" y="535" text-anchor="middle" class="pillT">claude-code-review</text>
+  <rect x="304" y="516" width="248" height="30" rx="15" class="pill"/><text x="428" y="535" text-anchor="middle" class="pillT">SonarCloud (auto-analysis)</text>
+  <rect x="564" y="516" width="150" height="30" rx="15" class="pill"/><text x="639" y="535" text-anchor="middle" class="pillT">CodeRabbit</text>
+  <rect x="726" y="516" width="180" height="30" rx="15" class="pill"/><text x="816" y="535" text-anchor="middle" class="pillT">@claude responder</text>
+  <text x="924" y="528" class="s">post checks +</text>
+  <text x="924" y="544" class="s">inline comments → PR</text>
+
+  <!-- Legend / footer -->
+  <line x1="40" y1="592" x2="1140" y2="592" stroke="#E6E0D8" stroke-width="1"/>
+  <circle cx="52" cy="617" r="9" class="human"/><text x="52" y="621" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">i</text>
+  <text x="70" y="621" class="muted" font-size="12">= human touchpoint (merge only). The ✗→fix→re-run loop is fully autonomous.</text>
+  <text x="1140" y="614" text-anchor="end" class="ink" font-size="12" font-weight="600">Agent-side equivalent: <tspan class="mono" font-size="11.5">subscribe_pr_activity</tspan> wakes an agent</text>
+  <text x="1140" y="632" text-anchor="end" class="muted" font-size="11">on the same completion + review events — no workflow_run job required.</text>
+</svg>

@@ -159,6 +159,19 @@ describe('System IPC Handlers', () => {
       expect(res.success).toBe(false);
       expect(res.error).toMatch(/not available/i);
     });
+
+    it('returns a failure result when the query throws (no crash)', async () => {
+      (mockServices as any).db.db = {
+        pragma: () => {
+          throw new Error('disk I/O error');
+        },
+        prepare: () => ({ get: () => undefined }),
+      };
+      const handler = registeredHandlers.get('kg:system:storageStats').handler;
+      const res = await handler({}, {} as any, {} as any);
+      expect(res.success).toBe(false);
+      expect(res.error).toMatch(/disk I\/O/);
+    });
   });
 
   describe('system:openExternal Handler', () => {

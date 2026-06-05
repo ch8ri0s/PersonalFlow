@@ -15,6 +15,10 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Node, Edge } from '@xyflow/react';
 import type { GraphData, GraphOptions } from '../../../../types/graph';
+import { INFERRED_EDGE_TYPE } from '../../components/RelationshipGraph/hooks/useInferredConnections';
+
+/** Inferred (suggested) edges render dashed in this accent. */
+const INFERRED_EDGE_COLOR = '#6366f1';
 
 /**
  * Entity node data for React Flow
@@ -732,6 +736,36 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
   // Transform edges with visual styling
   const edges: Edge[] = useMemo(() => {
     return data.edges.map((edge) => {
+      const inferred = (
+        edge.data as { inferred?: { confidence?: number } } | undefined
+      )?.inferred;
+      if (edge.type === INFERRED_EDGE_TYPE || inferred) {
+        const confidence = inferred?.confidence ?? edge.strength ?? 0.4;
+        return {
+          id: edge.id,
+          source: edge.source,
+          target: edge.target,
+          label: options.showLabels
+            ? t('network.inferred', { defaultValue: 'Suggested' })
+            : undefined,
+          type: 'straight',
+          animated: false,
+          data: { inferred },
+          style: {
+            stroke: INFERRED_EDGE_COLOR,
+            strokeWidth: 1.5,
+            opacity: 0.35 + confidence * 0.45,
+            strokeDasharray: '4,4',
+          },
+          labelStyle: {
+            fontSize: 9,
+            fill: INFERRED_EDGE_COLOR,
+            fontWeight: 500,
+          },
+          labelBgStyle: { fill: 'var(--background)', fillOpacity: 0.9 },
+        };
+      }
+
       const isEmployment =
         edge.type === 'employee_of' || edge.type === 'works_at';
       const isCurrent = edge.data?.isCurrent !== false;

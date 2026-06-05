@@ -8,8 +8,13 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react';
-import { useState, useEffect } from 'react';
-import { relationDirectClient } from '../../../ipc/clients';
+import { useState, useEffect, useMemo } from 'react';
+import { relationDirectClient, kgEntityClient } from '../../../ipc/clients';
+import {
+  useInferredConnections,
+  mergeInferredConnections,
+  inferredEndpointIds,
+} from './useInferredConnections';
 import { isCompany, isContact } from '../../../../../services/kg/entityType';
 import { logger } from '../../../utils/logger';
 import {
@@ -50,6 +55,8 @@ export interface UseGraphDataResult {
   centerEntityId: string | null;
   graphOptions: GraphOptions;
   setGraphOptions: Dispatch<SetStateAction<GraphOptions>>;
+  /** Re-run the inferred-connection query (e.g. after promote/dismiss). */
+  refetchInferred: () => void;
 }
 
 /**
@@ -84,6 +91,49 @@ export function useGraphData({
   const [graphOptions, setGraphOptions] = useState<GraphOptions>({
     showLabels: true,
   });
+
+  // Inferred co-attendance connections for the focal contact (flag-gated inside
+  // the hook). Merged into the base graph below as dashed edges + stub nodes.
+  const focalContactId = contactId ?? entityId;
+  const { connections, refetch: refetchInferred } = useInferredConnections(
+    focalContactId,
+    refreshTrigger
+  );
+  const [endpointNames, setEndpointNames] = useState<Map<string, string>>(
+    new Map()
+  );
+
+  // Resolve display names for inferred endpoints not already in the base graph.
+  useEffect(() => {
+    let stale = false;
+    const list = connections ?? [];
+    if (!focalContactId || list.length === 0) {
+      setEndpointNames(new Map());
+      return;
+    }
+    const present = new Set(graphData.nodes.map((n) => n.id));
+    const missing = inferredEndpointIds(list, focalContactId).filter(
+      (id) => !present.has(id)
+    );
+    if (missing.length === 0) return;
+    kgEntityClient
+      .getBatch({ ids: missing })
+      .then((res) => {
+        if (stale) return;
+        const map = new Map<string, string>();
+        for (const e of res.data ?? []) {
+          const entity = e as { id?: string; name?: string };
+          if (entity?.id) map.set(entity.id, entity.name ?? entity.id);
+        }
+        setEndpointNames(map);
+      })
+      .catch(() => {
+        /* names are best-effort; merge falls back to short ids */
+      });
+    return () => {
+      stale = true;
+    };
+  }, [connections, focalContactId, graphData.nodes]);
 
   // P-11: Stabilize array deps to prevent infinite re-render loops
   const filterByRelationTypeKey = JSON.stringify(filterByRelationType);
@@ -383,12 +433,22 @@ export function useGraphData({
     refreshTrigger,
   ]);
 
+  // Merge inferred edges + stub endpoint nodes into the base graph (derived).
+  const mergedGraphData = useMemo(() => {
+    const list = connections ?? [];
+    if (!focalContactId || list.length === 0) return graphData;
+    return mergeInferredConnections(graphData, list, focalContactId, (id) =>
+      endpointNames.get(id)
+    );
+  }, [graphData, connections, focalContactId, endpointNames]);
+
   return {
-    graphData,
+    graphData: mergedGraphData,
     loading,
     error,
     centerEntityId,
     graphOptions,
     setGraphOptions,
+    refetchInferred,
   };
 }

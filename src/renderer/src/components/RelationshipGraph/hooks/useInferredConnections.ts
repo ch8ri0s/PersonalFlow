@@ -14,7 +14,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { kgRelationClient, settingsDirectClient } from '../../../ipc/clients';
 import { logger } from '../../../utils/logger';
 import type { InferredConnection } from '../../../ipc/operations/relationOperations';
-import type { GraphEdge } from '../types';
+import type { GraphData, GraphEdge, GraphNode } from '../types';
 
 export const INFERRED_CONNECTIONS_FLAG = 'experimental.inferredConnections';
 /** Edge `type` used to distinguish inferred edges for styling/filtering. */
@@ -79,6 +79,54 @@ export function inferredEndpointIds(
     if (other) ids.add(other);
   }
   return [...ids];
+}
+
+/**
+ * Fold inferred connections into a base graph: append dashed inferred edges and
+ * stub Contact nodes for any endpoint not already present. Pure — the caller
+ * supplies `resolveName` (e.g. from a batched entity lookup); unknown names fall
+ * back to a short id. Edges whose endpoints already share a base edge are
+ * skipped (defensive — the backend already excludes already-related pairs).
+ */
+export function mergeInferredConnections(
+  base: GraphData,
+  connections: InferredConnection[],
+  focalId: string,
+  resolveName: (id: string) => string | undefined
+): GraphData {
+  if (connections.length === 0) return base;
+
+  const nodeIds = new Set(base.nodes.map((n) => n.id));
+  const existingPairs = new Set(
+    base.edges.map((e) =>
+      e.source < e.target ? `${e.source}|${e.target}` : `${e.target}|${e.source}`
+    )
+  );
+
+  const inferredEdges = inferredConnectionsToEdges(connections).filter((e) => {
+    const key =
+      e.source < e.target
+        ? `${e.source}|${e.target}`
+        : `${e.target}|${e.source}`;
+    return !existingPairs.has(key);
+  });
+
+  const newNodes: GraphNode[] = [];
+  for (const id of inferredEndpointIds(connections, focalId)) {
+    if (nodeIds.has(id)) continue;
+    nodeIds.add(id);
+    newNodes.push({
+      id,
+      label: resolveName(id) ?? id.slice(0, 8),
+      type: 'contact',
+      data: { metadata: { isInferred: true } },
+    });
+  }
+
+  return {
+    nodes: [...base.nodes, ...newNodes],
+    edges: [...base.edges, ...inferredEdges],
+  };
 }
 
 export function useInferredConnections(

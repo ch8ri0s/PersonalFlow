@@ -11,9 +11,11 @@ import {
   useInferredConnections,
   inferredConnectionsToEdges,
   inferredEndpointIds,
+  mergeInferredConnections,
   INFERRED_EDGE_TYPE,
 } from '../useInferredConnections';
 import type { InferredConnection } from '../../../../ipc/operations/relationOperations';
+import type { GraphData } from '../../types';
 
 vi.mock('../../../../ipc/clients', () => ({
   kgRelationClient: { inferConnections: vi.fn() },
@@ -128,5 +130,64 @@ describe('inferredEndpointIds', () => {
       'c-mara'
     );
     expect(ids.sort()).toEqual(['c-lena', 'c-tomas']);
+  });
+});
+
+describe('mergeInferredConnections', () => {
+  const base: GraphData = {
+    nodes: [{ id: 'c-mara', label: 'Mara Keller', type: 'contact' }],
+    edges: [],
+  };
+
+  it('returns the base graph unchanged when there are no connections', () => {
+    expect(mergeInferredConnections(base, [], 'c-mara', () => undefined)).toBe(
+      base
+    );
+  });
+
+  it('adds a dashed edge and a stub node for a new endpoint', () => {
+    const merged = mergeInferredConnections(
+      base,
+      [conn()],
+      'c-mara',
+      (id) => (id === 'c-tomas' ? 'Tomas Frei' : undefined)
+    );
+    expect(merged.edges).toHaveLength(1);
+    expect(merged.edges[0].type).toBe(INFERRED_EDGE_TYPE);
+    const stub = merged.nodes.find((n) => n.id === 'c-tomas');
+    expect(stub?.label).toBe('Tomas Frei');
+    expect(stub?.data?.metadata?.isInferred).toBe(true);
+  });
+
+  it('falls back to a short id when the name is unknown', () => {
+    const merged = mergeInferredConnections(
+      base,
+      [conn({ toEntityId: 'abcdef0123456789' })],
+      'c-mara',
+      () => undefined
+    );
+    expect(merged.nodes.find((n) => n.id === 'abcdef0123456789')?.label).toBe(
+      'abcdef01'
+    );
+  });
+
+  it('skips an inferred edge whose endpoints already share a base edge', () => {
+    const withEdge: GraphData = {
+      nodes: [
+        { id: 'c-mara', label: 'Mara', type: 'contact' },
+        { id: 'c-tomas', label: 'Tomas', type: 'contact' },
+      ],
+      edges: [
+        { id: 'e1', source: 'c-tomas', target: 'c-mara', type: 'met_at' },
+      ],
+    };
+    const merged = mergeInferredConnections(
+      withEdge,
+      [conn()],
+      'c-mara',
+      () => undefined
+    );
+    expect(merged.edges).toHaveLength(1); // no inferred edge added
+    expect(merged.nodes).toHaveLength(2); // no duplicate node
   });
 });

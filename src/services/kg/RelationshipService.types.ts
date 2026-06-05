@@ -25,6 +25,8 @@ export type RelationType =
   | 'participated_in'
   | 'organized'
   | 'invited_to'
+  // Inferred connections (promoted from co-attendance / shared signals)
+  | 'met_at'
   // Tag relationships
   | 'tagged_with'
   | 'categorized_as'

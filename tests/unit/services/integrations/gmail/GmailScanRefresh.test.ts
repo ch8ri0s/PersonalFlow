@@ -222,6 +222,15 @@ function resetAllMocks() {
   // Restore defaults
   mockIsRateLimitError.mockReturnValue(false);
   mockIsAuthError.mockReturnValue(false);
+  // Story 5.14: the SENT-folder pass adds an extra fetchMessageList call
+  // beyond what individual tests mock with mockResolvedValueOnce. Provide
+  // an empty-page default so the SENT loop terminates cleanly when a test
+  // hasn't queued a response for it — otherwise the scan throws and lands
+  // in 'error' state.
+  mockFetchMessageList.mockResolvedValue({
+    messages: [],
+    resultSizeEstimate: 0,
+  });
 }
 
 // =====================================================================

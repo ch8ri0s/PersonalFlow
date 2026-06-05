@@ -82,7 +82,10 @@ export default defineConfig({
       // tests exercise real code paths.
       //
       // View actual coverage: npm run test:coverage → open coverage/index.html
-      ...(process.env.CI
+      // SKIP_VITEST_THRESHOLDS lets the CI coverage run (used by the ADR-014
+      // new-code/patch coverage gate) emit lcov WITHOUT also enforcing these
+      // legacy whole-file thresholds, which are otherwise not wired into CI.
+      ...(process.env.CI && process.env.SKIP_VITEST_THRESHOLDS !== '1'
         ? {
             thresholds: {
               // Utils — least mocked, reasonable coverage achievable

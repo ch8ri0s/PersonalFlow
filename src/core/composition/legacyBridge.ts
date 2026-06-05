@@ -9,6 +9,8 @@
 import type { Services } from '../../types/serviceManager';
 import type { ElectronServices } from './types';
 import { EntityProjectionService } from '../../services/kg/EntityProjectionService';
+import { RelationshipInferenceService } from '../../services/kg/relationship/RelationshipInferenceService';
+import { AuditLogService } from '../../services/kg/privacy/AuditLogService';
 
 /**
  * Maps the strongly-typed {@link ElectronServices} container to the legacy flat
@@ -32,6 +34,18 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // KG Services
     kgEntityService: electron.kgCore.entityService,
     kgRelationshipService: electron.kgCore.relationshipService,
+    // Co-attendance inference (slice 1). Constructed here like
+    // EntityProjectionService — it composes existing core services + a fresh
+    // AuditLogService for the write paths' audit trail.
+    kgRelationshipInferenceService: new RelationshipInferenceService({
+      relationshipService: electron.kgCore.relationshipService,
+      entityService: electron.kgCore.entityService,
+      suggestionRepo: electron.suggestionRepository,
+      auditService: new AuditLogService(
+        electron.infrastructure.db as never,
+        electron.kgCore.entityService
+      ),
+    }),
     kgSearchService: electron.kgCore.searchService,
     kgIntelligenceService: electron.intelligence.intelligenceService as any,
     kgWorkflowService: electron.workflows.workflowService as any,

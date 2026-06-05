@@ -1762,6 +1762,7 @@
     "relations": "Relations",
     "worksAt": "Works at",
     "workedAt": "Worked at",
+    "inferred": "Suggested",
     "colleagues": "Colleagues",
     "managerOf": "Manager of",
     "reportsTo": "Reports to",
@@ -3033,7 +3034,10 @@
       "viewDetails": "View Details",
       "openIn": "Open in {{type}}",
       "edit": "Edit",
-      "delete": "Delete"
+      "delete": "Delete",
+      "inferredLabel": "Suggested connection",
+      "confirmInference": "Confirm connection",
+      "dismissInference": "Dismiss suggestion"
     },
     "nodeDetails": {
       "connections": "Connections ({{count}})"

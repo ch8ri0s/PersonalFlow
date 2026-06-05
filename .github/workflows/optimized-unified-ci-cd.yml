@@ -143,6 +143,46 @@ jobs:
           CI: true
           NODE_ENV: test
 
+  # --- New-code (patch) coverage gate — ADR-014, OBSERVE phase ---
+  # Runs in its OWN job, NON-BLOCKING, and tolerant of flaky failures during the
+  # coverage run (`|| true`). Coverage (v8) instrumentation slows the full
+  # renderer suite enough to make timing-sensitive userEvent tests flake, so it
+  # must NOT instrument the blocking `tests` job above. lcov is emitted
+  # regardless of test outcome; the gate then reports patch coverage on new code
+  # (observe-only). SonarCloud stays on Automatic Analysis. Flip to enforcing by
+  # setting DIFF_COVERAGE_ENFORCE=1 (address flakiness first, e.g. via --retry).
+  coverage-gate:
+    name: New-code coverage (observe)
+    runs-on: ubuntu-latest
+    needs: [preflight, quality]
+    if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history so the gate can diff against the PR base commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --prefer-offline --ignore-scripts
+      - run: npm run rebuild:node
+      - name: Unit tests with coverage (lcov only; failures tolerated)
+        run: npm run test:ci:unit -- --coverage --retry=1 || true
+        env:
+          CI: true
+          NODE_ENV: test
+          # Emit lcov without enforcing the dormant legacy per-glob thresholds.
+          SKIP_VITEST_THRESHOLDS: '1'
+      - name: New-code coverage gate (observe)
+        run: npm run coverage:diff
+        env:
+          DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
+          DIFF_COVERAGE_MIN: '80'
+          # DIFF_COVERAGE_ENFORCE: '1'   # set to BLOCK PRs < 80% on new code
+
   # --- Build validation (macOS only — no Windows on push/PR) ---
   build:
     name: Build

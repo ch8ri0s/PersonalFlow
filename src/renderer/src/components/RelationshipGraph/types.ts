@@ -60,6 +60,20 @@ export interface GraphEdgeData {
     endDate?: string;
   };
   isCurrent?: boolean;
+  /**
+   * Present ONLY on inferred (suggested) co-attendance edges. Absent on real
+   * relations — so with `experimental.inferredConnections` off, no inferred
+   * edges are produced and the GraphData shape is byte-identical to pre-feature.
+   * Additive + optional.
+   */
+  inferred?: {
+    signalType: 'co_attendance';
+    confidence: number;
+    evidence: string;
+    sharedMeetingCount: number;
+    organizerLink: boolean;
+    recurringLink: boolean;
+  };
   metadata?: Record<string, string | number | boolean>;
 }
 

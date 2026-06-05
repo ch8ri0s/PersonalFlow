@@ -12,6 +12,7 @@ export const relationTypeSchema = z.enum([
   'has_note',
   'works_at',
   'participated_in',
+  'met_at',
   'tagged_with',
   'part_of',
   'has_setting',

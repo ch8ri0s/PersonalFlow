@@ -21,6 +21,43 @@ import { INFERRED_EDGE_TYPE } from '../../components/RelationshipGraph/hooks/use
 const INFERRED_EDGE_COLOR = '#6366f1';
 
 /**
+ * Build the dashed "suggested" edge for an inferred co-attendance connection,
+ * or return `null` if the edge is not an inferred one. Extracted from the edge
+ * transform so that hook's `map` callback stays under the complexity budget.
+ */
+function buildInferredEdge(
+  edge: GraphData['edges'][number],
+  label: Edge['label']
+): Edge | null {
+  const inferred = (
+    edge.data as { inferred?: { confidence?: number } } | undefined
+  )?.inferred;
+  if (edge.type !== INFERRED_EDGE_TYPE && !inferred) return null;
+  const confidence = inferred?.confidence ?? edge.strength ?? 0.4;
+  return {
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    label,
+    type: 'straight',
+    animated: false,
+    data: { inferred },
+    style: {
+      stroke: INFERRED_EDGE_COLOR,
+      strokeWidth: 1.5,
+      opacity: 0.35 + confidence * 0.45,
+      strokeDasharray: '4,4',
+    },
+    labelStyle: {
+      fontSize: 9,
+      fill: INFERRED_EDGE_COLOR,
+      fontWeight: 500,
+    },
+    labelBgStyle: { fill: 'var(--background)', fillOpacity: 0.9 },
+  };
+}
+
+/**
  * Entity node data for React Flow
  */
 export interface EntityNodeData extends Record<string, unknown> {
@@ -735,36 +772,12 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
 
   // Transform edges with visual styling
   const edges: Edge[] = useMemo(() => {
+    const inferredLabel: Edge['label'] = options.showLabels
+      ? t('network.inferred', { defaultValue: 'Suggested' })
+      : undefined;
     return data.edges.map((edge) => {
-      const inferred = (
-        edge.data as { inferred?: { confidence?: number } } | undefined
-      )?.inferred;
-      if (edge.type === INFERRED_EDGE_TYPE || inferred) {
-        const confidence = inferred?.confidence ?? edge.strength ?? 0.4;
-        return {
-          id: edge.id,
-          source: edge.source,
-          target: edge.target,
-          label: options.showLabels
-            ? t('network.inferred', { defaultValue: 'Suggested' })
-            : undefined,
-          type: 'straight',
-          animated: false,
-          data: { inferred },
-          style: {
-            stroke: INFERRED_EDGE_COLOR,
-            strokeWidth: 1.5,
-            opacity: 0.35 + confidence * 0.45,
-            strokeDasharray: '4,4',
-          },
-          labelStyle: {
-            fontSize: 9,
-            fill: INFERRED_EDGE_COLOR,
-            fontWeight: 500,
-          },
-          labelBgStyle: { fill: 'var(--background)', fillOpacity: 0.9 },
-        };
-      }
+      const inferredEdge = buildInferredEdge(edge, inferredLabel);
+      if (inferredEdge) return inferredEdge;
 
       const isEmployment =
         edge.type === 'employee_of' || edge.type === 'works_at';

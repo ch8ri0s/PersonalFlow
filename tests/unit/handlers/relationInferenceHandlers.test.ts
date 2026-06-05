@@ -54,7 +54,7 @@ describe('Relation inference IPC handlers', () => {
   });
 
   it('registers the three kg:relation inference channels', () => {
-    expect([...registered.keys()].sort()).toEqual([
+    expect([...registered.keys()].sort((a, b) => a.localeCompare(b))).toEqual([
       'kg:relation:dismissInferred',
       'kg:relation:inferConnections',
       'kg:relation:promoteInferred',

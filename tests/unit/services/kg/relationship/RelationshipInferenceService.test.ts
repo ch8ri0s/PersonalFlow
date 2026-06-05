@@ -146,24 +146,24 @@ class Fixture {
           .map(
             (m) =>
               ({
-                id: m!.id,
+                id: m.id,
                 type: 'Meeting',
-                name: m!.name,
+                name: m.name,
                 properties: {
-                  startAt: m!.startAt,
-                  ...(m!.recurrenceId ? { recurrenceId: m!.recurrenceId } : {}),
-                  ...(m!.unmatchedCount
+                  startAt: m.startAt,
+                  ...(m.recurrenceId ? { recurrenceId: m.recurrenceId } : {}),
+                  ...(m.unmatchedCount
                     ? {
                         unmatchedAttendees: Array.from(
-                          { length: m!.unmatchedCount },
+                          { length: m.unmatchedCount },
                           (_, i) => ({ email: `u${i}@x.test` })
                         ),
                       }
                     : {}),
-                  ...(m!.ambiguousCount
+                  ...(m.ambiguousCount
                     ? {
                         ambiguousAttendees: Object.fromEntries(
-                          Array.from({ length: m!.ambiguousCount }, (_, i) => [
+                          Array.from({ length: m.ambiguousCount }, (_, i) => [
                             `a${i}@x.test`,
                             ['x', 'y'],
                           ])
@@ -245,14 +245,14 @@ describe('RelationshipInferenceService.inferConnections', () => {
   let fx: Fixture;
   beforeEach(() => {
     fx = twoSharedMeetings();
-    fx.meetings.get('m-q3')!.unmatchedCount = 2;
-    fx.meetings.get('m-road')!.unmatchedCount = 4;
+    fx.meetings.get('m-q3').unmatchedCount = 2;
+    fx.meetings.get('m-road').unmatchedCount = 4;
   });
 
   it('surfaces a co-attendance connection for a shared-meeting pair', async () => {
     const result = await fx.build().inferConnections({ contact_id: 'c-mara' });
     expect(result.success).toBe(true);
-    const conns = result.data!;
+    const conns = result.data;
     expect(conns).toHaveLength(1);
     const c = conns[0];
     expect(c.signal_type).toBe('co_attendance');
@@ -279,7 +279,7 @@ describe('RelationshipInferenceService.inferConnections', () => {
       })
       .attend({ contactId: 'c-mara', meetingId: 'm-all' })
       .attend({ contactId: 'c-lena', meetingId: 'm-all' });
-    big.meetings.get('m-all')!.unmatchedCount = 38; // 40 invited > cap 10
+    big.meetings.get('m-all').unmatchedCount = 38; // 40 invited > cap 10
 
     const result = await big.build().inferConnections({ contact_id: 'c-mara' });
     expect(result.success).toBe(true);
@@ -293,13 +293,13 @@ describe('RelationshipInferenceService.inferConnections', () => {
   });
 
   it('flags organizer and recurring links in the breakdown', async () => {
-    fx.meetings.get('m-road')!.recurrenceId = 'series-1';
+    fx.meetings.get('m-road').recurrenceId = 'series-1';
     fx.participation.find(
       (p) => p.contactId === 'c-mara' && p.meetingId === 'm-road'
-    )!.isOrganizer = true;
+    ).isOrganizer = true;
 
     const result = await fx.build().inferConnections({ contact_id: 'c-mara' });
-    const bd = result.data![0].breakdown.co_attendance;
+    const bd = result.data[0].breakdown.co_attendance;
     expect(bd.organizer_link).toBe(true);
     expect(bd.recurring_link).toBe(true);
   });
@@ -307,14 +307,14 @@ describe('RelationshipInferenceService.inferConnections', () => {
   it('scores an organized recurring tie higher than a passive one', async () => {
     const passive = await fx.build().inferConnections({ contact_id: 'c-mara' });
 
-    fx.meetings.get('m-road')!.recurrenceId = 'series-1';
+    fx.meetings.get('m-road').recurrenceId = 'series-1';
     fx.participation.find(
       (p) => p.contactId === 'c-mara' && p.meetingId === 'm-road'
-    )!.isOrganizer = true;
+    ).isOrganizer = true;
     const boosted = await fx.build().inferConnections({ contact_id: 'c-mara' });
 
-    expect(boosted.data![0].confidence).toBeGreaterThan(
-      passive.data![0].confidence
+    expect(boosted.data[0].confidence).toBeGreaterThan(
+      passive.data[0].confidence
     );
   });
 
@@ -327,14 +327,14 @@ describe('RelationshipInferenceService.inferConnections', () => {
   it('does not count a meeting the focal contact declined', async () => {
     fx.participation.find(
       (p) => p.contactId === 'c-mara' && p.meetingId === 'm-road'
-    )!.responseStatus = 'declined';
+    ).responseStatus = 'declined';
     // floor:0 isolates the declined-guard from the confidence threshold —
     // one remaining small/older meeting would otherwise fall below the floor.
     const result = await fx
       .build()
       .inferConnections({ contact_id: 'c-mara', floor: 0 });
     // Only Q3 Planning counts now → one connection, one shared meeting.
-    expect(result.data![0].breakdown.co_attendance.shared_meeting_count).toBe(
+    expect(result.data[0].breakdown.co_attendance.shared_meeting_count).toBe(
       1
     );
   });
@@ -342,11 +342,11 @@ describe('RelationshipInferenceService.inferConnections', () => {
   it('does not count an attendee who declined', async () => {
     fx.participation.find(
       (p) => p.contactId === 'c-tomas' && p.meetingId === 'm-road'
-    )!.responseStatus = 'declined';
+    ).responseStatus = 'declined';
     const result = await fx
       .build()
       .inferConnections({ contact_id: 'c-mara', floor: 0 });
-    expect(result.data![0].breakdown.co_attendance.shared_meeting_count).toBe(
+    expect(result.data[0].breakdown.co_attendance.shared_meeting_count).toBe(
       1
     );
   });
@@ -368,11 +368,11 @@ describe('RelationshipInferenceService.inferConnections', () => {
     const fromTomas = await fx
       .build()
       .inferConnections({ contact_id: 'c-tomas' });
-    expect(fromMara.data![0].from_entity_id).toBe(
-      fromTomas.data![0].from_entity_id
+    expect(fromMara.data[0].from_entity_id).toBe(
+      fromTomas.data[0].from_entity_id
     );
-    expect(fromMara.data![0].to_entity_id).toBe(
-      fromTomas.data![0].to_entity_id
+    expect(fromMara.data[0].to_entity_id).toBe(
+      fromTomas.data[0].to_entity_id
     );
   });
 });
@@ -391,7 +391,7 @@ describe('RelationshipInferenceService.promoteInferred', () => {
     const svc = fx.build();
     const result = await svc.promoteInferred(req, 'user-1');
     expect(result.success).toBe(true);
-    expect(result.data!.already_existed).toBe(false);
+    expect(result.data.already_existed).toBe(false);
     expect(fx.createCalls).toBe(1);
     expect(fx.metAt[0].from).toBe('c-mara'); // canonical min
     expect(fx.metAt[0].to).toBe('c-tomas');
@@ -403,8 +403,8 @@ describe('RelationshipInferenceService.promoteInferred', () => {
     const svc = fx.build();
     const first = await svc.promoteInferred(req, 'user-1');
     const second = await svc.promoteInferred(req, 'user-1');
-    expect(second.data!.already_existed).toBe(true);
-    expect(second.data!.relation_id).toBe(first.data!.relation_id);
+    expect(second.data.already_existed).toBe(true);
+    expect(second.data.relation_id).toBe(first.data.relation_id);
     expect(fx.createCalls).toBe(1);
     expect(
       fx.auditCalls.filter((a) => a === 'relationship_inference.confirmed')
@@ -431,7 +431,7 @@ describe('RelationshipInferenceService.dismissInferred', () => {
     const fx = new Fixture();
     const result = await fx.build().dismissInferred(req, 'user-1');
     expect(result.success).toBe(true);
-    expect(result.data!.suppressed).toBe(true);
+    expect(result.data.suppressed).toBe(true);
     expect(fx.suggestionCreateCalls).toBe(1);
     expect(fx.suggestionDismissCalls).toBe(1);
     expect(fx.auditCalls).toContain('relationship_inference.dismissed');

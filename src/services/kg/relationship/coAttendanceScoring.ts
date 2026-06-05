@@ -37,7 +37,7 @@ export function meetingSize(
     : 0;
   const ambiguous =
     props.ambiguousAttendees && typeof props.ambiguousAttendees === 'object'
-      ? Object.keys(props.ambiguousAttendees as object).length
+      ? Object.keys(props.ambiguousAttendees).length
       : 0;
   return matchedCount + unmatched + ambiguous;
 }
@@ -89,5 +89,6 @@ export function evidenceText(count: number, title: string, at: string): string {
   const noun = count === 1 ? 'meeting' : 'meetings';
   const when = formatMonthYear(at);
   const safeTitle = title || 'a meeting';
-  return `Co-attended ${count} ${noun}, most recently '${safeTitle}'${when ? ` (${when})` : ''}`;
+  const whenSuffix = when ? ` (${when})` : '';
+  return `Co-attended ${count} ${noun}, most recently '${safeTitle}'${whenSuffix}`;
 }

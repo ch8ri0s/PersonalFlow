@@ -367,7 +367,7 @@ export class RelationshipInferenceService implements IRelationshipInferenceServi
     });
     const out = new Set<string>();
     for (const row of rows) {
-      const p = row.payload as Record<string, unknown>;
+      const p = row.payload;
       const from = typeof p.from_entity_id === 'string' ? p.from_entity_id : '';
       const to = typeof p.to_entity_id === 'string' ? p.to_entity_id : '';
       const signal = typeof p.signal_type === 'string' ? p.signal_type : '';

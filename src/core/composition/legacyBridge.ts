@@ -43,9 +43,9 @@ export function toLegacyServices(electron: ElectronServices): Services {
       suggestionRepo: electron.suggestionRepository,
       auditService: new AuditLogService(
         electron.infrastructure.db as never,
-        electron.kgCore.entityService as never
+        electron.kgCore.entityService
       ),
-    }) as never,
+    }),
     kgSearchService: electron.kgCore.searchService,
     kgIntelligenceService: electron.intelligence.intelligenceService as any,
     kgWorkflowService: electron.workflows.workflowService as any,

@@ -33,7 +33,14 @@ export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleClick = () => onClose();
+    // Close on a click outside the menu. Clicks inside are ignored via a
+    // `contains` check rather than `stopPropagation` on the menu element, so
+    // the non-interactive container needs no click handler (a11y).
+    const handleClick = (e: MouseEvent) => {
+      if (e.target instanceof Node && !ref.current?.contains(e.target)) {
+        onClose();
+      }
+    };
     const handleEscape = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     document.addEventListener('click', handleClick);
     document.addEventListener('keydown', handleEscape);
@@ -53,7 +60,6 @@ export const EdgeContextMenu: React.FC<EdgeContextMenuProps> = ({
       aria-label={tGraphMode('contextMenu.inferredLabel')}
       className="fixed z-50 bg-popover text-popover-foreground border rounded-lg shadow-lg py-1 min-w-[220px] max-w-[280px]"
       style={{ left: x, top: y }}
-      onClick={(e) => e.stopPropagation()}
     >
       <div className="px-3 py-2 text-sm font-semibold border-b">
         {tGraphMode('contextMenu.inferredLabel')}

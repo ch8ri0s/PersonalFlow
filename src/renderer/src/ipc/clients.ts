@@ -79,6 +79,7 @@ import type {
   BookmarkDirectOperations,
   RelationDirectOperations,
 } from './operations/graphOperations';
+import type { RelationOperations } from './operations/relationOperations';
 import type {
   VersionDirectOperations,
   UserDirectOperations,
@@ -362,12 +363,14 @@ export const relationDirectClient =
  * Uses invoke pattern for kg:relation:* channels.
  * Used for batch operations not available on the direct relation API.
  */
-export const kgRelationClient = createIPCClient<{
-  getBatch: (params: {
-    entity_ids: string[];
-    relation_types: string[];
-  }) => Promise<ServiceResult<Record<string, unknown[]>>>;
-}>('kg:relation', defaultConfig);
+export const kgRelationClient = createIPCClient<
+  RelationOperations & {
+    getBatch: (params: {
+      entity_ids: string[];
+      relation_types: string[];
+    }) => Promise<ServiceResult<Record<string, unknown[]>>>;
+  }
+>('kg:relation', defaultConfig);
 
 /**
  * KG Entity Invoke Client

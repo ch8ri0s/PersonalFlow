@@ -32,7 +32,10 @@ import {
 } from '../../hooks';
 import { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 import { EntityContextMenu } from './EntityContextMenu';
+import { EdgeContextMenu } from './EdgeContextMenu';
 import { EntityDetailsModal } from './EntityDetailsModal';
+import { kgRelationClient } from '../../ipc/clients';
+import { logger } from '../../utils/logger';
 
 export function getNodeInitials(label: string, entityType: string): string {
   if (entityType === 'Tag') return '#';
@@ -340,6 +343,8 @@ interface ReactFlowGraphProps {
   options?: GraphOptions;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
+  /** Called after an inferred edge is confirmed/dismissed so the parent can refetch. */
+  onInferredChanged?: () => void;
 }
 
 export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
@@ -347,6 +352,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   options = {},
   onNodeClick,
   onNodeDoubleClick: onNodeDoubleClickProp,
+  onInferredChanged,
 }) => {
   const { tAccessibility } = useTranslation();
   const [selectedEntity, setSelectedEntity] = useState<EntityNodeData | null>(
@@ -407,10 +413,13 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     nodes,
     edges,
     contextMenu,
+    edgeContextMenu,
     handleNodeClick,
     handleNodeContextMenu,
+    handleEdgeContextMenu,
     handlePaneClick,
     closeContextMenu,
+    closeEdgeContextMenu,
     onNodesChange,
     onEdgesChange,
   } = useGraphInteractions(initialNodes, initialEdges, onNodeClick);
@@ -458,6 +467,59 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     }
   }, [contextMenu.node, navigateToEntity, closeContextMenu]);
 
+  // Inferred-edge actions
+  type InferredEdgeData = {
+    inferred?: {
+      signalType: 'co_attendance';
+      confidence: number;
+      evidence: string;
+    };
+  };
+  const getInferred = (edge: typeof edgeContextMenu.edge) =>
+    (edge?.data as InferredEdgeData | undefined)?.inferred;
+
+  const handleConfirmInferred = useCallback(async () => {
+    const edge = edgeContextMenu.edge;
+    const inferred = (edge?.data as InferredEdgeData | undefined)?.inferred;
+    if (!edge || !inferred) return;
+    closeEdgeContextMenu();
+    try {
+      await kgRelationClient.promoteInferred({
+        fromEntityId: edge.source,
+        toEntityId: edge.target,
+        signalType: inferred.signalType,
+        confidence: inferred.confidence,
+        evidence: inferred.evidence,
+      });
+    } catch (err) {
+      logger.error('Failed to confirm inferred connection', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    onEdgesChange([{ type: 'remove', id: edge.id }]);
+    onInferredChanged?.();
+  }, [edgeContextMenu.edge, closeEdgeContextMenu, onEdgesChange, onInferredChanged]);
+
+  const handleDismissInferred = useCallback(async () => {
+    const edge = edgeContextMenu.edge;
+    const inferred = (edge?.data as InferredEdgeData | undefined)?.inferred;
+    if (!edge || !inferred) return;
+    closeEdgeContextMenu();
+    try {
+      await kgRelationClient.dismissInferred({
+        fromEntityId: edge.source,
+        toEntityId: edge.target,
+        signalType: inferred.signalType,
+      });
+    } catch (err) {
+      logger.error('Failed to dismiss inferred connection', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    onEdgesChange([{ type: 'remove', id: edge.id }]);
+    onInferredChanged?.();
+  }, [edgeContextMenu.edge, closeEdgeContextMenu, onEdgesChange, onInferredChanged]);
+
   return (
     <div
       ref={containerRef}
@@ -475,6 +537,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
           onNodeContextMenu={handleNodeContextMenu}
+          onEdgeContextMenu={handleEdgeContextMenu}
           onPaneClick={handlePaneClick}
           onInit={handleInit}
           nodeTypes={nodeTypes}
@@ -505,6 +568,20 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
             onClose={closeContextMenu}
             onViewDetails={handleViewDetails}
             onNavigate={handleNavigateToEntity}
+          />
+        )}
+
+      {/* Inferred-edge Context Menu */}
+      {edgeContextMenu.edge &&
+        edgeContextMenu.position &&
+        getInferred(edgeContextMenu.edge) && (
+          <EdgeContextMenu
+            x={edgeContextMenu.position.x}
+            y={edgeContextMenu.position.y}
+            evidence={getInferred(edgeContextMenu.edge)!.evidence}
+            onClose={closeEdgeContextMenu}
+            onConfirm={handleConfirmInferred}
+            onDismiss={handleDismissInferred}
           />
         )}
 

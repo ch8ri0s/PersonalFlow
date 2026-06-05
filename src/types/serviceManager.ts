@@ -32,6 +32,7 @@ export interface Services {
   // THE 7 CORE KNOWLEDGE GRAPH SERVICES
   kgEntityService: any | null; // EntityService - handles all entity CRUD
   kgRelationshipService: any | null; // RelationshipService - handles all relationships
+  kgRelationshipInferenceService: any | null; // RelationshipInferenceService - co-attendance inference (infer/promote/dismiss)
   kgSearchService: any | null; // SearchService - unified search
   kgIntelligenceService: any | null; // IntelligenceService - AI/ML features
   kgWorkflowService: any | null; // AIWorkflowService - AI workflow execution and entity extraction

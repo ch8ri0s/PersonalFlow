@@ -19,6 +19,7 @@ import { userSessionManager } from '../../utils/userSessionManager';
 // Import all migrated handler modules (Factory Pattern)
 import { registerEntityHandlers } from './migrated/entityHandlers';
 import { registerRelationHandlers } from './migrated/relationHandlers';
+import { registerRelationInferenceHandlers } from './migrated/relationInferenceHandlers';
 import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
@@ -119,6 +120,12 @@ function registerCoreHandlers(
     'Relation handlers',
     factory,
     registerRelationHandlers,
+    services
+  );
+  registerAndLog(
+    'Relation inference handlers',
+    factory,
+    registerRelationInferenceHandlers,
     services
   );
   registerAndLog('Search handlers', factory, registerSearchHandlers, services);

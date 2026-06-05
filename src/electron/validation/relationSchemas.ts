@@ -65,6 +65,32 @@ export const relationQuerySchema = z.object({
   offset: z.number().int().nonnegative().optional(),
 });
 
+// ── Inferred connections (co-attendance, slice 1) ──────────────────────────
+
+/** Single inference signal in slice 1. */
+export const inferredSignalTypeSchema = z.enum(['co_attendance']);
+
+export const inferConnectionsSchema = z.object({
+  contact_id: uuidSchema,
+  size_cap: z.number().int().positive().max(1000).optional(),
+  floor: z.number().min(0).max(1).optional(),
+  half_life_months: z.number().positive().max(120).optional(),
+});
+
+export const promoteInferredSchema = z.object({
+  from_entity_id: uuidSchema,
+  to_entity_id: uuidSchema,
+  signal_type: inferredSignalTypeSchema,
+  confidence: z.number().min(0).max(1),
+  evidence: z.string().max(2000),
+});
+
+export const dismissInferredSchema = z.object({
+  from_entity_id: uuidSchema,
+  to_entity_id: uuidSchema,
+  signal_type: inferredSignalTypeSchema,
+});
+
 export const relationSchemas = {
   create: relationCreateSchema,
   get: relationGetSchema,
@@ -72,4 +98,7 @@ export const relationSchemas = {
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,
+  inferConnections: inferConnectionsSchema,
+  promoteInferred: promoteInferredSchema,
+  dismissInferred: dismissInferredSchema,
 };

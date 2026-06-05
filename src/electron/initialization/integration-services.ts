@@ -21,6 +21,7 @@ import { NavigationTrackingService } from '../../services/kg/NavigationTrackingS
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { NetworkStatusService } from '../../services/NetworkStatusService';
 import { OfflineQueueService } from '../../services/OfflineQueueService';
+import { OfflineQueueRepository } from '../../repositories/OfflineQueueRepository';
 import { PluginRegistry } from '../../plugins/core/PluginRegistry';
 import { createPluginContext } from '../../plugins/core/PluginContextFactory';
 import { GmailPlugin } from '../../plugins/gmail/index';
@@ -98,7 +99,9 @@ export async function initializeIntegrationServices(
 
   // --- Core services (NOT plugin candidates — stay here permanently) ---
   const networkStatusService = new NetworkStatusService();
-  const offlineQueueService = new OfflineQueueService(networkStatusService);
+  const offlineQueueService = new OfflineQueueService(networkStatusService, {
+    repository: new OfflineQueueRepository(db),
+  });
 
   await Promise.all([
     opikService.initialize(),

@@ -205,4 +205,18 @@ export interface IRelationRepository extends IRepository<
   validateRelation(
     data: RelationCreateData | RelationUpdateData
   ): Promise<{ valid: boolean; errors: string[] }>;
+
+  /**
+   * Count direct (depth-1) connections grouped by relation type, counting
+   * relations in either direction (from or to the entity).
+   */
+  getBidirectionalCountByType(
+    entityId: string
+  ): Array<{ relation_type: string; count: number }>;
+
+  /**
+   * Count distinct second-degree (depth-2) connections for an entity,
+   * excluding the source entity itself.
+   */
+  getSecondDegreeConnectionCount(entityId: string): number;
 }

@@ -55,6 +55,22 @@ import type { IVectorRepository } from '../../src/repositories/interfaces/IVecto
 export function createDatabaseWrapper(db: Database): any {
   return {
     db: db, // The raw better-sqlite3 instance
+    // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
+    // that route reads/writes through IDatabaseAccess.get/all/run (rather than
+    // the raw .db.prepare() primitive) work against the test database.
+    get: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params && params.length > 0 ? stmt.get(...params) : stmt.get();
+    },
+    all: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params && params.length > 0 ? stmt.all(...params) : stmt.all();
+    },
+    run: async (sql: string, params?: any[]) => {
+      const stmt = db.prepare(sql);
+      return params && params.length > 0 ? stmt.run(...params) : stmt.run();
+    },
+    prepare: (sql: string) => db.prepare(sql),
     isConnected: () => true,
     initialize: async () => {},
     shutdown: async () => {},

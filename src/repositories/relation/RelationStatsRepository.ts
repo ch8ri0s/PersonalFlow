@@ -95,4 +95,53 @@ export class RelationStatsRepository extends BaseRelationSliceRepository {
       outgoing: outgoingCount,
     };
   }
+
+  /**
+   * Count direct (depth-1) connections grouped by relation type, counting
+   * relations in either direction (from or to the entity). Soft-deleted
+   * relations (is_current = 0) are excluded.
+   * Migrated from NetworkSearchService.getNetworkStats.
+   */
+  getBidirectionalCountByType(
+    entityId: string
+  ): Array<{ relation_type: string; count: number }> {
+    return this.executeQuery<{ relation_type: string; count: number }>(
+      `SELECT relation_type, COUNT(*) as count
+       FROM relations
+       WHERE (from_entity_id = ? OR to_entity_id = ?)
+         AND is_current = 1
+       GROUP BY relation_type`,
+      [entityId, entityId]
+    );
+  }
+
+  /**
+   * Count distinct second-degree (depth-2) connections for an entity via a
+   * self-join CTE, excluding the source entity itself. Soft-deleted relations
+   * (is_current = 0) are excluded. Returns 0 when there are no matches.
+   * Migrated from NetworkSearchService.getNetworkStats.
+   */
+  getSecondDegreeConnectionCount(entityId: string): number {
+    const result = this.executeQueryOne<{ depth2_count: number }>(
+      `SELECT COUNT(DISTINCT CASE
+         WHEN r2.from_entity_id = r1.to_entity_id THEN r2.to_entity_id
+         WHEN r2.to_entity_id = r1.to_entity_id THEN r2.from_entity_id
+         WHEN r2.from_entity_id = r1.from_entity_id THEN r2.to_entity_id
+         WHEN r2.to_entity_id = r1.from_entity_id THEN r2.from_entity_id
+       END) as depth2_count
+       FROM relations r1
+       JOIN relations r2 ON (
+         (r1.to_entity_id = r2.from_entity_id OR r1.to_entity_id = r2.to_entity_id) OR
+         (r1.from_entity_id = r2.from_entity_id OR r1.from_entity_id = r2.to_entity_id)
+       )
+       WHERE (r1.from_entity_id = ? OR r1.to_entity_id = ?)
+         AND r1.is_current = 1
+         AND r2.is_current = 1
+         AND r2.from_entity_id != ?
+         AND r2.to_entity_id != ?`,
+      [entityId, entityId, entityId, entityId]
+    );
+
+    return result?.depth2_count ?? 0;
+  }
 }

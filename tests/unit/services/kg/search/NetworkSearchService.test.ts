@@ -447,6 +447,28 @@ describe('NetworkSearchService', () => {
       expect(result.data?.totalConnections).toBe(4);
       expect(result.data?.connectionsByType).toHaveProperty('works_at');
       expect(result.data?.connectionsByType).toHaveProperty('knows');
+      // depth2 return path now flows through RelationStatsRepository
+      expect(result.data?.depth2Count).toBe(5);
+    });
+
+    it('should normalize empty results to zeroed stats', async () => {
+      // Arrange
+      const entityId = 'isolated-1';
+
+      mockDb.db.prepare.mockReturnValue({
+        get: vi.fn().mockReturnValue({ depth2_count: 0 }),
+        all: vi.fn().mockReturnValue([]),
+      });
+
+      // Act
+      const result = await service.getNetworkStats(entityId);
+
+      // Assert: empty accumulator + ?? 0 normalization branches
+      expect(result.success).toBe(true);
+      expect(result.data?.totalConnections).toBe(0);
+      expect(result.data?.connectionsByType).toEqual({});
+      expect(result.data?.depth1Count).toBe(0);
+      expect(result.data?.depth2Count).toBe(0);
     });
   });
 

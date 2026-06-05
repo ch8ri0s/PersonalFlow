@@ -12,6 +12,8 @@ import { trackSearchOperation } from '../../../utils/metrics';
 import { logService } from '../../../utils/logging';
 import { RowTransformers } from './helpers/RowTransformers';
 import { EntitySearchHelpers } from './helpers/EntitySearchHelpers';
+import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
+import { RelationQueryRepository } from '../../../repositories/relation/RelationQueryRepository';
 import {
   CompanyDashboardHelper,
   type CompanyDashboardOptions,
@@ -42,18 +44,18 @@ export type { CompanyDashboardOptions, CompanyDashboardItem };
  * Handles entity-specific search operations and queries
  */
 export class EntitySearchService extends BaseService {
+  // TODO(db-harmonize Phase 2): retire once findByProperty/searchByExactName/getCompanyDashboard migrate
   private stmtCache: Map<string, any> = new Map();
-  private allowedOrderColumns: Set<string> = new Set([
-    'name',
-    'type',
-    'created_at',
-    'updated_at',
-    'confidence',
-  ]);
-  private allowedOrderDirections: Set<string> = new Set(['ASC', 'DESC']);
+  private entityQueryRepo: EntityQueryRepository;
+  private relationQueryRepo: RelationQueryRepository;
 
   constructor(db: IDatabaseAccess) {
     super('EntitySearchService', db as any);
+    // Canonical repository access seam — both sub-repos accept the SAME
+    // IDatabaseAccess passed in and extend BaseRepository, so the service no
+    // longer touches `this.db.db.prepare` for these reads.
+    this.entityQueryRepo = new EntityQueryRepository(db);
+    this.relationQueryRepo = new RelationQueryRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -78,27 +80,10 @@ export class EntitySearchService extends BaseService {
 
   /**
    * Clear prepared statement cache
+   * TODO(db-harmonize Phase 2): retire once findByProperty/searchByExactName/getCompanyDashboard migrate
    */
   clearStatementCache(): void {
     this.stmtCache.clear();
-  }
-
-  /**
-   * Validate ORDER BY column against allowlist
-   * @param column Column name to validate
-   * @returns true if allowed, false otherwise
-   */
-  private validateOrderColumn(column: string): boolean {
-    return this.allowedOrderColumns.has(column);
-  }
-
-  /**
-   * Validate ORDER BY direction against allowlist
-   * @param direction Direction to validate
-   * @returns true if allowed, false otherwise
-   */
-  private validateOrderDirection(direction: string): boolean {
-    return this.allowedOrderDirections.has(direction.toUpperCase());
   }
 
   /**
@@ -147,59 +132,22 @@ export class EntitySearchService extends BaseService {
     });
   }
 
-  private executeSearchQuery(options: SearchOptions): any[] {
-    const {
-      query,
-      entity_types,
-      limit = 50,
-      offset = 0,
-      confidence_threshold = 0.1,
-    } = options;
-
-    let sql = `
-      SELECT DISTINCT e.*,
-             CASE
-               WHEN e.name LIKE ? THEN 10
-               WHEN json_extract(e.properties, '$') LIKE ? THEN 5
-               ELSE 1
-             END as score
-      FROM entities e
-      WHERE e.is_current = 1
-        AND e.confidence >= ?
-        AND (e.name LIKE ? OR json_extract(e.properties, '$') LIKE ?)
-    `;
-
-    const params: any[] = [
-      `%${query}%`,
-      `%${query}%`,
-      confidence_threshold,
-      `%${query}%`,
-      `%${query}%`,
-    ];
-
-    if (entity_types && entity_types.length > 0) {
-      sql += ` AND e.type IN (${entity_types.map(() => '?').join(',')})`;
-      params.push(...entity_types);
-    }
-
-    sql += ` ORDER BY score DESC, e.name ASC LIMIT ? OFFSET ?`;
-    params.push(limit, offset);
-
-    const stmt = this.prepare(sql);
-    return stmt.all(...params) as any[];
+  private executeSearchQuery(
+    options: SearchOptions
+  ): Array<{ entity: Entity; score: number }> {
+    return this.entityQueryRepo.searchScored(options);
   }
 
   private async buildSearchResults(
-    rows: any[],
+    rows: Array<{ entity: Entity; score: number }>,
     options: SearchOptions
   ): Promise<SearchResult[]> {
     const results: SearchResult[] = [];
 
-    for (const row of rows) {
-      const entity = RowTransformers.rowToEntity(row);
+    for (const { entity, score } of rows) {
       const searchResult: SearchResult = {
         entity,
-        score: row.score,
+        score,
       };
 
       if (options.include_relations) {
@@ -213,19 +161,7 @@ export class EntitySearchService extends BaseService {
   }
 
   private async fetchEntityRelations(entityId: string): Promise<Relation[]> {
-    const relationSql = `
-      SELECT * FROM relations
-      WHERE (from_entity_id = ? OR to_entity_id = ?)
-        AND is_current = 1
-      ORDER BY strength DESC
-      LIMIT 10
-    `;
-    const relationRows = this.db!.db.prepare(relationSql).all(
-      entityId,
-      entityId
-    ) as any[];
-
-    return relationRows.map(RowTransformers.rowToRelation);
+    return this.relationQueryRepo.findActiveForEntity(entityId);
   }
 
   private logSearchCompletion(
@@ -257,117 +193,18 @@ export class EntitySearchService extends BaseService {
     const reqContext = context || this.createDefaultContext('searchEntities');
 
     return this.withRetryAndContext(
-      async () => {
-        const { baseSQL, baseParams } = this.buildEntityQuerySQL(query);
-        const stmt = this.db!.db.prepare(baseSQL);
-        let rows = stmt.all(...baseParams) as any[];
-
-        rows = this.applyManualFilters(query, rows);
-        return rows.map((row) => RowTransformers.rowToEntity(row));
-      },
+      async () =>
+        this.entityQueryRepo.searchByEntityQuery({
+          ...query,
+          // EntityQuery.source widens to (string|undefined)[]; the repo expects string[].
+          // Drop any undefined entries (the array should never legitimately contain them).
+          source: Array.isArray(query.source)
+            ? query.source.filter((s): s is string => s !== undefined)
+            : query.source,
+        }),
       'searchEntities',
       reqContext
     );
-  }
-
-  private buildEntityQuerySQL(query: EntityQuery): {
-    baseSQL: string;
-    baseParams: any[];
-  } {
-    let baseSQL = `SELECT * FROM entities WHERE is_current = 1`;
-    const baseParams: any[] = [];
-
-    baseSQL = this.addNameFilter(query, baseSQL, baseParams);
-    baseSQL = this.addConfidenceFilter(query, baseSQL, baseParams);
-    baseSQL = this.addSourceFilter(query, baseSQL, baseParams);
-    baseSQL = this.addObservationsFilter(query, baseSQL);
-    baseSQL = this.addOrdering(query, baseSQL);
-
-    return { baseSQL, baseParams };
-  }
-
-  private addNameFilter(
-    query: EntityQuery,
-    baseSQL: string,
-    baseParams: any[]
-  ): string {
-    if (query.name_contains) {
-      baseParams.push(`%${query.name_contains}%`);
-      return baseSQL + ` AND name LIKE ?`;
-    }
-    return baseSQL;
-  }
-
-  private addConfidenceFilter(
-    query: EntityQuery,
-    baseSQL: string,
-    baseParams: any[]
-  ): string {
-    if (query.confidence_min !== undefined) {
-      baseParams.push(query.confidence_min);
-      return baseSQL + ` AND confidence >= ?`;
-    }
-    return baseSQL;
-  }
-
-  private addSourceFilter(
-    query: EntityQuery,
-    baseSQL: string,
-    baseParams: any[]
-  ): string {
-    if (query.source) {
-      const sources = Array.isArray(query.source)
-        ? query.source
-        : [query.source];
-      baseParams.push(...sources);
-      return baseSQL + ` AND source IN (${sources.map(() => '?').join(',')})`;
-    }
-    return baseSQL;
-  }
-
-  private addObservationsFilter(query: EntityQuery, baseSQL: string): string {
-    if (query.has_observations !== undefined) {
-      if (query.has_observations) {
-        return (
-          baseSQL +
-          ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
-        );
-      }
-      return (
-        baseSQL +
-        ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
-      );
-    }
-    return baseSQL;
-  }
-
-  private addOrdering(query: EntityQuery, baseSQL: string): string {
-    if (query.order_by && this.validateOrderColumn(query.order_by)) {
-      const direction =
-        query.order_direction &&
-        this.validateOrderDirection(query.order_direction)
-          ? query.order_direction
-          : 'DESC';
-      return baseSQL + ` ORDER BY ${query.order_by} ${direction}`;
-    }
-    return baseSQL + ` ORDER BY created_at DESC`;
-  }
-
-  private applyManualFilters(query: EntityQuery, rows: any[]): any[] {
-    // CRITICAL WORKAROUND: better-sqlite3-multiple-ciphers has a bug where WHERE type = ?
-    // returns wrong entities. We must filter manually in JavaScript.
-    if (query.type) {
-      const types = Array.isArray(query.type) ? query.type : [query.type];
-      rows = rows.filter((row: any) => types.includes(row.type));
-    }
-
-    // Manual pagination (after filtering)
-    if (query.limit) {
-      const offset = query.offset || 0;
-      rows = rows.slice(offset, offset + query.limit);
-    }
-
-    return rows;
   }
 
   /**

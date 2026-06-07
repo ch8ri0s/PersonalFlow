@@ -27,7 +27,7 @@ export function formatDate(
 
   try {
     const date = new Date(dateInput);
-    if (isNaN(date.getTime())) return '—';
+    if (Number.isNaN(date.getTime())) return '—';
     return date.toLocaleDateString();
   } catch {
     return '—';

@@ -13,6 +13,10 @@ import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
 import { SigmaEventHandlers } from './SigmaEventHandlers';
 import { EntityContextMenu } from './EntityContextMenu';
+import { EdgeContextMenu } from './EdgeContextMenu';
+import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
+import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
+import { drawCommunityHalos } from './drawCommunityHalos';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
@@ -27,20 +31,6 @@ import { useUIStore } from '../../stores/uiStore';
 import { drawDashedEdges } from './drawDashedEdges';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
-
-/** Community halo color palette — cycled by communityId % COMMUNITY_COLORS.length */
-const COMMUNITY_COLORS = [
-  '#3b82f6',
-  '#8b5cf6',
-  '#f59e0b',
-  '#10b981',
-  '#ec4899',
-  '#06b6d4',
-  '#f97316',
-  '#84cc16',
-  '#a855f7',
-  '#14b8a6',
-];
 
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {
@@ -199,6 +189,21 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     [stableSeedNodes]
   );
 
+  // Inferred (suggested) co-attendance edges — overlaid for the selected contact.
+  const {
+    selectContact: selectInferredContact,
+    clear: clearInferred,
+    edgeMenu: inferredEdgeMenu,
+    closeEdgeMenu: closeInferredEdgeMenu,
+    handleConfirm: confirmInferred,
+    handleDismiss: dismissInferred,
+    attachContextMenu: attachInferredContextMenu,
+  } = useSigmaInferredEdges({
+    graph: expandCollapse.graph,
+    sigmaRef,
+    hasSeedNodes,
+  });
+
   // Expose resetToSeedView to parent via ref
   useEffect(() => {
     if (resetToSeedRef) {
@@ -338,9 +343,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         expandCollapse.selectNode(nodeId); // dim non-neighbors immediately
         expandCollapse.handleNodeClick(nodeId); // expand/collapse (async)
       }
+      // Overlay inferred (suggested) connections for the selected contact only.
+      const { entityType } = resolveNodeMeta(nodeId);
+      selectInferredContact(entityType === 'Contact' ? nodeId : null);
       onNodeClick?.(nodeId);
     },
-    [hasSeedNodes, expandCollapse, onNodeClick]
+    [
+      hasSeedNodes,
+      expandCollapse,
+      onNodeClick,
+      resolveNodeMeta,
+      selectInferredContact,
+    ]
   );
 
   // Double-click: navigate to entity detail page
@@ -372,7 +386,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       expandCollapse.clearAllDimming();
     }
     setContextMenu(null);
-  }, [hasSeedNodes, expandCollapse]);
+    clearInferred();
+  }, [hasSeedNodes, expandCollapse, clearInferred]);
 
   // Keep handler refs current so sigma event callbacks always call latest versions
   useEffect(() => {
@@ -525,7 +540,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           }
           res.color = '#10b981'; // teal for current employment
           res.size = 2.5;
-        } else if (relationType === 'tagged_with' || relationType === 'knows') {
+        } else if (
+          relationType === 'tagged_with' ||
+          relationType === 'knows' ||
+          relationType === INFERRED_EDGE_TYPE
+        ) {
           // Hide from WebGL — drawn as dashed/dotted lines on canvas overlay
           res.hidden = true;
           return res;
@@ -579,6 +598,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       handlePaneClickRef.current();
     });
 
+    // ── Right-click on inferred (suggested) edges ──
+    // Inferred edges are hidden from WebGL (drawn on the dashed overlay), so
+    // Sigma's native edge events never fire — the hook binds a DOM contextmenu
+    // listener that hit-tests them and opens the Confirm/Dismiss menu.
+    const detachInferredContextMenu = attachInferredContextMenu(
+      containerRef.current,
+      renderer
+    );
+
     // ── Node drag ──
     let draggedNode: string | null = null;
     let isDragging = false;
@@ -617,126 +645,17 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       };
     }
 
-    // ── Community halo overlay ──
-    // Redraws SVG ellipses after every Sigma render pass.
-    let haloSvgW = 0;
-    let haloSvgH = 0;
-    const clearSvg = (svg: SVGSVGElement) => {
-      while (svg.firstChild) svg.removeChild(svg.firstChild);
-    };
-    const redrawHalos = () => {
-      const svg = halosRef.current;
-      if (!svg) return;
-
-      // No halos in Tags mode — layered bands provide visual grouping
-      const activeFilter = filterOptionsRef.current?.filterByRelationType;
-      const isTagsMode = activeFilter?.includes('tagged_with') === true;
-      if (isTagsMode) {
-        clearSvg(svg);
-        return;
-      }
-
-      // Sync SVG dimensions to Sigma container (only when changed to avoid forced layout every frame)
-      const container = containerRef.current;
-      if (container) {
-        const w = container.offsetWidth;
-        const h = container.offsetHeight;
-        if (w !== haloSvgW || h !== haloSvgH) {
-          haloSvgW = w;
-          haloSvgH = h;
-          svg.setAttribute('width', String(w));
-          svg.setAttribute('height', String(h));
-        }
-      }
-
-      // Group visible nodes by communityId
-      const communityNodes = new Map<number, string[]>();
-      graph.forEachNode((id, attrs) => {
-        if (attrs.hidden) return;
-        const cid = attrs.communityId as number | undefined;
-        if (cid === undefined || cid === -1) return;
-        if (!communityNodes.has(cid)) communityNodes.set(cid, []);
-        communityNodes.get(cid)!.push(id);
-      });
-
-      // Clear previous halos
-      clearSvg(svg);
-
-      const PADDING = 20;
-      communityNodes.forEach((nodeIds, cid) => {
-        if (nodeIds.length < 2) return; // skip singletons
-
-        let minX = Infinity,
-          minY = Infinity,
-          maxX = -Infinity,
-          maxY = -Infinity;
-
-        for (const id of nodeIds) {
-          const gx = graph.getNodeAttribute(id, 'x') as number;
-          const gy = graph.getNodeAttribute(id, 'y') as number;
-          const vp = renderer.graphToViewport({ x: gx, y: gy });
-          if (vp.x < minX) minX = vp.x;
-          if (vp.y < minY) minY = vp.y;
-          if (vp.x > maxX) maxX = vp.x;
-          if (vp.y > maxY) maxY = vp.y;
-        }
-
-        const cx = (minX + maxX) / 2;
-        const cy = (minY + maxY) / 2;
-        const rx = Math.max((maxX - minX) / 2 + PADDING, PADDING);
-        const ry = Math.max((maxY - minY) / 2 + PADDING, PADDING);
-        const color = COMMUNITY_COLORS[cid % COMMUNITY_COLORS.length];
-
-        const ellipse = document.createElementNS(
-          'http://www.w3.org/2000/svg',
-          'ellipse'
-        );
-        ellipse.setAttribute('cx', String(cx));
-        ellipse.setAttribute('cy', String(cy));
-        ellipse.setAttribute('rx', String(rx));
-        ellipse.setAttribute('ry', String(ry));
-        ellipse.setAttribute('fill', color);
-        ellipse.setAttribute('fill-opacity', '0.08');
-        ellipse.setAttribute('stroke', color);
-        ellipse.setAttribute('stroke-opacity', '0.20');
-        ellipse.setAttribute('stroke-width', '1.5');
-        ellipse.setAttribute('stroke-dasharray', '5,3');
-        svg.appendChild(ellipse);
-      });
-
-      // Draw bridge glow rings (amber circles behind bridge nodes)
-      graph.forEachNode((id, attrs) => {
-        if (attrs.hidden || attrs.isBridge !== true) return;
-        const gx = attrs.x as number | undefined;
-        const gy = attrs.y as number | undefined;
-        const nodeSize = attrs.size as number | undefined;
-        // Skip nodes that haven't been positioned by layout yet
-        if (gx == null || gy == null || nodeSize == null) return;
-        if (!isFinite(gx) || !isFinite(gy) || !isFinite(nodeSize)) return;
-        const vp = renderer.graphToViewport({ x: gx, y: gy });
-        // Divide by ratio so the glow ring tracks the visual node size at all zoom levels
-        const cameraRatio = renderer.getCamera().ratio;
-        const glowR =
-          cameraRatio > 0 ? (nodeSize * 1.8) / cameraRatio : nodeSize * 1.8;
-
-        const circle = document.createElementNS(
-          'http://www.w3.org/2000/svg',
-          'circle'
-        );
-        circle.setAttribute('cx', String(vp.x));
-        circle.setAttribute('cy', String(vp.y));
-        circle.setAttribute('r', String(Math.max(glowR, 6)));
-        circle.setAttribute('fill', '#f59e0b');
-        circle.setAttribute('fill-opacity', '0.25');
-        circle.setAttribute('stroke', '#f59e0b');
-        circle.setAttribute('stroke-opacity', '0.50');
-        circle.setAttribute('stroke-width', '1');
-        svg.appendChild(circle);
-      });
-    };
-
+    // ── Overlays (community halos + dashed edges), redrawn each frame ──
+    const haloSizeCache = { w: 0, h: 0 };
     const redrawOverlays = () => {
-      redrawHalos();
+      drawCommunityHalos({
+        svg: halosRef.current,
+        container: containerRef.current,
+        graph,
+        renderer,
+        filterByRelationType: filterOptionsRef.current?.filterByRelationType,
+        sizeCache: haloSizeCache,
+      });
       drawDashedEdges({
         canvas: dashCanvasRef.current,
         container: containerRef.current,
@@ -751,6 +670,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     logger.info('SigmaGraphCanvas: Sigma WebGL renderer created');
 
     return () => {
+      detachInferredContextMenu();
       renderer.off('afterRender', redrawOverlays);
       renderer.kill();
       sigmaRef.current = null;
@@ -846,6 +766,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
             );
             setContextMenu(null);
           }}
+        />
+      )}
+
+      {/* Inferred-edge Confirm/Dismiss menu (dashed suggested connections) */}
+      {inferredEdgeMenu && (
+        <EdgeContextMenu
+          x={inferredEdgeMenu.x}
+          y={inferredEdgeMenu.y}
+          evidence={inferredEdgeMenu.ref.evidence}
+          onClose={closeInferredEdgeMenu}
+          onConfirm={confirmInferred}
+          onDismiss={dismissInferred}
         />
       )}
     </div>

@@ -7,6 +7,7 @@
 
 import type Sigma from 'sigma';
 import type { MultiGraph } from 'graphology';
+import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
 
 /** Edge style config per relation type that needs canvas overlay rendering. */
 interface OverlayEdgeStyle {
@@ -19,6 +20,7 @@ const OVERLAY_STYLES: Record<string, OverlayEdgeStyle> = {
   tagged_with: { dash: [6, 4], color: '#ec4899', width: 2.0 }, // pink dashed
   knows: { dash: [2, 3], color: '#94a3b8', width: 1.5 }, // gray dotted
   works_at_former: { dash: [6, 4], color: '#10b98199', width: 1.5 }, // teal dashed, 60% opacity
+  [INFERRED_EDGE_TYPE]: { dash: [4, 4], color: '#6366f1', width: 1.5 }, // indigo dashed — suggested
 };
 
 /**
@@ -61,6 +63,8 @@ export function drawDashedEdges(options: {
       style = OVERLAY_STYLES.tagged_with;
     } else if (relationType === 'knows') {
       style = OVERLAY_STYLES.knows;
+    } else if (relationType === INFERRED_EDGE_TYPE) {
+      style = OVERLAY_STYLES[INFERRED_EDGE_TYPE];
     }
 
     if (!style) return;

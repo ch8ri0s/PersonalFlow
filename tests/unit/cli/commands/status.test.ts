@@ -3,15 +3,13 @@ import { runStatus } from '../../../../src/cli/commands/status';
 
 describe('runStatus', () => {
   const mockServices = {
+    // Canonical IDatabaseAccess seam: runStatus now calls services.db.get(sql)
+    // instead of reaching through to the raw better-sqlite3 handle.
     db: {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          get: vi
-            .fn()
-            .mockReturnValueOnce({ count: 16482 }) // entities
-            .mockReturnValueOnce({ count: 8291 }), // relations
-        }),
-      },
+      get: vi
+        .fn()
+        .mockResolvedValueOnce({ count: 16482 }) // entities
+        .mockResolvedValueOnce({ count: 8291 }), // relations
     },
     settingsService: {},
     entityService: {},

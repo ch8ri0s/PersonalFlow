@@ -154,6 +154,22 @@ export class EntityRepositoryFacade
   findWithoutEmbeddings(type?: string, limit: number = 100): Promise<Entity[]> {
     return this.embeddingRepo.findWithoutEmbeddings(type, limit);
   }
+  findNeedingEmbeddings(options?: {
+    entityTypes?: string[];
+    limit?: number;
+    includeRetries?: boolean;
+  }): Promise<Entity[]> {
+    return this.embeddingRepo.findNeedingEmbeddings(options);
+  }
+  getEmbeddingCoverage(entityTypes: string[]): Promise<{
+    total: number;
+    withEmbeddings: number;
+    pending: number;
+    failed: number;
+    none: number;
+  }> {
+    return this.embeddingRepo.getEmbeddingCoverage(entityTypes);
+  }
   updateEmbeddingStatus(
     id: string,
     status: 'none' | 'pending' | 'ready' | 'failed'

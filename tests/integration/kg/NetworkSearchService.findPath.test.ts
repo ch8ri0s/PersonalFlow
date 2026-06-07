@@ -362,6 +362,68 @@ describe('NetworkSearchService.findPath Integration Tests', () => {
       expect(result.data?.path.length).toBeLessThanOrEqual(4); // Should find efficient path
     });
   });
+
+  describe('getNetworkStats (real SQLite)', () => {
+    it('Scenario A: counts bidirectional connections grouped by type', async () => {
+      // Arrange: A has one outgoing (knows->B), one outgoing of a second
+      // type (works_at->C), and one incoming (C employs A).
+      createEntity('a', 'Contact', 'A');
+      createEntity('b', 'Contact', 'B');
+      createEntity('c', 'Company', 'C');
+
+      createRelation('r1', 'a', 'b', 'knows');
+      createRelation('r2', 'a', 'c', 'works_at');
+      createRelation('r3', 'c', 'a', 'employs'); // reversed direction, incoming to A
+
+      // Act
+      const result = await service.getNetworkStats('a');
+
+      // Assert: all three relations touch A in either direction
+      expect(result.success).toBe(true);
+      expect(result.data?.connectionsByType).toEqual({
+        knows: 1,
+        works_at: 1,
+        employs: 1,
+      });
+      expect(result.data?.depth1Count).toBe(3);
+      expect(result.data?.totalConnections).toBe(3);
+    });
+
+    it('Scenario B: counts distinct second-degree connections via CTE', async () => {
+      // Arrange: A-B, B-C, B-D. B is the only 1st-degree; C and D are 2nd-degree.
+      createEntity('a', 'Contact', 'A');
+      createEntity('b', 'Contact', 'B');
+      createEntity('c', 'Contact', 'C');
+      createEntity('d', 'Contact', 'D');
+
+      createRelation('r1', 'a', 'b', 'knows');
+      createRelation('r2', 'b', 'c', 'knows');
+      createRelation('r3', 'b', 'd', 'knows');
+
+      // Act
+      const result = await service.getNetworkStats('a');
+
+      // Assert: C and D distinct, A itself excluded
+      expect(result.success).toBe(true);
+      expect(result.data?.depth1Count).toBe(1);
+      expect(result.data?.depth2Count).toBe(2);
+    });
+
+    it('Scenario C: isolated entity yields zeroed stats', async () => {
+      // Arrange: entity with no relations
+      createEntity('lonely', 'Contact', 'Lonely');
+
+      // Act
+      const result = await service.getNetworkStats('lonely');
+
+      // Assert
+      expect(result.success).toBe(true);
+      expect(result.data?.connectionsByType).toEqual({});
+      expect(result.data?.depth1Count).toBe(0);
+      expect(result.data?.depth2Count).toBe(0);
+      expect(result.data?.totalConnections).toBe(0);
+    });
+  });
 });
 
 /**

@@ -84,12 +84,21 @@ export class IntelligenceServiceFacade extends BaseService {
   ) {
     super('IntelligenceService', db as any);
 
+    // EmbeddingService now routes all persistence through the canonical
+    // repository layer, so entityRepository is required (no direct-SQL
+    // fallback remains). Production always wires repositoryManager.entities.
+    if (!entityRepository) {
+      throw new Error(
+        'IntelligenceServiceFacade requires entityRepository for EmbeddingService persistence'
+      );
+    }
+
     // Initialize specialized services with AI provider
     this.embeddingService = new EmbeddingService(
       db,
       entityService,
-      aiProvider,
-      entityRepository
+      entityRepository,
+      aiProvider
     );
 
     this.entityExtractionService = new EntityExtractionService(db, {

@@ -14,6 +14,47 @@ import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as SearchHelper from '../helpers/EntitySearchHelper';
 import { filterCurrentRows } from '../helpers/CurrentStateFilterHelper';
 
+/**
+ * Options for {@link EntityQueryRepository.searchScored}. Mirrors the keyword
+ * search contract previously inlined in EntitySearchService.executeSearchQuery.
+ */
+export interface ScoredSearchOptions {
+  query: string;
+  entity_types?: string[];
+  limit?: number;
+  offset?: number;
+  confidence_threshold?: number;
+}
+
+/**
+ * Structural query DSL for {@link EntityQueryRepository.searchByEntityQuery}.
+ * Matches the shape of the service-layer `EntityQuery` so callers can pass it
+ * directly without coupling this repository to the service type.
+ */
+export interface EntityQueryOptions {
+  type?: string | string[];
+  name_contains?: string;
+  confidence_min?: number;
+  source?: string | string[];
+  has_observations?: boolean;
+  limit?: number;
+  offset?: number;
+  order_by?: string;
+  order_direction?: string;
+}
+
+// ORDER BY allowlist for searchByEntityQuery. Non-allowlisted columns fall back
+// to `created_at DESC` (silent fallback preserves legacy service behavior — does
+// NOT throw like BaseRepository.buildOrderByClause).
+const ALLOWED_ORDER_COLUMNS = new Set([
+  'name',
+  'type',
+  'created_at',
+  'updated_at',
+  'confidence',
+]);
+const ALLOWED_ORDER_DIRECTIONS = new Set(['ASC', 'DESC']);
+
 export class EntityQueryRepository extends BaseEntitySliceRepository {
   constructor(db: IDatabaseAccess) {
     super(db, 'entities');
@@ -150,5 +191,182 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
     const sql = 'SELECT 1 FROM entities WHERE id = ? AND is_current = 1';
     const result = this.executeQueryOne(sql, [id]);
     return result !== null;
+  }
+
+  /**
+   * Scored keyword search across entities (name + properties LIKE match).
+   * Migrated verbatim from EntitySearchService.executeSearchQuery so the
+   * scoring (10 / 5 / 1), is_current / confidence filtering, dynamic type
+   * IN-list, ordering and pagination semantics are preserved exactly.
+   *
+   * NOTE: the LIKE pattern is intentionally UNescaped to match the legacy
+   * behavior (no wildcard escaping). Synchronous, mirroring batchGetByIds.
+   */
+  searchScored(
+    options: ScoredSearchOptions
+  ): Array<{ entity: Entity; score: number }> {
+    const {
+      query,
+      entity_types,
+      limit = 50,
+      offset = 0,
+      confidence_threshold = 0.1,
+    } = options;
+
+    let sql = `
+      SELECT DISTINCT e.*,
+             CASE
+               WHEN e.name LIKE ? THEN 10
+               WHEN json_extract(e.properties, '$') LIKE ? THEN 5
+               ELSE 1
+             END as score
+      FROM entities e
+      WHERE e.is_current = 1
+        AND e.confidence >= ?
+        AND (e.name LIKE ? OR json_extract(e.properties, '$') LIKE ?)
+    `;
+
+    const params: any[] = [
+      `%${query}%`,
+      `%${query}%`,
+      confidence_threshold,
+      `%${query}%`,
+      `%${query}%`,
+    ];
+
+    if (entity_types && entity_types.length > 0) {
+      sql += ` AND e.type IN (${entity_types.map(() => '?').join(',')})`;
+      params.push(...entity_types);
+    }
+
+    sql += ` ORDER BY score DESC, e.name ASC LIMIT ? OFFSET ?`;
+    params.push(limit, offset);
+
+    const rows = this.executeQuery<any>(sql, params);
+    return rows.map((row) => ({
+      entity: mapRowToEntity(row),
+      score: row.score,
+    }));
+  }
+
+  /**
+   * Search entities using the structural EntityQuery DSL. Owns the dynamic
+   * SQL builder plus the documented better-sqlite3 JS type-filter workaround
+   * and JS pagination previously living in
+   * EntitySearchService.buildEntityQuerySQL / applyManualFilters.
+   *
+   * CRITICAL: do NOT delegate to {@link search} — that path filters
+   * `type IN (...)` in SQL and has no JS pagination, re-introducing the
+   * better-sqlite3 wrong-entity bug this workaround guards against.
+   */
+  searchByEntityQuery(query: EntityQueryOptions): Entity[] {
+    const { baseSQL, baseParams } = this.buildEntityQuerySQL(query);
+    let rows = this.executeQuery<any>(baseSQL, baseParams);
+    rows = this.applyManualFilters(query, rows);
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  private buildEntityQuerySQL(query: EntityQueryOptions): {
+    baseSQL: string;
+    baseParams: any[];
+  } {
+    let baseSQL = `SELECT * FROM entities WHERE is_current = 1`;
+    const baseParams: any[] = [];
+
+    baseSQL = this.addNameFilter(query, baseSQL, baseParams);
+    baseSQL = this.addConfidenceFilter(query, baseSQL, baseParams);
+    baseSQL = this.addSourceFilter(query, baseSQL, baseParams);
+    baseSQL = this.addObservationsFilter(query, baseSQL);
+    baseSQL = this.addOrdering(query, baseSQL);
+
+    return { baseSQL, baseParams };
+  }
+
+  private addNameFilter(
+    query: EntityQueryOptions,
+    baseSQL: string,
+    baseParams: any[]
+  ): string {
+    if (query.name_contains) {
+      baseParams.push(`%${query.name_contains}%`);
+      return baseSQL + ` AND name LIKE ?`;
+    }
+    return baseSQL;
+  }
+
+  private addConfidenceFilter(
+    query: EntityQueryOptions,
+    baseSQL: string,
+    baseParams: any[]
+  ): string {
+    if (query.confidence_min !== undefined) {
+      baseParams.push(query.confidence_min);
+      return baseSQL + ` AND confidence >= ?`;
+    }
+    return baseSQL;
+  }
+
+  private addSourceFilter(
+    query: EntityQueryOptions,
+    baseSQL: string,
+    baseParams: any[]
+  ): string {
+    if (query.source) {
+      const sources = Array.isArray(query.source)
+        ? query.source
+        : [query.source];
+      baseParams.push(...sources);
+      return baseSQL + ` AND source IN (${sources.map(() => '?').join(',')})`;
+    }
+    return baseSQL;
+  }
+
+  private addObservationsFilter(
+    query: EntityQueryOptions,
+    baseSQL: string
+  ): string {
+    if (query.has_observations !== undefined) {
+      if (query.has_observations) {
+        return (
+          baseSQL +
+          ` AND EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
+        );
+      }
+      return (
+        baseSQL +
+        ` AND NOT EXISTS (SELECT 1 FROM observations WHERE entity_id = entities.id)`
+      );
+    }
+    return baseSQL;
+  }
+
+  private addOrdering(query: EntityQueryOptions, baseSQL: string): string {
+    if (query.order_by && ALLOWED_ORDER_COLUMNS.has(query.order_by)) {
+      const direction =
+        query.order_direction &&
+        ALLOWED_ORDER_DIRECTIONS.has(query.order_direction.toUpperCase())
+          ? query.order_direction
+          : 'DESC';
+      return baseSQL + ` ORDER BY ${query.order_by} ${direction}`;
+    }
+    return baseSQL + ` ORDER BY created_at DESC`;
+  }
+
+  private applyManualFilters(query: EntityQueryOptions, rows: any[]): any[] {
+    // CRITICAL WORKAROUND: better-sqlite3-multiple-ciphers has a bug where
+    // WHERE type = ? returns wrong entities. We must filter manually in JS.
+    let filtered = rows;
+    if (query.type) {
+      const types = Array.isArray(query.type) ? query.type : [query.type];
+      filtered = filtered.filter((row: any) => types.includes(row.type));
+    }
+
+    // Manual pagination (after filtering)
+    if (query.limit) {
+      const offset = query.offset || 0;
+      filtered = filtered.slice(offset, offset + query.limit);
+    }
+
+    return filtered;
   }
 }

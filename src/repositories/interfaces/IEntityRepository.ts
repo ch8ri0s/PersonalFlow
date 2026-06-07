@@ -144,6 +144,39 @@ export interface IEntityRepository extends IRepository<
   findWithoutEmbeddings(type?: string, limit?: number): Promise<Entity[]>;
 
   /**
+   * Find entities that need embeddings based on embedding_status
+   * (NULL / 'none' / 'pending' / 'failed').
+   *
+   * Distinct from {@link findWithoutEmbeddings}, which is BLOB-based
+   * (`embedding IS NULL`). This status-based query mirrors the legacy
+   * EmbeddingService inline path: it filters on `deleted_at IS NULL`
+   * (not `is_current = 1`), orders by `created_at DESC`, and selects
+   * only id/type/properties. `includeRetries` controls whether
+   * 'pending'/'failed' rows are eligible.
+   */
+  findNeedingEmbeddings(options?: {
+    entityTypes?: string[];
+    limit?: number;
+    includeRetries?: boolean;
+  }): Promise<Entity[]>;
+
+  /**
+   * Aggregate embedding coverage counts for the given entity types.
+   *
+   * Returns raw counts (camelCase) over rows with `deleted_at IS NULL`.
+   * Distinct from {@link getEmbeddingMetrics}, which uses a fixed type
+   * list and `is_current = 1`. The presentation `coverage` percentage
+   * is derived in the service layer, not here.
+   */
+  getEmbeddingCoverage(entityTypes: string[]): Promise<{
+    total: number;
+    withEmbeddings: number;
+    pending: number;
+    failed: number;
+    none: number;
+  }>;
+
+  /**
    * Count entities by type
    */
   countByType(type: string): Promise<number>;

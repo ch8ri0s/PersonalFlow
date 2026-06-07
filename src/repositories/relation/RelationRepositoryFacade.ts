@@ -238,4 +238,12 @@ export class RelationRepositoryFacade
   } {
     return this.statsRepo.getRelationshipStats(entityId);
   }
+  getBidirectionalCountByType(
+    entityId: string
+  ): Array<{ relation_type: string; count: number }> {
+    return this.statsRepo.getBidirectionalCountByType(entityId);
+  }
+  getSecondDegreeConnectionCount(entityId: string): number {
+    return this.statsRepo.getSecondDegreeConnectionCount(entityId);
+  }
 }

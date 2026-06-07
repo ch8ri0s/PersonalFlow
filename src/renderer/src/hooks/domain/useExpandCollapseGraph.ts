@@ -52,6 +52,20 @@ type RelationRow = {
   is_current?: boolean;
 };
 
+/**
+ * Normalize a batch relation row to snake_case. `kgRelationClient` camelCase-
+ * transforms responses, so a row may arrive with either `from_entity_id` or
+ * `fromEntityId`; downstream code reads the snake_case shape declared above.
+ */
+function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
+  return {
+    from_entity_id: (raw.from_entity_id ?? raw.fromEntityId ?? '') as string,
+    to_entity_id: (raw.to_entity_id ?? raw.toEntityId ?? '') as string,
+    relation_type: (raw.relation_type ?? raw.relationType ?? '') as string,
+    is_current: (raw.is_current ?? raw.isCurrent) as boolean | undefined,
+  };
+}
+
 /** Fetch all relations for a list of seed IDs in chunks, returning a merged map. */
 async function fetchSeedRelations(
   seedIds: string[],
@@ -71,9 +85,14 @@ async function fetchSeedRelations(
       });
       continue;
     }
-    const chunkMap = batchResult.data as Record<string, RelationRow[]>;
+    const chunkMap = batchResult.data as Record<
+      string,
+      Record<string, unknown>[]
+    >;
     for (const [key, rels] of Object.entries(chunkMap)) {
-      mergedMap[key] = rels;
+      mergedMap[key] = (Array.isArray(rels) ? rels : []).map(
+        normalizeRelationRow
+      );
     }
   }
   return mergedMap;

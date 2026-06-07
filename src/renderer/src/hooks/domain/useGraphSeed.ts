@@ -52,14 +52,46 @@ export function sigmaNodeColor(entityType: string): string {
   return ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] ?? '#64748b';
 }
 
+/** Read an `updated_at` timestamp tolerating either snake_case or camelCase. */
+function pickUpdatedAt(source: Record<string, unknown> | undefined): string {
+  if (!source) return '';
+  const value = source.updated_at ?? source.updatedAt;
+  return typeof value === 'string' ? value : '';
+}
+
 function getUpdatedAt(entity: LightweightEntity): number {
+  // The direct IPC client camelCase-transforms responses, so the wire key may
+  // arrive as either `updated_at` or `updatedAt` — accept both.
   const raw =
-    entity.updated_at ||
-    (entity.properties?.updated_at as string | undefined) ||
+    pickUpdatedAt(entity as unknown as Record<string, unknown>) ||
+    pickUpdatedAt(entity.properties) ||
     '';
   if (!raw) return 0;
   const ts = new Date(raw).getTime();
   return Number.isNaN(ts) ? 0 : ts;
+}
+
+/**
+ * Unwrap a `getByType` result into an entity array, surfacing backend failures.
+ * The direct IPC client turns rejected calls into `{ success: false }` rather
+ * than throwing, so callers must check `success` to avoid silently treating an
+ * error as "no data".
+ */
+function unwrapEntities(result: {
+  success?: boolean;
+  error?: string;
+  data?: unknown;
+}): LightweightEntity[] {
+  if (result && result.success === false) {
+    throw new Error(result.error || 'Failed to fetch seed entities');
+  }
+  const data = result?.data as
+    | { entities?: unknown }
+    | unknown[]
+    | undefined
+    | null;
+  const entities = Array.isArray(data) ? data : (data?.entities ?? []);
+  return Array.isArray(entities) ? (entities as LightweightEntity[]) : [];
 }
 
 function entityToLabel(entity: LightweightEntity, entityType: string): string {
@@ -159,15 +191,9 @@ export function useGraphSeed({
           ]
         );
 
-        const contactEntities =
-          contactsResult.data?.entities || contactsResult.data || [];
-        const tagEntities = tagsResult.data?.entities || tagsResult.data || [];
-        const companyEntities =
-          companiesResult.data?.entities || companiesResult.data || [];
-
-        const contacts = Array.isArray(contactEntities) ? contactEntities : [];
-        const tags = Array.isArray(tagEntities) ? tagEntities : [];
-        const companies = Array.isArray(companyEntities) ? companyEntities : [];
+        const contacts = unwrapEntities(contactsResult);
+        const tags = unwrapEntities(tagsResult);
+        const companies = unwrapEntities(companiesResult);
 
         const sortedContacts = [...contacts].sort(
           (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
@@ -200,11 +226,7 @@ export function useGraphSeed({
           lightweight: true,
         });
 
-        const companyEntities2 =
-          companiesResult.data?.entities || companiesResult.data || [];
-        const companies = Array.isArray(companyEntities2)
-          ? companyEntities2
-          : [];
+        const companies = unwrapEntities(companiesResult);
 
         const sortedCompanies = [...companies].sort(
           (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
@@ -222,16 +244,8 @@ export function useGraphSeed({
           entityDirectClient.getByType({ type: 'Company', lightweight: true }),
         ]);
 
-        const contactEntities2 =
-          contactsResult.data?.entities || contactsResult.data || [];
-        const companyEntities2 =
-          companiesResult.data?.entities || companiesResult.data || [];
-        const contacts = Array.isArray(contactEntities2)
-          ? contactEntities2
-          : [];
-        const companies = Array.isArray(companyEntities2)
-          ? companyEntities2
-          : [];
+        const contacts = unwrapEntities(contactsResult);
+        const companies = unwrapEntities(companiesResult);
 
         const sortedContacts = [...contacts].sort(
           (a, b) => getUpdatedAt(b) - getUpdatedAt(a)

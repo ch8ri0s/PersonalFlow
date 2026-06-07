@@ -349,16 +349,15 @@ describe('applyMinConnectionsFilter — Tag mode', () => {
     expect(graph.getNodeAttribute('bob', 'hidden')).toBe(true);
   });
 
-  it('company visibility cascades from contact visibility in tag mode', () => {
+  it('hides all companies in tag mode (avoids camera-extent corruption)', () => {
     applyMinConnectionsFilter(graph, seedIds, 2, true);
 
-    // Alice (visible) works_at NAGRA → NAGRA visible
-    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(false);
-
-    // Margot (visible) works_at Logitech → Logitech visible
-    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(false);
-
-    // No visible contact works_at Acme (Dave and Eve are hidden) → Acme hidden
+    // Companies have no tagged_with edges and sit in the bottom Y-band. Keeping
+    // any of them graphology-visible corrupts graphExtent() and zooms the camera
+    // away from the tag/contact bands (see applyMinConnectionsFilter Step 3), so
+    // every company is hidden in tag mode regardless of contact visibility.
+    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(true);
+    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(true);
     expect(graph.getNodeAttribute('acme', 'hidden')).toBe(true);
   });
 });

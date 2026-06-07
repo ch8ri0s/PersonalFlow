@@ -46,12 +46,16 @@ beforeEach(() => {
     success: true,
     data: { nodes: [], edges: [] },
   });
+  // network() is a direct API (window.kg.relation.network); getBatch() goes
+  // through the invoke client (window.kg.invoke('kg:relation:getBatch', …)).
   (window as any).kg = {
     relation: {
       network: mockNetwork,
-      getBatch: mockGetBatch,
     },
-    invoke: vi.fn(),
+    invoke: vi.fn((channel: string, params: unknown) => {
+      if (channel === 'kg:relation:getBatch') return mockGetBatch(params);
+      return undefined;
+    }),
   };
 });
 

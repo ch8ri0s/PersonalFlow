@@ -10,11 +10,11 @@ import {
   Mail,
   Phone,
   Building2,
-  Linkedin,
   FileText,
   Calendar,
   type LucideIcon,
 } from 'lucide-react';
+import { LinkedInIcon } from '../../icons/LinkedInIcon';
 
 /**
  * Fields that can be merged between contacts
@@ -58,7 +58,7 @@ export function getFieldIcon(field: string): LucideIcon {
     email: Mail,
     phone: Phone,
     company: Building2,
-    linkedin: Linkedin,
+    linkedin: LinkedInIcon,
     notes: FileText,
     created_at: Calendar,
     updated_at: Calendar,

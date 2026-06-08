@@ -21,7 +21,8 @@
 
 import React, { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { TFunction } from 'i18next';
-import { Linkedin, Loader2, ShieldCheck } from 'lucide-react';
+import { Loader2, ShieldCheck } from 'lucide-react';
+import { LinkedInIcon } from '../../icons/LinkedInIcon';
 import { Button } from '../../../ui';
 import { ConfirmationModal } from '../../../ui/ConfirmationModal';
 import {
@@ -75,7 +76,7 @@ const EmptyStateContent: React.FC<EmptyStateContentProps> = ({
     data-testid="linkedin-tab-empty-state"
   >
     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-      <Linkedin className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+      <LinkedInIcon className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
     </div>
     <h3 className="text-lg font-semibold mb-2">
       {t('linkedinTab.connect.headline')}

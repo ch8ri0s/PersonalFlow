@@ -62,7 +62,9 @@ export class RelationshipServiceFacade extends BaseService {
    */
   private registerDefaultHooks(): void {
     const eventEmitter = this.crudService.getEventEmitter();
-    const db = this.db!.db;
+    // Pass the canonical IDatabaseAccess (the hooks only call db.prepare) instead
+    // of the raw better-sqlite3 handle — single-hop, no reach-through.
+    const db = this.db!;
 
     // Update entity timestamps when relationships change
     eventEmitter.on(

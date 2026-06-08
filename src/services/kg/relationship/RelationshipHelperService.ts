@@ -369,13 +369,14 @@ export class RelationshipHelperService extends BaseService {
     }
 
     try {
-      const db = this.db!.db;
-      if (!db) {
-        throw new Error('Database not initialized');
-      }
-
-      const transaction = db.transaction(() => {
-        const stmt = db.prepare(`
+      // Canonical IDatabaseAccess transaction + single-hop prepare — no raw
+      // better-sqlite3 handle. withTransaction runs the callback synchronously
+      // inside a transaction, matching the prior db.transaction() semantics.
+      // (withTransaction/prepare live on IDatabaseAccess, not the legacy half of
+      // the DbParam union; this.db is always the IDatabaseAccess impl at runtime.)
+      const idb = this.db as IDatabaseAccess;
+      idb.withTransaction(() => {
+        const stmt = idb.prepare(`
           INSERT INTO relations (
             id, from_entity_id, to_entity_id, relation_type,
             properties, confidence, source,
@@ -401,7 +402,6 @@ export class RelationshipHelperService extends BaseService {
         }
       });
 
-      transaction();
       return toCreate.length;
     } catch (error) {
       errors.push(
@@ -573,10 +573,6 @@ export class RelationshipHelperService extends BaseService {
   ): Promise<Set<string>> {
     if (checks.length === 0) return new Set();
 
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
     const existingSet = new Set<string>();
 
     // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
@@ -598,8 +594,8 @@ export class RelationshipHelperService extends BaseService {
         .join(' UNION ALL ');
 
       const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
-      const stmt = db.prepare(queries);
-      const rows = stmt.all(...params) as any[];
+      // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+      const rows = (await this.db!.all(queries, params)) as any[];
 
       // Add to set
       for (const row of rows) {

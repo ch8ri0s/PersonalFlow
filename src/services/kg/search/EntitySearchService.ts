@@ -10,14 +10,12 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { RequestContext } from '../../../types/RequestContext';
 import { trackSearchOperation } from '../../../utils/metrics';
 import { logService } from '../../../utils/logging';
-import { RowTransformers } from './helpers/RowTransformers';
 import { EntitySearchHelpers } from './helpers/EntitySearchHelpers';
 import { EntityQueryRepository } from '../../../repositories/entity/EntityQueryRepository';
 import { RelationQueryRepository } from '../../../repositories/relation/RelationQueryRepository';
-import {
-  CompanyDashboardHelper,
-  type CompanyDashboardOptions,
-  type CompanyDashboardItem,
+import type {
+  CompanyDashboardOptions,
+  CompanyDashboardItem,
 } from './helpers/CompanyDashboardHelper';
 
 export interface SearchOptions {
@@ -44,8 +42,6 @@ export type { CompanyDashboardOptions, CompanyDashboardItem };
  * Handles entity-specific search operations and queries
  */
 export class EntitySearchService extends BaseService {
-  // TODO(db-harmonize Phase 2): retire once findByProperty/searchByExactName/getCompanyDashboard migrate
-  private stmtCache: Map<string, any> = new Map();
   private entityQueryRepo: EntityQueryRepository;
   private relationQueryRepo: RelationQueryRepository;
 
@@ -53,7 +49,7 @@ export class EntitySearchService extends BaseService {
     super('EntitySearchService', db as any);
     // Canonical repository access seam — both sub-repos accept the SAME
     // IDatabaseAccess passed in and extend BaseRepository, so the service no
-    // longer touches `this.db.db.prepare` for these reads.
+    // longer touches `this.db.db.prepare` for any read.
     this.entityQueryRepo = new EntityQueryRepository(db);
     this.relationQueryRepo = new RelationQueryRepository(db);
   }
@@ -63,27 +59,15 @@ export class EntitySearchService extends BaseService {
   }
 
   /**
-   * Get or create a prepared statement with caching
-   * @param sql SQL query string (used as cache key)
-   * @returns Prepared statement
-   */
-  private prepare(sql: string): any {
-    // Normalize SQL for consistent caching (remove extra whitespace)
-    const normalizedSql = sql.replace(/\s+/g, ' ').trim();
-
-    if (!this.stmtCache.has(normalizedSql)) {
-      const stmt = this.db!.db.prepare(normalizedSql);
-      this.stmtCache.set(normalizedSql, stmt);
-    }
-    return this.stmtCache.get(normalizedSql)!;
-  }
-
-  /**
-   * Clear prepared statement cache
-   * TODO(db-harmonize Phase 2): retire once findByProperty/searchByExactName/getCompanyDashboard migrate
+   * Clear the prepared-statement cache. Phase 2 retired this service's own
+   * statement cache (it was redundant); the real LRU lives in the canonical DB
+   * layer (MainDatabaseService), so this delegates there to preserve the
+   * SearchServiceFacade.clearStatementCache() contract.
    */
   clearStatementCache(): void {
-    this.stmtCache.clear();
+    (
+      this.db as { clearStatementCache?: () => void } | undefined
+    )?.clearStatementCache?.();
   }
 
   /**
@@ -234,24 +218,14 @@ export class EntitySearchService extends BaseService {
 
     return this.withRetryAndContext(
       async () => {
+        // Validate the path here (input concern); the repository owns the SQL.
         const sanitizedPath =
           EntitySearchHelpers.validatePropertyPath(property_path);
-        // SQLite json_extract returns 1/0 for booleans — coerce JS booleans
-        const sql_value = typeof value === 'boolean' ? (value ? 1 : 0) : value;
-        const sql = `
-          SELECT * FROM entities
-          WHERE type = ?
-            AND is_current = 1
-            AND json_extract(properties, ?) = ?
-          ORDER BY created_at DESC
-        `;
-        const stmt = this.prepare(sql);
-        const rows = stmt.all(
+        return this.entityQueryRepo.findByJsonProperty(
           entity_type,
-          '$.' + sanitizedPath,
-          sql_value
-        ) as any[];
-        return rows.map(RowTransformers.rowToEntity);
+          sanitizedPath,
+          value
+        );
       },
       'findByProperty',
       reqContext
@@ -271,23 +245,8 @@ export class EntitySearchService extends BaseService {
       context || this.createDefaultContext('searchByExactName');
 
     return this.withRetryAndContext(
-      async () => {
-        const sql = `
-          SELECT * FROM entities
-          WHERE type = ?
-            AND is_current = 1
-            AND LOWER(json_extract(properties, '$.first_name')) = LOWER(?)
-            AND LOWER(json_extract(properties, '$.last_name')) = LOWER(?)
-          ORDER BY created_at DESC
-        `;
-        const stmt = this.prepare(sql);
-        const rows = stmt.all(
-          entityType,
-          firstName.trim(),
-          lastName.trim()
-        ) as any[];
-        return rows.map(RowTransformers.rowToEntity);
-      },
+      async () =>
+        this.entityQueryRepo.findByExactName(firstName, lastName, entityType),
       'searchByExactName',
       reqContext
     );
@@ -412,15 +371,7 @@ export class EntitySearchService extends BaseService {
     options: CompanyDashboardOptions = {}
   ): Promise<ServiceResult<CompanyDashboardItem[]>> {
     return safeExecute(
-      async () => {
-        const { sql, params } =
-          CompanyDashboardHelper.buildDashboardSQL(options);
-
-        const stmt = this.prepare(sql);
-        const rows = stmt.all(...params) as any[];
-
-        return CompanyDashboardHelper.transformToCompanyDashboardItems(rows);
-      },
+      async () => this.entityQueryRepo.getCompanyDashboard(options),
       {
         service: this.serviceName,
         operation: 'getCompanyDashboard',

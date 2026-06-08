@@ -637,14 +637,13 @@ export class RelationshipValidator extends BaseService {
   // ==========================================
 
   private async fetchEntity(entityId: string): Promise<any> {
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
-    const stmt = db.prepare(
-      'SELECT * FROM entities WHERE id = ? AND is_current = 1 AND deleted_at IS NULL'
-    );
-    const row = stmt.get(entityId) as any;
+    // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+    // `all(...)[0]` (union-safe) matches the single-row `.get()` for a PK filter.
+    const rows = (await this.db!.all(
+      'SELECT * FROM entities WHERE id = ? AND is_current = 1 AND deleted_at IS NULL',
+      [entityId]
+    )) as any[];
+    const row = rows[0];
 
     if (!row) return null;
 
@@ -660,19 +659,17 @@ export class RelationshipValidator extends BaseService {
     fromEntityId: string,
     relationType: string
   ): Promise<any[]> {
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
-    const stmt = db.prepare(`
+    // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+    const rows = (await this.db!.all(
+      `
       SELECT * FROM relations
       WHERE from_entity_id = ?
         AND relation_type = ?
         AND is_current = 1
         AND deleted_at IS NULL
-    `);
-
-    const rows = stmt.all(fromEntityId, relationType) as any[];
+    `,
+      [fromEntityId, relationType]
+    )) as any[];
 
     return rows.map((row) => ({
       id: row.id,

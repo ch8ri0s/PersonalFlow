@@ -1201,6 +1201,31 @@ describe('RelationshipServiceFacade Integration Tests', () => {
         );
       });
     });
+
+    describe('batchCheckRelationExists', () => {
+      it('returns the set of existing relation keys and omits absent ones', async () => {
+        const entities = await seedEntities(
+          db,
+          EntityFactory.createBatch('Contact', 3)
+        );
+        const [a, b, c] = entities;
+
+        await facade.createRelation({ from: a.id, to: b.id, type: 'knows' });
+
+        const existing = await facade.batchCheckRelationExists([
+          { from: a.id, to: b.id, type: 'knows' }, // exists
+          { from: a.id, to: c.id, type: 'knows' }, // absent
+        ]);
+
+        expect(existing.has(`${a.id}:${b.id}:knows`)).toBe(true);
+        expect(existing.has(`${a.id}:${c.id}:knows`)).toBe(false);
+      });
+
+      it('returns an empty set for no checks', async () => {
+        const existing = await facade.batchCheckRelationExists([]);
+        expect(existing.size).toBe(0);
+      });
+    });
   });
 
   describe('Edge Cases', () => {

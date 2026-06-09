@@ -115,11 +115,6 @@ export class RelationshipQueryService extends BaseService {
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
-
         let query = `
           SELECT e.*
           FROM entities e
@@ -142,8 +137,8 @@ export class RelationshipQueryService extends BaseService {
 
         query += ' ORDER BY e.created_at DESC';
 
-        const stmt = db.prepare(query);
-        const rows = stmt.all(...params) as any[];
+        // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+        const rows = await this.db!.all(query, params);
 
         return rows.map((row) => this.rowToEntity(row));
       },
@@ -172,11 +167,6 @@ export class RelationshipQueryService extends BaseService {
   ): Promise<ServiceResult<any[]>> {
     return safeExecute(
       async () => {
-        const db = this.db!.db;
-        if (!db) {
-          throw new Error('Database not initialized');
-        }
-
         let query = `
           SELECT DISTINCT
             e.id,
@@ -204,8 +194,8 @@ export class RelationshipQueryService extends BaseService {
           params.push(...relationTypes);
         }
 
-        const stmt = db.prepare(query);
-        return stmt.all(...params) as any[];
+        // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+        return await this.db!.all(query, params);
       },
       {
         service: this.serviceName,
@@ -227,10 +217,6 @@ export class RelationshipQueryService extends BaseService {
   ): Promise<Set<string>> {
     if (checks.length === 0) return new Set();
 
-    const db = this.db!.db;
-    if (!db) {
-      throw new Error('Database not initialized');
-    }
     const existingSet = new Set<string>();
 
     // Chunk into groups of 300 to avoid SQLite parameter limit (999 / 3 params)
@@ -252,8 +238,8 @@ export class RelationshipQueryService extends BaseService {
         .join(' UNION ALL ');
 
       const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
-      const stmt = db.prepare(queries);
-      const rows = stmt.all(...params) as any[];
+      // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
+      const rows = await this.db!.all(queries, params);
 
       // Add to set
       for (const row of rows) {

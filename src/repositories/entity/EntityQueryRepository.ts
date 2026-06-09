@@ -13,6 +13,16 @@ import { logger } from '../../utils/logger';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as SearchHelper from '../helpers/EntitySearchHelper';
 import { filterCurrentRows } from '../helpers/CurrentStateFilterHelper';
+// Phase 2: these methods were migrated verbatim from EntitySearchService, which
+// owned the SQL + a redundant prepared-statement cache. RowTransformers.rowToEntity
+// is reused (not mapRowToEntity) to preserve the exact legacy row shape
+// (valid_from/valid_to, raw is_current). Precedent: GraphConnectionRepository.
+import { RowTransformers } from '../../services/kg/search/helpers/RowTransformers';
+import {
+  CompanyDashboardHelper,
+  type CompanyDashboardOptions,
+  type CompanyDashboardItem,
+} from '../../services/kg/search/helpers/CompanyDashboardHelper';
 
 /**
  * Options for {@link EntityQueryRepository.searchScored}. Mirrors the keyword
@@ -368,5 +378,72 @@ export class EntityQueryRepository extends BaseEntitySliceRepository {
     }
 
     return filtered;
+  }
+
+  /**
+   * Find entities by an exact JSON property-path match. Migrated from
+   * EntitySearchService.findByProperty (Phase 2). `propertyPath` MUST already be
+   * sanitized by the caller (EntitySearchHelpers.validatePropertyPath); this
+   * method owns only the json_extract equality, the SQLite boolean 1/0 coercion
+   * and the created_at DESC ordering. Synchronous, mirroring searchScored.
+   */
+  findByJsonProperty(
+    entityType: string,
+    propertyPath: string,
+    value: any
+  ): Entity[] {
+    // SQLite json_extract returns 1/0 for booleans — coerce JS booleans to match.
+    const sqlValue = typeof value === 'boolean' ? (value ? 1 : 0) : value;
+    const sql = `
+      SELECT * FROM entities
+      WHERE type = ?
+        AND is_current = 1
+        AND json_extract(properties, ?) = ?
+      ORDER BY created_at DESC
+    `;
+    const rows = this.executeQuery<any>(sql, [
+      entityType,
+      '$.' + propertyPath,
+      sqlValue,
+    ]);
+    return rows.map((row) => RowTransformers.rowToEntity(row));
+  }
+
+  /**
+   * Find entities by exact first + last name (case-insensitive, trimmed).
+   * Migrated from EntitySearchService.searchByExactName (Phase 2).
+   */
+  findByExactName(
+    firstName: string,
+    lastName: string,
+    entityType: string
+  ): Entity[] {
+    const sql = `
+      SELECT * FROM entities
+      WHERE type = ?
+        AND is_current = 1
+        AND LOWER(json_extract(properties, '$.first_name')) = LOWER(?)
+        AND LOWER(json_extract(properties, '$.last_name')) = LOWER(?)
+      ORDER BY created_at DESC
+    `;
+    const rows = this.executeQuery<any>(sql, [
+      entityType,
+      firstName.trim(),
+      lastName.trim(),
+    ]);
+    return rows.map((row) => RowTransformers.rowToEntity(row));
+  }
+
+  /**
+   * Aggregated company dashboard rows (single JOIN + GROUP BY). Migrated from
+   * EntitySearchService.getCompanyDashboard (Phase 2); owns SQL build, execution
+   * and the DTO transform via CompanyDashboardHelper.
+   */
+  getCompanyDashboard(
+    options: CompanyDashboardOptions
+  ): CompanyDashboardItem[] {
+    const { sql, params } = CompanyDashboardHelper.buildDashboardSQL(options);
+    const rows = this.executeQuery<any>(sql, params);
+    return CompanyDashboardHelper.transformToCompanyDashboardItems(rows);
   }
 }

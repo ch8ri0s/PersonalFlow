@@ -50,6 +50,7 @@ const OUTPUT = resolve(
 const ENTRY_STUB = `
 import {
   extractProfileFields,
+  extractProfileContentBlob,
   LINKEDIN_PROFILE_SELECTORS,
 } from '${SOURCE.replaceAll('\\', '\\\\')}';
 
@@ -57,6 +58,9 @@ import {
 // reads window.__pf_extract_profile_fields(...) after this bundle is injected.
 globalThis.__pf_extract_profile_fields = extractProfileFields;
 globalThis.__pf_linkedin_selectors = LINKEDIN_PROFILE_SELECTORS;
+// P3: the embedded tab's AI-enrich path reads the whole-profile text blob via
+// __pf_extract_profile_content() (see linkedinDomSelectors.buildContentBlobScriptFromBundle).
+globalThis.__pf_extract_profile_content = extractProfileContentBlob;
 `;
 
 /**

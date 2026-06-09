@@ -18,6 +18,7 @@ describe('IntelligenceService', () => {
   let mockAIProvider: any;
   let mockHtmlParserService: any;
   let mockValidatorService: any;
+  let mockEntityRepository: any;
 
   beforeEach(() => {
     // Setup mock database
@@ -117,7 +118,11 @@ describe('IntelligenceService', () => {
         success: true,
         data: 'John Doe is a seasoned software engineer with expertise in AI.',
       }),
-      chat: vi.fn().mockResolvedValue('Software engineer with 10 years of experience in AI and machine learning.'),
+      chat: vi
+        .fn()
+        .mockResolvedValue(
+          'Software engineer with 10 years of experience in AI and machine learning.'
+        ),
       initialize: vi.fn().mockResolvedValue(undefined),
       isAvailable: vi.fn().mockResolvedValue(true),
       name: 'test-provider',
@@ -218,6 +223,16 @@ describe('IntelligenceService', () => {
       }),
     };
 
+    // Mock EntityRepository — EmbeddingService now routes all persistence
+    // through the canonical repository layer, so the facade requires it.
+    mockEntityRepository = {
+      updateEmbeddingFull: vi.fn(),
+      updateEmbeddingStatus: vi.fn().mockResolvedValue(undefined),
+      trackEmbeddingError: vi.fn().mockResolvedValue(undefined),
+      findNeedingEmbeddings: vi.fn().mockResolvedValue([]),
+      getEmbeddingCoverage: vi.fn().mockResolvedValue({}),
+    };
+
     // Initialize IntelligenceService with all mocks
     intelligenceService = new IntelligenceService(
       mockDb as DatabaseService,
@@ -226,7 +241,10 @@ describe('IntelligenceService', () => {
       mockSearchService,
       mockAIProvider,
       mockHtmlParserService,
-      mockValidatorService
+      mockValidatorService,
+      undefined, // suggestionService
+      undefined, // auditLogService
+      mockEntityRepository
     );
   });
 
@@ -318,7 +336,9 @@ describe('IntelligenceService', () => {
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
       // Should still attempt to parse the raw HTML the caller provided.
-      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(malformedHTML);
+      expect(mockHtmlParserService.cleanForLLM).toHaveBeenCalledWith(
+        malformedHTML
+      );
     });
 
     it('should return validated entities with confidence scores', async () => {
@@ -344,7 +364,8 @@ describe('IntelligenceService', () => {
     });
 
     it('should mock HTMLParserService for HTML cleaning', async () => {
-      const html = '<html><body><script>alert("test")</script><p>Content</p></body></html>';
+      const html =
+        '<html><body><script>alert("test")</script><p>Content</p></body></html>';
 
       mockHtmlParserService.cleanForLLM.mockResolvedValue({
         success: true,
@@ -441,10 +462,9 @@ describe('IntelligenceService', () => {
         data: 'John Doe is a seasoned software engineer with expertise in AI.',
       });
 
-      const result =
-        await mockAIProvider.generateText(
-          'Summarize: John Doe, Software Engineer, AI expert'
-        );
+      const result = await mockAIProvider.generateText(
+        'Summarize: John Doe, Software Engineer, AI expert'
+      );
 
       expect(result.success).toBe(true);
       expect(result.data).toContain('software engineer');
@@ -458,7 +478,11 @@ describe('IntelligenceService', () => {
           id: 'entity-1',
           type: 'Contact',
           name: 'John Doe',
-          properties: { first_name: 'John', last_name: 'Doe', email: 'john@example.com' },
+          properties: {
+            first_name: 'John',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          },
           is_current: 1,
           created_at: new Date(),
         },
@@ -466,7 +490,11 @@ describe('IntelligenceService', () => {
           id: 'entity-2',
           type: 'Contact',
           name: 'J. Doe',
-          properties: { first_name: 'J', last_name: 'Doe', email: 'john@example.com' },
+          properties: {
+            first_name: 'J',
+            last_name: 'Doe',
+            email: 'john@example.com',
+          },
           is_current: 1,
           created_at: new Date(),
         },
@@ -601,8 +629,12 @@ describe('IntelligenceService', () => {
       expect(result.success).toBe(true);
       // Embedding generation happens for each entity (either singly or in batch);
       // assert at least one path was exercised.
-      const singleCalls = (mockAIProvider.generateEmbedding as ReturnType<typeof vi.fn>).mock.calls.length;
-      const batchCalls = (mockAIProvider.generateBatchEmbeddings as ReturnType<typeof vi.fn>).mock.calls.length;
+      const singleCalls = (
+        mockAIProvider.generateEmbedding as ReturnType<typeof vi.fn>
+      ).mock.calls.length;
+      const batchCalls = (
+        mockAIProvider.generateBatchEmbeddings as ReturnType<typeof vi.fn>
+      ).mock.calls.length;
       expect(singleCalls + batchCalls).toBeGreaterThan(0);
     });
 
@@ -717,7 +749,9 @@ describe('IntelligenceService', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(Array.from(result.data as Float32Array)).toEqual(Array.from(mockEmbedding));
+      expect(Array.from(result.data as Float32Array)).toEqual(
+        Array.from(mockEmbedding)
+      );
     });
   });
 
@@ -730,8 +764,11 @@ describe('IntelligenceService', () => {
         mockRelationshipService,
         mockSearchService,
         undefined, // No TransformersService
-        undefined,
-        undefined
+        undefined, // htmlParserService
+        undefined, // validatorService
+        undefined, // suggestionService
+        undefined, // auditLogService
+        mockEntityRepository
       );
 
       const result = await serviceWithoutAI.generateEmbedding({
@@ -895,8 +932,8 @@ describe('IntelligenceService', () => {
       expect(result.data).toBeDefined();
 
       // Should identify missing fields
-      const missingFieldsInsight = result.data!.find(
-        (i) => i.description.includes('Missing')
+      const missingFieldsInsight = result.data!.find((i) =>
+        i.description.includes('Missing')
       );
       expect(missingFieldsInsight).toBeDefined();
       expect(missingFieldsInsight?.actionable).toBe(true);

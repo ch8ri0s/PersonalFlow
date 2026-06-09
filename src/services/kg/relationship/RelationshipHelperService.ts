@@ -595,7 +595,7 @@ export class RelationshipHelperService extends BaseService {
 
       const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
       // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-      const rows = (await this.db!.all(queries, params)) as any[];
+      const rows = await this.db!.all(queries, params);
 
       // Add to set
       for (const row of rows) {

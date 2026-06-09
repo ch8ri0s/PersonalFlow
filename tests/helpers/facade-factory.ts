@@ -351,3 +351,7 @@ export function createAllFacades(
     intelligenceService,
   };
 }
+
+// Re-export the lightweight vector-repository mock so existing call sites that
+// import it from the facade factory keep working.
+export { createMockVectorRepository } from './mock-vector-repository';

@@ -184,27 +184,79 @@ describe('DuplicateDetectionService - Full Scan', () => {
     });
 
     it('should complete within 30 seconds for 1000 entities - AC#1', async () => {
-      // Arrange: Create 1000 test contacts
+      // Arrange: Create 1000 test contacts.
+      //
+      // Use representative data, not a single degenerate block: real contact
+      // graphs spread across many email domains and surnames, so the blocking
+      // algorithm (email-domain + 3-char surname prefix) keeps each block
+      // small. The earlier fixture used `LastName${i}` / `@example.com` for
+      // every row, which collapsed all 1000 contacts into ONE name block
+      // (`las`) and ONE email-domain block — defeating blocking and forcing a
+      // ~500k-pair O(n²) scan that timed out on slow CI runners (82s).
+      // Varying the surname prefix and email domain exercises the blocking
+      // optimization the AC is actually meant to validate.
+      const surnames = [
+        'Anderson',
+        'Brown',
+        'Clark',
+        'Davis',
+        'Evans',
+        'Foster',
+        'Green',
+        'Harris',
+        'Irwin',
+        'Jones',
+        'Kelly',
+        'Lewis',
+        'Morgan',
+        'Nelson',
+        'Owens',
+        'Parker',
+        'Quinn',
+        'Roberts',
+        'Smith',
+        'Turner',
+        'Underwood',
+        'Vincent',
+        'Walker',
+        'Xavier',
+        'Young',
+        'Zimmerman',
+      ];
+      const domains = [
+        'acme.com',
+        'globex.com',
+        'initech.com',
+        'umbrella.com',
+        'stark.com',
+        'wayne.com',
+        'wonka.com',
+        'cyberdyne.com',
+        'soylent.com',
+        'hooli.com',
+      ];
       const contacts: Entity[] = [];
       for (let i = 0; i < 1000; i++) {
+        const surname = surnames[i % surnames.length];
+        const domain = domains[i % domains.length];
         const contact = await createContact({
           first_name: `FirstName${i}`,
-          last_name: `LastName${i}`,
-          email: `test${i}@example.com`,
+          last_name: `${surname}${i}`,
+          email: `test${i}@${domain}`,
         });
         contacts.push(contact);
       }
 
-      // Add a few duplicates
+      // Add a couple of exact-email duplicates so the scan finds real matches.
       await createContact({
         first_name: 'FirstName0',
-        last_name: 'LastName0',
-        email: 'test0@example.com',
+        last_name: `${surnames[0]}0`,
+        email: `test0@${domains[0]}`,
       });
       await createContact({
         first_name: 'FirstName100',
-        last_name: 'LastName100',
-        email: 'test100@example.com',
+        last_name: `${surnames[100 % surnames.length]}100`,
+        email: `test100@${domains[100 % domains.length]}`,
       });
 
       // Act

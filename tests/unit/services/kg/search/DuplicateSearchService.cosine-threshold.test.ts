@@ -18,6 +18,7 @@ import type {
   VectorSearchOptions,
 } from '../../../../../src/repositories/interfaces/IVectorRepository';
 import { DuplicateSearchService } from '../../../../../src/services/kg/search/DuplicateSearchService';
+import { createMockVectorRepository } from '../../../../helpers/mock-vector-repository';
 
 // ── Minimal doubles ──────────────────────────────────────────────────────────
 
@@ -56,40 +57,21 @@ function makeMockTransformers(): TransformersService {
 }
 
 // Captures VectorSearchOptions passed to searchSimilar across all calls.
+// Reuses the shared IVectorRepository skeleton and overrides only searchSimilar
+// to record the options each call receives.
 function makeMockVectorRepository(): {
   repo: IVectorRepository;
   capturedOptions: VectorSearchOptions[];
 } {
   const capturedOptions: VectorSearchOptions[] = [];
-  const repo = {
-    searchSimilar: vi.fn().mockImplementation((_emb: Float32Array, opts) => {
-      capturedOptions.push(opts);
-      return Promise.resolve([]);
-    }),
-    findDuplicates: vi.fn().mockResolvedValue([]),
-    indexEmbedding: vi.fn().mockResolvedValue(undefined),
-    batchIndex: vi.fn().mockResolvedValue(undefined),
-    deleteIndex: vi.fn().mockResolvedValue(undefined),
-    batchDelete: vi.fn().mockResolvedValue(undefined),
-    rebuildIndex: vi.fn().mockResolvedValue(undefined),
-    getIndexedCount: vi.fn().mockResolvedValue(0),
-    isIndexed: vi.fn().mockResolvedValue(false),
-    getPerformanceMetrics: vi.fn().mockReturnValue({
-      totalSearches: 0,
-      totalIndexed: 0,
-      averageSearchTimeMs: 0,
-      averageIndexTimeMs: 0,
-    }),
-    resetPerformanceMetrics: vi.fn(),
-    healthCheck: vi.fn().mockResolvedValue(true),
-    getInfo: vi.fn().mockReturnValue({
-      implementation: 'mock',
-      version: '0',
-      supportsANN: false,
-      supportsBinaryQuantization: false,
-      supportsMetadataFiltering: false,
-    }),
-  } as unknown as IVectorRepository;
+  const repo = createMockVectorRepository({
+    searchSimilar: vi
+      .fn()
+      .mockImplementation((_emb: Float32Array, opts: VectorSearchOptions) => {
+        capturedOptions.push(opts);
+        return Promise.resolve([]);
+      }),
+  });
   return { repo, capturedOptions };
 }
 

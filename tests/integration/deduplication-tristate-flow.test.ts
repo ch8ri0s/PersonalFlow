@@ -34,6 +34,7 @@ import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
   createDatabaseWrapper,
+  createMockVectorRepository,
 } from '../helpers/facade-factory';
 
 // Mock logger
@@ -192,33 +193,10 @@ describe('Tri-State Deduplication Flow Integration', () => {
     // Mock IVectorRepository (the facade-era duplicate-detection backend).
     // DuplicateSearchService.findVectorDuplicates() calls
     // vectorRepository.searchSimilar(embedding, options) and expects
-    // VectorSearchResult[] of shape { id, similarity }.
-    vectorRepository = {
-      searchSimilar: vi.fn().mockResolvedValue([]), // customized per test
-      findDuplicates: vi.fn().mockResolvedValue([]),
-      indexEmbedding: vi.fn().mockResolvedValue(undefined),
-      batchIndex: vi.fn().mockResolvedValue(undefined),
-      deleteIndex: vi.fn().mockResolvedValue(undefined),
-      batchDelete: vi.fn().mockResolvedValue(undefined),
-      rebuildIndex: vi.fn().mockResolvedValue(undefined),
-      getIndexedCount: vi.fn().mockResolvedValue(0),
-      isIndexed: vi.fn().mockResolvedValue(false),
-      getPerformanceMetrics: vi.fn().mockReturnValue({
-        totalSearches: 0,
-        totalIndexed: 0,
-        averageSearchTimeMs: 0,
-        averageIndexTimeMs: 0,
-      }),
-      resetPerformanceMetrics: vi.fn(),
-      healthCheck: vi.fn().mockResolvedValue(true),
-      getInfo: vi.fn().mockReturnValue({
-        implementation: 'mock',
-        version: '0.0.0',
-        supportsANN: false,
-        supportsBinaryQuantization: false,
-        supportsMetadataFiltering: true,
-      }),
-    } as any;
+    // VectorSearchResult[] of shape { id, similarity }. searchSimilar is
+    // customized per test. The verbose method skeleton lives in a shared
+    // helper to avoid duplicate-code across dedup suites.
+    vectorRepository = createMockVectorRepository();
 
     const dbWrapper = createDatabaseWrapper(sqliteDb);
     searchService = new SearchService(
@@ -535,40 +513,47 @@ describe('Tri-State Deduplication Flow Integration', () => {
   });
 
   describe('LOW CONFIDENCE (<70% similarity) - No Duplicate', () => {
-    it('should NOT detect duplicate with 55% vector similarity', async () => {
-      const config = DeduplicationConfigLoader.getConfig();
-
-      // Mock vector service to return LOW similarity (55%)
+    /**
+     * Shared assertion for the "below-threshold → no duplicate, LLM skipped"
+     * invariant. The two LOW-confidence cases differed only by similarity value
+     * and contact identity, so the body is parameterized to avoid duplicate
+     * code while keeping each `it` as a distinct, named scenario.
+     */
+    const expectBelowThresholdNoDuplicate = async (
+      similarity: number,
+      contact: { first_name: string; last_name: string; email: string }
+    ): Promise<void> => {
       vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
         success: true,
         data: [
           {
             entityId: 'roger-federer-existing',
-            similarity: 0.55, // 55% - below 70% threshold
+            similarity, // below the 70% threshold
             metadata: { type: 'Contact' },
           },
         ],
       });
 
-      const newContactData = {
-        first_name: 'Rafael',
-        last_name: 'Nadal', // Completely different person
-        email: 'rafael.nadal@tennis.com',
-      };
-
       const result = await searchService.findDuplicates({
         entity_type: 'Contact',
-        properties: newContactData,
+        properties: contact,
         similarity_threshold: 0.7,
       });
 
-      // LOW confidence: Should NOT detect duplicate
+      // Below threshold: should NOT detect a duplicate...
       const duplicates =
         result.data?.filter((d) => d.similarity && d.similarity >= 0.7) || [];
       expect(duplicates.length).toBe(0);
-
-      // LLM should NOT be called for LOW confidence matches
+      // ...and LLM verification must be skipped for low-confidence matches.
       expect(transformersService.analyzeForDuplication).not.toHaveBeenCalled();
+    };
+
+    it('should NOT detect duplicate with 55% vector similarity', async () => {
+      await expectBelowThresholdNoDuplicate(0.55, {
+        first_name: 'Rafael',
+        last_name: 'Nadal', // Completely different person
+        email: 'rafael.nadal@tennis.com',
+      });
 
       console.log(
         '✅ LOW confidence: No duplicate detected (55% < 70% threshold)'
@@ -577,34 +562,11 @@ describe('Tri-State Deduplication Flow Integration', () => {
     });
 
     it('should NOT detect duplicate with 40% vector similarity', async () => {
-      // Mock vector service to return very LOW similarity (40%)
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'roger-federer-existing',
-            similarity: 0.4, // 40% - very low
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
-
-      const newContactData = {
+      await expectBelowThresholdNoDuplicate(0.4, {
         first_name: 'Serena',
         last_name: 'Williams',
         email: 'serena@tennis.com',
-      };
-
-      const result = await searchService.findDuplicates({
-        entity_type: 'Contact',
-        properties: newContactData,
-        similarity_threshold: 0.7,
       });
-
-      const duplicates =
-        result.data?.filter((d) => d.similarity && d.similarity >= 0.7) || [];
-      expect(duplicates.length).toBe(0);
-      expect(transformersService.analyzeForDuplication).not.toHaveBeenCalled();
 
       console.log('✅ Very LOW confidence: No duplicate detected (40%)');
     });

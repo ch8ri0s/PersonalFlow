@@ -119,6 +119,13 @@ export const linkedInTabCheckUpdatesSchema = z
   })
   .strict();
 
+// `enrich` (P3) — LLM-assisted rich extraction of the currently-open profile.
+export const linkedInTabEnrichSchema = z
+  .object({
+    contactId: z.string().min(1),
+  })
+  .strict();
+
 // `apply-diff` performs the user-confirmed write. Both apply fields
 // optional — when both are omitted, the handler records the
 // `linkedin_diff_checked_at` observation only (no-changes path).
@@ -372,6 +379,7 @@ export const linkedInTabSchemas = {
   resize: linkedInTabResizeSchema,
   navigateSearch: linkedInTabNavigateSearchSchema,
   checkUpdates: linkedInTabCheckUpdatesSchema,
+  enrich: linkedInTabEnrichSchema,
   applyDiff: linkedInTabApplyDiffSchema,
 };
 

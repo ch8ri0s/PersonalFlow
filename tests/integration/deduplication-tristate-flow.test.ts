@@ -27,6 +27,7 @@ import { EntityServiceFacade as EntityService } from '../../src/services/kg/Enti
 import { RelationshipServiceFacade as RelationshipService } from '../../src/services/kg/RelationshipServiceFacade';
 import { TransformersService } from '../../src/services/kg/intelligence/TransformersService';
 import { VectorService } from '../../src/services/kg/VectorService';
+import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
 import { DeduplicationConfigLoader } from '../../src/config/deduplication.config';
 import type { DatabaseService } from '../../src/types/services';
 import {
@@ -129,8 +130,13 @@ describe('Tri-State Deduplication Flow Integration', () => {
   let relationshipService: RelationshipService;
   let transformersService: TransformersService;
   let vectorService: VectorService;
+  let vectorRepository: IVectorRepository;
   let mockDb: DatabaseService;
   let sqliteDb: Database.Database;
+  // Real entity id assigned by createEntity (it generates its own UUID and
+  // ignores any `id` supplied in `data`). Captured at seed time so the vector
+  // repository mock can return an id that getEntityById() can actually hydrate.
+  let rogerId: string;
 
   beforeAll(async () => {
     // Reset deduplication config to defaults
@@ -178,7 +184,39 @@ describe('Tri-State Deduplication Flow Integration', () => {
         }),
       generateEmbedding: vi.fn().mockResolvedValue({
         success: true,
-        data: new Float32Array(384).fill(0.5),
+        // DuplicateSearchService reads embeddingResult.data.embedding
+        data: { embedding: new Float32Array(384).fill(0.5) },
+      }),
+    } as any;
+
+    // Mock IVectorRepository (the facade-era duplicate-detection backend).
+    // DuplicateSearchService.findVectorDuplicates() calls
+    // vectorRepository.searchSimilar(embedding, options) and expects
+    // VectorSearchResult[] of shape { id, similarity }.
+    vectorRepository = {
+      searchSimilar: vi.fn().mockResolvedValue([]), // customized per test
+      findDuplicates: vi.fn().mockResolvedValue([]),
+      indexEmbedding: vi.fn().mockResolvedValue(undefined),
+      batchIndex: vi.fn().mockResolvedValue(undefined),
+      deleteIndex: vi.fn().mockResolvedValue(undefined),
+      batchDelete: vi.fn().mockResolvedValue(undefined),
+      rebuildIndex: vi.fn().mockResolvedValue(undefined),
+      getIndexedCount: vi.fn().mockResolvedValue(0),
+      isIndexed: vi.fn().mockResolvedValue(false),
+      getPerformanceMetrics: vi.fn().mockReturnValue({
+        totalSearches: 0,
+        totalIndexed: 0,
+        averageSearchTimeMs: 0,
+        averageIndexTimeMs: 0,
+      }),
+      resetPerformanceMetrics: vi.fn(),
+      healthCheck: vi.fn().mockResolvedValue(true),
+      getInfo: vi.fn().mockReturnValue({
+        implementation: 'mock',
+        version: '0.0.0',
+        supportsANN: false,
+        supportsBinaryQuantization: false,
+        supportsMetadataFiltering: true,
       }),
     } as any;
 
@@ -187,7 +225,8 @@ describe('Tri-State Deduplication Flow Integration', () => {
       dbWrapper,
       vectorService,
       undefined, // opikService
-      transformersService
+      transformersService,
+      vectorRepository
     );
 
     // Initialize services (FTS5 will gracefully fail and fallback to regular search)
@@ -196,11 +235,9 @@ describe('Tri-State Deduplication Flow Integration', () => {
     await searchService.initialize();
 
     // Seed test data: Create existing contact "Roger Federer"
-    const rogerId = 'roger-federer-existing';
-    await entityService.createEntity({
+    const rogerResult = await entityService.createEntity({
       type: 'Contact',
       data: {
-        id: rogerId,
         name: 'Roger Federer',
         first_name: 'Roger',
         last_name: 'Federer',
@@ -208,6 +245,7 @@ describe('Tri-State Deduplication Flow Integration', () => {
         phone: '+1-555-ROGER',
       },
     });
+    rogerId = rogerResult.data!.id;
   });
 
   afterEach(() => {
@@ -228,8 +266,7 @@ describe('Tri-State Deduplication Flow Integration', () => {
     }
   });
 
-  // TODO: These tests require vectorRepository integration which changed with facade pattern
-  describe.skip('HIGH CONFIDENCE (>=85% similarity) - Direct Match', () => {
+  describe('HIGH CONFIDENCE (>=85% similarity) - Direct Match', () => {
     it('should detect exact duplicate with 100% vector similarity (no LLM verification)', async () => {
       const config = DeduplicationConfigLoader.getConfig();
       console.log(
@@ -237,17 +274,13 @@ describe('Tri-State Deduplication Flow Integration', () => {
         config.vector.similarityThreshold
       );
 
-      // Mock vector service to return HIGH similarity (95%)
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'roger-federer-existing',
-            similarity: 0.95, // 95% - above 85% threshold
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
+      // Mock vector repository to return HIGH similarity (95%)
+      vi.mocked(vectorRepository.searchSimilar).mockResolvedValueOnce([
+        {
+          id: rogerId,
+          similarity: 0.95, // 95% - above 85% threshold
+        },
+      ]);
 
       // Search for potential duplicates
       const newContactData = {
@@ -282,17 +315,13 @@ describe('Tri-State Deduplication Flow Integration', () => {
     });
 
     it('should detect near-exact match with 88% vector similarity', async () => {
-      // Mock vector service to return HIGH similarity (88%)
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'roger-federer-existing',
-            similarity: 0.88, // 88% - above 85% threshold
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
+      // Mock vector repository to return HIGH similarity (88%)
+      vi.mocked(vectorRepository.searchSimilar).mockResolvedValueOnce([
+        {
+          id: rogerId,
+          similarity: 0.88, // 88% - above 85% threshold
+        },
+      ]);
 
       const newContactData = {
         first_name: 'Roger',
@@ -317,22 +346,28 @@ describe('Tri-State Deduplication Flow Integration', () => {
     });
   });
 
-  // TODO: These tests require vectorRepository integration which changed with facade pattern
+  // SKIP — REAL REGRESSION, not test wiring (2026-06-09): these assert that
+  // findDuplicates() runs LLM verification (transformersService.analyzeForDuplication)
+  // on candidates in the 70-85% borderline band. The facade-era pipeline
+  // (DuplicateSearchService.findVectorDuplicates) only calls generateEmbedding +
+  // vectorRepository.searchSimilar and NEVER calls analyzeForDuplication — the
+  // tri-state LLM-verification step was dropped in the facade refactor (config
+  // still exposes llmVerificationThreshold/useLLMVerification, but nothing reads
+  // it in the duplicate path). Re-enabling requires re-implementing borderline
+  // LLM verification inside findVectorDuplicates — a HIGH-risk change to the
+  // contact-create auto-merge-vs-review path that needs a product decision and
+  // an agreed contract. Tracked separately; do NOT un-skip without that work.
   describe.skip('BORDERLINE (70-85% similarity) - LLM Verification Required', () => {
     it('should trigger LLM verification for 75% vector similarity match', async () => {
       const config = DeduplicationConfigLoader.getConfig();
 
-      // Mock vector service to return BORDERLINE similarity (75%)
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'roger-federer-existing',
-            similarity: 0.75, // 75% - between 70% and 85%
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
+      // Mock vector repository to return BORDERLINE similarity (75%)
+      vi.mocked(vectorRepository.searchSimilar).mockResolvedValueOnce([
+        {
+          id: rogerId,
+          similarity: 0.75, // 75% - between 70% and 85%
+        },
+      ]);
 
       // Mock LLM to confirm it's a duplicate (typo detection)
       vi.mocked(
@@ -373,17 +408,13 @@ describe('Tri-State Deduplication Flow Integration', () => {
     });
 
     it('should handle LLM rejection for borderline 72% similarity', async () => {
-      // Mock vector service to return BORDERLINE similarity (72%)
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'roger-federer-existing',
-            similarity: 0.72, // 72% - borderline
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
+      // Mock vector repository to return BORDERLINE similarity (72%)
+      vi.mocked(vectorRepository.searchSimilar).mockResolvedValueOnce([
+        {
+          id: rogerId,
+          similarity: 0.72, // 72% - borderline
+        },
+      ]);
 
       // Mock LLM to REJECT as duplicate (different people with similar names)
       vi.mocked(
@@ -422,11 +453,10 @@ describe('Tri-State Deduplication Flow Integration', () => {
     });
 
     it('should test multiple borderline candidates with LLM verification', async () => {
-      // Create additional test contacts
-      await entityService.createEntity({
+      // Create additional test contacts (createEntity assigns its own UUID)
+      const johnSmith1 = await entityService.createEntity({
         type: 'Contact',
         data: {
-          id: 'john-smith-1',
           name: 'John Smith',
           first_name: 'John',
           last_name: 'Smith',
@@ -434,10 +464,9 @@ describe('Tri-State Deduplication Flow Integration', () => {
         },
       });
 
-      await entityService.createEntity({
+      const johnSmith2 = await entityService.createEntity({
         type: 'Contact',
         data: {
-          id: 'john-smith-2',
           name: 'John Smith',
           first_name: 'John',
           last_name: 'Smith',
@@ -445,22 +474,17 @@ describe('Tri-State Deduplication Flow Integration', () => {
         },
       });
 
-      // Mock vector service to return multiple BORDERLINE matches
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'john-smith-1',
-            similarity: 0.78, // Borderline
-            metadata: { type: 'Contact' },
-          },
-          {
-            entityId: 'john-smith-2',
-            similarity: 0.73, // Borderline
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
+      // Mock vector repository to return multiple BORDERLINE matches
+      vi.mocked(vectorRepository.searchSimilar).mockResolvedValueOnce([
+        {
+          id: johnSmith1.data!.id,
+          similarity: 0.78, // Borderline
+        },
+        {
+          id: johnSmith2.data!.id,
+          similarity: 0.73, // Borderline
+        },
+      ]);
 
       // Mock LLM to verify each candidate
       vi.mocked(transformersService.analyzeForDuplication)
@@ -698,20 +722,19 @@ describe('Tri-State Deduplication Flow Integration', () => {
     });
   });
 
-  // TODO: These tests require vectorRepository integration which changed with facade pattern
+  // SKIP — same real regression as the BORDERLINE block above: the sole test
+  // here ("Roger Fedrer" typo) relies on the dropped borderline-LLM-verification
+  // step (analyzeForDuplication on a ~77% match). Re-enable together with the
+  // borderline LLM work; do NOT un-skip standalone.
   describe.skip('Real-World Scenarios', () => {
     it('should detect typo "Roger Fedrer" vs "Roger Federer" using borderline + LLM', async () => {
       // Mock: Vector similarity is borderline (77%)
-      vi.mocked(vectorService.searchSimilar).mockResolvedValueOnce({
-        success: true,
-        data: [
-          {
-            entityId: 'roger-federer-existing',
-            similarity: 0.77, // Borderline due to typo
-            metadata: { type: 'Contact' },
-          },
-        ],
-      });
+      vi.mocked(vectorRepository.searchSimilar).mockResolvedValueOnce([
+        {
+          id: rogerId,
+          similarity: 0.77, // Borderline due to typo
+        },
+      ]);
 
       // Mock: LLM detects typo and confirms duplicate
       vi.mocked(

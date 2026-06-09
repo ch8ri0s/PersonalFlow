@@ -11,14 +11,16 @@ import { MainDatabaseService } from '../../../../../src/main/db/MainDatabaseServ
 import { RepositoryManager } from '../../../../../src/repositories/RepositoryManager';
 import { SearchServiceFacade } from '../../../../../src/services/kg/SearchServiceFacade';
 import type { Entity } from '../../../../../src/types/kg';
-import type { DuplicateScanResult, DuplicateSuggestion } from '../../../../../src/types/duplicate';
+import type {
+  DuplicateScanResult,
+  DuplicateSuggestion,
+} from '../../../../../src/types/duplicate';
 
-describe.skip('DuplicateDetectionService - Full Scan', () => {
-  // SKIPPED: These integration tests require full migration infrastructure
-  // Issue: FullTextSearchService triggers expect entities.name column but it doesn't exist
-  // The name is stored in properties JSON, triggers need updating
-  // Alternative: Simple unit tests in DuplicateDetectionService.runFullScan.simple.test.ts
-  // validate the core logic. Performance testing should be done in real environment.
+describe('DuplicateDetectionService - Full Scan', () => {
+  // Re-enabled (2026-06-09): the original skip reason was stale. The test's
+  // own in-memory schema (beforeEach) already declares the `name TEXT` column
+  // that FullTextSearchService's FTS triggers reference, so the cited
+  // "entities.name doesn't exist" failure no longer applies.
   let db: MainDatabaseService;
   let repositoryManager: RepositoryManager;
   let searchService: SearchServiceFacade;
@@ -94,7 +96,11 @@ describe.skip('DuplicateDetectionService - Full Scan', () => {
     searchService = new SearchServiceFacade(db, repositoryManager);
     await searchService.initialize();
 
-    service = new DuplicateDetectionService(db, repositoryManager, searchService);
+    service = new DuplicateDetectionService(
+      db,
+      repositoryManager,
+      searchService
+    );
     await service.initialize();
 
     // Create test contacts with potential duplicates
@@ -296,10 +302,26 @@ describe.skip('DuplicateDetectionService - Full Scan', () => {
 
     it('should use name prefix blocking for performance', async () => {
       // Arrange: Create contacts with different name prefixes
-      await createContact({ first_name: 'Alice', last_name: 'Anderson', email: 'a1@ex.com' });
-      await createContact({ first_name: 'Albert', last_name: 'Andrews', email: 'a2@ex.com' });
-      await createContact({ first_name: 'Bob', last_name: 'Brown', email: 'b1@ex.com' });
-      await createContact({ first_name: 'Bernard', last_name: 'Black', email: 'b2@ex.com' });
+      await createContact({
+        first_name: 'Alice',
+        last_name: 'Anderson',
+        email: 'a1@ex.com',
+      });
+      await createContact({
+        first_name: 'Albert',
+        last_name: 'Andrews',
+        email: 'a2@ex.com',
+      });
+      await createContact({
+        first_name: 'Bob',
+        last_name: 'Brown',
+        email: 'b1@ex.com',
+      });
+      await createContact({
+        first_name: 'Bernard',
+        last_name: 'Black',
+        email: 'b2@ex.com',
+      });
 
       // Act
       const result = await service.runFullScan({});
@@ -326,7 +348,9 @@ describe.skip('DuplicateDetectionService - Full Scan', () => {
       [contactId, 'Contact', 1, JSON.stringify(data)]
     );
 
-    const entity = await db.get<Entity>('SELECT * FROM entities WHERE id = ?', [contactId]);
+    const entity = await db.get<Entity>('SELECT * FROM entities WHERE id = ?', [
+      contactId,
+    ]);
 
     if (!entity) {
       throw new Error(`Failed to create contact: ${contactId}`);
@@ -334,7 +358,9 @@ describe.skip('DuplicateDetectionService - Full Scan', () => {
 
     // Parse properties
     entity.properties =
-      typeof entity.properties === 'string' ? JSON.parse(entity.properties) : entity.properties;
+      typeof entity.properties === 'string'
+        ? JSON.parse(entity.properties)
+        : entity.properties;
 
     return entity;
   }

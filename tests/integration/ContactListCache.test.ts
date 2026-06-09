@@ -1017,7 +1017,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     expect(cacheEntry.current_company).toBe('New Name Corp');
   });
 
-  test('35. Position change updates cache (TODO: requires relation update trigger)', async () => {
+  test('35. Position change updates cache', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1042,7 +1042,7 @@ describe('Contact List Cache - Company Relation Triggers', () => {
     expect(cacheEntry.current_position).toBe('Senior Dev');
   });
 
-  test('36. Relation deletion clears company fields (TODO: trigger not updating works_at relations)', async () => {
+  test('36. Relation deletion clears company fields', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1142,7 +1142,7 @@ describe('Contact List Cache - Tag Relation Triggers', () => {
     expect(cacheEntry.tag_count).toBe(2);
   });
 
-  test('41. Tag removal updates cache (TODO: trigger returns [] not falsy)', async () => {
+  test('41. Tag removal updates cache', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1243,7 +1243,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     return id;
   }
 
-  test('45. Last interaction date set on meeting participation (TODO: requires interaction triggers)', async () => {
+  test('45. Last interaction date set on meeting participation', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1258,7 +1258,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.meeting_count).toBe(1);
   });
 
-  test('46. Last interaction type set correctly (TODO: requires interaction triggers)', async () => {
+  test('46. Last interaction type set correctly', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1272,7 +1272,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.note_count).toBe(1);
   });
 
-  test('47. Meeting count incremented (TODO: requires interaction triggers)', async () => {
+  test('47. Meeting count incremented', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1302,7 +1302,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.note_count).toBe(2);
   });
 
-  test('49. Most recent interaction selected (TODO: requires interaction triggers)', async () => {
+  test('49. Most recent interaction selected', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1320,7 +1320,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.last_interaction_type).toBe('Note');
   });
 
-  test('50. Multiple interactions handled correctly (TODO: requires interaction triggers)', async () => {
+  test('50. Multiple interactions handled correctly', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1337,7 +1337,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.last_interaction_date).toBeTruthy();
   });
 
-  test('51. Interaction deletion updates counts (TODO: requires interaction triggers)', async () => {
+  test('51. Interaction deletion updates counts', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1381,7 +1381,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.meeting_count).toBe(0);
   });
 
-  test('53. Different interaction types distinguished (TODO: meeting_count trigger not distinguishing entity types)', async () => {
+  test('53. Different interaction types distinguished', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',
@@ -1409,7 +1409,7 @@ describe('Contact List Cache - Interaction Triggers', () => {
     expect(cacheEntry.last_interaction_type).toBe('Note'); // Most recent
   });
 
-  test('54. Concurrent interactions handled (TODO: meeting_count trigger not counting participated_in)', async () => {
+  test('54. Concurrent interactions handled', async () => {
     const contactId = await createTestContact({
       first_name: 'John',
       last_name: 'Doe',

@@ -280,7 +280,7 @@ export class RelationshipNetworkService extends BaseService {
         );
 
         // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-        const rows = (await this.db!.all(cteQuery, params)) as any[];
+        const rows = await this.db!.all(cteQuery, params);
 
         const entities = new Set<string>();
         const relations: Relation[] = [];
@@ -335,7 +335,7 @@ export class RelationshipNetworkService extends BaseService {
         );
 
         // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-        const rows = (await this.db!.all(cteQuery, params)) as any[];
+        const rows = await this.db!.all(cteQuery, params);
 
         const nodeMap = new Map<string, NetworkNode>();
         nodeMap.set(rootEntity.id, {

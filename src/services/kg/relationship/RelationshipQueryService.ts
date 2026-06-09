@@ -138,7 +138,7 @@ export class RelationshipQueryService extends BaseService {
         query += ' ORDER BY e.created_at DESC';
 
         // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-        const rows = (await this.db!.all(query, params)) as any[];
+        const rows = await this.db!.all(query, params);
 
         return rows.map((row) => this.rowToEntity(row));
       },
@@ -195,7 +195,7 @@ export class RelationshipQueryService extends BaseService {
         }
 
         // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-        return (await this.db!.all(query, params)) as any[];
+        return await this.db!.all(query, params);
       },
       {
         service: this.serviceName,
@@ -239,7 +239,7 @@ export class RelationshipQueryService extends BaseService {
 
       const params = chunk.flatMap((c) => [c.from, c.to, c.type]);
       // Canonical IDatabaseAccess primitive — no raw better-sqlite3 handle.
-      const rows = (await this.db!.all(queries, params)) as any[];
+      const rows = await this.db!.all(queries, params);
 
       // Add to set
       for (const row of rows) {

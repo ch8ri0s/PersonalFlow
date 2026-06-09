@@ -3,7 +3,7 @@
  * Verifies locale switching and persistence across navigation.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
-import { SettingsPage, ContactsListPage, SidebarPage } from '../pages';
+import { SettingsPage, SidebarPage } from '../pages';
 
 test.describe('Locale Switching @regression @i18n', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
@@ -42,97 +42,65 @@ test.describe('Locale Switching @regression @i18n', () => {
     const settingsPage = new SettingsPage(mainWindow);
     await settingsPage.navigate();
     await settingsPage.assertLoaded();
+    // The language selector lives in the General tab; shadcn Tabs unmount
+    // inactive panels, so the tab must be active for the control to exist.
+    // (The previous version skipped here because it never opened the tab,
+    // so the generic [data-testid*="language"] locator never matched.)
+    await settingsPage.clickTab('general');
 
-    // Look for a language/locale selector in settings
-    const languageSelector = mainWindow
-      .locator(
-        '[data-testid*="language"], [data-testid*="locale"], select:has(option[value="fr"]), [data-testid*="lang"]'
-      )
-      .first();
-    const selectorVisible = await languageSelector
-      .isVisible()
-      .catch(() => false);
+    const languageSelect = mainWindow.locator(
+      '[data-testid="general-settings-panel-language-select"]'
+    );
+    await expect(languageSelect).toBeVisible();
+    await expect(languageSelect).toContainText('English');
 
-    if (!selectorVisible) {
-      test.skip(
-        true,
-        'Locale switching UI is not available in settings — may be implemented in a future version'
-      );
-      return;
-    }
+    // The page title is rendered via t('settings.title') — "Settings" (en)
+    // → "Paramètres" (fr). Asserting the full title flips proves the whole
+    // UI actually re-rendered in the new locale, not just the select value.
+    const title = mainWindow.locator(
+      '[data-testid="page-settings-title-text"]'
+    );
+    await expect(title).toHaveText('Settings');
 
-    // Capture text in the current locale
-    const textBefore = await mainWindow.evaluate(() => {
-      return document.body.innerText.substring(0, 200);
-    });
+    // Open the shadcn Select (button[role="combobox"]) and pick Français.
+    await languageSelect.click();
+    await mainWindow
+      .locator('[role="option"]', { hasText: 'Français' })
+      .click();
 
-    // Try to switch to French
-    await languageSelector.click();
-    const frOption = mainWindow
-      .locator('option[value="fr"], [role="option"]:has-text("Fran")')
-      .first();
-    const hasFrench = await frOption.isVisible().catch(() => false);
-
-    if (hasFrench) {
-      await frOption.click();
-      await mainWindow.waitForTimeout(1000);
-
-      // Text should change (different locale)
-      const textAfter = await mainWindow.evaluate(() => {
-        return document.body.innerText.substring(0, 200);
-      });
-
-      // The text should differ if the locale actually changed
-      expect(textAfter).not.toBe(textBefore);
-    } else {
-      console.warn(
-        '[i18n] French locale option not found in language selector'
-      );
-    }
+    await expect(title).toHaveText('Paramètres');
+    await expect(languageSelect).toContainText('Français');
   });
 
   test('should maintain locale after navigation', async ({ mainWindow }) => {
     const settingsPage = new SettingsPage(mainWindow);
     await settingsPage.navigate();
     await settingsPage.assertLoaded();
+    await settingsPage.clickTab('general');
 
-    // Look for language selector
-    const languageSelector = mainWindow
-      .locator(
-        '[data-testid*="language"], [data-testid*="locale"], select:has(option[value="fr"]), [data-testid*="lang"]'
-      )
-      .first();
-    const selectorVisible = await languageSelector
-      .isVisible()
-      .catch(() => false);
+    // Switch to French.
+    const languageSelect = mainWindow.locator(
+      '[data-testid="general-settings-panel-language-select"]'
+    );
+    await expect(languageSelect).toBeVisible();
+    await languageSelect.click();
+    await mainWindow
+      .locator('[role="option"]', { hasText: 'Français' })
+      .click();
 
-    if (!selectorVisible) {
-      test.skip(
-        true,
-        'Locale switching UI is not available — cannot test locale persistence'
-      );
-      return;
-    }
+    const title = mainWindow.locator(
+      '[data-testid="page-settings-title-text"]'
+    );
+    await expect(title).toHaveText('Paramètres');
 
-    // Get current locale
-    const currentLang = await mainWindow.evaluate(() => {
-      return document.documentElement.getAttribute('lang') ?? 'unknown';
-    });
-
-    // Navigate to contacts page
+    // Navigate away and back — changeLanguage persists the choice to
+    // localStorage ('personalflow-language'), so the French locale must
+    // survive a round-trip through another page.
     const sidebar = new SidebarPage(mainWindow);
     await sidebar.navigateTo('contacts');
-    await mainWindow.waitForTimeout(500);
-
-    // Navigate back to settings
     await sidebar.navigateTo('settings');
-    await mainWindow.waitForTimeout(500);
+    await settingsPage.assertLoaded();
 
-    // Locale should persist
-    const langAfterNav = await mainWindow.evaluate(() => {
-      return document.documentElement.getAttribute('lang') ?? 'unknown';
-    });
-
-    expect(langAfterNav).toBe(currentLang);
+    await expect(title).toHaveText('Paramètres');
   });
 });

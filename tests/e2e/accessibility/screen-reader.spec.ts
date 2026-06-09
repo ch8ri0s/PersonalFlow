@@ -142,15 +142,13 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    // Open a modal
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
-
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available to test modal');
-      return;
-    }
+    // Open a modal. The create button is always rendered on the
+    // contacts page (contacts/index.tsx:216, exercised by
+    // contact-create.spec.ts), so assert it with an auto-waiting expect
+    // rather than a zero-wait isVisible() snapshot — the snapshot races
+    // React's render and would silently test.skip() this modal-a11y
+    // coverage on a slow/CI run.
+    await expect(contactsPage.createButton).toBeVisible();
 
     await contactsPage.clickCreateContact();
 

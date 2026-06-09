@@ -21,14 +21,13 @@ test.describe('Focus Management @regression @a11y', () => {
     await contactsPage.assertLoaded();
 
     // Open the create contact modal
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
-
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available');
-      return;
-    }
+    // The create button is always rendered on the contacts page
+    // (contacts/index.tsx:216, exercised by contact-create.spec.ts).
+    // Assert it with an auto-waiting expect rather than a zero-wait
+    // isVisible() snapshot — the snapshot races React's render and would
+    // silently test.skip() this a11y coverage on a slow/CI run, masking
+    // a real regression if the button ever disappeared.
+    await expect(contactsPage.createButton).toBeVisible();
 
     await contactsPage.clickCreateContact();
 
@@ -61,14 +60,13 @@ test.describe('Focus Management @regression @a11y', () => {
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
-
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available');
-      return;
-    }
+    // The create button is always rendered on the contacts page
+    // (contacts/index.tsx:216, exercised by contact-create.spec.ts).
+    // Assert it with an auto-waiting expect rather than a zero-wait
+    // isVisible() snapshot — the snapshot races React's render and would
+    // silently test.skip() this a11y coverage on a slow/CI run, masking
+    // a real regression if the button ever disappeared.
+    await expect(contactsPage.createButton).toBeVisible();
 
     // Focus and click the create button
     await contactsPage.createButton.focus();

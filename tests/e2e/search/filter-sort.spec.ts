@@ -28,14 +28,13 @@ test.describe('Filter & Sort @regression @search', () => {
   });
 
   test('should filter contacts by company', async ({ mainWindow }) => {
-    const companyFilterVisible = await contactsPage.companyFilter
-      .isVisible()
-      .catch(() => false);
-
-    if (!companyFilterVisible) {
-      test.skip(true, 'Company filter is not available in the current UI');
-      return;
-    }
+    // The company filter renders unconditionally in the contacts page
+    // header (contacts/index.tsx:205, falls back to an empty company list
+    // rather than returning null), and seedMinimal creates implicit
+    // companies. Assert it with an auto-waiting expect rather than a
+    // zero-wait isVisible() snapshot, which would silently test.skip()
+    // this filter coverage on a slow render and mask a regression.
+    await expect(contactsPage.companyFilter).toBeVisible();
 
     const initialCount = await contactsPage.getRowCount();
 

@@ -82,31 +82,28 @@ export class EntityBatchService extends BaseDatabaseService {
           }
         }
 
-        // Use database transaction
-        if (!(this.db as any)?.db?.transaction) {
-          throw new Error('Database transaction support not available');
-        }
-
-        const transaction = (this.db as any).db.transaction(
-          (items: CreateEntityOptions[]) => {
-            for (let i = 0; i < items.length; i++) {
-              try {
-                const entityData = items[i];
-                const entity = this.createSingleEntity(entityData);
-                result.entities.push(entity);
-                result.successful++;
-              } catch (error) {
-                result.failed++;
-                result.errors.push({
-                  index: i,
-                  error: error instanceof Error ? error.message : String(error),
-                });
-              }
+        // Canonical IDatabaseAccess transaction — no raw better-sqlite3 handle.
+        // withTransaction runs the callback synchronously inside a transaction,
+        // matching the prior db.transaction() semantics (commit on success,
+        // rollback on a thrown error). Per-item errors are caught in the loop,
+        // so the whole batch commits, exactly as before.
+        const idb = this.db as IDatabaseAccess;
+        idb.withTransaction(() => {
+          for (let i = 0; i < entities.length; i++) {
+            try {
+              const entityData = entities[i];
+              const entity = this.createSingleEntity(entityData);
+              result.entities.push(entity);
+              result.successful++;
+            } catch (error) {
+              result.failed++;
+              result.errors.push({
+                index: i,
+                error: error instanceof Error ? error.message : String(error),
+              });
             }
           }
-        );
-
-        transaction(entities);
+        });
 
         // Emit one 'created' event per successfully-committed entity (Story 45.1).
         // AFTER the transaction commits — never for rolled-back entities (FR-SE2).
@@ -214,39 +211,35 @@ export class EntityBatchService extends BaseDatabaseService {
           entities: [],
         };
 
-        // Use database transaction
-        if (!(this.db as any)?.db?.transaction) {
-          throw new Error('Database transaction support not available');
-        }
-
-        const transaction = (this.db as any).db.transaction(
-          (items: UpdateEntityOptions[]) => {
-            for (let i = 0; i < items.length; i++) {
-              try {
-                const updateData = items[i];
-                const entity = this.updateSingleEntity(updateData);
-                if (entity) {
-                  result.entities.push(entity);
-                  result.successful++;
-                } else {
-                  result.failed++;
-                  result.errors.push({
-                    index: i,
-                    error: 'Entity not found',
-                  });
-                }
-              } catch (error) {
+        // Canonical IDatabaseAccess transaction — no raw better-sqlite3 handle.
+        // withTransaction runs the callback synchronously inside a transaction,
+        // matching the prior db.transaction() semantics. Per-item errors are
+        // caught in the loop, so the whole batch commits, exactly as before.
+        const idb = this.db as IDatabaseAccess;
+        idb.withTransaction(() => {
+          for (let i = 0; i < updates.length; i++) {
+            try {
+              const updateData = updates[i];
+              const entity = this.updateSingleEntity(updateData);
+              if (entity) {
+                result.entities.push(entity);
+                result.successful++;
+              } else {
                 result.failed++;
                 result.errors.push({
                   index: i,
-                  error: error instanceof Error ? error.message : String(error),
+                  error: 'Entity not found',
                 });
               }
+            } catch (error) {
+              result.failed++;
+              result.errors.push({
+                index: i,
+                error: error instanceof Error ? error.message : String(error),
+              });
             }
           }
-        );
-
-        transaction(updates);
+        });
 
         return result;
       },
@@ -323,38 +316,34 @@ export class EntityBatchService extends BaseDatabaseService {
           errors: [],
         };
 
-        // Use database transaction
-        if (!(this.db as any)?.db?.transaction) {
-          throw new Error('Database transaction support not available');
-        }
-
-        const transaction = (this.db as any).db.transaction(
-          (entityIds: string[]) => {
-            for (let i = 0; i < entityIds.length; i++) {
-              try {
-                const id = entityIds[i];
-                const deleted = this.deleteSingleEntity(id);
-                if (deleted) {
-                  result.successful++;
-                } else {
-                  result.failed++;
-                  result.errors.push({
-                    index: i,
-                    error: 'Entity not found',
-                  });
-                }
-              } catch (error) {
+        // Canonical IDatabaseAccess transaction — no raw better-sqlite3 handle.
+        // withTransaction runs the callback synchronously inside a transaction,
+        // matching the prior db.transaction() semantics. Per-item errors are
+        // caught in the loop, so the whole batch commits, exactly as before.
+        const idb = this.db as IDatabaseAccess;
+        idb.withTransaction(() => {
+          for (let i = 0; i < ids.length; i++) {
+            try {
+              const id = ids[i];
+              const deleted = this.deleteSingleEntity(id);
+              if (deleted) {
+                result.successful++;
+              } else {
                 result.failed++;
                 result.errors.push({
                   index: i,
-                  error: error instanceof Error ? error.message : String(error),
+                  error: 'Entity not found',
                 });
               }
+            } catch (error) {
+              result.failed++;
+              result.errors.push({
+                index: i,
+                error: error instanceof Error ? error.message : String(error),
+              });
             }
           }
-        );
-
-        transaction(ids);
+        });
 
         return result;
       },

@@ -3391,6 +3391,23 @@
       "toast": {
         "success": "Contact updated from LinkedIn profile"
       }
+    },
+    "enrich": {
+      "cta": "Enrich with AI",
+      "loading": "Reading profile with AI…",
+      "providerLabel": "Extracted by {{provider}}",
+      "present": "Present",
+      "empty": "No additional details found on this profile.",
+      "sections": {
+        "about": "About",
+        "experience": "Experience",
+        "skills": "Skills"
+      },
+      "errors": {
+        "providerUnavailable": "No AI model is available. Enable a local model in Settings to use AI enrichment.",
+        "selectorFailure": "Couldn't read the profile — open a LinkedIn profile page and try again.",
+        "failed": "AI enrichment failed. Please try again."
+      }
     }
   },
   "provenance": {

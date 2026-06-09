@@ -978,6 +978,41 @@ describe('RelationshipServiceFacade Integration Tests', () => {
         expect(result.success).toBe(true);
         expect(result.data!.merged).toBeGreaterThan(0);
       });
+
+      it('moves a source entity relations onto the target and skips existing ones', async () => {
+        const entities = await seedEntities(db, [
+          EntityFactory.createContact(), // source
+          EntityFactory.createContact(), // target
+          EntityFactory.createCompany(), // shared neighbour
+        ]);
+        const [source, target, company] = entities;
+
+        // source --works_at--> company; target has no such relation yet.
+        await facade.createRelation({
+          from: source.id,
+          to: company.id,
+          type: 'works_at',
+        });
+
+        // First merge: target gains the relation (bulkInsertRelationships path).
+        const first = await facade.mergeRelationships({
+          sourceEntityIds: [source.id],
+          targetEntityId: target.id,
+          relationTypes: ['works_at'],
+        });
+        expect(first.success).toBe(true);
+        expect(first.data!.merged).toBe(1);
+
+        // Second merge: relation already on target -> skipped (batchCheck path).
+        const second = await facade.mergeRelationships({
+          sourceEntityIds: [source.id],
+          targetEntityId: target.id,
+          relationTypes: ['works_at'],
+        });
+        expect(second.success).toBe(true);
+        expect(second.data!.merged).toBe(0);
+        expect(second.data!.skipped).toBe(1);
+      });
     });
 
     describe('addEmailToContact', () => {

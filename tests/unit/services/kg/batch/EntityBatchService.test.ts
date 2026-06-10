@@ -183,16 +183,13 @@ describe('EntityBatchService', () => {
       const handler = vi.fn();
       emitter.on('created', handler);
 
-      // Trigger failure by stubbing db.transaction to throw, simulating a
+      // Trigger failure by stubbing withTransaction to throw, simulating a
       // full transaction rollback where nothing lands in result.entities.
       const originalDb = (batchService as any).db;
       const faultyDb = {
         ...originalDb,
-        db: {
-          ...originalDb.db,
-          transaction: () => {
-            throw new Error('Simulated transaction failure');
-          },
+        withTransaction: () => {
+          throw new Error('Simulated transaction failure');
         },
       };
       (batchService as any).db = faultyDb;

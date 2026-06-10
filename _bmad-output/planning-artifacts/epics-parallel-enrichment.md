@@ -31,7 +31,7 @@ FR-PE1: Users can connect Parallel.ai as an integration by entering an API key, 
 FR-PE2: The Parallel integration is disabled by default; no network call to Parallel.ai occurs until the user explicitly enables the integration and grants consent
 FR-PE3: Users can view a plain-language disclosure of exactly which fields are sent to Parallel.ai, for what purpose, and at what cost, before enabling the integration
 FR-PE4: Users can disconnect the Parallel integration at any time; disconnecting deletes all remote Monitor watches, removes the stored API key, and halts all outbound calls
-FR-PE5: Every consent change and every outbound Parallel API call is recorded in the audit log (timestamp, action type, contact, fields transmitted)
+FR-PE5: Every consent change and every outbound Parallel API call is recorded in the audit log using write-ahead semantics — an intent entry before the network call and a completion entry after — with each entry recording the actual transmitted field list (timestamp, action type, contact, fields transmitted)
 
 **Research this Contact (Epic 46):**
 
@@ -45,16 +45,16 @@ FR-PE11: Research tasks appear in the Activity Center with progress, completion,
 **Job-Change Monitoring (Epic 47):**
 
 FR-PE12: Users can add and remove contacts on a VIP watchlist that authorizes job-change monitoring for those contacts only
-FR-PE13: The system maintains job-change detection for exactly the watchlisted contacts (primary mechanism: one Parallel Monitor watch per contact) and reconciles remote watch state whenever the watchlist changes
+FR-PE13: The system maintains job-change detection for exactly the watchlisted contacts (primary mechanism: one Parallel Monitor watch per contact) and reconciles remote watch state whenever the watchlist changes; soft-deleting or merging a watchlisted contact auto-removes its watch with an audit entry — standing consent never outlives its subject
 FR-PE14: The system periodically checks for detection events on a background schedule and ingests detected job changes
 FR-PE15: Detected job changes surface as AI suggestions with confidence indicators and citations; accepting a job change updates employment relations using existing career-history patterns (works_at → formerly_at transition, new position record)
 FR-PE16: Users can pause and resume monitoring globally or per contact without losing the watchlist
 FR-PE17: Users can view per-action and cumulative API cost figures for research and monitoring activity
-FR-PE18: Users can set a monthly spend cap for the Parallel integration; outbound calls are hard-blocked once the cap is reached, and Monitor watches auto-pause with a user notification (visibility ≠ control — the cap is a hard guard, not a dashboard)
+FR-PE18: Users can set a monthly spend cap for the Parallel integration; outbound calls are hard-blocked once the cap is reached, and Monitor watches auto-pause with a user notification (visibility ≠ control — the cap is a hard guard, not a dashboard). Cap check and ledger write are atomic; overshoot is bounded to already-in-flight requests
 
 ### NonFunctional Requirements
 
-- NFR-PE1: **Data minimization** — only name, company, job title, and (when present) a user-curated public profile URL are ever transmitted to Parallel.ai; email addresses, phone numbers, notes, observations, and relationship data never leave the device
+- NFR-PE1: **Data minimization** — only name, company, job title, and (when present) a user-curated public profile URL are ever transmitted to Parallel.ai; email addresses, phone numbers, notes, observations, and relationship data never leave the device. Enforced mechanically, not aspirationally: all outbound payloads pass through a single whitelisting payload-builder chokepoint covered by a contract test asserting no key beyond the four allowed fields can appear
 - NFR-PE2: **Per-action intent** — outbound calls occur only from an explicit user action (research click) or explicit standing consent (watchlist membership); extends NFR-S4
 - NFR-PE3: API key stored via OS credential store (NFR-S3 pattern); never written to SQLite, logs, exports, or crash reports
 - NFR-PE4: **Offline degradation** — when offline, Parallel features are visibly disabled with connectivity indication (FR70); all core app functionality unaffected (NFR-R4)
@@ -63,6 +63,8 @@ FR-PE18: Users can set a monthly spend cap for the Parallel integration; outboun
 - NFR-PE7: All user-facing strings via i18n useTranslation(); accessibility per WCAG 2.1 AA checklist (DialogDescription, aria-labels, keyboard navigation)
 - NFR-PE8: snake_case backend / camelCase frontend, transformed only at IPC handlers
 - NFR-PE9: Monitor polling is battery- and network-friendly — scheduled via the SQLite-backed job queue, bounded frequency, suspended when paused or offline
+- NFR-PE10: **Untrusted responses** — research and monitor results are untrusted web content: validated against the closed v1 Zod schema with length caps, rendered as plain text only (never HTML/rich text), citation links restricted to https and opened via the external browser (extends NFR-S7)
+- NFR-PE11: **Key confinement** — the API key never crosses the IPC boundary to the renderer; all Parallel HTTP calls originate in main-process plugin code; the key is redacted from all error objects and log output (contract-tested)
 
 ### Additional Requirements
 
@@ -116,7 +118,7 @@ UX-PE7: Offline and not-connected states are visibly communicated on all Paralle
 | FR-PE17 | Epic 46, Epic 47   | Cost transparency (Epic 46: cost ledger + research costs; Epic 47: monitoring costs) |
 | FR-PE18 | Epic 46, Epic 47   | Monthly spend cap (Epic 46: cap setting + hard block; Epic 47: watch auto-pause at cap) |
 
-NFR-PE1 through NFR-PE9 apply across both epics; each story's acceptance criteria reference the specific NFRs it must honor.
+NFR-PE1 through NFR-PE11 apply across both epics; each story's acceptance criteria reference the specific NFRs it must honor.
 
 ## Epic List
 

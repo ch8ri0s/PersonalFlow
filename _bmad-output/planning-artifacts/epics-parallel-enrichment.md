@@ -50,6 +50,7 @@ FR-PE14: The system periodically checks for Monitor events on a background sched
 FR-PE15: Detected job changes surface as AI suggestions with confidence indicators and citations; accepting a job change updates employment relations using existing career-history patterns (works_at → formerly_at transition, new position record)
 FR-PE16: Users can pause and resume monitoring globally or per contact without losing the watchlist
 FR-PE17: Users can view per-action and cumulative API cost figures for research and monitoring activity
+FR-PE18: Users can set a monthly spend cap for the Parallel integration; outbound calls are hard-blocked once the cap is reached, and Monitor watches auto-pause with a user notification (visibility ≠ control — the cap is a hard guard, not a dashboard)
 
 ### NonFunctional Requirements
 
@@ -113,6 +114,7 @@ UX-PE7: Offline and not-connected states are visibly communicated on all Paralle
 | FR-PE15 | Epic 47            | Job-change suggestions; acceptance updates career history                   |
 | FR-PE16 | Epic 47            | Pause/resume monitoring globally or per contact                             |
 | FR-PE17 | Epic 46, Epic 47   | Cost transparency (Epic 46: cost ledger + research costs; Epic 47: monitoring costs) |
+| FR-PE18 | Epic 46, Epic 47   | Monthly spend cap (Epic 46: cap setting + hard block; Epic 47: watch auto-pause at cap) |
 
 NFR-PE1 through NFR-PE9 apply across both epics; each story's acceptance criteria reference the specific NFRs it must honor.
 
@@ -122,18 +124,21 @@ NFR-PE1 through NFR-PE9 apply across both epics; each story's acceptance criteri
 
 Users can connect Parallel.ai with explicit consent and, with one click from a contact's profile, commission cited web research on that contact — previewing exactly what data is sent and what it costs, then reviewing results as accept/dismiss suggestions before anything touches the Knowledge Graph. Ships the shared Parallel connector plugin (API-key auth, consent gate, audit, cost ledger) as its enabling stories, following the Epic 34 plugin-core precedent.
 
-**FRs covered:** FR-PE1, FR-PE2, FR-PE3, FR-PE4, FR-PE5, FR-PE6, FR-PE7, FR-PE8, FR-PE9, FR-PE10, FR-PE11, FR-PE17 (cost ledger + research costs)
+**FRs covered:** FR-PE1, FR-PE2, FR-PE3, FR-PE4, FR-PE5, FR-PE6, FR-PE7, FR-PE8, FR-PE9, FR-PE10, FR-PE11, FR-PE17 (cost ledger + research costs), FR-PE18 (spend-cap setting + hard block)
 **Hard dependencies:** Epic 34 (Plugin Core Infrastructure — IConnectorPlugin, IPluginContext, PluginRegistry; shipped)
 **Related epics:** Epic 6 (consent/audit patterns), Epic 15 (Activity Center), Epic 24 (candidate premium feature), Epic 12 (LinkedIn enrichment — adjacent enrichment concept)
 **Standalone check:** ✅ Complete value chain (connect → research → review → accept) with no dependency on Epic 47.
+**Non-goals (explicit):** BYOK-first by design — the user supplies their own Parallel API key and bears the marginal cost transparently. A managed-key, proxy, or resale model is OUT OF SCOPE for this track: it would require a server and billing relationship, contradicting FR65 (no account required) and the local-first architecture. Epic 24 licensing may revisit a managed offering later; stories must not design toward a proxy.
+**Vendor isolation note:** The Parallel HTTP client (Task + Monitor endpoints) stays plugin-internal behind a thin interface; a future provider swap (or Parallel pricing/API change) must never touch core services or any code outside the plugin boundary (sharpens NFR-PE6).
+**Go/no-go signal for Epic 47:** Epic 46 surfaces a local, user-visible acceptance-rate metric on research suggestions (e.g., "9 of 12 researched fields accepted") — no telemetry dependency. This is the concrete feedback mechanism informing whether and how Epic 47 rolls out.
 
 ### Epic 47: Job-Change Monitoring via Parallel Monitor API
 
 Users can place selected VIP contacts under standing job-change watch: the system maintains Parallel Monitor watches for exactly those contacts, polls for events on a battery-friendly schedule, and surfaces detected job changes as cited, confidence-scored suggestions — accepting one updates the contact's career history through the existing works_at/formerly_at timeline patterns. Monitoring is pausable per contact and globally, with monitoring costs added to the cost ledger.
 
-**FRs covered:** FR-PE12, FR-PE13, FR-PE14, FR-PE15, FR-PE16, FR-PE17 (monitoring costs)
-**Hard dependencies:** Epic 46 (Parallel connector plugin, consent gate, audit, cost ledger, suggestion landing zone)
+**FRs covered:** FR-PE12, FR-PE13, FR-PE14, FR-PE15, FR-PE16, FR-PE17 (monitoring costs), FR-PE18 (watch auto-pause at spend cap)
+**Hard dependencies:** Epic 46 (Parallel connector plugin, consent gate, audit, cost ledger + spend cap, suggestion landing zone)
 **Related epics:** Epic 9 (FR48 — change detection concept from Mac Contacts), Epic 44 (LinkedIn job-title diff — adjacent job-change detection), Epic 15 (Activity Center), Epic 11 (relationship intelligence consumer of job-change signals)
 **Standalone check:** ✅ Builds only on shipped Epic 46; requires nothing from future epics.
 
-**File-overlap note:** Both epics touch the Parallel plugin directory, the integrations settings panel, and suggestion-type registrations. The overlap is additive (new sections/types), not same-component churn — and a genuine risk boundary separates the epics: Epic 46 is stateless one-shot research; Epic 47 introduces standing remote state (watch lifecycle, reconciliation, polling). User feedback on Epic 46's value/cost should inform Epic 47's rollout, so they remain separate per the incremental-delivery principle.
+**File-overlap note:** Both epics touch the Parallel plugin directory, the integrations settings panel, and suggestion-type registrations. The overlap is additive (new sections/types), not same-component churn — and a genuine risk boundary separates the epics: Epic 46 is stateless one-shot research; Epic 47 introduces standing remote state (watch lifecycle, reconciliation, polling). User feedback on Epic 46's value/cost — concretely, the local acceptance-rate metric defined in Epic 46's go/no-go signal — should inform Epic 47's rollout, so they remain separate per the incremental-delivery principle.

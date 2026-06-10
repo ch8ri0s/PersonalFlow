@@ -909,7 +909,8 @@ export function extractProfileContentBlob(maxChars = 12_000): {
   // happy-dom / fallback path. Normalise runs of blank lines.
   const raw = (root as HTMLElement)?.innerText || root?.textContent || '';
   const text = raw
-    .replace(/[ \t]+\n/g, '\n')
+    // Strip trailing horizontal whitespace per line (anchored, backtrack-free).
+    .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   return {

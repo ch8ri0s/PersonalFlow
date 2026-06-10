@@ -175,8 +175,10 @@ function truncate(text: string, max: number): string {
  */
 export function extractJsonObject(raw: string): string | null {
   if (!raw) return null;
-  // Strip a fenced code block if present.
-  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  // Strip a fenced code block if present. The lazy body has a single, distinct
+  // terminator (```), so it scans linearly — no ambiguous adjacent quantifier
+  // (any leading whitespace is harmless: scanBalancedObject starts at the '{').
+  const fence = raw.match(/```(?:json)?([\s\S]*?)```/i);
   const body = fence ? fence[1] : raw;
 
   const start = body.indexOf('{');

@@ -883,6 +883,46 @@ export async function extractProfileFields(
   >;
 }
 
+/** The main profile container (the same root the field readers scope to). */
+function getProfileRoot(): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>('.scaffold-layout__main') ??
+    document.querySelector<HTMLElement>('main')
+  );
+}
+
+/**
+ * Capture the profile's visible text as a single blob for LLM-assisted
+ * extraction (P2). Unlike `extractProfileFields` — which reads brittle
+ * per-field selectors and only the current role — this returns the whole
+ * main-column text (top card + about + full experience + education + skills)
+ * so a model can parse the rich structure that selectors miss, resiliently
+ * to LinkedIn's deploy-time class-name churn.
+ *
+ * Returns visible text only (no network, no Voyager interception here — the
+ * caller may attach intercepted Voyager JSON separately). Capped so a huge
+ * DOM can't blow the model's context window.
+ */
+export function extractProfileContentBlob(maxChars = 12_000): {
+  visibleText: string;
+} {
+  const root = getProfileRoot() ?? document.body;
+  // innerText (real Chromium) collapses hidden/script text; textContent is the
+  // happy-dom / fallback path. Normalise runs of blank lines.
+  const raw = root?.innerText || root?.textContent || '';
+  const text = raw
+    // Strip trailing whitespace per line without a regex (trimEnd is linear and
+    // sidesteps the S5852 backtracking heuristic), then collapse blank runs.
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return {
+    visibleText: text.length > maxChars ? text.slice(0, maxChars) : text,
+  };
+}
+
 /**
  * Internal exports for the embedded tab's script builder
  * (`src/electron/services/linkedinDomSelectors.ts`). Consumers other

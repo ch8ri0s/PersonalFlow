@@ -3391,6 +3391,23 @@
       "toast": {
         "success": "Contact mis à jour depuis le profil LinkedIn"
       }
+    },
+    "enrich": {
+      "cta": "Enrichir avec l'IA",
+      "loading": "Lecture du profil par l'IA…",
+      "providerLabel": "Extrait par {{provider}}",
+      "present": "Actuel",
+      "empty": "Aucun détail supplémentaire trouvé sur ce profil.",
+      "sections": {
+        "about": "À propos",
+        "experience": "Expérience",
+        "skills": "Compétences"
+      },
+      "errors": {
+        "providerUnavailable": "Aucun modèle d'IA disponible. Activez un modèle local dans les Paramètres pour utiliser l'enrichissement par IA.",
+        "selectorFailure": "Impossible de lire le profil — ouvrez une page de profil LinkedIn et réessayez.",
+        "failed": "L'enrichissement par IA a échoué. Veuillez réessayer."
+      }
     }
   },
   "provenance": {

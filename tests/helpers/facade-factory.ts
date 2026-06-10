@@ -71,6 +71,7 @@ export function createDatabaseWrapper(db: Database): any {
       return params && params.length > 0 ? stmt.run(...params) : stmt.run();
     },
     prepare: (sql: string) => db.prepare(sql),
+    exec: (sql: string) => db.exec(sql),
     isConnected: () => true,
     initialize: async () => {},
     shutdown: async () => {},
@@ -115,6 +116,7 @@ export function createTransactionEnabledDatabaseWrapper(db: Database): any {
       });
     },
     prepare: (sql: string) => db.prepare(sql),
+    exec: (sql: string) => db.exec(sql),
     isConnected: () => true,
     initialize: async () => {},
     shutdown: async () => {},

@@ -227,11 +227,14 @@ export class TagNormalizationService extends BaseService {
    * Fetch a batch of entities with tags from the database.
    */
   private fetchEntityBatch(batchSize: number, offset: number): EntityRow[] {
-    if (!this.db?.db?.prepare) {
+    // Single-hop canonical prepare (LRU-cached) — no raw better-sqlite3 handle.
+    // Kept synchronous via prepare().all() so callers stay synchronous.
+    const idb = this.db as IDatabaseAccess;
+    if (!idb?.prepare) {
       throw new Error('Database not available');
     }
 
-    return this.db.db
+    return idb
       .prepare(
         `SELECT id, type, name, properties
          FROM entities

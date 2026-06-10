@@ -31,6 +31,8 @@ import {
   type SaveDisabledReason,
 } from './useLinkedInTabController';
 import { CheckUpdatesDialog } from './LinkedInTabCheckUpdatesDialog';
+import { LinkedInEnrichPanel } from './LinkedInEnrichPanel';
+import { useLinkedInEnrich } from './useLinkedInEnrich';
 
 interface LinkedInTabProps {
   /** ID of the contact whose profile is being viewed. */
@@ -76,7 +78,10 @@ const EmptyStateContent: React.FC<EmptyStateContentProps> = ({
     data-testid="linkedin-tab-empty-state"
   >
     <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
-      <LinkedInIcon className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+      <LinkedInIcon
+        className="h-6 w-6 text-muted-foreground"
+        aria-hidden="true"
+      />
     </div>
     <h3 className="text-lg font-semibold mb-2">
       {t('linkedinTab.connect.headline')}
@@ -275,18 +280,21 @@ const OverwriteModalMessage: React.FC<OverwriteModalMessageProps> = ({
  */
 const ConnectedSurface: React.FC<{
   ctrl: ReturnType<typeof useLinkedInTabController>;
+  contactId: string;
   containerRef: React.RefObject<HTMLDivElement | null>;
   saveButtonRef: React.RefObject<HTMLButtonElement | null>;
   isCheckUpdatesOpen: boolean;
   onCheckUpdatesOpenChange: (open: boolean) => void;
 }> = ({
   ctrl,
+  contactId,
   containerRef,
   saveButtonRef,
   isCheckUpdatesOpen,
   onCheckUpdatesOpenChange,
 }) => {
   const containerStyle: CSSProperties = { minHeight: '32rem' };
+  const enrich = useLinkedInEnrich(contactId);
   return (
     <>
       {ctrl.state === 'connected' &&
@@ -315,6 +323,9 @@ const ConnectedSurface: React.FC<{
           open={isCheckUpdatesOpen}
           onOpenChange={onCheckUpdatesOpenChange}
         />
+      )}
+      {ctrl.state === 'connected' && (
+        <LinkedInEnrichPanel enrich={enrich} t={ctrl.t} />
       )}
       <div
         ref={containerRef}
@@ -421,6 +432,7 @@ export const LinkedInTab: React.FC<LinkedInTabProps> = ({
       {state !== 'loading' && (
         <ConnectedSurface
           ctrl={ctrl}
+          contactId={contactId}
           isCheckUpdatesOpen={isCheckUpdatesOpen}
           onCheckUpdatesOpenChange={setCheckUpdatesOpen}
           containerRef={containerRef}

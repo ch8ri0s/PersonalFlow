@@ -22,6 +22,11 @@ import type { Entity } from './EntityService.types';
 import type { HTMLParserService } from './HTMLParserService';
 import type { StructuredOutputValidator } from './StructuredOutputValidator';
 import type { AIProviderManager } from '../ai/AIProviderManager';
+import {
+  LinkedInProfileEnricher,
+  type EnrichResult,
+} from './intelligence/linkedin/LinkedInProfileEnricher';
+import type { ExtractRichProfileInput } from './intelligence/linkedin/LinkedInProfileLLMExtractor';
 import type {
   EmbeddingOptions,
   EntityExtractionOptions,
@@ -216,6 +221,38 @@ export class IntelligenceServiceFacade extends BaseService {
    */
   async extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>> {
     return this.entityExtractionService.extractEntitiesFromHTML(html);
+  }
+
+  /**
+   * LLM-assisted rich LinkedIn profile extraction (P3). Takes captured
+   * profile content (visible text + optional Voyager JSON) and returns a
+   * validated rich profile (experiences/education/skills/about) via the
+   * active AI provider. Routing follows `ai.mode` (local gemma → Ollama →
+   * consented cloud) — model choice is configuration, not code.
+   *
+   * Delegates to: LinkedInProfileEnricher (→ AIProviderManager.chat()).
+   * Returns a typed `provider_unavailable` result rather than throwing when
+   * no AI provider is configured/available.
+   */
+  async enrichLinkedInProfile(
+    input: ExtractRichProfileInput
+  ): Promise<EnrichResult> {
+    if (!this.aiProvider) {
+      return {
+        success: false,
+        error: 'provider_unavailable',
+        detail: 'AI provider is not configured.',
+      };
+    }
+    const ai = this.aiProvider;
+    const enricher = new LinkedInProfileEnricher({
+      chat: (messages) => ai.chat(messages),
+      getStatus: async () => {
+        const status = await ai.getAIStatus();
+        return { available: status.available, provider: status.provider };
+      },
+    });
+    return enricher.enrich(input);
   }
 
   /**

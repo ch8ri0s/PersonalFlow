@@ -54,8 +54,10 @@ describe('TagNormalizationService', () => {
   let mockRelationshipService: any;
 
   beforeEach(() => {
+    // fetchEntityBatch routes through the canonical single-hop this.db.prepare();
+    // expose prepare() at the top level (default returns an empty result set).
     mockDb = {
-      db: { prepare: vi.fn() },
+      prepare: vi.fn().mockReturnValue({ all: vi.fn().mockReturnValue([]) }),
       isConnected: () => true,
     } as unknown as DatabaseService;
 
@@ -249,12 +251,10 @@ describe('TagNormalizationService', () => {
         data: [],
       });
 
-      mockEntityService.createEntity.mockImplementation(
-        async (opts: any) => {
-          const tag = makeTagEntity(opts.data.name, opts.data.color);
-          return { success: true, data: tag };
-        }
-      );
+      mockEntityService.createEntity.mockImplementation(async (opts: any) => {
+        const tag = makeTagEntity(opts.data.name, opts.data.color);
+        return { success: true, data: tag };
+      });
 
       // No existing tagged_with relations
       mockRelationshipService.queryRelations.mockResolvedValue({
@@ -437,10 +437,9 @@ describe('TagNormalizationService', () => {
       await service.normalizeEntityTags('contact-1');
 
       // updateEntity called to clean the tags list
-      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
-        'contact-1',
-        { tags: ['VIP', 'Sales'] }
-      );
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith('contact-1', {
+        tags: ['VIP', 'Sales'],
+      });
     });
 
     it('should return zero counts for entity with no tags', async () => {
@@ -463,9 +462,9 @@ describe('TagNormalizationService', () => {
         data: null,
       });
 
-      await expect(
-        service.normalizeEntityTags('nonexistent')
-      ).rejects.toThrow('Entity not found: nonexistent');
+      await expect(service.normalizeEntityTags('nonexistent')).rejects.toThrow(
+        'Entity not found: nonexistent'
+      );
     });
 
     it('should not call updateEntity when tags are already clean', async () => {
@@ -515,7 +514,7 @@ describe('TagNormalizationService', () => {
           .mockReturnValueOnce([]),
       });
 
-      (mockDb as any).db = { prepare: mockPrepare };
+      (mockDb as any).prepare = mockPrepare;
 
       const vipTag = makeTagEntity('VIP', '#FF6B6B');
       mockEntityService.getEntitiesByType.mockResolvedValue({
@@ -566,7 +565,7 @@ describe('TagNormalizationService', () => {
           .mockReturnValueOnce([]),
       });
 
-      (mockDb as any).db = { prepare: mockPrepare };
+      (mockDb as any).prepare = mockPrepare;
 
       const vipTag = makeTagEntity('VIP', '#FF6B6B');
       mockEntityService.getEntitiesByType.mockResolvedValue({

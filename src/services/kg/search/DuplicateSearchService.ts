@@ -556,7 +556,7 @@ export class DuplicateSearchService extends BaseService {
    */
   private async findByEmail(email: string): Promise<Entity[]> {
     return this.queryHelper.findByEmail(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       email,
       this.rowToEntity.bind(this)
     );
@@ -564,7 +564,7 @@ export class DuplicateSearchService extends BaseService {
 
   private async findByPhone(phone: string): Promise<Entity[]> {
     return this.queryHelper.findByPhone(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       phone,
       this.rowToEntity.bind(this)
     );
@@ -575,7 +575,7 @@ export class DuplicateSearchService extends BaseService {
     entityType: EntityType
   ): Promise<Entity[]> {
     return this.queryHelper.searchByName(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       name,
       entityType,
       this.rowToEntity.bind(this)
@@ -587,7 +587,7 @@ export class DuplicateSearchService extends BaseService {
    */
   private async getEntityById(entityId: string): Promise<Entity | null> {
     return this.queryHelper.getEntityById(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       entityId,
       this.rowToEntity.bind(this)
     );

@@ -115,10 +115,9 @@ describe('EmailMetadataTagWorkflow', () => {
 
     const payloads = h.created.map((c) => c.payload as TagLinkPayload);
     expect(payloads.every((p) => p.kind === 'tag_link')).toBe(true);
-    expect(payloads.map((p) => p.contactId).sort()).toEqual([
-      'c-alice',
-      'c-bob',
-    ]);
+    expect(
+      payloads.map((p) => p.contactId).sort((a, b) => a.localeCompare(b))
+    ).toEqual(['c-alice', 'c-bob']);
     expect(payloads.every((p) => p.tagId === 't-falcon')).toBe(true);
     expect(h.created[0].suggestionType).toBe('relationship');
     expect(h.created[0].sourceContext).toBe('email_metadata_v1');
@@ -144,7 +143,7 @@ describe('EmailMetadataTagWorkflow', () => {
       .map((c) => c.payload as TagLinkPayload)
       .filter((p) => p.tagId === 't-falcon')
       .map((p) => p.contactId)
-      .sort();
+      .sort((a, b) => a.localeCompare(b));
     expect(taggedContacts).toEqual(['c-alice', 'c-bob', 'c-carol']);
   });
 
@@ -161,7 +160,9 @@ describe('EmailMetadataTagWorkflow', () => {
     const alice = h.created
       .map((c) => c.payload as TagLinkPayload)
       .find((p) => p.contactId === 'c-alice')!;
-    expect(alice.evidence.map((e) => e.messageId).sort()).toEqual(['m1', 'm2']);
+    expect(
+      alice.evidence.map((e) => e.messageId).sort((a, b) => a.localeCompare(b))
+    ).toEqual(['m1', 'm2']);
     const aliceCreate = h.created.find(
       (c) => (c.payload as TagLinkPayload).contactId === 'c-alice'
     )!;

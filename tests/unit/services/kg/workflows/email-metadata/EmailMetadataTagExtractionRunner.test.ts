@@ -120,7 +120,7 @@ describe('EmailMetadataTagExtractionRunner', () => {
     expect(stats.suggestionsCreated).toBe(2);
     const contactIds = created
       .map((c) => (c.payload as { contactId: string }).contactId)
-      .sort();
+      .sort((a, b) => a.localeCompare(b));
     expect(contactIds).toEqual(['c-alice', 'c-bob']);
   });
 

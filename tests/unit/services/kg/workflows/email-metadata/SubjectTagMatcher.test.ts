@@ -67,7 +67,9 @@ describe('SubjectTagMatcher — matching', () => {
     const hits = matcher().match(
       envelope('Project Falcon + Q3 Roadmap planning')
     );
-    expect(hits.map((h) => h.tagId).sort()).toEqual(['t-falcon', 't-q3']);
+    expect(hits.map((h) => h.tagId).sort((a, b) => a.localeCompare(b))).toEqual(
+      ['t-falcon', 't-q3']
+    );
   });
 
   it('orders hits by matched span start ascending', () => {

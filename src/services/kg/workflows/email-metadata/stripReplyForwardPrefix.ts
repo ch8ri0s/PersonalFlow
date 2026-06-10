@@ -18,7 +18,7 @@ const PREFIX_ALTERNATION = '(?:re|fwd|fw|rv|tr|aw|sv|antw|doorst)';
 
 /** One leading "Re:"/"Fwd:"-style marker, tolerant of spacing and `[n]` counters. */
 const SINGLE_PREFIX_RE = new RegExp(
-  `^\\s*${PREFIX_ALTERNATION}(?:\\s*\\[\\d+\\])?\\s*:\\s*`,
+  String.raw`^\s*${PREFIX_ALTERNATION}(?:\s*\[\d+\])?\s*:\s*`,
   'i'
 );
 

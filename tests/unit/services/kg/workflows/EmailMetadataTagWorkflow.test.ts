@@ -70,8 +70,8 @@ function makeHarness(tags: Entity[]): Harness {
       getEntitiesByType: vi.fn(async () => ({ success: true, data: tags })),
     },
     contactResolver: {
-      resolveContactIdByEmail: vi.fn(async (email: string) =>
-        resolveMap.has(email) ? resolveMap.get(email)! : null
+      resolveContactIdByEmail: vi.fn(
+        async (email: string) => resolveMap.get(email) ?? null
       ),
     },
     taggedWithChecker: {
@@ -164,9 +164,9 @@ describe('EmailMetadataTagWorkflow', () => {
       alice.evidence.map((e) => e.messageId).sort((a, b) => a.localeCompare(b))
     ).toEqual(['m1', 'm2']);
     const aliceCreate = h.created.find(
-      (c) => (c.payload as TagLinkPayload).contactId === 'c-alice'
-    )!;
-    expect(aliceCreate.confidence).toBe(1); // max(1.0, 0.95)
+      (c) => c.payload.contactId === 'c-alice'
+    );
+    expect(aliceCreate?.confidence).toBe(1); // max(1.0, 0.95)
   });
 
   it('skips a pair that already has an active tagged_with relation', async () => {

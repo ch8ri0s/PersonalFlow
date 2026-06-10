@@ -107,6 +107,29 @@ function createMockRelationshipService() {
   };
 }
 
+// Creates an Epic 46 email-metadata tag_link suggestion for approval tests.
+function createTagLinkSuggestion(service: SuggestionApprovalService) {
+  return service.createSuggestion({
+    suggestionType: 'relationship',
+    payload: {
+      kind: 'tag_link',
+      contactId: 'contact-1',
+      tagId: 'tag-falcon',
+      tagName: 'Project Falcon',
+      evidence: [
+        {
+          messageId: 'm1',
+          subjectExcerpt: 'Project Falcon kickoff',
+          sourcePlugin: 'gmail',
+          internalDate: '2026-06-01T00:00:00.000Z',
+        },
+      ],
+    },
+    confidence: 0.9,
+    sourceContext: 'email_metadata_v1',
+  });
+}
+
 describe('SuggestionApprovalService', () => {
   let db: Database.Database;
   let service: SuggestionApprovalService;
@@ -728,30 +751,8 @@ describe('SuggestionApprovalService', () => {
   });
 
   describe('tag_link approval (Epic 46)', () => {
-    async function createTagLinkSuggestion() {
-      return service.createSuggestion({
-        suggestionType: 'relationship',
-        payload: {
-          kind: 'tag_link',
-          contactId: 'contact-1',
-          tagId: 'tag-falcon',
-          tagName: 'Project Falcon',
-          evidence: [
-            {
-              messageId: 'm1',
-              subjectExcerpt: 'Project Falcon kickoff',
-              sourcePlugin: 'gmail',
-              internalDate: '2026-06-01T00:00:00.000Z',
-            },
-          ],
-        },
-        confidence: 0.9,
-        sourceContext: 'email_metadata_v1',
-      });
-    }
-
     it('creates a tagged_with relation without creating an entity', async () => {
-      const created = await createTagLinkSuggestion();
+      const created = await createTagLinkSuggestion(service);
       const result = await service.approveSuggestion(
         created.data!.id,
         'user-42'
@@ -774,7 +775,7 @@ describe('SuggestionApprovalService', () => {
     });
 
     it('carries source provenance (message ids + approver) onto the relation', async () => {
-      const created = await createTagLinkSuggestion();
+      const created = await createTagLinkSuggestion(service);
       await service.approveSuggestion(created.data!.id, 'user-42');
 
       const call = mockRelationshipService.createRelation.mock.calls[0][0];
@@ -786,7 +787,7 @@ describe('SuggestionApprovalService', () => {
     });
 
     it('marks the suggestion approved', async () => {
-      const created = await createTagLinkSuggestion();
+      const created = await createTagLinkSuggestion(service);
       const result = await service.approveSuggestion(
         created.data!.id,
         'user-42'

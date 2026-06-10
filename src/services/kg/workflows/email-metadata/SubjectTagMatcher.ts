@@ -72,8 +72,18 @@ const TRAILING_WEAK_WORDS = new Set([
 function buildTagPattern(normalizedName: string): string {
   return normalizedName
     .trim()
-    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    .replace(/\s+/g, '\\s+');
+    .replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)
+    .replace(/\s+/g, String.raw`\s+`);
+}
+
+/** Pick the match kind from the normalization / strip signals (AC9). */
+function resolveMatchKind(
+  normChanged: boolean,
+  didStrip: boolean
+): TagMatchKind {
+  if (normChanged) return 'subject_normalized';
+  if (didStrip) return 'subject_after_strip';
+  return 'subject_exact';
 }
 
 function toLookupKey(value: string): string {
@@ -122,7 +132,10 @@ export class SubjectTagMatcher {
         .sort((a, b) => b.nameLength - a.nameLength)
         .map((t) => t.pattern)
         .join('|');
-      this.combinedRegex = new RegExp(`\\b(?:${alternation})\\b`, 'giu');
+      this.combinedRegex = new RegExp(
+        String.raw`\b(?:${alternation})\b`,
+        'giu'
+      );
     }
   }
 
@@ -156,11 +169,7 @@ export class SubjectTagMatcher {
       if (!tag) continue;
 
       const normChanged = subjectNormChanged || tag.normChanged;
-      const matchKind: TagMatchKind = normChanged
-        ? 'subject_normalized'
-        : didStrip
-          ? 'subject_after_strip'
-          : 'subject_exact';
+      const matchKind = resolveMatchKind(normChanged, didStrip);
 
       const confidence = this.scoreHit({
         normChanged,
@@ -196,7 +205,7 @@ export class SubjectTagMatcher {
     end: number;
     text: string;
   }): number {
-    let confidence = 1.0;
+    let confidence = 1;
     if (args.normChanged) confidence -= 0.05; // AC8 / AC3
     if (args.didStrip) confidence -= 0.05; // AC8 / AC4
 
@@ -213,9 +222,9 @@ export class SubjectTagMatcher {
 
 /** Default subject denylist patterns (AC5). Overridable via settings (46.7). */
 export const DEFAULT_SUBJECT_DENYLIST: readonly string[] = [
-  '^automated\\s+notification:',
+  String.raw`^automated\s+notification:`,
   '^do[- ]not[- ]reply',
-  '^undelivered\\s+mail\\s+returned',
+  String.raw`^undelivered\s+mail\s+returned`,
 ];
 
 /** Compile string patterns into RegExp, skipping invalid entries safely. */

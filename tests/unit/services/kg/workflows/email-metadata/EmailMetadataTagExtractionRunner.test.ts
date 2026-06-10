@@ -66,7 +66,8 @@ function makeRunner(emailToContact: Record<string, string>) {
           return { success: true, data: [] };
         }
         // has_email reverse lookup → map email entity to its owning contact
-        const emailEntityId = String(opts.to_entity_id ?? '');
+        const emailEntityId =
+          typeof opts.to_entity_id === 'string' ? opts.to_entity_id : '';
         const email = emailEntityId.replace(/^e-/, '');
         const contactId = emailToContact[email];
         return {
@@ -167,15 +168,16 @@ describe('EmailMetadataTagExtractionRunner', () => {
   });
 });
 
+async function* asyncEnvelopeSource(): AsyncIterable<EmailHeaderEnvelope> {
+  yield { ...emailEnvelope(), messageId: 'a1' };
+}
+
 describe('chainEnvelopeSources', () => {
   it('concatenates multiple sync and async iterables in order', async () => {
-    async function* asyncSource(): AsyncIterable<EmailHeaderEnvelope> {
-      yield { ...emailEnvelope(), messageId: 'a1' };
-    }
     const ids: string[] = [];
     for await (const env of chainEnvelopeSources(
       [{ ...emailEnvelope(), messageId: 's1' }],
-      asyncSource()
+      asyncEnvelopeSource()
     )) {
       ids.push(env.messageId);
     }

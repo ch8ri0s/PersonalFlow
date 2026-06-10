@@ -352,6 +352,10 @@ export function createAllFacades(
   };
 }
 
-// Re-export the lightweight vector-repository mock so existing call sites that
-// import it from the facade factory keep working.
-export { createMockVectorRepository } from './mock-vector-repository';
+// NOTE: `createMockVectorRepository` is intentionally NOT re-exported here.
+// It lives in `./mock-vector-repository`, which imports `vitest`. Re-exporting
+// it would force every facade-factory consumer to load vitest — including the
+// Playwright chrome-extension e2e harness (via kg-test-setup), where vitest's
+// `@vitest/expect` collides with `@playwright/test`'s expect and aborts the run
+// ("Cannot redefine property: Symbol($$jest-matchers-object)"). Import it
+// directly from `./mock-vector-repository` instead.

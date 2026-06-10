@@ -19,7 +19,7 @@ mergeTarget: 'epics/epic-46-*.md + epics/epic-47-*.md + index.md update, per sha
 
 This document provides the epic and story breakdown for the **Parallel Web Enrichment** track: two epics built on a shared Parallel.ai connector plugin. Epic 46 delivers user-initiated web research on a contact ("Research this Contact" via Parallel Task API); Epic 47 delivers job-change monitoring for a user-curated VIP watchlist (via Parallel Monitor API). Both are gated behind explicit, per-integration consent and route all results through the AI-suggestions review pipeline — no web-sourced data ever enters the Knowledge Graph without user acceptance.
 
-This is the first integration that transmits contact PII (name, company, job title only) to a third-party cloud API. The track therefore inherits and extends the privacy guarantees of NFR-S4 ("no data transmitted unless user explicitly enables integration"), FR37 (per-integration consent), FR38 (audit log), and FR34 (AI suggestions require explicit confirmation). FR71's no-third-party-transmission policy is preserved in spirit: transmission occurs only under explicit user enablement and per-action intent, never for advertising, profiling, or background bulk enrichment.
+This is the first integration that transmits contact PII (name, company, job title, and — when present — a user-curated public profile URL; nothing else) to a third-party cloud API. The track therefore inherits and extends the privacy guarantees of NFR-S4 ("no data transmitted unless user explicitly enables integration"), FR37 (per-integration consent), FR38 (audit log), and FR34 (AI suggestions require explicit confirmation). FR71's no-third-party-transmission policy is preserved in spirit: transmission occurs only under explicit user enablement and per-action intent, never for advertising, profiling, or background bulk enrichment.
 
 ## Requirements Inventory
 
@@ -36,7 +36,7 @@ FR-PE5: Every consent change and every outbound Parallel API call is recorded in
 **Research this Contact (Epic 46):**
 
 FR-PE6: Users can trigger "Research this contact" on demand from a contact's detail view — research runs only on explicit user action, never automatically or in the background
-FR-PE7: Before submission, users see a preview of the exact query payload (name, company, job title only) with estimated per-request cost, and can cancel without any data leaving the device
+FR-PE7: Before submission, users see a preview of the exact query payload (name, company, job title, plus a stored public profile URL when present as disambiguator — nothing else) with estimated per-request cost, and can cancel without any data leaving the device
 FR-PE8: The system submits the research query to the Parallel Task API with a structured output schema and retrieves results with source citations
 FR-PE9: Research results land as reviewable AI suggestions with per-field accept/dismiss; no result modifies the Knowledge Graph without explicit user acceptance
 FR-PE10: Accepted research fields are written with provenance observations recording source (Parallel research), citation URLs, and retrieval timestamp
@@ -45,8 +45,8 @@ FR-PE11: Research tasks appear in the Activity Center with progress, completion,
 **Job-Change Monitoring (Epic 47):**
 
 FR-PE12: Users can add and remove contacts on a VIP watchlist that authorizes job-change monitoring for those contacts only
-FR-PE13: The system maintains one Parallel Monitor watch per VIP contact and reconciles remote watches whenever the watchlist changes
-FR-PE14: The system periodically checks for Monitor events on a background schedule and ingests detected job changes
+FR-PE13: The system maintains job-change detection for exactly the watchlisted contacts (primary mechanism: one Parallel Monitor watch per contact) and reconciles remote watch state whenever the watchlist changes
+FR-PE14: The system periodically checks for detection events on a background schedule and ingests detected job changes
 FR-PE15: Detected job changes surface as AI suggestions with confidence indicators and citations; accepting a job change updates employment relations using existing career-history patterns (works_at → formerly_at transition, new position record)
 FR-PE16: Users can pause and resume monitoring globally or per contact without losing the watchlist
 FR-PE17: Users can view per-action and cumulative API cost figures for research and monitoring activity
@@ -54,7 +54,7 @@ FR-PE18: Users can set a monthly spend cap for the Parallel integration; outboun
 
 ### NonFunctional Requirements
 
-- NFR-PE1: **Data minimization** — only name, company, and job title are ever transmitted to Parallel.ai; email addresses, phone numbers, notes, observations, and relationship data never leave the device
+- NFR-PE1: **Data minimization** — only name, company, job title, and (when present) a user-curated public profile URL are ever transmitted to Parallel.ai; email addresses, phone numbers, notes, observations, and relationship data never leave the device
 - NFR-PE2: **Per-action intent** — outbound calls occur only from an explicit user action (research click) or explicit standing consent (watchlist membership); extends NFR-S4
 - NFR-PE3: API key stored via OS credential store (NFR-S3 pattern); never written to SQLite, logs, exports, or crash reports
 - NFR-PE4: **Offline degradation** — when offline, Parallel features are visibly disabled with connectivity indication (FR70); all core app functionality unaffected (NFR-R4)
@@ -87,7 +87,7 @@ FR-PE18: Users can set a monthly spend cap for the Parallel integration; outboun
 
 UX-PE1: "Research this contact" action on the contact detail view opens a preview-before-send dialog showing the exact payload, estimated cost, and a cancel affordance
 UX-PE2: Research and job-change suggestions reuse the Suggestions Inbox staging pattern with per-field accept/dismiss and blended-display provenance markers (web-sourced vs user-entered)
-UX-PE3: Every suggestion shows a confidence indicator and tappable citation links (FR69 pattern)
+UX-PE3: Every suggestion shows a confidence indicator and tappable citation links (FR69 pattern); results with ambiguous subject identity receive an explicit "is this the right person?" treatment before any field can be accepted
 UX-PE4: Integrations settings panel gains a Parallel.ai section: connect/disconnect, consent disclosure, watchlist management, global pause/resume, cumulative cost summary
 UX-PE5: Contact detail view gains a "Watch for job changes" toggle with clear messaging about what data sharing it implies
 UX-PE6: Activity Center cards for running research tasks and monitor checks (Epic 15 card patterns)
@@ -131,13 +131,15 @@ Users can connect Parallel.ai with explicit consent and, with one click from a c
 **Non-goals (explicit):** BYOK-first by design — the user supplies their own Parallel API key and bears the marginal cost transparently. A managed-key, proxy, or resale model is OUT OF SCOPE for this track: it would require a server and billing relationship, contradicting FR65 (no account required) and the local-first architecture. Epic 24 licensing may revisit a managed offering later; stories must not design toward a proxy.
 **Vendor isolation note:** The Parallel HTTP client (Task + Monitor endpoints) stays plugin-internal behind a thin interface; a future provider swap (or Parallel pricing/API change) must never touch core services or any code outside the plugin boundary (sharpens NFR-PE6).
 **Go/no-go signal for Epic 47:** Epic 46 surfaces a local, user-visible acceptance-rate metric on research suggestions (e.g., "9 of 12 researched fields accepted") — no telemetry dependency. This is the concrete feedback mechanism informing whether and how Epic 47 rolls out.
+**Scope guards:** V1 research uses a fixed, small output schema — current position, company, public links/profile URLs, and recent notable items (as observations) — no open-ended field mapping. FR-PE11 (Activity Center integration) is the designated de-scope valve: if the epic exceeds ~7 stories, it ships as a fast-follow and v1 research progress is shown in-dialog.
 
-### Epic 47: Job-Change Monitoring via Parallel Monitor API
+### Epic 47: VIP Job-Change Monitoring (Parallel)
 
-Users can place selected VIP contacts under standing job-change watch: the system maintains Parallel Monitor watches for exactly those contacts, polls for events on a battery-friendly schedule, and surfaces detected job changes as cited, confidence-scored suggestions — accepting one updates the contact's career history through the existing works_at/formerly_at timeline patterns. Monitoring is pausable per contact and globally, with monitoring costs added to the cost ledger.
+Users can place selected VIP contacts under standing job-change watch: the system tracks exactly those contacts (primary mechanism: Parallel Monitor watches), checks for detection events on a battery-friendly schedule, and surfaces detected job changes as cited, confidence-scored suggestions — accepting one updates the contact's career history through the existing works_at/formerly_at timeline patterns. Monitoring is pausable per contact and globally, with monitoring costs added to the cost ledger.
 
 **FRs covered:** FR-PE12, FR-PE13, FR-PE14, FR-PE15, FR-PE16, FR-PE17 (monitoring costs), FR-PE18 (watch auto-pause at spend cap)
-**Hard dependencies:** Epic 46 (Parallel connector plugin, consent gate, audit, cost ledger + spend cap, suggestion landing zone)
+**Hard dependencies:** Epic 46 **foundation stories only** (connector plugin, key + consent, audit, cost ledger + spend cap, suggestion landing zone) — NOT the research preview/flow UI; Epic 47 work can start in parallel once Epic 46's foundation lands
+**Mechanism note:** First story is a validation spike — the Parallel Monitor API (GA'd recently) is the primary mechanism; scheduled Task-API batch re-research over the watchlist is the sanctioned fallback. Both implementations live behind the plugin-internal detection interface (see Epic 46 vendor isolation note), so the mechanism choice never leaks outside the plugin.
 **Related epics:** Epic 9 (FR48 — change detection concept from Mac Contacts), Epic 44 (LinkedIn job-title diff — adjacent job-change detection), Epic 15 (Activity Center), Epic 11 (relationship intelligence consumer of job-change signals)
 **Standalone check:** ✅ Builds only on shipped Epic 46; requires nothing from future epics.
 

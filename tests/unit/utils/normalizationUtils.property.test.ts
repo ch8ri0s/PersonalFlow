@@ -17,10 +17,14 @@
  * - normalizeDomain strips a single leading 'www.' ('www.www.x' keeps one)
  *   and can keep a trailing space when a path follows one ('a /x' -> 'a ').
  * - normalizeCompanyName removes one leading 'the ' per call.
+ *
+ * House rule: properties use plain `it()` + `fc.assert(fc.property(...))`
+ * (NOT @fast-check/vitest's `test.prop`) — Stryker's vitest-runner cannot
+ * re-select test.prop-wrapped tests during the mutation phase.
  */
 
-import { describe, expect } from 'vitest';
-import { test, fc } from '@fast-check/vitest';
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import {
   normalizePhone,
   normalizeDomain,
@@ -34,62 +38,68 @@ const charsOf = (alphabet: string): fc.Arbitrary<string> =>
   fc.constantFrom(...alphabet.split(''));
 
 describe('normalizePhone properties', () => {
-  test.prop([fc.string({ maxLength: 40 })])(
-    'output contains only digits, for any input',
-    (input) => {
-      expect(normalizePhone(input)).toMatch(/^[0-9]*$/);
-    }
-  );
+  it('output contains only digits, for any input', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 40 }), (input) => {
+        expect(normalizePhone(input)).toMatch(/^[0-9]*$/);
+      })
+    );
+  });
 
-  test.prop([fc.string({ maxLength: 40 })])(
-    'output is a suffix of the raw digit extraction, at most 2 digits shorter',
-    (input) => {
-      const digits = input.replace(/\D/g, '');
-      const output = normalizePhone(input);
-      expect(digits.endsWith(output)).toBe(true);
-      expect(digits.length - output.length).toBeLessThanOrEqual(2);
-    }
-  );
+  it('output is a suffix of the raw digit extraction, at most 2 digits shorter', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 40 }), (input) => {
+        const digits = input.replace(/\D/g, '');
+        const output = normalizePhone(input);
+        expect(digits.endsWith(output)).toBe(true);
+        expect(digits.length - output.length).toBeLessThanOrEqual(2);
+      })
+    );
+  });
 
-  test.prop([fc.string({ maxLength: 40 })])(
-    'is idempotent whenever the output has no leading 00',
-    (input) => {
-      const output = normalizePhone(input);
-      fc.pre(!output.startsWith('00'));
-      expect(normalizePhone(output)).toBe(output);
-    }
-  );
+  it('is idempotent whenever the output has no leading 00', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 40 }), (input) => {
+        const output = normalizePhone(input);
+        fc.pre(!output.startsWith('00'));
+        expect(normalizePhone(output)).toBe(output);
+      })
+    );
+  });
 
-  test.prop([
-    fc.string({ maxLength: 40 }),
-    fc.constantFrom('1', '41', '44', '49', '33'),
-  ])(
-    'stripping a country code only ever removes a leading prefix',
-    (input, countryCode) => {
-      const base = normalizePhone(input);
-      const stripped = normalizePhone(input, {
-        stripCountryCode: true,
-        countryCode,
-      });
-      expect(base.endsWith(stripped)).toBe(true);
-      if (!base.startsWith(countryCode)) {
-        expect(stripped).toBe(base);
-      }
-    }
-  );
+  it('stripping a country code only ever removes a leading prefix', () => {
+    fc.assert(
+      fc.property(
+        fc.string({ maxLength: 40 }),
+        fc.constantFrom('1', '41', '44', '49', '33'),
+        (input, countryCode) => {
+          const base = normalizePhone(input);
+          const stripped = normalizePhone(input, {
+            stripCountryCode: true,
+            countryCode,
+          });
+          expect(base.endsWith(stripped)).toBe(true);
+          if (!base.startsWith(countryCode)) {
+            expect(stripped).toBe(base);
+          }
+        }
+      )
+    );
+  });
 });
 
 describe('normalizeDomain properties', () => {
-  test.prop([fc.string({ maxLength: 60 })])(
-    'output is lowercase with no protocol, path, query or fragment',
-    (input) => {
-      const output = normalizeDomain(input);
-      expect(output).toBe(output.toLowerCase());
-      expect(output.includes('/')).toBe(false);
-      expect(output.includes('?')).toBe(false);
-      expect(output.includes('#')).toBe(false);
-    }
-  );
+  it('output is lowercase with no protocol, path, query or fragment', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 60 }), (input) => {
+        const output = normalizeDomain(input);
+        expect(output).toBe(output.toLowerCase());
+        expect(output.includes('/')).toBe(false);
+        expect(output.includes('?')).toBe(false);
+        expect(output.includes('#')).toBe(false);
+      })
+    );
+  });
 
   const domainLabel = fc
     .tuple(
@@ -103,32 +113,39 @@ describe('normalizeDomain properties', () => {
     .map((labels) => labels.join('.'))
     .filter((domain) => !domain.startsWith('www.'));
 
-  test.prop([cleanDomain])(
-    'already-clean domains are returned unchanged (identity)',
-    (domain) => {
-      expect(normalizeDomain(domain)).toBe(domain);
-    }
-  );
+  it('already-clean domains are returned unchanged (identity)', () => {
+    fc.assert(
+      fc.property(cleanDomain, (domain) => {
+        expect(normalizeDomain(domain)).toBe(domain);
+      })
+    );
+  });
 
-  test.prop([cleanDomain, fc.constantFrom('http://', 'https://', '')])(
-    'protocol and www prefixes reduce to the clean domain',
-    (domain, protocol) => {
-      expect(normalizeDomain(`${protocol}www.${domain}`)).toBe(domain);
-      expect(normalizeDomain(`${protocol}${domain}`)).toBe(domain);
-    }
-  );
+  it('protocol and www prefixes reduce to the clean domain', () => {
+    fc.assert(
+      fc.property(
+        cleanDomain,
+        fc.constantFrom('http://', 'https://', ''),
+        (domain, protocol) => {
+          expect(normalizeDomain(`${protocol}www.${domain}`)).toBe(domain);
+          expect(normalizeDomain(`${protocol}${domain}`)).toBe(domain);
+        }
+      )
+    );
+  });
 });
 
 describe('normalizeCompanyName properties', () => {
-  test.prop([fc.string({ maxLength: 50 })])(
-    'output is lowercase, trimmed, and single-spaced',
-    (input) => {
-      const output = normalizeCompanyName(input);
-      expect(output).toBe(output.toLowerCase());
-      expect(output).toBe(output.trim());
-      expect(output.includes('  ')).toBe(false);
-    }
-  );
+  it('output is lowercase, trimmed, and single-spaced', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 50 }), (input) => {
+        const output = normalizeCompanyName(input);
+        expect(output).toBe(output.toLowerCase());
+        expect(output).toBe(output.trim());
+        expect(output.includes('  ')).toBe(false);
+      })
+    );
+  });
 
   // Words that could themselves be parsed as legal suffixes are excluded;
   // all other generated words must survive normalization untouched.
@@ -163,19 +180,21 @@ describe('normalizeCompanyName properties', () => {
     ' Corporation'
   );
 
-  test.prop([baseName])(
-    'clean lowercase names are a fixed point of normalization',
-    (base) => {
-      expect(normalizeCompanyName(base)).toBe(base);
-    }
-  );
+  it('clean lowercase names are a fixed point of normalization', () => {
+    fc.assert(
+      fc.property(baseName, (base) => {
+        expect(normalizeCompanyName(base)).toBe(base);
+      })
+    );
+  });
 
-  test.prop([baseName, legalSuffix])(
-    'legal suffixes never change the normalized identity of a company',
-    (base, suffix) => {
-      expect(normalizeCompanyName(base + suffix)).toBe(
-        normalizeCompanyName(base)
-      );
-    }
-  );
+  it('legal suffixes never change the normalized identity of a company', () => {
+    fc.assert(
+      fc.property(baseName, legalSuffix, (base, suffix) => {
+        expect(normalizeCompanyName(base + suffix)).toBe(
+          normalizeCompanyName(base)
+        );
+      })
+    );
+  });
 });

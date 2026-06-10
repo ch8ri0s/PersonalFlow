@@ -14,11 +14,15 @@
  * flags on input items — those behaviors are covered by the example-based
  * suite in GoldenRecordBuilder.test.ts.
  *
+ * House rule: properties use plain `it()` + `fc.assert(fc.property(...))`
+ * (NOT @fast-check/vitest's `test.prop`) — Stryker's vitest-runner cannot
+ * re-select test.prop-wrapped tests during the mutation phase.
+ *
  * @see FR-035: Golden record creation with configurable precedence rules
  */
 
-import { describe, expect } from 'vitest';
-import { test, fc } from '@fast-check/vitest';
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import {
   GoldenRecordBuilder,
   type MergeCandidate,
@@ -69,114 +73,125 @@ const candidatesArb = fc.array(candidateArb, { maxLength: 8 });
 describe('GoldenRecordBuilder properties', () => {
   const builder = new GoldenRecordBuilder();
 
-  test.prop([candidatesArb])(
-    'merged ids match input order and the field set is the exact union',
-    (candidates) => {
-      const result = builder.build(candidates);
+  it('merged ids match input order and the field set is the exact union', () => {
+    fc.assert(
+      fc.property(candidatesArb, (candidates) => {
+        const result = builder.build(candidates);
 
-      expect(result.mergedIds).toEqual(candidates.map((c) => c.id));
+        expect(result.mergedIds).toEqual(candidates.map((c) => c.id));
 
-      const expectedFields = new Set(
-        candidates.flatMap((c) => Object.keys(c.properties))
-      );
-      expect(new Set(Object.keys(result.goldenRecord.properties))).toEqual(
-        expectedFields
-      );
-    }
-  );
-
-  test.prop([candidatesArb])(
-    'every merged value and field source traces back to a contributing candidate',
-    (candidates) => {
-      const result = builder.build(candidates);
-
-      for (const [field, value] of Object.entries(
-        result.goldenRecord.properties
-      )) {
-        const contributors = candidates.filter((c) => field in c.properties);
-        expect(contributors.map((c) => c.properties[field])).toContain(value);
-        expect(contributors.map((c) => c.id)).toContain(
-          result.fieldSources[field]
+        const expectedFields = new Set(
+          candidates.flatMap((c) => Object.keys(c.properties))
         );
-      }
-    }
-  );
+        expect(new Set(Object.keys(result.goldenRecord.properties))).toEqual(
+          expectedFields
+        );
+      })
+    );
+  });
 
-  test.prop([candidatesArb])(
-    'field confidence is always within [0, 1]',
-    (candidates) => {
-      const result = builder.build(candidates);
-      for (const confidence of Object.values(result.fieldConfidence)) {
-        expect(confidence).toBeGreaterThanOrEqual(0);
-        expect(confidence).toBeLessThanOrEqual(1);
-      }
-    }
-  );
+  it('every merged value and field source traces back to a contributing candidate', () => {
+    fc.assert(
+      fc.property(candidatesArb, (candidates) => {
+        const result = builder.build(candidates);
 
-  test.prop([
-    propertiesArb,
-    fc.array(
-      fc.record({ id: fc.uuid(), source: sourceArb, updatedAt: dateArb }),
-      { minLength: 2, maxLength: 5 }
-    ),
-  ])(
-    'unanimous candidates yield their exact properties with full confidence',
-    (properties, metas) => {
-      const candidates = metas.map((meta) => ({
-        ...meta,
-        properties: { ...properties },
-      }));
-      const result = builder.build(candidates);
+        for (const [field, value] of Object.entries(
+          result.goldenRecord.properties
+        )) {
+          const contributors = candidates.filter((c) => field in c.properties);
+          expect(contributors.map((c) => c.properties[field])).toContain(value);
+          expect(contributors.map((c) => c.id)).toContain(
+            result.fieldSources[field]
+          );
+        }
+      })
+    );
+  });
 
-      expect(result.goldenRecord.properties).toEqual(properties);
-      for (const field of Object.keys(properties)) {
-        expect(result.fieldConfidence[field]).toBe(1);
-      }
-    }
-  );
+  it('field confidence is always within [0, 1]', () => {
+    fc.assert(
+      fc.property(candidatesArb, (candidates) => {
+        const result = builder.build(candidates);
+        for (const confidence of Object.values(result.fieldConfidence)) {
+          expect(confidence).toBeGreaterThanOrEqual(0);
+          expect(confidence).toBeLessThanOrEqual(1);
+        }
+      })
+    );
+  });
 
-  test.prop([candidatesArb])(
-    'building is deterministic and does not mutate scalar candidates',
-    (candidates) => {
-      const snapshot = candidates.map((c) => ({
-        ...c,
-        properties: { ...c.properties },
-      }));
+  it('unanimous candidates yield their exact properties with full confidence', () => {
+    fc.assert(
+      fc.property(
+        propertiesArb,
+        fc.array(
+          fc.record({ id: fc.uuid(), source: sourceArb, updatedAt: dateArb }),
+          { minLength: 2, maxLength: 5 }
+        ),
+        (properties, metas) => {
+          const candidates = metas.map((meta) => ({
+            ...meta,
+            properties: { ...properties },
+          }));
+          const result = builder.build(candidates);
 
-      const first = builder.build(candidates);
-      const second = builder.build(candidates);
+          expect(result.goldenRecord.properties).toEqual(properties);
+          for (const field of Object.keys(properties)) {
+            expect(result.fieldConfidence[field]).toBe(1);
+          }
+        }
+      )
+    );
+  });
 
-      expect(candidates).toEqual(snapshot);
-      expect(second.goldenRecord.properties).toEqual(
-        first.goldenRecord.properties
-      );
-      expect(second.fieldSources).toEqual(first.fieldSources);
-      expect(second.fieldConfidence).toEqual(first.fieldConfidence);
-      expect(second.mergedIds).toEqual(first.mergedIds);
-    }
-  );
+  it('building is deterministic and does not mutate scalar candidates', () => {
+    fc.assert(
+      fc.property(candidatesArb, (candidates) => {
+        const snapshot = candidates.map((c) => ({
+          ...c,
+          properties: { ...c.properties },
+        }));
 
-  test.prop([candidateArb])(
-    'a single candidate merges to itself with full confidence everywhere',
-    (candidate) => {
-      const result = builder.build([candidate]);
+        const first = builder.build(candidates);
+        const second = builder.build(candidates);
 
-      expect(result.goldenRecord.properties).toEqual(candidate.properties);
-      expect(result.mergedIds).toEqual([candidate.id]);
-      for (const field of Object.keys(candidate.properties)) {
-        expect(result.fieldSources[field]).toBe(candidate.id);
-        expect(result.fieldConfidence[field]).toBe(1);
-      }
-    }
-  );
+        expect(candidates).toEqual(snapshot);
+        expect(second.goldenRecord.properties).toEqual(
+          first.goldenRecord.properties
+        );
+        expect(second.fieldSources).toEqual(first.fieldSources);
+        expect(second.fieldConfidence).toEqual(first.fieldConfidence);
+        expect(second.mergedIds).toEqual(first.mergedIds);
+      })
+    );
+  });
 
-  test.prop([fc.array(candidateArb, { minLength: 11, maxLength: 13 })])(
-    'clusters above maxClusterSize are rejected with an error',
-    (candidates) => {
-      // Default maxClusterSize is 10 (DEFAULT_DEDUP_CONFIG.clustering)
-      expect(() => builder.build(candidates)).toThrow(
-        /exceeds maximum cluster size/
-      );
-    }
-  );
+  it('a single candidate merges to itself with full confidence everywhere', () => {
+    fc.assert(
+      fc.property(candidateArb, (candidate) => {
+        const result = builder.build([candidate]);
+
+        expect(result.goldenRecord.properties).toEqual(candidate.properties);
+        expect(result.mergedIds).toEqual([candidate.id]);
+        for (const field of Object.keys(candidate.properties)) {
+          expect(result.fieldSources[field]).toBe(candidate.id);
+          expect(result.fieldConfidence[field]).toBe(1);
+        }
+      })
+    );
+  });
+
+  it('clusters above maxClusterSize are rejected with an error', () => {
+    fc.assert(
+      fc.property(
+        fc.array(candidateArb, { minLength: 11, maxLength: 13 }),
+        (candidates) => {
+          // Default maxClusterSize is 10 (DEFAULT_DEDUP_CONFIG.clustering)
+          expect(() => builder.build(candidates)).toThrow(
+            /exceeds maximum cluster size/
+          );
+        }
+      )
+    );
+  });
 });

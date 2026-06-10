@@ -7,11 +7,15 @@
  * autoMerge/needsReview/classification outputs are mutually consistent,
  * and fields without a configured weight can never influence the score.
  *
+ * House rule: properties use plain `it()` + `fc.assert(fc.property(...))`
+ * (NOT @fast-check/vitest's `test.prop`) — Stryker's vitest-runner cannot
+ * re-select test.prop-wrapped tests during the mutation phase.
+ *
  * @see FR-033: Weighted composite scoring
  */
 
-import { describe, expect } from 'vitest';
-import { test, fc } from '@fast-check/vitest';
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import { CompositeScorer } from '../../../../../../../src/services/kg/workflows/deduplication/scoring/CompositeScorer';
 import type { SimilarityResult } from '../../../../../../../src/services/kg/workflows/deduplication/similarity';
 
@@ -59,100 +63,127 @@ const toFieldScores = (
   );
 
 describe('CompositeScorer properties', () => {
-  test.prop([weightsArb, rawScoresArb, thresholdsArb])(
-    'score is a convex combination of the weighted field scores',
-    (weights, rawScores, thresholds) => {
-      const scorer = new CompositeScorer({ weights, thresholds });
-      const result = scorer.score(toFieldScores(rawScores));
+  it('score is a convex combination of the weighted field scores', () => {
+    fc.assert(
+      fc.property(
+        weightsArb,
+        rawScoresArb,
+        thresholdsArb,
+        (weights, rawScores, thresholds) => {
+          const scorer = new CompositeScorer({ weights, thresholds });
+          const result = scorer.score(toFieldScores(rawScores));
 
-      expect(result.score).toBeGreaterThanOrEqual(0);
-      expect(result.score).toBeLessThanOrEqual(1);
+          expect(result.score).toBeGreaterThanOrEqual(0);
+          expect(result.score).toBeLessThanOrEqual(1);
 
-      const weightedScores = Object.entries(rawScores)
-        .filter(([field]) => (weights[field] ?? 0) > 0)
-        .map(([, score]) => score);
+          const weightedScores = Object.entries(rawScores)
+            .filter(([field]) => (weights[field] ?? 0) > 0)
+            .map(([, score]) => score);
 
-      if (weightedScores.length === 0) {
-        expect(result.score).toBe(0);
-        return;
-      }
+          if (weightedScores.length === 0) {
+            expect(result.score).toBe(0);
+            return;
+          }
 
-      const epsilon = 1e-9;
-      expect(result.score).toBeGreaterThanOrEqual(
-        Math.min(...weightedScores) - epsilon
-      );
-      expect(result.score).toBeLessThanOrEqual(
-        Math.max(...weightedScores) + epsilon
-      );
-    }
-  );
+          const epsilon = 1e-9;
+          expect(result.score).toBeGreaterThanOrEqual(
+            Math.min(...weightedScores) - epsilon
+          );
+          expect(result.score).toBeLessThanOrEqual(
+            Math.max(...weightedScores) + epsilon
+          );
+        }
+      )
+    );
+  });
 
-  test.prop([weightsArb, rawScoresArb, thresholdsArb])(
-    'confidence is always within [0, 1]',
-    (weights, rawScores, thresholds) => {
-      const scorer = new CompositeScorer({ weights, thresholds });
-      const result = scorer.score(toFieldScores(rawScores));
-      expect(result.confidence).toBeGreaterThanOrEqual(0);
-      expect(result.confidence).toBeLessThanOrEqual(1);
-    }
-  );
+  it('confidence is always within [0, 1]', () => {
+    fc.assert(
+      fc.property(
+        weightsArb,
+        rawScoresArb,
+        thresholdsArb,
+        (weights, rawScores, thresholds) => {
+          const scorer = new CompositeScorer({ weights, thresholds });
+          const result = scorer.score(toFieldScores(rawScores));
+          expect(result.confidence).toBeGreaterThanOrEqual(0);
+          expect(result.confidence).toBeLessThanOrEqual(1);
+        }
+      )
+    );
+  });
 
-  test.prop([weightsArb, rawScoresArb, thresholdsArb])(
-    'autoMerge, needsReview and classification are mutually consistent',
-    (weights, rawScores, thresholds) => {
-      const scorer = new CompositeScorer({ weights, thresholds });
-      const result = scorer.score(toFieldScores(rawScores));
+  it('autoMerge, needsReview and classification are mutually consistent', () => {
+    fc.assert(
+      fc.property(
+        weightsArb,
+        rawScoresArb,
+        thresholdsArb,
+        (weights, rawScores, thresholds) => {
+          const scorer = new CompositeScorer({ weights, thresholds });
+          const result = scorer.score(toFieldScores(rawScores));
 
-      expect(result.autoMerge).toBe(result.score >= thresholds.autoMerge);
-      expect(result.needsReview).toBe(
-        result.score >= thresholds.review && !result.autoMerge
-      );
-      if (result.autoMerge) {
-        expect(result.classification).toBe('definite');
-      } else if (result.needsReview) {
-        expect(result.classification).toBe('probable');
-      }
-    }
-  );
+          expect(result.autoMerge).toBe(result.score >= thresholds.autoMerge);
+          expect(result.needsReview).toBe(
+            result.score >= thresholds.review && !result.autoMerge
+          );
+          if (result.autoMerge) {
+            expect(result.classification).toBe('definite');
+          } else if (result.needsReview) {
+            expect(result.classification).toBe('probable');
+          }
+        }
+      )
+    );
+  });
 
-  test.prop([weightsArb, rawScoresArb, unitScore])(
-    'fields without a configured weight never change the score',
-    (weights, rawScores, extraScore) => {
-      const scorer = new CompositeScorer({ weights });
-      const base = toFieldScores(rawScores);
-      const baseline = scorer.score(base);
+  it('fields without a configured weight never change the score', () => {
+    fc.assert(
+      fc.property(
+        weightsArb,
+        rawScoresArb,
+        unitScore,
+        (weights, rawScores, extraScore) => {
+          const scorer = new CompositeScorer({ weights });
+          const base = toFieldScores(rawScores);
+          const baseline = scorer.score(base);
 
-      // 'unknownField' is outside FIELD_POOL, so it can never have a weight.
-      const withExtra = scorer.score({
-        ...base,
-        unknownField: similarity(extraScore),
-      });
+          // 'unknownField' is outside FIELD_POOL, so it can never have a weight.
+          const withExtra = scorer.score({
+            ...base,
+            unknownField: similarity(extraScore),
+          });
 
-      expect(withExtra.score).toBe(baseline.score);
-      expect(withExtra.fieldResults).toHaveLength(baseline.fieldResults.length);
-    }
-  );
+          expect(withExtra.score).toBe(baseline.score);
+          expect(withExtra.fieldResults).toHaveLength(
+            baseline.fieldResults.length
+          );
+        }
+      )
+    );
+  });
 
-  test.prop([weightsArb, rawScoresArb])(
-    'score equals the weighted sum of contributions reported in fieldResults',
-    (weights, rawScores) => {
-      const scorer = new CompositeScorer({ weights });
-      const result = scorer.score(toFieldScores(rawScores));
+  it('score equals the weighted sum of contributions reported in fieldResults', () => {
+    fc.assert(
+      fc.property(weightsArb, rawScoresArb, (weights, rawScores) => {
+        const scorer = new CompositeScorer({ weights });
+        const result = scorer.score(toFieldScores(rawScores));
 
-      const totalWeight = result.fieldResults.reduce(
-        (sum, fieldResult) => sum + fieldResult.weight,
-        0
-      );
-      const totalContribution = result.fieldResults.reduce(
-        (sum, fieldResult) => sum + fieldResult.contribution,
-        0
-      );
+        const totalWeight = result.fieldResults.reduce(
+          (sum, fieldResult) => sum + fieldResult.weight,
+          0
+        );
+        const totalContribution = result.fieldResults.reduce(
+          (sum, fieldResult) => sum + fieldResult.contribution,
+          0
+        );
 
-      if (totalWeight > 0) {
-        expect(result.score).toBeCloseTo(totalContribution / totalWeight, 12);
-      } else {
-        expect(result.score).toBe(0);
-      }
-    }
-  );
+        if (totalWeight > 0) {
+          expect(result.score).toBeCloseTo(totalContribution / totalWeight, 12);
+        } else {
+          expect(result.score).toBe(0);
+        }
+      })
+    );
+  });
 });

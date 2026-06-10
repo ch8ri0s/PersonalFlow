@@ -7,10 +7,15 @@
  * identity for every valid identifier and for every nested payload shape,
  * leaf values are never altered, and a snake_case payload is a fixed
  * point of the snake transform.
+ *
+ * House rule: properties use plain `it()` + `fc.assert(fc.property(...))`
+ * (NOT @fast-check/vitest's `test.prop`) — Stryker's vitest-runner cannot
+ * re-select test.prop-wrapped tests during the mutation phase, which makes
+ * them invisible to mutation testing.
  */
 
-import { describe, expect } from 'vitest';
-import { test, fc } from '@fast-check/vitest';
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
 import {
   camelToSnake,
   snakeToCamel,
@@ -67,58 +72,65 @@ const camelPayload = fc.object({
 });
 
 describe('IPC key transform properties', () => {
-  test.prop([camelIdentifier])(
-    'snakeToCamel inverts camelToSnake on every camelCase identifier',
-    (identifier) => {
-      expect(snakeToCamel(camelToSnake(identifier))).toBe(identifier);
-    }
-  );
+  it('snakeToCamel inverts camelToSnake on every camelCase identifier', () => {
+    fc.assert(
+      fc.property(camelIdentifier, (identifier) => {
+        expect(snakeToCamel(camelToSnake(identifier))).toBe(identifier);
+      })
+    );
+  });
 
-  test.prop([snakeIdentifier])(
-    'camelToSnake inverts snakeToCamel on every snake_case identifier',
-    (identifier) => {
-      expect(camelToSnake(snakeToCamel(identifier))).toBe(identifier);
-    }
-  );
+  it('camelToSnake inverts snakeToCamel on every snake_case identifier', () => {
+    fc.assert(
+      fc.property(snakeIdentifier, (identifier) => {
+        expect(camelToSnake(snakeToCamel(identifier))).toBe(identifier);
+      })
+    );
+  });
 
-  test.prop([fc.string({ maxLength: 30 })])(
-    'camelToSnake output never contains an uppercase character',
-    (anyString) => {
-      expect(/[A-Z]/.test(camelToSnake(anyString))).toBe(false);
-    }
-  );
+  it('camelToSnake output never contains an uppercase character', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 30 }), (anyString) => {
+        expect(/[A-Z]/.test(camelToSnake(anyString))).toBe(false);
+      })
+    );
+  });
 
-  test.prop([camelPayload])(
-    'deep snake->camel roundtrip is the identity on camelCase payloads',
-    (payload) => {
-      const roundtripped = deepTransformKeysToCamel(
-        deepTransformKeysToSnake(payload)
-      );
-      expect(roundtripped).toEqual(payload);
-    }
-  );
+  it('deep snake->camel roundtrip is the identity on camelCase payloads', () => {
+    fc.assert(
+      fc.property(camelPayload, (payload) => {
+        const roundtripped = deepTransformKeysToCamel(
+          deepTransformKeysToSnake(payload)
+        );
+        expect(roundtripped).toEqual(payload);
+      })
+    );
+  });
 
-  test.prop([camelPayload])(
-    'a snake_case payload is a fixed point of the snake transform',
-    (payload) => {
-      const snake = deepTransformKeysToSnake(payload);
-      expect(deepTransformKeysToSnake(snake)).toEqual(snake);
-    }
-  );
+  it('a snake_case payload is a fixed point of the snake transform', () => {
+    fc.assert(
+      fc.property(camelPayload, (payload) => {
+        const snake = deepTransformKeysToSnake(payload);
+        expect(deepTransformKeysToSnake(snake)).toEqual(snake);
+      })
+    );
+  });
 
-  test.prop([leafValue])(
-    'scalar leaves pass through both transforms unchanged',
-    (leaf) => {
-      expect(deepTransformKeysToSnake(leaf)).toBe(leaf);
-      expect(deepTransformKeysToCamel(leaf)).toBe(leaf);
-    }
-  );
+  it('scalar leaves pass through both transforms unchanged', () => {
+    fc.assert(
+      fc.property(leafValue, (leaf) => {
+        expect(deepTransformKeysToSnake(leaf)).toBe(leaf);
+        expect(deepTransformKeysToCamel(leaf)).toBe(leaf);
+      })
+    );
+  });
 
-  test.prop([fc.array(leafValue, { maxLength: 10 })])(
-    'arrays keep their length and element order through both transforms',
-    (values) => {
-      expect(deepTransformKeysToSnake(values)).toEqual(values);
-      expect(deepTransformKeysToCamel(values)).toEqual(values);
-    }
-  );
+  it('arrays keep their length and element order through both transforms', () => {
+    fc.assert(
+      fc.property(fc.array(leafValue, { maxLength: 10 }), (values) => {
+        expect(deepTransformKeysToSnake(values)).toEqual(values);
+        expect(deepTransformKeysToCamel(values)).toEqual(values);
+      })
+    );
+  });
 });

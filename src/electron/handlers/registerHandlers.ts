@@ -438,6 +438,8 @@ export async function registerHandlersWithFactory(
           kgRelationshipService: s.kgRelationshipService,
           observationRepository: linkedInTabObservationRepo,
           transactionManager: linkedInTabTransactionManager,
+          // P3 — LLM-assisted rich profile enrichment (kg:linkedin-tab:enrich).
+          kgIntelligenceService: s.kgIntelligenceService ?? null,
         }),
       services
     );

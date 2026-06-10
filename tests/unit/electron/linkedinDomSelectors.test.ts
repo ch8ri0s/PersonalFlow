@@ -28,6 +28,7 @@ import {
   EMBEDDED_TAB_DEFAULT_FIELDS,
   LINKEDIN_PROFILE_SELECTORS,
   buildProfileExtractionScriptFromBundle,
+  buildContentBlobScriptFromBundle,
 } from '../../../src/electron/services/linkedinDomSelectors';
 
 describe('LINKEDIN_PROFILE_SELECTORS re-export', () => {
@@ -175,5 +176,51 @@ globalThis.__pf_extract_profile_fields = async (fields) => {
     for (const field of EMBEDDED_TAB_DEFAULT_FIELDS) {
       expect(LINKEDIN_PROFILE_SELECTORS[field].length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('buildContentBlobScriptFromBundle (P3 — AI-enrich content capture)', () => {
+  const FAKE_BUNDLE = `
+globalThis.__pf_extract_profile_content = (maxChars) => {
+  const text = 'About: builder. Experience: Staff Engineer at Acme.';
+  return { visibleText: text.slice(0, maxChars) };
+};
+`;
+  const BROKEN_BUNDLE = `// no global installed`;
+
+  it('inlines the supplied bundle source and calls the content global with the cap', () => {
+    const script = buildContentBlobScriptFromBundle(FAKE_BUNDLE, 5000);
+    expect(script).toContain(FAKE_BUNDLE);
+    expect(script).toContain('__pf_extract_profile_content');
+    expect(script).toContain('5000');
+  });
+
+  it('does not leak main-process / Electron identifiers into the page', () => {
+    const script = buildContentBlobScriptFromBundle(FAKE_BUNDLE);
+    expect(script).not.toMatch(/ipcMain/);
+    expect(script).not.toMatch(/process\.env/);
+    expect(script).not.toMatch(/__dirname/);
+    expect(script).not.toMatch(/webContents/);
+    expect(script).not.toMatch(/AIProviderManager/);
+  });
+
+  it('emitted script resolves with the { visibleText } blob (capped)', async () => {
+    const ctx: Record<string, unknown> = { globalThis: {} };
+    (ctx as { globalThis: Record<string, unknown> }).globalThis = ctx;
+    const promise = runInNewContext(
+      buildContentBlobScriptFromBundle(FAKE_BUNDLE, 10),
+      ctx
+    ) as Promise<unknown>;
+    await expect(promise).resolves.toEqual({ visibleText: 'About: bui' });
+  });
+
+  it('emitted script resolves with null when the bundle fails to install the global', async () => {
+    const ctx: Record<string, unknown> = { globalThis: {} };
+    (ctx as { globalThis: Record<string, unknown> }).globalThis = ctx;
+    const promise = runInNewContext(
+      buildContentBlobScriptFromBundle(BROKEN_BUNDLE),
+      ctx
+    ) as Promise<unknown>;
+    await expect(promise).resolves.toBeNull();
   });
 });

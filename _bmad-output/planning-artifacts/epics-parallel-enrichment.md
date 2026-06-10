@@ -1,5 +1,5 @@
 ---
-stepsCompleted: [1]
+stepsCompleted: [1, 2]
 workflowType: 'epics'
 track: 'parallel-enrichment'
 trackPrefix: 'FR-PE'
@@ -146,3 +146,192 @@ Users can place selected VIP contacts under standing job-change watch: the syste
 **Standalone check:** ✅ Builds only on shipped Epic 46; requires nothing from future epics.
 
 **File-overlap note:** Both epics touch the Parallel plugin directory, the integrations settings panel, and suggestion-type registrations. The overlap is additive (new sections/types), not same-component churn — and a genuine risk boundary separates the epics: Epic 46 is stateless one-shot research; Epic 47 introduces standing remote state (watch lifecycle, reconciliation, polling). User feedback on Epic 46's value/cost — concretely, the local acceptance-rate metric defined in Epic 46's go/no-go signal — should inform Epic 47's rollout, so they remain separate per the incremental-delivery principle.
+
+---
+
+## Epic 46: Parallel Connector Plugin & On-Demand Contact Research
+
+Users can connect Parallel.ai with explicit consent and, with one click from a contact's profile, commission cited web research on that contact — previewing exactly what data is sent and what it costs, then reviewing results as accept/dismiss suggestions before anything touches the Knowledge Graph. Ships the shared Parallel connector plugin (API-key auth, consent gate, audit, cost ledger + spend cap) as its enabling stories.
+
+### Story 46.1: Connect Parallel.ai with Explicit Consent
+
+As a privacy-conscious PersonalFLOW user,
+I want to connect my own Parallel.ai API key through an explicit, fully-disclosed consent flow,
+So that web research capability exists only when I have deliberately enabled it and I understand exactly what will be shared before anything is shared.
+
+**FRs covered:** FR-PE1, FR-PE2, FR-PE3, FR-PE4 (key removal + call halt; remote watch deletion completes in Story 47.3), FR-PE5 (consent events)
+**Depends on:** None (first story; builds on shipped Epic 34 plugin core)
+
+**Acceptance Criteria:**
+
+**Given** a fresh installation with the Parallel integration never enabled
+**When** the user opens the Integrations settings panel
+**Then** a Parallel.ai section appears with status "Not connected" and a plain-language disclosure stating exactly which fields can be transmitted (name, company, job title, and a stored public profile URL when present), for what purpose, and the per-request cost model (FR-PE3)
+**And** no `kg:parallel:*` code path can reach the network while disconnected (FR-PE2)
+
+**Given** the user enters a Parallel API key and clicks Connect
+**When** the key validates successfully against the Parallel API
+**Then** the key is stored exclusively in the OS credential store via SecureStorage (FR-PE1, NFR-PE3)
+**And** the key is never written to SQLite, log output, exports, or error objects (NFR-PE11, verified by a contract test)
+**And** a `consent_change` audit event is recorded (FR-PE5)
+**And** an invalid key produces a user-readable error with no state change (NFR-PE5)
+
+**Given** a connected integration
+**When** the user disconnects it
+**Then** the key is removed from the credential store, the integration is disabled, all outbound calls halt, and an audit entry is recorded (FR-PE4)
+
+**Given** the plugin architecture
+**When** the Parallel plugin registers
+**Then** it implements IConnectorPlugin with authMethod `api_key` and the new sourceType `'enrichment'` (additive union extension)
+**And** it accesses core services only via IPluginContext — the ESLint `no-restricted-imports` boundary passes (NFR-PE6)
+**And** all Parallel HTTP calls originate in main-process plugin code; the API key never crosses the IPC boundary to the renderer (NFR-PE11)
+
+**Given** the device is offline
+**When** the user views the Parallel settings section
+**Then** connect/research affordances are visibly disabled with connectivity messaging (NFR-PE4, UX-PE7)
+**And** all strings use i18n keys and the dialog meets the accessibility checklist (NFR-PE7)
+
+---
+
+### Story 46.2: Cost Ledger & Monthly Spend Cap
+
+As a cost-conscious user,
+I want every Parallel API call priced into a local ledger with a monthly spend cap I control,
+So that web research can never generate surprise costs — the cap is a hard guard, not a dashboard.
+
+**FRs covered:** FR-PE17 (ledger foundation + display), FR-PE18 (cap setting + hard block)
+**Depends on:** Story 46.1 (plugin + settings section exist)
+
+**Acceptance Criteria:**
+
+**Given** the Parallel plugin is connected
+**When** any outbound call site records cost
+**Then** a local ledger row is written (snake_case: timestamp, action_type, processor, cost_usd, entity_id reference) through the same chokepoint all future call sites must use (FR-PE17)
+
+**Given** the Integrations settings panel
+**When** the user views the Parallel section
+**Then** the current month's cumulative spend and a per-action cost history are displayed (UX-PE4)
+**And** the monthly spend cap is editable with a modest default (e.g., $5/month)
+
+**Given** the monthly cap has been reached
+**When** any outbound Parallel call is attempted
+**Then** the call is hard-blocked BEFORE any network send and the user is notified with the reason (FR-PE18)
+**And** the cap check and ledger write happen atomically in one SQLite transaction — overshoot is bounded to already-in-flight requests (FR-PE18)
+
+**Given** a month rollover
+**When** the first call of the new month is attempted
+**Then** the cap window resets while historical ledger rows are retained
+**And** snake_case/camelCase transformation happens only at the IPC handler (NFR-PE8); all strings i18n (NFR-PE7)
+
+---
+
+### Story 46.3: "Research this Contact" — Preview, Send, and Track
+
+As a user preparing to meet a contact,
+I want to commission cited web research on that contact with a full preview of what is sent and what it costs,
+So that I get a meeting-ready brief without ever sharing more than I explicitly approved.
+
+**FRs covered:** FR-PE5 (write-ahead outbound-call audit), FR-PE6, FR-PE7, FR-PE8
+**Depends on:** Story 46.1 (connection + consent), Story 46.2 (ledger + cap)
+
+**Acceptance Criteria:**
+
+**Given** a connected integration and an online device
+**When** the user views a contact's detail view
+**Then** a "Research this contact" action is visible (FR-PE6)
+**And** when disconnected or offline the action is disabled with a stated reason (NFR-PE4, UX-PE7)
+
+**Given** the user clicks the research action
+**When** the preview dialog opens
+**Then** it displays the EXACT payload to be transmitted — name, company, job title, and the stored public profile URL when present, nothing else — plus the estimated per-request cost, with a cancel affordance (FR-PE7, UX-PE1)
+**And** cancelling produces zero network traffic
+
+**Given** the outbound payload is built
+**When** any research request is serialized
+**Then** it passes through the single whitelisting payload-builder; a contract test asserts no key beyond the four allowed fields can ever appear (NFR-PE1)
+
+**Given** the user confirms the preview
+**When** the request executes
+**Then** a write-ahead audit intent entry is recorded BEFORE the network call and a completion entry after, each recording the actual transmitted field list (FR-PE5)
+**And** the cap check + ledger entry from Story 46.2 gate the send (FR-PE17, FR-PE18)
+
+**Given** the Task API responds
+**When** the response is processed
+**Then** it was requested against the fixed v1 structured output schema (current position, company, public links, recent notable items) (FR-PE8, scope guard)
+**And** the response is Zod-validated against the closed schema with length caps; an invalid response yields a user-readable error and no partial KG state (NFR-PE10, NFR-PE5)
+**And** rate limits are respected with automatic backoff (NFR-PE5)
+
+**Given** a research task is running
+**When** the user keeps the dialog open
+**Then** task lifecycle states (queued / running / complete / failed) are shown in-dialog (Activity Center integration arrives in Story 46.5)
+
+---
+
+### Story 46.4: Review Research Results as Suggestions
+
+As a user who commissioned research,
+I want results to arrive as per-field suggestions with citations and confidence,
+So that nothing enters my Knowledge Graph without my explicit field-by-field acceptance.
+
+**FRs covered:** FR-PE9, FR-PE10, go/no-go acceptance-rate metric
+**Depends on:** Story 46.3 (research results exist)
+
+**Acceptance Criteria:**
+
+**Given** a completed research task
+**When** results are ingested
+**Then** they land in the Suggestions Inbox as suggestions of the new `web_research` type (closed-enum extension via PR review) with per-field accept/dismiss (FR-PE9, UX-PE2)
+**And** no field touches the Knowledge Graph until explicitly accepted
+
+**Given** the user accepts a field
+**When** the KG is updated
+**Then** a provenance observation is written recording source (`parallel_research`), citation URLs, and retrieval timestamp (FR-PE10)
+
+**Given** any suggestion is displayed
+**When** the user reviews it
+**Then** a confidence indicator and tappable citation links are shown (UX-PE3, FR69 pattern)
+**And** citation links are https-only, display their full domain, and open in the external browser (NFR-PE10)
+**And** all result content renders as plain text only — never HTML or rich text (NFR-PE10)
+
+**Given** the research subject's identity is ambiguous (low identity confidence)
+**When** the suggestion is displayed
+**Then** an explicit "is this the right person?" treatment blocks field acceptance until the user confirms the identity (UX-PE3)
+
+**Given** suggestions are accepted or dismissed over time
+**When** the user views the Parallel settings section or the inbox summary
+**Then** a locally-computed acceptance-rate metric is visible (e.g., "9 of 12 researched fields accepted") with no telemetry dependency — the Epic 47 go/no-go signal
+
+**Given** the user dismisses all fields of a result
+**When** the inbox updates
+**Then** the KG is untouched and the dismissed suggestion is retained for later review
+
+---
+
+### Story 46.5: Research Tasks in the Activity Center
+
+As a user running research in the background,
+I want research tasks visible in the Activity Center,
+So that I can track, retry, or navigate to results without keeping a dialog open.
+
+**FRs covered:** FR-PE11 (designated de-scope valve — fast-follow eligible if the epic exceeds ~7 stories)
+**Depends on:** Story 46.3 (research task lifecycle exists)
+
+**Acceptance Criteria:**
+
+**Given** a research task is submitted
+**When** it runs
+**Then** it is registered in the Epic 15 workflow activity registry and appears as an Activity Center card with real-time progress (FR-PE11, UX-PE6)
+
+**Given** a completed research task
+**When** the user clicks the card's artifact link
+**Then** they navigate to the resulting suggestions in the inbox
+
+**Given** a failed research task
+**When** the user clicks retry
+**Then** the preview-confirm dialog is shown again — retry never silently re-sends data — and a fresh write-ahead audit + ledger entry is produced (FR-PE5, FR-PE17)
+
+**Given** the Activity Center is unavailable or the story is de-scoped to fast-follow
+**When** research runs
+**Then** the in-dialog progress from Story 46.3 remains fully functional as the fallback
+
+---

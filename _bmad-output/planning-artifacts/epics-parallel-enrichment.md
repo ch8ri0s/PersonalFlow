@@ -1,5 +1,5 @@
 ---
-stepsCompleted: [1, 2]
+stepsCompleted: [1, 2, 3]
 workflowType: 'epics'
 track: 'parallel-enrichment'
 trackPrefix: 'FR-PE'

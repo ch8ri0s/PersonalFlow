@@ -97,8 +97,10 @@ export class ElectronAdapter {
     };
 
     // Standalone services (created before integrations — Gmail plugin needs them)
+    // ActivityRegistryService consumes the raw better-sqlite3 handle synchronously;
+    // IDatabaseAccess.db is the sanctioned accessor for handing it over (no `as any`).
     const activityRegistryService = new ActivityRegistryService(
-      (db as any).db ? { db: (db as any).db } : null
+      db.db ? { db: db.db } : null
     );
     const noteFileService = new NoteFileService(options.notesPath);
     const suggestionRepository = new AISuggestionRepository(db as any);

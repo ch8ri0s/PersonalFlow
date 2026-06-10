@@ -122,6 +122,9 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     // Wrap in DatabaseService
     dbService = {
       db,
+      // EntityCacheService creates its cache table via the canonical
+      // IDatabaseAccess.exec — back it with the real :memory: db.
+      exec: (sql: string) => db.exec(sql),
       query: (sql: string, params?: any[]) =>
         db.prepare(sql).all(...(params || [])),
       get: (sql: string, params?: any[]) =>

@@ -44,6 +44,7 @@
     "**/setupTests.*",
     "cypress.config.ts",
     "vitest.config.ts",
+    "vitest.stryker.config.ts",
     "playwright.config.js"
   ]
 }

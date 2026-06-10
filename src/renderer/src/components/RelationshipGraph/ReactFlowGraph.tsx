@@ -24,7 +24,7 @@ import {
 import { HelpCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import {
-  useGraphData,
+  useGraphLayout,
   useGraphInteractions,
   useGraphNavigation,
   useTranslation,
@@ -405,7 +405,7 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
   }, [containerReady]);
 
   // Use custom hooks for data transformation and interactions
-  const { nodes: initialNodes, edges: initialEdges } = useGraphData(
+  const { nodes: initialNodes, edges: initialEdges } = useGraphLayout(
     data,
     options
   );
@@ -498,7 +498,12 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     }
     onEdgesChange([{ type: 'remove', id: edge.id }]);
     onInferredChanged?.();
-  }, [edgeContextMenu.edge, closeEdgeContextMenu, onEdgesChange, onInferredChanged]);
+  }, [
+    edgeContextMenu.edge,
+    closeEdgeContextMenu,
+    onEdgesChange,
+    onInferredChanged,
+  ]);
 
   const handleDismissInferred = useCallback(async () => {
     const edge = edgeContextMenu.edge;
@@ -518,7 +523,12 @@ export const ReactFlowGraph: React.FC<ReactFlowGraphProps> = ({
     }
     onEdgesChange([{ type: 'remove', id: edge.id }]);
     onInferredChanged?.();
-  }, [edgeContextMenu.edge, closeEdgeContextMenu, onEdgesChange, onInferredChanged]);
+  }, [
+    edgeContextMenu.edge,
+    closeEdgeContextMenu,
+    onEdgesChange,
+    onInferredChanged,
+  ]);
 
   return (
     <div

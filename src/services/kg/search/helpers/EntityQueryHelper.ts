@@ -88,6 +88,39 @@ export class EntityQueryHelper {
   }
 
   /**
+   * Get multiple entities by ID in a single query, returned as a Map
+   * keyed by id. Lets callers hydrate a list of ids without an N+1
+   * `getEntityById` round trip. Ids are deduped before binding; missing
+   * or soft-deleted ids are simply absent from the map. Returns an empty
+   * map for an empty input. Candidate id sets here are small (vector hits
+   * / relation endpoints), well under SQLite's bind-parameter limit, so
+   * no chunking is needed.
+   */
+  async getEntitiesByIds(
+    db: IDatabaseAccess,
+    entityIds: string[],
+    rowToEntity: (row: any) => Entity
+  ): Promise<Map<string, Entity>> {
+    const byId = new Map<string, Entity>();
+    if (entityIds.length === 0) {
+      return byId;
+    }
+
+    const uniqueIds = [...new Set(entityIds)];
+    const placeholders = uniqueIds.map(() => '?').join(', ');
+    const sql = `
+      SELECT * FROM entities
+      WHERE id IN (${placeholders}) AND is_current = 1
+    `;
+    const rows = await db.all<any>(sql, uniqueIds);
+    for (const row of rows) {
+      const entity = rowToEntity(row);
+      byId.set(entity.id, entity);
+    }
+    return byId;
+  }
+
+  /**
    * Convert database row to Entity object
    */
   rowToEntity(row: any): Entity {

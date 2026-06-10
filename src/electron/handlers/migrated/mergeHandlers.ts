@@ -147,6 +147,30 @@ export function registerMergeHandlers(
           merged_count: result.data?.merged_count,
         });
 
+        // Broadcast kg:change so the renderer's UnifiedDataFacade
+        // invalidates its cache: the primary entity was updated with the
+        // merged properties/relations, and each duplicate was soft
+        // deleted. Without this the merged contact shows stale data and
+        // the absorbed duplicates linger in live list views until reload.
+        // The undo path already broadcasts symmetrically. Use the merged
+        // entity's own type so Company merges refresh the right list (the
+        // duplicates share the primary's type — merge requires it).
+        if (result.success && result.data) {
+          const entityType = result.data.merged_entity.type;
+          broadcastKgChange({
+            entityType,
+            operation: 'updated',
+            entityId: result.data.merged_entity.id,
+          });
+          for (const duplicateId of duplicate_entity_ids) {
+            broadcastKgChange({
+              entityType,
+              operation: 'deleted',
+              entityId: duplicateId,
+            });
+          }
+        }
+
         // Adapt response format to match contract expectations
         return {
           success: result.success,

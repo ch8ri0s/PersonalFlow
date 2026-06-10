@@ -14,7 +14,7 @@
 import React, { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Node } from '@xyflow/react';
-import type { EntityNodeData } from './useGraphData';
+import type { EntityNodeData } from './useGraphLayout';
 import { logger } from '../../utils/logger';
 
 /**

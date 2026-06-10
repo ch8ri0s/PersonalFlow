@@ -61,9 +61,25 @@ function createTestDatabase(): Database.Database {
 }
 
 // Mock DatabaseService
+// Implements the canonical IDatabaseAccess run()/get()/all() accessors (backed
+// by the real :memory: db) so services that route through them — e.g.
+// SuggestionBlocklistService — work, not just those reaching the raw .db handle.
 function createMockDatabaseService(db: Database.Database): any {
   return {
     db,
+    get: async (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).get(...params)
+        : db.prepare(sql).get(),
+    all: async (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).all(...params)
+        : db.prepare(sql).all(),
+    run: async (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).run(...params)
+        : db.prepare(sql).run(),
+    prepare: (sql: string) => db.prepare(sql),
     withTransaction: <T>(callback: () => T): T => callback(),
     beginTransaction: vi.fn(),
     commitTransaction: vi.fn(),

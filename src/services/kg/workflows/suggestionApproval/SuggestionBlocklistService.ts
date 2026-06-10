@@ -31,23 +31,26 @@ export class SuggestionBlocklistService {
       logger.warn('Cannot add to blocklist: database not available');
       return;
     }
+    // Hoist to a local const: the canonical IDatabaseAccess API is reached
+    // through it (and a local avoids Sonar S2259 re-flagging the class field
+    // as possibly-null after the guard).
+    const db = this.db;
 
     const normalizedEmail = email.toLowerCase().trim();
 
     try {
-      this.db.db
-        .prepare(
-          `INSERT OR IGNORE INTO dismissed_email_blocklist
+      await db.run(
+        `INSERT OR IGNORE INTO dismissed_email_blocklist
          (id, email, reason, dismissed_by, suggestion_id)
-         VALUES (?, ?, ?, ?, ?)`
-        )
-        .run(
+         VALUES (?, ?, ?, ?, ?)`,
+        [
           randomUUID(),
           normalizedEmail,
           reason || 'user_dismissed',
           userId || 'system',
-          suggestionId || null
-        );
+          suggestionId || null,
+        ]
+      );
     } catch (error) {
       // Table may not exist yet if migration hasn't run
       logger.warn('Failed to add email to blocklist', {
@@ -62,15 +65,15 @@ export class SuggestionBlocklistService {
    */
   async isEmailBlocked(email: string): Promise<boolean> {
     if (!this.db) return false;
+    const db = this.db;
 
     const normalizedEmail = email.toLowerCase().trim();
 
     try {
-      const row = this.db.db
-        .prepare(
-          'SELECT 1 FROM dismissed_email_blocklist WHERE email = ? LIMIT 1'
-        )
-        .get(normalizedEmail);
+      const row = await db.get(
+        'SELECT 1 FROM dismissed_email_blocklist WHERE email = ? LIMIT 1',
+        [normalizedEmail]
+      );
       return !!row;
     } catch (err) {
       logger.warn('Failed to check email blocklist', {
@@ -89,15 +92,15 @@ export class SuggestionBlocklistService {
     offset?: number;
   }): Promise<string[]> {
     if (!this.db) return [];
+    const db = this.db;
 
     try {
       const limit = options?.limit ?? 1000;
       const offset = options?.offset ?? 0;
-      const rows = this.db.db
-        .prepare(
-          'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?'
-        )
-        .all(limit, offset) as Array<{ email: string }>;
+      const rows = await db.all<{ email: string }>(
+        'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?',
+        [limit, offset]
+      );
       return rows.map((r) => r.email);
     } catch (err) {
       logger.warn('Failed to get blocked emails', { error: err });
@@ -110,13 +113,15 @@ export class SuggestionBlocklistService {
    */
   async removeFromBlocklist(email: string): Promise<boolean> {
     if (!this.db) return false;
+    const db = this.db;
 
     const normalizedEmail = email.toLowerCase().trim();
 
     try {
-      const result = this.db.db
-        .prepare('DELETE FROM dismissed_email_blocklist WHERE email = ?')
-        .run(normalizedEmail);
+      const result = await db.run(
+        'DELETE FROM dismissed_email_blocklist WHERE email = ?',
+        [normalizedEmail]
+      );
       return result.changes > 0;
     } catch (err) {
       logger.warn('Failed to remove email from blocklist', {

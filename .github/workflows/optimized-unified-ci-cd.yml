@@ -182,6 +182,39 @@ jobs:
           DIFF_COVERAGE_MIN: '80'
           DIFF_COVERAGE_ENFORCE: '1' # ADR-014 Phase 2: BLOCK PRs < 80% on new code
 
+  # --- PR-scoped mutation gate — "test the tests", OBSERVE phase ---
+  # Runs Stryker only on changed files that fall inside the mutation
+  # allowlist (stryker.config.json: dedup core, IPC transforms,
+  # normalization). Where the coverage gate asks "are changed lines
+  # executed?", this asks "would the tests notice if the changed logic
+  # were wrong?". Observe-only for now: the wrapper script exits 0 unless
+  # MUTATION_ENFORCE=1. Flip to enforcing once a few PRs have built a
+  # score baseline (same ratchet as ADR-014). Nightly runs the full scope.
+  mutation-gate:
+    name: Mutation gate (observe)
+    runs-on: ubuntu-latest
+    needs: [preflight, quality]
+    if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history so the gate can diff against the PR base commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # Mutation scope is pure TS with mocked native deps — no rebuild needed.
+      - run: npm ci --prefer-offline --ignore-scripts
+      - name: PR-scoped mutation run
+        run: npm run mutation:diff
+        env:
+          CI: true
+          NODE_ENV: test
+          MUTATION_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
+          # MUTATION_ENFORCE: '1'   # set to BLOCK PRs whose changed core logic has weak tests
+
   # --- Build validation (macOS only — no Windows on push/PR) ---
   build:
     name: Build

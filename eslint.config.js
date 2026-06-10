@@ -10,7 +10,14 @@ import sonarjs from 'eslint-plugin-sonarjs';
 export default [
   // Global ignores — directories outside the main TypeScript project
   {
-    ignores: ['apps/**', 'tests/fixtures/entity-import-guard/**'],
+    ignores: [
+      'apps/**',
+      'tests/fixtures/entity-import-guard/**',
+      // Stryker mutation-testing sandbox + reports (full repo copies —
+      // ESLint flat config does not read .gitignore)
+      '.stryker-tmp/**',
+      'reports/**',
+    ],
   },
   // Base configuration for all files
   {

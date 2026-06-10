@@ -17,6 +17,7 @@
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx",
     "vitest.config.ts",
+    "vitest.stryker.config.ts",
     "vitest.workspace.ts",
     "tests/fixtures/entity-import-guard/**/*.ts"
   ],

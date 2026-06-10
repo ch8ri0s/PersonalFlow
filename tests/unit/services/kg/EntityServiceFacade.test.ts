@@ -122,6 +122,8 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     // Wrap in DatabaseService
     dbService = {
       db,
+      // Single-hop canonical prepare — BaseService.execute* helpers route through it.
+      prepare: (sql: string) => db.prepare(sql),
       query: (sql: string, params?: any[]) =>
         db.prepare(sql).all(...(params || [])),
       get: (sql: string, params?: any[]) =>

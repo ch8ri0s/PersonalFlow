@@ -137,7 +137,7 @@ describe('EntityQueryBuilder — sort field mapping', () => {
     insertRel.run('r2', 'co1', 'c2');
     insertRel.run('r3', 'co2', 'c3');
 
-    db = { db: realDb };
+    db = { db: realDb, prepare: (sql: string) => realDb.prepare(sql) };
     builder = new EntityQueryBuilder(db as any);
   });
 
@@ -288,7 +288,7 @@ describe('EntityQueryBuilder — getEntityNavigation', () => {
     insert.run('t-a', 'Tie', 'TieA', '{}', '2025-03-01T00:00:00Z');
     insert.run('t-b', 'Tie', 'TieB', '{}', '2025-03-01T00:00:00Z');
 
-    db = { db: realDb };
+    db = { db: realDb, prepare: (sql: string) => realDb.prepare(sql) };
     builder = new EntityQueryBuilder(db as any);
   });
 

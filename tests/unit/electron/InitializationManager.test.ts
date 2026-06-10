@@ -25,7 +25,11 @@ vi.mock('../../../src/electron/appSetup', () => ({
   paths: { dbPath: ':memory:', notesPath: '/mock/test-notes' },
 }));
 
-// Mock MainDatabaseService
+// Mock MainDatabaseService.
+// verifyDatabaseConnection() routes through the canonical IDatabaseAccess
+// get()/all() accessors, so the mock implements those (get() discriminates by
+// SQL: PRAGMA integrity_check vs the SELECT 1 probe). The raw `db` handle is
+// retained for any other code path that still references it.
 vi.mock('../../../src/main/db/MainDatabaseService', () => ({
   MainDatabaseService: class {
     db = {
@@ -41,6 +45,18 @@ vi.mock('../../../src/main/db/MainDatabaseService', () => ({
           ]),
       }),
     };
+    async get(sql: string) {
+      if (sql.includes('integrity_check')) return { integrity_check: 'ok' };
+      if (sql.includes('SELECT 1')) return { test: 1 };
+      return undefined;
+    }
+    async all(_sql: string) {
+      return [
+        { name: 'entities' },
+        { name: 'relations' },
+        { name: 'observations' },
+      ];
+    }
     async initialize() {}
   },
 }));
@@ -237,5 +253,94 @@ describe('InitializationManager.registerPluginHealth', () => {
       (s) => s.phase === InitializationPhase.INTEGRATION
     );
     expect(integrationServices).toHaveLength(3);
+  });
+});
+
+describe('InitializationManager.verifyDatabaseConnection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // Fake IDatabaseAccess-style db: get() answers the integrity-check and the
+  // SELECT 1 probe; all() returns the table list. Each is overridable per test.
+  function makeFakeDb(overrides?: {
+    integrity?: unknown;
+    selectOne?: unknown;
+    tables?: Array<{ name: string }>;
+  }) {
+    const tables = overrides?.tables ?? [
+      { name: 'entities' },
+      { name: 'relations' },
+      { name: 'observations' },
+    ];
+    return {
+      get: vi.fn(async (sql: string) => {
+        if (sql.includes('integrity_check')) {
+          return overrides && 'integrity' in overrides
+            ? overrides.integrity
+            : { integrity_check: 'ok' };
+        }
+        if (sql.includes('SELECT 1')) {
+          return overrides && 'selectOne' in overrides
+            ? overrides.selectOne
+            : { test: 1 };
+        }
+        return undefined;
+      }),
+      all: vi.fn(async () => tables),
+    };
+  }
+
+  async function runVerify(fakeDb: unknown) {
+    const manager = await createFreshManager();
+    (manager as unknown as { db: unknown }).db = fakeDb;
+    return (
+      manager as unknown as {
+        verifyDatabaseConnection: () => Promise<{
+          success: boolean;
+          error?: string;
+          tables?: string[];
+          integrityOk?: boolean;
+        }>;
+      }
+    ).verifyDatabaseConnection();
+  }
+
+  it('returns success with tables + integrityOk for a healthy database', async () => {
+    const result = await runVerify(makeFakeDb());
+    expect(result.success).toBe(true);
+    expect(result.integrityOk).toBe(true);
+    expect(result.tables).toEqual(['entities', 'relations', 'observations']);
+  });
+
+  it('fails when the database has not been initialized (db is null)', async () => {
+    const result = await runVerify(null);
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('Database not initialized');
+  });
+
+  it('fails when the integrity check does not return "ok"', async () => {
+    const result = await runVerify(
+      makeFakeDb({ integrity: { integrity_check: 'malformed database' } })
+    );
+    expect(result.success).toBe(false);
+    expect(result.integrityOk).toBe(false);
+    expect(result.error).toContain('integrity check failed');
+    expect(result.error).toContain('malformed database');
+  });
+
+  it('fails when the SELECT 1 probe returns an unexpected value', async () => {
+    const result = await runVerify(makeFakeDb({ selectOne: { test: 0 } }));
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('Database query test failed');
+  });
+
+  it('fails when a required table is missing', async () => {
+    const result = await runVerify(
+      makeFakeDb({ tables: [{ name: 'entities' }, { name: 'relations' }] })
+    );
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('Missing required tables');
+    expect(result.error).toContain('observations');
   });
 });

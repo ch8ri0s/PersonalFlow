@@ -257,4 +257,47 @@ describe('EmailMetadataTagWorkflow', () => {
       payloads.every((p) => p.evidence[0].sourcePlugin === 'calendar')
     ).toBe(true);
   });
+
+  describe('runForResolvedItems (pre-resolved participants)', () => {
+    it('links the supplied contacts when the subject matches a tag', async () => {
+      const wf = new EmailMetadataTagWorkflow(h.deps);
+      const stats = await wf.runForResolvedItems([
+        {
+          sourceId: 'meeting-1',
+          occurredAt: '2026-06-02T09:00:00.000Z',
+          subject: 'Project Falcon planning',
+          sourcePlugin: 'calendar',
+          contactIds: ['c-alice', 'c-bob'],
+        },
+      ]);
+      expect(stats.suggestionsCreated).toBe(2);
+      const payloads = h.created.map((c) => c.payload as TagLinkPayload);
+      expect(
+        payloads.map((p) => p.contactId).sort((a, b) => a.localeCompare(b))
+      ).toEqual(['c-alice', 'c-bob']);
+      expect(payloads.every((p) => p.tagId === 't-falcon')).toBe(true);
+      expect(payloads[0].evidence[0]).toMatchObject({
+        messageId: 'meeting-1',
+        sourcePlugin: 'calendar',
+      });
+      // No email resolution happens on this path.
+      expect(
+        h.deps.contactResolver.resolveContactIdByEmail
+      ).not.toHaveBeenCalled();
+    });
+
+    it('creates nothing when the subject matches no tag', async () => {
+      const wf = new EmailMetadataTagWorkflow(h.deps);
+      const stats = await wf.runForResolvedItems([
+        {
+          sourceId: 'meeting-2',
+          occurredAt: '2026-06-02T09:00:00.000Z',
+          subject: 'Lunch',
+          sourcePlugin: 'calendar',
+          contactIds: ['c-alice'],
+        },
+      ]);
+      expect(stats.suggestionsCreated).toBe(0);
+    });
+  });
 });

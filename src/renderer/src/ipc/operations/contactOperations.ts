@@ -434,6 +434,17 @@ export interface WorkflowContactOperations {
     primaryEntityId: string;
     duplicateEntityIds: string[];
   }) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Epic 46: scan connected Gmail + synced calendar metadata for tag links,
+   * creating `tagged_with` suggestions in the inbox.
+   * Channel: kg:workflow:runEmailTagExtraction
+   */
+  runEmailTagExtraction: (params?: {
+    limit?: number;
+    confidenceFloor?: number;
+    maxSuggestions?: number;
+  }) => Promise<ServiceResult<unknown>>;
 }
 
 /**

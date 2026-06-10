@@ -34,8 +34,8 @@ import {
   createEntityServiceFacade,
   createRelationshipServiceFacade,
   createDatabaseWrapper,
+  createMockVectorRepository,
 } from '../helpers/facade-factory';
-import { createMockVectorRepository } from '../helpers/mock-vector-repository';
 
 // Mock logger
 vi.mock('../../src/utils/logger', () => ({

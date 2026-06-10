@@ -4,6 +4,9 @@ export type {
   HttpServerAccess,
   Plugin,
   IScanCapablePlugin,
+  IEmailHeaderEmittingPlugin,
+  EmailHeaderEnvelope,
+  EmitHeadersOptions,
   OAuthAccess,
   PluginContext,
   PluginSettingsAccessor,
@@ -11,6 +14,7 @@ export type {
   SecureConfigAccess,
   SecureStorage,
 } from './types';
+export { isEmailHeaderEmitter } from './emailHeaderEmitter';
 export { PluginRegistry } from './PluginRegistry';
 export {
   createPluginContext,

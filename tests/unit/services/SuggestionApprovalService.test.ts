@@ -726,4 +726,87 @@ describe('SuggestionApprovalService', () => {
       expect(await service.isEmailBlocked('carol@corp.com')).toBe(true);
     });
   });
+
+  describe('tag_link approval (Epic 46)', () => {
+    async function createTagLinkSuggestion() {
+      return service.createSuggestion({
+        suggestionType: 'relationship',
+        payload: {
+          kind: 'tag_link',
+          contactId: 'contact-1',
+          tagId: 'tag-falcon',
+          tagName: 'Project Falcon',
+          evidence: [
+            {
+              messageId: 'm1',
+              subjectExcerpt: 'Project Falcon kickoff',
+              sourcePlugin: 'gmail',
+              internalDate: '2026-06-01T00:00:00.000Z',
+            },
+          ],
+        },
+        confidence: 0.9,
+        sourceContext: 'email_metadata_v1',
+      });
+    }
+
+    it('creates a tagged_with relation without creating an entity', async () => {
+      const created = await createTagLinkSuggestion();
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-42'
+      );
+
+      expect(result.success).toBe(true);
+      // No entity is created — both contact and tag already exist.
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+      // The tagged_with relation connects the contact to the shared tag.
+      expect(mockRelationshipService.createRelation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          from: 'contact-1',
+          to: 'tag-falcon',
+          type: 'tagged_with',
+          source: 'email_metadata_v1',
+        })
+      );
+      expect(result.data?.relation).toBeDefined();
+      expect(result.data?.entity).toBeUndefined();
+    });
+
+    it('carries source provenance (message ids + approver) onto the relation', async () => {
+      const created = await createTagLinkSuggestion();
+      await service.approveSuggestion(created.data!.id, 'user-42');
+
+      const call = mockRelationshipService.createRelation.mock.calls[0][0];
+      expect(call.properties).toMatchObject({
+        source: 'email_metadata_v1',
+        source_message_ids: ['m1'],
+        approved_by: 'user-42',
+      });
+    });
+
+    it('marks the suggestion approved', async () => {
+      const created = await createTagLinkSuggestion();
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-42'
+      );
+      expect(result.data?.suggestion.status).toBe('approved');
+    });
+
+    it('fails cleanly when contactId or tagId is missing', async () => {
+      const created = await service.createSuggestion({
+        suggestionType: 'relationship',
+        payload: { kind: 'tag_link', tagId: 'tag-falcon' },
+        confidence: 0.9,
+        sourceContext: 'email_metadata_v1',
+      });
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-42'
+      );
+      expect(result.success).toBe(false);
+      expect(mockRelationshipService.createRelation).not.toHaveBeenCalled();
+    });
+  });
 });

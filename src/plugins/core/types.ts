@@ -210,3 +210,54 @@ export interface PluginContext {
 export interface IScanCapablePlugin extends Plugin {
   readonly scanService: { startScan(): Promise<unknown> } | null;
 }
+
+// ---------------------------------------------------------------------------
+// Email/metadata header envelope (Epic 46)
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalized header-only envelope consumed by the email-metadata tag workflow
+ * (Epic 46). A connector plugin (Gmail today; Outlook 365 later) emits one of
+ * these per synced message; calendar events are adapted into the same shape via
+ * `calendarEventToEnvelope` so a single workflow serves both sources.
+ *
+ * Header-only contract — see Epic 46 NFR-EM1. Body, snippet, attachments, and
+ * BCC MUST NOT be added to this type. The privacy boundary is enforced at the
+ * type level: a future change that tried to add body data would be a visible,
+ * review-failing diff everywhere downstream.
+ */
+export interface EmailHeaderEnvelope {
+  /** Stable per-message id from the source (Gmail messageId, calendar externalId). */
+  readonly messageId: string;
+  /** ISO-8601 UTC instant the message/event occurred. */
+  readonly internalDate: string;
+  /** Subject / event title. Empty string when absent — never null/undefined. */
+  readonly subject: string;
+  /** Sender / organizer email, lowercased + trimmed. Empty string when absent. */
+  readonly fromEmail: string;
+  /** To recipients / attendees, lowercased + trimmed. Empty array, never null. */
+  readonly toEmails: string[];
+  /** CC recipients, lowercased + trimmed. Empty array, never null. */
+  readonly ccEmails: string[];
+  /** Which connector produced this envelope. */
+  readonly sourcePlugin: 'gmail' | 'outlook' | 'calendar';
+}
+
+/** Options narrowing which envelopes a connector streams. */
+export interface EmitHeadersOptions {
+  /** Only emit envelopes with `internalDate` >= this ISO-8601 instant. */
+  readonly sinceInternalDate?: string;
+  /** Stop after this many envelopes. Unbounded when omitted. */
+  readonly limit?: number;
+}
+
+/**
+ * Optional capability: a plugin that can stream header envelopes. Non-mail
+ * plugins (LinkedIn, Apple Contacts) do not implement this.
+ *
+ * The `isEmailHeaderEmitter` type guard lives in `./emailHeaderEmitter` because
+ * `types.ts` is enforced as a pure-type file (no runtime declarations).
+ */
+export interface IEmailHeaderEmittingPlugin extends Plugin {
+  emitHeaders(options?: EmitHeadersOptions): AsyncIterable<EmailHeaderEnvelope>;
+}

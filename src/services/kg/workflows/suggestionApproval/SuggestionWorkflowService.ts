@@ -38,6 +38,23 @@ import type { SuggestionBlocklistService } from './SuggestionBlocklistService';
 
 const SERVICE_NAME = 'SuggestionApprovalService';
 
+/** Minimal shape of an Epic 46 `tag_link` suggestion payload. */
+interface TagLinkApprovalPayload {
+  kind?: unknown;
+  contactId?: unknown;
+  tagId?: unknown;
+  evidence?: Array<{ messageId?: unknown }>;
+}
+
+/** True for an email-metadata tag-link suggestion (Epic 46). */
+function isTagLinkSuggestion(suggestion: AISuggestion): boolean {
+  return (
+    suggestion.suggestionType === 'relationship' &&
+    (suggestion.payload as TagLinkApprovalPayload | undefined)?.kind ===
+      'tag_link'
+  );
+}
+
 export class SuggestionWorkflowService {
   private readonly entityService: SuggestionApprovalDependencies['entityService'];
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
@@ -107,6 +124,13 @@ export class SuggestionWorkflowService {
     suggestionId: string,
     userId: string
   ): Promise<ApprovalResult> {
+    // Email-metadata tag-link suggestions (Epic 46) link an EXISTING contact to
+    // an EXISTING tag — no entity is created, only a `tagged_with` relation.
+    // Intercept before the generic create-entity path below.
+    if (isTagLinkSuggestion(suggestion)) {
+      return this.approveTagLink(suggestion, suggestionId, userId);
+    }
+
     // Map suggestion type to entity type
     const entityType = mapSuggestionTypeToEntityType(suggestion.suggestionType);
 
@@ -276,6 +300,72 @@ export class SuggestionWorkflowService {
         error: error instanceof Error ? error.message : 'Unknown error',
       });
     }
+  }
+
+  /**
+   * Approve an email-metadata tag-link suggestion (Epic 46): create the
+   * `tagged_with` relation from the existing contact to the existing tag.
+   * No entity is created — both endpoints already exist in the graph.
+   */
+  private async approveTagLink(
+    suggestion: AISuggestion,
+    suggestionId: string,
+    userId: string
+  ): Promise<ApprovalResult> {
+    const payload = suggestion.payload as TagLinkApprovalPayload;
+    const contactId =
+      typeof payload.contactId === 'string' ? payload.contactId : '';
+    const tagId = typeof payload.tagId === 'string' ? payload.tagId : '';
+    if (!contactId || !tagId) {
+      throw new Error('tag_link suggestion missing contactId or tagId');
+    }
+    if (!this.relationshipService) {
+      throw new Error(
+        'relationshipService is required to approve a tag_link suggestion'
+      );
+    }
+
+    const sourceMessageIds = Array.isArray(payload.evidence)
+      ? payload.evidence
+          .map((e) => e?.messageId)
+          .filter((id): id is string => typeof id === 'string')
+      : [];
+
+    const relationResult = await this.relationshipService.createRelation({
+      from: contactId,
+      to: tagId,
+      type: 'tagged_with',
+      properties: {
+        source: 'email_metadata_v1',
+        source_message_ids: sourceMessageIds,
+        approved_by: userId,
+      },
+      source: 'email_metadata_v1',
+      userId,
+    });
+
+    if (!relationResult.success || !relationResult.data) {
+      throw new Error(
+        `Failed to create tagged_with relation: ${relationResult.error || 'Unknown error'}`
+      );
+    }
+
+    const approvedSuggestion = await this.suggestionRepo.approve(
+      suggestionId,
+      userId
+    );
+    if (!approvedSuggestion) {
+      throw new Error('Failed to update suggestion status');
+    }
+
+    await this.suggestionRepo.createAuditEntry(
+      suggestionId,
+      'entity_created',
+      userId,
+      relationResult.data.id
+    );
+
+    return { suggestion: approvedSuggestion, relation: relationResult.data };
   }
 
   /**

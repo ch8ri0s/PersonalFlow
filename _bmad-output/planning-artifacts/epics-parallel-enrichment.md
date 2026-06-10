@@ -1,0 +1,101 @@
+---
+stepsCompleted: []
+workflowType: 'epics'
+track: 'parallel-enrichment'
+trackPrefix: 'FR-PE'
+plannedEpicNumbers: [46, 47]
+inputDocuments:
+  - _bmad-output/planning-artifacts/prd.md
+  - _bmad-output/planning-artifacts/architecture.md
+  - _bmad-output/planning-artifacts/ux-design-specification.md
+  - _bmad-output/planning-artifacts/epics/index.md
+  - 'conversation: Parallel.ai integration cost/benefit review (2026-06-10)'
+mergeTarget: 'epics/epic-46-*.md + epics/epic-47-*.md + index.md update, per sharded one-file-per-epic convention'
+---
+
+# PersonalFlow — Parallel Web Enrichment Track - Epic Breakdown
+
+## Overview
+
+This document provides the epic and story breakdown for the **Parallel Web Enrichment** track: two epics built on a shared Parallel.ai connector plugin. Epic 46 delivers user-initiated web research on a contact ("Research this Contact" via Parallel Task API); Epic 47 delivers job-change monitoring for a user-curated VIP watchlist (via Parallel Monitor API). Both are gated behind explicit, per-integration consent and route all results through the AI-suggestions review pipeline — no web-sourced data ever enters the Knowledge Graph without user acceptance.
+
+This is the first integration that transmits contact PII (name, company, job title only) to a third-party cloud API. The track therefore inherits and extends the privacy guarantees of NFR-S4 ("no data transmitted unless user explicitly enables integration"), FR37 (per-integration consent), FR38 (audit log), and FR34 (AI suggestions require explicit confirmation). FR71's no-third-party-transmission policy is preserved in spirit: transmission occurs only under explicit user enablement and per-action intent, never for advertising, profiling, or background bulk enrichment.
+
+## Requirements Inventory
+
+### Functional Requirements
+
+**Connector Foundation (shared by both epics):**
+
+FR-PE1: Users can connect Parallel.ai as an integration by entering an API key, which is validated against the Parallel API and stored exclusively in the OS credential store
+FR-PE2: The Parallel integration is disabled by default; no network call to Parallel.ai occurs until the user explicitly enables the integration and grants consent
+FR-PE3: Users can view a plain-language disclosure of exactly which fields are sent to Parallel.ai, for what purpose, and at what cost, before enabling the integration
+FR-PE4: Users can disconnect the Parallel integration at any time; disconnecting deletes all remote Monitor watches, removes the stored API key, and halts all outbound calls
+FR-PE5: Every consent change and every outbound Parallel API call is recorded in the audit log (timestamp, action type, contact, fields transmitted)
+
+**Research this Contact (Epic 46):**
+
+FR-PE6: Users can trigger "Research this contact" on demand from a contact's detail view — research runs only on explicit user action, never automatically or in the background
+FR-PE7: Before submission, users see a preview of the exact query payload (name, company, job title only) with estimated per-request cost, and can cancel without any data leaving the device
+FR-PE8: The system submits the research query to the Parallel Task API with a structured output schema and retrieves results with source citations
+FR-PE9: Research results land as reviewable AI suggestions with per-field accept/dismiss; no result modifies the Knowledge Graph without explicit user acceptance
+FR-PE10: Accepted research fields are written with provenance observations recording source (Parallel research), citation URLs, and retrieval timestamp
+FR-PE11: Research tasks appear in the Activity Center with progress, completion, failure, and retry states
+
+**Job-Change Monitoring (Epic 47):**
+
+FR-PE12: Users can add and remove contacts on a VIP watchlist that authorizes job-change monitoring for those contacts only
+FR-PE13: The system maintains one Parallel Monitor watch per VIP contact and reconciles remote watches whenever the watchlist changes
+FR-PE14: The system periodically checks for Monitor events on a background schedule and ingests detected job changes
+FR-PE15: Detected job changes surface as AI suggestions with confidence indicators and citations; accepting a job change updates employment relations using existing career-history patterns (works_at → formerly_at transition, new position record)
+FR-PE16: Users can pause and resume monitoring globally or per contact without losing the watchlist
+FR-PE17: Users can view per-action and cumulative API cost figures for research and monitoring activity
+
+### NonFunctional Requirements
+
+- NFR-PE1: **Data minimization** — only name, company, and job title are ever transmitted to Parallel.ai; email addresses, phone numbers, notes, observations, and relationship data never leave the device
+- NFR-PE2: **Per-action intent** — outbound calls occur only from an explicit user action (research click) or explicit standing consent (watchlist membership); extends NFR-S4
+- NFR-PE3: API key stored via OS credential store (NFR-S3 pattern); never written to SQLite, logs, exports, or crash reports
+- NFR-PE4: **Offline degradation** — when offline, Parallel features are visibly disabled with connectivity indication (FR70); all core app functionality unaffected (NFR-R4)
+- NFR-PE5: Parallel API failures produce user-readable errors (NFR-I4), never leave partial state in the Knowledge Graph, and respect rate limits with automatic backoff (NFR-I5 pattern)
+- NFR-PE6: **Plugin isolation** — implemented as an IConnectorPlugin accessing core services only via IPluginContext; ESLint no-restricted-imports boundary enforced (Epic 34)
+- NFR-PE7: All user-facing strings via i18n useTranslation(); accessibility per WCAG 2.1 AA checklist (DialogDescription, aria-labels, keyboard navigation)
+- NFR-PE8: snake_case backend / camelCase frontend, transformed only at IPC handlers
+- NFR-PE9: Monitor polling is battery- and network-friendly — scheduled via the SQLite-backed job queue, bounded frequency, suspended when paused or offline
+
+### Additional Requirements
+
+**From Architecture:**
+
+1. **Plugin registration**: Register via PluginRegistry with authMethod `api_key`; extend the ConnectorSourceType union with `'enrichment'` (additive change to src/services/kg/integrations/connectors/types.ts)
+2. **IPC channels**: New `kg:parallel:*` channels following the `{domain}:{action}` naming convention; factory-pattern handlers under the 500-line split threshold
+3. **Suggestion types**: AISuggestionRepository gains `web_research` and `job_change` suggestion types — closed-enum extension requiring PR review (mirrors the Relation Type Registry governance rule)
+4. **No new relation types**: job-change acceptance reuses the closed RelationType enum (`works_at`, `formerly_at`) and existing career-history timeline patterns (FR15/FR16)
+5. **Background scheduling**: Monitor event checks run through JobSchedulerService (SQLite-backed job queue) — desktop apps cannot receive webhooks, so Monitor events are pulled by polling, never pushed
+6. **Secure storage**: Existing SecureStorage abstraction for the API key (same mechanism as Gmail/LinkedIn OAuth tokens)
+7. **Audit**: AuditLogService records consent_change events and outbound-call events (append-only, NFR-S9)
+8. **Activity Center**: Research tasks and monitor checks register in the Epic 15 workflow activity registry with progress/cancel/retry support
+9. **Error handling**: ServiceResult + ServiceErrorFactory with typed ErrorCode; transformation boundary at IPC handlers only
+10. **Premium gating (related, not blocking)**: Parallel features are candidate premium features under Epic 24 licensing; design must not preclude license-gating the actions
+
+**From PRD cross-cutting constraints:**
+
+- FR34 (all AI suggestions require explicit confirmation), FR37 (per-integration consent), FR38 (audit log), FR68 (plain-language integration descriptions), FR69 (confidence indicators), FR70 (connectivity status), NFR-S4/NFR-S10 (no transmission without explicit enablement; privacy by design)
+
+### UX Design Requirements
+
+UX-PE1: "Research this contact" action on the contact detail view opens a preview-before-send dialog showing the exact payload, estimated cost, and a cancel affordance
+UX-PE2: Research and job-change suggestions reuse the Suggestions Inbox staging pattern with per-field accept/dismiss and blended-display provenance markers (web-sourced vs user-entered)
+UX-PE3: Every suggestion shows a confidence indicator and tappable citation links (FR69 pattern)
+UX-PE4: Integrations settings panel gains a Parallel.ai section: connect/disconnect, consent disclosure, watchlist management, global pause/resume, cumulative cost summary
+UX-PE5: Contact detail view gains a "Watch for job changes" toggle with clear messaging about what data sharing it implies
+UX-PE6: Activity Center cards for running research tasks and monitor checks (Epic 15 card patterns)
+UX-PE7: Offline and not-connected states are visibly communicated on all Parallel affordances (connectivity status pattern, FR70)
+
+### FR Coverage Map
+
+{{requirements_coverage_map}}
+
+## Epic List
+
+{{epics_list}}

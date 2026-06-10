@@ -28,6 +28,7 @@ describe('DedupeKeyService Integration', () => {
     isConnected: () => boolean;
     initialize: () => Promise<void>;
     dbGet: () => Promise<{ '1': number }>;
+    prepare: (sql: string) => unknown;
     db: Database.Database;
   };
   let service: DedupeKeyService;
@@ -69,6 +70,7 @@ describe('DedupeKeyService Integration', () => {
       isConnected: () => true,
       initialize: async () => {},
       dbGet: async () => ({ '1': 1 }),
+      prepare: (sql: string) => db.prepare(sql),
       db: db,
     };
 

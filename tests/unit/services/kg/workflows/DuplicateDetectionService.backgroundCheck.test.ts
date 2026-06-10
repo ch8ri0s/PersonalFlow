@@ -29,14 +29,17 @@ describe('DuplicateDetectionService - Background Check', () => {
     mockPrepareAll = vi.fn().mockReturnValue([]);
     mockPrepareRun = vi.fn().mockReturnValue({ changes: 0 });
 
+    // Share one prepare mock between the canonical top-level prepare() (used by
+    // BaseService.execute*) and the legacy .db.prepare so both resolve the same
+    // statement (get/all/run) the tests configure.
+    const prepareMock = vi.fn().mockReturnValue({
+      get: mockPrepareGet,
+      all: mockPrepareAll,
+      run: mockPrepareRun,
+    });
     mockDb = {
-      db: {
-        prepare: vi.fn().mockReturnValue({
-          get: mockPrepareGet,
-          all: mockPrepareAll,
-          run: mockPrepareRun,
-        }),
-      },
+      prepare: prepareMock,
+      db: { prepare: prepareMock },
     };
     mockRepo = {};
     mockSearch = {};

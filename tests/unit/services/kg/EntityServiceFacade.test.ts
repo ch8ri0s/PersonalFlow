@@ -122,6 +122,8 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
     // Wrap in DatabaseService
     dbService = {
       db,
+      // Single-hop canonical prepare — BaseService.execute* helpers route through it.
+      prepare: (sql: string) => db.prepare(sql),
       // EntityCacheService creates its cache table via the canonical
       // IDatabaseAccess.exec — back it with the real :memory: db.
       exec: (sql: string) => db.exec(sql),

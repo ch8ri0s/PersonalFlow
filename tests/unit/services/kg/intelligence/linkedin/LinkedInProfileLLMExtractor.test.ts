@@ -168,7 +168,9 @@ describe('extractJsonObject', () => {
     const raw = '{"about": "I love {curly} braces", "skills": ["a"]}';
     const out = extractJsonObject(raw);
     expect(out).toBe(raw);
-    expect(JSON.parse(out!).about).toContain('{curly}');
+    // out === raw is asserted above, so parsing raw (a known string) is
+    // equivalent and avoids a redundant non-null assertion on out.
+    expect(JSON.parse(raw).about).toContain('{curly}');
   });
 
   it('returns the first balanced object and drops trailing text', () => {

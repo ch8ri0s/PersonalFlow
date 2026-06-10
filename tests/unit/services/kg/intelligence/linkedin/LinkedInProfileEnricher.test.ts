@@ -4,6 +4,7 @@ import {
   LinkedInProfileEnricher,
   type AIProviderManagerLike,
 } from '../../../../../../src/services/kg/intelligence/linkedin/LinkedInProfileEnricher';
+import type { LinkedInProfileLLMExtractor } from '../../../../../../src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor';
 
 const RICH_JSON = JSON.stringify({
   first_name: 'Grace',
@@ -89,7 +90,10 @@ describe('LinkedInProfileEnricher', () => {
         data: undefined,
       })),
     };
-    const enricher = new LinkedInProfileEnricher(ai, fakeExtractor as never);
+    const enricher = new LinkedInProfileEnricher(
+      ai,
+      fakeExtractor as unknown as LinkedInProfileLLMExtractor
+    );
     await enricher.enrich({ visibleText: 'x' });
     expect(fakeExtractor.extractRichProfile).toHaveBeenCalledOnce();
     // When an extractor is injected, the manager's chat is not adapted/used directly.

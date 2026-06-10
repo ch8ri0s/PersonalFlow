@@ -313,35 +313,37 @@ describe('registerLinkedInTabHandlers — navigate-search', () => {
   });
 });
 
+function makeServiceWithBlob(
+  blob: string | null,
+  url = 'https://www.linkedin.com/in/jane'
+): LinkedInTabBrowserService {
+  return {
+    ...makeService({ currentUrl: url }),
+    readProfileContentBlob: vi.fn().mockResolvedValue(blob),
+  } as unknown as LinkedInTabBrowserService;
+}
+
+function registerEnrich(
+  service: LinkedInTabBrowserService,
+  intelligence: unknown
+): RegisteredHandler {
+  const { factory, handlers } = makeFactory();
+  const services = {
+    kgEntityService: makeEntityService(null),
+    contactHydrationService: makeHydrationService(),
+    kgEntityWriteService: null,
+    kgRelationshipService: null,
+    observationRepository: null,
+    transactionManager: null,
+    kgIntelligenceService: intelligence,
+  } as unknown as LinkedInTabHandlerServices;
+  registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
+  const handler = handlers.get('kg:linkedin-tab:enrich');
+  if (!handler) throw new Error('enrich handler was not registered');
+  return handler;
+}
+
 describe('registerLinkedInTabHandlers — enrich (P3)', () => {
-  function makeServiceWithBlob(
-    blob: string | null,
-    url = 'https://www.linkedin.com/in/jane'
-  ): LinkedInTabBrowserService {
-    return {
-      ...makeService({ currentUrl: url }),
-      readProfileContentBlob: vi.fn().mockResolvedValue(blob),
-    } as unknown as LinkedInTabBrowserService;
-  }
-
-  function registerEnrich(
-    service: LinkedInTabBrowserService,
-    intelligence: unknown
-  ): RegisteredHandler {
-    const { factory, handlers } = makeFactory();
-    const services = {
-      kgEntityService: makeEntityService(null),
-      contactHydrationService: makeHydrationService(),
-      kgEntityWriteService: null,
-      kgRelationshipService: null,
-      observationRepository: null,
-      transactionManager: null,
-      kgIntelligenceService: intelligence,
-    } as unknown as LinkedInTabHandlerServices;
-    registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
-    return handlers.get('kg:linkedin-tab:enrich')!;
-  }
-
   it('returns the rich profile + provider from the intelligence service', async () => {
     const enrichLinkedInProfile = vi.fn().mockResolvedValue({
       success: true,

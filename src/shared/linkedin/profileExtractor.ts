@@ -885,8 +885,10 @@ export async function extractProfileFields(
 
 /** The main profile container (the same root the field readers scope to). */
 function getProfileRoot(): HTMLElement | null {
-  return (document.querySelector('.scaffold-layout__main') ??
-    document.querySelector('main')) as HTMLElement | null;
+  return (
+    document.querySelector<HTMLElement>('.scaffold-layout__main') ??
+    document.querySelector<HTMLElement>('main')
+  );
 }
 
 /**
@@ -907,7 +909,7 @@ export function extractProfileContentBlob(maxChars = 12_000): {
   const root = getProfileRoot() ?? document.body;
   // innerText (real Chromium) collapses hidden/script text; textContent is the
   // happy-dom / fallback path. Normalise runs of blank lines.
-  const raw = (root as HTMLElement)?.innerText || root?.textContent || '';
+  const raw = root?.innerText || root?.textContent || '';
   const text = raw
     // Strip trailing whitespace per line without a regex (trimEnd is linear and
     // sidesteps the S5852 backtracking heuristic), then collapse blank runs.

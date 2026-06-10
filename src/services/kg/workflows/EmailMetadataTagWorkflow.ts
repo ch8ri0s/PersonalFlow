@@ -34,6 +34,7 @@ import {
   compileDenylist,
   DEFAULT_SUBJECT_DENYLIST,
   type MatcherTagConfig,
+  type TagHit,
 } from './email-metadata/SubjectTagMatcher';
 import { logger } from '../../../utils/logger';
 
@@ -91,6 +92,23 @@ export interface TagLinkEvidence {
   internalDate: string;
 }
 
+/**
+ * An item whose participants are already resolved to contact ids (calendar
+ * meetings, etc.). The workflow matches `subject` against tags and links the
+ * supplied `contactIds` — no email resolution.
+ */
+export interface ResolvedTagItem {
+  /** Stable source id (e.g. meeting entity id) — used as evidence message id. */
+  sourceId: string;
+  /** ISO-8601 timestamp the item occurred. */
+  occurredAt: string;
+  /** Subject / title to match against tags. */
+  subject: string;
+  sourcePlugin: EmailHeaderEnvelope['sourcePlugin'];
+  /** Already-resolved participant contact ids. */
+  contactIds: string[];
+}
+
 export interface TagLinkPayload extends Record<string, unknown> {
   kind: 'tag_link';
   contactId: string;
@@ -122,6 +140,32 @@ function truncateSubject(subject: string): string {
   const trimmed = subject.trim();
   if (trimmed.length <= SUBJECT_EXCERPT_MAX) return trimmed;
   return `${trimmed.slice(0, SUBJECT_EXCERPT_MAX - 1)}…`;
+}
+
+function createEmptyStats(): RunStats {
+  return {
+    envelopesProcessed: 0,
+    hitsProduced: 0,
+    participantsUnresolved: 0,
+    suggestionsCreated: 0,
+    suggestionsDeduped: 0,
+    skippedExistingRelation: 0,
+    skippedBelowFloor: 0,
+    overflowDeferred: 0,
+  };
+}
+
+/** Build a header-only envelope carrying just the subject (for the matcher). */
+function subjectOnlyEnvelope(item: ResolvedTagItem): EmailHeaderEnvelope {
+  return {
+    messageId: item.sourceId,
+    internalDate: item.occurredAt,
+    subject: item.subject,
+    fromEmail: '',
+    toEmails: [],
+    ccEmails: [],
+    sourcePlugin: item.sourcePlugin,
+  };
 }
 
 /** Highest confidence first; ties broken by (contactId|tagId) key for stability. */
@@ -183,7 +227,8 @@ export class EmailMetadataTagWorkflow extends BaseService {
   }
 
   /**
-   * Process a batch of envelopes (email and/or calendar-derived) and persist
+   * Process a batch of header envelopes (email, or calendar-derived) — match
+   * subjects against tags, resolve participant emails to contacts, and persist
    * `tagged_with` suggestions for review. Idempotent across runs: an
    * already-pending suggestion for the same (contact, tag) pair is skipped.
    */
@@ -192,24 +237,9 @@ export class EmailMetadataTagWorkflow extends BaseService {
       | AsyncIterable<EmailHeaderEnvelope>
       | Iterable<EmailHeaderEnvelope>
   ): Promise<RunStats> {
-    const stats: RunStats = {
-      envelopesProcessed: 0,
-      hitsProduced: 0,
-      participantsUnresolved: 0,
-      suggestionsCreated: 0,
-      suggestionsDeduped: 0,
-      skippedExistingRelation: 0,
-      skippedBelowFloor: 0,
-      overflowDeferred: 0,
-    };
-
-    const tags = await this.loadEligibleTags();
-    if (tags.length === 0) return stats;
-
-    const matcher = new SubjectTagMatcher({
-      tags,
-      denylistPatterns: compileDenylist(this.denylistPatterns),
-    });
+    const stats = createEmptyStats();
+    const matcher = await this.prepareMatcher();
+    if (!matcher) return stats;
 
     const candidates = new Map<string, Candidate>();
     // Cache email → contactId resolution for the whole batch.
@@ -217,15 +247,70 @@ export class EmailMetadataTagWorkflow extends BaseService {
 
     for await (const envelope of envelopes) {
       stats.envelopesProcessed++;
-      await this.processEnvelope({
+      const hits = matcher.match(envelope);
+      if (hits.length === 0) continue;
+      const contactIds = await this.resolveParticipants(
         envelope,
-        matcher,
-        candidates,
         resolved,
-        stats,
+        stats
+      );
+      if (contactIds.length === 0) continue;
+      this.accumulateHits(candidates, hits, contactIds, stats, {
+        messageId: envelope.messageId,
+        subjectExcerpt: truncateSubject(envelope.subject),
+        sourcePlugin: envelope.sourcePlugin,
+        internalDate: envelope.internalDate,
       });
     }
 
+    return this.finalizeRun(candidates, stats);
+  }
+
+  /**
+   * Process items whose participants are ALREADY resolved to contact ids
+   * (e.g. calendar meetings, where attendees are `participated_in` relations).
+   * Matches `subject` against tags and accumulates `tagged_with` candidates for
+   * the supplied contacts — no email-resolution step.
+   */
+  async runForResolvedItems(
+    items: AsyncIterable<ResolvedTagItem> | Iterable<ResolvedTagItem>
+  ): Promise<RunStats> {
+    const stats = createEmptyStats();
+    const matcher = await this.prepareMatcher();
+    if (!matcher) return stats;
+
+    const candidates = new Map<string, Candidate>();
+
+    for await (const item of items) {
+      stats.envelopesProcessed++;
+      const hits = matcher.match(subjectOnlyEnvelope(item));
+      if (hits.length === 0 || item.contactIds.length === 0) continue;
+      this.accumulateHits(candidates, hits, item.contactIds, stats, {
+        messageId: item.sourceId,
+        subjectExcerpt: truncateSubject(item.subject),
+        sourcePlugin: item.sourcePlugin,
+        internalDate: item.occurredAt,
+      });
+    }
+
+    return this.finalizeRun(candidates, stats);
+  }
+
+  /** Load eligible tags and build the matcher; null when no tags exist. */
+  private async prepareMatcher(): Promise<SubjectTagMatcher | null> {
+    const tags = await this.loadEligibleTags();
+    if (tags.length === 0) return null;
+    return new SubjectTagMatcher({
+      tags,
+      denylistPatterns: compileDenylist(this.denylistPatterns),
+    });
+  }
+
+  /** Persist accumulated candidates, fire the change hook, and log. */
+  private async finalizeRun(
+    candidates: Map<string, Candidate>,
+    stats: RunStats
+  ): Promise<RunStats> {
     await this.persistCandidates(candidates, stats);
 
     if (stats.suggestionsCreated > 0) {
@@ -243,34 +328,6 @@ export class EmailMetadataTagWorkflow extends BaseService {
       ...stats,
     });
     return stats;
-  }
-
-  /** Match one envelope, resolve its participants, and accumulate candidates. */
-  private async processEnvelope(args: {
-    envelope: EmailHeaderEnvelope;
-    matcher: SubjectTagMatcher;
-    candidates: Map<string, Candidate>;
-    resolved: Map<string, string | null>;
-    stats: RunStats;
-  }): Promise<void> {
-    const { envelope, matcher, candidates, resolved, stats } = args;
-    const hits = matcher.match(envelope);
-    if (hits.length === 0) return;
-
-    const contactIds = await this.resolveParticipants(
-      envelope,
-      resolved,
-      stats
-    );
-    if (contactIds.length === 0) return;
-
-    const excerpt = truncateSubject(envelope.subject);
-    for (const hit of hits) {
-      for (const contactId of contactIds) {
-        stats.hitsProduced++;
-        this.accumulate(candidates, { contactId, hit, envelope, excerpt });
-      }
-    }
   }
 
   /** Resolve participant emails to Contact ids, caching + counting misses. */
@@ -318,24 +375,29 @@ export class EmailMetadataTagWorkflow extends BaseService {
     }
   }
 
+  /** Accumulate the (hits × contactIds) cross-product into the candidate map. */
+  private accumulateHits(
+    candidates: Map<string, Candidate>,
+    hits: TagHit[],
+    contactIds: string[],
+    stats: RunStats,
+    evidence: TagLinkEvidence
+  ): void {
+    for (const hit of hits) {
+      for (const contactId of contactIds) {
+        stats.hitsProduced++;
+        this.accumulate(candidates, contactId, hit, evidence);
+      }
+    }
+  }
+
   private accumulate(
     candidates: Map<string, Candidate>,
-    args: {
-      contactId: string;
-      hit: ReturnType<SubjectTagMatcher['match']>[number];
-      envelope: EmailHeaderEnvelope;
-      excerpt: string;
-    }
+    contactId: string,
+    hit: TagHit,
+    evidence: TagLinkEvidence
   ): void {
-    const { contactId, hit, envelope, excerpt } = args;
     const key = `${contactId}|${hit.tagId}`;
-    const evidence: TagLinkEvidence = {
-      messageId: envelope.messageId,
-      subjectExcerpt: excerpt,
-      sourcePlugin: envelope.sourcePlugin,
-      internalDate: envelope.internalDate,
-    };
-
     const existing = candidates.get(key);
     if (existing) {
       // Recompute confidence as the best signal seen (max, not averaged).

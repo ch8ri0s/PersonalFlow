@@ -15,6 +15,7 @@ import {
   EmailMetadataTagWorkflow,
   type EmailMetadataTagWorkflowOptions,
   type RunStats,
+  type ResolvedTagItem,
   type TagEntityServiceLike,
   type SuggestionRepoLike,
 } from '../EmailMetadataTagWorkflow';
@@ -82,5 +83,15 @@ export class EmailMetadataTagExtractionRunner {
     >
   ): Promise<RunStats> {
     return this.workflow.runBatch(chainEnvelopeSources(...sources));
+  }
+
+  /**
+   * Run extraction over items whose participants are already resolved to
+   * contact ids (e.g. calendar meetings).
+   */
+  async runResolvedItems(
+    items: AsyncIterable<ResolvedTagItem> | Iterable<ResolvedTagItem>
+  ): Promise<RunStats> {
+    return this.workflow.runForResolvedItems(items);
   }
 }

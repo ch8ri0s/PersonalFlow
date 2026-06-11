@@ -72,7 +72,7 @@ export {
   usePreSaveDuplicateCheck,
 
   // Graph Domain
-  useGraphData,
+  useGraphLayout,
   useGraphInteractions,
   useGraphNavigation,
 

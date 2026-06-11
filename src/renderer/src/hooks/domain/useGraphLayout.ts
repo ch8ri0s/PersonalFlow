@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useGraphData Hook
+ * useGraphLayout Hook
  *
- * Transforms PersonalFlow GraphData to React Flow format with enriched metadata.
+ * Transforms PersonalFlow GraphData into positioned React Flow nodes/edges
+ * with enriched metadata. This is the LAYOUT stage — distinct from the
+ * data-fetching `useGraphData` in `components/RelationshipGraph/hooks`,
+ * which acquires the GraphData this hook then lays out. Renamed from
+ * `useGraphData` to remove that name collision.
  * Handles relationship mapping for employment, tags, and other entity connections.
  *
  * Performance optimizations:
@@ -640,13 +644,13 @@ export function calculateMultiHubPositions(
 }
 
 /**
- * useGraphData Hook
+ * useGraphLayout Hook
  *
  * @param data - PersonalFlow GraphData
  * @param options - Graph visualization options
  * @returns Transformed nodes and edges for React Flow
  */
-export function useGraphData(data: GraphData, options: GraphOptions = {}) {
+export function useGraphLayout(data: GraphData, options: GraphOptions = {}) {
   const { t } = useTranslation();
 
   // Memoize relationship maps separately for better performance

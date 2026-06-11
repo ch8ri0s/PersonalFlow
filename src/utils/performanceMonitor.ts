@@ -1,6 +1,40 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logger } from './logger';
 
+/**
+ * Redact a single query parameter for logging.
+ *
+ * PersonalFLOW is privacy-first: slow-query diagnostics must never
+ * persist user PII (emails, phone numbers, names) to the log file. Query
+ * parameters frequently carry exactly those values inside WHERE clauses,
+ * so we keep only the *shape* — type and (for strings/blobs/arrays)
+ * length — which is what's actually useful when diagnosing a slow query.
+ * The value itself is dropped. Booleans are safe to surface verbatim
+ * (e.g. `is_current`), numbers are reduced to their type since a bare
+ * number could be a phone number or other identifier.
+ */
+function redactParam(value: unknown): string {
+  if (value === null) return 'null';
+  if (value === undefined) return 'undefined';
+  if (typeof value === 'boolean') return String(value);
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'bigint') return 'bigint';
+  if (typeof value === 'string') return `string(${value.length})`;
+  if (Array.isArray(value)) return `array(${value.length})`;
+  if (typeof value === 'object') return 'object';
+  return typeof value;
+}
+
+/**
+ * Map a parameter array to redacted shape descriptors. Returns
+ * `undefined` when no params were supplied so the log key is omitted
+ * rather than logged as an empty array.
+ */
+function redactParams(params?: unknown[]): string[] | undefined {
+  if (!params || params.length === 0) return undefined;
+  return params.map(redactParam);
+}
+
 export interface QueryMetrics {
   sql: string;
   count: number;
@@ -57,23 +91,25 @@ export class PerformanceMonitor {
 
     this.metrics.set(normalizedSql, existing);
 
-    // Log slow queries
+    // Log slow queries. Params are redacted to type/length descriptors —
+    // never raw values — so PII in WHERE clauses can't leak to logs.
     if (durationMs > this.slowQueryThreshold) {
       logger.warn(`Slow query detected (${durationMs.toFixed(2)}ms):`, {
         sql: sql.substring(0, 100) + (sql.length > 100 ? '...' : ''),
         duration: durationMs,
         resultCount,
-        params: params?.slice(0, 5), // Limit param logging
+        params: redactParams(params)?.slice(0, 5), // Limit param logging
       });
     }
 
-    // Log very slow queries with more detail
+    // Log very slow queries with more detail. Params stay redacted here
+    // too — extra detail must not become an extra PII exposure surface.
     if (durationMs > this.slowQueryThreshold * 4) {
       logger.error(`Very slow query detected (${durationMs.toFixed(2)}ms):`, {
         sql,
         duration: durationMs,
         resultCount,
-        params,
+        params: redactParams(params),
         metrics: existing,
       });
     }

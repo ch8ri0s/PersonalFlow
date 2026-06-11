@@ -13,6 +13,7 @@ import {
 } from '../../../validation/schemas';
 import { logger } from '../../../../utils/logger';
 import { sanitizeStrings } from '../../../../services/kg/validators/SanitizationHelpers';
+import { broadcastKgChange } from '../../utils/kgChangeBroadcast';
 import type { z } from 'zod';
 
 // Infer types from Zod schemas for type safety
@@ -50,10 +51,24 @@ export function registerContactCRUDHandlers(
       const sanitizedData = { ...params.contact_data };
       sanitizeStrings(sanitizedData);
 
-      return await services.kgContactWorkflowService.createContact({
+      const result = await services.kgContactWorkflowService.createContact({
         contact_data: sanitizedData,
         create_relations: params.create_relations ?? true,
       });
+
+      // Refresh live list views (Contacts page, dashboard, graph): the
+      // renderer's UnifiedDataFacade clears its Contact cache on this
+      // event. Without it a created contact stays invisible until the
+      // user navigates away and back.
+      if (result.success && result.data?.contact?.id) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'created',
+          entityId: result.data.contact.id,
+        });
+      }
+
+      return result;
     },
   });
 
@@ -90,7 +105,7 @@ export function registerContactCRUDHandlers(
         sanitizeStrings(sanitizedContactData);
       }
 
-      return await services.kgContactWorkflowService.updateContact(
+      const result = await services.kgContactWorkflowService.updateContact(
         params.contact_id,
         {
           contact_data: sanitizedContactData,
@@ -106,6 +121,19 @@ export function registerContactCRUDHandlers(
           user_id: params.user_id,
         }
       );
+
+      // Refresh live list/detail views for the edited contact. The
+      // contact id is always known here, so broadcast on success even
+      // when the service result omits the full entity.
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.contact_id,
+        });
+      }
+
+      return result;
     },
   });
 
@@ -246,6 +274,15 @@ export function registerContactCRUDHandlers(
 
       // Transform backend response to frontend format
       if (result.success && result.data) {
+        // Refresh live list views now that the contact is persisted.
+        if (result.data.contact?.id) {
+          broadcastKgChange({
+            entityType: 'Contact',
+            operation: 'created',
+            entityId: result.data.contact.id,
+          });
+        }
+
         return {
           success: true,
           data: {

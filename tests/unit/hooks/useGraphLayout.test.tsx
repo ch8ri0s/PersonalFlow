@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { useGraphData } from '../../../src/renderer/src/hooks/domain/useGraphData';
+import { useGraphLayout } from '../../../src/renderer/src/hooks/domain/useGraphLayout';
 import type { GraphData, GraphOptions } from '../../../../src/types/graph';
 
-describe('useGraphData', () => {
+describe('useGraphLayout', () => {
   describe('Node Transformation', () => {
     it('should transform nodes to React Flow format', () => {
       const data: GraphData = {
@@ -14,7 +14,7 @@ describe('useGraphData', () => {
         edges: [],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.nodes).toHaveLength(2);
       expect(result.current.nodes[0]).toMatchObject({
@@ -44,7 +44,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.nodes[0].data.relationCount).toBe(1);
       expect(result.current.nodes[1].data.relationCount).toBe(1);
@@ -60,7 +60,7 @@ describe('useGraphData', () => {
       };
 
       const options: GraphOptions = { centerNodeId: 'node-1' };
-      const { result } = renderHook(() => useGraphData(data, options));
+      const { result } = renderHook(() => useGraphLayout(data, options));
 
       expect(result.current.nodes[0].data.isCenter).toBe(true);
       expect(result.current.nodes[1].data.isCenter).toBe(false);
@@ -73,7 +73,7 @@ describe('useGraphData', () => {
       };
 
       const options: GraphOptions = { useForceLayout: true };
-      const { result } = renderHook(() => useGraphData(data, options));
+      const { result } = renderHook(() => useGraphLayout(data, options));
 
       // Force layout uses random positions
       expect(result.current.nodes[0].position.x).toBeGreaterThanOrEqual(0);
@@ -90,7 +90,7 @@ describe('useGraphData', () => {
       };
 
       const options: GraphOptions = { centerNodeId: 'node-1' };
-      const { result } = renderHook(() => useGraphData(data, options));
+      const { result } = renderHook(() => useGraphLayout(data, options));
 
       expect(result.current.nodes[0].style?.zIndex).toBe(10);
       expect(result.current.nodes[1].style?.zIndex).toBe(1);
@@ -115,7 +115,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.edges).toHaveLength(1);
       expect(result.current.edges[0]).toMatchObject({
@@ -144,7 +144,7 @@ describe('useGraphData', () => {
       };
 
       const options: GraphOptions = { showLabels: true };
-      const { result } = renderHook(() => useGraphData(data, options));
+      const { result } = renderHook(() => useGraphLayout(data, options));
 
       expect(result.current.edges[0].label).toBe('network.worksAt');
     });
@@ -167,7 +167,7 @@ describe('useGraphData', () => {
       };
 
       const options: GraphOptions = { showLabels: false };
-      const { result } = renderHook(() => useGraphData(data, options));
+      const { result } = renderHook(() => useGraphLayout(data, options));
 
       expect(result.current.edges[0].label).toBeUndefined();
     });
@@ -189,7 +189,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.edges[0].style?.strokeWidth).toBeGreaterThan(1);
       expect(result.current.edges[0].style?.opacity).toBeGreaterThan(0.3);
@@ -214,7 +214,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.edges[0].style?.strokeDasharray).toBe('5,5');
     });
@@ -238,7 +238,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       // Opacity should be reduced for former employment
       expect(result.current.edges[0].style?.opacity).toBeLessThan(0.4);
@@ -268,7 +268,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       const contactNode = result.current.nodes.find(
         (n) => n.id === 'contact-1'
@@ -309,7 +309,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       const companyNode = result.current.nodes.find(
         (n) => n.id === 'company-1'
@@ -345,7 +345,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       const contactNode = result.current.nodes.find(
         (n) => n.id === 'contact-1'
@@ -378,7 +378,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       const contactNode = result.current.nodes.find(
         (n) => n.id === 'contact-1'
@@ -420,7 +420,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.relationCounts).toEqual({
         works_at: 2,
@@ -436,7 +436,7 @@ describe('useGraphData', () => {
         edges: [],
       };
 
-      const { result, rerender } = renderHook(() => useGraphData(data));
+      const { result, rerender } = renderHook(() => useGraphLayout(data));
 
       const firstNodes = result.current.nodes;
       rerender();
@@ -452,7 +452,7 @@ describe('useGraphData', () => {
         edges: [],
       };
 
-      const { result, rerender } = renderHook(() => useGraphData(data));
+      const { result, rerender } = renderHook(() => useGraphLayout(data));
 
       const firstNodes = result.current.nodes;
 
@@ -477,7 +477,7 @@ describe('useGraphData', () => {
     it('should handle empty graph', () => {
       const data: GraphData = { nodes: [], edges: [] };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.nodes).toHaveLength(0);
       expect(result.current.edges).toHaveLength(0);
@@ -490,7 +490,7 @@ describe('useGraphData', () => {
         edges: [],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       // Should generate fallback label
       expect(result.current.nodes[0].data.label).toContain('Contact');
@@ -512,7 +512,7 @@ describe('useGraphData', () => {
         ],
       };
 
-      const { result } = renderHook(() => useGraphData(data));
+      const { result } = renderHook(() => useGraphLayout(data));
 
       expect(result.current.edges).toHaveLength(1);
       expect(result.current.edges[0].style).toBeDefined();

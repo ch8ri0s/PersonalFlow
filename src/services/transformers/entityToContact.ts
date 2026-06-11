@@ -253,10 +253,18 @@ async function fetchRelatedEntities(
       relatedType,
     ]);
   } catch (error) {
-    logger.error(
-      `Failed to fetch related ${relatedType} entities:`,
-      error as Error
-    );
+    // Graceful degradation is intentional and tested ("should handle
+    // database query errors gracefully" — must NOT throw, so the contact
+    // still renders without its emails/phones). The gap this closes is
+    // observability: the previous log named neither the contact nor the
+    // relation type, so an operator could see that a fetch failed but not
+    // WHICH contact silently lost its methods. Log entityId + relatedType
+    // so the degradation is traceable in monitoring.
+    logger.error(`Failed to fetch related ${relatedType} entities`, {
+      entityId,
+      relatedType,
+      error: (error as Error).message,
+    });
     return [];
   }
 }

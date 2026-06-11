@@ -63,6 +63,7 @@ So that the remaining Epic 47 stories build on a proven mechanism that can be sw
 **Given** both evaluations
 **When** the mechanism decision is made
 **Then** it is recorded as an ADR in `docs/architecture-decisions/` with the cost comparison
+**And** the ADR records the designated vendor swap candidates from the Epic 46 vendor-isolation note: primary **Exa** (deep-reasoning search with `output_schema` + citations; Monitors at $15/1k requests, webhook-first so polling adaptation required; note their /research/v1 → /search migration as API-churn risk), secondary the no-new-vendor Epic 29 piggyback (Claude/OpenAI web-search tools + Task-batch re-research); B2B data-broker APIs remain explicitly rejected
 **And** the chosen implementation passes a live test detecting at least one known job change
 **And** no UI changes ship in this story
 

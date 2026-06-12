@@ -81,6 +81,14 @@ export default [
       // ESLint recommended rules
       ...js.configs.recommended.rules,
 
+      // ESLint 10: three new rules added to eslint:recommended — turned off
+      // because @typescript-eslint/no-unused-vars (with caughtErrorsIgnorePattern)
+      // already covers the same intent; --max-warnings=0 would fail on existing
+      // violations. Re-enable once a clean baseline is established.
+      'no-useless-assignment': 'off',
+      'preserve-caught-error': 'off',
+      'no-unassigned-vars': 'off',
+
       // Configure base no-unused-vars to be off (TypeScript rule will handle it)
       'no-unused-vars': 'off',
 

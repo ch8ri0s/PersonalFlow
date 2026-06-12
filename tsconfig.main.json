@@ -16,6 +16,7 @@
     "emitDecoratorMetadata": false,
     "outDir": "dist-electron/main",
     "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
     "allowJs": true,
     "checkJs": false,
     "types": ["node", "electron"]

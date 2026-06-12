@@ -38,6 +38,7 @@ describe('Duplicate IPC Handlers', () => {
           getBatchQueue: vi.fn(),
           markAsReviewed: vi.fn(),
           dismissGroup: vi.fn(),
+          createManualGroup: vi.fn(),
         },
       },
       kgEntityService: {
@@ -50,11 +51,11 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 8 duplicate handlers', () => {
+    it('should register all 9 duplicate handlers', () => {
       // Story 4.1's run-scan / check-single / get-suggestions handlers
       // were removed (preload never exposed them; underlying service is
       // still consumed in-process by ContactCreationWorkflow + MCP).
-      expect(factory.register).toHaveBeenCalledTimes(8);
+      expect(factory.register).toHaveBeenCalledTimes(9);
     });
 
     it('should register duplicate:find-all handler', () => {
@@ -89,6 +90,17 @@ describe('Duplicate IPC Handlers', () => {
       const handler = registeredHandlers.get('duplicate:get-group');
       expect(handler.rateLimit).toEqual({
         maxRequests: 200,
+        windowMs: 60000,
+      });
+    });
+
+    it('should register duplicate:create-manual-group handler', () => {
+      expect(registeredHandlers.has('duplicate:create-manual-group')).toBe(
+        true
+      );
+      const handler = registeredHandlers.get('duplicate:create-manual-group');
+      expect(handler.rateLimit).toEqual({
+        maxRequests: 30,
         windowMs: 60000,
       });
     });
@@ -389,6 +401,57 @@ describe('Duplicate IPC Handlers', () => {
       expect(
         mockServices.duplicatesFacade!.review.getGroupDetails
       ).toHaveBeenCalledWith('group-123');
+    });
+  });
+
+  describe('duplicate:create-manual-group Handler', () => {
+    it('should create a manual group from selected entities', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          id: 'group-manual-1',
+          entity_type: 'Contact',
+          confidence_score: 1.0,
+          detection_method: 'manual',
+          status: 'pending',
+          members: [
+            { entity_id: 'e1', is_representative: true },
+            { entity_id: 'e2', is_representative: false },
+          ],
+        },
+      };
+
+      mockServices.duplicatesFacade!.review.createManualGroup = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('duplicate:create-manual-group');
+      const result = await handler.handler({
+        entity_ids: ['e1', 'e2'],
+        entity_type: 'Contact',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.duplicatesFacade!.review.createManualGroup
+      ).toHaveBeenCalledWith(['e1', 'e2'], 'Contact');
+    });
+
+    it('should propagate service errors', async () => {
+      mockServices.duplicatesFacade!.review.createManualGroup = vi
+        .fn()
+        .mockRejectedValue(new Error('Entity not found: e2'));
+
+      const handler = registeredHandlers.get('duplicate:create-manual-group');
+      const result = await handler.handler({
+        entity_ids: ['e1', 'e2'],
+        entity_type: 'Contact',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Entity not found: e2',
+      });
     });
   });
 

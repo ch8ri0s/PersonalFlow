@@ -10,6 +10,7 @@ export {
   DEFAULT_RELATIONSHIP_HANDLING,
 } from './RelationshipMergeSelector';
 export { UndoConfirmationDialog } from './UndoConfirmationDialog';
+export { ManualMergeDialog } from './ManualMergeDialog';
 export { NWayMergeView } from './NWayMergeView';
 export { NWayMergePreview } from './NWayMergePreview';
 export type {

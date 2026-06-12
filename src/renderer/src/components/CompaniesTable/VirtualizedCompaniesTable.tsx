@@ -37,6 +37,7 @@ import {
 
 import { useCompaniesTableAnalytics } from './hooks/useCompaniesTableAnalytics';
 import { useTranslation, useDisplayDensity } from '../../hooks';
+import { ManualMergeDialog } from '../DuplicateManagement';
 import {
   ROW_HEIGHT_COMFORTABLE,
   ROW_HEIGHT_COMPACT,
@@ -156,6 +157,20 @@ export const VirtualizedCompaniesTable = forwardRef<
     } | null>(null);
     const [isContactsModalOpen, setIsContactsModalOpen] = useState(false);
 
+    // Row selection for bulk actions (manual merge of exactly 2 companies)
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [showMergeDialog, setShowMergeDialog] = useState(false);
+    const canMergeSelection = selectedIds.length === 2;
+
+    const toggleRowSelection = (companyId: string) => {
+      setSelectedIds((prev) =>
+        prev.includes(companyId)
+          ? prev.filter((id) => id !== companyId)
+          : [...prev, companyId]
+      );
+    };
+    const clearSelection = () => setSelectedIds([]);
+
     // Track mounted state to prevent state updates after unmount
     const mountedRef = useRef(true);
 
@@ -188,6 +203,29 @@ export const VirtualizedCompaniesTable = forwardRef<
     // Define columns for VirtualizedDataTable
     const columns = useMemo<ColumnDef<DisplayCompany>[]>(
       () => [
+        {
+          id: 'select',
+          header: '',
+          cell: ({ row }) => {
+            const company = row.original;
+            return (
+              <div
+                className="flex items-center justify-center py-2"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 cursor-pointer accent-action-primary"
+                  checked={selectedIds.includes(company.id)}
+                  onChange={() => toggleRowSelection(company.id)}
+                  aria-label={`Select ${company.name || 'company'}`}
+                  data-testid={`virtualized-companies-table-select-${company.id}`}
+                />
+              </div>
+            );
+          },
+          enableSorting: false,
+        },
         {
           id: 'name',
           accessorKey: 'name',
@@ -396,7 +434,7 @@ export const VirtualizedCompaniesTable = forwardRef<
           enableSorting: false,
         },
       ],
-      [navigate, tCompanies, tContacts]
+      [navigate, tCompanies, tContacts, selectedIds]
     );
 
     if (loading) {
@@ -459,6 +497,41 @@ export const VirtualizedCompaniesTable = forwardRef<
         className="space-y-4"
         data-testid="virtualized-companies-table-container"
       >
+        {/* Selected Items Actions */}
+        {selectedIds.length > 0 && (
+          <div
+            className="flex items-center gap-3 p-2 bg-[var(--color-brand-50)] dark:bg-[var(--color-brand-900)]/20 rounded"
+            data-testid="virtualized-companies-table-selected-actions"
+          >
+            <span
+              className="text-sm font-medium"
+              data-testid="virtualized-companies-table-selected-count"
+            >
+              {selectedIds.length} {tCompanies('selected')}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowMergeDialog(true)}
+              disabled={!canMergeSelection}
+              title={
+                canMergeSelection ? undefined : tCompanies('mergeRequiresTwo')
+              }
+              data-testid="virtualized-companies-table-merge-selected-button"
+            >
+              {tCompanies('mergeSelected')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={clearSelection}
+              data-testid="virtualized-companies-table-clear-selection-button"
+            >
+              {tCompanies('clearSelection')}
+            </Button>
+          </div>
+        )}
+
         <VirtualizedDataTable
           columns={columns}
           data={companies}
@@ -474,6 +547,18 @@ export const VirtualizedCompaniesTable = forwardRef<
           onServerPaginationChange={onServerPaginationChange}
           onSortChange={onSortChange}
           persistentSettings={{ key: 'company-table' }}
+        />
+
+        {/* Manual Merge Dialog (exactly two selected companies) */}
+        <ManualMergeDialog
+          open={showMergeDialog && canMergeSelection}
+          entityIds={selectedIds}
+          entityType="Company"
+          onClose={() => setShowMergeDialog(false)}
+          onMerged={() => {
+            clearSelection();
+            if (onRetry) onRetry();
+          }}
         />
 
         {/* Contacts Modal */}

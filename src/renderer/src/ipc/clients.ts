@@ -244,9 +244,26 @@ export const tagEntityClient = createDirectIPCClient<TagEntityOperations>(
  * await duplicateClient.markReviewed('group-uuid', 'merge');
  * ```
  */
+/**
+ * Duplicate client config: outgoing camelCase params get transformed to
+ * snake_case for the backend, but responses come back snake_case verbatim —
+ * same rationale as `mergeDirectConfig` below. The duplicate review UI
+ * (comparisonUtils member matching via `entity_id`, `field_scores` similarity
+ * lookups, ComparisonHeader's `confidence_score`/`match_type`, and
+ * DuplicateGroupCard's `properties.first_name` reads) is typed against the
+ * snake_case contract. The auto camelCase transform was silently renaming
+ * those keys, losing similarity scores and confidence in the side-by-side
+ * review.
+ */
+const duplicateConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: true,
+  transformToCamelCase: false,
+};
+
 export const duplicateClient = createIPCClient<DuplicateOperations>(
   'duplicate',
-  defaultConfig
+  duplicateConfig
 );
 
 /**
@@ -255,7 +272,10 @@ export const duplicateClient = createIPCClient<DuplicateOperations>(
  * Provides direct access to window.kg.duplicate methods.
  */
 export const duplicateDirectClient =
-  createDirectIPCClient<DuplicateDirectOperations>('duplicate', defaultConfig);
+  createDirectIPCClient<DuplicateDirectOperations>(
+    'duplicate',
+    duplicateConfig
+  );
 
 /**
  * Merge IPC Client

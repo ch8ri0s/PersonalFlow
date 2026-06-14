@@ -209,15 +209,13 @@ export const VirtualizedCompaniesTable = forwardRef<
           cell: ({ row }) => {
             const company = row.original;
             return (
-              <div
-                className="flex items-center justify-center py-2"
-                onClick={(e) => e.stopPropagation()}
-              >
+              <div className="flex items-center justify-center py-2">
                 <input
                   type="checkbox"
                   className="h-4 w-4 cursor-pointer accent-action-primary"
                   checked={selectedIds.includes(company.id)}
                   onChange={() => toggleRowSelection(company.id)}
+                  onClick={(e) => e.stopPropagation()}
                   aria-label={`Select ${company.name || 'company'}`}
                   data-testid={`virtualized-companies-table-select-${company.id}`}
                 />

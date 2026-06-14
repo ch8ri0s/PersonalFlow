@@ -683,12 +683,13 @@ export class DuplicateReviewService extends BaseService {
       status: 'pending',
       entity_type,
     });
-    const targetKey = [...entity_ids].sort().join('|');
+    const byId = (a: string, b: string): number => a.localeCompare(b);
+    const targetKey = [...entity_ids].sort(byId).join('|');
     for (const group of pendingGroups) {
       const members = await this.duplicateGroupRepo.getMembers(group.id);
       const memberKey = members
         .map((m) => m.entity_id)
-        .sort()
+        .sort(byId)
         .join('|');
       if (memberKey === targetKey) return group;
     }

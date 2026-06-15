@@ -13,6 +13,7 @@ import {
   GetBatchQueueRequestSchema,
   MarkReviewedRequestSchema,
   DismissDuplicateRequestSchema,
+  CreateManualGroupRequestSchema,
   type FindAllDuplicatesRequest,
   type FindDuplicatesForEntityRequest,
   type GetDuplicateGroupsRequest,
@@ -21,6 +22,7 @@ import {
   type GetBatchQueueRequest,
   type MarkReviewedRequest,
   type DismissDuplicateRequest,
+  type CreateManualGroupRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
 
 export function registerDuplicateHandlers(
@@ -295,6 +297,54 @@ export function registerDuplicateHandlers(
             error instanceof Error
               ? error.message
               : 'Failed to get group details',
+        };
+      }
+    },
+  });
+
+  // 4b. CREATE_MANUAL_GROUP - Create a duplicate group from user-selected
+  // entities (manual merge from the contacts/companies tables)
+  factory.register({
+    channel: 'duplicate:create-manual-group',
+    schema: CreateManualGroupRequestSchema,
+    rateLimit: { maxRequests: 30, windowMs: 60000 },
+    handler: async (params: CreateManualGroupRequest) => {
+      logger.debug('Creating manual duplicate group', {
+        entity_count: params.entity_ids.length,
+        entity_type: params.entity_type,
+      });
+
+      if (!services.duplicatesFacade) {
+        logger.error(
+          'DuplicatesFacade not initialized (review namespace required)'
+        );
+        return {
+          success: false,
+          error: 'Duplicate review service not available',
+        };
+      }
+
+      try {
+        const result =
+          await services.duplicatesFacade?.review.createManualGroup(
+            params.entity_ids,
+            params.entity_type
+          );
+
+        logger.debug('Manual duplicate group created', {
+          group_id: result.data?.id,
+          success: result.success,
+        });
+
+        return result;
+      } catch (error) {
+        logger.error('Error creating manual duplicate group:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to create manual duplicate group',
         };
       }
     },

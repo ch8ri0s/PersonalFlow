@@ -564,7 +564,9 @@
     "updateError": "Failed to update contact",
     "deleteSuccess": "Contact deleted successfully",
     "deleteError": "Failed to delete contact",
-    "videoPlatforms": "Video Platforms"
+    "videoPlatforms": "Video Platforms",
+    "mergeSelected": "Merge Selected",
+    "mergeRequiresTwo": "Select exactly 2 contacts to merge"
   },
   "companies": {
     "title": "Company Tracking AI Agent",
@@ -829,7 +831,11 @@
     "domainPlaceholder": "e.g. example.com",
     "selectIndustry": "Select industry",
     "locationPlaceholder": "e.g. New York, NY",
-    "duplicateWarning": "A company with a similar name already exists"
+    "duplicateWarning": "A company with a similar name already exists",
+    "selected": "selected",
+    "mergeSelected": "Merge Selected",
+    "mergeRequiresTwo": "Select exactly 2 companies to merge",
+    "clearSelection": "Clear Selection"
   },
   "companyDuplicates": {
     "panelTitle": "Duplicate Companies",
@@ -2335,6 +2341,12 @@
       "name": "Name",
       "noCompany": "No company",
       "selectFields": "Select fields to see preview"
+    },
+    "manualMerge": {
+      "title": "Merge Records",
+      "description": "Review the two selected records side by side and choose which values to keep before merging.",
+      "errorCreatingGroup": "Failed to prepare the merge comparison",
+      "errorMerging": "Failed to merge records"
     }
   },
   "placeholders": {
@@ -2460,11 +2472,15 @@
     "fallbackTooltip": "This result was found using text search. Semantic relevance is not available.",
     "partialResults": "Some results may be incomplete. Semantic search is not available for all entities.",
     "relevanceScore": "{{percentage}}% relevance",
-    "badge": { "semantic": "Semantic match" },
+    "badge": {
+      "semantic": "Semantic match"
+    },
     "fallback": {
       "lexicalOnly": "Showing lexical results — semantic engine unavailable"
     },
-    "error": { "serviceUnavailable": "Search service unavailable" },
+    "error": {
+      "serviceUnavailable": "Search service unavailable"
+    },
     "results": {
       "count_one": "{{count}} result",
       "count_other": "{{count}} results"

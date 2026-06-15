@@ -564,7 +564,9 @@
     "deleteSuccess": "Contact supprimé avec succès",
     "deleteError": "Échec de la suppression du contact",
     "videoPlatforms": "Plateformes vidéo",
-    "connectionNetwork": "Réseau de connexions"
+    "connectionNetwork": "Réseau de connexions",
+    "mergeSelected": "Fusionner la sélection",
+    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner"
   },
   "settings": {
     "title": "Paramètres",
@@ -1726,7 +1728,11 @@
     "domainPlaceholder": "ex. exemple.com",
     "selectIndustry": "Sélectionner le secteur",
     "locationPlaceholder": "ex. Paris, France",
-    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà"
+    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà",
+    "selected": "sélectionnée(s)",
+    "mergeSelected": "Fusionner la sélection",
+    "mergeRequiresTwo": "Sélectionnez exactement 2 entreprises à fusionner",
+    "clearSelection": "Effacer la sélection"
   },
   "companyDuplicates": {
     "panelTitle": "Entreprises en double",
@@ -2330,6 +2336,12 @@
       "name": "Nom",
       "noCompany": "Aucune entreprise",
       "selectFields": "Sélectionnez les champs pour voir l'aperçu"
+    },
+    "manualMerge": {
+      "title": "Fusionner les fiches",
+      "description": "Comparez les deux fiches sélectionnées côte à côte et choisissez les valeurs à conserver avant la fusion.",
+      "errorCreatingGroup": "Impossible de préparer la comparaison de fusion",
+      "errorMerging": "Échec de la fusion des fiches"
     }
   },
   "placeholders": {
@@ -2460,11 +2472,15 @@
     "fallbackTooltip": "Ce résultat a été trouvé par recherche textuelle. La pertinence sémantique n'est pas disponible.",
     "partialResults": "Certains résultats peuvent être incomplets. La recherche sémantique n'est pas disponible pour toutes les entités.",
     "relevanceScore": "{{percentage}}% de pertinence",
-    "badge": { "semantic": "Correspondance sémantique" },
+    "badge": {
+      "semantic": "Correspondance sémantique"
+    },
     "fallback": {
       "lexicalOnly": "Résultats lexicaux uniquement — moteur sémantique indisponible"
     },
-    "error": { "serviceUnavailable": "Service de recherche indisponible" },
+    "error": {
+      "serviceUnavailable": "Service de recherche indisponible"
+    },
     "results": {
       "count_one": "{{count}} résultat",
       "count_other": "{{count}} résultats"

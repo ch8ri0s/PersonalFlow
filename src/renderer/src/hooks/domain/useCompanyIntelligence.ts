@@ -398,7 +398,7 @@ export const useCompanyIntelligence = () => {
         if (groupsResponse.success && groupsResponse.data) {
           setDuplicates(groupsResponse.data.groups || []);
         } else {
-          setDuplicates(response.data.duplicateGroups || []);
+          setDuplicates(response.data.duplicate_groups || []);
         }
       } else {
         setDuplicateError(response.error || 'Failed to scan for duplicates');

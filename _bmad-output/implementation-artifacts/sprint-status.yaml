@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-14 # 44-4 in-progress (Task 1: shared profile extractor module)
+last_updated: 2026-06-15 # 32-7 ready-for-dev (intelligence plugin — think tool); epic-32 reopened for additive 32.7/32.8
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -253,14 +253,16 @@ development_status:
   29-5-entity-extraction-and-dedup-quality-upgrade: done
   epic-29-retrospective: optional
 
-  # Epic 32: MCP Server — AI Agent Access to PersonalFLOW (6 stories)
-  epic-32: done
+  # Epic 32: MCP Server — AI Agent Access to PersonalFLOW (8 stories — reopened 2026-06-15 for additive 32.7/32.8 intelligence plugin from gbrain analysis)
+  epic-32: in-progress
   32-1-mcp-server-foundation-headless-boot-and-plugin-loader: done
   32-2-contacts-plugin-core-contact-management-tools: done
   32-3-relationships-plugin-link-contacts-and-explore-network: done
   32-4-maintenance-plugin-duplicates-merge-and-crm-summary: done
   32-5-mcp-prompts-ai-agent-workflow-playbooks: done
   32-6-settings-and-consent-mcp-integration-control: done
+  32-7-intelligence-plugin-think-tool: ready-for-dev
+  32-8-intelligence-plugin-gap-analysis: backlog
   epic-32-retrospective: optional
 
   # Epic 19: Network Identity & Registration (6 stories)

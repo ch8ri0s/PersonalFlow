@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-14 # 44-4 in-progress (Task 1: shared profile extractor module)
+last_updated: 2026-06-15 # epic-48 stories created (48-1 through 48-5 ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -406,3 +406,12 @@ development_status:
   44-3-opt-in-diff-and-update-contact-from-profile: done
   44-4-shared-extractor-and-expanded-diff-fields: in-progress
   epic-44-retrospective: optional
+
+  # Epic 48: Two-Tier Relation Wiring (5 stories) — added 2026-06-15
+  epic-48: in-progress
+  48-1-relation-tier-registry-and-structural-wiring-service: ready-for-dev
+  48-2-route-imports-through-structural-tier-first: ready-for-dev
+  48-3-gate-inference-tier-on-structural-coverage: ready-for-dev
+  48-4-relation-tier-and-source-provenance: ready-for-dev
+  48-5-backfill-and-structural-vs-inferred-visibility: ready-for-dev
+  epic-48-retrospective: optional

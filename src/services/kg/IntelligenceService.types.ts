@@ -79,6 +79,39 @@ export interface InsightGeneration {
   recommendations?: string[];
 }
 
+/**
+ * Profile Gap Analysis (Epic 49) taxonomy.
+ *
+ * A `GapType` names a kind of missing/stale data the deterministic
+ * `gapAnalysis` can surface for a contact. The string values are a stable
+ * contract: downstream surfaces key off them (Story 49.3 maps each to an
+ * i18n key; the MCP `gap-analysis` tool — Story 32.8 — returns them verbatim).
+ */
+export type GapType =
+  | 'missing_email'
+  | 'missing_phone'
+  | 'missing_company_relation'
+  | 'missing_linkedin'
+  | 'stale_interaction'
+  | 'orphan'
+  | 'incomplete_role';
+
+/**
+ * A single deterministic missing-data signal for a contact (Epic 49, FR-GA1/2/3).
+ *
+ * snake_case per NFR-GA4 — the camelCase transform happens at the IPC boundary
+ * (Story 49.3), not here. `description` / `recommended_action` are plain English
+ * (the MCP tool serves them to AI agents and they double as a fallback);
+ * `confidence` is `1.0` for these deterministic signals.
+ */
+export interface GapSignal {
+  gap_type: GapType;
+  severity: 'high' | 'medium' | 'low';
+  description: string;
+  recommended_action: string;
+  confidence: number;
+}
+
 // Re-export ServiceResult for convenience
 export type { ServiceResult } from '../../types/services';
 
@@ -136,4 +169,7 @@ export interface IntelligenceService {
     insight: InsightGeneration,
     userId?: string
   ): Promise<ServiceResult<void>>;
+
+  // Gap analysis (Epic 49) — deterministic per-contact missing-data signals
+  gapAnalysis(entityId: string): Promise<ServiceResult<GapSignal[]>>;
 }

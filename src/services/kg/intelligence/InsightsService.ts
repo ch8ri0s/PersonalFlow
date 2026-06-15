@@ -16,11 +16,29 @@ import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityType } from '../EntityService.types';
-import type { InsightGeneration } from '../IntelligenceService.types';
+import type {
+  InsightGeneration,
+  GapSignal,
+} from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
-import { isCompany, isContact, isMeeting } from '../entityType';
+import { isCompany, isContact, isMeeting, isNote } from '../entityType';
+
+/**
+ * Staleness window (days) for the `stale_interaction` gap (Epic 49).
+ *
+ * Single source of truth — Story 49.2 (`gapRollup`) and any future Epic 11
+ * "Neglected" indicator MUST import this rather than redefine a threshold.
+ * The recency signal itself reuses the canonical definition in
+ * `EntityCacheService.recalculateActivityFields` (relations
+ * `participated_in`/`has_note` → entities `Meeting`/`Call`/`Note`,
+ * `MAX(created_at)`).
+ */
+export const STALE_INTERACTION_WINDOW_DAYS = 90;
+
+/** Milliseconds in a day — local day-diff math, matches generateOutdatedInfoInsight. */
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
@@ -81,6 +99,270 @@ export class InsightsService extends BaseService {
         operation: 'generateInsights',
       }
     );
+  }
+
+  /**
+   * Profile Gap Analysis (Epic 49) — deterministic per-contact missing-data
+   * signals. Pure graph reads (entity properties + direct relations + recency);
+   * NO LLM/AI provider is invoked (NFR-GA1/GA5). This is the structured,
+   * deterministic sibling of `generateInsights` and the single source of truth
+   * for the Electron UI (Stories 49.3/49.5) and the MCP `gap-analysis` tool
+   * (Story 32.8).
+   *
+   * Presence is checked across BOTH storage locations (entity `properties` AND
+   * graph relations) so a contact whose email lives in `properties.emails[]`
+   * but has no `has_email` relation does not falsely yield `missing_email`.
+   */
+  async gapAnalysis(entity_id: string): Promise<ServiceResult<GapSignal[]>> {
+    return safeExecute(
+      async () => {
+        const gaps: GapSignal[] = [];
+
+        const entityResult = await this.entityService.getEntity(entity_id);
+        const entity = entityResult?.data;
+        if (!entity) return gaps;
+
+        // Taxonomy is contact-centric for now (non-contacts return no gaps).
+        if (!isContact(entity)) return gaps;
+
+        const properties = this.parseEntityProperties(entity);
+
+        // Depth 1 is sufficient (and cheaper than generateInsights' depth 2):
+        // we only need the contact's direct relations + immediately connected
+        // Meeting/Call/Note entities for the recency signal.
+        const networkResult = await this.searchService.getEntityNetwork(
+          entity_id,
+          1
+        );
+        const network = networkResult?.data;
+        const relations: any[] = network?.relations ?? [];
+        const connected: any[] = network?.connected_entities ?? [];
+
+        this.checkOrphanGap(relations, gaps);
+        this.checkContactMethodGaps(entity_id, properties, relations, gaps);
+        this.checkRoleAndCompanyGap(entity_id, properties, relations, gaps);
+        this.checkStaleInteractionGap(entity_id, relations, connected, gaps);
+
+        return gaps;
+      },
+      {
+        service: this.serviceName,
+        operation: 'gapAnalysis',
+      }
+    );
+  }
+
+  /** Parse entity.properties (may be a JSON string from EntityService). */
+  private parseEntityProperties(entity: any): Record<string, any> {
+    const raw = entity?.properties;
+    if (typeof raw === 'string') {
+      try {
+        return JSON.parse(raw) || {};
+      } catch {
+        return {};
+      }
+    }
+    return raw || {};
+  }
+
+  /** True if the contact has a relation of `type` at either end (presence check). */
+  private hasRelationOfType(
+    entity_id: string,
+    relations: any[],
+    type: string
+  ): boolean {
+    return relations.some(
+      (r) =>
+        r.relation_type === type &&
+        (r.from_entity_id === entity_id || r.to_entity_id === entity_id)
+    );
+  }
+
+  /** orphan — contact has zero relations of any kind. */
+  private checkOrphanGap(relations: any[], gaps: GapSignal[]): void {
+    if (relations.length === 0) {
+      gaps.push({
+        gap_type: 'orphan',
+        severity: 'high',
+        description: 'This contact has no relationships of any kind.',
+        recommended_action:
+          'Link this contact to a company, email, or interaction.',
+        confidence: 1.0,
+      });
+    }
+  }
+
+  /** missing_email / missing_phone / missing_linkedin — absent in BOTH props and relations. */
+  private checkContactMethodGaps(
+    entity_id: string,
+    properties: Record<string, any>,
+    relations: any[],
+    gaps: GapSignal[]
+  ): void {
+    const hasEmail =
+      this.hasRelationOfType(entity_id, relations, 'has_email') ||
+      this.isNonEmptyArray(properties.emails) ||
+      !!properties.email;
+    if (!hasEmail) {
+      gaps.push({
+        gap_type: 'missing_email',
+        severity: 'high',
+        description: 'No email address on file.',
+        recommended_action: 'Add an email address for this contact.',
+        confidence: 1.0,
+      });
+    }
+
+    const hasPhone =
+      this.hasRelationOfType(entity_id, relations, 'has_phone') ||
+      this.isNonEmptyArray(properties.phones) ||
+      !!properties.phone;
+    if (!hasPhone) {
+      gaps.push({
+        gap_type: 'missing_phone',
+        severity: 'low',
+        description: 'No phone number on file.',
+        recommended_action: 'Add a phone number for this contact.',
+        confidence: 1.0,
+      });
+    }
+
+    const hasLinkedin =
+      this.hasRelationOfType(entity_id, relations, 'has_social_profile') ||
+      !!properties.linkedin ||
+      !!properties.linkedin_url;
+    if (!hasLinkedin) {
+      gaps.push({
+        gap_type: 'missing_linkedin',
+        severity: 'low',
+        description: 'No LinkedIn profile linked.',
+        recommended_action: 'Find and link a LinkedIn profile for this contact.',
+        confidence: 1.0,
+      });
+    }
+  }
+
+  /**
+   * missing_company_relation vs incomplete_role (mutually exclusive).
+   * Company presence = `works_at` relation OR company property.
+   * Role presence = job_title / current_position / title property.
+   */
+  private checkRoleAndCompanyGap(
+    entity_id: string,
+    properties: Record<string, any>,
+    relations: any[],
+    gaps: GapSignal[]
+  ): void {
+    const hasCompany =
+      this.hasRelationOfType(entity_id, relations, 'works_at') ||
+      !!properties.company ||
+      !!properties.company_id;
+    if (hasCompany) return;
+
+    const hasRole =
+      !!properties.job_title ||
+      !!properties.current_position ||
+      !!properties.title;
+
+    if (hasRole) {
+      gaps.push({
+        gap_type: 'missing_company_relation',
+        severity: 'medium',
+        description: 'Has a job title but is not linked to a company.',
+        recommended_action: 'Link this contact to their company.',
+        confidence: 1.0,
+      });
+    } else {
+      gaps.push({
+        gap_type: 'incomplete_role',
+        severity: 'medium',
+        description: 'No role or company information.',
+        recommended_action: 'Add a job title and link a company.',
+        confidence: 1.0,
+      });
+    }
+  }
+
+  /**
+   * stale_interaction — most recent interaction older than
+   * STALE_INTERACTION_WINDOW_DAYS, or none ever. Recency reuses the canonical
+   * definition from EntityCacheService.recalculateActivityFields: MAX(created_at)
+   * over entities reached via `participated_in`/`has_note` relations whose type
+   * is Meeting/Call/Note.
+   */
+  private checkStaleInteractionGap(
+    entity_id: string,
+    relations: any[],
+    connected: any[],
+    gaps: GapSignal[]
+  ): void {
+    const lastInteractionMs = this.computeLastInteractionMs(
+      entity_id,
+      relations,
+      connected
+    );
+
+    if (lastInteractionMs === null) {
+      gaps.push({
+        gap_type: 'stale_interaction',
+        severity: 'medium',
+        description: 'No interactions (meeting, call, or note) recorded yet.',
+        recommended_action:
+          'Log a meeting, call, or note to start tracking interactions.',
+        confidence: 1.0,
+      });
+      return;
+    }
+
+    const daysSince = Math.floor((Date.now() - lastInteractionMs) / MS_PER_DAY);
+    if (daysSince > STALE_INTERACTION_WINDOW_DAYS) {
+      gaps.push({
+        gap_type: 'stale_interaction',
+        severity: 'medium',
+        description: `Last interaction was ${daysSince} days ago.`,
+        recommended_action: 'Reach out and log a fresh interaction.',
+        confidence: 1.0,
+      });
+    }
+  }
+
+  /**
+   * Canonical recency: MAX(created_at) over Meeting/Call/Note entities reached
+   * from the contact via `participated_in`/`has_note` relations. Returns null
+   * when there has never been such an interaction.
+   */
+  private computeLastInteractionMs(
+    entity_id: string,
+    relations: any[],
+    connected: any[]
+  ): number | null {
+    const interactionTargetIds = new Set(
+      relations
+        .filter(
+          (r) =>
+            r.from_entity_id === entity_id &&
+            (r.relation_type === 'participated_in' ||
+              r.relation_type === 'has_note')
+        )
+        .map((r) => r.to_entity_id)
+    );
+
+    let maxMs: number | null = null;
+    for (const e of connected) {
+      if (!interactionTargetIds.has(e.id)) continue;
+      if (!(isMeeting(e) || isNote(e) || e.type === 'Call')) continue;
+      if (!e.created_at) continue;
+      const ms = new Date(e.created_at).getTime();
+      if (!Number.isNaN(ms) && (maxMs === null || ms > maxMs)) {
+        maxMs = ms;
+      }
+    }
+    return maxMs;
+  }
+
+  /** True when value is a non-empty array (hydrated emails/phones property). */
+  private isNonEmptyArray(value: unknown): boolean {
+    return Array.isArray(value) && value.length > 0;
   }
 
   /**

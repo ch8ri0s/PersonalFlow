@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-06-15 # 49-2 ready-for-dev (graph-wide gap rollup)
+last_updated: 2026-06-15 # 49-1 review (dev-story complete)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -409,7 +409,7 @@ development_status:
 
   # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — gbrain-derived, added 2026-06-14
   epic-49: in-progress
-  49-1-gap-analysis-service-deterministic-per-contact-gap-signals: ready-for-dev
+  49-1-gap-analysis-service-deterministic-per-contact-gap-signals: review
   49-2-graph-wide-gap-rollup: ready-for-dev
   49-3-profile-gaps-panel-in-contact-profile: backlog
   49-4-dismiss-snooze-gaps: backlog

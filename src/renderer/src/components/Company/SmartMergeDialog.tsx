@@ -54,7 +54,7 @@ interface SmartMergeDialogProps {
   'data-testid'?: string;
 }
 
-// eslint-disable-next-line max-lines-per-function -- Component is primarily JSX structure
+/* eslint-disable max-lines-per-function -- Component is primarily JSX structure */
 const SmartMergeDialog: React.FC<SmartMergeDialogProps> = ({
   isOpen,
   onClose,

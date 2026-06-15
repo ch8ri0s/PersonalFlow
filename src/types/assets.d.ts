@@ -18,3 +18,6 @@ declare module '*.ico' {
   const src: string;
   export default src;
 }
+
+// Side-effect stylesheet imports (e.g. `import './globals.css'`).
+declare module '*.css';

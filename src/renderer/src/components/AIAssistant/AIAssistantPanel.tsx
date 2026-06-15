@@ -42,7 +42,7 @@ type AIMode =
   | 'company-intelligence'
   | 'report-insights';
 
-// eslint-disable-next-line max-lines-per-function -- panel orchestrator with mode routing
+/* eslint-disable max-lines-per-function -- panel orchestrator with mode routing */
 const AIAssistantPanel: React.FC<AIAssistantPanelProps> = ({
   isOpen,
   onClose,

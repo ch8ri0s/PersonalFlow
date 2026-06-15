@@ -8,7 +8,7 @@
  * to AI agents (Claude Code, Cursor, Codex, etc.) via the Model Context Protocol.
  *
  * Usage:
- *   node dist-mcp/server.js [--db-path /path/to/db]
+ *   node dist-mcp/mcp/server.js [--db-path /path/to/db]
  *
  * Environment:
  *   PERSONALFLOW_DB_PATH     — path to SQLite database

@@ -74,7 +74,9 @@ export default [
     },
     settings: {
       react: {
-        version: 'detect',
+        // Pinned (not 'detect'): eslint-plugin-react's auto-detect path calls
+        // the removed context.getFilename() and crashes under ESLint 10.
+        version: '19.2',
       },
     },
     rules: {
@@ -91,6 +93,11 @@ export default [
 
       // Configure base no-unused-vars to be off (TypeScript rule will handle it)
       'no-unused-vars': 'off',
+
+      // Base no-undef off — TypeScript already errors on undefined identifiers,
+      // and the core rule produces false positives on global lib types
+      // (e.g. AsyncIterable, Iterable). Recommended by typescript-eslint.
+      'no-undef': 'off',
 
       // TypeScript rules
       '@typescript-eslint/no-unused-vars': [

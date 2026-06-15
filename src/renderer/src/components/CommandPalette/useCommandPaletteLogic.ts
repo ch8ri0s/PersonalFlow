@@ -154,7 +154,7 @@ export const useFormatLastInteraction = () => {
 };
 
 /** Custom hook for command palette logic */
-// eslint-disable-next-line max-lines-per-function -- Orchestrator hook managing search, commands, and navigation
+/* eslint-disable max-lines-per-function -- Orchestrator hook managing search, commands, and navigation */
 export const useCommandPaletteLogic = (
   open: boolean,
   onOpenChange: (open: boolean) => void

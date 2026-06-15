@@ -213,7 +213,7 @@ const MCPSettingsSection: FC = () => {
                   {tSettings('integrations.mcp.binaryPath')}:
                 </span>
                 <code className="bg-muted px-1.5 py-0.5 rounded text-xs">
-                  dist-mcp/server.js
+                  dist-mcp/mcp/server.js
                 </code>
               </div>
 

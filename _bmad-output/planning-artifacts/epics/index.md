@@ -17,6 +17,8 @@ stepsCompleted:
   - 'epic-15-workflow-orchestration-validated'
   - 'epic-38-ai-chat-design'
   - 'epics-46-47-parallel-enrichment-stories'
+  - 'epics-48-49-gbrain-derived-stories'
+  - 'epic-32-think-gap-stories-addendum'
 workflowType: 'epics'
 inputDocuments:
   - _bmad-output/planning-artifacts/prd.md
@@ -492,7 +494,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### MCP & Plugin Architecture
 
-- [Epic 32: MCP Server — AI Agent Access to PersonalFLOW](./epic-32-mcp-server.md) — _validated_
+- [Epic 32: MCP Server — AI Agent Access to PersonalFLOW](./epic-32-mcp-server.md) — _validated_ (+2 draft stories 32.7 `think` / 32.8 `gap-analysis` added 2026-06-14 from gbrain analysis; 32.8 delegates to Epic 49)
 - _Epic 33 — gap (not used)_
 - [Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction](./epic-34-plugin-core-gmail.md) — _validated_
 - [Epic 35: LinkedIn Plugin Extraction](./epic-35-linkedin-plugin.md) — _validated_
@@ -523,6 +525,8 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 - [Epic 46: Parallel Connector Plugin & On-Demand Contact Research](./epic-46-parallel-contact-research.md) — _draft_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped)
 - [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _draft_ (5 stories; mechanism validation spike first, depends on Epic 46 foundation stories only)
+- [Epic 48: Two-Tier Relation Wiring (Structural vs Inference)](./epic-48-two-tier-relation-wiring.md) — _draft_ (5 stories; deterministic no-LLM structural tier + gated inference tier + provenance + backfill; authored 2026-06-14 from gbrain analysis)
+- [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _draft_ (5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
 
 ### Appendix A: Architecture Remediation
 

@@ -652,10 +652,27 @@ describe('OAuthRedirectHandler', () => {
     });
 
     it('should handle port allocation failure', async () => {
-      // Try to use a privileged port
-      await expect(
-        handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })
-      ).rejects.toThrow();
+      // Occupy a random port with a real temp server so the handler's bind to
+      // the same port fails with EADDRINUSE — no OS privilege restrictions needed.
+      vi.useRealTimers(); // real I/O needs the real timer queue
+      const tempServer = http.createServer();
+      const occupiedPort: number = await new Promise((resolve, reject) => {
+        tempServer.listen(0, '127.0.0.1', () => {
+          resolve((tempServer.address() as { port: number }).port);
+        });
+        tempServer.on('error', reject);
+      });
+
+      try {
+        await expect(
+          handler.startLoopbackServer({ port: occupiedPort, host: '127.0.0.1' })
+        ).rejects.toThrow();
+      } finally {
+        // Clear the failed server reference before afterEach.cleanup() runs
+        (handler as any).loopbackServer = null;
+        await new Promise<void>((resolve) => tempServer.close(() => resolve()));
+        vi.useFakeTimers({ shouldAdvanceTime: false }); // restore for afterEach
+      }
     });
 
     it('should validate redirect URI format', () => {

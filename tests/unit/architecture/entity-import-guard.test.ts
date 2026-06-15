@@ -17,6 +17,17 @@ describe('Architecture: Entity import guard (ESLint)', () => {
         // top-level `ignores` block of eslint.config.js so the main lint pass
         // skips it; this test must bypass that and run the rule against it.
         ignore: false,
+        // eslint-plugin-react@7 calls context.getFilename() which is not a
+        // function in ESLint 10.x flat config. Disable the offending rule for
+        // this targeted lint pass — we only need no-restricted-imports to fire.
+        overrideConfig: [
+          {
+            rules: {
+              'react/function-component-definition': 'off',
+              'react/jsx-max-depth': 'off',
+            },
+          },
+        ],
       });
 
       const results = await eslint.lintFiles([

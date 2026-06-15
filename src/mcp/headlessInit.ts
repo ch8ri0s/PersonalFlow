@@ -18,6 +18,27 @@ import type { McpServices } from '../core/composition/types';
 import { CoreServiceRegistry } from '../core/composition/CoreServiceRegistry';
 import { McpAdapter } from '../core/composition/adapters/McpAdapter';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
+import { HeadlessSynthesisProvider } from './ai/headlessSynthesis';
+
+/**
+ * Construct the optional headless LLM synthesis provider (Story 32.7).
+ *
+ * Returns undefined on any failure so the intelligence plugin degrades
+ * gracefully (FR60c) rather than crashing the server. The provider is a thin
+ * Ollama HTTP client — its mere construction does not contact Ollama; runtime
+ * reachability is checked per-call via `isAvailable()`.
+ */
+function createSynthesisProvider(): HeadlessSynthesisProvider | undefined {
+  try {
+    return new HeadlessSynthesisProvider();
+  } catch (error) {
+    console.error(
+      '[warn] Headless synthesis provider unavailable — `think` tool will be skipped:',
+      error
+    );
+    return undefined;
+  }
+}
 
 /**
  * Resolve the database path from multiple sources.
@@ -70,6 +91,7 @@ async function toServiceContainer(mcp: McpServices): Promise<ServiceContainer> {
     duplicateDetectionService,
     entityMergeService: mcp.workflows.entityMergeService,
     contactWorkflowService: mcp.workflows.contactWorkflowService,
+    synthesisProvider: createSynthesisProvider(),
   };
 }
 

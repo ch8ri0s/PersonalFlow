@@ -26,6 +26,7 @@ import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
 import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
 import { RelationshipsPlugin } from './plugins/relationships/relationships.plugin';
 import { MaintenancePlugin } from './plugins/maintenance/maintenance.plugin';
+import { IntelligencePlugin } from './plugins/intelligence/intelligence.plugin';
 
 /** Parse --db-path from CLI args. */
 function parseCliDbPath(): string | undefined {
@@ -56,6 +57,7 @@ async function loadPlugins(
     new ContactsPlugin(),
     new RelationshipsPlugin(),
     new MaintenancePlugin(),
+    new IntelligencePlugin(),
   ];
 
   const loaded: MCPPlugin[] = [];

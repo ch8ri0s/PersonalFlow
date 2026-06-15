@@ -169,6 +169,16 @@ describe('MCP headlessInit', () => {
       expect(container).toHaveProperty('contactWorkflowService');
     });
 
+    it('wires a headless synthesis provider for the intelligence plugin (Story 32.7)', async () => {
+      const container = await headlessInit('/tmp/test.db');
+
+      // Ollama-first lean provider — always constructible (thin HTTP client),
+      // so the intelligence plugin loads and `think` degrades at call time.
+      expect(container.synthesisProvider).toBeDefined();
+      expect(typeof container.synthesisProvider?.isAvailable).toBe('function');
+      expect(typeof container.synthesisProvider?.synthesize).toBe('function');
+    });
+
     it('bootstraps CoreServiceRegistry with dbPath and busyTimeout', async () => {
       await headlessInit('/tmp/test.db');
       expect(mockBootstrapRegistry).toHaveBeenCalledWith({

@@ -18,6 +18,7 @@ import type { ContactWorkflowService } from '../services/kg/workflows/ContactWor
 import type { TransactionManager } from '../services/kg/TransactionManager';
 import type { MainDatabaseService } from '../main/db/MainDatabaseService';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
+import type { HeadlessSynthesisProvider } from './ai/headlessSynthesis';
 
 /**
  * Container holding all initialized services available to plugins.
@@ -35,6 +36,12 @@ export interface ServiceContainer {
   duplicateDetectionService: DuplicateDetectionService;
   entityMergeService: EntityMergeService;
   contactWorkflowService: ContactWorkflowService;
+  /**
+   * Optional headless LLM synthesis provider (Ollama) — Story 32.7.
+   * Present only when headlessInit could construct one; absent → the
+   * intelligence plugin (`think`) is skipped by the plugin loader (FR60c).
+   */
+  synthesisProvider?: HeadlessSynthesisProvider;
 }
 
 /** Keys of ServiceContainer — used by plugins to declare dependencies. */

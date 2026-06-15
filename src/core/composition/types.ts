@@ -46,6 +46,7 @@ import type { DuplicateReviewService } from '../../services/kg/workflows/Duplica
 import type { DuplicatesFacade } from '../../services/kg/workflows/duplicates';
 import type { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
 import type { DeduplicationService } from '../../services/kg/workflows/deduplication/DeduplicationService';
+import type { StructuralRelationService } from '../../services/kg/relationship/StructuralRelationService';
 
 import type { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import type { TransformersService } from '../../services/kg/TransformersService';
@@ -131,6 +132,8 @@ export interface WorkflowServices {
 export interface ElectronWorkflowServices extends WorkflowServices {
   workflowService: AIWorkflowService;
   duplicatesFacade: DuplicatesFacade;
+  /** Story 48.2: wires tier:'structural' relations in all import pipelines. */
+  structuralRelationService: StructuralRelationService;
 }
 
 // ---------------------------------------------------------------------------

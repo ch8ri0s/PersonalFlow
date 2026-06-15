@@ -21,6 +21,7 @@ import type { ActivityRegistryService } from '../../services/kg/orchestration/Ac
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { ConnectorRegistry } from '../../services/kg/integrations/connectors/ConnectorRegistry';
 import type { ContactWorkflowService } from '../../services/kg/workflows/ContactWorkflowService';
+import type { StructuralRelationService } from '../../services/kg/relationship/StructuralRelationService';
 
 // ---------------------------------------------------------------------------
 // Plugin lifecycle
@@ -189,6 +190,8 @@ export interface PluginContext {
   readonly secureStorage: SecureStorage;
   /** Contact workflow service — for contact CRUD operations. */
   readonly contactWorkflowService: ContactWorkflowService;
+  /** Structural relation service — wire tier:'structural' relations from import fields (Story 48.2). */
+  readonly structuralRelationService?: StructuralRelationService;
   /** OAuth redirect handler — for OAuth flows and deep link handling. */
   readonly oauth: OAuthAccess;
   /** HTTP server — register/unregister route prefixes on the shared server. */

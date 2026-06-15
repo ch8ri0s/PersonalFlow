@@ -31,6 +31,7 @@ import { CSVParserService } from '../services/kg/workflows/CSVParserService';
 import { ColumnMappingService } from '../services/kg/workflows/ColumnMappingService';
 import { DuplicateDetectionService } from '../services/kg/workflows/DuplicateDetectionService';
 import { BulkImportService } from '../services/kg/workflows/BulkImportService';
+import { StructuralRelationService } from '../services/kg/relationship/StructuralRelationService';
 
 // Supporting services
 import { TransactionManager } from '../services/kg/TransactionManager';
@@ -99,6 +100,8 @@ export async function initializeCSVImportServices(
      * relations. See Story 10.1 post-review C2 fix.
      */
     kgContactRelationService?: import('../services/kg/workflows/ContactRelationService').ContactRelationService;
+    /** Story 48.2: wire tier:'structural' relations in CSV import pipeline. */
+    kgStructuralRelationService?: StructuralRelationService;
     /**
      * Story 5.14: optional deep-scan deps wired into DuplicateDetectionService
      * so the first dedup run after Gmail onboarding refreshes the full
@@ -131,6 +134,7 @@ export async function initializeCSVImportServices(
     validationService,
     transactionManager,
     kgContactRelationService,
+    kgStructuralRelationService,
     kgSettingsService,
     getGmailScanService,
   } = dependencies;
@@ -156,6 +160,9 @@ export async function initializeCSVImportServices(
   bulkImportService.setValidationService(validationService);
   if (kgContactRelationService) {
     bulkImportService.setContactRelationService(kgContactRelationService);
+  }
+  if (kgStructuralRelationService) {
+    bulkImportService.setStructuralRelationService(kgStructuralRelationService);
   }
 
   // Story 5.14: wire deep-scan dependencies. We require all three so partial

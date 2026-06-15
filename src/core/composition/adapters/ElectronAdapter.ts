@@ -30,6 +30,7 @@ import { initializeIntelligenceServices } from '../../../electron/initialization
 import {
   initializeIntegrationServices,
   setContactWorkflowService,
+  setStructuralRelationService,
 } from '../../../electron/initialization/integration-services';
 import { initializeWorkflowServices } from '../../../electron/initialization/workflow-services';
 import { initializeCSVImportServices } from '../../../electron/serviceInitialization';
@@ -145,6 +146,9 @@ export class ElectronAdapter {
     // Plugins captured a lazy getter during loadAll(); this fills it.
     setContactWorkflowService(workflowResult.kgContactWorkflowService);
 
+    // Story 48.2: Wire the StructuralRelationService into plugin contexts.
+    setStructuralRelationService(workflowResult.kgStructuralRelationService);
+
     // Phase 7: CSV Import
     // Story 5.14: pass deep-scan deps so the first dedup run after Gmail
     // onboarding refreshes the full mailbox first. Plugins have already
@@ -161,6 +165,8 @@ export class ElectronAdapter {
       // Phone, and works_at relations — not just the Contact entity.
       // Story 10.1 C2 fix.
       kgContactRelationService: workflowResult.kgContactRelationService,
+      // Story 48.2: structural wiring for CSV import pipeline.
+      kgStructuralRelationService: workflowResult.kgStructuralRelationService,
       kgSettingsService: settingsService,
       getGmailScanService: () => {
         // Plugin registry resolution is deferred to call time so we always
@@ -187,6 +193,7 @@ export class ElectronAdapter {
     const electronWorkflows: ElectronWorkflowServices = {
       ...workflows,
       duplicatesFacade,
+      structuralRelationService: workflowResult.kgStructuralRelationService,
     };
 
     return {

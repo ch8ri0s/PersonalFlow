@@ -26,6 +26,7 @@ import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRep
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
+import { StructuralRelationService } from '../../services/kg/relationship/StructuralRelationService';
 
 /**
  * Initialize workflow services
@@ -49,6 +50,7 @@ export async function initializeWorkflowServices(
   kgDuplicateReviewService: DuplicateReviewService;
   contactHydrationService: ContactHydrationService;
   deduplicationService: DeduplicationService;
+  kgStructuralRelationService: StructuralRelationService;
 }> {
   const {
     kgEntityService,
@@ -133,6 +135,16 @@ export async function initializeWorkflowServices(
   await kgDuplicateReviewService.initialize();
   logger.info('DuplicateReviewService initialized');
 
+  // Story 48.1/48.2: StructuralRelationService wires tier:'structural' relations
+  // in all import pipelines. Instantiated here (after core KG services are ready)
+  // so it can be injected into BulkImportService and plugin contexts.
+  const kgStructuralRelationService = new StructuralRelationService(
+    kgRelationshipService as any,
+    kgEntityService as any,
+    kgSearchService as any
+  );
+  logger.info('StructuralRelationService initialized');
+
   return {
     kgWorkflowService,
     kgEntityMergeService,
@@ -141,5 +153,6 @@ export async function initializeWorkflowServices(
     kgDuplicateReviewService,
     contactHydrationService,
     deduplicationService,
+    kgStructuralRelationService,
   };
 }

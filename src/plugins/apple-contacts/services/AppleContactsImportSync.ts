@@ -48,6 +48,12 @@ export interface ImportSyncDeps {
     status?: string;
     direction?: string;
   }) => Promise<ServiceResult<SyncState[]>>;
+  /** Story 48.2: wire tier:'structural' relations after entity creation. */
+  wireRelations?: (args: {
+    entityId: string;
+    fields: Record<string, string | undefined>;
+    source: string;
+  }) => Promise<void>;
 }
 
 /** Update existing contact when email match found (AC #2).
@@ -234,6 +240,26 @@ async function processImportContact(
       result
     );
     if (!contactId) return;
+
+    // Story 48.2: Wire structural relations (tier:'structural') immediately after entity resolution
+    if (deps.wireRelations) {
+      try {
+        await deps.wireRelations({
+          entityId: contactId,
+          fields: {
+            company: appleContact.organizationName ?? undefined,
+            email: appleContact.emailAddresses?.[0]?.value ?? undefined,
+            phone: appleContact.phoneNumbers?.[0]?.value ?? undefined,
+          },
+          source: 'apple-contacts-import',
+        });
+      } catch (err) {
+        logger.warn('Apple Contacts structural wiring failed', {
+          contactId,
+          err,
+        });
+      }
+    }
 
     // Sync contact methods (emails, phones) — isolated error handling
     try {

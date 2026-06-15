@@ -59,6 +59,21 @@ export function setContactWorkflowService(
   _lazyContactWorkflowService = svc;
 }
 
+// Story 48.2: Lazy reference to StructuralRelationService — set after workflow init.
+let _lazyStructuralRelationService:
+  | import('../../services/kg/relationship/StructuralRelationService').StructuralRelationService
+  | null = null;
+
+/**
+ * Set the StructuralRelationService reference for plugin contexts (Story 48.2).
+ * Called by ElectronAdapter after workflow initialization completes.
+ */
+export function setStructuralRelationService(
+  svc: import('../../services/kg/relationship/StructuralRelationService').StructuralRelationService
+): void {
+  _lazyStructuralRelationService = svc;
+}
+
 /**
  * Initialize integration services
  */
@@ -209,6 +224,9 @@ function buildElectronContext(
         );
       }
       return _lazyContactWorkflowService;
+    },
+    get structuralRelationService() {
+      return _lazyStructuralRelationService ?? undefined;
     },
     oauth: {
       startLoopbackServer: (config) =>

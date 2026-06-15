@@ -52,6 +52,8 @@ export function toLegacyServices(electron: ElectronServices): Services {
     kgEntityMergeService: electron.workflows.entityMergeService as any,
     kgContactWorkflowService: electron.workflows.contactWorkflowService as any,
     kgContactRelationService: electron.workflows.contactRelationService as any,
+    kgStructuralRelationService:
+      electron.workflows.structuralRelationService as any,
     kgDuplicateReviewService: electron.workflows.duplicateReviewService as any,
     duplicatesFacade: electron.workflows.duplicatesFacade as any,
     // Epic A3.1 fix: previously mapped to workflows.deduplicationService,

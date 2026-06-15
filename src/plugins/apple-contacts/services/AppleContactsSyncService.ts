@@ -55,6 +55,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
+  private wireRelationsCallback?: (args: {
+    entityId: string;
+    fields: Record<string, string | undefined>;
+    source: string;
+  }) => Promise<void>;
   protected initialized: boolean = false;
 
   /** Cached status snapshot — invalidated after permission/import changes */
@@ -106,6 +111,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
    */
   setWriteBackRepo(repo: WriteBackQueueRepository): void {
     this.writeBackRepo = repo;
+  }
+
+  /** Story 48.2: Set callback for structural relation wiring on imported contacts. */
+  setWireRelationsCallback(
+    cb: (args: {
+      entityId: string;
+      fields: Record<string, string | undefined>;
+      source: string;
+    }) => Promise<void>
+  ): void {
+    this.wireRelationsCallback = cb;
   }
 
   /** Attempt to enable bridge with exponential backoff retries */
@@ -806,6 +822,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
           contactId
         ),
       getSyncStates: (filter) => this.getSyncStates(filter),
+      wireRelations: this.wireRelationsCallback,
     };
   }
 

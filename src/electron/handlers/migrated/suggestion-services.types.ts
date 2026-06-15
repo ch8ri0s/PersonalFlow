@@ -21,6 +21,7 @@
  */
 
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
+import type { StructuralRelationService } from '../../../services/kg/relationship/StructuralRelationService';
 
 export interface SuggestionHandlerServices {
   /**
@@ -54,4 +55,6 @@ export interface SuggestionHandlerServices {
    * that are out of scope for this pass.
    */
   kgRelationshipService: any;
+  /** Story 48.2: wire tier:'structural' relations on Gmail contact approval. */
+  kgStructuralRelationService?: StructuralRelationService | null;
 }

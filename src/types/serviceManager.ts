@@ -40,6 +40,7 @@ export interface Services {
   kgEntityMergeService: any | null; // EntityMergeService - entity merging workflows
   kgContactWorkflowService: any | null; // ContactWorkflowService - contact-specific workflows
   kgContactRelationService: any | null; // ContactRelationService - contact relationship management
+  kgStructuralRelationService: any | null; // StructuralRelationService - wires tier:'structural' relations in import pipelines (Story 48.2)
   kgDuplicateReviewService: any | null; // DuplicateReviewService - duplicate detection and review (legacy; retire after PR 3c)
   duplicatesFacade: any | null; // DuplicatesFacade - workflow-tier facade composing detect/review/merge (PR 3a)
   kgDuplicateDetectionService: DuplicateDetectionServiceInterface | null; // DuplicateDetectionService - AI-powered duplicate detection (Story 4.1)

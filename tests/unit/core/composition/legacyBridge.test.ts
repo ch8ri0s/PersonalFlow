@@ -26,6 +26,9 @@ const mockDeduplicationService = { __mock: 'deduplicationService' } as any;
 const mockContactHydrationService = {
   __mock: 'contactHydrationService',
 } as any;
+const mockStructuralRelationService = {
+  __mock: 'structuralRelationService',
+} as any;
 
 const mockIntelligenceService = { __mock: 'intelligenceService' } as any;
 const mockAiProcessManager = { __mock: 'aiProcessManager' } as any;
@@ -90,6 +93,7 @@ const mockElectronServices: ElectronServices = {
     duplicatesFacade: mockDuplicatesFacade,
     deduplicationService: mockDeduplicationService,
     contactHydrationService: mockContactHydrationService,
+    structuralRelationService: mockStructuralRelationService,
   },
   userSettings: {
     settingsService: mockSettingsService,
@@ -172,6 +176,12 @@ describe('toLegacyServices', () => {
 
     it('maps kgDuplicateReviewService', () => {
       expect(legacy.kgDuplicateReviewService).toBe(mockDuplicateReviewService);
+    });
+
+    it('maps kgStructuralRelationService (Story 48.2)', () => {
+      expect(legacy.kgStructuralRelationService).toBe(
+        mockStructuralRelationService
+      );
     });
 
     it('maps kgDuplicateDetectionService to the real DuplicateDetectionService instance (Epic A3.1 fix)', () => {
@@ -361,6 +371,7 @@ describe('toLegacyServices', () => {
         'kgContactWorkflowService',
         'kgContactRelationService',
         'kgDuplicateReviewService',
+        'kgStructuralRelationService',
         'kgDuplicateDetectionService',
         'contactHydrationService',
         'kgSettingsService',

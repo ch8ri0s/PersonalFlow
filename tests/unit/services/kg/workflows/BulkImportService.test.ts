@@ -1306,4 +1306,141 @@ describe('BulkImportService', () => {
       );
     });
   });
+
+  // ── Story 48.2: Structural wiring in CSV import pipeline ─────────────────────
+
+  describe('Structural Relation Wiring (Story 48.2)', () => {
+    let mockStructuralRelationService: {
+      wireRelations: ReturnType<typeof vi.fn>;
+    };
+    let contactId: string;
+
+    beforeEach(() => {
+      contactId = 'contact-struct-123';
+      mockStructuralRelationService = {
+        wireRelations: vi.fn().mockResolvedValue({ created: 2, skipped: 0 }),
+      };
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact', { id: contactId }),
+      });
+    });
+
+    // AC1 + 6.1: wireRelations is called with source: 'csv-import'
+    it('calls wireRelations with source csv-import after entity creation (AC1)', async () => {
+      bulkImportService.setStructuralRelationService(
+        mockStructuralRelationService as any
+      );
+
+      const items = [
+        createImportItem('Contact', {
+          first_name: 'Alice',
+          company: 'Acme Corp',
+          email: 'alice@acme.com',
+        }),
+      ];
+
+      const result = await bulkImportService.bulkImport({ items });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1);
+      expect(mockStructuralRelationService.wireRelations).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityId: contactId,
+          source: 'csv-import',
+          fields: expect.objectContaining({
+            company: 'Acme Corp',
+            email: 'alice@acme.com',
+          }),
+        })
+      );
+    });
+
+    // AC5: wireRelations is only called for Contacts, not other entity types
+    it('does not call wireRelations for non-Contact entity types (AC5)', async () => {
+      bulkImportService.setStructuralRelationService(
+        mockStructuralRelationService as any
+      );
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Company', { id: 'company-1' }),
+      });
+
+      const items = [createImportItem('Company', { name: 'Acme Corp' })];
+
+      await bulkImportService.bulkImport({ items });
+
+      expect(mockStructuralRelationService.wireRelations).not.toHaveBeenCalled();
+    });
+
+    // AC6: import succeeds even when wireRelations throws
+    it('import succeeds when wireRelations throws (AC6 graceful degradation)', async () => {
+      mockStructuralRelationService.wireRelations.mockRejectedValue(
+        new Error('DB unavailable')
+      );
+      bulkImportService.setStructuralRelationService(
+        mockStructuralRelationService as any
+      );
+
+      const items = [
+        createImportItem('Contact', {
+          first_name: 'Bob',
+          email: 'bob@example.com',
+        }),
+      ];
+
+      const result = await bulkImportService.bulkImport({ items });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1);
+      expect(result.data?.errors.length).toBe(0);
+    });
+
+    // AC7: when no structuralRelationService is set, import works unchanged
+    it('import works normally with no structuralRelationService set (AC7)', async () => {
+      const items = [
+        createImportItem('Contact', { first_name: 'Carol', email: 'c@ex.com' }),
+      ];
+
+      const result = await bulkImportService.bulkImport({ items });
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1);
+    });
+
+    // AC8: 1,000-row structural wiring completes in < 2s
+    it('wires structural relations for 1000 rows in under 2s (AC8)', async () => {
+      // wireRelations uses near-zero-latency mock — asserts no per-row ML/network calls
+      mockStructuralRelationService.wireRelations.mockResolvedValue({
+        created: 1,
+        skipped: 0,
+      });
+      bulkImportService.setStructuralRelationService(
+        mockStructuralRelationService as any
+      );
+
+      const items = Array.from({ length: 1000 }, (_, i) =>
+        createImportItem('Contact', {
+          first_name: `User${i}`,
+          email: `user${i}@example.com`,
+          company: `Company${i}`,
+        })
+      );
+      mockEntityService.createEntity.mockResolvedValue({
+        success: true,
+        data: createTestEntity('Contact'),
+      });
+
+      const start = Date.now();
+      const result = await bulkImportService.bulkImport({ items });
+      const elapsed = Date.now() - start;
+
+      expect(result.success).toBe(true);
+      expect(result.data?.created.length).toBe(1000);
+      expect(mockStructuralRelationService.wireRelations).toHaveBeenCalledTimes(
+        1000
+      );
+      expect(elapsed).toBeLessThan(2000);
+    });
+  });
 });

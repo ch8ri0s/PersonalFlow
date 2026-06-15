@@ -51,6 +51,7 @@ export interface SuggestionCounts {
  * suggestionApproval modules share one definition.
  */
 import type { ServiceResult } from '../../../../types/services';
+import type { StructuralRelationService } from '../../relationship/StructuralRelationService';
 
 export interface SuggestionApprovalDependencies {
   entityService: {
@@ -70,4 +71,6 @@ export interface SuggestionApprovalDependencies {
       userId?: string;
     }): Promise<ServiceResult<Relation>>;
   };
+  /** Story 48.2: wire tier:'structural' relations on Gmail contact approval. */
+  structuralRelationService?: StructuralRelationService;
 }

@@ -46,6 +46,7 @@ const {
     kgDuplicateReviewService: { id: 'duplicateReviewService' },
     contactHydrationService: { id: 'contactHydrationService' },
     deduplicationService: { id: 'deduplicationService' },
+    kgStructuralRelationService: { id: 'structuralRelationService' },
   };
 
   const mockCSVResult = {
@@ -82,6 +83,7 @@ vi.mock(
   () => ({
     initializeIntegrationServices: mockInitIntegrations,
     setContactWorkflowService: vi.fn(),
+    setStructuralRelationService: vi.fn(),
   })
 );
 

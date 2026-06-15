@@ -18,6 +18,7 @@ import type { BulkImportItem, BulkImportOptions } from './helpers/types';
 import type { AuditLogService } from '../privacy/AuditLogService';
 import type { ActivityRegistryService } from '../orchestration/ActivityRegistryService';
 import type { ContactRelationService } from './ContactRelationService';
+import { StructuralRelationService } from '../relationship/StructuralRelationService';
 import { isContact } from '../entityType';
 
 // Re-export types for convenience
@@ -55,6 +56,7 @@ export class BulkImportService extends BaseService {
   private activityId: string | null = null;
   private validationService: any | null = null;
   private contactRelationService: ContactRelationService | null = null;
+  private structuralRelationService: StructuralRelationService | null = null;
 
   // eslint-disable-next-line max-params
   constructor(
@@ -102,6 +104,12 @@ export class BulkImportService extends BaseService {
    */
   setContactRelationService(service: ContactRelationService): void {
     this.contactRelationService = service;
+  }
+
+  /** Inject StructuralRelationService (Story 48.2) so imported Contact entities
+   * immediately receive tier:'structural' relations wired from import field data. */
+  setStructuralRelationService(service: StructuralRelationService): void {
+    this.structuralRelationService = service;
   }
 
   onProgress(callback: (progress: BulkImportProgress) => void): void {
@@ -332,6 +340,26 @@ export class BulkImportService extends BaseService {
 
                   result.created.push(entityResult.data);
                   batchEntities.push(entityResult.data);
+
+                  // Story 48.2: Wire structural relations (tier:'structural') first
+                  if (
+                    this.structuralRelationService &&
+                    item.entity_type === 'Contact'
+                  ) {
+                    try {
+                      await this.structuralRelationService.wireRelations({
+                        entityId: entityResult.data.id,
+                        fields: item.data as Record<string, string | undefined>,
+                        source: 'csv-import',
+                        userId: user_id,
+                      });
+                    } catch (err) {
+                      logger.warn(
+                        'Structural wiring failed, continuing import',
+                        { entityId: entityResult.data.id, err }
+                      );
+                    }
+                  }
 
                   // Create relations if enabled
                   if (create_relations && item.entity_type === 'Contact') {

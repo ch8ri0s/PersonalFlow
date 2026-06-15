@@ -42,8 +42,25 @@ export class LinkedInPlugin implements Plugin {
     const linkedInService = this._linkedInService;
     ctx.httpServer.registerRoutes(LINKEDIN_HTTP_PREFIX, (req, res, url) =>
       routeLinkedinApi(req, res, url, {
-        createContact: (options) =>
-          ctx.contactWorkflowService.createContact(options),
+        createContact: async (options) => {
+          const result = await ctx.contactWorkflowService.createContact(options);
+          const contactId = result?.data?.contact?.id;
+          if (result?.success && contactId && ctx.structuralRelationService) {
+            try {
+              await ctx.structuralRelationService.wireRelations({
+                entityId: contactId,
+                fields: options.contact_data as Record<
+                  string,
+                  string | undefined
+                >,
+                source: 'linkedin-import',
+              });
+            } catch (err) {
+              logger.warn('LinkedIn structural wiring failed', { contactId, err });
+            }
+          }
+          return result;
+        },
         searchByLinkedinUrl: async (linkedinUrl: string) => {
           const result = await ctx.searchService.findByProperty(
             'Contact',

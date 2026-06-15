@@ -58,6 +58,7 @@ function isTagLinkSuggestion(suggestion: AISuggestion): boolean {
 export class SuggestionWorkflowService {
   private readonly entityService: SuggestionApprovalDependencies['entityService'];
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
+  private readonly structuralRelationService?: SuggestionApprovalDependencies['structuralRelationService'];
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,
@@ -67,6 +68,7 @@ export class SuggestionWorkflowService {
   ) {
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
+    this.structuralRelationService = dependencies.structuralRelationService;
   }
 
   /**
@@ -151,6 +153,23 @@ export class SuggestionWorkflowService {
       throw new Error(
         `Failed to create entity: ${entityResult.error || 'Unknown error'}`
       );
+    }
+
+    // Story 48.2: Wire structural relations (tier:'structural') after entity creation
+    if (this.structuralRelationService && entityResult.data?.id) {
+      try {
+        await this.structuralRelationService.wireRelations({
+          entityId: entityResult.data.id,
+          fields: entityPayload as Record<string, string | undefined>,
+          source: 'gmail-import',
+          userId,
+        });
+      } catch (err) {
+        logger.warn('Gmail structural wiring failed, continuing approval', {
+          entityId: entityResult.data.id,
+          err,
+        });
+      }
     }
 
     // Update suggestion status to approved

@@ -93,6 +93,12 @@ export class AppleContactsPlugin implements Plugin {
     );
     this._appleSyncService.setSettingsService(ctx.settingsService);
     this._appleSyncService.setWriteBackRepo(writeBackQueueRepo);
+    if (ctx.structuralRelationService) {
+      const srs = ctx.structuralRelationService;
+      this._appleSyncService.setWireRelationsCallback(async (args) => {
+        await srs.wireRelations(args);
+      });
+    }
 
     // Construct change detection services — bridge must be available on darwin
     const bridge = (this._appleSyncService as any).getMacContactsBridge?.();

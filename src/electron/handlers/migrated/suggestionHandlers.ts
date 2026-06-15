@@ -25,6 +25,8 @@ function getSuggestionService(
     suggestionService = new SuggestionApprovalService(services.db, {
       entityService: services.kgEntityService,
       relationshipService: services.kgRelationshipService ?? undefined,
+      structuralRelationService:
+        services.kgStructuralRelationService ?? undefined,
     });
   }
   return suggestionService;

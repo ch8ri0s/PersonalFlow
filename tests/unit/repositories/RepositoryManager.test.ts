@@ -57,6 +57,7 @@ describe('RepositoryManager', () => {
         properties TEXT DEFAULT '{}',
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'manual',
+        tier TEXT NOT NULL DEFAULT 'unknown',
         is_current INTEGER DEFAULT 1,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),

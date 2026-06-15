@@ -113,6 +113,7 @@ export class RelationCRUDRepository extends BaseRepository<
       properties: data.properties ?? {},
       confidence: data.confidence ?? 1,
       source: data.source ?? 'manual',
+      tier: data.tier ?? 'unknown',
       is_current: true,
       created_at: now,
       updated_at: now,
@@ -123,11 +124,11 @@ export class RelationCRUDRepository extends BaseRepository<
     const sql = `
       INSERT INTO relations (
         id, from_entity_id, to_entity_id, relation_type, properties,
-        confidence, source, is_current,
+        confidence, source, tier, is_current,
         created_at, updated_at, created_by, updated_by
       ) VALUES (
         ?, ?, ?, ?, ?,
-        ?, ?, ?,
+        ?, ?, ?, ?,
         ?, ?, ?, ?
       )
     `;
@@ -140,6 +141,7 @@ export class RelationCRUDRepository extends BaseRepository<
       JSON.stringify(relation.properties),
       relation.confidence,
       relation.source,
+      relation.tier,
       boolToSqlite(relation.is_current),
       relation.created_at.toISOString(),
       relation.updated_at.toISOString(),

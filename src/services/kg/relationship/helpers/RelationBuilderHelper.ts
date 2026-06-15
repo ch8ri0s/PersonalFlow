@@ -42,6 +42,7 @@ export class RelationBuilderHelper {
       strength: options.strength,
       confidence: options.confidence ?? 1.0,
       source: options.source || 'manual',
+      tier: options.tier ?? 'unknown',
       created_at: now,
       updated_at: now,
       created_by: options.userId,

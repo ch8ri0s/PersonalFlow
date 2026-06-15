@@ -23,6 +23,7 @@ export function mapRowToRelation(row: any): Relation {
         : row.properties || {},
     confidence: row.confidence,
     source: row.source,
+    tier: row.tier ?? 'unknown',
     is_current: sqliteToBool(row.is_current),
     created_at: new Date(row.created_at),
     updated_at: new Date(row.updated_at),

@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS relations (
   properties JSON,
   confidence REAL DEFAULT 1.0,
   source TEXT,
+  tier TEXT NOT NULL DEFAULT 'unknown',
   is_current INTEGER DEFAULT 1,
   valid_from DATETIME,
   valid_to DATETIME,

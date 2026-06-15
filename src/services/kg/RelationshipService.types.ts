@@ -8,6 +8,8 @@
  * @module RelationshipService.types
  */
 
+export type RelationTier = 'structural' | 'inferred' | 'unknown';
+
 // Common relationship types in the Knowledge Graph
 export type RelationType =
   // Contact relationships
@@ -49,6 +51,7 @@ export interface Relation {
   strength?: number;
   confidence?: number;
   source?: string;
+  tier?: RelationTier;
 
   // Temporal
   valid_from?: Date;
@@ -69,6 +72,7 @@ export interface CreateRelationOptions {
   strength?: number; // Stored in properties JSON
   confidence?: number;
   source?: string;
+  tier?: RelationTier;
   userId?: string;
 }
 

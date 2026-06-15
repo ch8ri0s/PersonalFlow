@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-06-15 # epic-48 stories created (48-1 through 48-5 ready-for-dev)
+last_updated: 2026-06-15 # 48-1 review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -409,7 +409,7 @@ development_status:
 
   # Epic 48: Two-Tier Relation Wiring (5 stories) — added 2026-06-15
   epic-48: in-progress
-  48-1-relation-tier-registry-and-structural-wiring-service: ready-for-dev
+  48-1-relation-tier-registry-and-structural-wiring-service: review
   48-2-route-imports-through-structural-tier-first: ready-for-dev
   48-3-gate-inference-tier-on-structural-coverage: ready-for-dev
   48-4-relation-tier-and-source-provenance: ready-for-dev

@@ -6,6 +6,8 @@
 
 import { IRepository } from './IRepository';
 
+export type RelationTier = 'structural' | 'inferred' | 'unknown';
+
 export interface RelationData {
   id?: string;
   from_entity_id: string;
@@ -23,6 +25,7 @@ export interface Relation extends Required<Omit<RelationData, 'id'>> {
   is_current: boolean;
   created_at: Date;
   updated_at: Date;
+  tier?: RelationTier;
 }
 
 export interface RelationSearchOptions {
@@ -40,7 +43,7 @@ export interface RelationSearchOptions {
 }
 
 export interface RelationCreateData extends Omit<RelationData, 'id'> {
-  // All fields from RelationData except id
+  tier?: RelationTier;
 }
 
 export interface RelationUpdateData extends Partial<

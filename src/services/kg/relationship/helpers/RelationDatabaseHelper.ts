@@ -18,12 +18,12 @@ export class RelationDatabaseHelper {
     const stmt = prepare(`
       INSERT INTO relations (
         id, from_entity_id, to_entity_id, relation_type, properties,
-        confidence, source,
+        confidence, source, tier,
         is_current, valid_from, valid_to,
         created_at, updated_at, created_by
       ) VALUES (
         ?, ?, ?, ?, ?,
-        ?, ?,
+        ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?
       )
@@ -37,6 +37,7 @@ export class RelationDatabaseHelper {
       JSON.stringify(properties),
       relation.confidence,
       relation.source,
+      relation.tier ?? 'unknown',
       1,
       null,
       null,
@@ -145,6 +146,7 @@ export class RelationDatabaseHelper {
       strength: properties.strength,
       confidence: row.confidence,
       source: row.source,
+      tier: row.tier ?? 'unknown',
       valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
       valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
       is_current: sqliteToBool(row.is_current),

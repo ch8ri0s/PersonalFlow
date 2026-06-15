@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-05-14 # 44-4 in-progress (Task 1: shared profile extractor module)
+last_updated: 2026-06-15 # 49-1 ready-for-dev; epic-49 created + marked in-progress
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -406,3 +406,12 @@ development_status:
   44-3-opt-in-diff-and-update-contact-from-profile: done
   44-4-shared-extractor-and-expanded-diff-fields: in-progress
   epic-44-retrospective: optional
+
+  # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — gbrain-derived, added 2026-06-14
+  epic-49: in-progress
+  49-1-gap-analysis-service-deterministic-per-contact-gap-signals: ready-for-dev
+  49-2-graph-wide-gap-rollup: backlog
+  49-3-profile-gaps-panel-in-contact-profile: backlog
+  49-4-dismiss-snooze-gaps: backlog
+  49-5-what-to-fix-review-surface: backlog
+  epic-49-retrospective: optional

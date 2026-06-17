@@ -8,6 +8,18 @@ import { fieldNameToLabel, FIELD_ORDER } from '../components';
 const isEmptyValue = (value: unknown): boolean =>
   value === null || value === undefined || value === '';
 
+/**
+ * Value equality that handles array/object property values (emails, phones)
+ * — strict equality on references would flag identical arrays as different.
+ */
+const valuesEqual = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  return false;
+};
+
 export const buildInitialFieldSelections = (
   leftEntity: Entity,
   rightEntity: Entity
@@ -53,7 +65,7 @@ const createComparison = (
   label: fieldNameToLabel(fieldName),
   leftValue: leftData[fieldName],
   rightValue: rightData[fieldName],
-  isDifferent: leftData[fieldName] !== rightData[fieldName],
+  isDifferent: !valuesEqual(leftData[fieldName], rightData[fieldName]),
   similarity: leftScores[fieldName] || rightScores[fieldName],
 });
 

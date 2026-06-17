@@ -227,6 +227,30 @@ export class GmailService {
   }
 
   /**
+   * Return the id of the connected Gmail Integration entity, or null when no
+   * Gmail account is connected. Used by the Epic 46 header-envelope stream to
+   * obtain a valid access token.
+   */
+  async getConnectedIntegrationId(): Promise<string | null> {
+    try {
+      const integrations = await this.entityService.queryEntities({
+        type: 'Integration',
+        properties: { provider: 'gmail', status: 'connected' },
+      });
+      const entity =
+        integrations.success && integrations.data
+          ? integrations.data.entities[0]
+          : undefined;
+      return entity?.id ?? null;
+    } catch (error) {
+      logger.error('Gmail integration lookup error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
    * Disconnect Gmail with full cleanup of related state.
    *
    * Wraps {@link disconnect} with two additional steps that the

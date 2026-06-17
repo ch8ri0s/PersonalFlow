@@ -30,6 +30,12 @@ interface ContextMenuState {
   position: { x: number; y: number } | null;
 }
 
+/** Context menu state for an inferred (suggested) edge. */
+interface EdgeContextMenuState {
+  edge: Edge | null;
+  position: { x: number; y: number } | null;
+}
+
 /**
  * useGraphInteractions Hook
  *
@@ -48,6 +54,10 @@ export function useGraphInteractions(
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>({
     node: null,
+    position: null,
+  });
+  const [edgeContextMenu, setEdgeContextMenu] = useState<EdgeContextMenuState>({
+    edge: null,
     position: null,
   });
 
@@ -148,8 +158,23 @@ export function useGraphInteractions(
       event.preventDefault();
       event.stopPropagation();
 
+      setEdgeContextMenu({ edge: null, position: null });
       setContextMenu({
         node,
+        position: { x: event.clientX, y: event.clientY },
+      });
+    },
+    []
+  );
+
+  // Handle edge context menu (right-click) — used for inferred-edge actions
+  const handleEdgeContextMenu = useCallback(
+    (event: React.MouseEvent, edge: Edge) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setContextMenu({ node: null, position: null });
+      setEdgeContextMenu({
+        edge,
         position: { x: event.clientX, y: event.clientY },
       });
     },
@@ -161,11 +186,17 @@ export function useGraphInteractions(
     setSelectedNodeId(null);
     applyNodeDimming(null);
     setContextMenu({ node: null, position: null });
+    setEdgeContextMenu({ edge: null, position: null });
   }, [applyNodeDimming]);
 
   // Close context menu
   const closeContextMenu = useCallback(() => {
     setContextMenu({ node: null, position: null });
+  }, []);
+
+  // Close the inferred-edge context menu
+  const closeEdgeContextMenu = useCallback(() => {
+    setEdgeContextMenu({ edge: null, position: null });
   }, []);
 
   // Handle React Flow node changes (drag, etc.)
@@ -214,12 +245,15 @@ export function useGraphInteractions(
     connectedNodes,
     connectedEdges,
     contextMenu,
+    edgeContextMenu,
 
     // Handlers
     handleNodeClick,
     handleNodeContextMenu,
+    handleEdgeContextMenu,
     handlePaneClick,
     closeContextMenu,
+    closeEdgeContextMenu,
     onNodesChange,
     onEdgesChange,
     setSelectedNodeId,

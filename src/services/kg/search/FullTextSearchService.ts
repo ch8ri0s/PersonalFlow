@@ -20,9 +20,17 @@ export interface SearchResult<T = Entity> {
  */
 export class FullTextSearchService extends BaseService {
   private stmtCache: Map<string, any> = new Map();
+  /**
+   * Concretely-typed IDatabaseAccess handle. BaseService widens `this.db` to
+   * the `DbParam` union (which lacks the async `get`/`run` accessors), so reads
+   * and parameterless writes routed through the canonical layer use this
+   * narrowed reference.
+   */
+  private readonly idb: IDatabaseAccess;
 
   constructor(db: IDatabaseAccess) {
     super('FullTextSearchService', db as any);
+    this.idb = db;
   }
 
   protected async initializeService(): Promise<void> {
@@ -49,6 +57,7 @@ export class FullTextSearchService extends BaseService {
     const normalizedSql = sql.replace(/\s+/g, ' ').trim();
 
     if (!this.stmtCache.has(normalizedSql)) {
+      // Intentional: cached prepared-statement primitive, mirrors BaseRepository.prepare
       const stmt = this.db!.db.prepare(normalizedSql);
       this.stmtCache.set(normalizedSql, stmt);
     }
@@ -60,6 +69,19 @@ export class FullTextSearchService extends BaseService {
    */
   clearStatementCache(): void {
     this.stmtCache.clear();
+  }
+
+  /**
+   * Execute a DDL statement (CREATE VIRTUAL TABLE / CREATE TRIGGER).
+   * DDL: FTS5 virtual table & sync triggers — no IDatabaseAccess equivalent
+   * (IDatabaseAccess intentionally omits `exec`; DDL is multi-statement schema
+   * management that cannot be expressed through the parameterized all/get/run
+   * surface). This wrapper localizes the raw `.db.exec` surface to a single,
+   * unit-test-targetable site.
+   */
+  private execDDL(sql: string): void {
+    // DDL: no IDatabaseAccess equivalent
+    this.idb.db.exec(sql);
   }
 
   /**
@@ -124,12 +146,12 @@ export class FullTextSearchService extends BaseService {
     return safeExecute(
       async () => {
         // Check if FTS table exists
-        const ftsExists = this.db!.db.prepare(
+        const ftsExists = await this.idb.get(
           `
         SELECT name FROM sqlite_master
         WHERE type='table' AND name='entities_fts'
       `
-        ).get();
+        );
 
         if (!ftsExists) {
           logger.warn('FTS table not available, falling back to LIKE search');
@@ -201,7 +223,7 @@ export class FullTextSearchService extends BaseService {
 
       // Create FTS5 virtual table for full-text search
       // Note: FTS5 requires entities table to have INTEGER PRIMARY KEY or rowid
-      this.db.db.exec(`
+      this.execDDL(`
         CREATE VIRTUAL TABLE IF NOT EXISTS entities_fts USING fts5(
           id UNINDEXED,
           name,
@@ -212,7 +234,7 @@ export class FullTextSearchService extends BaseService {
       `);
 
       // Create triggers to keep FTS in sync
-      this.db.db.exec(`
+      this.execDDL(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_insert AFTER INSERT ON entities
         WHEN new.is_current = 1
         BEGIN
@@ -221,7 +243,7 @@ export class FullTextSearchService extends BaseService {
         END
       `);
 
-      this.db.db.exec(`
+      this.execDDL(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_delete AFTER DELETE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
@@ -229,7 +251,7 @@ export class FullTextSearchService extends BaseService {
       `);
 
       // Update trigger: remove old entry, re-insert only if still current
-      this.db.db.exec(`
+      this.execDDL(`
         CREATE TRIGGER IF NOT EXISTS entities_fts_update AFTER UPDATE ON entities BEGIN
           INSERT INTO entities_fts(entities_fts, rowid, id, name, properties)
           VALUES ('delete', old.rowid, old.id, old.name, old.properties);
@@ -242,9 +264,9 @@ export class FullTextSearchService extends BaseService {
       // Rebuild FTS index to ensure consistency with the entities table.
       // This is cheap (runs once at startup) and fixes stale/corrupt indexes.
       try {
-        this.db.db
-          .prepare(`INSERT INTO entities_fts(entities_fts) VALUES('rebuild')`)
-          .run();
+        await this.idb.run(
+          `INSERT INTO entities_fts(entities_fts) VALUES('rebuild')`
+        );
         logger.info('FTS5 index rebuilt successfully');
       } catch (rebuildError) {
         // Rebuild can fail if content table schema drifted — repopulate instead
@@ -255,15 +277,13 @@ export class FullTextSearchService extends BaseService {
               : String(rebuildError),
         });
         try {
-          this.db.db.prepare(`DELETE FROM entities_fts`).run();
-          this.db.db
-            .prepare(
-              `
+          await this.idb.run(`DELETE FROM entities_fts`);
+          await this.idb.run(
+            `
             INSERT INTO entities_fts(rowid, id, name, properties)
             SELECT rowid, id, name, properties FROM entities WHERE is_current = 1
           `
-            )
-            .run();
+          );
           logger.info('FTS5 repopulated from entities table');
         } catch (populateError) {
           logger.warn(

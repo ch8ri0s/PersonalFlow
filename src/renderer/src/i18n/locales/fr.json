@@ -212,6 +212,12 @@
     "title": "Suggestions IA",
     "description": "Examinez et approuvez les entités extraites par l'IA avant de les ajouter à votre Knowledge Graph",
     "inbox": "Boîte de suggestions",
+    "scanForTags": "Rechercher des tags",
+    "scanningForTags": "Analyse…",
+    "scanTagsComplete": "{{count}} suggestion de tag trouvée",
+    "scanTagsComplete_plural": "{{count}} suggestions de tag trouvées",
+    "scanTagsNone": "Aucune nouvelle suggestion de tag",
+    "scanTagsFailed": "Échec de l'analyse des tags",
     "pending": "En attente",
     "approved": "Approuvé",
     "dismissed": "Rejeté",
@@ -558,7 +564,9 @@
     "deleteSuccess": "Contact supprimé avec succès",
     "deleteError": "Échec de la suppression du contact",
     "videoPlatforms": "Plateformes vidéo",
-    "connectionNetwork": "Réseau de connexions"
+    "connectionNetwork": "Réseau de connexions",
+    "mergeSelected": "Fusionner la sélection",
+    "mergeRequiresTwo": "Sélectionnez exactement 2 contacts à fusionner"
   },
   "settings": {
     "title": "Paramètres",
@@ -1720,7 +1728,11 @@
     "domainPlaceholder": "ex. exemple.com",
     "selectIndustry": "Sélectionner le secteur",
     "locationPlaceholder": "ex. Paris, France",
-    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà"
+    "duplicateWarning": "Une entreprise avec un nom similaire existe déjà",
+    "selected": "sélectionnée(s)",
+    "mergeSelected": "Fusionner la sélection",
+    "mergeRequiresTwo": "Sélectionnez exactement 2 entreprises à fusionner",
+    "clearSelection": "Effacer la sélection"
   },
   "companyDuplicates": {
     "panelTitle": "Entreprises en double",
@@ -1762,6 +1774,7 @@
     "relations": "Relations",
     "worksAt": "Travaille chez",
     "workedAt": "A travaillé chez",
+    "inferred": "Suggéré",
     "colleagues": "Collègues",
     "managerOf": "Manager de",
     "reportsTo": "Rapporte à",
@@ -2323,6 +2336,12 @@
       "name": "Nom",
       "noCompany": "Aucune entreprise",
       "selectFields": "Sélectionnez les champs pour voir l'aperçu"
+    },
+    "manualMerge": {
+      "title": "Fusionner les fiches",
+      "description": "Comparez les deux fiches sélectionnées côte à côte et choisissez les valeurs à conserver avant la fusion.",
+      "errorCreatingGroup": "Impossible de préparer la comparaison de fusion",
+      "errorMerging": "Échec de la fusion des fiches"
     }
   },
   "placeholders": {
@@ -2453,11 +2472,15 @@
     "fallbackTooltip": "Ce résultat a été trouvé par recherche textuelle. La pertinence sémantique n'est pas disponible.",
     "partialResults": "Certains résultats peuvent être incomplets. La recherche sémantique n'est pas disponible pour toutes les entités.",
     "relevanceScore": "{{percentage}}% de pertinence",
-    "badge": { "semantic": "Correspondance sémantique" },
+    "badge": {
+      "semantic": "Correspondance sémantique"
+    },
     "fallback": {
       "lexicalOnly": "Résultats lexicaux uniquement — moteur sémantique indisponible"
     },
-    "error": { "serviceUnavailable": "Service de recherche indisponible" },
+    "error": {
+      "serviceUnavailable": "Service de recherche indisponible"
+    },
     "results": {
       "count_one": "{{count}} résultat",
       "count_other": "{{count}} résultats"
@@ -3005,7 +3028,10 @@
       "viewDetails": "Voir les détails",
       "openIn": "Ouvrir dans {{type}}",
       "edit": "Modifier",
-      "delete": "Supprimer"
+      "delete": "Supprimer",
+      "inferredLabel": "Connexion suggérée",
+      "confirmInference": "Confirmer la connexion",
+      "dismissInference": "Ignorer la suggestion"
     },
     "nodeDetails": {
       "connections": "Connexions ({{count}})"
@@ -3386,6 +3412,23 @@
       "copyDiagnostic": "Copier le diagnostic",
       "toast": {
         "success": "Contact mis à jour depuis le profil LinkedIn"
+      }
+    },
+    "enrich": {
+      "cta": "Enrichir avec l'IA",
+      "loading": "Lecture du profil par l'IA…",
+      "providerLabel": "Extrait par {{provider}}",
+      "present": "Actuel",
+      "empty": "Aucun détail supplémentaire trouvé sur ce profil.",
+      "sections": {
+        "about": "À propos",
+        "experience": "Expérience",
+        "skills": "Compétences"
+      },
+      "errors": {
+        "providerUnavailable": "Aucun modèle d'IA disponible. Activez un modèle local dans les Paramètres pour utiliser l'enrichissement par IA.",
+        "selectorFailure": "Impossible de lire le profil — ouvrez une page de profil LinkedIn et réessayez.",
+        "failed": "L'enrichissement par IA a échoué. Veuillez réessayer."
       }
     }
   },

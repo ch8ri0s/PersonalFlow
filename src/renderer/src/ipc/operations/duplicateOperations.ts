@@ -16,6 +16,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { DuplicateGroup as WireDuplicateGroup } from '../../../../contracts/dedup/duplicate-detection.contract';
 
 /**
  * Entity types supported for duplicate detection
@@ -313,4 +314,13 @@ export interface DuplicateDirectOperations {
   dismiss: (
     groupId: string
   ) => Promise<ServiceResult<{ groupId: string; dismissed: boolean }>>;
+
+  /**
+   * Create a duplicate group manually from user-selected entities
+   * (direct API). Returns the hydrated group (snake_case wire shape).
+   */
+  createManualGroup: (params: {
+    entityIds: string[];
+    entityType: DuplicateEntityType;
+  }) => Promise<ServiceResult<WireDuplicateGroup | null>>;
 }

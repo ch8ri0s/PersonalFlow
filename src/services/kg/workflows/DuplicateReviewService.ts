@@ -113,6 +113,55 @@ export class DuplicateReviewService extends BaseService {
     // Dependencies are injected via constructor
   }
 
+  /**
+   * Hydrate group members with their live entities. Contact entities are
+   * additionally enriched with related emails/phones/company via
+   * ContactHydrationService — the same data the detection pipeline scored on —
+   * so the side-by-side review compares exactly what matched.
+   */
+  private async hydrateMembers(
+    entity_type: 'Contact' | 'Company',
+    members: DuplicateGroupMember[]
+  ): Promise<Array<DuplicateGroupMember & { entity: Entity | null }>> {
+    const withEntities = await Promise.all(
+      members.map(async (member) => {
+        const entityResult = await this.entityService.getEntity(
+          member.entity_id
+        );
+        return {
+          ...member,
+          entity: entityResult.success ? entityResult.data || null : null,
+        };
+      })
+    );
+
+    if (entity_type !== 'Contact') return withEntities;
+
+    const entities = withEntities
+      .map((m) => m.entity)
+      .filter((e): e is Entity => e != null);
+    if (entities.length === 0) return withEntities;
+
+    // meeting_ids are raw IDs — noise in a field-by-field review table
+    const hydrationResult = await this.contactHydrationService.hydrateContacts(
+      entities,
+      { includeMeetingIds: false }
+    );
+    if (!hydrationResult.success || !hydrationResult.data) {
+      return withEntities;
+    }
+
+    const hydratedById = new Map(hydrationResult.data.map((e) => [e.id, e]));
+    return withEntities.map((member) =>
+      member.entity
+        ? {
+            ...member,
+            entity: hydratedById.get(member.entity.id) ?? member.entity,
+          }
+        : member
+    );
+  }
+
   private calculateConfidenceScore(
     threshold: number,
     clusterSize: number
@@ -493,18 +542,9 @@ export class DuplicateReviewService extends BaseService {
         const hydratedGroups = await Promise.all(
           paginatedGroups.map(async (group) => {
             const members = await this.duplicateGroupRepo.getMembers(group.id);
-            const hydratedMembers = await Promise.all(
-              members.map(async (member) => {
-                const entityResult = await this.entityService.getEntity(
-                  member.entity_id
-                );
-                return {
-                  ...member,
-                  entity: entityResult.success
-                    ? entityResult.data || null
-                    : null,
-                };
-              })
+            const hydratedMembers = await this.hydrateMembers(
+              group.entity_type,
+              members
             );
             return { ...group, members: hydratedMembers };
           })
@@ -559,6 +599,103 @@ export class DuplicateReviewService extends BaseService {
     }
   }
 
+  /**
+   * Create a duplicate group manually from user-selected entities (e.g. two
+   * rows selected in the contacts/companies table). If a pending group
+   * already covers exactly the selected entities, it is returned instead of
+   * creating a duplicate-of-a-duplicate group.
+   */
+  async createManualGroup(
+    entity_ids: string[],
+    entity_type: 'Contact' | 'Company'
+  ): Promise<ServiceResult<DuplicateGroupWithEntities | null>> {
+    try {
+      for (const entityId of entity_ids) {
+        const entityResult = await this.entityService.getEntity(entityId);
+        if (!entityResult.success || !entityResult.data) {
+          return {
+            success: false,
+            error: `Entity not found: ${entityId}`,
+            data: undefined,
+          };
+        }
+        if (entityResult.data.type !== entity_type) {
+          return {
+            success: false,
+            error: `Entity ${entityId} is a ${entityResult.data.type}, expected ${entity_type}`,
+            data: undefined,
+          };
+        }
+      }
+
+      const existing = await this.findPendingGroupWithMembers(
+        entity_ids,
+        entity_type
+      );
+      if (existing) {
+        logger.debug('Manual group request matches existing pending group', {
+          group_id: existing.id,
+        });
+        return this.getGroupDetails(existing.id);
+      }
+
+      const group = await this.duplicateGroupRepo.create({
+        id: this.generateGroupId(),
+        entity_type,
+        // User asserted these are duplicates — no computed similarity
+        confidence_score: 1.0,
+        detection_method: 'manual',
+        status: 'pending',
+        priority: 100,
+      });
+
+      for (let i = 0; i < entity_ids.length; i++) {
+        await this.duplicateGroupRepo.addMember(
+          group.id,
+          entity_ids[i],
+          {},
+          i === 0
+        );
+      }
+
+      return this.getGroupDetails(group.id);
+    } catch (error) {
+      logger.error('Failed to create manual duplicate group:', error as Error);
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to create manual duplicate group',
+        data: undefined,
+      };
+    }
+  }
+
+  /**
+   * Find a pending group whose member set is exactly the given entity ids
+   */
+  private async findPendingGroupWithMembers(
+    entity_ids: string[],
+    entity_type: 'Contact' | 'Company'
+  ): Promise<DuplicateGroup | null> {
+    const pendingGroups = await this.duplicateGroupRepo.find({
+      status: 'pending',
+      entity_type,
+    });
+    const byId = (a: string, b: string): number => a.localeCompare(b);
+    const targetKey = [...entity_ids].sort(byId).join('|');
+    for (const group of pendingGroups) {
+      const members = await this.duplicateGroupRepo.getMembers(group.id);
+      const memberKey = members
+        .map((m) => m.entity_id)
+        .sort(byId)
+        .join('|');
+      if (memberKey === targetKey) return group;
+    }
+    return null;
+  }
+
   async getGroupDetails(
     group_id: string
   ): Promise<ServiceResult<DuplicateGroupWithEntities | null>> {
@@ -566,16 +703,9 @@ export class DuplicateReviewService extends BaseService {
       const group = await this.duplicateGroupRepo.findById(group_id);
       if (!group) return { success: true, data: null };
       const members = await this.duplicateGroupRepo.getMembers(group_id);
-      const hydratedMembers = await Promise.all(
-        members.map(async (member) => {
-          const entityResult = await this.entityService.getEntity(
-            member.entity_id
-          );
-          return {
-            ...member,
-            entity: entityResult.success ? entityResult.data || null : null,
-          };
-        })
+      const hydratedMembers = await this.hydrateMembers(
+        group.entity_type,
+        members
       );
       const groupWithEntities: DuplicateGroupWithEntities = {
         ...group,

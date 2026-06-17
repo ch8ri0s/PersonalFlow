@@ -73,6 +73,8 @@ const CHANNEL = {
   checkUpdates: 'kg:linkedin-tab:check-updates',
   applyDiff: 'kg:linkedin-tab:apply-diff',
   entityUpdate: 'kg:entity:update',
+  // P3 — LLM-assisted rich extraction:
+  enrich: 'kg:linkedin-tab:enrich',
 } as const;
 
 /**
@@ -368,6 +370,62 @@ export function applyLinkedInDiff(params: {
     payload.applyLocation = params.applyLocation;
   }
   return invokeKg<ApplyLinkedInDiffResult>(CHANNEL.applyDiff, payload);
+}
+
+// ─── P3: LLM-assisted rich extraction ──────────────────────────────
+
+/** One role in the rich profile (snake_case, mirrors the backend schema). */
+export interface EnrichedLinkedInExperience {
+  company: string;
+  title?: string;
+  start_date?: string;
+  end_date?: string;
+  is_current?: boolean;
+  location?: string;
+}
+
+export interface EnrichedLinkedInEducation {
+  school: string;
+  degree?: string;
+  field?: string;
+  start_year?: string;
+  end_year?: string;
+}
+
+/** Rich profile returned by `kg:linkedin-tab:enrich` (LLM-extracted). */
+export interface EnrichedLinkedInProfile {
+  first_name?: string;
+  last_name?: string;
+  headline?: string;
+  about?: string;
+  location?: string;
+  current_company?: string;
+  current_title?: string;
+  experiences: EnrichedLinkedInExperience[];
+  education: EnrichedLinkedInEducation[];
+  skills: string[];
+  emails: string[];
+  phones: string[];
+}
+
+export interface EnrichLinkedInProfileResult {
+  profile: EnrichedLinkedInProfile | null;
+  /** Which AI provider served the extraction (e.g. 'ollama', 'transformers'). */
+  provider?: string | null;
+}
+
+/**
+ * Run LLM-assisted rich extraction on the currently-open LinkedIn profile in
+ * the embedded tab. Returns the structured profile (experiences/education/
+ * skills/about) or a `ServiceResult` error (e.g. provider unavailable,
+ * selector failure). Read-only — does not mutate the contact.
+ */
+export function enrichLinkedInProfile(params: {
+  contactId: string;
+}): Promise<ServiceResult<EnrichLinkedInProfileResult>> {
+  return invokeKg<EnrichLinkedInProfileResult>(CHANNEL.enrich, {
+    contactId: params.contactId,
+  });
 }
 
 /**

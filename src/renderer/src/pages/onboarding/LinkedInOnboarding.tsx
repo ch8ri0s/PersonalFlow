@@ -2,7 +2,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Linkedin,
   FolderOpen,
   Loader2,
   CheckCircle,
@@ -10,6 +9,7 @@ import {
   ArrowLeft,
   WifiOff,
 } from 'lucide-react';
+import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { LoadingSpinner } from '../../components/LoadingSpinner';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
@@ -196,7 +196,7 @@ export const LinkedInOnboarding: React.FC = () => {
           data-testid="linkedin-onboarding-install"
         >
           <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
-            <Linkedin className="w-8 h-8 text-primary" aria-hidden="true" />
+            <LinkedInIcon className="w-8 h-8 text-primary" aria-hidden="true" />
           </div>
           <h1 className="text-3xl font-bold text-foreground mb-3">
             {t('onboarding.linkedin.install.title')}
@@ -319,7 +319,7 @@ export const LinkedInOnboarding: React.FC = () => {
           {extensionError && (
             <>
               <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-destructive/10 flex items-center justify-center">
-                <Linkedin
+                <LinkedInIcon
                   className="w-8 h-8 text-destructive"
                   aria-hidden="true"
                 />
@@ -362,7 +362,10 @@ export const LinkedInOnboarding: React.FC = () => {
           {!hasImported ? (
             <>
               <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-6">
-                <Linkedin className="w-8 h-8 text-primary" aria-hidden="true" />
+                <LinkedInIcon
+                  className="w-8 h-8 text-primary"
+                  aria-hidden="true"
+                />
               </div>
               <h2 className="text-2xl font-semibold text-foreground mb-3">
                 {t('onboarding.linkedin.capture.title')}

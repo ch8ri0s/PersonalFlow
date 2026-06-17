@@ -116,11 +116,8 @@ export class RelationshipCRUDService extends BaseService {
    */
   private prepare(sql: string): any {
     if (!this.stmtCache.has(sql)) {
-      const db = this.db!.db;
-      if (!db) {
-        throw new Error('Database not initialized');
-      }
-      this.stmtCache.set(sql, db.prepare(sql));
+      // Single-hop IDatabaseAccess.prepare — no raw better-sqlite3 handle.
+      this.stmtCache.set(sql, this.db!.prepare(sql));
     }
     const stmt = this.stmtCache.get(sql);
     if (!stmt) {

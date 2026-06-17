@@ -251,7 +251,7 @@ describe('TagNormalizationService runtime flow', () => {
     `);
 
     const { entityService, relationshipService } = createMockServices(db);
-    const dbService = { db } as any;
+    const dbService = { db, prepare: (sql: string) => db.prepare(sql) } as any;
     const service = new TagNormalizationService(
       dbService,
       entityService,
@@ -314,7 +314,7 @@ describe('TagNormalizationService runtime flow', () => {
     `);
 
     const { entityService, relationshipService } = createMockServices(db);
-    const dbService = { db } as any;
+    const dbService = { db, prepare: (sql: string) => db.prepare(sql) } as any;
     const service = new TagNormalizationService(
       dbService,
       entityService,
@@ -341,7 +341,7 @@ describe('TagNormalizationService runtime flow', () => {
     `);
 
     const { entityService, relationshipService } = createMockServices(db);
-    const dbService = { db } as any;
+    const dbService = { db, prepare: (sql: string) => db.prepare(sql) } as any;
     const service = new TagNormalizationService(
       dbService,
       entityService,
@@ -369,7 +369,7 @@ describe('TagNormalizationService runtime flow', () => {
     `);
 
     const { entityService, relationshipService } = createMockServices(db);
-    const dbService = { db } as any;
+    const dbService = { db, prepare: (sql: string) => db.prepare(sql) } as any;
     const service = new TagNormalizationService(
       dbService,
       entityService,
@@ -418,7 +418,7 @@ describe('TagNormalizationService runtime flow', () => {
     `);
 
     const { entityService, relationshipService } = createMockServices(db);
-    const dbService = { db } as any;
+    const dbService = { db, prepare: (sql: string) => db.prepare(sql) } as any;
     const service = new TagNormalizationService(
       dbService,
       entityService,
@@ -456,7 +456,7 @@ describe('TagNormalizationService runtime flow', () => {
     `);
 
     const { entityService, relationshipService } = createMockServices(db);
-    const dbService = { db } as any;
+    const dbService = { db, prepare: (sql: string) => db.prepare(sql) } as any;
     const service = new TagNormalizationService(
       dbService,
       entityService,

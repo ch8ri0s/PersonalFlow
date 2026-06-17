@@ -291,11 +291,16 @@ export class DuplicateSearchService extends BaseService {
         }
       );
 
-      // 4. Hydrate entities and build SearchResult objects
+      // 4. Hydrate entities and build SearchResult objects. Batch-fetch
+      //    all candidate entities in a single query instead of one
+      //    getEntityById per vector hit (N+1).
       const results: SearchResult[] = [];
+      const entitiesById = await this.getEntitiesByIds(
+        vectorResults.map((vectorResult) => vectorResult.id)
+      );
 
       for (const vectorResult of vectorResults) {
-        const entity = await this.getEntityById(vectorResult.id);
+        const entity = entitiesById.get(vectorResult.id);
 
         if (!entity) {
           continue;
@@ -367,56 +372,36 @@ export class DuplicateSearchService extends BaseService {
       emailsToSearch.push(contactData.email);
     }
 
+    // Collect candidate contact ids from has_email relations across all
+    // matched Email entities, then hydrate them in a single batched query
+    // instead of one getEntityById per relation (N+1). The previous
+    // per-iteration debug logging echoed raw email addresses into the
+    // logs — dropped here as a privacy bonus.
+    const emailContactIds: string[] = [];
     for (const email of emailsToSearch) {
-      logger.debug('[findDuplicateContacts] Searching for email:', { email });
       const emailEntities = await this.findByEmail(email);
-      logger.debug('[findDuplicateContacts] Found email entities:', {
-        count: emailEntities.length,
-      });
-
       for (const emailEntity of emailEntities) {
-        logger.debug('[findDuplicateContacts] Email entity:', {
-          id: emailEntity.id,
-          type: emailEntity.type,
-        });
-
-        // Email entities found - now find the Contact entities that have these emails
-        // Search for has_email relations pointing to this Email entity
         const relations = this.relationRepository.queryRelations({
           to_entity_id: emailEntity.id,
           relation_type: 'has_email',
         });
-        logger.debug('[findDuplicateContacts] Found has_email relations:', {
-          count: relations.length,
-        });
-
-        // For each relation, get the Contact entity
         for (const relation of relations) {
-          logger.debug('[findDuplicateContacts] Relation from_entity_id:', {
-            from_entity_id: relation.from_entity_id,
-          });
-          const contactEntity = await this.getEntityById(
-            relation.from_entity_id
-          );
-          logger.debug('[findDuplicateContacts] Contact entity:', {
-            entity: contactEntity
-              ? { id: contactEntity.id, type: contactEntity.type }
-              : 'null',
-          });
-
-          if (
-            contactEntity &&
-            isContact(contactEntity) &&
-            !duplicates.find((d) => d.entity.id === contactEntity.id)
-          ) {
-            logger.debug('[findDuplicateContacts] Adding contact as duplicate');
-            duplicates.push({
-              entity: contactEntity,
-              similarity: 1.0,
-              highlights: ['email'],
-            });
-          }
+          emailContactIds.push(relation.from_entity_id);
         }
+      }
+    }
+
+    const emailContacts = await this.getEntitiesByIds(emailContactIds);
+    for (const contactEntity of emailContacts.values()) {
+      if (
+        isContact(contactEntity) &&
+        !duplicates.find((d) => d.entity.id === contactEntity.id)
+      ) {
+        duplicates.push({
+          entity: contactEntity,
+          similarity: 1.0,
+          highlights: ['email'],
+        });
       }
     }
 
@@ -433,34 +418,34 @@ export class DuplicateSearchService extends BaseService {
       phonesToSearch.push(contactData.phone);
     }
 
+    // Same batched pattern for has_phone relations. The dedup check
+    // against `duplicates` still prevents re-adding a contact already
+    // matched by email above.
+    const phoneContactIds: string[] = [];
     for (const phone of phonesToSearch) {
       const phoneEntities = await this.findByPhone(phone);
-
       for (const phoneEntity of phoneEntities) {
-        // Phone entities found - now find the Contact entities that have these phones
-        // Search for has_phone relations pointing to this Phone entity
         const relations = this.relationRepository.queryRelations({
           to_entity_id: phoneEntity.id,
           relation_type: 'has_phone',
         });
-
-        // For each relation, get the Contact entity
         for (const relation of relations) {
-          const contactEntity = await this.getEntityById(
-            relation.from_entity_id
-          );
-          if (
-            contactEntity &&
-            isContact(contactEntity) &&
-            !duplicates.find((d) => d.entity.id === contactEntity.id)
-          ) {
-            duplicates.push({
-              entity: contactEntity,
-              similarity: 1.0,
-              highlights: ['phone'],
-            });
-          }
+          phoneContactIds.push(relation.from_entity_id);
         }
+      }
+    }
+
+    const phoneContacts = await this.getEntitiesByIds(phoneContactIds);
+    for (const contactEntity of phoneContacts.values()) {
+      if (
+        isContact(contactEntity) &&
+        !duplicates.find((d) => d.entity.id === contactEntity.id)
+      ) {
+        duplicates.push({
+          entity: contactEntity,
+          similarity: 1.0,
+          highlights: ['phone'],
+        });
       }
     }
 
@@ -556,7 +541,7 @@ export class DuplicateSearchService extends BaseService {
    */
   private async findByEmail(email: string): Promise<Entity[]> {
     return this.queryHelper.findByEmail(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       email,
       this.rowToEntity.bind(this)
     );
@@ -564,7 +549,7 @@ export class DuplicateSearchService extends BaseService {
 
   private async findByPhone(phone: string): Promise<Entity[]> {
     return this.queryHelper.findByPhone(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       phone,
       this.rowToEntity.bind(this)
     );
@@ -575,7 +560,7 @@ export class DuplicateSearchService extends BaseService {
     entityType: EntityType
   ): Promise<Entity[]> {
     return this.queryHelper.searchByName(
-      this.db!.db,
+      this.db as IDatabaseAccess,
       name,
       entityType,
       this.rowToEntity.bind(this)
@@ -583,12 +568,15 @@ export class DuplicateSearchService extends BaseService {
   }
 
   /**
-   * Helper to get entity by ID
+   * Batch-hydrate entities by ID in a single query (avoids N+1
+   * per-id round trips). Returns a Map keyed by entity id.
    */
-  private async getEntityById(entityId: string): Promise<Entity | null> {
-    return this.queryHelper.getEntityById(
-      this.db!.db,
-      entityId,
+  private async getEntitiesByIds(
+    entityIds: string[]
+  ): Promise<Map<string, Entity>> {
+    return this.queryHelper.getEntitiesByIds(
+      this.db as IDatabaseAccess,
+      entityIds,
       this.rowToEntity.bind(this)
     );
   }

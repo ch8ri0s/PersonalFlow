@@ -19,6 +19,7 @@ import { userSessionManager } from '../../utils/userSessionManager';
 // Import all migrated handler modules (Factory Pattern)
 import { registerEntityHandlers } from './migrated/entityHandlers';
 import { registerRelationHandlers } from './migrated/relationHandlers';
+import { registerRelationInferenceHandlers } from './migrated/relationInferenceHandlers';
 import { registerSearchHandlers } from './migrated/searchHandlers';
 import { registerSettingsHandlers } from './migrated/settingsHandlers';
 import { registerContactWorkflowHandlers } from './migrated/contactWorkflowHandlers';
@@ -60,6 +61,7 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -119,6 +121,12 @@ function registerCoreHandlers(
     'Relation handlers',
     factory,
     registerRelationHandlers,
+    services
+  );
+  registerAndLog(
+    'Relation inference handlers',
+    factory,
+    registerRelationInferenceHandlers,
     services
   );
   registerAndLog('Search handlers', factory, registerSearchHandlers, services);
@@ -283,6 +291,12 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  registerAndLog(
+    'Email/calendar tag workflow handlers',
+    factory,
+    registerEmailTagWorkflowHandlers,
+    services
+  );
 
   // Epic 39 — field provenance (Story 39.2)
   if (services.db) {
@@ -431,6 +445,8 @@ export async function registerHandlersWithFactory(
           kgRelationshipService: s.kgRelationshipService,
           observationRepository: linkedInTabObservationRepo,
           transactionManager: linkedInTabTransactionManager,
+          // P3 — LLM-assisted rich profile enrichment (kg:linkedin-tab:enrich).
+          kgIntelligenceService: s.kgIntelligenceService ?? null,
         }),
       services
     );

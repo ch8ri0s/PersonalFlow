@@ -86,11 +86,13 @@ export class EntityCacheService extends BaseDatabaseService {
       CREATE INDEX IF NOT EXISTS idx_cache_cached_at ON contact_list_cache(cached_at);
     `;
 
-    // Execute DDL statements using db.exec
-    if (!(this.db as any)?.db?.exec) {
+    // Execute DDL statements through the canonical IDatabaseAccess.exec —
+    // multi-statement DDL can't go through prepare()/run().
+    const idb = this.db as IDatabaseAccess;
+    if (!idb?.exec) {
       throw new Error('Database exec not available');
     }
-    (this.db as any).db.exec(sql);
+    idb.exec(sql);
   }
 
   async refreshContactCache(contactId: string): Promise<ServiceResult<void>> {

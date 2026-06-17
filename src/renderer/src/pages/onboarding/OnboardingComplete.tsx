@@ -10,8 +10,8 @@ import {
   Mail,
   UserPlus,
   Globe,
-  Linkedin,
 } from 'lucide-react';
+import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import { useTranslation } from '../../hooks/app/useTranslation';
 import { useOnboarding } from '../../hooks/app/useOnboarding';
 
@@ -189,7 +189,7 @@ const LinkedInNextStepsCard: React.FC<NextStepsCardProps> = ({ t }) => (
         className="flex items-center gap-3 p-3 rounded-lg border border-border"
         style={{ background: 'rgba(255, 255, 255, 0.65)' }}
       >
-        <Linkedin
+        <LinkedInIcon
           className="w-5 h-5 text-foreground flex-shrink-0"
           aria-hidden="true"
         />

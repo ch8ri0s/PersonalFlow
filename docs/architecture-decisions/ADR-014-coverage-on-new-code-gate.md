@@ -77,6 +77,12 @@ bugs/smells/duplication/security. Coverage-on-new-code lives in CI.
   normal one-slice-from-`dev` PR, patch coverage grades only that slice, so
   enforcement is safe and recommended.
 
+> **Update (2026-06-10): Phase 2 activated.** The `coverage-gate` job now sets
+> `DIFF_COVERAGE_ENFORCE: '1'`, its `continue-on-error` escape hatch is
+> removed, and the coverage run retries flaky tests twice (`--retry=2`).
+> Test failures remain the responsibility of the uninstrumented `tests` job
+> (`|| true` stays); this job blocks only on patch coverage < 80%.
+
 ## Consequences
 
 - **+** Coverage-on-new-code is measured on every PR at near-zero cost; no

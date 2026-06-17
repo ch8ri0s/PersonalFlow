@@ -5,7 +5,8 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { Mail, Linkedin, User, Calendar } from 'lucide-react';
+import { Mail, User, Calendar } from 'lucide-react';
+import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import {
   useSettings,
   useIntegrationStatus,
@@ -267,7 +268,7 @@ const createIntegrationServices = (
     {
       id: 'linkedin',
       name: tSettings('integrationServices.linkedin.name'),
-      icon: Linkedin,
+      icon: LinkedInIcon,
       description: tSettings('integrationServices.linkedin.description'),
       status: linkedinStatus || { connected: false },
     },

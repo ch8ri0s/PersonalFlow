@@ -75,6 +75,24 @@ const NAVIGATION_EVENT = 'linkedin-tab:navigation';
  * practice; without it the contact-resolver skips the current-employment
  * lookup and falls back to a name-only search query.
  */
+/**
+ * P3 — narrow AI-enrich surface. The runtime value is the canonical
+ * IntelligenceServiceFacade; this lists only what the enrich handler calls.
+ */
+export interface LinkedInEnrichLike {
+  enrichLinkedInProfile(input: {
+    visibleText: string;
+    voyagerJson?: unknown;
+    profileUrl?: string;
+  }): Promise<{
+    success: boolean;
+    data?: unknown;
+    error?: string;
+    detail?: string;
+    provider?: string | null;
+  }>;
+}
+
 export interface LinkedInTabHandlerServices {
   /**
    * Entity-lookup surface, narrowed to exactly what the resolver needs.
@@ -94,6 +112,12 @@ export interface LinkedInTabHandlerServices {
   kgRelationshipService: RelationshipServiceLike | null;
   observationRepository: ObservationWriteLike | null;
   transactionManager: TransactionLike | null;
+  /**
+   * P3 — AI enrichment surface (LLM-assisted rich profile extraction).
+   * Runtime value is the canonical IntelligenceServiceFacade. `null` gates
+   * the `enrich` channel gracefully when intelligence isn't ready.
+   */
+  kgIntelligenceService: LinkedInEnrichLike | null;
 }
 
 /**
@@ -406,6 +430,53 @@ export function registerLinkedInTabHandlers(
       } catch (error) {
         logger.error('kg:linkedin-tab:check-updates failed', error as Error);
         return { success: false, error: 'LINKEDIN_TAB_CHECK_UPDATES_FAILED' };
+      }
+    },
+  });
+
+  // ===== kg:linkedin-tab:enrich ===== (P3 — LLM-assisted rich extraction)
+  factory.register<
+    { contactId: string },
+    { profile: unknown; provider?: string | null }
+  >({
+    channel: 'kg:linkedin-tab:enrich',
+    schema: schemas.linkedInTab.enrich,
+    rateLimit: { maxRequests: 10, windowMs: 60_000 },
+    handler: async () => {
+      if (!services.kgIntelligenceService) {
+        return { success: false, error: 'LINKEDIN_TAB_SERVICE_UNAVAILABLE' };
+      }
+      try {
+        // Capture the whole-profile text blob from the open page (same
+        // ISOLATED-world boundary as the field read), then run the LLM
+        // enricher via the intelligence facade (routing follows ai.mode).
+        const visibleText = await service.readProfileContentBlob();
+        if (!visibleText) {
+          return { success: false, error: 'LINKEDIN_TAB_SELECTOR_FAILURE' };
+        }
+        const profileUrl = service.getCurrentUrl() ?? undefined;
+        const result =
+          await services.kgIntelligenceService.enrichLinkedInProfile({
+            visibleText,
+            profileUrl,
+          });
+        if (!result.success) {
+          return {
+            success: false,
+            error: 'LINKEDIN_TAB_ENRICH_FAILED',
+            data: { profile: null, provider: result.provider ?? null },
+          };
+        }
+        return {
+          success: true,
+          data: {
+            profile: result.data ?? null,
+            provider: result.provider ?? null,
+          },
+        };
+      } catch (error) {
+        logger.error('kg:linkedin-tab:enrich failed', error as Error);
+        return { success: false, error: 'LINKEDIN_TAB_ENRICH_FAILED' };
       }
     },
   });

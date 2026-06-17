@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, UserPlus, Globe, ChevronDown, Linkedin } from 'lucide-react';
+import { Mail, UserPlus, Globe, ChevronDown } from 'lucide-react';
+import { LinkedInIcon } from '../components/icons/LinkedInIcon';
 import { useTranslation } from '../hooks/app/useTranslation';
 import logoColor from '../assets/logo-color.png';
 import { useOnboarding } from '../hooks/app/useOnboarding';
@@ -272,7 +273,7 @@ export const Welcome: React.FC = () => {
             className="w-14 h-14 rounded-full flex items-center justify-center"
             style={{ background: 'rgba(250, 152, 25, 0.15)' }}
           >
-            <Linkedin
+            <LinkedInIcon
               className="w-7 h-7"
               style={{ color: '#FA9819' }}
               aria-hidden="true"

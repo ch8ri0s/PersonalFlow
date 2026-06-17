@@ -8,6 +8,7 @@
 import { logger } from '../../../utils/logger';
 import type { EntityType, EntityService } from '../EntityService.types';
 import type { SettingsService } from '../SettingsService';
+import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { SecureConfigService } from '../SecureConfigService';
 
 interface OpikTrace {
@@ -88,18 +89,22 @@ export class OpikService {
   private readonly INITIAL_RETRY_DELAY_MS = 1000;
   private readonly MAX_RETRY_DELAY_MS = 10000;
 
-  constructor(entityService: EntityService, settingsService: SettingsService) {
+  constructor(
+    entityService: EntityService,
+    settingsService: SettingsService,
+    db: IDatabaseAccess
+  ) {
     if (!entityService)
       throw new Error('EntityService is required for OpikService');
     if (!settingsService)
       throw new Error('SettingsService is required for OpikService');
+    if (!db) throw new Error('IDatabaseAccess is required for OpikService');
 
     this.entityService = entityService;
     this.settingsService = settingsService;
-    // EntityService extends BaseService which has db: DatabaseService
-    this.secureConfigService = new SecureConfigService(
-      (entityService as any).db
-    );
+    // db is injected explicitly (canonical IDatabaseAccess) rather than reached
+    // through the sibling entityService's protected field.
+    this.secureConfigService = new SecureConfigService(db);
     this.endpoint = 'http://localhost:5173'; // Default endpoint
     // DO NOT call initialize() here - must be called explicitly
   }

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useGraphData Hook
+ * useGraphLayout Hook
  *
- * Transforms PersonalFlow GraphData to React Flow format with enriched metadata.
+ * Transforms PersonalFlow GraphData into positioned React Flow nodes/edges
+ * with enriched metadata. This is the LAYOUT stage — distinct from the
+ * data-fetching `useGraphData` in `components/RelationshipGraph/hooks`,
+ * which acquires the GraphData this hook then lays out. Renamed from
+ * `useGraphData` to remove that name collision.
  * Handles relationship mapping for employment, tags, and other entity connections.
  *
  * Performance optimizations:
@@ -15,6 +19,47 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Node, Edge } from '@xyflow/react';
 import type { GraphData, GraphOptions } from '../../../../types/graph';
+import { INFERRED_EDGE_TYPE } from '../../components/RelationshipGraph/hooks/useInferredConnections';
+
+/** Inferred (suggested) edges render dashed in this accent. */
+const INFERRED_EDGE_COLOR = '#6366f1';
+
+/**
+ * Build the dashed "suggested" edge for an inferred co-attendance connection,
+ * or return `null` if the edge is not an inferred one. Extracted from the edge
+ * transform so that hook's `map` callback stays under the complexity budget.
+ */
+function buildInferredEdge(
+  edge: GraphData['edges'][number],
+  label: Edge['label']
+): Edge | null {
+  const inferred = (
+    edge.data as { inferred?: { confidence?: number } } | undefined
+  )?.inferred;
+  if (edge.type !== INFERRED_EDGE_TYPE && !inferred) return null;
+  const confidence = inferred?.confidence ?? edge.strength ?? 0.4;
+  return {
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    label,
+    type: 'straight',
+    animated: false,
+    data: { inferred },
+    style: {
+      stroke: INFERRED_EDGE_COLOR,
+      strokeWidth: 1.5,
+      opacity: 0.35 + confidence * 0.45,
+      strokeDasharray: '4,4',
+    },
+    labelStyle: {
+      fontSize: 9,
+      fill: INFERRED_EDGE_COLOR,
+      fontWeight: 500,
+    },
+    labelBgStyle: { fill: 'var(--background)', fillOpacity: 0.9 },
+  };
+}
 
 /**
  * Entity node data for React Flow
@@ -599,13 +644,13 @@ export function calculateMultiHubPositions(
 }
 
 /**
- * useGraphData Hook
+ * useGraphLayout Hook
  *
  * @param data - PersonalFlow GraphData
  * @param options - Graph visualization options
  * @returns Transformed nodes and edges for React Flow
  */
-export function useGraphData(data: GraphData, options: GraphOptions = {}) {
+export function useGraphLayout(data: GraphData, options: GraphOptions = {}) {
   const { t } = useTranslation();
 
   // Memoize relationship maps separately for better performance
@@ -731,7 +776,13 @@ export function useGraphData(data: GraphData, options: GraphOptions = {}) {
 
   // Transform edges with visual styling
   const edges: Edge[] = useMemo(() => {
+    const inferredLabel: Edge['label'] = options.showLabels
+      ? t('network.inferred', { defaultValue: 'Suggested' })
+      : undefined;
     return data.edges.map((edge) => {
+      const inferredEdge = buildInferredEdge(edge, inferredLabel);
+      if (inferredEdge) return inferredEdge;
+
       const isEmployment =
         edge.type === 'employee_of' || edge.type === 'works_at';
       const isCurrent = edge.data?.isCurrent !== false;

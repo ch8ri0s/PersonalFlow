@@ -110,3 +110,29 @@ ${bundleSource}
   return await fn(${fieldsJson});
 })()`;
 }
+
+/**
+ * Build the `executeJavaScript` payload for the P3 AI-enrich path: it inlines
+ * the same shared-extractor bundle and calls `extractProfileContentBlob()` to
+ * return the whole main-column visible text as one blob (for LLM extraction).
+ *
+ * Same privacy boundary as {@link buildProfileExtractionScriptFromBundle}:
+ * ISOLATED world, single-shot, user-gestured; `maxChars` is a static caller
+ * argument, never runtime/plugin input. Returns `{ visibleText }` or `null`
+ * if the global is missing.
+ *
+ * @param bundleSource  Source text of the shared-extractor bundle.
+ * @param maxChars      Hard cap on the returned blob length.
+ */
+export function buildContentBlobScriptFromBundle(
+  bundleSource: string,
+  maxChars = 12_000
+): string {
+  const maxCharsJson = JSON.stringify(maxChars);
+  return `(async () => {
+${bundleSource}
+  const fn = globalThis.__pf_extract_profile_content;
+  if (typeof fn !== 'function') return null;
+  return fn(${maxCharsJson});
+})()`;
+}

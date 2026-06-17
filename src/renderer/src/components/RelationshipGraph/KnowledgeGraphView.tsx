@@ -65,6 +65,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     centerEntityId,
     graphOptions,
     setGraphOptions,
+    refetchInferred,
   } = useGraphData({
     contactId,
     companyId,
@@ -208,6 +209,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         options={graphOptions}
         onNodeClick={onNodeClickProp || handleNodeClick}
         onNodeDoubleClick={onNodeDoubleClickProp}
+        onInferredChanged={refetchInferred}
       />
 
       {/* Controls */}

@@ -277,10 +277,10 @@ export class EntityQueryBuilder extends BaseServiceDB {
         // Get current entity to determine its type if not provided
         let type = entityType;
         if (!type) {
-          const stmt = this.db.db.prepare(
-            'SELECT type FROM entities WHERE id = ?'
+          const currentRow = this.executeQuerySingle<{ type: EntityType }>(
+            'SELECT type FROM entities WHERE id = ?',
+            [currentId]
           );
-          const currentRow = stmt.get(currentId) as any;
           if (!currentRow) {
             return { previousId: undefined, nextId: undefined };
           }
@@ -288,61 +288,46 @@ export class EntityQueryBuilder extends BaseServiceDB {
         }
 
         // Get previous entity ID (ordered by created_at DESC, then by id for consistency)
-        const prevStmt = this.db.db.prepare(`
-          SELECT id FROM entities
+        const prevRow = this.executeQuerySingle<{ id: string }>(
+          `SELECT id FROM entities
           WHERE type = ?
             AND is_current = 1
             AND (created_at < (SELECT created_at FROM entities WHERE id = ?)
                  OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id < ?))
           ORDER BY created_at DESC, id DESC
-          LIMIT 1
-        `);
-
-        const prevRow = prevStmt.get(
-          type,
-          currentId,
-          currentId,
-          currentId
-        ) as any;
+          LIMIT 1`,
+          [type, currentId, currentId, currentId]
+        );
         const previousId = prevRow?.id;
 
         // Get next entity ID (ordered by created_at ASC, then by id for consistency)
-        const nextStmt = this.db.db.prepare(`
-          SELECT id FROM entities
+        const nextRow = this.executeQuerySingle<{ id: string }>(
+          `SELECT id FROM entities
           WHERE type = ?
             AND is_current = 1
             AND (created_at > (SELECT created_at FROM entities WHERE id = ?)
                  OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id > ?))
           ORDER BY created_at ASC, id ASC
-          LIMIT 1
-        `);
-
-        const nextRow = nextStmt.get(
-          type,
-          currentId,
-          currentId,
-          currentId
-        ) as any;
+          LIMIT 1`,
+          [type, currentId, currentId, currentId]
+        );
         const nextId = nextRow?.id;
 
         // Count total entities and current position in a single query
-        const positionStmt = this.db.db.prepare(`
-          SELECT
+        const positionRow = this.executeQuerySingle<{
+          total: number;
+          position_before: number;
+        }>(
+          `SELECT
             COUNT(*) AS total,
             SUM(CASE
               WHEN created_at < (SELECT created_at FROM entities WHERE id = ?)
                 OR (created_at = (SELECT created_at FROM entities WHERE id = ?) AND id < ?)
               THEN 1 ELSE 0 END) AS position_before
           FROM entities
-          WHERE type = ? AND is_current = 1
-        `);
-
-        const positionRow = positionStmt.get(
-          currentId,
-          currentId,
-          currentId,
-          type
-        ) as any;
+          WHERE type = ? AND is_current = 1`,
+          [currentId, currentId, currentId, type]
+        );
         const totalItems = positionRow?.total ?? undefined;
         const currentPosition =
           positionRow != null

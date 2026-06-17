@@ -393,6 +393,110 @@ describe('System IPC Handlers', () => {
     });
   });
 
+  // The Company + contact_count sort branch uses a dedicated JOIN query. It was
+  // migrated off the raw better-sqlite3 reach-through
+  // (`(services.db as any).db.prepare(...).get()/.all()`) onto the canonical
+  // IDatabaseAccess seam: `services.db.get(sql)` + `services.db.all(sql, params)`.
+  describe('kg:entity:getByType — Company contact_count sort (DB seam)', () => {
+    let mockDb: {
+      get: ReturnType<typeof vi.fn>;
+      all: ReturnType<typeof vi.fn>;
+    };
+
+    beforeEach(() => {
+      mockDb = { get: vi.fn(), all: vi.fn() };
+      // No entityProjectionService -> handler returns the raw mapped rows,
+      // keeping the assertion focused on the IDatabaseAccess seam.
+      (mockServices as any).db = mockDb;
+      (mockServices as any).entityProjectionService = undefined;
+    });
+
+    it('routes counts and rows through services.db.get/.all, not the raw handle', async () => {
+      mockDb.get.mockResolvedValueOnce({ total: 2 });
+      mockDb.all.mockResolvedValueOnce([
+        {
+          id: 'c1',
+          name: 'Acme',
+          properties: '{"domain":"acme.com"}',
+          _contact_count: 5,
+        },
+        {
+          id: 'c2',
+          name: 'Globex',
+          properties: { domain: 'globex.com' },
+          _contact_count: 3,
+        },
+      ]);
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      const result = await handler.handler({
+        type: 'Company',
+        sort: [{ field: 'contact_count', direction: 'DESC' }],
+        limit: 50,
+        offset: 0,
+        lightweight: false,
+      });
+
+      expect(mockDb.get).toHaveBeenCalledTimes(1);
+      expect(mockDb.all).toHaveBeenCalledTimes(1);
+      // all() receives the SQL plus a positional [limit, offset] param array.
+      const [sqlArg, paramsArg] = mockDb.all.mock.calls[0];
+      expect(sqlArg).toContain('ORDER BY _contact_count DESC');
+      expect(paramsArg).toEqual([50, 0]);
+
+      expect(result.success).toBe(true);
+      expect(result.data.total).toBe(2);
+      expect(result.data.limit).toBe(50);
+      expect(result.data.offset).toBe(0);
+      expect(result.data.entities).toHaveLength(2);
+      // String properties get JSON-parsed; object properties pass through.
+      expect(result.data.entities[0].properties).toEqual({
+        domain: 'acme.com',
+      });
+      expect(result.data.entities[1].properties).toEqual({
+        domain: 'globex.com',
+      });
+    });
+
+    it('honors ASC direction and default-derived params in the generated SQL', async () => {
+      mockDb.get.mockResolvedValueOnce({ total: 0 });
+      mockDb.all.mockResolvedValueOnce([]);
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      const result = await handler.handler({
+        type: 'Company',
+        sort: [{ field: 'contact_count', direction: 'ASC' }],
+        limit: 10,
+        offset: 20,
+        lightweight: false,
+      });
+
+      const [sqlArg, paramsArg] = mockDb.all.mock.calls[0];
+      expect(sqlArg).toContain('ORDER BY _contact_count ASC');
+      expect(paramsArg).toEqual([10, 20]);
+      expect(result.success).toBe(true);
+      expect(result.data.total).toBe(0);
+      expect(result.data.entities).toEqual([]);
+    });
+
+    it('falls back to the entity-service path when db is absent', async () => {
+      (mockServices as any).db = null;
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Company',
+        sort: [{ field: 'contact_count', direction: 'DESC' }],
+        lightweight: false,
+      });
+
+      // No db -> the JOIN branch is skipped, query goes through the service.
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalled();
+    });
+  });
+
   describe('kg:system:operation Handler', () => {
     it('should handle log action', async () => {
       const handler = registeredHandlers.get('kg:system:operation');

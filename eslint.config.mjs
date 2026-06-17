@@ -66,6 +66,13 @@ export default [eslintJs.configs.recommended, { ignores: ['apps/**'] }, {
     'react-hooks': reactHooks,
   },
   rules: {
+    // ESLint 10: new rules added to eslint:recommended — turned off because
+    // @typescript-eslint/no-unused-vars already covers the same intent, and
+    // existing catch patterns use the _prefix convention, not error-reuse.
+    'no-useless-assignment': 'off',
+    'preserve-caught-error': 'off',
+    'no-unassigned-vars': 'off',
+
     // Allow console statements (warn instead of error)
     'no-console': 'warn',
     // Relax unused variables to warnings only

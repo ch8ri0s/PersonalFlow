@@ -1,0 +1,88 @@
+name: Agent Dispatch
+
+# Kanban-fed code generation pipeline (board: users/ch8ri0s/projects/1).
+#
+# Trigger contract: applying the `agent:go` label to an issue is the single,
+# auditable act that grants autonomy for that card. The label is removed
+# when the run finishes, so re-applying it re-dispatches the card.
+#
+# The agent only WRITES code and opens a PR — it never merges. Merging is
+# gated by branch protection: the deterministic CI gates (typecheck, lint,
+# unit tests, e2e, patch coverage, mutation diff), the automated Claude
+# review, and the human merge decision.
+
+on:
+  issues:
+    types: [labeled]
+
+concurrency:
+  group: agent-dispatch-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: github.event.label.name == 'agent:go'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Checkout dev (agent branches from here)
+        # Pinned to a full commit SHA (supply-chain hardening — mutable tags
+        # can be repointed; this workflow handles the Claude OAuth token).
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: dev
+          fetch-depth: 0
+
+      - name: Run Claude Code on the issue
+        # Same vetted SHA as claude-code-review.yml (v1.0.112).
+        uses: anthropics/claude-code-action@2cc1ac1331eac7a6a96d716dd204dd2888d0fcd2 # v1.0.112
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          track_progress: true
+          prompt: |
+            You are the implementation agent of PersonalFLOW's Kanban pipeline.
+            Your task is GitHub issue #${{ github.event.issue.number }}.
+
+            Procedure — follow it exactly:
+            1. Read the issue in full (`gh issue view ${{ github.event.issue.number }} --comments`).
+               It is an "Agent task" card with a user story, EARS acceptance
+               criteria, and an out-of-scope section.
+            2. Gate check: if any acceptance criterion is missing, ambiguous,
+               or not objectively testable, do NOT implement. Post one issue
+               comment listing precise questions, then stop.
+            3. Create branch `feature/issue-${{ github.event.issue.number }}-<short-slug>`
+               from origin/dev and implement strictly within the criteria and
+               out-of-scope limits. Follow CLAUDE.md: snake_case backend /
+               camelCase frontend, i18n keys for all user-facing strings,
+               accessibility checklist, options-object pattern.
+            4. Tests are part of the implementation, not an afterthought:
+               - unit tests for every new code path
+               - property-based tests (fast-check; see
+                 tests/unit/**/*.property.test.ts for house patterns) for any
+                 pure logic you add or change
+               - respect the repository test-coverage invariant
+                 (npm run check:repo-coverage)
+            5. Verify before pushing — all of these must pass locally:
+               npm run typecheck && npm run lint && npm run test:affected
+            6. Push the branch and open a PR targeting `dev` that:
+               - contains `Closes #${{ github.event.issue.number }}`
+               - fills .github/PULL_REQUEST_TEMPLATE.md completely, including
+                 the acceptance-criteria -> test mapping table: every EARS
+                 criterion maps to at least one concrete test (file + test name)
+            7. Do not merge, do not approve, do not modify branch protection.
+
+      - name: Remove dispatch label (allows re-dispatch later)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh issue edit "$ISSUE_NUMBER" --repo "$REPO" \
+            --remove-label "agent:go" || true

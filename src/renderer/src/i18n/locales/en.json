@@ -212,6 +212,12 @@
     "title": "AI Suggestions",
     "description": "Review and approve AI-extracted entities before adding them to your Knowledge Graph",
     "inbox": "Suggestions Inbox",
+    "scanForTags": "Scan for tags",
+    "scanningForTags": "Scanning…",
+    "scanTagsComplete": "Found {{count}} tag suggestion",
+    "scanTagsComplete_plural": "Found {{count}} tag suggestions",
+    "scanTagsNone": "No new tag suggestions found",
+    "scanTagsFailed": "Tag scan failed",
     "pending": "Pending",
     "approved": "Approved",
     "dismissed": "Dismissed",
@@ -558,7 +564,9 @@
     "updateError": "Failed to update contact",
     "deleteSuccess": "Contact deleted successfully",
     "deleteError": "Failed to delete contact",
-    "videoPlatforms": "Video Platforms"
+    "videoPlatforms": "Video Platforms",
+    "mergeSelected": "Merge Selected",
+    "mergeRequiresTwo": "Select exactly 2 contacts to merge"
   },
   "companies": {
     "title": "Company Tracking AI Agent",
@@ -823,7 +831,11 @@
     "domainPlaceholder": "e.g. example.com",
     "selectIndustry": "Select industry",
     "locationPlaceholder": "e.g. New York, NY",
-    "duplicateWarning": "A company with a similar name already exists"
+    "duplicateWarning": "A company with a similar name already exists",
+    "selected": "selected",
+    "mergeSelected": "Merge Selected",
+    "mergeRequiresTwo": "Select exactly 2 companies to merge",
+    "clearSelection": "Clear Selection"
   },
   "companyDuplicates": {
     "panelTitle": "Duplicate Companies",
@@ -1762,6 +1774,7 @@
     "relations": "Relations",
     "worksAt": "Works at",
     "workedAt": "Worked at",
+    "inferred": "Suggested",
     "colleagues": "Colleagues",
     "managerOf": "Manager of",
     "reportsTo": "Reports to",
@@ -2328,6 +2341,12 @@
       "name": "Name",
       "noCompany": "No company",
       "selectFields": "Select fields to see preview"
+    },
+    "manualMerge": {
+      "title": "Merge Records",
+      "description": "Review the two selected records side by side and choose which values to keep before merging.",
+      "errorCreatingGroup": "Failed to prepare the merge comparison",
+      "errorMerging": "Failed to merge records"
     }
   },
   "placeholders": {
@@ -2453,11 +2472,15 @@
     "fallbackTooltip": "This result was found using text search. Semantic relevance is not available.",
     "partialResults": "Some results may be incomplete. Semantic search is not available for all entities.",
     "relevanceScore": "{{percentage}}% relevance",
-    "badge": { "semantic": "Semantic match" },
+    "badge": {
+      "semantic": "Semantic match"
+    },
     "fallback": {
       "lexicalOnly": "Showing lexical results — semantic engine unavailable"
     },
-    "error": { "serviceUnavailable": "Search service unavailable" },
+    "error": {
+      "serviceUnavailable": "Search service unavailable"
+    },
     "results": {
       "count_one": "{{count}} result",
       "count_other": "{{count}} results"
@@ -3005,7 +3028,10 @@
       "viewDetails": "View Details",
       "openIn": "Open in {{type}}",
       "edit": "Edit",
-      "delete": "Delete"
+      "delete": "Delete",
+      "inferredLabel": "Suggested connection",
+      "confirmInference": "Confirm connection",
+      "dismissInference": "Dismiss suggestion"
     },
     "nodeDetails": {
       "connections": "Connections ({{count}})"
@@ -3386,6 +3412,23 @@
       "copyDiagnostic": "Copy diagnostic",
       "toast": {
         "success": "Contact updated from LinkedIn profile"
+      }
+    },
+    "enrich": {
+      "cta": "Enrich with AI",
+      "loading": "Reading profile with AI…",
+      "providerLabel": "Extracted by {{provider}}",
+      "present": "Present",
+      "empty": "No additional details found on this profile.",
+      "sections": {
+        "about": "About",
+        "experience": "Experience",
+        "skills": "Skills"
+      },
+      "errors": {
+        "providerUnavailable": "No AI model is available. Enable a local model in Settings to use AI enrichment.",
+        "selectorFailure": "Couldn't read the profile — open a LinkedIn profile page and try again.",
+        "failed": "AI enrichment failed. Please try again."
       }
     }
   },

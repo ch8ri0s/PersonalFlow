@@ -49,12 +49,15 @@ function buildMockDb(callOrder: string[]): unknown {
     run: runFn,
   };
 
-  // Outer object satisfies the IDatabaseAccess interface checks; inner `.db`
-  // is the lower-level connection BaseService.executeQuery prepares against.
+  // BaseService.executeQuery prepares via the canonical top-level prepare();
+  // the legacy nested `.db.prepare` is kept (sharing the same mock) for any
+  // remaining raw-handle consumers.
+  const prepareMock = vi.fn().mockReturnValue(stmt);
   return {
     isConnected: () => true,
+    prepare: prepareMock,
     db: {
-      prepare: vi.fn().mockReturnValue(stmt),
+      prepare: prepareMock,
       exec: vi.fn(),
     },
   };

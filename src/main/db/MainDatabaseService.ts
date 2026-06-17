@@ -418,6 +418,13 @@ export class MainDatabaseService implements IDatabaseAccess {
     }
   }
 
+  // Execute one or more statements with no result set (DDL / batch). Runs the
+  // whole string at once (not statement-cached); errors propagate to the caller.
+  exec(sql: string): void {
+    if (!this._db) throw new Error('Database not initialized');
+    this._db.exec(sql);
+  }
+
   async all(sql: string, params?: any[]): Promise<any[]> {
     if (!this._db) throw new Error('Database not initialized');
 

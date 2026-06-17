@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * Gmail OAuth entity + consent helpers.
+ *
+ * Extracted from {@link GmailOAuthService} (god-file split). These functions
+ * own the Integration entity provisioning, the Consent record lifecycle, and
+ * the best-effort Google token revocation. They take their dependencies per
+ * call so they stay free of instance state; behavior is byte-identical with
+ * the prior inline `createIntegrationEntity` / `createConsentEntity` /
+ * `revokeConsent` / `revokeGoogleToken` private methods.
+ */
+
+import { logger } from '../../../../utils/logger.js';
+import type {
+  EntityService,
+  Entity,
+} from '../../../../services/kg/EntityService.types';
+import type { SecureStorage } from '../../../core/types';
+import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
+
+/** Keychain service name for the per-integration Gmail client secret. */
+const GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE = 'personalflow-gmail-client-secret';
+
+export async function createIntegrationEntity(
+  entityService: EntityService,
+  secureStorage: SecureStorage,
+  config: OAuthConfig
+): Promise<Entity> {
+  const result = await entityService.createEntity('Integration', {
+    integration_type: 'gmail',
+    client_id: config.client_id,
+    // client_secret stored in keychain, NOT in entity properties
+    redirect_uri: config.redirect_uri,
+    scopes: config.scopes,
+    status: 'pending',
+    provider: 'gmail',
+  });
+
+  // Store client_secret securely in keychain (not in plaintext SQLite)
+  if (config.client_secret && result.success && result.data) {
+    await secureStorage.setPassword(
+      GMAIL_CLIENT_SECRET_KEYCHAIN_SERVICE,
+      result.data.id,
+      config.client_secret
+    );
+  }
+
+  if (!result.success || !result.data) {
+    throw new Error('Failed to create integration entity');
+  }
+
+  return result.data;
+}
+
+export async function createConsentEntity(
+  entityService: EntityService,
+  scopes: string[]
+): Promise<void> {
+  await entityService.createEntity('Consent', {
+    consent_type: 'gmail_integration',
+    granted: true,
+    purpose: 'Access Gmail data for contact intelligence',
+    granted_scopes: scopes,
+    granted_at: new Date(),
+    revocable: true,
+  });
+}
+
+export async function revokeConsent(
+  entityService: EntityService
+): Promise<void> {
+  const consents = await entityService.queryEntities({
+    type: 'Consent',
+    properties: { consent_type: 'gmail_integration', granted: true },
+  });
+
+  if (consents.success && consents.data && consents.data.entities.length > 0) {
+    for (const consent of consents.data.entities) {
+      await entityService.updateEntity(consent.id, {
+        granted: false,
+        revoked_at: new Date(),
+      });
+    }
+  }
+}
+
+/**
+ * Revoke a Google OAuth token (best-effort).
+ * Called before deleting local tokens on disconnect.
+ */
+export async function revokeGoogleToken(
+  tokens: OAuthTokens | null
+): Promise<void> {
+  try {
+    if (!tokens?.access_token) return;
+
+    const token = tokens.refresh_token || tokens.access_token;
+    const response = await fetch(
+      `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      }
+    );
+
+    if (response.ok) {
+      logger.info('Google OAuth token revoked successfully');
+    } else {
+      logger.warn('Google token revocation returned non-OK status', {
+        status: response.status,
+      });
+    }
+  } catch (error) {
+    logger.warn('Google token revocation failed (proceeding with disconnect)', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}

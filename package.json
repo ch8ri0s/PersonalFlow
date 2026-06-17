@@ -318,6 +318,7 @@
     "express": "^5.1.0",
     "framer-motion": "^12.9.7",
     "fuzzball": "^2.2.3",
+    "headroom-ai": "^0.22.4",
     "i18next": "^25.2.1",
     "i18next-browser-languagedetector": "^8.2.1",
     "isomorphic-dompurify": "^2.28.0",

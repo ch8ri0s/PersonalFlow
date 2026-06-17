@@ -369,6 +369,10 @@ FR74: Users can create a new entity directly from a search context when no exist
 | FR76   | Epic 29         | Natural language Knowledge Graph query via LLM-powered query planning                            |
 | FR77   | Epic 29         | Privacy-enforced cloud AI with opt-in consent and PII routing middleware                         |
 | FR78   | Epic 29         | Cloud AI provider settings UI with API key management and usage tracking                         |
+| FR79   | Epic 46         | Subject + recipient (To/CC) scan for `tagged_with` suggestions against existing Tag entities     |
+| FR80   | Epic 46         | Co-occurrence anchor — group suggestions when contacts repeatedly share a tag in email metadata  |
+| FR81   | Epic 46         | Per-tag `inferFromEmail` opt-out, subject denylist regex, configurable confidence floor          |
+| FR82   | Epic 46         | Review / approve / dismiss / defer / undo flow for email-metadata tag suggestions via inbox      |
 
 ## Identified Gaps (Out of Current Scope)
 
@@ -506,6 +510,10 @@ The following requirement sets came from supplemental epic files. Their full tex
 ### Semantic Intelligence
 
 - [Epic 45: Semantic Embedding Substrate + Dedup MVP](./epic-45-semantic-embedding-substrate.md) — _draft_ (6 stories, event bus + provider abstraction + dedup integration + backfill + cleanup; depends on Epic 02 substrate + Epic 04 consumer)
+
+### Email Metadata Intelligence
+
+- [Epic 46: Email Metadata Tag-Based Linking (Subject + To + CC)](./epic-46-email-metadata-tag-linking.md) — _draft_ (8 stories, header-only scan envelope contract + existing-tag matcher + per-participant suggestions + co-occurrence cluster anchor + new-tag promotion + inbox review + settings + undo/audit; introduces FR79–FR82, NFR-EM1–NFR-EM7; depends on Epic 5 + Epic 16; plugin-agnostic so Epic 37 Outlook adopts without changes)
 
 ### Appendix A: Architecture Remediation
 

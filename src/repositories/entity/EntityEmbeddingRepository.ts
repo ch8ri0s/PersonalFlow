@@ -196,8 +196,7 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
       LIMIT ?
     `;
 
-    const params =
-      entityTypes.length > 0 ? [...entityTypes, limit] : [limit];
+    const params = entityTypes.length > 0 ? [...entityTypes, limit] : [limit];
     const rows = this.executeQuery<any>(sql, params);
 
     return rows.map((row) => mapRowToEntity(row));
@@ -235,20 +234,19 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
         ${typeCondition}
     `;
 
-    const row =
-      this.executeQueryOne<{
-        total: number;
-        with_embeddings: number;
-        pending: number;
-        failed: number;
-        none: number;
-      }>(sql, entityTypes.length > 0 ? [...entityTypes] : []) ?? {
-        total: 0,
-        with_embeddings: 0,
-        pending: 0,
-        failed: 0,
-        none: 0,
-      };
+    const row = this.executeQueryOne<{
+      total: number;
+      with_embeddings: number;
+      pending: number;
+      failed: number;
+      none: number;
+    }>(sql, entityTypes.length > 0 ? [...entityTypes] : []) ?? {
+      total: 0,
+      with_embeddings: 0,
+      pending: 0,
+      failed: 0,
+      none: 0,
+    };
 
     return {
       total: row.total || 0,

@@ -97,26 +97,26 @@ UX-PE7: Offline and not-connected states are visibly communicated on all Paralle
 
 ### FR Coverage Map
 
-| FR      | Epic               | Description                                                                 |
-| ------- | ------------------ | --------------------------------------------------------------------------- |
-| FR-PE1  | Epic 46            | Connect Parallel.ai via API key in OS credential store                      |
-| FR-PE2  | Epic 46            | Integration disabled by default; no calls before explicit consent           |
-| FR-PE3  | Epic 46            | Plain-language data/cost disclosure before enabling                         |
-| FR-PE4  | Epic 46            | Disconnect deletes watches, removes key, halts calls                        |
-| FR-PE5  | Epic 46            | Audit log of consent changes and every outbound call                        |
-| FR-PE6  | Epic 46            | On-demand "Research this contact" action (never background)                 |
-| FR-PE7  | Epic 46            | Preview-before-send with exact payload and estimated cost                   |
-| FR-PE8  | Epic 46            | Task API submission with structured output schema + citations               |
-| FR-PE9  | Epic 46            | Results land as reviewable AI suggestions, per-field accept/dismiss         |
-| FR-PE10 | Epic 46            | Accepted fields carry provenance observations + citation URLs               |
-| FR-PE11 | Epic 46            | Research tasks visible in Activity Center                                   |
-| FR-PE12 | Epic 47            | VIP watchlist curation (per-contact monitoring opt-in)                      |
-| FR-PE13 | Epic 47            | Monitor watch lifecycle + reconciliation with watchlist                     |
-| FR-PE14 | Epic 47            | Scheduled background polling for Monitor events                             |
-| FR-PE15 | Epic 47            | Job-change suggestions; acceptance updates career history                   |
-| FR-PE16 | Epic 47            | Pause/resume monitoring globally or per contact                             |
-| FR-PE17 | Epic 46, Epic 47   | Cost transparency (Epic 46: cost ledger + research costs; Epic 47: monitoring costs) |
-| FR-PE18 | Epic 46, Epic 47   | Monthly spend cap (Epic 46: cap setting + hard block; Epic 47: watch auto-pause at cap) |
+| FR      | Epic             | Description                                                                             |
+| ------- | ---------------- | --------------------------------------------------------------------------------------- |
+| FR-PE1  | Epic 46          | Connect Parallel.ai via API key in OS credential store                                  |
+| FR-PE2  | Epic 46          | Integration disabled by default; no calls before explicit consent                       |
+| FR-PE3  | Epic 46          | Plain-language data/cost disclosure before enabling                                     |
+| FR-PE4  | Epic 46          | Disconnect deletes watches, removes key, halts calls                                    |
+| FR-PE5  | Epic 46          | Audit log of consent changes and every outbound call                                    |
+| FR-PE6  | Epic 46          | On-demand "Research this contact" action (never background)                             |
+| FR-PE7  | Epic 46          | Preview-before-send with exact payload and estimated cost                               |
+| FR-PE8  | Epic 46          | Task API submission with structured output schema + citations                           |
+| FR-PE9  | Epic 46          | Results land as reviewable AI suggestions, per-field accept/dismiss                     |
+| FR-PE10 | Epic 46          | Accepted fields carry provenance observations + citation URLs                           |
+| FR-PE11 | Epic 46          | Research tasks visible in Activity Center                                               |
+| FR-PE12 | Epic 47          | VIP watchlist curation (per-contact monitoring opt-in)                                  |
+| FR-PE13 | Epic 47          | Monitor watch lifecycle + reconciliation with watchlist                                 |
+| FR-PE14 | Epic 47          | Scheduled background polling for Monitor events                                         |
+| FR-PE15 | Epic 47          | Job-change suggestions; acceptance updates career history                               |
+| FR-PE16 | Epic 47          | Pause/resume monitoring globally or per contact                                         |
+| FR-PE17 | Epic 46, Epic 47 | Cost transparency (Epic 46: cost ledger + research costs; Epic 47: monitoring costs)    |
+| FR-PE18 | Epic 46, Epic 47 | Monthly spend cap (Epic 46: cap setting + hard block; Epic 47: watch auto-pause at cap) |
 
 NFR-PE1 through NFR-PE11 apply across both epics; each story's acceptance criteria reference the specific NFRs it must honor.
 

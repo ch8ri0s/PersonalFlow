@@ -7,11 +7,7 @@
  * here to preserve the existing public import path.
  */
 
-export {
-  formatDate,
-  getFieldIcon,
-  getFieldValue,
-} from './mergeFieldHelpers';
+export { formatDate, getFieldIcon, getFieldValue } from './mergeFieldHelpers';
 
 /**
  * Fields that can be merged between contacts

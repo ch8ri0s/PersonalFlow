@@ -38,6 +38,7 @@ import { EntityService } from '../services/kg/EntityServiceFacade';
 ### Workflow Services
 
 Specialized services for multi-step operations:
+
 - `ContactWorkflowService` - Contact creation with relationships
 - `ContactRelationService` - Contact relationship management
 - `EntityMergeService` - Entity deduplication and merging
@@ -59,13 +60,13 @@ class BaseRepository<T> implements IRepository<T> {
 
 ### Error Types
 
-| Error                 | HTTP | When                          |
-| --------------------- | ---- | ----------------------------- |
-| EntityNotFoundError   | 404  | Entity doesn't exist          |
-| ValidationError       | 400  | Invalid input data            |
-| DuplicateEntityError  | 409  | Entity already exists         |
-| RelationError         | 409  | Relationship constraint       |
-| DatabaseError         | 500  | SQLite errors                 |
+| Error                | HTTP | When                    |
+| -------------------- | ---- | ----------------------- |
+| EntityNotFoundError  | 404  | Entity doesn't exist    |
+| ValidationError      | 400  | Invalid input data      |
+| DuplicateEntityError | 409  | Entity already exists   |
+| RelationError        | 409  | Relationship constraint |
+| DatabaseError        | 500  | SQLite errors           |
 
 ### Service Layer Pattern
 
@@ -79,60 +80,11 @@ async function getContact(id: string): Promise<Entity> {
 }
 ```
 
-## Performance Best Practices
+## Non-Obvious Patterns
 
-### Use Indexed Fields
+**ServiceResult.data is not a discriminated union** — `.data` stays `T | undefined` even after `if (!result.success) return;`. Always guard `|| !data` and hoist before spreading.
 
-```typescript
-// CORRECT - Uses indexed entity_type field
-const contacts = db.prepare(`
-  SELECT * FROM entities
-  WHERE entity_type = 'Contact' AND deleted_at IS NULL
-`).all();
-
-// WRONG - JSON extraction without index is slow
-const contacts = db.prepare(`
-  SELECT * FROM entities
-  WHERE json_extract(data, '$.email') LIKE '%@example.com'
-`).all();
-```
-
-**Available Indexes:**
-- `idx_entities_type_deleted` - entity_type + deleted_at
-- `idx_entities_created` - created_at
-- `idx_relations_source_type` - source_id + relation_type
-- `idx_relations_target_type` - target_id + relation_type
-
-### Batch Operations
-
-```typescript
-// CORRECT - Single transaction
-const insertMany = db.transaction((entities) => {
-  const stmt = db.prepare('INSERT INTO entities (id, entity_type, data) VALUES (?, ?, ?)');
-  for (const entity of entities) {
-    stmt.run(entity.id, entity.entity_type, JSON.stringify(entity.data));
-  }
-});
-insertMany(contacts); // 100x faster
-
-// WRONG - Individual inserts
-for (const entity of entities) {
-  await entityService.createEntity(entity.entity_type, entity.data);
-}
-```
-
-### Avoid N+1 Queries
-
-```typescript
-// CORRECT - Single batch query
-const contactIds = contacts.map(c => c.id);
-const relations = await relationService.batchTraverse(contactIds, 'has_email');
-
-// WRONG - N+1 queries
-for (const contact of contacts) {
-  const emails = await relationService.traverse(contact.id, 'has_email');
-}
-```
+**Mutations must broadcast** — Handlers that bypass `dataService.query` (merge, undo, importers, plugins) leave live views stale. Always emit `kg:change` via `broadcastKgChange()` with lowercase `entityType`.
 
 ## Testing
 
@@ -151,7 +103,7 @@ describe('EntityService', () => {
   it('creates contact with snake_case data', async () => {
     const contact = await service.createEntity('Contact', {
       first_name: 'John',
-      last_name: 'Doe'
+      last_name: 'Doe',
     });
     expect(contact.data.first_name).toBe('John');
   });
@@ -163,12 +115,14 @@ describe('EntityService', () => {
 ### Database Issues
 
 **SQLITE_CORRUPT**: Reset development database
+
 ```bash
 rm ~/Library/Application\ Support/PersonalFlow/database-dev.db
 npm run migration:up
 ```
 
 **SQLITE_LOCKED**: Use singleton database instance
+
 ```typescript
 const db = DatabaseManager.getInstance(); // Correct
 ```

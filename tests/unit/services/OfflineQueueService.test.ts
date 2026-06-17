@@ -166,9 +166,9 @@ describe('OfflineQueueService', () => {
       );
       service = new OfflineQueueService(networkService);
 
-      const executor: OperationExecutor = vi.fn().mockRejectedValue(
-        new Error('Network timeout')
-      );
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockRejectedValue(new Error('Network timeout'));
       service.registerExecutor('gmail_sync', executor);
       service.enqueue({
         type: 'gmail_sync',
@@ -206,10 +206,9 @@ describe('OfflineQueueService', () => {
         resolveFirst = resolve;
       });
 
-      const executor: OperationExecutor = vi.fn().mockImplementation(
-        () =>
-          firstPromise.then(() => ({ success: true }))
-      );
+      const executor: OperationExecutor = vi
+        .fn()
+        .mockImplementation(() => firstPromise.then(() => ({ success: true })));
       service.registerExecutor('slow_op', executor);
       service.enqueue({ type: 'slow_op', payload: {} });
 

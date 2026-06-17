@@ -10,7 +10,10 @@ import type { LucideProps } from 'lucide-react';
  * `strokeWidth`, `className`, `aria-*`, and any other SVGAttributes.
  */
 export const LinkedInIcon = forwardRef<SVGSVGElement, LucideProps>(
-  ({ size = 24, color = 'currentColor', strokeWidth = 2, className, ...rest }, ref) => (
+  (
+    { size = 24, color = 'currentColor', strokeWidth = 2, className, ...rest },
+    ref
+  ) => (
     <svg
       ref={ref}
       width={size}

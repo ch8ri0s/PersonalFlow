@@ -763,10 +763,14 @@ describe('NetworkSearchService', () => {
         });
 
         // Act
-        const result = await service.getConnectionsByDegree('isolated-entity', 2, {
-          limit: 10,
-          offset: 0,
-        });
+        const result = await service.getConnectionsByDegree(
+          'isolated-entity',
+          2,
+          {
+            limit: 10,
+            offset: 0,
+          }
+        );
 
         // Assert
         expect(result.success).toBe(true);
@@ -792,7 +796,8 @@ describe('NetworkSearchService', () => {
         // Assert
         expect(result.success).toBe(true);
         // Verify source entity is not in connections
-        const connectionIds = result.data?.connections.map((c) => c.entity.id) || [];
+        const connectionIds =
+          result.data?.connections.map((c) => c.entity.id) || [];
         expect(connectionIds).not.toContain(entityId);
       });
 

@@ -113,7 +113,10 @@ describe('EntityQueryRepository.searchScored', () => {
     seed({ id: 'low', name: 'acme low', confidence: 0.05 });
     seed({ id: 'high', name: 'acme high', confidence: 0.9 });
 
-    const results = repo.searchScored({ query: 'acme', confidence_threshold: 0.1 });
+    const results = repo.searchScored({
+      query: 'acme',
+      confidence_threshold: 0.1,
+    });
 
     expect(results.map((r) => r.entity.id)).toEqual(['high']);
   });
@@ -122,7 +125,10 @@ describe('EntityQueryRepository.searchScored', () => {
     seed({ id: 'c', type: 'Contact', name: 'acme contact' });
     seed({ id: 'co', type: 'Company', name: 'acme company' });
 
-    const results = repo.searchScored({ query: 'acme', entity_types: ['Company'] });
+    const results = repo.searchScored({
+      query: 'acme',
+      entity_types: ['Company'],
+    });
 
     expect(results.map((r) => r.entity.id)).toEqual(['co']);
   });

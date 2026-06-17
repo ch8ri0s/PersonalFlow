@@ -17,11 +17,7 @@
     "forceConsistentCasingInFileNames": true,
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
-    "types": [
-      "vitest/globals",
-      "node",
-      "@testing-library/jest-dom/vitest"
-    ],
+    "types": ["vitest/globals", "node", "@testing-library/jest-dom/vitest"],
     "paths": {
       "@/*": ["src/*"]
     }

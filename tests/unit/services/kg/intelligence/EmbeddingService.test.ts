@@ -26,7 +26,14 @@ describe('EmbeddingService', () => {
     db.prepare(
       `INSERT INTO entities (id, type, name, properties, embedding_status, is_current, created_at, updated_at)
        VALUES (?, ?, ?, '{}', ?, 1, ?, ?)`
-    ).run(id, type, name, status, new Date().toISOString(), new Date().toISOString());
+    ).run(
+      id,
+      type,
+      name,
+      status,
+      new Date().toISOString(),
+      new Date().toISOString()
+    );
   };
 
   beforeEach(async () => {
@@ -126,8 +133,14 @@ describe('EmbeddingService', () => {
     });
 
     it('should handle different dimension sizes', async () => {
-      const r384 = await service.generateEmbedding({ text: 't', dimensions: 384 });
-      const r768 = await service.generateEmbedding({ text: 't', dimensions: 768 });
+      const r384 = await service.generateEmbedding({
+        text: 't',
+        dimensions: 384,
+      });
+      const r768 = await service.generateEmbedding({
+        text: 't',
+        dimensions: 768,
+      });
       expect(r384.success).toBe(true);
       expect(r768.success).toBe(true);
     });

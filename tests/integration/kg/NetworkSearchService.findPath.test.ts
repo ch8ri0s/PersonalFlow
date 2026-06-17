@@ -317,7 +317,11 @@ describe('NetworkSearchService.findPath Integration Tests', () => {
     });
 
     it('should handle non-existent entities gracefully', async () => {
-      const result = await service.findPath('non-existent-1', 'non-existent-2', 3);
+      const result = await service.findPath(
+        'non-existent-1',
+        'non-existent-2',
+        3
+      );
 
       expect(result.success).toBe(true);
       expect(result.data?.found).toBe(false);
@@ -526,7 +530,9 @@ describe('NetworkSearchService.findAllPaths Integration Tests', () => {
 
       // Verify sorted by length (shortest first)
       for (let i = 1; i < paths.length; i++) {
-        expect(paths[i].path.length).toBeGreaterThanOrEqual(paths[i - 1].path.length);
+        expect(paths[i].path.length).toBeGreaterThanOrEqual(
+          paths[i - 1].path.length
+        );
       }
 
       // First path should be the shortest (direct: A -> C)
@@ -609,7 +615,9 @@ describe('NetworkSearchService.findAllPaths Integration Tests', () => {
       // Assert
       expect(result.success).toBe(true);
       expect(result.data?.paths[0].relations[0].relation_type).toBe('works_at');
-      expect(result.data?.paths[0].relations[0].properties).toEqual({ job_title: 'Engineer' });
+      expect(result.data?.paths[0].relations[0].properties).toEqual({
+        job_title: 'Engineer',
+      });
     });
   });
 
@@ -647,12 +655,22 @@ describe('NetworkSearchService.findAllPaths Integration Tests', () => {
 
       // Create relations
       for (let i = 0; i < 50; i++) {
-        createRelation(`works-${i}`, `contact-${i}`, `company-${i % 25}`, 'works_at');
+        createRelation(
+          `works-${i}`,
+          `contact-${i}`,
+          `company-${i % 25}`,
+          'works_at'
+        );
       }
 
       // Act
       const startTime = Date.now();
-      const result = await service.findAllPaths('contact-0', 'contact-49', 4, 5);
+      const result = await service.findAllPaths(
+        'contact-0',
+        'contact-49',
+        4,
+        5
+      );
       const duration = Date.now() - startTime;
 
       // Assert

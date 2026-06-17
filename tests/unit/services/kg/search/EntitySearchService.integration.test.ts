@@ -134,7 +134,10 @@ describe('EntitySearchService (real SQLite delegation)', () => {
     seedEntity({ id: 'other', name: 'Friend' });
     seedRelation({ id: 'rel', from: 'e', to: 'other', strength: 0.8 });
 
-    const result = await service.search({ query: 'acme', include_relations: true });
+    const result = await service.search({
+      query: 'acme',
+      include_relations: true,
+    });
 
     expect(result.success).toBe(true);
     const target = result.data!.find((r) => r.entity.id === 'e');
@@ -145,7 +148,10 @@ describe('EntitySearchService (real SQLite delegation)', () => {
     seedEntity({ id: 'c1', type: 'Contact', name: 'John' });
     seedEntity({ id: 'co1', type: 'Company', name: 'Johnson Inc' });
 
-    const result = await service.searchEntities({ type: 'Contact', name_contains: 'John' });
+    const result = await service.searchEntities({
+      type: 'Contact',
+      name_contains: 'John',
+    });
 
     expect(result.success).toBe(true);
     expect(result.data!.map((e) => e.id)).toEqual(['c1']);

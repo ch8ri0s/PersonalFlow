@@ -111,8 +111,12 @@ describe('ContactHydrationService', () => {
 
   it('(a) merges emails/phones/company/meeting_ids into snake_case properties', async () => {
     const contact = insertEntity('Contact', 'Alice');
-    const email = insertEntity('Email', 'alice@x.com', { address: 'alice@x.com' });
-    const phone = insertEntity('Phone', '+14155552671', { number: '+14155552671' });
+    const email = insertEntity('Email', 'alice@x.com', {
+      address: 'alice@x.com',
+    });
+    const phone = insertEntity('Phone', '+14155552671', {
+      number: '+14155552671',
+    });
     const company = insertEntity('Company', 'Acme');
     const meeting = insertEntity('MeetingId', null, { meeting_id: 'm-1' });
 
@@ -141,7 +145,9 @@ describe('ContactHydrationService', () => {
   it('(b) include flags skip the corresponding relation type', async () => {
     const contact = insertEntity('Contact', 'Bob');
     const email = insertEntity('Email', 'bob@x.com', { address: 'bob@x.com' });
-    const phone = insertEntity('Phone', '+14155552671', { number: '+14155552671' });
+    const phone = insertEntity('Phone', '+14155552671', {
+      number: '+14155552671',
+    });
 
     insertRelation(contact, email, 'has_email', { is_primary: true });
     insertRelation(contact, phone, 'has_phone', {});
@@ -212,7 +218,9 @@ describe('ContactHydrationService', () => {
 
   it('(e) getContactRelations returns a populated Map and empty Map for []', async () => {
     const contact = insertEntity('Contact', 'Erin');
-    const email = insertEntity('Email', 'erin@x.com', { address: 'erin@x.com' });
+    const email = insertEntity('Email', 'erin@x.com', {
+      address: 'erin@x.com',
+    });
     insertRelation(contact, email, 'has_email', { is_primary: true });
 
     const populated = await service.getContactRelations([contact]);
@@ -226,13 +234,15 @@ describe('ContactHydrationService', () => {
 
   it('(f) hydrateContact single-entity delegation returns data[0]', async () => {
     const contact = insertEntity('Contact', 'Frank');
-    const email = insertEntity('Email', 'frank@x.com', { address: 'frank@x.com' });
+    const email = insertEntity('Email', 'frank@x.com', {
+      address: 'frank@x.com',
+    });
     insertRelation(contact, email, 'has_email', { is_primary: true });
 
     const result = await service.hydrateContact(asEntity(contact));
     expect(result.success).toBe(true);
-    expect((result.data!.properties as Record<string, any>).emails).toHaveLength(
-      1
-    );
+    expect(
+      (result.data!.properties as Record<string, any>).emails
+    ).toHaveLength(1);
   });
 });

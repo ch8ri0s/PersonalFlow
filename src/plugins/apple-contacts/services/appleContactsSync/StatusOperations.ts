@@ -111,13 +111,14 @@ async function fetchLastSync(
   if (!syncStatesResult.success || !syncStatesResult.data?.length) {
     return undefined;
   }
-  const mostRecent = syncStatesResult.data.reduce((latest, current) => {
+  const [firstState, ...restStates] = syncStatesResult.data;
+  const mostRecent = restStates.reduce((latest, current) => {
     const cur = current.last_synced
       ? new Date(current.last_synced)
       : new Date(0);
     const lat = latest.last_synced ? new Date(latest.last_synced) : new Date(0);
     return cur > lat ? current : latest;
-  });
+  }, firstState);
   return mostRecent.last_synced
     ? new Date(mostRecent.last_synced).toISOString()
     : undefined;

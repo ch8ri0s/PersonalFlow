@@ -19,6 +19,7 @@ import {
   type FieldChange,
   type FieldChanges,
 } from './validation/changeDetection';
+import type { ValidationResult } from './validation/types';
 
 // Types for validation
 export interface ValidationRule {
@@ -30,11 +31,10 @@ export interface ValidationRule {
   message?: string;
 }
 
-export interface ValidationResult {
-  isValid: boolean;
-  message?: string;
-  severity?: 'error' | 'warning' | 'info';
-}
+// ValidationResult is defined in ./validation/types (leaf) to avoid a runtime
+// import cycle with the sibling validators; re-exported here to preserve the
+// public surface for existing consumers.
+export type { ValidationResult };
 
 export interface FieldValidationError {
   field: string;

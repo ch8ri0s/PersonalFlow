@@ -389,12 +389,3 @@ export class RateLimiter {
     logger.debug('Rate limiter destroyed');
   }
 }
-
-// Re-export everything from RateLimiterManager for backward compatibility
-export {
-  RATE_LIMIT_CONFIGS,
-  RateLimiterManager,
-  rateLimiterManager,
-  createRateLimitMiddleware,
-  RateLimit,
-} from './RateLimiterManager';

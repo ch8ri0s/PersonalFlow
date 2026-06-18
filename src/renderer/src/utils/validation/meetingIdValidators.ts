@@ -4,7 +4,7 @@
  * Extracted to reduce complexity in contactValidation.ts
  */
 
-import { ValidationResult } from '../contactValidation';
+import type { ValidationResult } from './types';
 
 /**
  * Validate Zoom meeting ID (9-11 digits with optional hyphens)

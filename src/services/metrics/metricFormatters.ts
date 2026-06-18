@@ -15,7 +15,7 @@ export const buildLabelKey = (
   defaultLabels: MetricLabels
 ): string => {
   const allLabels = { ...defaultLabels, ...labels };
-  const sortedKeys = Object.keys(allLabels).sort();
+  const sortedKeys = Object.keys(allLabels).sort((a, b) => a.localeCompare(b));
   return sortedKeys.map((k) => `${k}="${allLabels[k]}"`).join(',');
 };
 

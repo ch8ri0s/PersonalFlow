@@ -12,6 +12,7 @@ import type { EntityCluster } from '../deduplication/orchestration/ClusteringSer
 import type { DuplicateGroupRepository } from '../../../../repositories/DuplicateGroupRepository';
 import type { DuplicateGroup } from '../../../../repositories/DuplicateGroupRepository';
 import type { DetectDuplicatesResult } from './DuplicateReviewService.types';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../../utils/logger';
 
 export class DuplicateGroupBuilder {
@@ -26,7 +27,7 @@ export class DuplicateGroupBuilder {
   }
 
   generateGroupId(): string {
-    return `dup_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    return `dup_${randomUUID()}`;
   }
 
   private async createDuplicateGroup(

@@ -8,8 +8,8 @@
  * a headless fallback), not on any src/electron module.
  */
 import { app } from 'electron';
-import { join } from 'path';
-import { homedir } from 'os';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 
 // Define paths type
 export interface ApplicationPaths {

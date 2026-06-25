@@ -4,8 +4,8 @@
  * Handles directory creation, permission management, and environment setup
  */
 import { BrowserWindow } from 'electron';
-import { dirname } from 'path';
-import fs from 'fs';
+import { dirname } from 'node:path';
+import fs from 'node:fs';
 import { logger } from '../utils/logger';
 import { paths } from '../config/applicationPaths';
 

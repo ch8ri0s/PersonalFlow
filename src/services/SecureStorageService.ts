@@ -23,7 +23,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { logger } from '../utils/logger';
-import { paths } from '../electron/appSetup';
+import { paths } from '../config/applicationPaths';
 
 // Salt constant — never change this or all existing keys become unreadable.
 const SCRYPT_SALT = 'personalflow-db-key-v1';

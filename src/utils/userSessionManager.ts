@@ -138,7 +138,7 @@ export class UserSessionManager {
    * Create default user for new desktop installation
    */
   private async createDefaultUser(userService: UserService) {
-    const os = await import('os');
+    const os = await import('node:os');
     const { v4: uuidv4 } = await import('uuid');
 
     const osUsername = os.userInfo().username || 'desktop-user';

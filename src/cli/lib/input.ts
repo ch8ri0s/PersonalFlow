@@ -34,15 +34,16 @@ export function readStdin(): string | undefined {
   if (process.stdin.isTTY) return undefined;
   try {
     const chunks: Buffer[] = [];
-    const fd = require('fs').openSync('/dev/stdin', 'r');
+    const fd = require('node:fs').openSync('/dev/stdin', 'r');
     const buf = Buffer.alloc(65536);
     let bytesRead: number;
     while (
-      (bytesRead = require('fs').readSync(fd, buf, 0, buf.length, null)) > 0
+      (bytesRead = require('node:fs').readSync(fd, buf, 0, buf.length, null)) >
+      0
     ) {
       chunks.push(buf.subarray(0, bytesRead));
     }
-    require('fs').closeSync(fd);
+    require('node:fs').closeSync(fd);
     const text = Buffer.concat(chunks).toString('utf-8').trim();
     return text || undefined;
   } catch {

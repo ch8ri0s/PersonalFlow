@@ -4,7 +4,7 @@
  * Handles OAuth2 authentication and LinkedIn API interactions
  * Stores all OAuth data as KG entities (Integration, Setting, Consent)
  */
-import * as crypto from 'crypto';
+import * as crypto from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../types/services';
 import type { Entity } from '../../../services/kg/EntityService.types';

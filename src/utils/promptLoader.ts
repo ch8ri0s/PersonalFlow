@@ -5,9 +5,9 @@
  * Loads and processes YAML prompt files for consistent AI prompting
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
-import { fileURLToPath } from 'url';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
 import { logger } from './logger';
 

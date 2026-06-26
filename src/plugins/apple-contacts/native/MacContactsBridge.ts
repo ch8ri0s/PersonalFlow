@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
-import path from 'path';
-import fs from 'fs';
-import { randomUUID } from 'crypto';
+import { spawn, ChildProcessWithoutNullStreams } from 'node:child_process';
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 
 export interface MacContactsStatus {

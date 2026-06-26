@@ -9,7 +9,7 @@
  * - Verdict logic based on industry thresholds (LM Studio, Ollama, Jan.ai patterns)
  */
 
-import os from 'os';
+import os from 'node:os';
 import { logger } from '../../utils/logger';
 
 // ===== Types =====

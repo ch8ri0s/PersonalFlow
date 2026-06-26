@@ -4,9 +4,9 @@
  * Handles window creation, management, and UI-related functionality
  */
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
-import { join } from 'path';
+import { join } from 'node:path';
 import { logger } from '../utils/logger';
-import fs from 'fs';
+import fs from 'node:fs';
 
 // electron-vite compiles with ESM; the CLI build uses CommonJS where __dirname is a global.
 // Use __dirname directly — it is always defined in the Electron (ESM via electron-vite, which

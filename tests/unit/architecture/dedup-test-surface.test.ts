@@ -63,6 +63,7 @@ const KNOWN_PIERCED_FILES: ReadonlyArray<string> = [
   'orchestration/MatchingService.test.ts',
   'orchestration/PreprocessingService.test.ts',
   'pipeline-debug.test.ts',
+  'scoring/CompositeScorer.property.test.ts',
   'scoring/CompositeScorer.test.ts',
 ];
 

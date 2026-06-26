@@ -22,7 +22,7 @@ import {
 import { app } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
-import { paths } from '../../../electron/appSetup';
+import { paths } from '../../../config/applicationPaths';
 
 export interface KeyPair {
   publicKey: Uint8Array;

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * UI store selectors — stable projections for performance-optimized component
+ * subscriptions.
+ */
+
+import type { UIStore } from './types';
+
+export const selectSidebars = (state: UIStore) => ({
+  details: state.detailsSidebarOpen,
+  enhancement: state.enhancementSidebarOpen,
+  ai: state.aiSidebarOpen,
+  aiAssistant: state.aiAssistantOpen,
+});
+
+export const selectConfirmationModal = (state: UIStore) => ({
+  isOpen: state.confirmationModalOpen,
+  isLoading: state.confirmationModalLoading,
+  options: state.confirmationOptions,
+});
+
+export const selectGlobalLoading = (state: UIStore) => ({
+  loading: state.globalLoading,
+  message: state.loadingMessage,
+});
+
+export const selectDrawer = (state: UIStore) => ({
+  isOpen: state.drawerOpen,
+  entityId: state.selectedEntityId,
+});
+
+export const selectGlobalAddModal = (state: UIStore) => ({
+  isOpen: state.showGlobalAddModal,
+  isSubmitting: state.submittingContact,
+  initialData: state.globalAddModalInitialData,
+});
+
+export const selectGlobalAddCompanyModal = (state: UIStore) => ({
+  isOpen: state.showGlobalAddCompanyModal,
+  initialData: state.globalAddCompanyModalInitialData,
+});
+
+export const selectViewMode = (state: UIStore) => state.viewMode;
+
+export const selectGraphMode = (state: UIStore) => state.graphMode;
+
+export const selectLastClassicRoute = (state: UIStore) =>
+  state.lastClassicRoute;

@@ -18,8 +18,8 @@ vi.mock(
   }
 );
 
-// Mock appSetup paths
-vi.mock('../../../src/electron/appSetup', () => ({
+// Mock application paths
+vi.mock('../../../src/config/applicationPaths', () => ({
   paths: {
     dbPath: '/mock/path/database.db',
   },

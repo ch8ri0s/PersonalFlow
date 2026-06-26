@@ -7,8 +7,8 @@
  * @module MacContactsChangeDetector
  */
 
-import { createHash } from 'crypto';
-import { randomUUID } from 'crypto';
+import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { MacContactRecord } from '../native/MacContactsBridge';
 import type {

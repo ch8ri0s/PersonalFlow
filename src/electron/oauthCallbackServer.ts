@@ -9,8 +9,8 @@
  * Falls back to port 8081, 8082 if 8080 is occupied
  */
 
-import { createServer, IncomingMessage, ServerResponse } from 'http';
-import { URL } from 'url';
+import { createServer, IncomingMessage, ServerResponse } from 'node:http';
+import { URL } from 'node:url';
 import { BrowserWindow } from 'electron';
 import { logger } from '../utils/logger';
 

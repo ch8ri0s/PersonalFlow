@@ -5,9 +5,9 @@
  * This script tests the migration system manually.
  * Run with: node --loader ts-node/esm src/database/migrationsTest.ts
  */
-import path from 'path';
-import { fileURLToPath } from 'url';
-import fs from 'fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { createMigrator } from './migrationConfig';
 import { logger } from '../utils/logger';

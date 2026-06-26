@@ -7,7 +7,7 @@
  * Story 6-8: Offline Operation
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../utils/logger.js';
 import { NetworkStatusService } from './NetworkStatusService.js';
 import { OfflineQueueRepository } from '../repositories/OfflineQueueRepository.js';

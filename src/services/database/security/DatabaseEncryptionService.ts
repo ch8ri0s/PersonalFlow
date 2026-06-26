@@ -5,8 +5,8 @@
  * Uses AES-256 in CBC mode via better-sqlite3-multiple-ciphers
  */
 
-import { randomBytes, pbkdf2Sync } from 'crypto';
-import * as fs from 'fs';
+import { randomBytes, pbkdf2Sync } from 'node:crypto';
+import * as fs from 'node:fs';
 import { logger } from '../../../utils/logger';
 import { secureStorage } from '../../SecureStorageService';
 import { getDatabaseConstructor } from '../../../database/sqliteLoader';
@@ -141,7 +141,7 @@ export class DatabaseEncryptionService {
    * @param dbPath Path to the database file
    */
   async isDatabaseEncrypted(dbPath: string): Promise<boolean> {
-    const fs = require('fs').promises;
+    const fs = require('node:fs').promises;
 
     try {
       const buffer = await this.readDatabaseHeader(fs, dbPath);
@@ -249,7 +249,7 @@ export class DatabaseEncryptionService {
     progressCallback?: (percent: number, message: string) => void
   ): Promise<void> {
     const DatabaseConstructor = getDatabaseConstructor();
-    const fs = require('fs');
+    const fs = require('node:fs');
 
     if (fs.existsSync(targetPath)) {
       fs.unlinkSync(targetPath);

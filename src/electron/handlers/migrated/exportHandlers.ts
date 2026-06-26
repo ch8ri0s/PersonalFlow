@@ -5,7 +5,7 @@
  *
  * Handles contact export to vCard and CSV formats with file dialog integration.
  */
-import * as path from 'path';
+import * as path from 'node:path';
 import { dialog, app } from 'electron';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { ExportHandlerServices } from './export-services.types';

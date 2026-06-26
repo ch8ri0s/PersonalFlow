@@ -5,7 +5,7 @@
  * Helper functions for database encryption operations
  */
 
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 import { logger } from '../../../utils/logger';
 import { getDatabaseConstructor } from '../../../database/sqliteLoader';
 import type { DatabaseEncryptionService } from '../../../services/database/security/DatabaseEncryptionService';

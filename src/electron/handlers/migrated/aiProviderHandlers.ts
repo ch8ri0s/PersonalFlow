@@ -5,8 +5,8 @@
  * for the multi-tier LLM provider system (Story 29.4)
  */
 import { app, BrowserWindow } from 'electron';
-import * as fs from 'fs/promises';
-import * as path from 'path';
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
 import { z } from 'zod';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { AiProviderHandlerServices } from './ai-provider-services.types';

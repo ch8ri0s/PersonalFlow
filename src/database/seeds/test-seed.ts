@@ -7,7 +7,7 @@
  */
 
 import * as Database from 'better-sqlite3';
-import { join } from 'path';
+import { join } from 'node:path';
 import { nanoid } from 'nanoid';
 
 const TEST_DB_PATH =

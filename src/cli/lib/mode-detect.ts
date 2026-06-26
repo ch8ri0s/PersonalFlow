@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 
-import http from 'http';
+import http from 'node:http';
 import type { Mode } from './output';
 
 /** Default port for the PersonalFLOW app HTTP server. */

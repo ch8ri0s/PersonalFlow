@@ -4,8 +4,8 @@
  * Centralized AI/LLM Configuration for PersonalFlow CRM
  * Single source of truth for all AI provider settings and runtime switching
  */
-import { readFileSync, existsSync } from 'fs';
-import { join } from 'path';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 export type AIProvider =
   | 'openai'

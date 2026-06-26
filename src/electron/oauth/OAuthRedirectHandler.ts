@@ -12,8 +12,8 @@
  */
 
 import { app, dialog } from 'electron';
-import * as http from 'http';
-import { AddressInfo } from 'net';
+import * as http from 'node:http';
+import { AddressInfo } from 'node:net';
 import { logger } from '../../utils/logger';
 import { parseLinkedinImportUrl } from '../../plugins/linkedin/linkedinDeepLinkHandler';
 

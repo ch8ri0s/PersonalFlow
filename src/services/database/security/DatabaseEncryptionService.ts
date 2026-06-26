@@ -11,7 +11,7 @@ import { logger } from '../../../utils/logger';
 import { secureStorage } from '../../SecureStorageService';
 import { getDatabaseConstructor } from '../../../database/sqliteLoader';
 import * as MigrationHelper from './helpers/DatabaseMigrationHelper';
-import { paths } from '../../../electron/appSetup';
+import { paths } from '../../../config/applicationPaths';
 
 export interface EncryptionConfig {
   algorithm?: 'sqlcipher' | 'chacha20' | 'aes256cbc';

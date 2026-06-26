@@ -9,9 +9,9 @@
  * Story 32.1, refactored in A1.3
  */
 
-import { join, dirname } from 'path';
-import { homedir } from 'os';
-import { existsSync, mkdirSync } from 'fs';
+import { join, dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { existsSync, mkdirSync } from 'node:fs';
 import type { ServiceContainer } from './types';
 import type { McpServices } from '../core/composition/types';
 

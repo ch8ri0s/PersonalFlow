@@ -13,9 +13,9 @@
  * - POST /api/linkedin/contacts/batch     → Batch contact import
  */
 
-import { IncomingMessage, ServerResponse } from 'http';
-import { URL } from 'url';
-import { randomUUID, timingSafeEqual } from 'crypto';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { URL } from 'node:url';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 
 import type {

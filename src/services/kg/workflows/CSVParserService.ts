@@ -6,7 +6,7 @@
  * Feature: 001-csv-bulk-import
  */
 
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 import * as Papa from 'papaparse';
 import chardet from 'chardet';
 import { BaseService } from '../../BaseService';
@@ -25,7 +25,7 @@ import {
   getFileSize,
 } from '../../../utils/csvUtils';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import * as path from 'path';
+import * as path from 'node:path';
 
 export class CSVParserService extends BaseService {
   constructor(db: DatabaseService, repositoryManager: RepositoryManager) {

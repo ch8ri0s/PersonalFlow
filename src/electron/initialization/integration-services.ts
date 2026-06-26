@@ -241,7 +241,7 @@ function buildElectronContext(
       },
       getResourcePath: async (...segments) => {
         const { app } = await import('electron');
-        const pathMod = await import('path');
+        const pathMod = await import('node:path');
         const basePath = app.isPackaged
           ? process.resourcesPath
           : app.getAppPath();

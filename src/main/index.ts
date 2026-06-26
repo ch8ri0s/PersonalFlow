@@ -49,9 +49,9 @@ import {
   stopOAuthCallbackServer,
 } from '../electron/oauthCallbackServer';
 import InitializationManager from './initialization/InitializationManager';
-import * as path from 'path';
+import * as path from 'node:path';
 import * as semver from 'semver';
-import { rmSync } from 'fs';
+import { rmSync } from 'node:fs';
 
 const isDev =
   !app.isPackaged ||
@@ -111,7 +111,7 @@ let mainWindow: BrowserWindow | null = null;
  */
 function setupDevelopmentDockIcon(): void {
   if (process.platform === 'darwin' && isDev) {
-    const fs = require('fs');
+    const fs = require('node:fs');
     const iconPath = path.join(process.cwd(), 'assets', 'icon-dev.png');
     if (fs.existsSync(iconPath)) {
       app.dock?.setIcon(iconPath);

@@ -14,7 +14,7 @@
  * - Cleanup operations on relationship deletion
  */
 
-import { EventEmitter } from 'events';
+import { EventEmitter } from 'node:events';
 import type { Relation } from '../RelationshipService.types';
 import { logger } from '../../../utils/logger';
 

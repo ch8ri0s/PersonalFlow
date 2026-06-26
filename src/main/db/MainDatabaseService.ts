@@ -14,7 +14,7 @@ import { paths } from '../../electron/appSetup';
 import { createMigrator } from '../../database/migrationConfig';
 import { SecurityValidator } from '../../utils/securityValidation';
 import { DatabaseEncryptionService } from '../../services/database/security/DatabaseEncryptionService';
-import { performance } from 'perf_hooks';
+import { performance } from 'node:perf_hooks';
 import {
   shouldMigrateToEncrypted,
   performEncryptionMigration,

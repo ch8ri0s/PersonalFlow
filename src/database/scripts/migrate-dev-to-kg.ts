@@ -8,8 +8,8 @@
 /* eslint-disable no-console, max-lines-per-function, complexity, sonarjs/cognitive-complexity */
 
 import * as Database from 'better-sqlite3';
-import { join } from 'path';
-import { homedir } from 'os';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 import { nanoid } from 'nanoid';
 
 const dbPath =

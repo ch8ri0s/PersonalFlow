@@ -6,8 +6,8 @@
  */
 
 import { app } from 'electron';
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { connectorRegistry } from '../services/kg/integrations/connectors/ConnectorRegistry';
 import { logger } from '../utils/logger';
 import type { EntityService } from '../services/kg/EntityService.types';

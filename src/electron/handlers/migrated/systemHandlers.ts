@@ -4,7 +4,7 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { shell, app } from 'electron';
-import * as path from 'path';
+import * as path from 'node:path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SystemHandlerServices } from './system-services.types';
 import { schemas } from '../../validation/schemas';

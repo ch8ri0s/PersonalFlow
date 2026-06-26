@@ -18,7 +18,7 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityType } from '../EntityService.types';
 import type { InsightGeneration } from '../IntelligenceService.types';
 import { safeExecute } from '../../../utils/modernErrorHandling';
-import * as crypto from 'crypto';
+import * as crypto from 'node:crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { isCompany, isContact, isMeeting } from '../entityType';
 

@@ -279,7 +279,7 @@ export class BulkImportCSV {
         }
 
         const Papa = await import('papaparse');
-        const fs = await import('fs');
+        const fs = await import('node:fs');
         const fileContent = fs.readFileSync(filePath, 'utf8');
         const fullParseResult = Papa.parse<Record<string, string>>(
           fileContent,

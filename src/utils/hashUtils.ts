@@ -10,7 +10,7 @@
  * @see specs/008-golden-record-hash/research.md for algorithm decisions
  */
 
-import { createHash } from 'crypto';
+import { createHash } from 'node:crypto';
 
 /**
  * Length of truncated hash (16 hex chars = 64 bits)

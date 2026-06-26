@@ -8,7 +8,7 @@
  * @module WriteBackQueueService
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type {
   WriteBackQueueRepository,

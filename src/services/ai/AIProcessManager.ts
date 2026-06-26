@@ -28,7 +28,7 @@ import {
   AIRequestTimeoutError,
 } from './AIProcessManager.types';
 import { app } from 'electron';
-import { join } from 'path';
+import { join } from 'node:path';
 
 /**
  * Default configuration values

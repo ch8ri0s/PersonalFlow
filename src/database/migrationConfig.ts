@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { Umzug } from 'umzug';
-import * as path from 'path';
-import * as fs from 'fs';
+import * as path from 'node:path';
+import * as fs from 'node:fs';
 import type BetterSqlite3 from 'better-sqlite3';
 import { logger } from '../utils/logger';
 

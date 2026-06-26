@@ -9,8 +9,8 @@
  *   npm run migration:pending
  *   npm run migration:executed
  */
-import { join } from 'path';
-import { homedir } from 'os';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
 import * as Database from 'better-sqlite3-multiple-ciphers';
 import { createMigrator, createMigrationFile } from './migrationConfig';
 import { safeExecute } from '../utils/modernErrorHandling';

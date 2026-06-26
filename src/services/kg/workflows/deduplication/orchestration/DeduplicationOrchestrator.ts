@@ -6,7 +6,7 @@
  * specialized services into a unified workflow.
  */
 
-import { EventEmitter } from 'events';
+import { EventEmitter } from 'node:events';
 import type { Entity, EntityType } from '../../../../../types/kg';
 import type { ServiceResult } from '../../../../../types/services';
 import type { EntityCluster } from './ClusteringService';

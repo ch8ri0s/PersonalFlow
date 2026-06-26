@@ -6,7 +6,7 @@
  * Feature: 001-csv-bulk-import
  */
 
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 import type { CountryCode } from 'libphonenumber-js';
 
 import { BaseService } from '../../BaseService';

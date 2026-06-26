@@ -196,6 +196,48 @@ export default [
     },
   },
 
+  // Node.js built-in modules must use the `node:` protocol specifier
+  // (Sonar typescript:S7772). Scoped to src/ — the src/ tree was codemodded;
+  // tests/ and scripts/ are intentionally out of scope for now. This block
+  // repeats the base no-restricted-imports patterns because flat config
+  // replaces — not merges — the same rule key (see the plugin block below,
+  // which carries its own copy of the builtin regex for src/plugins/**).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                '**/ContactService.original',
+                '**/GmailAuthenticationService.original',
+              ],
+              message:
+                'Legacy duplicate detected. Use the unified service module instead.',
+            },
+            {
+              group: [
+                '**/IEntityRepository',
+                '**/repositories/interfaces/IEntityRepository',
+              ],
+              importNames: ['Entity'],
+              message:
+                'Import Entity from src/types/kg/entity.types (the canonical Knowledge Graph shape). IEntityRepository no longer exports an Entity symbol.',
+            },
+            {
+              regex:
+                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+              message:
+                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). It cannot be shadowed by a userland package and skips the node_modules resolution step. (Sonar typescript:S7772)",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Renderer IPC gate — renderer code must go through typed clients in
   // `src/renderer/src/ipc/*` instead of touching the preload-injected
   // `window.kg` API directly. Every call site (including the raw
@@ -354,6 +396,12 @@ export default [
               group: ['**/utils/keychain*'],
               message:
                 'Plugins must use ctx.secureStorage instead of importing keychain directly.',
+            },
+            {
+              regex:
+                '^(assert|async_hooks|buffer|child_process|cluster|console|constants|crypto|dgram|diagnostics_channel|dns|domain|events|fs|http|http2|https|inspector|module|net|os|path|perf_hooks|process|punycode|querystring|readline|repl|stream|string_decoder|sys|timers|tls|trace_events|tty|url|util|v8|vm|wasi|worker_threads|zlib)(/.+)?$',
+              message:
+                "Use the node: protocol for Node.js built-ins (e.g. 'node:path' instead of 'path'). (Sonar typescript:S7772)",
             },
           ],
         },

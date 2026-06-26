@@ -6,7 +6,7 @@
 import log from 'electron-log';
 import { Logger, LogOptions } from '../types/logger';
 import { app } from 'electron';
-import * as path from 'path';
+import * as path from 'node:path';
 
 // Configure electron-log
 function configureElectronLog(): void {

@@ -18,10 +18,10 @@ import {
   scrypt,
   createCipheriv,
   createDecipheriv,
-} from 'crypto';
+} from 'node:crypto';
 import { app } from 'electron';
-import * as fs from 'fs';
-import * as path from 'path';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { paths } from '../../../config/applicationPaths';
 
 export interface KeyPair {
@@ -306,8 +306,8 @@ export class E2EEncryptionService extends BaseService {
     const parts = [
       process.platform,
       process.arch,
-      require('os').hostname(),
-      require('os').homedir(),
+      require('node:os').hostname(),
+      require('node:os').homedir(),
       userDataPath,
     ];
     return createHash('sha256').update(parts.join('|')).digest('hex');

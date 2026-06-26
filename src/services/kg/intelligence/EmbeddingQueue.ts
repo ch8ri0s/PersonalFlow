@@ -9,7 +9,7 @@
  * - Background processing without blocking UI
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import type { ServiceResult } from '../../../types/services';
 import { getAIConfigDefaults } from '../../../config/ai.config';
 import { logger } from '../../../utils/logger';

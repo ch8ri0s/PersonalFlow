@@ -18,10 +18,10 @@ import {
   createDecipheriv,
   scrypt,
   createHash,
-} from 'crypto';
-import { execFileSync } from 'child_process';
-import * as fs from 'fs';
-import * as path from 'path';
+} from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { logger } from '../utils/logger';
 import { paths } from '../config/applicationPaths';
 

@@ -6,7 +6,7 @@
  * Supports vCard 4.0 (RFC 6350) and CSV with field selection.
  * Uses chunked processing for large exports with progress callbacks.
  */
-import { promises as fsPromises } from 'fs';
+import { promises as fsPromises } from 'node:fs';
 import { DatabaseService as DatabaseBaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';

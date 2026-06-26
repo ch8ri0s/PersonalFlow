@@ -3,66 +3,15 @@
  * App setup and initialization module
  * Handles directory creation, permission management, and environment setup
  */
-import { app, BrowserWindow } from 'electron';
-import { join, dirname } from 'path';
-import { homedir } from 'os';
-import fs from 'fs';
+import { BrowserWindow } from 'electron';
+import { dirname } from 'node:path';
+import fs from 'node:fs';
 import { logger } from '../utils/logger';
+import { paths } from '../config/applicationPaths';
 
-// Define paths type
-interface ApplicationPaths {
-  userDataPath: string;
-  dbPath: string;
-  encryptionKeyPath: string;
-  modelsCachePath: string;
-  exportsPath: string;
-  backupsPath: string;
-  logsPath: string;
-  notesPath: string;
-}
-
-/**
- * Paths configuration for the application
- * Note: userDataPath is initialized lazily to avoid calling app.getPath before app is ready
- */
-export const paths: ApplicationPaths = {
-  get userDataPath() {
-    // Allow E2E tests to override userData path
-    if (process.env.ELECTRON_USER_DATA) {
-      return process.env.ELECTRON_USER_DATA;
-    }
-    // Headless mode (MCP server, tests) — app is not available
-    try {
-      return app.getPath('userData');
-    } catch {
-      return join(homedir(), '.personalflow', 'data');
-    }
-  },
-  get dbPath() {
-    // Use separate database for development vs production
-    const isDev = process.env.NODE_ENV === 'development';
-    const dbName = isDev ? 'database-dev.db' : 'database.db';
-    return join(this.userDataPath, dbName);
-  },
-  get encryptionKeyPath() {
-    return join(this.userDataPath, 'encryption.key');
-  },
-  get modelsCachePath() {
-    return join(this.userDataPath, 'models');
-  },
-  get exportsPath() {
-    return join(this.userDataPath, 'exports');
-  },
-  get backupsPath() {
-    return join(this.userDataPath, 'backups');
-  },
-  get logsPath() {
-    return join(this.userDataPath, 'logs');
-  },
-  get notesPath() {
-    return join(this.userDataPath, 'notes');
-  },
-};
+// Re-exported (from the layer-neutral config module imported above) so existing
+// `./appSetup` importers keep working; services import it from src/config.
+export { paths };
 
 /**
  * Setup development environment if needed

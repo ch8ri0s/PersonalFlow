@@ -27,8 +27,8 @@ vi.mock('child_process', () => ({
     ),
 }));
 
-// Mock appSetup paths
-vi.mock('../../../src/electron/appSetup', () => ({
+// Mock application paths
+vi.mock('../../../src/config/applicationPaths', () => ({
   paths: {
     encryptionKeyPath: '/tmp/test-personalflow/.encryption.key',
     dbPath: '/tmp/test-personalflow/database.db',

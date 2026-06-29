@@ -8,7 +8,7 @@ import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { ServiceResult } from '../../../../types/services';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem, BulkImportOptions } from './types';
-import type { BulkImportResult } from '../BulkImportService';
+import type { BulkImportResult } from '../bulkImport/BulkImportTypes';
 
 export interface CSVImportSummary {
   session_id: string;

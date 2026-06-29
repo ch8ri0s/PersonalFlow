@@ -25,7 +25,10 @@
 
 import { randomUUID } from 'node:crypto';
 import type { ServiceResult } from '../../types/services';
-import type { ApplyDiffDeps, ObservationWriteLike } from './linkedinTabDiff';
+import type {
+  ApplyDiffDeps,
+  ObservationWriteLike,
+} from './linkedinTabDiffDeps';
 
 /** Identity of the contact-entity-level fields handled by Story 44.4. */
 export type ContactScalarField = 'headline' | 'location';

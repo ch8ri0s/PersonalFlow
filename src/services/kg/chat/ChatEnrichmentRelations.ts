@@ -9,10 +9,7 @@
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { extractCompany as parseCompany } from './ChatEnrichmentParsers';
-import type {
-  EnrichmentResult,
-  RelationProposal,
-} from './ChatEnrichmentService';
+import type { EnrichmentResult, RelationProposal } from './ChatEnrichmentTypes';
 
 export interface EntityServiceLite {
   createEntity(

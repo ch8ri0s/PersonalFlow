@@ -5,7 +5,7 @@
  */
 
 import { escapeAppleScriptString } from './applescript-executor';
-import type { MacContact } from '../MacContactsBridgeAppleScript';
+import type { MacContact } from './contact-parser';
 
 /**
  * Build AppleScript commands for adding emails to a contact

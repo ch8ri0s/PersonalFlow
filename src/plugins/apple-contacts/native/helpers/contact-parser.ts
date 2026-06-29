@@ -5,7 +5,15 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type { MacContact } from '../MacContactsBridgeAppleScript';
+import type { AppleContact } from '../../types/AppleContactsSyncService.types';
+
+/**
+ * Native AppleScript bridge contact shape. Structurally identical to the
+ * sync-service `AppleContact`, so it aliases that single canonical definition
+ * rather than duplicating the field list. Re-exported from
+ * MacContactsBridgeAppleScript for backward compatibility.
+ */
+export type MacContact = AppleContact;
 
 /**
  * Parse label:value pairs from a comma-separated string

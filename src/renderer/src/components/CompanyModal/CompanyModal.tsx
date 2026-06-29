@@ -20,22 +20,13 @@ import { Loader2 } from 'lucide-react';
 import { CompanyForm } from './CompanyForm';
 import { DuplicateWarning } from './DuplicateWarning';
 import { useCompanyForm } from './useCompanyForm';
+import type { CreatedCompany } from './useCompanyForm';
 import { useTranslation } from '../../hooks';
 import type { CompanyFormData } from './companyFormSchema';
 
-/**
- * Company entity returned from creation
- */
-export interface CreatedCompany {
-  id: string;
-  type: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  location?: string;
-  description?: string;
-  notes?: string;
-}
+// CreatedCompany is defined in useCompanyForm (which owns the creation flow)
+// and re-exported here for backward compatibility.
+export type { CreatedCompany };
 
 /**
  * Props for CompanyModal

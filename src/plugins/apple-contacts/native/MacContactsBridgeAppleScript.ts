@@ -12,6 +12,7 @@ import {
   escapeAppleScriptString,
 } from './helpers/applescript-executor';
 import { parseAppleScriptContacts } from './helpers/contact-parser';
+import type { MacContact } from './helpers/contact-parser';
 import {
   buildEmailScript,
   buildPhoneScript,
@@ -19,40 +20,9 @@ import {
   buildContactMethodUpdateCommands,
 } from './helpers/script-builders';
 
-export interface MacContact {
-  identifier: string;
-  givenName?: string;
-  familyName?: string;
-  middleName?: string;
-  organizationName?: string;
-  jobTitle?: string;
-  departmentName?: string;
-  emailAddresses?: Array<{
-    label: string;
-    value: string;
-  }>;
-  phoneNumbers?: Array<{
-    label: string;
-    value: string;
-  }>;
-  postalAddresses?: Array<{
-    label: string;
-    street?: string;
-    city?: string;
-    state?: string;
-    postalCode?: string;
-    country?: string;
-  }>;
-  urlAddresses?: Array<{
-    label: string;
-    value: string;
-  }>;
-  birthday?: Date;
-  note?: string;
-  imageData?: Buffer;
-  creationDate?: Date;
-  modificationDate?: Date;
-}
+// MacContact is defined in the contact-parser helper (which produces it) and
+// re-exported here for backward compatibility, breaking an import cycle.
+export type { MacContact } from './helpers/contact-parser';
 
 export interface ContactsPermission {
   status: 'notDetermined' | 'restricted' | 'denied' | 'authorized';

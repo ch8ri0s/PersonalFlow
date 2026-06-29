@@ -6,7 +6,34 @@
 
 import { z } from 'zod';
 import { logger } from '../logger';
-import { JsonParseError, JsonValidationError } from '../jsonValidation';
+
+/**
+ * Error thrown when JSON parsing fails
+ */
+export class JsonParseError extends Error {
+  constructor(
+    message: string,
+    public readonly originalError?: Error,
+    public readonly invalidData?: string
+  ) {
+    super(message);
+    this.name = 'JsonParseError';
+  }
+}
+
+/**
+ * Error thrown when JSON schema validation fails
+ */
+export class JsonValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly validationErrors: z.ZodError,
+    public readonly invalidData?: unknown
+  ) {
+    super(message);
+    this.name = 'JsonValidationError';
+  }
+}
 
 /**
  * Handle null/undefined input with appropriate defaults

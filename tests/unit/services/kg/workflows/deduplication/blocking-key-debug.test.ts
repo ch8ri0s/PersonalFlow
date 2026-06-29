@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { ContactDeduplicationStrategy } from '../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
 import { generateLastNameBlockingKeys } from '../../../../../../src/utils/helpers/blockingKeys';
-import { generateBlockingKeys } from '../../../../../../src/utils/normalizationUtils';
+import { generateBlockingKeys } from '../../../../../../src/utils/helpers/blockingKeys';
 
 describe('Blocking Key Debug', () => {
   // Exact data from database for Roger Federer contacts

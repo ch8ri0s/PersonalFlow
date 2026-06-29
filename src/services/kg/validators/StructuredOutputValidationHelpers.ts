@@ -11,7 +11,7 @@ import {
   LinkedInProfileSchema,
   CompanyDataSchema,
   type ValidationResult,
-} from '../StructuredOutputValidator';
+} from './StructuredOutputSchemas';
 
 /**
  * Validate relationship data

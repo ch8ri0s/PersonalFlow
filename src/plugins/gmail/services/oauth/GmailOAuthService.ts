@@ -1,36 +1,30 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
-/* eslint-disable max-lines -- The OAuth lifecycle (start, callback, refresh
-   coordination, expiry math, keychain I/O for tokens, consent records,
-   revocation) is one cohesive concern and exceeds the 500-LOC ceiling.
-   The split is now complete: Phase A/C/D lifted pure helpers (PKCE,
-   token-refresh HTTP, config builder) into `gmailOAuthHelpers`; Phase E
-   composed in `GmailOAuthStateStore` for in-flight state. What remains
-   here is the keychain-bound token store + refresh coordinator +
-   integration-entity + consent lifecycle — all of which share the same
-   `this` deps and live together by design. */
 /**
  * Gmail OAuth Service — stateful sub-service extracted from GmailService.
  *
  * Phase B of the GmailService god-class split. Owns every OAuth concern that
- * touches instance state — the keychain handle, the redirect handler, and the
- * single-flight `refreshPromise` map that deduplicates concurrent token
- * refreshes. {@link GmailService} now keeps a single instance of this class
- * and delegates its OAuth surface verbatim, so the public API is byte
- * identical with the pre-split version.
+ * touches instance state — the redirect handler and the single-flight
+ * `refreshPromise` map that deduplicates concurrent token refreshes.
+ * {@link GmailService} now keeps a single instance of this class and delegates
+ * its OAuth surface verbatim, so the public API is byte identical with the
+ * pre-split version.
  *
- * Pure helpers (PKCE, auth-URL build, token-exchange POST, userinfo fetch)
- * still live in `./gmailOAuthHelpers`. Shared OAuth types still live in
- * `./gmailOAuthTypes` and are re-exported from `GmailService.ts` for any
- * caller that imported them from the original location.
+ * Self-contained internals live in siblings the class delegates to:
+ *   - Pure helpers (PKCE, auth-URL build, token-exchange POST, userinfo
+ *     fetch, token-refresh HTTP, config builder) in `./gmailOAuthHelpers`.
+ *   - Keychain-bound token serialization in `./GmailOAuthTokenStore`.
+ *   - Integration/consent entity provisioning + Google revocation in
+ *     `./gmailOAuthEntities`.
+ *   - In-flight OAuth state in `./GmailOAuthStateStore`.
+ * Shared OAuth types still live in `./gmailOAuthTypes` and are re-exported
+ * from `GmailService.ts` for any caller that imported them from the original
+ * location.
  */
 
 import { shell } from 'electron';
 import { logger } from '../../../../utils/logger.js';
 import type { ServiceResult } from '../../../../types/services';
-import type {
-  EntityService,
-  Entity,
-} from '../../../../services/kg/EntityService.types';
+import type { EntityService } from '../../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../../core/types';
 import { OAuthRedirectHandler } from '../../../../electron/oauth/OAuthRedirectHandler.js';
@@ -44,14 +38,22 @@ import {
   getGmailUserInfo,
   performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
-import type { OAuthConfig, OAuthTokens } from './gmailOAuthTypes';
+import type { OAuthTokens } from './gmailOAuthTypes';
 import { GmailOAuthStateStore } from './GmailOAuthStateStore';
+import { GmailOAuthTokenStore } from './GmailOAuthTokenStore';
+import {
+  createConsentEntity,
+  createIntegrationEntity,
+  revokeConsent,
+  revokeGoogleToken,
+} from './gmailOAuthEntities';
 
 export class GmailOAuthService {
   private entityService: EntityService;
   private secureStorage: SecureStorage;
   private redirectHandler: OAuthRedirectHandler;
   private readonly oauthStateStore: GmailOAuthStateStore;
+  private readonly tokenStore: GmailOAuthTokenStore;
   private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
     new Map();
 
@@ -72,6 +74,7 @@ export class GmailOAuthService {
       secureStorage,
       settingsService
     );
+    this.tokenStore = new GmailOAuthTokenStore(secureStorage);
   }
 
   /**
@@ -114,38 +117,7 @@ export class GmailOAuthService {
       }
 
       // Reuse existing Integration entity or create a new one
-      let integration: Entity;
-      const existing = await this.entityService.queryEntities({
-        type: 'Integration',
-        properties: { provider: 'gmail' },
-      });
-      if (
-        existing.success &&
-        existing.data?.entities &&
-        existing.data.entities.length > 0
-      ) {
-        integration = existing.data.entities[0];
-        await this.entityService.updateEntity(integration.id, {
-          client_id: config.client_id,
-          // client_secret stored in keychain, NOT in entity properties
-          redirect_uri: config.redirect_uri,
-          scopes: config.scopes,
-          status: 'pending',
-        });
-        // Update client_secret in keychain
-        if (config.client_secret) {
-          await this.secureStorage.setPassword(
-            'personalflow-gmail-client-secret',
-            integration.id,
-            config.client_secret
-          );
-        }
-        logger.info('Reusing existing Integration entity', {
-          integration_id: integration.id.substring(0, 8) + '...',
-        });
-      } else {
-        integration = await this.createIntegrationEntity(config);
-      }
+      const integration = await this.resolveIntegrationEntity(config);
 
       // Generate secure state and PKCE (RFC 8252 Section 8.1)
       const state = generateSecureToken();
@@ -304,7 +276,7 @@ export class GmailOAuthService {
 
       // Store tokens securely in system keychain
       logger.debug('Storing tokens in keychain...');
-      await this.storeTokens(stateData.integration_id, tokens);
+      await this.tokenStore.store(stateData.integration_id, tokens);
       logger.debug('Tokens stored successfully');
 
       // Get user info
@@ -325,7 +297,7 @@ export class GmailOAuthService {
 
       // Create consent record
       logger.debug('Creating consent entity...');
-      await this.createConsentEntity(config.scopes);
+      await createConsentEntity(this.entityService, config.scopes);
       logger.debug('Consent entity created');
 
       // Clean up temporary state
@@ -371,7 +343,7 @@ export class GmailOAuthService {
       }
 
       // Get current tokens from keychain
-      const currentTokens = await this.getTokensFromKeychain(integration_id);
+      const currentTokens = await this.tokenStore.get(integration_id);
       if (!currentTokens) {
         throw new Error('No tokens found in keychain');
       }
@@ -401,7 +373,7 @@ export class GmailOAuthService {
       );
 
       // Update tokens in keychain
-      await this.storeTokens(integration_id, newTokens);
+      await this.tokenStore.store(integration_id, newTokens);
 
       return {
         success: true,
@@ -424,7 +396,7 @@ export class GmailOAuthService {
   async isAuthenticated(integration_id: string): Promise<boolean> {
     try {
       // Get tokens from keychain
-      const tokens = await this.getTokensFromKeychain(integration_id);
+      const tokens = await this.tokenStore.get(integration_id);
       if (!tokens) {
         return false;
       }
@@ -456,15 +428,11 @@ export class GmailOAuthService {
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
     try {
       // Revoke token at Google (best-effort, don't block disconnect)
-      await this.revokeGoogleToken(integration_id);
+      const tokens = await this.tokenStore.get(integration_id);
+      await revokeGoogleToken(tokens);
 
       // Delete tokens from keychain
-      const service = 'personalflow-gmail-oauth';
-      const account = integration_id;
-      await this.secureStorage.deletePassword(service, account);
-      logger.info('OAuth tokens deleted from keychain', {
-        integration_id: integration_id.substring(0, 8) + '...',
-      });
+      await this.tokenStore.delete(integration_id);
 
       // Update integration status
       await this.entityService.updateEntity(integration_id, {
@@ -473,7 +441,7 @@ export class GmailOAuthService {
       });
 
       // Revoke consent
-      await this.revokeConsent();
+      await revokeConsent(this.entityService);
 
       return { success: true };
     } catch (error) {
@@ -499,7 +467,7 @@ export class GmailOAuthService {
       }
 
       // Get tokens from keychain
-      const tokens = await this.getTokensFromKeychain(integration_id);
+      const tokens = await this.tokenStore.get(integration_id);
       if (!tokens) {
         throw new Error('No tokens found in keychain');
       }
@@ -546,134 +514,46 @@ export class GmailOAuthService {
   // Private helper methods
 
   /**
-   * Revoke Google OAuth token (best-effort).
-   * Called before deleting local tokens on disconnect.
+   * Reuse an existing Gmail Integration entity (refreshing its config) or
+   * create a fresh one. Mirrors the prior inline branch verbatim.
    */
-  private async revokeGoogleToken(integration_id: string): Promise<void> {
-    try {
-      const tokens = await this.getTokensFromKeychain(integration_id);
-      if (!tokens?.access_token) return;
-
-      const token = tokens.refresh_token || tokens.access_token;
-      const response = await fetch(
-        `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        }
-      );
-
-      if (response.ok) {
-        logger.info('Google OAuth token revoked successfully');
-      } else {
-        logger.warn('Google token revocation returned non-OK status', {
-          status: response.status,
-        });
-      }
-    } catch (error) {
-      logger.warn(
-        'Google token revocation failed (proceeding with disconnect)',
-        {
-          error: error instanceof Error ? error.message : String(error),
-        }
-      );
-    }
-  }
-
-  private async createIntegrationEntity(config: OAuthConfig): Promise<Entity> {
-    const result = await this.entityService.createEntity('Integration', {
-      integration_type: 'gmail',
-      client_id: config.client_id,
-      // client_secret stored in keychain, NOT in entity properties
-      redirect_uri: config.redirect_uri,
-      scopes: config.scopes,
-      status: 'pending',
-      provider: 'gmail',
+  private async resolveIntegrationEntity(
+    config: ReturnType<typeof buildGmailOAuthConfig>
+  ): Promise<import('../../../../services/kg/EntityService.types').Entity> {
+    const existing = await this.entityService.queryEntities({
+      type: 'Integration',
+      properties: { provider: 'gmail' },
     });
-
-    // Store client_secret securely in keychain (not in plaintext SQLite)
-    if (config.client_secret && result.success && result.data) {
-      await this.secureStorage.setPassword(
-        'personalflow-gmail-client-secret',
-        result.data.id,
-        config.client_secret
-      );
-    }
-
-    if (!result.success || !result.data) {
-      throw new Error('Failed to create integration entity');
-    }
-
-    return result.data;
-  }
-
-  private async storeTokens(
-    integration_id: string,
-    tokens: OAuthTokens
-  ): Promise<void> {
-    // Store tokens in system keychain (macOS Keychain, Windows Credential Vault, etc.)
-    // This is more secure than SQLite as it uses OS-level encryption
-    const service = 'personalflow-gmail-oauth';
-    const account = integration_id;
-    const tokenData = JSON.stringify(tokens);
-
-    await this.secureStorage.setPassword(service, account, tokenData);
-    logger.info('OAuth tokens stored securely in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...',
-    });
-  }
-
-  private async getTokensFromKeychain(
-    integration_id: string
-  ): Promise<OAuthTokens | null> {
-    const service = 'personalflow-gmail-oauth';
-    const account = integration_id;
-
-    const tokenData = await this.secureStorage.getPassword(service, account);
-    if (!tokenData) {
-      logger.warn('No tokens in keychain for integration', {
-        integration_id: integration_id.substring(0, 8) + '...',
-        service,
-      });
-      return null;
-    }
-
-    try {
-      return JSON.parse(tokenData) as OAuthTokens;
-    } catch (error) {
-      logger.error('Failed to parse tokens from keychain:', error as Error);
-      return null;
-    }
-  }
-
-  private async createConsentEntity(scopes: string[]): Promise<void> {
-    await this.entityService.createEntity('Consent', {
-      consent_type: 'gmail_integration',
-      granted: true,
-      purpose: 'Access Gmail data for contact intelligence',
-      granted_scopes: scopes,
-      granted_at: new Date(),
-      revocable: true,
-    });
-  }
-
-  private async revokeConsent(): Promise<void> {
-    const consents = await this.entityService.queryEntities({
-      type: 'Consent',
-      properties: { consent_type: 'gmail_integration', granted: true },
-    });
-
     if (
-      consents.success &&
-      consents.data &&
-      consents.data.entities.length > 0
+      existing.success &&
+      existing.data?.entities &&
+      existing.data.entities.length > 0
     ) {
-      for (const consent of consents.data.entities) {
-        await this.entityService.updateEntity(consent.id, {
-          granted: false,
-          revoked_at: new Date(),
-        });
+      const integration = existing.data.entities[0];
+      await this.entityService.updateEntity(integration.id, {
+        client_id: config.client_id,
+        // client_secret stored in keychain, NOT in entity properties
+        redirect_uri: config.redirect_uri,
+        scopes: config.scopes,
+        status: 'pending',
+      });
+      // Update client_secret in keychain
+      if (config.client_secret) {
+        await this.secureStorage.setPassword(
+          'personalflow-gmail-client-secret',
+          integration.id,
+          config.client_secret
+        );
       }
+      logger.info('Reusing existing Integration entity', {
+        integration_id: integration.id.substring(0, 8) + '...',
+      });
+      return integration;
     }
+    return createIntegrationEntity(
+      this.entityService,
+      this.secureStorage,
+      config
+    );
   }
 }

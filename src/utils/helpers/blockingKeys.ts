@@ -9,6 +9,8 @@ import {
   normalizeDomain,
   normalizeCompanyName,
 } from '../normalizationUtils';
+import type { EntityType } from '../normalizationUtils';
+import type { Entity } from '../../types/kg';
 
 export interface BlockingKeyEntity {
   properties?: Record<string, unknown>;
@@ -166,4 +168,57 @@ export function generateCompanyNameBlockingKeys(
   }
 
   return keys;
+}
+
+/**
+ * Generate blocking keys for efficient entity comparison
+ *
+ * Blocking keys partition records into smaller groups before comparison,
+ * reducing O(n²) complexity to O(n × k) where k is average block size.
+ *
+ * **Contact Blocking Keys:**
+ * - email_domain:{domain} - Group by email domain
+ * - phone_area:{area_code} - Group by phone area code (first 3 digits)
+ * - lastname_initial:{letter} - Group by first letter of last name
+ *
+ * **Company Blocking Keys:**
+ * - domain:{normalized_domain} - Group by exact domain
+ * - domain_tld:{tld} - Group by top-level domain (.com, .org, etc.)
+ * - name_initial:{letter} - Group by first letter of company name
+ *
+ * @param entity - Entity with properties to generate blocking keys from
+ * @param type - Entity type ('Contact' or 'Company')
+ * @returns Array of blocking keys in format "type:value"
+ *
+ * @example
+ * // Contact with email
+ * generateBlockingKeys({ properties: { email: 'john@example.com' } }, 'Contact')
+ * // Returns: ['email_domain:example.com', ...]
+ *
+ * // Company with domain
+ * generateBlockingKeys({ properties: { domain: 'apple.com' } }, 'Company')
+ * // Returns: ['domain:apple.com', 'domain_tld:com', 'name_initial:a']
+ */
+export function generateBlockingKeys(
+  entity: Partial<Entity> | BlockingKeyEntity,
+  type: EntityType
+): string[] {
+  const properties = entity.properties || {};
+
+  if (type === 'Contact') {
+    return [
+      ...generateEmailBlockingKeys(properties),
+      ...generatePhoneBlockingKeys(properties),
+      ...generateLastNameBlockingKeys(properties),
+    ];
+  }
+
+  if (type === 'Company') {
+    return [
+      ...generateDomainBlockingKeys(properties),
+      ...generateCompanyNameBlockingKeys(properties),
+    ];
+  }
+
+  return [];
 }

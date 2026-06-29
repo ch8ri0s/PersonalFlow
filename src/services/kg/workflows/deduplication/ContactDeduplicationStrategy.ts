@@ -34,8 +34,8 @@ import type {
 import {
   normalizePhone,
   normalizeCompanyName,
-  generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
+import { generateBlockingKeys } from '../../../../utils/helpers/blockingKeys';
 import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,

@@ -10,8 +10,8 @@ import {
   normalizePhone,
   normalizeDomain,
   normalizeCompanyName,
-  generateBlockingKeys,
 } from '../../../src/utils/normalizationUtils';
+import { generateBlockingKeys } from '../../../src/utils/helpers/blockingKeys';
 
 describe('normalizationUtils - TDD', () => {
   describe('normalizePhone', () => {

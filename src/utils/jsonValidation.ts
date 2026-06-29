@@ -5,35 +5,13 @@ import {
   validateStringLength,
   parseJsonString,
   validateWithSchema,
+  JsonParseError,
+  JsonValidationError,
 } from './helpers/jsonParsing';
 
-/**
- * Error thrown when JSON parsing fails
- */
-export class JsonParseError extends Error {
-  constructor(
-    message: string,
-    public readonly originalError?: Error,
-    public readonly invalidData?: string
-  ) {
-    super(message);
-    this.name = 'JsonParseError';
-  }
-}
-
-/**
- * Error thrown when JSON schema validation fails
- */
-export class JsonValidationError extends Error {
-  constructor(
-    message: string,
-    public readonly validationErrors: z.ZodError,
-    public readonly invalidData?: unknown
-  ) {
-    super(message);
-    this.name = 'JsonValidationError';
-  }
-}
+// Error classes are defined in the leaf helper module to avoid a circular
+// dependency; re-exported here to preserve the public import surface.
+export { JsonParseError, JsonValidationError };
 
 /**
  * Options for JSON parsing

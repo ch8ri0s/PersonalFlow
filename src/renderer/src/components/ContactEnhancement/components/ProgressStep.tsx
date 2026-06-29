@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { ProgressStepIndicator } from './ProgressStepIndicator';
-import { EnhancementProgressStep } from '../EnhancementProgress';
+import type { EnhancementProgressStep } from '../EnhancementProgress.types';
 
 interface ProgressStepProps {
   step: EnhancementProgressStep;

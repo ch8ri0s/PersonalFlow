@@ -4,7 +4,7 @@
  * Extracted to reduce file size and complexity
  */
 
-import type { QueuedEmbeddingItem } from '../EntityEmbeddingService';
+import type { QueuedEmbeddingItem } from '../EntityEmbeddingService.types';
 import type { RateLimiter } from './RateLimiter';
 import type { IEntityRepository } from '../../../repositories/interfaces/IEntityRepository';
 

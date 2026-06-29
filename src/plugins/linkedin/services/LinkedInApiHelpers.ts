@@ -7,8 +7,17 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { OAuthTokens } from './LinkedInService';
 import type { ServiceResult } from '../../../types/services';
+
+export interface OAuthTokens {
+  access_token: string;
+  refresh_token?: string;
+  token_type: string;
+  expires_in?: number;
+  expires_at?: Date;
+  scope?: string;
+}
+
 import type { SecureStorage } from '../../core/types';
 
 type LinkedInLocalized = { en_US?: string };

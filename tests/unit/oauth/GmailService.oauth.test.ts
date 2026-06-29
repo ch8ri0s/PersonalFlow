@@ -470,7 +470,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         expires_in: 3600,
       };
 
-      await (gmailService as any).oauth.storeTokens(integrationId, tokens);
+      await (gmailService as any).oauth.tokenStore.store(integrationId, tokens);
 
       expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
         'personalflow-gmail-oauth',
@@ -492,7 +492,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         JSON.stringify(tokens)
       );
 
-      const retrieved = await (gmailService as any).oauth.getTokensFromKeychain(
+      const retrieved = await (gmailService as any).oauth.tokenStore.get(
         integrationId
       );
 
@@ -506,7 +506,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
     it('should handle missing tokens in keychain', async () => {
       (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
-      const tokens = await (gmailService as any).oauth.getTokensFromKeychain(
+      const tokens = await (gmailService as any).oauth.tokenStore.get(
         'int-123'
       );
 
@@ -518,7 +518,7 @@ describe('GmailService - OAuth 2.0 Edge Cases', () => {
         'invalid-json{'
       );
 
-      const tokens = await (gmailService as any).oauth.getTokensFromKeychain(
+      const tokens = await (gmailService as any).oauth.tokenStore.get(
         'int-123'
       );
 

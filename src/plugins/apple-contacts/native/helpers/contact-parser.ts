@@ -5,41 +5,15 @@
  */
 
 import { logger } from '../../../../utils/logger';
+import type { AppleContact } from '../../types/AppleContactsSyncService.types';
 
-export interface MacContact {
-  identifier: string;
-  givenName?: string;
-  familyName?: string;
-  middleName?: string;
-  organizationName?: string;
-  jobTitle?: string;
-  departmentName?: string;
-  emailAddresses?: Array<{
-    label: string;
-    value: string;
-  }>;
-  phoneNumbers?: Array<{
-    label: string;
-    value: string;
-  }>;
-  postalAddresses?: Array<{
-    label: string;
-    street?: string;
-    city?: string;
-    state?: string;
-    postalCode?: string;
-    country?: string;
-  }>;
-  urlAddresses?: Array<{
-    label: string;
-    value: string;
-  }>;
-  birthday?: Date;
-  note?: string;
-  imageData?: Buffer;
-  creationDate?: Date;
-  modificationDate?: Date;
-}
+/**
+ * Native AppleScript bridge contact shape. Structurally identical to the
+ * sync-service `AppleContact`, so it aliases that single canonical definition
+ * rather than duplicating the field list. Re-exported from
+ * MacContactsBridgeAppleScript for backward compatibility.
+ */
+export type MacContact = AppleContact;
 
 /**
  * Parse label:value pairs from a comma-separated string

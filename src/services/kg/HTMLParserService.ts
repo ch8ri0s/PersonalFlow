@@ -8,6 +8,13 @@
 import { BaseService } from '../BaseService';
 import type { ServiceResult, DatabaseService } from '../../types/services';
 import { safeExecute } from '../../utils/modernErrorHandling';
+import type { LinkedInProfileData } from './parsers/LinkedInParser';
+import type { CompanyData } from './parsers/CompanyParser';
+
+// Re-exported for backward compatibility — these output-shape types now live
+// in the parser modules that produce them, to break an import cycle.
+export type { LinkedInProfileData } from './parsers/LinkedInParser';
+export type { CompanyData } from './parsers/CompanyParser';
 import * as cheerio from 'cheerio';
 
 export interface HTMLParseOptions {
@@ -28,41 +35,6 @@ export interface ParsedHTML {
   structuredData?: any;
   wordCount: number;
   language?: string;
-}
-
-export interface LinkedInProfileData {
-  name?: string;
-  headline?: string;
-  location?: string;
-  about?: string;
-  experience?: Array<{
-    title: string;
-    company: string;
-    duration?: string;
-    description?: string;
-  }>;
-  education?: Array<{
-    school: string;
-    degree?: string;
-    field?: string;
-    duration?: string;
-  }>;
-  skills?: string[];
-  profileUrl?: string;
-  imageUrl?: string;
-}
-
-export interface CompanyData {
-  name?: string;
-  description?: string;
-  industry?: string;
-  website?: string;
-  location?: string;
-  size?: string;
-  founded?: string;
-  specialties?: string[];
-  logo?: string;
-  socialLinks?: Record<string, string>;
 }
 
 export interface ExtractedContent {

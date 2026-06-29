@@ -5,7 +5,41 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type { MacContact } from '../MacContactsBridgeAppleScript';
+
+export interface MacContact {
+  identifier: string;
+  givenName?: string;
+  familyName?: string;
+  middleName?: string;
+  organizationName?: string;
+  jobTitle?: string;
+  departmentName?: string;
+  emailAddresses?: Array<{
+    label: string;
+    value: string;
+  }>;
+  phoneNumbers?: Array<{
+    label: string;
+    value: string;
+  }>;
+  postalAddresses?: Array<{
+    label: string;
+    street?: string;
+    city?: string;
+    state?: string;
+    postalCode?: string;
+    country?: string;
+  }>;
+  urlAddresses?: Array<{
+    label: string;
+    value: string;
+  }>;
+  birthday?: Date;
+  note?: string;
+  imageData?: Buffer;
+  creationDate?: Date;
+  modificationDate?: Date;
+}
 
 /**
  * Parse label:value pairs from a comma-separated string

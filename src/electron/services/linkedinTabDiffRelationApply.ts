@@ -25,7 +25,7 @@ import type {
   ApplyDiffDeps,
   EntityWriteServiceLike,
   ObservationWriteLike,
-} from './linkedinTabDiff';
+} from './linkedinTabDiffDeps';
 
 // The relation-level apply path needs to know whether to rotate the
 // works_at relation (company changed) or just patch its job_title

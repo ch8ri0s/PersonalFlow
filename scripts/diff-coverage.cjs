@@ -50,6 +50,7 @@ const INCLUDE_RE = /^src\/.*\.(ts|tsx|js|jsx)$/;
 const EXCLUDE_RE = [
   /\.d\.ts$/,
   /(^|\/)__tests__\//,
+  /(^|\/)__stories__\//, // storybook design-system guides -- presentation-only, not unit-tested
   /\.(test|spec)\.(ts|tsx|js|jsx)$/,
   /(^|\/)types\//,
   /\/index\.(ts|tsx|js|jsx)$/,

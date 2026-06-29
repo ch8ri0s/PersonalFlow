@@ -11,6 +11,11 @@
       "Bash(cd .worktrees/*:*)",
       "Bash(git:*)",
       "Bash(gh:*)"
+    ],
+    "deny": [
+      "Bash(git commit --no-verify*)",
+      "Bash(git push --no-verify*)",
+      "Bash(* --no-verify*)"
     ]
   },
   "env": { "ENABLE_LSP_TOOL": "1" },

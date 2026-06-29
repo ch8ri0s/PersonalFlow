@@ -312,3 +312,88 @@ describe('registerLinkedInTabHandlers — navigate-search', () => {
     expect(result).toMatchObject({ success: false });
   });
 });
+
+function makeServiceWithBlob(
+  blob: string | null,
+  url = 'https://www.linkedin.com/in/jane'
+): LinkedInTabBrowserService {
+  return {
+    ...makeService({ currentUrl: url }),
+    readProfileContentBlob: vi.fn().mockResolvedValue(blob),
+  } as unknown as LinkedInTabBrowserService;
+}
+
+function registerEnrich(
+  service: LinkedInTabBrowserService,
+  intelligence: unknown
+): RegisteredHandler {
+  const { factory, handlers } = makeFactory();
+  const services = {
+    kgEntityService: makeEntityService(null),
+    contactHydrationService: makeHydrationService(),
+    kgEntityWriteService: null,
+    kgRelationshipService: null,
+    observationRepository: null,
+    transactionManager: null,
+    kgIntelligenceService: intelligence,
+  } as unknown as LinkedInTabHandlerServices;
+  registerLinkedInTabHandlers(factory, service, makeMainWindow(), services);
+  const handler = handlers.get('kg:linkedin-tab:enrich');
+  if (!handler) throw new Error('enrich handler was not registered');
+  return handler;
+}
+
+describe('registerLinkedInTabHandlers — enrich (P3)', () => {
+  it('returns the rich profile + provider from the intelligence service', async () => {
+    const enrichLinkedInProfile = vi.fn().mockResolvedValue({
+      success: true,
+      data: { first_name: 'Jane', experiences: [] },
+      provider: 'ollama',
+    });
+    const handler = registerEnrich(
+      makeServiceWithBlob('Jane Doe — Engineer at Acme'),
+      { enrichLinkedInProfile }
+    );
+    const result = await handler.handler({ contactId: 'c-1' });
+    expect(result.success).toBe(true);
+    expect(result.data.profile.first_name).toBe('Jane');
+    expect(result.data.provider).toBe('ollama');
+    expect(enrichLinkedInProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        visibleText: expect.stringContaining('Jane Doe'),
+      })
+    );
+  });
+
+  it('returns SELECTOR_FAILURE when the page yields no content blob', async () => {
+    const enrichLinkedInProfile = vi.fn();
+    const handler = registerEnrich(makeServiceWithBlob(null), {
+      enrichLinkedInProfile,
+    });
+    const result = await handler.handler({ contactId: 'c-1' });
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('LINKEDIN_TAB_SELECTOR_FAILURE');
+    expect(enrichLinkedInProfile).not.toHaveBeenCalled();
+  });
+
+  it('returns SERVICE_UNAVAILABLE when intelligence service is null', async () => {
+    const handler = registerEnrich(makeServiceWithBlob('text'), null);
+    const result = await handler.handler({ contactId: 'c-1' });
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('LINKEDIN_TAB_SERVICE_UNAVAILABLE');
+  });
+
+  it('maps an enricher failure to ENRICH_FAILED (no throw)', async () => {
+    const enrichLinkedInProfile = vi.fn().mockResolvedValue({
+      success: false,
+      error: 'provider_unavailable',
+      provider: null,
+    });
+    const handler = registerEnrich(makeServiceWithBlob('text'), {
+      enrichLinkedInProfile,
+    });
+    const result = await handler.handler({ contactId: 'c-1' });
+    expect(result.success).toBe(false);
+    expect(result.error).toBe('LINKEDIN_TAB_ENRICH_FAILED');
+  });
+});

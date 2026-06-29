@@ -294,6 +294,25 @@ export const DismissDuplicateResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/**
+ * duplicate:create-manual-group
+ *
+ * Create a duplicate group manually from user-selected entities
+ * (e.g. two rows selected in the contacts/companies table). Returns the
+ * created group with hydrated members, or the existing pending group when
+ * one already covers exactly the selected entities.
+ */
+export const CreateManualGroupRequestSchema = z.object({
+  entity_ids: z.array(z.string()).min(2).max(10),
+  entity_type: z.enum(['Contact', 'Company']),
+});
+
+export const CreateManualGroupResponseSchema = z.object({
+  success: z.boolean(),
+  data: DuplicateGroupSchema.nullable(),
+  error: z.string().optional(),
+});
+
 // ============================================================================
 // TypeScript Types (inferred from Zod schemas)
 // ============================================================================
@@ -350,6 +369,13 @@ export type DismissDuplicateResponse = z.infer<
   typeof DismissDuplicateResponseSchema
 >;
 
+export type CreateManualGroupRequest = z.infer<
+  typeof CreateManualGroupRequestSchema
+>;
+export type CreateManualGroupResponse = z.infer<
+  typeof CreateManualGroupResponseSchema
+>;
+
 // ============================================================================
 // IPC Channel Names
 // ============================================================================
@@ -363,4 +389,5 @@ export const DUPLICATE_CHANNELS = {
   GET_BATCH_QUEUE: 'duplicate:get-batch-queue',
   MARK_REVIEWED: 'duplicate:mark-reviewed',
   DISMISS: 'duplicate:dismiss',
+  CREATE_MANUAL_GROUP: 'duplicate:create-manual-group',
 } as const;

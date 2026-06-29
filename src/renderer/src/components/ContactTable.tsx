@@ -34,6 +34,7 @@ import { useContactTableAnalytics } from './ContactTable.analytics';
 
 // Import components
 import { ContactTableRow } from './ContactTable/components/ContactTableRow';
+import { ManualMergeDialog } from './DuplicateManagement';
 
 // Define table columns - will be translated in component
 const getTableColumns = (t: any) => [
@@ -132,6 +133,10 @@ const ContactTable: React.FC<ContactTableProps> = ({
     );
     return filteredContacts.slice(startIndex, endIndex);
   }, [filteredContacts, tableState.currentPage, tableState.itemsPerPage]);
+
+  // Manual merge of exactly two selected contacts
+  const [showMergeDialog, setShowMergeDialog] = React.useState(false);
+  const canMergeSelection = tableState.selectedContactIds.length === 2;
 
   // Handle bulk delete
   const handleBulkDelete = async () => {
@@ -423,6 +428,18 @@ const ContactTable: React.FC<ContactTableProps> = ({
                 {tableState.selectedContactIds.length} {t('contacts.selected')}
               </span>
               <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowMergeDialog(true)}
+                disabled={!canMergeSelection}
+                title={
+                  canMergeSelection ? undefined : t('contacts.mergeRequiresTwo')
+                }
+                data-testid="contact-table-merge-selected-button"
+              >
+                {t('contacts.mergeSelected')}
+              </Button>
+              <Button
                 variant="destructive"
                 size="sm"
                 onClick={handleBulkDelete}
@@ -470,6 +487,15 @@ const ContactTable: React.FC<ContactTableProps> = ({
 
       {/* Table */}
       <div data-testid="contact-table-table-wrapper">{renderTable()}</div>
+
+      {/* Manual Merge Dialog (exactly two selected contacts) */}
+      <ManualMergeDialog
+        open={showMergeDialog && canMergeSelection}
+        entityIds={tableState.selectedContactIds}
+        entityType="Contact"
+        onClose={() => setShowMergeDialog(false)}
+        onMerged={tableState.clearSelection}
+      />
 
       {/* Delete Confirmation Modal */}
       {actions.deleteModalContact && (

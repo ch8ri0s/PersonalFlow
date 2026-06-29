@@ -30,7 +30,7 @@ import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { DatabaseEncryptionService } from '../../database/security/DatabaseEncryptionService';
-import { paths } from '../../../electron/appSetup';
+import { paths } from '../../../config/applicationPaths';
 import { AppSettingsService } from './appSettings/AppSettingsService';
 import { UserPreferencesService } from './preferences/UserPreferencesService';
 import { GdprConsentService } from './gdpr/GdprConsentService';

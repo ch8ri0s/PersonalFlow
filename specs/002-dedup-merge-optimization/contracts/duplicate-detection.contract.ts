@@ -23,7 +23,7 @@ export const DuplicateStatusSchema = z.enum([
   'reviewed',
   'merged',
   'skipped',
-  'dismissed'
+  'dismissed',
 ]);
 
 /**
@@ -48,7 +48,7 @@ export const DuplicateGroupMemberSchema = z.object({
   created_at: z.string().datetime(),
 
   // Hydrated entity (optional)
-  entity: z.any().optional(),  // Entity interface from entities.ts
+  entity: z.any().optional(), // Entity interface from entities.ts
 });
 
 /**
@@ -96,7 +96,7 @@ export const FindAllDuplicatesRequestSchema = z.object({
       detection_method: DetectionMethodSchema.default('vector'),
       use_blocking: z.boolean().default(true),
       max_candidates: z.number().int().default(1000),
-      create_groups: z.boolean().default(true),  // Automatically create duplicate_groups
+      create_groups: z.boolean().default(true), // Automatically create duplicate_groups
     })
     .optional(),
 });
@@ -134,7 +134,7 @@ export const FindDuplicatesForEntityResponseSchema = z.object({
     has_duplicates: z.boolean(),
     potential_duplicates: z.array(
       z.object({
-        entity: z.any(),  // Entity interface
+        entity: z.any(), // Entity interface
         confidence_score: z.number().min(0).max(1),
         field_scores: FieldScoresSchema,
       })
@@ -185,7 +185,7 @@ export const GetDuplicateGroupsResponseSchema = z.object({
 export const GetDuplicateGroupRequestSchema = z.object({
   group_id: z.string(),
   include_members: z.boolean().default(true),
-  hydrate_entities: z.boolean().default(true),  // Fetch full entity details
+  hydrate_entities: z.boolean().default(true), // Fetch full entity details
 });
 
 export const GetDuplicateGroupResponseSchema = z.object({
@@ -272,6 +272,25 @@ export const DismissDuplicateResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/**
+ * duplicate:create-manual-group
+ *
+ * Create a duplicate group manually from user-selected entities
+ * (e.g. two rows selected in the contacts/companies table). Returns the
+ * created group with hydrated members, or the existing pending group when
+ * one already covers exactly the selected entities.
+ */
+export const CreateManualGroupRequestSchema = z.object({
+  entity_ids: z.array(z.string()).min(2).max(10),
+  entity_type: z.enum(['Contact', 'Company']),
+});
+
+export const CreateManualGroupResponseSchema = z.object({
+  success: z.boolean(),
+  data: DuplicateGroupSchema.nullable(),
+  error: z.string().optional(),
+});
+
 // ============================================================================
 // TypeScript Types (inferred from Zod schemas)
 // ============================================================================
@@ -283,17 +302,33 @@ export type FieldScores = z.infer<typeof FieldScoresSchema>;
 export type DuplicateGroupMember = z.infer<typeof DuplicateGroupMemberSchema>;
 export type DuplicateGroup = z.infer<typeof DuplicateGroupSchema>;
 
-export type FindAllDuplicatesRequest = z.infer<typeof FindAllDuplicatesRequestSchema>;
-export type FindAllDuplicatesResponse = z.infer<typeof FindAllDuplicatesResponseSchema>;
+export type FindAllDuplicatesRequest = z.infer<
+  typeof FindAllDuplicatesRequestSchema
+>;
+export type FindAllDuplicatesResponse = z.infer<
+  typeof FindAllDuplicatesResponseSchema
+>;
 
-export type FindDuplicatesForEntityRequest = z.infer<typeof FindDuplicatesForEntityRequestSchema>;
-export type FindDuplicatesForEntityResponse = z.infer<typeof FindDuplicatesForEntityResponseSchema>;
+export type FindDuplicatesForEntityRequest = z.infer<
+  typeof FindDuplicatesForEntityRequestSchema
+>;
+export type FindDuplicatesForEntityResponse = z.infer<
+  typeof FindDuplicatesForEntityResponseSchema
+>;
 
-export type GetDuplicateGroupsRequest = z.infer<typeof GetDuplicateGroupsRequestSchema>;
-export type GetDuplicateGroupsResponse = z.infer<typeof GetDuplicateGroupsResponseSchema>;
+export type GetDuplicateGroupsRequest = z.infer<
+  typeof GetDuplicateGroupsRequestSchema
+>;
+export type GetDuplicateGroupsResponse = z.infer<
+  typeof GetDuplicateGroupsResponseSchema
+>;
 
-export type GetDuplicateGroupRequest = z.infer<typeof GetDuplicateGroupRequestSchema>;
-export type GetDuplicateGroupResponse = z.infer<typeof GetDuplicateGroupResponseSchema>;
+export type GetDuplicateGroupRequest = z.infer<
+  typeof GetDuplicateGroupRequestSchema
+>;
+export type GetDuplicateGroupResponse = z.infer<
+  typeof GetDuplicateGroupResponseSchema
+>;
 
 export type CreateBatchRequest = z.infer<typeof CreateBatchRequestSchema>;
 export type CreateBatchResponse = z.infer<typeof CreateBatchResponseSchema>;
@@ -304,8 +339,19 @@ export type GetBatchQueueResponse = z.infer<typeof GetBatchQueueResponseSchema>;
 export type MarkReviewedRequest = z.infer<typeof MarkReviewedRequestSchema>;
 export type MarkReviewedResponse = z.infer<typeof MarkReviewedResponseSchema>;
 
-export type DismissDuplicateRequest = z.infer<typeof DismissDuplicateRequestSchema>;
-export type DismissDuplicateResponse = z.infer<typeof DismissDuplicateResponseSchema>;
+export type DismissDuplicateRequest = z.infer<
+  typeof DismissDuplicateRequestSchema
+>;
+export type DismissDuplicateResponse = z.infer<
+  typeof DismissDuplicateResponseSchema
+>;
+
+export type CreateManualGroupRequest = z.infer<
+  typeof CreateManualGroupRequestSchema
+>;
+export type CreateManualGroupResponse = z.infer<
+  typeof CreateManualGroupResponseSchema
+>;
 
 // ============================================================================
 // IPC Channel Names
@@ -320,4 +366,5 @@ export const DUPLICATE_CHANNELS = {
   GET_BATCH_QUEUE: 'duplicate:get-batch-queue',
   MARK_REVIEWED: 'duplicate:mark-reviewed',
   DISMISS: 'duplicate:dismiss',
+  CREATE_MANUAL_GROUP: 'duplicate:create-manual-group',
 } as const;

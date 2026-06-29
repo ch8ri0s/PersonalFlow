@@ -225,7 +225,6 @@ export function createIPCClient<TOperations extends object>(
   } = config;
 
   // Create a handler for the Proxy
-  // eslint-disable-next-line no-undef
   const handler: ProxyHandler<object> = {
     get(_target, prop: string | symbol) {
       // Only handle string property names (method names)
@@ -319,7 +318,6 @@ export function createDirectIPCClient<TOperations extends object>(
     transformToCamelCase = false,
   } = config;
 
-  // eslint-disable-next-line no-undef
   const handler: ProxyHandler<object> = {
     get(_target, prop: string | symbol) {
       if (typeof prop !== 'string') {

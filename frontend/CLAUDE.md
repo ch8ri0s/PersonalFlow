@@ -20,6 +20,7 @@ Multi-step modals MUST follow the data collection pattern:
 5. Modal calls `handleSubmit()` when on last step
 
 **Common Bug - Footer Button Bypass**:
+
 ```typescript
 // WRONG - Bypasses step data collection
 <Button onClick={() => {
@@ -55,66 +56,6 @@ async function loadContact(id: string) {
 }
 ```
 
-## Performance Best Practices
-
-### Memoize Expensive Computations
-
-```typescript
-const filteredContacts = useMemo(
-  () => contacts.filter(c => c.isActive).sort((a, b) =>
-    a.lastName.localeCompare(b.lastName)),
-  [contacts]
-);
-```
-
-### Virtualize Large Lists
-
-```typescript
-import { VirtualizedDataTable } from '@/components/ui/VirtualizedDataTable';
-
-<VirtualizedDataTable
-  data={contacts}
-  columns={columns}
-  rowHeight={48}
-  maxHeight={600}
-/>
-```
-
-### Debounce Search
-
-```typescript
-const debouncedSearch = useMemo(
-  () => debounce((term: string) => searchService.search(term), 300),
-  []
-);
-```
-
-### Clean Up Effects
-
-```typescript
-useEffect(() => {
-  let isMounted = true;
-
-  async function loadData() {
-    const data = await fetchData();
-    if (isMounted) setData(data);
-  }
-
-  loadData();
-  return () => { isMounted = false; };
-}, []);
-```
-
-### Lazy Load Heavy Components
-
-```typescript
-const ContactNetwork = lazy(() => import('./ContactNetwork'));
-
-<Suspense fallback={<LoadingSpinner />}>
-  <ContactNetwork contactId={id} />
-</Suspense>
-```
-
 ## Testing
 
 ### Component Tests
@@ -147,21 +88,25 @@ test('creates contact with company', async ({ page }) => {
 ## Troubleshooting
 
 **Undefined property errors**: Handle loading states
+
 ```typescript
 if (!contact) return <LoadingSpinner />;
 ```
 
 **Infinite re-render**: Memoize computed values
+
 ```typescript
-const items = useMemo(() => contacts.filter(c => c.isActive), [contacts]);
+const items = useMemo(() => contacts.filter((c) => c.isActive), [contacts]);
 ```
 
 **Hot reload not working**:
+
 ```bash
 pkill -f electron && npm run dev
 ```
 
 **White screen on launch**:
+
 ```bash
 npm run build:electron
 ```

@@ -24,11 +24,11 @@ function createDuplicateGroup(
   } = duplicateOverrides;
 
   return {
-    confidenceScore,
+    confidence_score: confidenceScore,
     members: [
       {
-        entityId: '1',
-        isRepresentative: true,
+        entity_id: '1',
+        is_representative: true,
         entity: {
           id: '1',
           properties: {
@@ -38,11 +38,11 @@ function createDuplicateGroup(
             company: 'ACME Corp',
           },
         },
-        fieldScores: fieldScores || {},
+        field_scores: fieldScores || {},
       },
       {
-        entityId: 'dup-1',
-        isRepresentative: false,
+        entity_id: 'dup-1',
+        is_representative: false,
         entity: {
           id: 'dup-1',
           properties: {
@@ -52,7 +52,7 @@ function createDuplicateGroup(
             company: 'ACME Corp',
           },
         },
-        fieldScores: fieldScores || {},
+        field_scores: fieldScores || {},
       },
     ],
   };
@@ -63,7 +63,7 @@ function createDuplicateApiResponse(overrides: { groups?: any[] } = {}) {
   return {
     success: true,
     data: {
-      duplicateGroups: groups,
+      duplicate_groups: groups,
     },
   };
 }

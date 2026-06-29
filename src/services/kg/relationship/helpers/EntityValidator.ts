@@ -40,9 +40,9 @@ export function validateDepth(maxDepth: number): void {
 /**
  * Validates entity exists in database.
  *
- * Supports both legacy (raw db + prepare) and repository-based usage.
+ * The caller supplies a `prepare` function (the service's cached prepared-statement
+ * helper, backed by IDatabaseAccess.prepare), so this no longer needs a raw DB handle.
  *
- * @param db - Database instance (or EntityRepository — duck-typed via prepare param)
  * @param entityId - Entity ID to check
  * @param prepare - Function to prepare SQL statements
  * @param rowToEntity - Function to convert row to entity
@@ -50,7 +50,6 @@ export function validateDepth(maxDepth: number): void {
  * @throws Error if entity not found
  */
 export function validateAndGetEntity(
-  db: any,
   entityId: string,
   prepare: (sql: string) => any,
   rowToEntity: (row: any) => any

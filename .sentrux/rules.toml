@@ -1,0 +1,85 @@
+# PersonalFLOW — Sentrux architectural rules
+# Checked by `sentrux check .` (CI, exits 0/1) and the `check_rules` MCP tool.
+#
+# Calibrated 2026-06-17 against the live codebase (quality_signal 2634/10000).
+# Philosophy: hard-gate the BINARY structural invariants that are clean today
+# (boundaries, layer direction, no-new-cycles). Leave gradual per-function debt
+# (complexity, length) to the continuous quality_signal + `sentrux gate`, which
+# sentrux's own design doc argues governs it better than a gameable hard line.
+#
+# NOTE on layer semantics (empirical, opposite of the README prose):
+#   A layer may depend ONLY on layers of EQUAL-or-HIGHER `order`.
+#   Depending on a LOWER order is the violation. So: consumers get the lowest
+#   order, foundations the highest (Stable Dependencies Principle).
+
+[constraints]
+max_cycles = 21          # RATCHET: 21 exist today. Blocks NEW cycles. Target: 0 —
+                         # lower this each time you break one (e.g. to 20, 18, ...).
+no_god_files = false     # 30 files today have fan-out > 15. No count-cap exists, so
+                         # keep false until the top facades are split, then flip true.
+
+# Gradual per-function debt — intentionally advisory, not hard-gated (see header).
+# Uncomment to turn into blocking CI rules once the backlog is burned down.
+# Current: 67 functions exceed CC 25; 299 functions exceed 100 lines.
+# max_cc = 25            # max cyclomatic complexity per function
+# max_fn_lines = 100     # max function length
+
+# --- Layer order: consumer (low) -> foundation (high). Cross-cutting code
+#     (src/utils, src/types, src/shared, src/lib) is deliberately OMITTED — it is
+#     imported by every layer, so ranking it would only generate noise.
+[[layers]]
+name = "renderer"
+paths = ["src/renderer/*"]
+order = 0
+
+[[layers]]
+name = "electron"
+paths = ["src/electron/*"]
+order = 1
+
+[[layers]]
+name = "services"
+paths = ["src/services/*"]
+order = 2
+
+[[layers]]
+name = "repositories"
+paths = ["src/repositories/*"]
+order = 3
+
+[[layers]]
+name = "database"
+paths = ["src/database/*"]
+order = 4
+
+# --- Boundaries: explicit forbidden shortcuts. All PASS today — they encode
+#     PersonalFLOW's documented (and ESLint-backed) isolation invariants.
+[[boundaries]]
+from = "src/renderer/*"
+to = "src/services/*"
+reason = "Renderer must talk to the backend via IPC, not import services directly"
+
+[[boundaries]]
+from = "src/renderer/*"
+to = "src/repositories/*"
+reason = "Renderer must not reach the repository layer directly"
+
+[[boundaries]]
+from = "src/renderer/*"
+to = "src/database/*"
+reason = "Renderer must not reach the database layer directly"
+
+[[boundaries]]
+from = "src/plugins/*"
+to = "src/services/*"
+reason = "Plugins must use IPluginContext, not import services directly"
+
+[[boundaries]]
+from = "src/plugins/*"
+to = "src/repositories/*"
+reason = "Plugins must use IPluginContext, not import repositories directly"
+
+[[boundaries]]
+from = "src/repositories/*"
+to = "src/services/*"
+reason = "Repository layer must not depend on the service layer above it"

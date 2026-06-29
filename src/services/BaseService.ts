@@ -445,10 +445,13 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!this.db?.db?.prepare) {
+        // Single-hop canonical prepare (LRU-cached) — no raw better-sqlite3
+        // handle. Kept synchronous so the many inheriting services are unchanged.
+        const idb = this.db as IDatabaseAccess;
+        if (!idb?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = this.db.db.prepare(sql);
+        const stmt = idb.prepare(sql);
         return stmt.all(...params);
       },
       params
@@ -462,10 +465,11 @@ export abstract class DatabaseService extends BaseService {
     return monitoredExecute(
       sql,
       () => {
-        if (!this.db?.db?.prepare) {
+        const idb = this.db as IDatabaseAccess;
+        if (!idb?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = this.db.db.prepare(sql);
+        const stmt = idb.prepare(sql);
         return stmt.get(...params) || null;
       },
       params
@@ -482,10 +486,11 @@ export abstract class DatabaseService extends BaseService {
     const result = monitoredExecute(
       sql,
       () => {
-        if (!this.db?.db?.prepare) {
+        const idb = this.db as IDatabaseAccess;
+        if (!idb?.prepare) {
           throw new Error('Database not available');
         }
-        const stmt = this.db.db.prepare(sql);
+        const stmt = idb.prepare(sql);
         return stmt.run(...params);
       },
       params

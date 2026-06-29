@@ -61,6 +61,7 @@ import { registerExportHandlers } from './migrated/exportHandlers';
 import { registerNetworkHandlers } from './migrated/networkHandlers';
 import { registerActivityHandlers } from './migrated/activityHandlers';
 import { registerTagHandlers } from './migrated/tagHandlers';
+import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -290,6 +291,12 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  registerAndLog(
+    'Email/calendar tag workflow handlers',
+    factory,
+    registerEmailTagWorkflowHandlers,
+    services
+  );
 
   // Epic 39 — field provenance (Story 39.2)
   if (services.db) {
@@ -438,6 +445,8 @@ export async function registerHandlersWithFactory(
           kgRelationshipService: s.kgRelationshipService,
           observationRepository: linkedInTabObservationRepo,
           transactionManager: linkedInTabTransactionManager,
+          // P3 — LLM-assisted rich profile enrichment (kg:linkedin-tab:enrich).
+          kgIntelligenceService: s.kgIntelligenceService ?? null,
         }),
       services
     );

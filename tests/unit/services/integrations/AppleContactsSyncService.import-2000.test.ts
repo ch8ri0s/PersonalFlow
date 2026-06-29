@@ -280,19 +280,18 @@ function createMockServices() {
     isDarwin: vi.fn().mockReturnValue(true),
   };
 
+  // Share one prepare mock between the canonical top-level prepare() (used by
+  // BaseService.execute*) and the legacy .db.prepare, so per-test
+  // `mocks.db.db.prepare.mockReturnValue(...)` configures the statement the
+  // service actually consumes.
+  const prepareMock = vi.fn().mockReturnValue({
+    all: vi.fn().mockReturnValue([]),
+    run: vi.fn(),
+    get: vi.fn(),
+  });
   const mockDb = {
-    prepare: vi.fn().mockReturnValue({
-      all: vi.fn().mockReturnValue([]),
-      run: vi.fn(),
-      get: vi.fn(),
-    }),
-    db: {
-      prepare: vi.fn().mockReturnValue({
-        all: vi.fn().mockReturnValue([]),
-        run: vi.fn(),
-        get: vi.fn(),
-      }),
-    },
+    prepare: prepareMock,
+    db: { prepare: prepareMock },
   };
 
   return {

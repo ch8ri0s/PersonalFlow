@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { ProgressStep } from './components/ProgressStep';
+import type { EnhancementProgressStep } from './EnhancementProgress.types';
 
-export interface EnhancementProgressStep {
-  id: string;
-  label: string;
-  status: 'waiting' | 'in-progress' | 'completed' | 'error';
-}
+// EnhancementProgressStep is defined in ./EnhancementProgress.types (leaf) to
+// avoid a runtime import cycle with the ProgressStep child; re-exported here to
+// preserve the public surface for existing consumers.
+export type { EnhancementProgressStep };
 
 interface EnhancementProgressProps {
   steps: EnhancementProgressStep[];

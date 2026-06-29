@@ -4,7 +4,7 @@
  * Migrated from unifiedHandlers.ts with Zod validation
  */
 import { shell, app } from 'electron';
-import * as path from 'path';
+import * as path from 'node:path';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SystemHandlerServices } from './system-services.types';
 import { schemas } from '../../validation/schemas';
@@ -158,6 +158,9 @@ export function registerSystemHandlers(
           services.db &&
           !params.lightweight
         ) {
+          // Canonical IDatabaseAccess seam — hoisted to a local so the non-null
+          // narrowing survives the awaits below (TS widens fields across await).
+          const db = services.db;
           const limit = params.limit || 5000;
           const offset = params.offset || 0;
           const dir =
@@ -167,9 +170,7 @@ export function registerSystemHandlers(
             SELECT COUNT(*) as total FROM entities
             WHERE type = 'Company' AND is_current = 1 AND deleted_at IS NULL
           `;
-          const totalRow = (services.db as any).db
-            .prepare(countSql)
-            .get() as any;
+          const totalRow = (await db.get(countSql)) as any;
           const total = totalRow?.total ?? 0;
 
           const sql = `
@@ -186,9 +187,7 @@ export function registerSystemHandlers(
             LIMIT ? OFFSET ?
           `;
 
-          const rows = (services.db as any).db
-            .prepare(sql)
-            .all(limit, offset) as any[];
+          const rows = (await db.all(sql, [limit, offset])) as any[];
 
           const entities = rows.map((row: any) => ({
             ...row,

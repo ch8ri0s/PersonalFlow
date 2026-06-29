@@ -8,8 +8,16 @@
  * Story 34.2: Gmail Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { Plugin, IScanCapablePlugin, PluginContext } from '../core/types';
+import type {
+  Plugin,
+  IScanCapablePlugin,
+  IEmailHeaderEmittingPlugin,
+  EmailHeaderEnvelope,
+  EmitHeadersOptions,
+  PluginContext,
+} from '../core/types';
 import { GmailService } from './services/GmailService';
+import { GmailHeaderEnvelopeStream } from './GmailHeaderEnvelopeStream';
 import { GmailScanService } from './services/GmailScanService';
 import { GmailConnector } from './GmailConnector';
 import { GmailScanAdapter } from './scanning/GmailScanAdapter';
@@ -23,7 +31,9 @@ import type { GmailHandlerServices } from './handlers/handler-services.types';
  * Gmail plugin — loads Gmail service, scan service, connector, IPC handlers,
  * and scan adapter when the plugin is enabled in settings.
  */
-export class GmailPlugin implements Plugin, IScanCapablePlugin {
+export class GmailPlugin
+  implements Plugin, IScanCapablePlugin, IEmailHeaderEmittingPlugin
+{
   readonly name = 'gmail';
 
   private context: PluginContext | null = null;
@@ -36,6 +46,32 @@ export class GmailPlugin implements Plugin, IScanCapablePlugin {
     return this._gmailScanService;
   }
   private registeredChannels: string[] = [];
+
+  /**
+   * Epic 46: stream header-only envelopes (Subject/From/To/Cc) for the
+   * email-metadata tag workflow. Yields nothing when Gmail is not connected.
+   * Reuses the existing OAuth + API client — no new scope, no body access.
+   */
+  async *emitHeaders(
+    options?: EmitHeadersOptions
+  ): AsyncIterable<EmailHeaderEnvelope> {
+    const gmailService = this._gmailService;
+    if (!gmailService) return;
+
+    const stream = new GmailHeaderEnvelopeStream({
+      getAccessToken: async () => {
+        const integrationId = await gmailService.getConnectedIntegrationId();
+        if (!integrationId) return null;
+        const tokenResult =
+          await gmailService.getValidAccessToken(integrationId);
+        return tokenResult.success && tokenResult.data
+          ? tokenResult.data
+          : null;
+      },
+    });
+
+    yield* stream.iterate(options);
+  }
 
   async onLoad(ctx: PluginContext): Promise<void> {
     this.context = ctx;

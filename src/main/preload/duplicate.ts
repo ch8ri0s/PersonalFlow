@@ -57,6 +57,14 @@ export const duplicateAPI = {
     }),
   getBatchQueue: (batchId: string) =>
     ipcRenderer.invoke('duplicate:get-batch-queue', { batch_id: batchId }),
+  createManualGroup: (params: {
+    entityIds: string[];
+    entityType: 'Contact' | 'Company';
+  }) =>
+    ipcRenderer.invoke('duplicate:create-manual-group', {
+      entity_ids: params.entityIds,
+      entity_type: params.entityType,
+    }),
   markReviewed: (groupId: string, action: 'merge' | 'keep-separate') =>
     ipcRenderer.invoke('duplicate:mark-reviewed', {
       group_id: groupId,

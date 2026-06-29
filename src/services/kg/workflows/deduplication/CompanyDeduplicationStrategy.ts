@@ -9,8 +9,8 @@ import type {
 import {
   normalizeCompanyName,
   normalizeDomain,
-  generateBlockingKeys,
 } from '../../../../utils/normalizationUtils';
+import { generateBlockingKeys } from '../../../../utils/helpers/blockingKeys';
 import { DEFAULT_DEDUP_CONFIG } from './config/DeduplicationConfig';
 import * as fuzz from 'fuzzball';
 

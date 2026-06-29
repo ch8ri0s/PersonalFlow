@@ -7,9 +7,10 @@
  * Story 6-8: Offline Operation
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { logger } from '../utils/logger.js';
 import { NetworkStatusService } from './NetworkStatusService.js';
+import { OfflineQueueRepository } from '../repositories/OfflineQueueRepository.js';
 
 export interface QueuedOperation {
   id: string;
@@ -27,17 +28,6 @@ export type OperationExecutor = (
 
 type ExecuteResult = 'processed' | 'failed' | 'retry';
 
-/** Minimal DB interface for persistence (compatible with DatabaseService.db) */
-interface DatabaseServiceLike {
-  db: {
-    prepare(sql: string): {
-      run(...params: unknown[]): unknown;
-      all(...params: unknown[]): unknown[];
-      get(...params: unknown[]): unknown;
-    };
-  };
-}
-
 export class OfflineQueueService {
   private queue: QueuedOperation[] = [];
   private executors: Map<string, OperationExecutor> = new Map();
@@ -45,15 +35,18 @@ export class OfflineQueueService {
   private unsubscribe: (() => void) | null = null;
   private networkStatusService: NetworkStatusService;
   private readonly default_max_retries: number;
-  private readonly db: DatabaseServiceLike | null;
+  private readonly repository: OfflineQueueRepository | null;
 
   constructor(
     networkStatusService: NetworkStatusService,
-    options?: { default_max_retries?: number; db?: DatabaseServiceLike }
+    options?: {
+      default_max_retries?: number;
+      repository?: OfflineQueueRepository;
+    }
   ) {
     this.networkStatusService = networkStatusService;
     this.default_max_retries = options?.default_max_retries ?? 3;
-    this.db = options?.db ?? null;
+    this.repository = options?.repository ?? null;
   }
 
   /**
@@ -191,19 +184,9 @@ export class OfflineQueueService {
    * Load persisted operations from SQLite into the in-memory queue
    */
   private loadPersistedQueue(): void {
-    if (!this.db) return;
+    if (!this.repository) return;
     try {
-      const rows = this.db.db
-        .prepare('SELECT * FROM offline_queue ORDER BY created_at ASC')
-        .all() as Array<{
-        id: string;
-        type: string;
-        payload: string;
-        created_at: string;
-        retry_count: number;
-        max_retries: number;
-        last_error: string | null;
-      }>;
+      const rows = this.repository.findAllOrdered();
 
       for (const row of rows) {
         if (!this.queue.some((op) => op.id === row.id)) {
@@ -235,21 +218,17 @@ export class OfflineQueueService {
    * Persist a new operation to SQLite
    */
   private persistOperation(op: QueuedOperation): void {
-    if (!this.db) return;
+    if (!this.repository) return;
     try {
-      this.db.db
-        .prepare(
-          'INSERT INTO offline_queue (id, type, payload, created_at, retry_count, max_retries, last_error) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        )
-        .run(
-          op.id,
-          op.type,
-          JSON.stringify(op.payload),
-          op.created_at,
-          op.retry_count,
-          op.max_retries,
-          op.last_error || null
-        );
+      this.repository.insertOperation({
+        id: op.id,
+        type: op.type,
+        payload: JSON.stringify(op.payload),
+        created_at: op.created_at,
+        retry_count: op.retry_count,
+        max_retries: op.max_retries,
+        last_error: op.last_error ?? null,
+      });
     } catch (error) {
       logger.warn('Failed to persist offline operation', {
         error: (error as Error).message,
@@ -261,13 +240,13 @@ export class OfflineQueueService {
    * Update a persisted operation (retry count, last error)
    */
   private updatePersistedOperation(op: QueuedOperation): void {
-    if (!this.db) return;
+    if (!this.repository) return;
     try {
-      this.db.db
-        .prepare(
-          'UPDATE offline_queue SET retry_count = ?, last_error = ? WHERE id = ?'
-        )
-        .run(op.retry_count, op.last_error || null, op.id);
+      this.repository.updateRetryState(
+        op.id,
+        op.retry_count,
+        op.last_error ?? null
+      );
     } catch (error) {
       logger.warn('Failed to update persisted offline operation', {
         error: (error as Error).message,
@@ -279,9 +258,9 @@ export class OfflineQueueService {
    * Remove a processed or permanently failed operation from SQLite
    */
   private removePersistedOperation(id: string): void {
-    if (!this.db) return;
+    if (!this.repository) return;
     try {
-      this.db.db.prepare('DELETE FROM offline_queue WHERE id = ?').run(id);
+      this.repository.removeOperation(id);
     } catch (error) {
       logger.warn('Failed to remove persisted offline operation', {
         error: (error as Error).message,

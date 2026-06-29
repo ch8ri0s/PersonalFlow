@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { ConfidenceIndicator } from '../ConfidenceIndicator';
-import { Relationship } from '../RelationshipDiscovery';
+import type { Relationship } from '../RelationshipDiscovery.types';
 
 interface RelationshipItemProps {
   relationship: Relationship;

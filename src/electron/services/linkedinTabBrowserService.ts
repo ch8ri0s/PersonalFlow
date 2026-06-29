@@ -50,7 +50,10 @@ import {
   buildPeopleSearchUrl,
   canonicaliseLinkedInUrl,
 } from './linkedinTabUrls';
-import { buildProfileExtractionScriptFromBundle } from './linkedinDomSelectors';
+import {
+  buildProfileExtractionScriptFromBundle,
+  buildContentBlobScriptFromBundle,
+} from './linkedinDomSelectors';
 
 /**
  * Relative path to the committed shared-extractor bundle, built by
@@ -177,6 +180,13 @@ export interface LinkedInTabBrowserServiceLike {
    * "LinkedIn DOM changed" error signal (AC3).
    */
   readProfileFields(): Promise<LinkedInProfileFieldRead>;
+  /**
+   * P3 — capture the whole main-column visible text as one blob, for
+   * LLM-assisted rich extraction. Returns `null` if the view is not
+   * attached or the read fails. Same ISOLATED-world, user-gestured
+   * boundary as `readProfileFields`.
+   */
+  readProfileContentBlob(): Promise<string | null>;
   on<E extends keyof LinkedInTabEvents>(
     event: E,
     handler: LinkedInTabEvents[E]
@@ -485,6 +495,39 @@ export class LinkedInTabBrowserService
         { error: (error as Error).message }
       );
       return { ...EMPTY_PROFILE_READ };
+    }
+  }
+
+  /**
+   * P3 — capture the whole main-column visible text as one blob for the
+   * LLM enricher. Mirrors {@link readProfileFields}: same ISOLATED-world,
+   * user-gestured single-shot `executeJavaScript`. Returns `null` on a
+   * detached view or any failure (callers degrade gracefully).
+   */
+  async readProfileContentBlob(): Promise<string | null> {
+    if (!this.view || this.view.webContents.isDestroyed()) {
+      return null;
+    }
+    const view = this.view;
+    try {
+      const bundleSource = await loadExtractorBundle();
+      const result: unknown = await view.webContents.executeJavaScript(
+        buildContentBlobScriptFromBundle(bundleSource),
+        true /* userGesture */
+      );
+      if (result === null || typeof result !== 'object') {
+        return null;
+      }
+      const visibleText = (result as Record<string, unknown>).visibleText;
+      return typeof visibleText === 'string' && visibleText.length > 0
+        ? visibleText
+        : null;
+    } catch (error) {
+      logger.warn(
+        'LinkedInTabBrowserService.readProfileContentBlob: executeJavaScript failed',
+        { error: (error as Error).message }
+      );
+      return null;
     }
   }
 

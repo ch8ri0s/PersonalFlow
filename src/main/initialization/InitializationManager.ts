@@ -423,11 +423,20 @@ export class InitializationManager {
       if (!this.db) {
         return { success: false, error: 'Database not initialized' };
       }
+      // Hoist to a local: MainDatabaseService implements IDatabaseAccess, so its
+      // canonical get()/all() are reached through it (and a local keeps the value
+      // narrowed across the awaits + avoids Sonar S2259 on the class field).
+      const db = this.db;
 
-      // Run integrity check
-      const integrityResult = this.db!.db.pragma('integrity_check', {
-        simple: true,
-      });
+      // Run integrity check. `PRAGMA integrity_check` returns a result set
+      // ([{ integrity_check: 'ok' }] when healthy; one row per problem
+      // otherwise), so it runs through the canonical get() — equivalent to the
+      // prior `pragma('integrity_check', { simple: true })`, which returned the
+      // first row's first column.
+      const integrityRow = (await db.get('PRAGMA integrity_check')) as
+        | { integrity_check?: string }
+        | undefined;
+      const integrityResult = integrityRow?.integrity_check ?? 'unknown';
       const integrityOk = integrityResult === 'ok';
 
       if (!integrityOk) {
@@ -439,21 +448,22 @@ export class InitializationManager {
       }
 
       // Test basic query
-      const result = this.db!.db.prepare('SELECT 1 as test').get() as any;
+      const result = (await db.get('SELECT 1 as test')) as
+        | { test?: number }
+        | undefined;
       if (!result || result.test !== 1) {
         return { success: false, error: 'Database query test failed' };
       }
 
       // Get list of tables
-      const tables = this.db!.db.prepare(
+      const tableRows = (await db.all(
         `
         SELECT name FROM sqlite_master
         WHERE type='table'
         ORDER BY name
       `
-      )
-        .all()
-        .map((row: any) => row.name);
+      )) as Array<{ name: string }>;
+      const tables = tableRows.map((row) => row.name);
 
       // Verify critical tables exist
       const requiredTables = ['entities', 'relations', 'observations'];

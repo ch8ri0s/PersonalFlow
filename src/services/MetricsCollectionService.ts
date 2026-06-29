@@ -4,97 +4,46 @@
  *
  * Prometheus-style metrics collection for PersonalFlow CRM.
  * Tracks counters, histograms, gauges, and summaries with labels.
+ *
+ * Implementation is split across ./metrics/: type definitions
+ * (metricTypes), pure label/percentile helpers (metricFormatters),
+ * Prometheus/JSON exporters (metricExporters), and the default metric
+ * definitions (defaultMetrics). This module owns the registry and the
+ * recording API.
  */
-
-/* eslint-disable max-lines */
 
 import { BaseService } from './BaseService';
 import { ServiceResult } from '../types/services';
 import { DatabaseService as DatabaseServiceType } from '../types/services';
 import type { RepositoryManager } from '../repositories/RepositoryManager';
 
-/**
- * Metric types
- */
-export type MetricType = 'counter' | 'histogram' | 'gauge' | 'summary';
+import { DEFAULT_METRIC_DEFINITIONS } from './metrics/defaultMetrics';
+import { buildLabelKey } from './metrics/metricFormatters';
+import {
+  exportJSON as exportJSONRegistry,
+  exportPrometheus as exportPrometheusRegistry,
+} from './metrics/metricExporters';
+import {
+  DEFAULT_HISTOGRAM_BUCKETS,
+  type CounterMetric,
+  type GaugeMetric,
+  type HistogramMetric,
+  type Metric,
+  type MetricEntry,
+  type MetricLabels,
+  type SummaryMetric,
+} from './metrics/metricTypes';
 
-/**
- * Metric labels for dimensionality
- */
-export type MetricLabels = Record<string, string>;
-
-/**
- * Counter metric - monotonically increasing value
- */
-export interface CounterMetric {
-  type: 'counter';
-  name: string;
-  help: string;
-  value: number;
-  labels: MetricLabels;
-}
-
-/**
- * Histogram metric - distribution of values
- */
-export interface HistogramMetric {
-  type: 'histogram';
-  name: string;
-  help: string;
-  buckets: Map<number, number>; // bucket -> count
-  sum: number;
-  count: number;
-  labels: MetricLabels;
-}
-
-/**
- * Gauge metric - value that can go up or down
- */
-export interface GaugeMetric {
-  type: 'gauge';
-  name: string;
-  help: string;
-  value: number;
-  labels: MetricLabels;
-}
-
-/**
- * Summary metric - percentiles and totals
- */
-export interface SummaryMetric {
-  type: 'summary';
-  name: string;
-  help: string;
-  values: number[];
-  sum: number;
-  count: number;
-  labels: MetricLabels;
-}
-
-/**
- * Union type for all metrics
- */
-export type Metric =
-  | CounterMetric
-  | HistogramMetric
-  | GaugeMetric
-  | SummaryMetric;
-
-/**
- * Metric registry entry
- */
-interface MetricEntry {
-  type: MetricType;
-  help: string;
-  metrics: Map<string, Metric>; // labelKey -> metric
-}
-
-/**
- * Default histogram buckets (in milliseconds for duration)
- */
-const DEFAULT_HISTOGRAM_BUCKETS = [
-  1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000,
-];
+// Re-export the public type surface so existing import paths keep working.
+export type {
+  CounterMetric,
+  GaugeMetric,
+  HistogramMetric,
+  Metric,
+  MetricLabels,
+  MetricType,
+  SummaryMetric,
+} from './metrics/metricTypes';
 
 /**
  * Metrics collection service
@@ -121,83 +70,22 @@ export class MetricsCollectionService extends BaseService {
   }
 
   /**
-   * Register default system metrics
+   * Register the default system metric set (see ./metrics/defaultMetrics).
    */
   private registerDefaultMetrics(): void {
-    // Knowledge Graph metrics
-    this.registerCounter('kg_entity_created_total', 'Total entities created', [
-      'type',
-    ]);
-    this.registerCounter('kg_entity_updated_total', 'Total entities updated', [
-      'type',
-    ]);
-    this.registerCounter('kg_entity_deleted_total', 'Total entities deleted', [
-      'type',
-    ]);
-    this.registerCounter(
-      'kg_relation_created_total',
-      'Total relations created',
-      ['type']
-    );
-
-    this.registerHistogram(
-      'kg_operation_duration_ms',
-      'Knowledge Graph operation duration in milliseconds',
-      ['service', 'operation']
-    );
-
-    this.registerGauge('kg_cache_size', 'Current cache size', ['service']);
-    this.registerGauge('kg_cache_hit_rate', 'Cache hit rate', ['service']);
-
-    // Service metrics
-    this.registerCounter('service_requests_total', 'Total service requests', [
-      'service',
-      'operation',
-      'status',
-    ]);
-    this.registerHistogram(
-      'service_request_duration_ms',
-      'Service request duration',
-      ['service', 'operation']
-    );
-
-    // IPC metrics
-    this.registerCounter('ipc_requests_total', 'Total IPC requests', [
-      'channel',
-      'status',
-    ]);
-    this.registerHistogram('ipc_request_duration_ms', 'IPC request duration', [
-      'channel',
-    ]);
-
-    // Database metrics
-    this.registerCounter('db_queries_total', 'Total database queries', [
-      'operation',
-      'table',
-    ]);
-    this.registerHistogram('db_query_duration_ms', 'Database query duration', [
-      'operation',
-    ]);
-    this.registerGauge(
-      'db_connection_pool_size',
-      'Database connection pool size'
-    );
-
-    // Error metrics
-    this.registerCounter('errors_total', 'Total errors', [
-      'service',
-      'error_type',
-    ]);
-
-    // AI metrics
-    this.registerCounter('ai_inference_total', 'Total AI inferences', [
-      'model',
-    ]);
-    this.registerHistogram(
-      'ai_inference_duration_ms',
-      'AI inference duration',
-      ['model']
-    );
+    for (const def of DEFAULT_METRIC_DEFINITIONS) {
+      switch (def.kind) {
+        case 'counter':
+          this.registerCounter(def.name, def.help, def.labels);
+          break;
+        case 'histogram':
+          this.registerHistogram(def.name, def.help, def.labels);
+          break;
+        case 'gauge':
+          this.registerGauge(def.name, def.help, def.labels);
+          break;
+      }
+    }
   }
 
   /**
@@ -208,20 +96,7 @@ export class MetricsCollectionService extends BaseService {
     help: string,
     _labelNames: string[] = []
   ): ServiceResult<void> {
-    if (this.registry.has(name)) {
-      return {
-        success: false,
-        error: `Metric ${name} already registered`,
-      };
-    }
-
-    this.registry.set(name, {
-      type: 'counter',
-      help,
-      metrics: new Map(),
-    });
-
-    return { success: true };
+    return this.registerMetric(name, 'counter', help);
   }
 
   /**
@@ -233,20 +108,7 @@ export class MetricsCollectionService extends BaseService {
     _labelNames: string[] = [],
     _buckets: number[] = DEFAULT_HISTOGRAM_BUCKETS
   ): ServiceResult<void> {
-    if (this.registry.has(name)) {
-      return {
-        success: false,
-        error: `Metric ${name} already registered`,
-      };
-    }
-
-    this.registry.set(name, {
-      type: 'histogram',
-      help,
-      metrics: new Map(),
-    });
-
-    return { success: true };
+    return this.registerMetric(name, 'histogram', help);
   }
 
   /**
@@ -257,20 +119,7 @@ export class MetricsCollectionService extends BaseService {
     help: string,
     _labelNames: string[] = []
   ): ServiceResult<void> {
-    if (this.registry.has(name)) {
-      return {
-        success: false,
-        error: `Metric ${name} already registered`,
-      };
-    }
-
-    this.registry.set(name, {
-      type: 'gauge',
-      help,
-      metrics: new Map(),
-    });
-
-    return { success: true };
+    return this.registerMetric(name, 'gauge', help);
   }
 
   /**
@@ -281,6 +130,17 @@ export class MetricsCollectionService extends BaseService {
     help: string,
     _labelNames: string[] = []
   ): ServiceResult<void> {
+    return this.registerMetric(name, 'summary', help);
+  }
+
+  /**
+   * Shared registration: rejects duplicates, otherwise creates an empty entry.
+   */
+  private registerMetric(
+    name: string,
+    type: MetricEntry['type'],
+    help: string
+  ): ServiceResult<void> {
     if (this.registry.has(name)) {
       return {
         success: false,
@@ -289,7 +149,7 @@ export class MetricsCollectionService extends BaseService {
     }
 
     this.registry.set(name, {
-      type: 'summary',
+      type,
       help,
       metrics: new Map(),
     });
@@ -305,31 +165,23 @@ export class MetricsCollectionService extends BaseService {
     labels: MetricLabels = {},
     value: number = 1
   ): ServiceResult<void> {
-    const entry = this.registry.get(name);
-    if (!entry) {
-      return {
-        success: false,
-        error: `Metric ${name} not registered`,
-      };
-    }
-
-    if (entry.type !== 'counter') {
-      return {
-        success: false,
-        error: `Metric ${name} is not a counter`,
-      };
+    const entry = this.requireEntry(name, 'counter');
+    if (!entry.success || !entry.data) {
+      return { success: false, error: entry.error };
     }
 
     const labelKey = this.getLabelKey(labels);
-    const metric = entry.metrics.get(labelKey) as CounterMetric | undefined;
+    const metric = entry.data.metrics.get(labelKey) as
+      | CounterMetric
+      | undefined;
 
     if (metric) {
       metric.value += value;
     } else {
-      entry.metrics.set(labelKey, {
+      entry.data.metrics.set(labelKey, {
         type: 'counter',
         name,
-        help: entry.help,
+        help: entry.data.help,
         value,
         labels: { ...this.defaultLabels, ...labels },
       });
@@ -346,35 +198,27 @@ export class MetricsCollectionService extends BaseService {
     value: number,
     labels: MetricLabels = {}
   ): ServiceResult<void> {
-    const entry = this.registry.get(name);
-    if (!entry) {
-      return {
-        success: false,
-        error: `Metric ${name} not registered`,
-      };
-    }
-
-    if (entry.type !== 'histogram') {
-      return {
-        success: false,
-        error: `Metric ${name} is not a histogram`,
-      };
+    const entry = this.requireEntry(name, 'histogram');
+    if (!entry.success || !entry.data) {
+      return { success: false, error: entry.error };
     }
 
     const labelKey = this.getLabelKey(labels);
-    let metric = entry.metrics.get(labelKey) as HistogramMetric | undefined;
+    let metric = entry.data.metrics.get(labelKey) as
+      | HistogramMetric
+      | undefined;
 
     if (!metric) {
       metric = {
         type: 'histogram',
         name,
-        help: entry.help,
+        help: entry.data.help,
         buckets: new Map(DEFAULT_HISTOGRAM_BUCKETS.map((b) => [b, 0])),
         sum: 0,
         count: 0,
         labels: { ...this.defaultLabels, ...labels },
       };
-      entry.metrics.set(labelKey, metric);
+      entry.data.metrics.set(labelKey, metric);
     }
 
     // Update buckets
@@ -398,26 +242,16 @@ export class MetricsCollectionService extends BaseService {
     value: number,
     labels: MetricLabels = {}
   ): ServiceResult<void> {
-    const entry = this.registry.get(name);
-    if (!entry) {
-      return {
-        success: false,
-        error: `Metric ${name} not registered`,
-      };
-    }
-
-    if (entry.type !== 'gauge') {
-      return {
-        success: false,
-        error: `Metric ${name} is not a gauge`,
-      };
+    const entry = this.requireEntry(name, 'gauge');
+    if (!entry.success || !entry.data) {
+      return { success: false, error: entry.error };
     }
 
     const labelKey = this.getLabelKey(labels);
-    entry.metrics.set(labelKey, {
+    entry.data.metrics.set(labelKey, {
       type: 'gauge',
       name,
-      help: entry.help,
+      help: entry.data.help,
       value,
       labels: { ...this.defaultLabels, ...labels },
     });
@@ -433,31 +267,21 @@ export class MetricsCollectionService extends BaseService {
     labels: MetricLabels = {},
     value: number = 1
   ): ServiceResult<void> {
-    const entry = this.registry.get(name);
-    if (!entry) {
-      return {
-        success: false,
-        error: `Metric ${name} not registered`,
-      };
-    }
-
-    if (entry.type !== 'gauge') {
-      return {
-        success: false,
-        error: `Metric ${name} is not a gauge`,
-      };
+    const entry = this.requireEntry(name, 'gauge');
+    if (!entry.success || !entry.data) {
+      return { success: false, error: entry.error };
     }
 
     const labelKey = this.getLabelKey(labels);
-    const metric = entry.metrics.get(labelKey) as GaugeMetric | undefined;
+    const metric = entry.data.metrics.get(labelKey) as GaugeMetric | undefined;
 
     if (metric) {
       metric.value += value;
     } else {
-      entry.metrics.set(labelKey, {
+      entry.data.metrics.set(labelKey, {
         type: 'gauge',
         name,
-        help: entry.help,
+        help: entry.data.help,
         value,
         labels: { ...this.defaultLabels, ...labels },
       });
@@ -485,35 +309,25 @@ export class MetricsCollectionService extends BaseService {
     value: number,
     labels: MetricLabels = {}
   ): ServiceResult<void> {
-    const entry = this.registry.get(name);
-    if (!entry) {
-      return {
-        success: false,
-        error: `Metric ${name} not registered`,
-      };
-    }
-
-    if (entry.type !== 'summary') {
-      return {
-        success: false,
-        error: `Metric ${name} is not a summary`,
-      };
+    const entry = this.requireEntry(name, 'summary');
+    if (!entry.success || !entry.data) {
+      return { success: false, error: entry.error };
     }
 
     const labelKey = this.getLabelKey(labels);
-    let metric = entry.metrics.get(labelKey) as SummaryMetric | undefined;
+    let metric = entry.data.metrics.get(labelKey) as SummaryMetric | undefined;
 
     if (!metric) {
       metric = {
         type: 'summary',
         name,
-        help: entry.help,
+        help: entry.data.help,
         values: [],
         sum: 0,
         count: 0,
         labels: { ...this.defaultLabels, ...labels },
       };
-      entry.metrics.set(labelKey, metric);
+      entry.data.metrics.set(labelKey, metric);
     }
 
     metric.values.push(value);
@@ -526,6 +340,24 @@ export class MetricsCollectionService extends BaseService {
     }
 
     return { success: true };
+  }
+
+  /**
+   * Resolve a registry entry, validating that it exists and matches the
+   * expected metric type.
+   */
+  private requireEntry(
+    name: string,
+    type: MetricEntry['type']
+  ): ServiceResult<MetricEntry> {
+    const entry = this.registry.get(name);
+    if (!entry) {
+      return { success: false, error: `Metric ${name} not registered` };
+    }
+    if (entry.type !== type) {
+      return { success: false, error: `Metric ${name} is not a ${type}` };
+    }
+    return { success: true, data: entry };
   }
 
   /**
@@ -578,108 +410,14 @@ export class MetricsCollectionService extends BaseService {
    * Export metrics in Prometheus format
    */
   exportPrometheus(): ServiceResult<string> {
-    const lines: string[] = [];
-
-    for (const [name, entry] of this.registry.entries()) {
-      // Add HELP and TYPE
-      lines.push(`# HELP ${name} ${entry.help}`);
-      lines.push(`# TYPE ${name} ${entry.type}`);
-
-      for (const metric of entry.metrics.values()) {
-        switch (metric.type) {
-          case 'counter':
-          case 'gauge':
-            lines.push(
-              `${metric.name}${this.formatLabels(metric.labels)} ${metric.value}`
-            );
-            break;
-
-          case 'histogram': {
-            const hist = metric as HistogramMetric;
-            // Buckets
-            for (const [bucket, count] of hist.buckets.entries()) {
-              lines.push(
-                `${hist.name}_bucket${this.formatLabels({ ...hist.labels, le: String(bucket) })} ${count}`
-              );
-            }
-            // +Inf bucket
-            lines.push(
-              `${hist.name}_bucket${this.formatLabels({ ...hist.labels, le: '+Inf' })} ${hist.count}`
-            );
-            // Sum and count
-            lines.push(
-              `${hist.name}_sum${this.formatLabels(hist.labels)} ${hist.sum}`
-            );
-            lines.push(
-              `${hist.name}_count${this.formatLabels(hist.labels)} ${hist.count}`
-            );
-            break;
-          }
-
-          case 'summary': {
-            const summ = metric as SummaryMetric;
-            // Calculate percentiles
-            const sorted = [...summ.values].sort((a, b) => a - b);
-            const p50 = this.percentile(sorted, 0.5);
-            const p95 = this.percentile(sorted, 0.95);
-            const p99 = this.percentile(sorted, 0.99);
-
-            lines.push(
-              `${summ.name}${this.formatLabels({ ...summ.labels, quantile: '0.5' })} ${p50}`
-            );
-            lines.push(
-              `${summ.name}${this.formatLabels({ ...summ.labels, quantile: '0.95' })} ${p95}`
-            );
-            lines.push(
-              `${summ.name}${this.formatLabels({ ...summ.labels, quantile: '0.99' })} ${p99}`
-            );
-            lines.push(
-              `${summ.name}_sum${this.formatLabels(summ.labels)} ${summ.sum}`
-            );
-            lines.push(
-              `${summ.name}_count${this.formatLabels(summ.labels)} ${summ.count}`
-            );
-            break;
-          }
-        }
-      }
-
-      lines.push(''); // Empty line between metrics
-    }
-
-    return {
-      success: true,
-      data: lines.join('\n'),
-    };
+    return { success: true, data: exportPrometheusRegistry(this.registry) };
   }
 
   /**
    * Export metrics as JSON
    */
   exportJSON(): ServiceResult<Record<string, any>> {
-    const metrics: Record<string, any> = {};
-
-    for (const [name, entry] of this.registry.entries()) {
-      metrics[name] = {
-        type: entry.type,
-        help: entry.help,
-        metrics: Array.from(entry.metrics.values()).map((metric) => {
-          if (metric.type === 'histogram') {
-            const hist = metric as HistogramMetric;
-            return {
-              ...metric,
-              buckets: Object.fromEntries(hist.buckets),
-            };
-          }
-          return metric;
-        }),
-      };
-    }
-
-    return {
-      success: true,
-      data: metrics,
-    };
+    return { success: true, data: exportJSONRegistry(this.registry) };
   }
 
   /**
@@ -711,36 +449,10 @@ export class MetricsCollectionService extends BaseService {
   }
 
   /**
-   * Generate a label key from labels
+   * Generate a label key from labels (merged with default labels).
    */
   private getLabelKey(labels: MetricLabels): string {
-    const allLabels = { ...this.defaultLabels, ...labels };
-    const sortedKeys = Object.keys(allLabels).sort();
-    return sortedKeys.map((k) => `${k}="${allLabels[k]}"`).join(',');
-  }
-
-  /**
-   * Format labels for Prometheus export
-   */
-  private formatLabels(labels: MetricLabels): string {
-    if (Object.keys(labels).length === 0) {
-      return '';
-    }
-
-    const pairs = Object.entries(labels).map(
-      ([k, v]) => `${k}="${v.replace(/"/g, '\\"')}"`
-    );
-    return `{${pairs.join(',')}}`;
-  }
-
-  /**
-   * Calculate percentile from sorted array
-   */
-  private percentile(sorted: number[], p: number): number {
-    if (sorted.length === 0) return 0;
-
-    const index = Math.ceil(sorted.length * p) - 1;
-    return sorted[Math.max(0, Math.min(index, sorted.length - 1))];
+    return buildLabelKey(labels, this.defaultLabels);
   }
 }
 

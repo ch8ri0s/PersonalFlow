@@ -18,6 +18,7 @@ describe('IntelligenceService', () => {
   let mockAIProvider: any;
   let mockHtmlParserService: any;
   let mockValidatorService: any;
+  let mockEntityRepository: any;
 
   beforeEach(() => {
     // Setup mock database
@@ -222,6 +223,16 @@ describe('IntelligenceService', () => {
       }),
     };
 
+    // Mock EntityRepository — EmbeddingService now routes all persistence
+    // through the canonical repository layer, so the facade requires it.
+    mockEntityRepository = {
+      updateEmbeddingFull: vi.fn(),
+      updateEmbeddingStatus: vi.fn().mockResolvedValue(undefined),
+      trackEmbeddingError: vi.fn().mockResolvedValue(undefined),
+      findNeedingEmbeddings: vi.fn().mockResolvedValue([]),
+      getEmbeddingCoverage: vi.fn().mockResolvedValue({}),
+    };
+
     // Initialize IntelligenceService with all mocks
     intelligenceService = new IntelligenceService(
       mockDb as DatabaseService,
@@ -230,7 +241,10 @@ describe('IntelligenceService', () => {
       mockSearchService,
       mockAIProvider,
       mockHtmlParserService,
-      mockValidatorService
+      mockValidatorService,
+      undefined, // suggestionService
+      undefined, // auditLogService
+      mockEntityRepository
     );
   });
 
@@ -750,8 +764,11 @@ describe('IntelligenceService', () => {
         mockRelationshipService,
         mockSearchService,
         undefined, // No TransformersService
-        undefined,
-        undefined
+        undefined, // htmlParserService
+        undefined, // validatorService
+        undefined, // suggestionService
+        undefined, // auditLogService
+        mockEntityRepository
       );
 
       const result = await serviceWithoutAI.generateEmbedding({

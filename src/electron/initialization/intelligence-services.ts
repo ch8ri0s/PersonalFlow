@@ -5,7 +5,7 @@
  */
 
 import { app } from 'electron';
-import path from 'path';
+import path from 'node:path';
 import { logger } from '../../utils/logger';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { EntityService } from '../../services/kg/EntityService.types';

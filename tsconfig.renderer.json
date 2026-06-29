@@ -14,6 +14,7 @@
     "isolatedModules": true,
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "baseUrl": ".",
+    "ignoreDeprecations": "6.0",
     "paths": {
       "@/*": ["./src/renderer/*"]
     }
@@ -44,6 +45,7 @@
     "**/setupTests.*",
     "cypress.config.ts",
     "vitest.config.ts",
+    "vitest.stryker.config.ts",
     "playwright.config.js"
   ]
 }

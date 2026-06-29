@@ -152,6 +152,112 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
   }
 
   /**
+   * Find entities that need embeddings based on `embedding_status`
+   * (NULL / 'none' / 'pending' / 'failed').
+   *
+   * Status-based counterpart to {@link findWithoutEmbeddings} (which is
+   * BLOB-based: `embedding IS NULL`). Preserves the exact semantics of
+   * the legacy EmbeddingService inline query that this consolidates:
+   * filters on `deleted_at IS NULL` (NOT `is_current = 1`), selects only
+   * id/type/properties, and orders by `created_at DESC`. When
+   * `includeRetries` is false, only NULL/'none' rows are returned;
+   * otherwise 'pending'/'failed' are included as well. 'ready' rows are
+   * always excluded.
+   */
+  async findNeedingEmbeddings(
+    options: {
+      entityTypes?: string[];
+      limit?: number;
+      includeRetries?: boolean;
+    } = {}
+  ): Promise<Entity[]> {
+    const {
+      entityTypes = ['Contact', 'Company'],
+      limit = 100,
+      includeRetries = true,
+    } = options;
+
+    const statusCondition = includeRetries
+      ? "embedding_status IS NULL OR embedding_status IN ('none', 'pending', 'failed')"
+      : "embedding_status IS NULL OR embedding_status = 'none'";
+
+    const typeCondition =
+      entityTypes.length > 0
+        ? `AND type IN (${entityTypes.map(() => '?').join(', ')})`
+        : '';
+
+    const sql = `
+      SELECT id, type, properties
+      FROM entities
+      WHERE deleted_at IS NULL
+        AND (${statusCondition})
+        ${typeCondition}
+      ORDER BY created_at DESC
+      LIMIT ?
+    `;
+
+    const params = entityTypes.length > 0 ? [...entityTypes, limit] : [limit];
+    const rows = this.executeQuery<any>(sql, params);
+
+    return rows.map((row) => mapRowToEntity(row));
+  }
+
+  /**
+   * Aggregate embedding coverage counts for the given entity types.
+   *
+   * Returns raw counts mapped from the snake_case SQL aliases to
+   * camelCase (with_embeddings → withEmbeddings) per the SQL/service
+   * boundary convention. Filters on `deleted_at IS NULL`. The derived
+   * `coverage` percentage stays in the service layer.
+   */
+  async getEmbeddingCoverage(entityTypes: string[]): Promise<{
+    total: number;
+    withEmbeddings: number;
+    pending: number;
+    failed: number;
+    none: number;
+  }> {
+    const typeCondition =
+      entityTypes.length > 0
+        ? `AND type IN (${entityTypes.map(() => '?').join(', ')})`
+        : '';
+
+    const sql = `
+      SELECT
+        COUNT(*) as total,
+        SUM(CASE WHEN embedding_status = 'ready' THEN 1 ELSE 0 END) as with_embeddings,
+        SUM(CASE WHEN embedding_status = 'pending' THEN 1 ELSE 0 END) as pending,
+        SUM(CASE WHEN embedding_status = 'failed' THEN 1 ELSE 0 END) as failed,
+        SUM(CASE WHEN embedding_status IS NULL OR embedding_status = 'none' THEN 1 ELSE 0 END) as none
+      FROM entities
+      WHERE deleted_at IS NULL
+        ${typeCondition}
+    `;
+
+    const row = this.executeQueryOne<{
+      total: number;
+      with_embeddings: number;
+      pending: number;
+      failed: number;
+      none: number;
+    }>(sql, entityTypes.length > 0 ? [...entityTypes] : []) ?? {
+      total: 0,
+      with_embeddings: 0,
+      pending: 0,
+      failed: 0,
+      none: 0,
+    };
+
+    return {
+      total: row.total || 0,
+      withEmbeddings: row.with_embeddings || 0,
+      pending: row.pending || 0,
+      failed: row.failed || 0,
+      none: row.none || 0,
+    };
+  }
+
+  /**
    * Update embedding status for an entity
    * Part of Phase 1B: Embedding status tracking
    */

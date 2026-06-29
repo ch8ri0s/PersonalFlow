@@ -86,15 +86,13 @@ test.describe('Translation Coverage @regression @i18n', () => {
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    // Open the create contact modal
-    const createButtonVisible = await contactsPage.createButton
-      .isVisible()
-      .catch(() => false);
-
-    if (!createButtonVisible) {
-      test.skip(true, 'Create button not available to test modal i18n');
-      return;
-    }
+    // Open the create contact modal. The create button is always rendered
+    // on the contacts page (contacts/index.tsx:216, exercised by
+    // contact-create.spec.ts), so assert it with an auto-waiting expect
+    // rather than a zero-wait isVisible() snapshot — the snapshot races
+    // React's render and would silently test.skip() this modal-i18n
+    // coverage on a slow/CI run, masking untranslated strings.
+    await expect(contactsPage.createButton).toBeVisible();
 
     await contactsPage.clickCreateContact();
 

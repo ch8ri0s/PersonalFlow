@@ -3,14 +3,17 @@ epicNumber: 32
 title: 'MCP Server — AI Agent Access to PersonalFLOW'
 status: 'validated'
 dependencies: []
+enhancementDependencies:
+  - 49 # Profile Gap Analysis — Story 32.8 gap-analysis tool delegates to InsightsService.gapAnalysis
 sourceFile: 'epics.md'
+addendum: 'Stories 32.7 (`think`) and 32.8 (`gap-analysis`) added 2026-06-14 from gbrain company-brain analysis — draft, additive to the validated 32.1–32.6 baseline'
 ---
 
 ## Epic 32: MCP Server — AI Agent Access to PersonalFLOW
 
 AI agents (Claude Code, Cursor, Codex, etc.) can query and update the user's PersonalFLOW contact graph via natural language — through a standalone headless MCP server with a curated plugin architecture. No Electron required. The user's relationship data becomes an AI-native resource.
 
-**FRs covered:** FR60, FR60a–FR60g (new), FR37 (MCP consent), also exercises FR1, FR2, FR4, FR6, FR8, FR12, FR17, FR20, FR21, FR31, FR66, FR68
+**FRs covered:** FR60, FR60a–FR60i (new), FR37 (MCP consent), also exercises FR1, FR2, FR4, FR6, FR8, FR12, FR17, FR20, FR21, FR31, FR66, FR68
 **NFRs covered:** NFR-I6, NFR-D6, NFR-S7, NFR-D1, NFR-D3, NFR-R1, NFR-S10
 
 ### FR Coverage Map (Epic 32)
@@ -27,6 +30,8 @@ FR60g: Epic 32 (Story 32.2) — Direct markdown note file R/W via NoteFileServic
 FR37:  Epic 32 (Story 32.6) — MCP consent management in Electron settings (also covered Epic 6)
 FR66:  Epic 32 (Story 32.4) — crm-summary tool surfaces graph statistics (also covered Epic 1)
 FR68:  Epic 32 (Story 32.6) — Plain-language description of MCP data access before enabling (also covered Epic 6)
+FR60h: Epic 32 (Story 32.7) — `think` tool: synthesized, cited answer over the graph with honest gap-disclosure (gbrain "think" vs "search")
+FR60i: Epic 32 (Story 32.8) — `gap-analysis` tool: delegates to Epic 49 InsightsService.gapAnalysis (per-contact + graph-wide rollup)
 ```
 
 ---
@@ -365,5 +370,99 @@ So that I understand what data AI agents can access and can revoke access if nee
 - [ ] 6.6: Add audit log entries on MCP enable/disable
 - [ ] 6.7: Write unit tests for `MCPSettingsSection` component (toggle state, i18n keys, aria labels)
 - [ ] 6.8: Verify `npm run typecheck`, `npm run lint`, `npm run test:unit` all pass
+
+---
+
+<!-- Stories 32.7–32.8 added 2026-06-14 from gbrain company-brain analysis. Additive to the validated 32.1–32.6 baseline; both are draft. -->
+
+### Story 32.7: Intelligence Plugin — `think` Tool (Synthesized, Cited Answers)
+
+As an AI agent user,
+I want a `think` tool that answers a natural-language question by synthesizing across my contact graph with explicit citations and honest gaps,
+So that I get the actual answer with verifiable sources — the way gbrain's `think` differs from raw `search`.
+
+**FRs covered:** FR60h
+**Depends on:** Story 32.1 (server foundation + plugin loader). **Note:** requires `headlessInit.ts` to optionally construct an AI provider (extends Story 32.1's service set, which currently skips AI) — gated by graceful degradation.
+
+**Acceptance Criteria:**
+
+**Given** the MCP server is running and an AI provider is available
+**When** I call `think` with `question: "who do I know at Sequoia?"`
+**Then** the tool runs hybrid retrieval via `SearchServiceFacade` (FTS5 + vector + RRF) to gather candidate entities and observations
+**And** synthesizes a natural-language answer via `AIProviderManager` (Ollama → Transformers.js fallback)
+**And** returns `answer` plus a `citations` array where each citation includes `entity_id`, `name`, and the supporting observation/snippet
+**And** every factual claim in the answer is backed by at least one citation (no uncited assertions)
+
+**Given** a question with no supporting data in the graph
+**When** `think` executes
+**Then** the answer explicitly states the gap (e.g., "I don't have anyone linked to Sequoia") rather than fabricating an answer (honest uncertainty)
+**And** `citations` is an empty array
+
+**Given** the local AI provider is unavailable (model fails to load / headless init skipped AI)
+**When** `think` is called
+**Then** the tool returns a structured error explaining that synthesis requires an AI provider and how to enable it — the server does not crash
+**And** if `AIProviderManager` has any working tier, it is used per the existing fallback chain
+
+**Given** a simple question
+**When** `think` executes
+**Then** it completes within the NFR-I6 envelope; graph-heavy synthesis over large result sets is governed by the NFR-P4 traversal exemption (consistent with Story 32.3's depth-2 carve-out)
+
+**Given** the NL retrieval/answer layer
+**When** `think` is implemented
+**Then** it reuses the shared NL query patterns flagged in Epic 38 NFR-AC8 (chat + MCP share one query layer — no divergent implementation)
+
+**Tasks:**
+
+- [ ] 7.1: Extend `headlessInit.ts` to optionally initialize `AIProviderManager` (Transformers.js path works headless; Ollama used if running); expose availability flag for graceful degradation
+- [ ] 7.2: Create `src/mcp/plugins/intelligence/tools/think.ts` — Zod input schema (`question`, optional `max_sources`) + handler: `SearchServiceFacade` retrieval → `AIProviderManager` synthesis → citation assembler
+- [ ] 7.3: Citation assembler — map each claim-supporting entity/observation into `{ entity_id, name, snippet }`; enforce "no uncited claim" in the synthesis prompt
+- [ ] 7.4: Honest-gap behavior — empty retrieval yields an explicit "I don't know" answer, not a hallucination
+- [ ] 7.5: Create `src/mcp/plugins/intelligence/intelligence.plugin.ts` — declares `requiredServices` (Search, AI provider), registers `think` (+ `gap-analysis` from Story 32.8); graceful skip if AI unavailable (FR60c)
+- [ ] 7.6: Unit tests (mocked Search + AI), including the no-data honest-gap path and provider-unavailable error path
+- [ ] 7.7: E2E test — seed graph, `think` returns answer + non-empty citations; empty-graph `think` returns honest gap
+
+---
+
+### Story 32.8: Intelligence Plugin — `gap-analysis` Tool (What the Graph Doesn't Know)
+
+As an AI agent user,
+I want a `gap-analysis` tool that reports what is missing or stale for a contact or across my whole base,
+So that the AI can tell me what to go find, not only what is already known.
+
+**FRs covered:** FR60i
+**Depends on:** Story 32.1 (server foundation); Epic 49 Story 49.1 (`InsightsService.gapAnalysis`). **Single source of truth** — this tool delegates, it does not re-implement gap logic.
+
+**Acceptance Criteria:**
+
+**Given** the MCP server is running and I call `gap-analysis` with a valid `contact_id`
+**When** the tool executes
+**Then** it delegates to Epic 49 `InsightsService.gapAnalysis(contact_id)` and returns the structured gaps (`missing_email`, `missing_company_relation`, `stale_interaction`, etc.)
+**And** each gap includes `gap_type`, `severity`, `description`, and `recommended_action` (snake_case response fields, consistent with other Epic 32 tools)
+
+**Given** I call `gap-analysis` with no `contact_id`
+**When** the tool executes
+**Then** it returns the graph-wide rollup (counts per `gap_type`) reusing the same primitives as `crm-summary` (`orphan_contacts`, `contacts_missing_info`) so figures reconcile across tools
+
+**Given** Epic 49's `InsightsService` is not constructed in `headlessInit.ts`
+**When** `gap-analysis` is called
+**Then** the tool degrades gracefully — it returns the `crm-summary`-level gaps it can compute headlessly, with a `note` field explaining the richer per-contact analysis requires the Intelligence service
+**And** the server does not crash
+
+**Given** the `weekly-review` prompt (Story 32.5)
+**When** it surfaces gaps
+**Then** it calls `gap-analysis` (parity between the prompt and the Electron "What to Fix" surface in Epic 49 Story 49.5 — one data source)
+
+**Given** an invalid `contact_id`
+**When** the tool executes
+**Then** a structured error with a clear message is returned (no crash)
+
+**Tasks:**
+
+- [ ] 8.1: Create `src/mcp/plugins/intelligence/tools/gapAnalysis.ts` — Zod input schema (optional `contact_id`) + handler delegating to `InsightsService.gapAnalysis` / `gapRollup`
+- [ ] 8.2: Ensure `headlessInit.ts` constructs `InsightsService`'s deterministic gap path (no AI needed — Epic 49 is deterministic-first); otherwise wire the documented `crm-summary`-level degradation
+- [ ] 8.3: Register `gap-analysis` in `intelligence.plugin.ts` (alongside `think`)
+- [ ] 8.4: Update `weekly-review` prompt (Story 32.5) to reference `gap-analysis`
+- [ ] 8.5: Unit tests — per-contact delegation, graph-wide rollup, degradation path, invalid-id error
+- [ ] 8.6: E2E test — seed contacts with known gaps → `gap-analysis` returns expected gap types; rollup counts reconcile with `crm-summary`
 
 ---

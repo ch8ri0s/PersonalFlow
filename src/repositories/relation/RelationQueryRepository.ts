@@ -198,6 +198,37 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
   }
 
   /**
+   * Find active (is_current) relations for an entity in BOTH directions,
+   * sorted by `properties.strength` DESC and capped at `limit`.
+   *
+   * Replaces EntitySearchService.fetchEntityRelations. The legacy SQL used
+   * `ORDER BY strength DESC` but `relations` has NO `strength` column
+   * (strength lives in the properties JSON), so ordering was undefined /
+   * unsupported. This honors the INTENT by sorting in JS on
+   * `properties.strength ?? 0`. `strength` is surfaced on each returned
+   * relation for parity with the previous RowTransformers mapping.
+   *
+   * WORKAROUND: better-sqlite3 bug — is_current is filtered in app code via
+   * getEntityRelationsByDirection.
+   */
+  findActiveForEntity(
+    entityId: string,
+    limit = 10
+  ): Array<Relation & { strength?: number }> {
+    const relations = this.getEntityRelationsByDirection(entityId, 'both');
+
+    const withStrength = relations.map((relation) => ({
+      ...relation,
+      strength: (relation.properties as Record<string, any> | undefined)
+        ?.strength as number | undefined,
+    }));
+
+    withStrength.sort((a, b) => (b.strength ?? 0) - (a.strength ?? 0));
+
+    return withStrength.slice(0, limit);
+  }
+
+  /**
    * Check if a specific relationship exists (active).
    * Migrated from QueryOperationsHelper.relationExists.
    *

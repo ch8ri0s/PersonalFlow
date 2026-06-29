@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { Entity, EntityType } from '../../EntityService.types';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 
 /**
  * Helper class for entity database queries
  * Extracted from DuplicateSearchService to reduce file size
+ *
+ * Queries route through the canonical IDatabaseAccess `all()` / `get()` API
+ * (LRU-cached prepared statements) — never the raw better-sqlite3 handle.
  */
 export class EntityQueryHelper {
   /**
    * Find entities by email address
    */
   async findByEmail(
-    db: any,
+    db: IDatabaseAccess,
     email: string,
     rowToEntity: (row: any) => Entity
   ): Promise<Entity[]> {
@@ -21,7 +25,7 @@ export class EntityQueryHelper {
         AND json_extract(properties, '$.address') = ?
         AND is_current = 1
     `;
-    const rows = db.prepare(sql).all(email) as any[];
+    const rows = await db.all<any>(sql, [email]);
     return rows.map(rowToEntity);
   }
 
@@ -29,7 +33,7 @@ export class EntityQueryHelper {
    * Find entities by phone number
    */
   async findByPhone(
-    db: any,
+    db: IDatabaseAccess,
     phone: string,
     rowToEntity: (row: any) => Entity
   ): Promise<Entity[]> {
@@ -43,7 +47,7 @@ export class EntityQueryHelper {
           OR json_extract(properties, '$.number') = ?)
         AND is_current = 1
     `;
-    const rows = db.prepare(sql).all(phone, normalizedPhone) as any[];
+    const rows = await db.all<any>(sql, [phone, normalizedPhone]);
     return rows.map(rowToEntity);
   }
 
@@ -51,7 +55,7 @@ export class EntityQueryHelper {
    * Search entities by name
    */
   async searchByName(
-    db: any,
+    db: IDatabaseAccess,
     name: string,
     entityType: EntityType,
     rowToEntity: (row: any) => Entity
@@ -64,7 +68,7 @@ export class EntityQueryHelper {
       ORDER BY created_at DESC
       LIMIT 100
     `;
-    const rows = db.prepare(sql).all(entityType, `%${name}%`) as any[];
+    const rows = await db.all<any>(sql, [entityType, `%${name}%`]);
     return rows.map(rowToEntity);
   }
 
@@ -72,15 +76,48 @@ export class EntityQueryHelper {
    * Get entity by ID
    */
   async getEntityById(
-    db: any,
+    db: IDatabaseAccess,
     entityId: string,
     rowToEntity: (row: any) => Entity
   ): Promise<Entity | null> {
-    const stmt = db.prepare(`
+    const sql = `
       SELECT * FROM entities WHERE id = ? AND is_current = 1
-    `);
-    const row = stmt.get(entityId) as any;
+    `;
+    const row = await db.get(sql, [entityId]);
     return row ? rowToEntity(row) : null;
+  }
+
+  /**
+   * Get multiple entities by ID in a single query, returned as a Map
+   * keyed by id. Lets callers hydrate a list of ids without an N+1
+   * `getEntityById` round trip. Ids are deduped before binding; missing
+   * or soft-deleted ids are simply absent from the map. Returns an empty
+   * map for an empty input. Candidate id sets here are small (vector hits
+   * / relation endpoints), well under SQLite's bind-parameter limit, so
+   * no chunking is needed.
+   */
+  async getEntitiesByIds(
+    db: IDatabaseAccess,
+    entityIds: string[],
+    rowToEntity: (row: any) => Entity
+  ): Promise<Map<string, Entity>> {
+    const byId = new Map<string, Entity>();
+    if (entityIds.length === 0) {
+      return byId;
+    }
+
+    const uniqueIds = [...new Set(entityIds)];
+    const placeholders = uniqueIds.map(() => '?').join(', ');
+    const sql = `
+      SELECT * FROM entities
+      WHERE id IN (${placeholders}) AND is_current = 1
+    `;
+    const rows = await db.all<any>(sql, uniqueIds);
+    for (const row of rows) {
+      const entity = rowToEntity(row);
+      byId.set(entity.id, entity);
+    }
+    return byId;
   }
 
   /**

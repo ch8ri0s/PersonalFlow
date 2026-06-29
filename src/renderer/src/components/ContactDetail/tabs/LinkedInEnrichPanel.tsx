@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * P3c — "Enrich with AI" panel for the LinkedIn tab.
+ *
+ * Read-only surface: a trigger button + a render of the LLM-extracted rich
+ * profile (about, full experience history, skills) that the selector-based
+ * Check-for-Updates flow can't see. Does not mutate the contact.
+ */
+import React from 'react';
+import type { TFunction } from 'i18next';
+import { Button } from '../../../ui';
+import type { UseLinkedInEnrich } from './useLinkedInEnrich';
+import type { EnrichedLinkedInExperience } from '../../../ipc/operations/linkedinTabOperations';
+
+interface LinkedInEnrichPanelProps {
+  enrich: UseLinkedInEnrich;
+  t: TFunction;
+}
+
+function errorKey(code: string | null): string {
+  switch (code) {
+    case 'LINKEDIN_TAB_SERVICE_UNAVAILABLE':
+    case 'provider_unavailable':
+      return 'linkedinTab.enrich.errors.providerUnavailable';
+    case 'LINKEDIN_TAB_SELECTOR_FAILURE':
+      return 'linkedinTab.enrich.errors.selectorFailure';
+    default:
+      return 'linkedinTab.enrich.errors.failed';
+  }
+}
+
+function experienceLine(
+  exp: EnrichedLinkedInExperience,
+  present: string
+): string {
+  const dates = [exp.start_date, exp.is_current ? present : exp.end_date]
+    .filter(Boolean)
+    .join(' – ');
+  return (
+    [exp.title, exp.company].filter(Boolean).join(' · ') +
+    (dates ? `  (${dates})` : '')
+  );
+}
+
+export const LinkedInEnrichPanel: React.FC<LinkedInEnrichPanelProps> = ({
+  enrich,
+  t,
+}) => {
+  const { state, profile, provider, errorCode } = enrich;
+  return (
+    <div
+      className="rounded-md border border-border p-3 space-y-3"
+      data-testid="linkedin-enrich-panel"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            enrich.enrich().catch(() => {});
+          }}
+          disabled={state === 'loading'}
+          data-testid="linkedin-enrich-cta"
+        >
+          {t('linkedinTab.enrich.cta')}
+        </Button>
+        {state === 'loading' && (
+          <span
+            className="text-xs text-muted-foreground"
+            data-testid="linkedin-enrich-loading"
+          >
+            {t('linkedinTab.enrich.loading')}
+          </span>
+        )}
+        {state === 'success' && provider && (
+          <span className="text-xs text-muted-foreground">
+            {t('linkedinTab.enrich.providerLabel', { provider })}
+          </span>
+        )}
+      </div>
+
+      {state === 'error' && (
+        <p
+          role="alert"
+          className="text-sm text-destructive"
+          data-testid="linkedin-enrich-error"
+        >
+          {t(errorKey(errorCode))}
+        </p>
+      )}
+
+      {state === 'success' && profile && (
+        <div className="space-y-3 text-sm" data-testid="linkedin-enrich-result">
+          {profile.headline && (
+            <p className="font-medium text-foreground">{profile.headline}</p>
+          )}
+          {profile.about && (
+            <section>
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground">
+                {t('linkedinTab.enrich.sections.about')}
+              </h4>
+              <p className="whitespace-pre-line text-foreground">
+                {profile.about}
+              </p>
+            </section>
+          )}
+          {profile.experiences.length > 0 && (
+            <section>
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground">
+                {t('linkedinTab.enrich.sections.experience')}
+              </h4>
+              <ul
+                className="list-disc pl-4"
+                data-testid="linkedin-enrich-experiences"
+              >
+                {profile.experiences.map((exp, i) => (
+                  <li key={`${exp.company}-${i}`} className="text-foreground">
+                    {experienceLine(exp, t('linkedinTab.enrich.present'))}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {profile.skills.length > 0 && (
+            <section>
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground">
+                {t('linkedinTab.enrich.sections.skills')}
+              </h4>
+              <p className="text-foreground">{profile.skills.join(', ')}</p>
+            </section>
+          )}
+          {!profile.headline &&
+            !profile.about &&
+            profile.experiences.length === 0 &&
+            profile.skills.length === 0 && (
+              <p className="text-muted-foreground">
+                {t('linkedinTab.enrich.empty')}
+              </p>
+            )}
+        </div>
+      )}
+    </div>
+  );
+};

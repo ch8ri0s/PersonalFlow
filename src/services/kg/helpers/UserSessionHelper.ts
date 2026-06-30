@@ -4,7 +4,7 @@
  * Extracted from UserService to reduce file size
  */
 
-import type { SessionEntity, UserEntity } from '../UserService';
+import type { SessionEntity, UserEntity } from '../UserService.types';
 
 /**
  * Filter out expired sessions

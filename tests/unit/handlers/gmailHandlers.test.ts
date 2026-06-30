@@ -209,6 +209,69 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       );
     });
 
+    it('should return disconnected (reconnect required) when the keychain has no credential despite a connected entity', async () => {
+      const mockIntegration = {
+        id: 'integration-123',
+        type: 'Integration',
+        properties: {
+          provider: 'gmail',
+          status: 'connected',
+          user_email: 'test@gmail.com',
+        },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
+      mockServices.gmailService!.hasStoredCredentials = vi
+        .fn()
+        .mockResolvedValue(false);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
+
+      const result = await handler({});
+
+      expect(result.data.connected).toBe(false);
+      expect(result.data.authenticated).toBe(false);
+      expect(result.data.reason).toBe('Reconnect required');
+      expect(result.data.email).toBe('test@gmail.com');
+      // Short-circuit: no futile token refresh (and its error noise) per poll.
+      expect(mockServices.gmailService!.isAuthenticated).not.toHaveBeenCalled();
+    });
+
+    it('should report connected when a keychain credential exists', async () => {
+      const mockIntegration = {
+        id: 'integration-123',
+        type: 'Integration',
+        properties: {
+          provider: 'gmail',
+          status: 'connected',
+          user_email: 'test@gmail.com',
+        },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi.fn().mockResolvedValue({
+        success: true,
+        data: { entities: [mockIntegration] },
+      });
+      mockServices.gmailService!.hasStoredCredentials = vi
+        .fn()
+        .mockResolvedValue(true);
+      mockServices.gmailService!.isAuthenticated = vi
+        .fn()
+        .mockResolvedValue(true);
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:getStatus').handler;
+
+      const result = await handler({});
+
+      expect(result.data.connected).toBe(true);
+      expect(result.data.authenticated).toBe(true);
+    });
+
     it('should return lastSync from gmail_last_scan_at Setting entity', async () => {
       const mockIntegration = {
         id: 'integration-123',

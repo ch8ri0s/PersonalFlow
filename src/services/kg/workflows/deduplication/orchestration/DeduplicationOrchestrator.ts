@@ -8,7 +8,7 @@
 
 import { EventEmitter } from 'node:events';
 import type { Entity, EntityType } from '../../../../../types/kg';
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { EntityCluster } from './ClusteringService';
 import type { NormalizedEntityWithDedupeKeys } from '../interfaces';
 import { logger } from '../../../../../utils/logger';

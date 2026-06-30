@@ -6,7 +6,7 @@
  * Detects overlapping employment periods for concurrent position display.
  */
 
-import type { EmploymentData } from '../EmploymentHistoryCard';
+import type { EmploymentData } from '../employmentTypes';
 
 /**
  * Check if two employment periods overlap.

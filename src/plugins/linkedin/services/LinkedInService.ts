@@ -6,7 +6,7 @@
  */
 import * as crypto from 'node:crypto';
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../services/kg/EntityService.types';
 import type { PluginContext } from '../../core/types';
 import {
@@ -18,6 +18,7 @@ import {
   getTokensFromKeychain,
   getValidAccessToken,
 } from './LinkedInApiHelpers';
+import type { OAuthTokens } from './LinkedInApiHelpers';
 
 export interface OAuthConfig {
   provider: 'linkedin';
@@ -29,14 +30,9 @@ export interface OAuthConfig {
   token_url: string;
 }
 
-export interface OAuthTokens {
-  access_token: string;
-  refresh_token?: string;
-  token_type: string;
-  expires_in?: number;
-  expires_at?: Date;
-  scope?: string;
-}
+// OAuthTokens is defined in LinkedInApiHelpers (the OAuth helper layer) and
+// re-exported here for backward compatibility — see the import above.
+export type { OAuthTokens };
 
 interface OAuthState {
   integration_id: string;

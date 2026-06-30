@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { NormalizedEntity } from '../interfaces';
-import type { MatchResult } from './MatchingService';
+import type {
+  EntityCluster,
+  MatchResult,
+} from './DeduplicationOrchestrator.types';
 
 /**
  * ClusteringService - Phase 3.2: Grouping Duplicates into Merge Sets
@@ -36,29 +39,9 @@ import type { MatchResult } from './MatchingService';
  * ```
  */
 
-/**
- * A cluster of duplicate entities that should be merged
- */
-export interface EntityCluster {
-  /** Cluster ID (optional, for hash-matched clusters) */
-  id?: string;
-  /** All entities in the cluster */
-  entities: NormalizedEntity[];
-  /** Entity IDs in the cluster (for quick lookup) */
-  entityIds: string[];
-  /** Number of entities in cluster */
-  size: number;
-  /** Representative entity (entity with highest average similarity score) */
-  representative?: NormalizedEntity;
-  /** Representative entity ID (for hash-matched clusters without full entity) */
-  representativeId?: string;
-  /** Field-level similarity scores for each entity in the cluster */
-  fieldScores?: Record<string, Record<string, number>>;
-  /** Confidence level for the cluster (1.0 for hash matches) */
-  confidence?: number;
-  /** Type of match that created this cluster */
-  matchType?: 'exact' | 'high' | 'medium' | 'similarity';
-}
+// EntityCluster is defined in DeduplicationOrchestrator.types (relocated to
+// break an import cycle) and re-exported here for backward compatibility.
+export type { EntityCluster };
 
 /**
  * Union-Find data structure for efficient clustering

@@ -5,7 +5,7 @@
  */
 
 import { logger } from '../../../../utils/logger';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   IDataConnector,
   ConnectorMetadata,

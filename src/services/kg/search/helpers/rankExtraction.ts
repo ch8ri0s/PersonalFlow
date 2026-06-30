@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { SearchResult } from '../SemanticSearchService';
 import type { RankedCandidate } from './rrfFusion';
 

@@ -3,7 +3,7 @@
  * Extracted interfaces and types for EntityMergeService
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../EntityService.types';
 import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
@@ -65,6 +65,19 @@ export interface RelationshipServiceLike {
   }): Promise<ServiceResult<unknown>>;
 }
 
+/** Minimal interface for DeduplicationService dependency (avoids circular imports) */
+export interface DeduplicationServiceLike {
+  findDuplicatesFlat(
+    entity: Entity,
+    options?: {
+      threshold?: number;
+      entityType?: string;
+      maxCandidates?: number;
+      candidates?: Entity[];
+    }
+  ): Promise<ServiceResult<Entity[]>>;
+}
+
 /** Entity merge options */
 export interface EntityMergeOptions {
   primary_entity_id: string;
@@ -94,5 +107,5 @@ export interface EntityMergeServiceDependencies {
   snapshotRepo: ContactSnapshotRepository;
   fieldProvenanceRepo: FieldProvenanceRepository;
   /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
-  deduplicationService: import('../workflows/deduplication/DeduplicationService').DeduplicationService;
+  deduplicationService: DeduplicationServiceLike;
 }

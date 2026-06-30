@@ -13,7 +13,7 @@
 
 import keychain from '../../utils/keychain.js';
 import { logger } from '../../utils/logger.js';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 
 export interface OAuthConfig {
   provider: string;

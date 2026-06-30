@@ -4,7 +4,7 @@
  * Extracted from UserService to reduce file size
  */
 
-import type { UserEntity } from '../UserService';
+import type { UserEntity } from '../UserService.types';
 
 /**
  * Build query options for user search

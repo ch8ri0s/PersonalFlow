@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /** GmailScanService - Gmail contact discovery (headers only, privacy-first). */
 import { logger, logError } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { GmailService } from './GmailService';
 import type { EntityService } from '../../../services/kg/EntityService.types';

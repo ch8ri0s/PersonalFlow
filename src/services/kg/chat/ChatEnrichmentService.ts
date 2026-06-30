@@ -14,27 +14,15 @@ import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
 // -- Types --
 
-export interface FieldUpdate {
-  field: string; // snake_case: 'title', 'email', 'phone'
-  current_value?: string;
-  proposed_value: string;
-}
+import type {
+  FieldUpdate,
+  RelationProposal,
+  EnrichmentResult,
+} from './ChatEnrichmentTypes';
 
-export interface RelationProposal {
-  relation_type: string; // e.g. 'works_at'
-  target_entity_type: string;
-  target_entity_name: string;
-  target_entity_id?: string; // set if existing entity found
-  action: 'create-relation' | 'update-relation';
-}
-
-export interface EnrichmentResult {
-  enrichment_id: string;
-  target_entity_id: string;
-  target_entity_name?: string;
-  updates: FieldUpdate[];
-  relations: RelationProposal[];
-}
+// Re-exported for backward compatibility — these shapes moved to a leaf module
+// (ChatEnrichmentTypes) to break an import cycle with the helper modules.
+export type { FieldUpdate, RelationProposal, EnrichmentResult };
 
 // -- Extraction patterns --
 

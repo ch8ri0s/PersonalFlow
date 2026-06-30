@@ -275,9 +275,9 @@
     "url": "https://github.com/ch8ri0s/PersonalFlow/issues"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.69",
-    "@ai-sdk/mistral": "^3.0.30",
-    "@ai-sdk/openai": "^3.0.52",
+    "@ai-sdk/anthropic": "^4.0.2",
+    "@ai-sdk/mistral": "^4.0.1",
+    "@ai-sdk/openai": "^4.0.3",
     "@huggingface/transformers": "^4.1.0",
     "@modelcontextprotocol/sdk": "^1.27.1",
     "@radix-ui/react-alert-dialog": "^1.1.15",
@@ -306,8 +306,8 @@
     "@tiptap/react": "^3.2.0",
     "@tiptap/starter-kit": "^3.2.0",
     "@tiptap/suggestion": "^3.20.1",
-    "ai": "^6.0.159",
-    "ai-sdk-ollama": "^3.8.3",
+    "ai": "^7.0.5",
+    "ai-sdk-ollama": "^4.0.0",
     "bcryptjs": "^3.0.3",
     "better-sqlite3-multiple-ciphers": "^12.11.1",
     "chardet": "^2.1.1",
@@ -329,7 +329,7 @@
     "i18next": "^26.3.1",
     "i18next-browser-languagedetector": "^8.2.1",
     "isomorphic-dompurify": "^3.16.0",
-    "js-yaml": "^4.1.1",
+    "js-yaml": "^5.2.0",
     "libphonenumber-js": "^1.12.38",
     "lru-cache": "^11.2.6",
     "lucide-react": "^1.17.0",
@@ -431,6 +431,8 @@
   "overrides": {
     "node-fetch": "3.3.2",
     "isbinaryfile": "5.0.7",
+    "qs": ">=6.15.2",
+    "esbuild": ">=0.28.1",
     "@rushstack/node-core-library": {
       "ajv": ">=8.18.0"
     },

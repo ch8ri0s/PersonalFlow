@@ -33,7 +33,7 @@
  */
 
 import { BaseService } from '../../../BaseService';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity, EntityType } from '../../../../types/kg';
 import {
   DeduplicationOrchestrator,

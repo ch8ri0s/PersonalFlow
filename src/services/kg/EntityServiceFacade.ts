@@ -9,7 +9,7 @@
  */
 
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type {
   Entity,
@@ -25,6 +25,7 @@ import type {
   CacheStats,
   DeleteEntityResult,
 } from '../../types/kg';
+import type { EntityService } from './EntityService.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
@@ -56,7 +57,7 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  * - EntityValidationService: Validation
  */
 
-export class EntityServiceFacade extends BaseService {
+export class EntityServiceFacade extends BaseService implements EntityService {
   private entityRepository: EntityRepository;
   private readonly entityEventEmitter: EntityEventEmitter;
 

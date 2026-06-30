@@ -4,7 +4,7 @@
  * Handles both EntityQueryResult format and direct array format
  */
 import type { Entity } from '../services/kg/EntityService.types';
-import type { ServiceResult } from '../types/services';
+import type { ServiceResult } from '../utils/ServiceResultBuilder';
 
 interface EntityQueryResultShape {
   entities: Entity[];

@@ -7,7 +7,7 @@
  * Batches use a fixed size of 32 to bound memory; each batch is one
  * forward pass through the embedding pipeline.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { Entity } from '../../EntityService.types';
 import { entityToSearchableText } from '../../../../utils/entityTextUtils';

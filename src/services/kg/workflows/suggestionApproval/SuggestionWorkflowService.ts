@@ -23,7 +23,7 @@ import type {
 } from '../../../../repositories/AISuggestionRepository';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { logger } from '../../../../utils/logger';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   ApprovalResult,
   BulkOperationResult,

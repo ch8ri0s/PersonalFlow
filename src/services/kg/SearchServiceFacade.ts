@@ -5,13 +5,14 @@
  * Delegates to specialized search services using the facade pattern
  */
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
 import type {
   EntityQuery,
   HybridSearchOptions,
   HybridSearchResult,
+  SearchService,
 } from './SearchService.types';
 import type { RequestContext } from '../../types/RequestContext';
 import type { TransformersService } from './TransformersService';
@@ -91,7 +92,7 @@ export type {
  * SearchServiceFacade delegates all operations to specialized services
  * Maintains 100% backward compatibility with existing SearchService API
  */
-export class SearchServiceFacade extends BaseService {
+export class SearchServiceFacade extends BaseService implements SearchService {
   private fullTextSearchService: FullTextSearchService;
   private semanticSearchService: SemanticSearchService;
   private duplicateSearchService: DuplicateSearchService;

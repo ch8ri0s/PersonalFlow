@@ -29,7 +29,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { DeduplicationService } from './deduplication/DeduplicationService';
 import { EntityServiceFacade } from '../EntityServiceFacade';
 import { ContactHydrationService } from '../contacts/ContactHydrationService';

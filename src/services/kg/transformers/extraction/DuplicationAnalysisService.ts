@@ -8,7 +8,7 @@
  * approach — the response is short enough that the heuristic is reliable
  * and dodges JSON-parsing failure modes entirely.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { sanitizeForPrompt } from '../helpers/promptSafety';
 import type { TextGenerationService } from '../text/TextGenerationService';

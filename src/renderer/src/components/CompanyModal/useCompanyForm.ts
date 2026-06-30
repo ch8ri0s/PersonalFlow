@@ -17,9 +17,22 @@ import { useToast } from '../../hooks/app/useToast';
 import { useTranslation } from '../../hooks';
 import { useCompanyDuplicateCheck } from '../../hooks/companies/useCompanyDuplicateCheck';
 import { logger } from '../../utils/logger';
-import type { CreatedCompany } from './CompanyModal';
 import type { Company } from '../../services/domain/types';
 import type { DuplicateMatch } from '../../hooks/companies/useCompanyDuplicateCheck';
+
+/**
+ * Company entity returned from creation
+ */
+export interface CreatedCompany {
+  id: string;
+  type: string;
+  name: string;
+  domain?: string;
+  industry?: string;
+  location?: string;
+  description?: string;
+  notes?: string;
+}
 
 /** Build company data for API from form values */
 function buildCompanyDataFromValues(values: CompanyFormData) {

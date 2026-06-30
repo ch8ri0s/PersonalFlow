@@ -167,6 +167,10 @@ async function bypassOnboarding(window: Page): Promise<void> {
       (window as Window).localStorage.removeItem(
         'personalflow:onboarding_status'
       );
+      // Epic 30 added a graph view mode persisted in localStorage. E2E page
+      // objects navigate via the CLASSIC sidebar, so pin classic mode to keep
+      // the post-onboarding shell deterministic (otherwise nav links 404).
+      (window as Window).localStorage.setItem('viewMode', 'classic');
       return { ok: true, result: r };
     } catch (e) {
       return { ok: false, reason: (e as Error).message };

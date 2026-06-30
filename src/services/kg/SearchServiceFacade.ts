@@ -5,7 +5,7 @@
  * Delegates to specialized search services using the facade pattern
  */
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type { Entity, EntityType } from './EntityService.types';
 import type {

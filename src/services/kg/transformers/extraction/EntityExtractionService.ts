@@ -8,7 +8,7 @@
  * `validateEntityTypes` which restricts results to a small allowlist
  * (and silently caps the request to 5 types to bound resource use).
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { sanitizeForPrompt } from '../helpers/promptSafety';
 import type { TextGenerationService } from '../text/TextGenerationService';

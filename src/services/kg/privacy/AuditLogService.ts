@@ -8,7 +8,7 @@
  * Story 6-6: View Audit Log
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityService } from '../EntityService.types';
 import { logger } from '../../../utils/logger';

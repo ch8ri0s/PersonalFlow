@@ -8,7 +8,7 @@
  * Story 6-10: No Telemetry by Default
  */
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import { logger } from '../../../utils/logger';

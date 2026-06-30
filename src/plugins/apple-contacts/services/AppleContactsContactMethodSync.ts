@@ -7,7 +7,7 @@
  * and Apple label → PersonalFLOW type mapping.
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type {
   Entity,
   EntityService,

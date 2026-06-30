@@ -19,7 +19,7 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Entity, EntityType } from '../../types/kg/entity.types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { CurrentEmployment } from './linkedinTabContactResolver';
 import type {
   ApplyDiffDeps,

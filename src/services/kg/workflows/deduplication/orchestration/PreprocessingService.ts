@@ -16,7 +16,7 @@
  */
 
 import type { Entity, EntityType } from '../../../../../types/kg';
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { DeduplicationStrategy, NormalizedEntity } from '../interfaces';
 import type { ContactDeduplicationStrategy } from '../ContactDeduplicationStrategy';
 import type { CompanyDeduplicationStrategy } from '../CompanyDeduplicationStrategy';

@@ -15,7 +15,7 @@ import type {
   EntityExtractionOptions,
   ExtractedEntity,
 } from '../IntelligenceService.types';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
 /**
  * Extraction request with metadata

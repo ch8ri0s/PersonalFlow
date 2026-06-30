@@ -8,7 +8,7 @@
  *
  * @module duplicateReview/DetectionPipeline
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../../types/kg';
 import type { EntityServiceFacade } from '../../EntityServiceFacade';
 import type { ContactHydrationService } from '../../contacts/ContactHydrationService';

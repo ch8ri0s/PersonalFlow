@@ -24,7 +24,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type {
   ApplyDiffDeps,
   ObservationWriteLike,

@@ -9,7 +9,7 @@
  * the renderer transformer converts to/from camelCase.
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg/entity.types';
 import type {
   CreateRelationOptions,

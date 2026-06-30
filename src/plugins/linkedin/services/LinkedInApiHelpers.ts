@@ -7,7 +7,7 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 
 export interface OAuthTokens {
   access_token: string;

@@ -12,7 +12,7 @@
 import type { CalendarSyncService } from '../../calendar-core/CalendarSyncService';
 import type { CalendarAutoSyncScheduler } from '../services/CalendarAutoSyncScheduler';
 import type { ICalendarConnector } from '../../calendar-core/types';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { EntityType } from '../../../types/kg/entity.types';
 
 /**

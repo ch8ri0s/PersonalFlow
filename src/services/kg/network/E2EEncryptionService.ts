@@ -10,7 +10,7 @@
 
 import nacl from 'tweetnacl';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { logger } from '../../../utils/logger';
 import {
   createHash,

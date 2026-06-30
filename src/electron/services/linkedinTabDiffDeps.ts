@@ -18,7 +18,7 @@ import type {
   CreateRelationOptions,
   Relation,
 } from '../../services/kg/RelationshipService.types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { ObservationCreateData } from '../../repositories/ObservationRepository';
 import type {
   EntityLookupLike,

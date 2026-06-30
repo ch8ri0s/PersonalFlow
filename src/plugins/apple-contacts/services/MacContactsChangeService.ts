@@ -9,7 +9,7 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { DetectedChange, ContactSnapshot } from '../../../types/sync';
 import type { ChangeQueueRepository } from '../repositories/ChangeQueueRepository';
 import type { AppleSyncStateRepository } from '../repositories/AppleSyncStateRepository';

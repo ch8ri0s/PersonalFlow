@@ -4,7 +4,7 @@
  * Keeps the main service file under the max-lines lint limit.
  */
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityService } from '../../../services/kg/EntityService.types';
 import type { AuditLogService } from '../../../services/kg/privacy/AuditLogService';

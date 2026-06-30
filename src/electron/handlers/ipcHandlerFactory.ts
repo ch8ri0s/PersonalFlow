@@ -6,7 +6,7 @@
  */
 
 import { ipcMain, app, IpcMainInvokeEvent } from 'electron';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 import { z } from 'zod';
 import { RequestContext } from '../../types/RequestContext';

@@ -6,7 +6,7 @@
  * both Gmail and Calendar v3 read scopes — no separate consent needed).
  */
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type {
   CalendarAttendee,
   CalendarEvent,

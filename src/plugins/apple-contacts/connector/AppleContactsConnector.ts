@@ -18,7 +18,7 @@ import type {
   InteractionData,
   RateLimitInfo,
 } from '../../../services/kg/integrations/connectors/types';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
 import { logger } from '../../../utils/logger';
 

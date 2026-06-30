@@ -127,6 +127,31 @@ describe('GoogleCalendarConnector', () => {
       // fetch should never be called when integration is missing
       expect(mockFetch).not.toHaveBeenCalled();
     });
+
+    it('resolves only connected gmail integrations (filters by status)', async () => {
+      const entityService = makeEntityService(['int-123']);
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+        entityService,
+      });
+
+      mockFetch.mockResolvedValueOnce(jsonResponse({ items: [] }));
+
+      await connector.listCalendars('acct-1');
+
+      // Fix B: the gmail integration lookup must filter by status:'connected'
+      // so a stale/disconnected duplicate entity is never resolved.
+      expect(entityService.queryEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'Integration',
+          properties: expect.objectContaining({
+            provider: 'gmail',
+            status: 'connected',
+          }),
+        }),
+        expect.anything()
+      );
+    });
   });
 
   describe('pullEvents()', () => {

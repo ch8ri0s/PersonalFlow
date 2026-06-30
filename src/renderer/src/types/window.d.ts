@@ -36,6 +36,7 @@ import type {
   BookmarkOperations,
   GmailScanOperations,
   MacContactsOperations,
+  IMessageOperations,
   ActivityOperations,
 } from './kg-api-domains';
 
@@ -260,6 +261,9 @@ interface KGApi {
 
   // Mac Contacts Change Detection (Epic 9)
   macContacts: MacContactsOperations;
+
+  // iMessage contact discovery (Mobile sync Phase 1)
+  imessage: IMessageOperations;
 
   // Activity operations (Story 15.1)
   activity: ActivityOperations;

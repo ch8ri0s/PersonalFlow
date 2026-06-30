@@ -35,6 +35,7 @@ import { useTranslation } from '../../../hooks';
 import { useIntegrationManifest } from '../../../hooks/privacy/useIntegrationManifest';
 import { useConsent } from '../../../hooks/useConsent';
 import { AppleContactsSyncPanel } from './AppleContactsSyncPanel';
+import { IMessageSyncPanel } from './IMessageSyncPanel';
 import { connectorClient } from '../../../ipc/clients';
 
 /** Sync event from connector analytics */
@@ -62,6 +63,7 @@ const serviceIdToIntegrationType: Record<string, string> = {
   gmail: 'gmail',
   linkedin: 'linkedin',
   macContacts: 'mac_contacts',
+  imessage: 'imessage',
 };
 
 const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
@@ -112,12 +114,15 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
     );
 
   const isMacContacts = service.id === 'macContacts';
+  const isIMessage = service.id === 'imessage';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={
-          isMacContacts ? 'max-w-2xl max-h-[85vh] overflow-y-auto' : 'max-w-md'
+          isMacContacts || isIMessage
+            ? 'max-w-2xl max-h-[85vh] overflow-y-auto'
+            : 'max-w-md'
         }
         data-testid="integration-detail-dialog"
       >
@@ -298,6 +303,14 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
             <>
               <Separator />
               <AppleContactsSyncPanel />
+            </>
+          )}
+
+          {/* iMessage contact discovery (Mobile sync Phase 1) */}
+          {isIMessage && (
+            <>
+              <Separator />
+              <IMessageSyncPanel />
             </>
           )}
 

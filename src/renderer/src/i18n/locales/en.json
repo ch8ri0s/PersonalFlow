@@ -974,6 +974,10 @@
         "name": "Apple Contacts",
         "description": "Import and sync contacts from macOS Contacts"
       },
+      "imessage": {
+        "name": "iMessage",
+        "description": "Discover new contacts from your macOS Messages history"
+      },
       "calendar": {
         "name": "Google Calendar",
         "description": "Track meetings with contacts and surface last-meeting dates"
@@ -984,6 +988,23 @@
     "sync": "Synchronization",
     "ai": "AI & Automation",
     "integrations": {
+      "imessage": {
+        "title": "iMessage",
+        "description": "Discover new contacts from your macOS Messages history. No message contents are read or stored — only the people you've messaged.",
+        "permissionNeeded": "Full Disk Access is required to read your Messages history.",
+        "openFullDiskAccess": "Open Full Disk Access settings",
+        "syncNow": "Sync now",
+        "syncing": "Syncing…",
+        "autoSync": "Auto-sync",
+        "newContacts": "New contacts from iMessage",
+        "noNewContacts": "No new contacts found. Run a sync to check for people you've messaged who aren't in your contacts yet.",
+        "pendingCount_one": "{{count}} pending",
+        "pendingCount_other": "{{count}} pending",
+        "messageCount_one": "{{count}} message",
+        "messageCount_other": "{{count}} messages",
+        "acceptAria": "Add {{name}} as a contact",
+        "ignoreAria": "Ignore {{name}}"
+      },
       "macContacts": {
         "title": "Apple Contacts",
         "description": "Import and sync contacts from your macOS Contacts app",

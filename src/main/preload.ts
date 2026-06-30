@@ -28,6 +28,7 @@ import { navigationAPI } from './preload/navigation';
 import { bookmarkAPI } from './preload/bookmark';
 import { gmailScanAPI } from './preload/gmailScan';
 import { macContactsAPI } from './preload/macContacts';
+import { imessageAPI } from './preload/imessage';
 import { activityAPI } from './preload/activity';
 import { provenanceAPI } from './preload/provenance';
 import { invokeAPI } from './preload/invoke';
@@ -132,6 +133,7 @@ contextBridge.exposeInMainWorld('kg', {
   bookmark: bookmarkAPI, // Story 3.9: Save Relationship Paths
   gmailScan: gmailScanAPI, // Story 5.2: Discover Contacts from Gmail
   macContacts: macContactsAPI, // Epic 9: Mac Contacts Change Detection
+  imessage: imessageAPI, // Mobile sync Phase 1: iMessage contact discovery
   activity: activityAPI, // Story 15.1: Activity Registry
   chat: chatAPI, // Story 38-1: Chat Extraction + Confirmation
   provenance: provenanceAPI, // Epic 39: Visible Provenance

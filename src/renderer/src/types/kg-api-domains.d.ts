@@ -424,6 +424,18 @@ export interface MacContactsOperations {
   getChangeStats: () => Promise<ServiceResult>;
 }
 
+// iMessage contact-discovery operations (Mobile sync Phase 1)
+export interface IMessageOperations {
+  getStatus: () => Promise<ServiceResult>;
+  sync: () => Promise<ServiceResult>;
+  getSuggestions: () => Promise<ServiceResult>;
+  getStats: () => Promise<ServiceResult>;
+  acceptSuggestion: (params: { id: string }) => Promise<ServiceResult>;
+  ignoreSuggestion: (params: { id: string }) => Promise<ServiceResult>;
+  setAutoSync: (params: { enabled: boolean }) => Promise<ServiceResult>;
+  openSettings: () => Promise<ServiceResult>;
+}
+
 // Activity operations (Stories 15.1, 15.3)
 export interface ActivitySummary {
   id: string;

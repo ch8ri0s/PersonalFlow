@@ -380,6 +380,7 @@ import {
   linkedInTabSchemas,
   gmailSchemas,
   macContactsSchemas,
+  imessageSchemas,
   calendarSchemas,
 } from './integrationSchemas';
 import { suggestionSchemas } from './suggestionSchemas';
@@ -431,6 +432,7 @@ export const schemas = {
   linkedInTab: linkedInTabSchemas,
   gmail: gmailSchemas,
   macContacts: macContactsSchemas,
+  imessage: imessageSchemas,
   calendar: calendarSchemas,
   ai: aiSchemas,
   suggestion: suggestionSchemas,

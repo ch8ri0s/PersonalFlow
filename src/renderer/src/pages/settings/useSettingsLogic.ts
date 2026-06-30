@@ -5,7 +5,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { Mail, User, Calendar } from 'lucide-react';
+import { Mail, User, Calendar, MessageCircle } from 'lucide-react';
 import { LinkedInIcon } from '../../components/icons/LinkedInIcon';
 import {
   useSettings,
@@ -249,13 +249,19 @@ const DEFAULT_PROMPTS: PromptCategory[] = [
   },
 ];
 
+/** Per-service connection statuses passed to {@link createIntegrationServices}. */
+interface IntegrationStatuses {
+  gmail: IntegrationStatus | null;
+  linkedin: IntegrationStatus | null;
+  macContacts: IntegrationStatus | null;
+  imessage: IntegrationStatus | null;
+  calendar: IntegrationStatus | null;
+}
+
 // Helper function to create integration services
 const createIntegrationServices = (
   tSettings: (key: string) => string,
-  gmailStatus: IntegrationStatus | null,
-  linkedinStatus: IntegrationStatus | null,
-  macContactsStatus: IntegrationStatus | null,
-  calendarStatus: IntegrationStatus | null
+  statuses: IntegrationStatuses
 ): IntegrationService[] => {
   const services: IntegrationService[] = [
     {
@@ -263,14 +269,14 @@ const createIntegrationServices = (
       name: tSettings('integrationServices.gmail.name'),
       icon: Mail,
       description: tSettings('integrationServices.gmail.description'),
-      status: gmailStatus || { connected: false },
+      status: statuses.gmail || { connected: false },
     },
     {
       id: 'linkedin',
       name: tSettings('integrationServices.linkedin.name'),
       icon: LinkedInIcon,
       description: tSettings('integrationServices.linkedin.description'),
-      status: linkedinStatus || { connected: false },
+      status: statuses.linkedin || { connected: false },
     },
   ];
 
@@ -280,7 +286,14 @@ const createIntegrationServices = (
       name: tSettings('integrationServices.appleContacts.name'),
       icon: User,
       description: tSettings('integrationServices.appleContacts.description'),
-      status: macContactsStatus || { connected: false },
+      status: statuses.macContacts || { connected: false },
+    });
+    services.push({
+      id: 'imessage',
+      name: tSettings('integrationServices.imessage.name'),
+      icon: MessageCircle,
+      description: tSettings('integrationServices.imessage.description'),
+      status: statuses.imessage || { connected: false },
     });
   }
 
@@ -289,7 +302,7 @@ const createIntegrationServices = (
     name: tSettings('integrationServices.calendar.name'),
     icon: Calendar,
     description: tSettings('integrationServices.calendar.description'),
-    status: calendarStatus || { connected: false },
+    status: statuses.calendar || { connected: false },
   });
 
   return services;
@@ -374,6 +387,7 @@ export function useSettingsLogic(
     gmailStatus,
     linkedinStatus,
     macContactsStatus,
+    imessageStatus,
     calendarStatus,
     connectIntegration,
     disconnectIntegration,
@@ -408,13 +422,13 @@ export function useSettingsLogic(
   }, [activeTabIds, activeTab]);
 
   // Integration services configuration
-  const integrationServices = createIntegrationServices(
-    tSettings,
-    gmailStatus,
-    linkedinStatus,
-    macContactsStatus,
-    calendarStatus
-  );
+  const integrationServices = createIntegrationServices(tSettings, {
+    gmail: gmailStatus,
+    linkedin: linkedinStatus,
+    macContacts: macContactsStatus,
+    imessage: imessageStatus,
+    calendar: calendarStatus,
+  });
 
   const integrationActions: IntegrationActions = {
     onConnect: async (serviceId: string) => {

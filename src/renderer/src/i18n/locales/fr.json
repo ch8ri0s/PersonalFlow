@@ -672,6 +672,10 @@
         "name": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis macOS"
       },
+      "imessage": {
+        "name": "iMessage",
+        "description": "Découvrez de nouveaux contacts à partir de votre historique Messages macOS"
+      },
       "calendar": {
         "name": "Google Agenda",
         "description": "Suivez les réunions avec vos contacts et affichez les dates de dernière rencontre"
@@ -682,6 +686,23 @@
     "sync": "Synchronisation",
     "ai": "IA et automatisation",
     "integrations": {
+      "imessage": {
+        "title": "iMessage",
+        "description": "Découvrez de nouveaux contacts à partir de votre historique Messages macOS. Aucun contenu de message n'est lu ni stocké — uniquement les personnes que vous avez contactées.",
+        "permissionNeeded": "L'accès complet au disque est requis pour lire votre historique Messages.",
+        "openFullDiskAccess": "Ouvrir les réglages d'accès complet au disque",
+        "syncNow": "Synchroniser",
+        "syncing": "Synchronisation…",
+        "autoSync": "Synchronisation auto",
+        "newContacts": "Nouveaux contacts depuis iMessage",
+        "noNewContacts": "Aucun nouveau contact trouvé. Lancez une synchronisation pour détecter les personnes que vous avez contactées et qui ne sont pas encore dans vos contacts.",
+        "pendingCount_one": "{{count}} en attente",
+        "pendingCount_other": "{{count}} en attente",
+        "messageCount_one": "{{count}} message",
+        "messageCount_other": "{{count}} messages",
+        "acceptAria": "Ajouter {{name}} comme contact",
+        "ignoreAria": "Ignorer {{name}}"
+      },
       "macContacts": {
         "title": "Contacts Apple",
         "description": "Importez et synchronisez les contacts depuis votre application Contacts macOS",

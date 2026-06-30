@@ -10,6 +10,7 @@ interface UseIntegrationStatusReturn {
   gmailStatus: IntegrationStatus | null;
   linkedinStatus: IntegrationStatus | null;
   macContactsStatus: IntegrationStatus | null;
+  imessageStatus: IntegrationStatus | null;
   calendarStatus: IntegrationStatus | null;
   connectIntegration: (serviceId: string) => Promise<void>;
   disconnectIntegration: (serviceId: string) => Promise<void>;
@@ -29,6 +30,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   const [linkedinStatus, setLinkedinStatus] =
     useState<IntegrationStatus | null>(null);
   const [macContactsStatus, setMacContactsStatus] =
+    useState<IntegrationStatus | null>(null);
+  const [imessageStatus, setImessageStatus] =
     useState<IntegrationStatus | null>(null);
   const [calendarStatus, setCalendarStatus] =
     useState<IntegrationStatus | null>(null);
@@ -151,6 +154,24 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     }
   }, []);
 
+  const loadIMessageStatus = useCallback(async () => {
+    try {
+      const result = await globalThis.kg.invoke('imessage:getStatus', {});
+      if (result.success) {
+        setImessageStatus({
+          connected: result.data.connected,
+          lastSync: result.data.lastSync
+            ? new Date(result.data.lastSync)
+            : undefined,
+        });
+      }
+    } catch (error) {
+      logger.debug('iMessage status not available:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, []);
+
   const loadCalendarStatus = useCallback(async () => {
     try {
       const result = await globalThis.kg.invoke('calendar:getStatus', {});
@@ -174,12 +195,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       loadGmailStatus(),
       loadLinkedinStatus(),
       loadMacContactsStatus(),
+      loadIMessageStatus(),
       loadCalendarStatus(),
     ]);
   }, [
     loadGmailStatus,
     loadLinkedinStatus,
     loadMacContactsStatus,
+    loadIMessageStatus,
     loadCalendarStatus,
   ]);
 
@@ -207,6 +230,13 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
 
         return globalThis.kg.invoke('macContacts:requestPermission', {});
       }
+      if (serviceId === 'imessage') {
+        // No interactive auth — probing status triggers the macOS Full Disk
+        // Access requirement; reloadStatusFor then reflects whether it worked.
+        logger.debug('Checking iMessage Full Disk Access');
+
+        return globalThis.kg.invoke('imessage:getStatus', {});
+      }
       if (serviceId === 'calendar') {
         logger.debug('Connecting Google Calendar');
 
@@ -223,12 +253,14 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
       if (serviceId === 'gmail') return loadGmailStatus();
       if (serviceId === 'linkedin') return loadLinkedinStatus();
       if (serviceId === 'macContacts') return loadMacContactsStatus();
+      if (serviceId === 'imessage') return loadIMessageStatus();
       if (serviceId === 'calendar') return loadCalendarStatus();
     },
     [
       loadGmailStatus,
       loadLinkedinStatus,
       loadMacContactsStatus,
+      loadIMessageStatus,
       loadCalendarStatus,
     ]
   );
@@ -238,6 +270,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     else if (serviceId === 'linkedin') setLinkedinStatus({ connected: false });
     else if (serviceId === 'macContacts')
       setMacContactsStatus({ connected: false });
+    else if (serviceId === 'imessage') setImessageStatus({ connected: false });
     else if (serviceId === 'calendar') setCalendarStatus({ connected: false });
   }, []);
 
@@ -291,6 +324,11 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         logger.debug('Refreshing Mac Contacts status');
 
         return globalThis.kg.invoke('macContacts:getStatus', {});
+      }
+      if (serviceId === 'imessage') {
+        logger.debug('Refreshing iMessage status');
+
+        return globalThis.kg.invoke('imessage:getStatus', {});
       }
 
       return globalThis.kg.invoke(`${serviceId}:refresh`);
@@ -427,6 +465,7 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     gmailStatus,
     linkedinStatus,
     macContactsStatus,
+    imessageStatus,
     calendarStatus,
     connectIntegration,
     disconnectIntegration,

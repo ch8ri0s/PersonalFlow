@@ -26,6 +26,7 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'public-linkedin:',
   'mac-contacts:',
   'macContacts:',
+  'imessage:',
   'calendar:',
   'analytics:',
   'settings:',

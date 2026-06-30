@@ -431,6 +431,34 @@ export const macContactsSchemas = {
   setAutoSync: z.object({ enabled: z.boolean() }),
 };
 
+// ===== IMESSAGE CONTACT-DISCOVERY SCHEMAS =====
+// Read-only discovery of new contacts from the local macOS Messages database.
+export const imessageGetStatusSchema = z.object({}).strict();
+export const imessageSyncSchema = z.object({}).strict();
+export const imessageGetSuggestionsSchema = z.object({}).strict();
+export const imessageGetStatsSchema = z.object({}).strict();
+export const imessageAcceptSuggestionSchema = z
+  .object({ id: uuidSchema })
+  .strict();
+export const imessageIgnoreSuggestionSchema = z
+  .object({ id: uuidSchema })
+  .strict();
+export const imessageSetAutoSyncSchema = z
+  .object({ enabled: z.boolean() })
+  .strict();
+export const imessageOpenSettingsSchema = z.object({}).strict();
+
+export const imessageSchemas = {
+  getStatus: imessageGetStatusSchema,
+  sync: imessageSyncSchema,
+  getSuggestions: imessageGetSuggestionsSchema,
+  getStats: imessageGetStatsSchema,
+  acceptSuggestion: imessageAcceptSuggestionSchema,
+  ignoreSuggestion: imessageIgnoreSuggestionSchema,
+  setAutoSync: imessageSetAutoSyncSchema,
+  openSettings: imessageOpenSettingsSchema,
+};
+
 // ===== CALENDAR OPERATION SCHEMAS =====
 // All six channels currently take no parameters — calendar v1 reuses the
 // Gmail integration entity for account scoping. Each schema is `.strict()`

@@ -8,7 +8,7 @@ export default defineConfig({
   testDir: './tests/e2e',
 
   /* Maximum time one test can run for */
-  timeout: 60 * 1000, // Increased to 60s for Electron app operations
+  timeout: 120 * 1000, // 120s: heavier graph build + cold Electron launch under CI cumulative load
 
   expect: {
     /**

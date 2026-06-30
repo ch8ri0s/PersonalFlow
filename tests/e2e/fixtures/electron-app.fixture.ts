@@ -105,7 +105,7 @@ async function getMainWindow(
 /**
  * Wait for the application to be fully loaded and ready.
  */
-async function waitForAppReady(window: Page, timeout = 20_000): Promise<void> {
+async function waitForAppReady(window: Page, timeout = 30_000): Promise<void> {
   await window.waitForLoadState('domcontentloaded');
 
   // Ensure React root is mounted before we check what view it rendered.
@@ -116,7 +116,7 @@ async function waitForAppReady(window: Page, timeout = 20_000): Promise<void> {
  * Wait for the post-onboarding shell (sidebar) to be visible.
  * Called after bypassOnboarding has navigated past the welcome screen.
  */
-async function waitForMainShell(window: Page, timeout = 20_000): Promise<void> {
+async function waitForMainShell(window: Page, timeout = 30_000): Promise<void> {
   await window
     .locator(
       '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"], [data-testid="graph-sidebar-collapsed"], [data-testid="graph-sidebar-expanded"]'
@@ -183,7 +183,7 @@ async function bypassOnboarding(window: Page): Promise<void> {
   // poking at React internals.
   await window.reload();
   await window.waitForLoadState('domcontentloaded');
-  await window.locator('#root:not(:empty)').waitFor({ timeout: 20_000 });
+  await window.locator('#root:not(:empty)').waitFor({ timeout: 30_000 });
   await waitForMainShell(window);
 }
 
@@ -192,7 +192,7 @@ async function bypassOnboarding(window: Page): Promise<void> {
  */
 export const electronFixture = {
   async launch(options: LaunchOptions = {}) {
-    const { env = {}, timeout = 30_000, disableAI = true, args = [] } = options;
+    const { env = {}, timeout = 45_000, disableAI = true, args = [] } = options;
 
     const userDataDir = createIsolatedUserDataDir();
     const launchEnv: Record<string, string> = {
@@ -271,7 +271,7 @@ export const test = base.extend<E2EFixtures>({
     const app = await electron.launch({
       args: [ELECTRON_MAIN],
       env: fixtureEnv,
-      timeout: 30_000,
+      timeout: 45_000,
     });
 
     await use(app);

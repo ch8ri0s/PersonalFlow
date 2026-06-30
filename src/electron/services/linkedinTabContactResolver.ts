@@ -11,7 +11,7 @@
 import type { Entity } from '../../types/kg/entity.types';
 import type { Relation } from '../../services/kg/RelationshipService.types';
 import type { ContactRelationsMap } from '../../services/kg/contacts/ContactHydrationService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 
 /** Narrow facade surface needed by the resolver — entity lookup only. */
@@ -59,8 +59,7 @@ export interface CurrentEmployment {
 }
 
 export type LinkedInNavigationTarget =
-  | { linkedinUrl: string }
-  | { searchQuery: string };
+  { linkedinUrl: string } | { searchQuery: string };
 
 /**
  * Structured error code surfaced by the channel when the contact behind

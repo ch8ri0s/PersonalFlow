@@ -8,7 +8,7 @@
  */
 import { promises as fsPromises } from 'node:fs';
 import { DatabaseService as DatabaseBaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { Relation } from '../RelationshipService.types';

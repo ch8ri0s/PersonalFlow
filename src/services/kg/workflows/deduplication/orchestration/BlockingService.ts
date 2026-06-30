@@ -20,7 +20,7 @@
  * @module orchestration/BlockingService
  */
 
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { NormalizedEntity } from '../interfaces';
 
 /**

@@ -10,7 +10,7 @@
  * block — leaves the raw text untouched on parse failure so callers can
  * still log it.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import { extractAssistantReply } from '../../../ai/helpers/TransformersHelpers';
 import { extractFirstJsonValue } from '../helpers/jsonExtractor';

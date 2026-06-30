@@ -9,7 +9,7 @@
  */
 /* eslint-disable max-params, sonarjs/cognitive-complexity */
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { safeExecute } from '../../utils/modernErrorHandling';
 import type { Entity } from './EntityService.types';

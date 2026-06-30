@@ -50,7 +50,7 @@ export interface SuggestionCounts {
  * workflow sub-service both consume this shape. Kept here so all
  * suggestionApproval modules share one definition.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
 export interface SuggestionApprovalDependencies {
   entityService: {

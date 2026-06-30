@@ -9,7 +9,7 @@
  */
 
 import { DatabaseService as BaseServiceDB } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity, EntityWithRelations } from '../../../types/kg';

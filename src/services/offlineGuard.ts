@@ -6,7 +6,7 @@
  * Story 6-8: Offline Operation
  */
 
-import type { ServiceResult } from '../types/services';
+import type { ServiceResult } from '../utils/ServiceResultBuilder';
 import { NetworkStatusService } from './NetworkStatusService.js';
 import { OfflineQueueService } from './OfflineQueueService.js';
 

@@ -6,8 +6,11 @@
  * Finds or creates Company entities and links them via works_at relations.
  */
 
-import type { ServiceResult } from '../../../types/services';
-import type { Entity, EntityService } from '../../../services/kg/EntityService.types';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type {
+  Entity,
+  EntityService,
+} from '../../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../../services/kg/SearchService.types';
 

@@ -13,7 +13,7 @@
  * is driven by a renderer-side user click.
  */
 import { randomUUID } from 'node:crypto';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { logger } from '../../utils/logger';
 import {
   readCurrentEmployment,

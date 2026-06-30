@@ -7,7 +7,7 @@
 import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
 import { LinkedInService } from './services/LinkedInService';
 import type { PluginContext } from '../core/types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type {
   ConnectorMetadata,
   AuthState,
@@ -130,8 +130,7 @@ export class LinkedInConnector extends BaseDataConnector {
         undefined, // nextCursor
         {
           profileId: (profileResult.data as Record<string, unknown>)['id'] as
-            | string
-            | undefined,
+            string | undefined,
         }
       );
 

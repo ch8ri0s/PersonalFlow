@@ -6,7 +6,7 @@
 
 import { BaseDataConnector } from '../../services/kg/integrations/connectors/BaseDataConnector';
 import type { GmailService } from './services/GmailService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type {
   ConnectorMetadata,
   AuthState,

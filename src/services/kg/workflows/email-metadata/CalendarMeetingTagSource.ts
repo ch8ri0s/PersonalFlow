@@ -10,7 +10,7 @@
  * OAuth re-fetch: it operates on meetings already in the graph.
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import type { ResolvedTagItem } from '../EmailMetadataTagWorkflow';
 import type { RelationQueryLike } from './KgEmailMetadataAdapters';

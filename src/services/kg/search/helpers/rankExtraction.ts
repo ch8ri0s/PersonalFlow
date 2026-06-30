@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { SearchResult } from '../SemanticSearchService';
 import type { RankedCandidate } from './rrfFusion';
 
@@ -9,8 +9,7 @@ import type { RankedCandidate } from './rrfFusion';
  * lib types.
  */
 type SettledResult<T> =
-  | { status: 'fulfilled'; value: T }
-  | { status: 'rejected'; reason: unknown };
+  { status: 'fulfilled'; value: T } | { status: 'rejected'; reason: unknown };
 
 /**
  * Project a settled retriever promise into a `RankedCandidate[]`.

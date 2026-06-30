@@ -4,7 +4,7 @@
  * Extracted to reduce file size and improve maintainability
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import {
   RelationshipSchema,

@@ -19,7 +19,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity } from '../EntityService.types';
 import type { EmailHeaderEnvelope } from '../../../plugins/core/types';
@@ -234,8 +234,7 @@ export class EmailMetadataTagWorkflow extends BaseService {
    */
   async runBatch(
     envelopes:
-      | AsyncIterable<EmailHeaderEnvelope>
-      | Iterable<EmailHeaderEnvelope>
+      AsyncIterable<EmailHeaderEnvelope> | Iterable<EmailHeaderEnvelope>
   ): Promise<RunStats> {
     const stats = createEmptyStats();
     const matcher = await this.prepareMatcher();

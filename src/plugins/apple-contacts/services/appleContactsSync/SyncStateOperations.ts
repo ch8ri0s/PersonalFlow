@@ -11,7 +11,7 @@
  * object so the logic lives outside the god file.
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { EntityService } from '../../../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../../../services/kg/RelationshipService.types';
 import type { TransactionManager } from '../../../../services/kg/TransactionManager';

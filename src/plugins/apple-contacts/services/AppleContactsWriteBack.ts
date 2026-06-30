@@ -7,7 +7,7 @@
  * field-level diffing, queue processing, and permission error handling.
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { EntityService } from '../../../services/kg/EntityService.types';
 import { MacContactsBridge } from '../native/MacContactsBridge';
 import type { MacContactRecord } from '../native/MacContactsBridge';

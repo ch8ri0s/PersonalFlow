@@ -6,7 +6,7 @@
  */
 import * as crypto from 'node:crypto';
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../services/kg/EntityService.types';
 import type { PluginContext } from '../../core/types';
 import {

@@ -3,7 +3,7 @@
  * Narrow service interface for the Provenance IPC handler factory functions.
  * Field-level provenance tracking — Epic 39, Story 39.2.
  */
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { FieldProvenanceRow } from '../../../types/merge-source';
 
 export interface ProvenanceHandlerServices {

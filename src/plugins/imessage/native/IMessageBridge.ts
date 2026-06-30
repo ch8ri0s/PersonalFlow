@@ -12,33 +12,12 @@
  * that is missing the open fails with EPERM, which {@link getStatus} maps to a
  * clear "permission" reason instead of throwing.
  */
-import os from 'node:os';
-import path from 'node:path';
 import fs from 'node:fs';
 import DatabaseConstructor from 'better-sqlite3-multiple-ciphers';
 import type { Database } from 'better-sqlite3-multiple-ciphers';
 import { logger } from '../../../utils/logger';
 import type { IMessageHandleRecord, IMessageStatus } from '../types/IMessage.types';
-
-/** Unix seconds at the Apple "Mac absolute time" epoch (2001-01-01 UTC). */
-const APPLE_EPOCH_UNIX_SECONDS = 978_307_200;
-
-/** Default location of the Messages database on macOS. */
-export function getDefaultChatDbPath(): string {
-  return path.join(os.homedir(), 'Library', 'Messages', 'chat.db');
-}
-
-/**
- * Convert a raw Messages `message.date` value to epoch milliseconds.
- * Newer macOS stores nanoseconds since the Apple epoch; older versions store
- * seconds. We disambiguate by magnitude.
- */
-export function appleDateToUnixMs(raw: number | null | undefined): number | null {
-  if (raw == null || raw === 0 || Number.isNaN(raw)) return null;
-  // Nanoseconds since 2001 are ~1e17 today; seconds since 2001 are ~8e8.
-  const seconds = raw > 1e12 ? raw / 1e9 : raw;
-  return Math.round((seconds + APPLE_EPOCH_UNIX_SECONDS) * 1000);
-}
+import { appleDateToUnixMs, getDefaultChatDbPath } from './chatDbUtils';
 
 export class IMessageBridge {
   private readonly dbPath: string;

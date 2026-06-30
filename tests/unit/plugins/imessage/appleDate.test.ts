@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect } from 'vitest';
-import { appleDateToUnixMs } from '../../../../src/plugins/imessage/native/IMessageBridge';
-
-const APPLE_EPOCH_UNIX_SECONDS = 978_307_200;
+import {
+  appleDateToUnixMs,
+  APPLE_EPOCH_UNIX_SECONDS,
+  getDefaultChatDbPath,
+} from '../../../../src/plugins/imessage/native/chatDbUtils';
 
 describe('appleDateToUnixMs', () => {
   it('returns null for null/zero/NaN', () => {
@@ -32,5 +34,12 @@ describe('appleDateToUnixMs', () => {
     const year = new Date(ms).getUTCFullYear();
     expect(year).toBeGreaterThan(2020);
     expect(year).toBeLessThan(2030);
+  });
+});
+
+describe('getDefaultChatDbPath', () => {
+  it('points at the macOS Messages chat.db under the home directory', () => {
+    const p = getDefaultChatDbPath();
+    expect(p.endsWith('Library/Messages/chat.db')).toBe(true);
   });
 });

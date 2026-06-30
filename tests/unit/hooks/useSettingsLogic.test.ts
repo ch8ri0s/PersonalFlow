@@ -222,10 +222,11 @@ describe('useSettingsLogic', () => {
       useSettingsLogic('light', mockSetThemeMode)
     );
 
-    // Darwin: gmail, linkedin, macContacts, calendar
-    expect(result.current.integrationServices).toHaveLength(4);
+    // Darwin: gmail, linkedin, macContacts, imessage, calendar
+    expect(result.current.integrationServices).toHaveLength(5);
     expect(result.current.integrationServices[2]?.id).toBe('macContacts');
-    expect(result.current.integrationServices[3]?.id).toBe('calendar');
+    expect(result.current.integrationServices[3]?.id).toBe('imessage');
+    expect(result.current.integrationServices[4]?.id).toBe('calendar');
 
     global.window = originalWindow;
   });

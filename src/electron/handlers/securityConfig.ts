@@ -56,6 +56,7 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'linkedin:*',
     'mac-contacts:*',
     'macContacts:*',
+    'imessage:*',
     'calendar:*',
     'analytics:*',
     'connector:*',

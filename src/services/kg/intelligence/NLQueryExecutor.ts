@@ -11,8 +11,8 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { SearchServiceFacade } from '../SearchServiceFacade';
-import type { RelationshipServiceFacade } from '../RelationshipServiceFacade';
+import type { SearchService } from '../SearchService.types';
+import type { RelationshipService } from '../RelationshipService.types';
 import type { EntityType } from '../EntityService.types';
 import {
   ALLOWED_QUERY_TYPES,
@@ -43,8 +43,8 @@ interface TraversedEntity {
 
 export class NLQueryExecutor {
   constructor(
-    private readonly searchService: SearchServiceFacade,
-    private readonly relationshipService: RelationshipServiceFacade
+    private readonly searchService: SearchService,
+    private readonly relationshipService: RelationshipService
   ) {}
 
   /**

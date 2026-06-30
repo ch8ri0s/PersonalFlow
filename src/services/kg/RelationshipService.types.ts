@@ -122,21 +122,185 @@ export interface NetworkTraversalOptions {
 }
 
 // Import ServiceResult for use in downstream consumers
-import type { ServiceResult } from '../../types/services';
-import type { RelationshipServiceFacade } from './RelationshipServiceFacade';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
+import type { RequestContext } from '../../types/RequestContext';
 
 // Re-export ServiceResult for convenience
 export type { ServiceResult };
 
 /**
- * Canonical RelationshipService type — aliases to the production facade.
+ * RelationshipService — structural public contract for RelationshipServiceFacade.
  *
- * Earlier this file declared a separate interface that drifted from
- * RelationshipServiceFacade's actual surface (e.g. `traverseRelations`,
- * `getEntityNetwork`, `getBatchRelationships` had stale signatures, and the
- * non-existent `getRelations` was absent here too). Aliasing eliminates the
- * drift and makes the facade the single source of truth, mirroring the
- * EntityService = EntityServiceFacade alias from Phase 1.3 (PR #266) and
- * SearchService = SearchServiceFacade from PR #273.
+ * A hand-written interface (not a `= RelationshipServiceFacade` class alias) so
+ * this module stays a dependency leaf and does not import the facade — that
+ * alias was a load-bearing edge in a large services/repositories/types import
+ * cycle. Drift is prevented structurally: `RelationshipServiceFacade implements
+ * RelationshipService`, so the build fails if the facade stops satisfying it.
+ * The interface is the subset of the facade surface typed consumers rely on.
  */
-export type RelationshipService = RelationshipServiceFacade;
+export interface RelationshipService {
+  // Inherited from BaseService
+  initialize(): Promise<void>;
+  isInitialized(): boolean;
+  getServiceName(): string;
+  shutdown(): Promise<void>;
+
+  // Configuration
+  setValidationEnabled(enabled: boolean): void;
+  setEventsEnabled(enabled: boolean): void;
+  clearStatementCache(): void;
+
+  // CRUD
+  createRelation(
+    options: CreateRelationOptions,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation>>;
+  getRelation(
+    id: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<Relation | null>>;
+  deleteRelation(
+    id: string,
+    userId?: string,
+    context?: RequestContext
+  ): Promise<ServiceResult<void>>;
+  updateRelation(
+    id: string,
+    updates: {
+      properties?: Record<string, any>;
+      valid_to?: string;
+      strength?: number;
+      confidence?: number;
+    },
+    userId?: string
+  ): Promise<ServiceResult<Relation>>;
+  endRelation(
+    id: string,
+    asOfDate: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>>;
+  queryRelations(
+    options: QueryRelationOptions
+  ): Promise<ServiceResult<Relation[]>>;
+  getEntityRelations(
+    entityId: string,
+    direction?: 'incoming' | 'outgoing' | 'both'
+  ): Promise<ServiceResult<Relation[]>>;
+  relationExists(
+    from: string,
+    to: string,
+    type: RelationType | string
+  ): Promise<ServiceResult<boolean>>;
+  getBatchRelationships(
+    entityIds: string[],
+    relationTypes?: string[]
+  ): Promise<ServiceResult<Record<string, Relation[]>>>;
+
+  // Network
+  traverseRelations(
+    entityId: string,
+    depth?: number,
+    relationType?: string,
+    direction?: 'incoming' | 'outgoing' | 'both'
+  ): Promise<ServiceResult<any[]>>;
+  findPath(
+    fromEntityId: string,
+    toEntityId: string,
+    maxDepth?: number
+  ): Promise<ServiceResult<Relation[][]>>;
+  getNetwork(
+    options: NetworkQueryOptions
+  ): Promise<ServiceResult<{ entities: Set<string>; relations: Relation[] }>>;
+  getNetworkGraph(
+    options: NetworkQueryOptions
+  ): Promise<ServiceResult<NetworkGraph>>;
+  getEntityNetwork(
+    entityId: string,
+    maxDepth?: number,
+    options?: NetworkTraversalOptions
+  ): Promise<ServiceResult<NetworkGraph>>;
+
+  // Helpers
+  createSymmetricRelation(options: {
+    entity1: string;
+    entity2: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<{ forward: Relation; reverse: Relation }>>;
+  replaceRelationship(options: {
+    from: string;
+    oldTo: string;
+    newTo: string;
+    type: RelationType | string;
+    properties?: Record<string, any>;
+    userId?: string;
+  }): Promise<ServiceResult<Relation>>;
+  cloneRelationship(
+    relationId: string,
+    newFromEntityId: string,
+    userId?: string
+  ): Promise<ServiceResult<Relation>>;
+  mergeRelationships(options: {
+    sourceEntityIds: string[];
+    targetEntityId: string;
+    relationTypes?: (RelationType | string)[];
+    userId?: string;
+  }): Promise<
+    ServiceResult<{ merged: number; skipped: number; errors: string[] }>
+  >;
+  addEmailToContact(
+    contactId: string,
+    emailId: string,
+    isPrimary?: boolean
+  ): Promise<ServiceResult<Relation>>;
+  addPhoneToContact(
+    contactId: string,
+    phoneId: string,
+    phoneType?: string
+  ): Promise<ServiceResult<Relation>>;
+  linkContactToCompany(
+    contactId: string,
+    companyId: string,
+    role?: string
+  ): Promise<ServiceResult<Relation>>;
+  updateContactCompany(
+    contactId: string,
+    newCompanyId: string,
+    jobTitle?: string
+  ): Promise<ServiceResult<{ historical?: Relation; current: Relation }>>;
+  addParticipantToMeeting(
+    meetingId: string,
+    contactId: string
+  ): Promise<ServiceResult<Relation>>;
+  tagEntity(entityId: string, tagId: string): Promise<ServiceResult<Relation>>;
+
+  // Query
+  getRelationshipStats(entityId: string): Promise<
+    ServiceResult<{
+      total: number;
+      byType: Record<string, number>;
+      incoming: number;
+      outgoing: number;
+    }>
+  >;
+  findOrphanedEntities(entityType?: string): Promise<ServiceResult<any[]>>;
+  findToEntityIdsByFromIds(
+    fromEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>>;
+  findOrphanedEntityIds(
+    candidateEntityIds: string[],
+    relationType: string
+  ): Promise<ServiceResult<string[]>>;
+  findCommonConnections(
+    entity1Id: string,
+    entity2Id: string,
+    relationTypes?: (RelationType | string)[]
+  ): Promise<ServiceResult<any[]>>;
+
+  // Batch
+  batchCheckRelationExists(
+    checks: Array<{ from: string; to: string; type: string }>
+  ): Promise<Set<string>>;
+}

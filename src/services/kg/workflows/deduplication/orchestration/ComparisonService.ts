@@ -24,14 +24,11 @@ import type {
 } from '../interfaces';
 import type { ContactDeduplicationStrategy } from '../ContactDeduplicationStrategy';
 import type { CompanyDeduplicationStrategy } from '../CompanyDeduplicationStrategy';
+import type { ComparisonResult } from './DeduplicationOrchestrator.types';
 
-/**
- * Comparison result with pair and score
- */
-export interface ComparisonResult {
-  pair: [NormalizedEntity, NormalizedEntity];
-  score: SimilarityScore;
-}
+// ComparisonResult is defined in DeduplicationOrchestrator.types (relocated to
+// break an import cycle) and re-exported here for backward compatibility.
+export type { ComparisonResult };
 
 /**
  * Comparison Service for entity similarity calculation

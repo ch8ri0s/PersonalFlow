@@ -3,7 +3,7 @@
  * Extracted interfaces and types for EntityMergeService
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../EntityService.types';
 import type { MergeHistoryRepository } from '../../../repositories/MergeHistoryRepository';
 import type { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
@@ -26,8 +26,7 @@ export interface EntityServiceLike {
   ): Promise<ServiceResult<Entity>>;
   updateEntity(
     idOrOptions:
-      | string
-      | { id: string; data: Record<string, unknown>; userId?: string },
+      string | { id: string; data: Record<string, unknown>; userId?: string },
     updates?: Record<string, unknown>
   ): Promise<ServiceResult<Entity>>;
   deleteEntity(
@@ -51,10 +50,7 @@ export interface RelationshipServiceLike {
   getEntityRelations(
     entityId: string,
     directionOrOptions?:
-      | 'incoming'
-      | 'outgoing'
-      | 'both'
-      | Partial<QueryRelationOptions>
+      'incoming' | 'outgoing' | 'both' | Partial<QueryRelationOptions>
   ): Promise<ServiceResult<Relation[]>>;
   createRelation(options: {
     from: string;
@@ -63,6 +59,19 @@ export interface RelationshipServiceLike {
     properties?: Record<string, unknown>;
     userId?: string;
   }): Promise<ServiceResult<unknown>>;
+}
+
+/** Minimal interface for DeduplicationService dependency (avoids circular imports) */
+export interface DeduplicationServiceLike {
+  findDuplicatesFlat(
+    entity: Entity,
+    options?: {
+      threshold?: number;
+      entityType?: string;
+      maxCandidates?: number;
+      candidates?: Entity[];
+    }
+  ): Promise<ServiceResult<Entity[]>>;
 }
 
 /** Entity merge options */
@@ -94,5 +103,5 @@ export interface EntityMergeServiceDependencies {
   snapshotRepo: ContactSnapshotRepository;
   fieldProvenanceRepo: FieldProvenanceRepository;
   /** Canonical duplicate-finding pipeline (Epic A3.1 — required). */
-  deduplicationService: import('../workflows/deduplication/DeduplicationService').DeduplicationService;
+  deduplicationService: DeduplicationServiceLike;
 }

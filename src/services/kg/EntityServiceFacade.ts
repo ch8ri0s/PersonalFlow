@@ -25,6 +25,7 @@ import type {
   CacheStats,
   DeleteEntityResult,
 } from '../../types/kg';
+import type { EntityService } from './EntityService.types';
 
 import { EntityCRUDFacade, type DuplicateCheckCreateResult } from './crud';
 import {
@@ -56,7 +57,7 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  * - EntityValidationService: Validation
  */
 
-export class EntityServiceFacade extends BaseService {
+export class EntityServiceFacade extends BaseService implements EntityService {
   private entityRepository: EntityRepository;
   private readonly entityEventEmitter: EntityEventEmitter;
 
@@ -216,8 +217,7 @@ export class EntityServiceFacade extends BaseService {
   }): Promise<ServiceResult<Entity>>;
   async updateEntity(
     idOrOptions:
-      | string
-      | { id: string; data: EntityUpdateData; userId?: string },
+      string | { id: string; data: EntityUpdateData; userId?: string },
     updates?: EntityUpdateData | Record<string, unknown>
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:

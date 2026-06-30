@@ -8,7 +8,7 @@
  *
  * @module duplicateReview/DuplicateReviewService.types
  */
-import type { Entity } from '../../../../types/kg';
+import type { Entity } from '../../../../types/kg/entity.types';
 import type {
   DuplicateGroup,
   DuplicateGroupMember,

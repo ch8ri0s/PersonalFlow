@@ -12,23 +12,17 @@
  * Consumers subscribe via EntityServiceFacade.onEntityEvent(event, handler).
  */
 
-import type { Entity } from '../EntityService.types';
-import {
-  BaseTypedEventEmitter,
-  type TypedEventHandler,
-} from './BaseTypedEventEmitter';
+import { BaseTypedEventEmitter } from './BaseTypedEventEmitter';
+import type {
+  EntityEventType,
+  EntityEventPayload,
+  EntityEventHandler,
+} from '../EntityService.types';
 
-export type EntityEventType = 'created' | 'updated' | 'deleted';
-
-export interface EntityEventPayload {
-  entity: Entity;
-  oldEntity?: Entity; // Required for 'updated', present where meaningful for 'deleted'
-  metadata?: Record<string, any>;
-  userId?: string;
-  timestamp: Date;
-}
-
-export type EntityEventHandler = TypedEventHandler<EntityEventPayload>;
+// EntityEventType / EntityEventPayload / EntityEventHandler are defined in
+// EntityService.types (so the EntityService contract can reference them without
+// importing this module) and re-exported here for backward compatibility.
+export type { EntityEventType, EntityEventPayload, EntityEventHandler };
 
 export class EntityEventEmitter extends BaseTypedEventEmitter<
   EntityEventType,

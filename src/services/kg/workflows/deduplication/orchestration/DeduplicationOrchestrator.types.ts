@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
 /** Type definitions for DeduplicationOrchestrator */
 
-import type { EntityCluster } from './ClusteringService';
-import type { FieldWeights } from '../interfaces';
+import type {
+  NormalizedEntity,
+  SimilarityScore,
+  FieldWeights,
+} from '../interfaces';
+import type { Entity, EntityType } from '../../../../../types/kg/entity.types';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 
 export interface DeduplicationConfig {
   threshold?: number;
@@ -65,12 +70,91 @@ export interface DeduplicationPipelineResult {
   eventLog: PipelineStageEvent[];
 }
 
+// ── Pipeline data types — relocated here from the implementation services
+// (ClusteringService / ComparisonService / MatchingService) so this module and
+// the dependency interfaces below stay free of implementation imports. Those
+// services re-import these types from here.
+export interface ComparisonResult {
+  pair: [NormalizedEntity, NormalizedEntity];
+  score: SimilarityScore;
+}
+
+export interface MatchResult {
+  /** The entity pair that was matched */
+  pair: [NormalizedEntity, NormalizedEntity];
+  /** The overall similarity score (for backward compatibility) */
+  score: number;
+  /** The complete similarity score with field-level breakdown */
+  similarityScore: SimilarityScore;
+  /** Whether the pair is a duplicate (score >= threshold) */
+  isDuplicate: boolean;
+}
+
+export interface EntityCluster {
+  /** Cluster ID (optional, for hash-matched clusters) */
+  id?: string;
+  /** All entities in the cluster */
+  entities: NormalizedEntity[];
+  /** Entity IDs in the cluster (for quick lookup) */
+  entityIds: string[];
+  /** Number of entities in cluster */
+  size: number;
+  /** Representative entity (entity with highest average similarity score) */
+  representative?: NormalizedEntity;
+  /** Representative entity ID (for hash-matched clusters without full entity) */
+  representativeId?: string;
+  /** Field-level similarity scores for each entity in the cluster */
+  fieldScores?: Record<string, Record<string, number>>;
+  /** Confidence level for the cluster (1.0 for hash matches) */
+  confidence?: number;
+  /** Type of match that created this cluster */
+  matchType?: 'exact' | 'high' | 'medium' | 'similarity';
+}
+
+// ── Minimal structural interfaces for the injected stage services. Typing the
+// dependencies by these (instead of the concrete service classes) keeps this
+// types module a dependency leaf and breaks the orchestration import cycle.
+export interface PreprocessingServiceLike {
+  batchNormalize(
+    entities: Entity[],
+    type: EntityType
+  ): ServiceResult<NormalizedEntity[]>;
+}
+
+export interface BlockingServiceLike {
+  createBlocks(
+    entities: NormalizedEntity[]
+  ): ServiceResult<Map<string, NormalizedEntity[]>>;
+  getCandidatePairs(
+    blocks: Map<string, NormalizedEntity[]>
+  ): ServiceResult<Array<[NormalizedEntity, NormalizedEntity]>>;
+}
+
+export interface ComparisonServiceLike {
+  batchCompare(
+    pairs: Array<[NormalizedEntity, NormalizedEntity]>,
+    type: EntityType
+  ): ServiceResult<ComparisonResult[]>;
+}
+
+export interface MatchingServiceLike {
+  batchMatch(
+    comparisonResults: ComparisonResult[],
+    entityType: EntityType,
+    threshold?: number
+  ): ServiceResult<MatchResult[]>;
+}
+
+export interface ClusteringServiceLike {
+  buildClusters(matchResults: MatchResult[]): ServiceResult<EntityCluster[]>;
+}
+
 export interface OrchestratorDependencies {
-  preprocessingService: import('./PreprocessingService').PreprocessingService;
-  blockingService: import('./BlockingService').BlockingService;
-  comparisonService: import('./ComparisonService').ComparisonService;
-  matchingService: import('./MatchingService').MatchingService;
-  clusteringService: import('./ClusteringService').ClusteringService;
+  preprocessingService: PreprocessingServiceLike;
+  blockingService: BlockingServiceLike;
+  comparisonService: ComparisonServiceLike;
+  matchingService: MatchingServiceLike;
+  clusteringService: ClusteringServiceLike;
 }
 
 export const DEFAULT_CONFIG: Required<DeduplicationConfig> = {

@@ -10,8 +10,7 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../types/services';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
-import type { Entity } from '../EntityService.types';
-import type { EntityServiceFacade } from '../EntityServiceFacade';
+import type { Entity, EntityService } from '../EntityService.types';
 import { logger } from '../../../utils/logger';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import { extractEntitiesFromResult } from '../../../utils/extractEntities';
@@ -74,7 +73,7 @@ const CLEANUP_BATCH_SIZE = 100;
 export class AuditLogService extends BaseService {
   constructor(
     db: IDatabaseAccess,
-    private entityService: EntityServiceFacade
+    private entityService: EntityService
   ) {
     super('AuditLogService', db as any);
   }

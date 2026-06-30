@@ -5,7 +5,11 @@
  */
 
 import bcrypt from 'bcryptjs';
-import type { UserEntity, SessionEntity, AuthResult } from '../UserService';
+import type {
+  UserEntity,
+  SessionEntity,
+  AuthResult,
+} from '../UserService.types';
 
 /**
  * Find user by username or email

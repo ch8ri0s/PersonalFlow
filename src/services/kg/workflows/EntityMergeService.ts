@@ -34,8 +34,8 @@ import type {
   EntityMergeOptions,
   EntityMergeResult,
   EntityMergeServiceDependencies,
+  DeduplicationServiceLike,
 } from './EntityMergeService.types';
-import type { DeduplicationService } from './deduplication/DeduplicationService';
 
 // Re-export types for backward compatibility
 export type {
@@ -49,7 +49,7 @@ export type {
 export class EntityMergeService extends BaseService {
   private entityService: EntityServiceLike;
   private relationshipService: RelationshipServiceLike;
-  private deduplicationService: DeduplicationService;
+  private deduplicationService: DeduplicationServiceLike;
   private transactionManager: TransactionManager;
   private mergeHistoryRepo: MergeHistoryRepository;
   private snapshotRepo: ContactSnapshotRepository;

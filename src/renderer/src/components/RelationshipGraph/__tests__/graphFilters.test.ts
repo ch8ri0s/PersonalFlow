@@ -400,6 +400,69 @@ describe('graphFilters', () => {
   // Node/edge correspondence tests (Task 10 — integration-level filtering)
   // -------------------------------------------------------------------------
 
+  describe('employment / jobTitle / company filters', () => {
+    const nodes = [
+      { id: 'c1', label: 'Alice', type: 'Contact' },
+      { id: 'c2', label: 'Bob', type: 'Contact' },
+      { id: 'co1', label: 'NAGRA', type: 'Company' },
+      { id: 'co2', label: 'Logitech', type: 'Company' },
+    ];
+    const edges = [
+      {
+        id: 'e1',
+        source: 'c1',
+        target: 'co1',
+        type: 'works_at',
+        data: {
+          isCurrent: true,
+          employmentDetails: { jobTitle: 'Engineer', isCurrent: true },
+        },
+      },
+      {
+        id: 'e2',
+        source: 'c2',
+        target: 'co2',
+        type: 'employee_of',
+        data: {
+          isCurrent: false,
+          employmentDetails: { jobTitle: 'Designer', isCurrent: false },
+        },
+      },
+      // a non-employment edge always survives these filters
+      { id: 'e3', source: 'c1', target: 'c2', type: 'knows' },
+    ];
+
+    it('showOnlyCurrentEmployment drops non-current employment edges', () => {
+      const result = applyGraphFilters(nodes, edges, {
+        showOnlyCurrentEmployment: true,
+      });
+      const ids = result.edges.map((e) => e.id);
+      expect(ids).toContain('e1'); // current
+      expect(ids).not.toContain('e2'); // former
+      expect(ids).toContain('e3'); // non-employment passes through
+    });
+
+    it('filterByJobTitle keeps only matching employment edges (case-insensitive substring)', () => {
+      const result = applyGraphFilters(nodes, edges, {
+        filterByJobTitle: 'eng',
+      });
+      const ids = result.edges.map((e) => e.id);
+      expect(ids).toContain('e1'); // Engineer
+      expect(ids).not.toContain('e2'); // Designer
+      expect(ids).toContain('e3'); // non-employment passes through
+    });
+
+    it('filterByCompany keeps employment edges targeting a matching company', () => {
+      const result = applyGraphFilters(nodes, edges, {
+        filterByCompany: 'nagra',
+      });
+      const ids = result.edges.map((e) => e.id);
+      expect(ids).toContain('e1'); // -> NAGRA
+      expect(ids).not.toContain('e2'); // -> Logitech
+      expect(ids).toContain('e3'); // non-employment passes through
+    });
+  });
+
   describe('node/edge correspondence with realistic data', () => {
     describe('Work Relationships mode — node and edge correctness', () => {
       const result = applyGraphFilters(ALL_NODES, ALL_EDGES, {

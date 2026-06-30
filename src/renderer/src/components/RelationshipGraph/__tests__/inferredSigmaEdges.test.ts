@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { MultiGraph } from 'graphology';
 import {
   syncInferredEdges,
@@ -7,6 +7,7 @@ import {
   inferredEdgeKey,
   pointToSegmentDistance,
   hitTestInferredEdges,
+  createInferredEdgeContextMenuHandler,
   type InferredEdgeRef,
 } from '../inferredSigmaEdges';
 import { INFERRED_EDGE_TYPE } from '../hooks/useInferredConnections';
@@ -112,6 +113,12 @@ describe('pointToSegmentDistance', () => {
       pointToSegmentDistance({ x: -4, y: 0 }, { x: 0, y: 0 }, { x: 10, y: 0 })
     ).toBe(4);
   });
+  it('returns the point-to-endpoint distance for a zero-length segment', () => {
+    // a === b -> degenerate segment, distance is straight to the point
+    expect(
+      pointToSegmentDistance({ x: 3, y: 4 }, { x: 0, y: 0 }, { x: 0, y: 0 })
+    ).toBe(5);
+  });
 });
 
 describe('hitTestInferredEdges', () => {
@@ -140,5 +147,79 @@ describe('hitTestInferredEdges', () => {
   });
   it('returns null when endpoint positions are unknown', () => {
     expect(hitTestInferredEdges(refs, new Map(), { x: 50, y: 0 })).toBeNull();
+  });
+});
+
+describe('createInferredEdgeContextMenuHandler', () => {
+  function makeRef(): InferredEdgeRef {
+    return {
+      key: inferredEdgeKey('a', 'b'),
+      source: 'a',
+      target: 'b',
+      evidence: 'Co-attended 2 meetings',
+      confidence: 0.6,
+      signalType: 'co_attendance',
+    };
+  }
+
+  function setup(refs: InferredEdgeRef[]) {
+    const g = graphWith(['a', 'b']);
+    g.setNodeAttribute('a', 'x', 0);
+    g.setNodeAttribute('a', 'y', 0);
+    g.setNodeAttribute('b', 'x', 100);
+    g.setNodeAttribute('b', 'y', 0);
+    const onHit = vi.fn();
+    const container = {
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    } as unknown as HTMLElement;
+    const handler = createInferredEdgeContextMenuHandler({
+      container,
+      graph: g,
+      // identity viewport mapping for deterministic hit-testing
+      graphToViewport: (c) => ({ x: c.x, y: c.y }),
+      refsRef: { current: refs },
+      onHit,
+    });
+    return { handler, onHit };
+  }
+
+  function fakeEvent(clientX: number, clientY: number) {
+    return {
+      clientX,
+      clientY,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as unknown as MouseEvent & {
+      preventDefault: ReturnType<typeof vi.fn>;
+      stopPropagation: ReturnType<typeof vi.fn>;
+    };
+  }
+
+  it('invokes onHit and suppresses the default menu when an edge is hit', () => {
+    const { handler, onHit } = setup([makeRef()]);
+    const e = fakeEvent(50, 2);
+    handler(e);
+    expect(onHit).toHaveBeenCalledTimes(1);
+    const [ref, clientPos] = onHit.mock.calls[0];
+    expect(ref.source).toBe('a');
+    expect(clientPos).toEqual({ x: 50, y: 2 });
+    expect((e as any).preventDefault).toHaveBeenCalled();
+    expect((e as any).stopPropagation).toHaveBeenCalled();
+  });
+
+  it('does nothing on a miss (lets native right-click through)', () => {
+    const { handler, onHit } = setup([makeRef()]);
+    const e = fakeEvent(50, 80); // far from the segment
+    handler(e);
+    expect(onHit).not.toHaveBeenCalled();
+    expect((e as any).preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('early-returns when there are no inferred edges', () => {
+    const { handler, onHit } = setup([]);
+    const e = fakeEvent(50, 0);
+    handler(e);
+    expect(onHit).not.toHaveBeenCalled();
+    expect((e as any).preventDefault).not.toHaveBeenCalled();
   });
 });

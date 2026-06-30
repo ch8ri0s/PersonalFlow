@@ -141,3 +141,164 @@ describe('useGraphSeed', () => {
     expect(result.current.seedNodes[0].hiddenNeighborCount).toBe(0);
   });
 });
+
+describe('useGraphSeed — workRelationships mode', () => {
+  it('seeds only Company nodes (contacts appear on expand)', async () => {
+    mockGetByType.mockImplementation(({ type }: { type: string }) => {
+      if (type === 'Company') {
+        return Promise.resolve({
+          success: true,
+          data: {
+            entities: [
+              { id: 'co1', name: 'NAGRA', properties: {} },
+              { id: 'co2', name: 'Logitech', properties: {} },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ success: true, data: { entities: [] } });
+    });
+
+    const { result } = renderHook(() =>
+      useGraphSeed({ viewMode: 'workRelationships' })
+    );
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    // Only the Company type is fetched
+    expect(mockGetByType).toHaveBeenCalledWith({
+      type: 'Company',
+      lightweight: true,
+    });
+    expect(mockGetByType).not.toHaveBeenCalledWith({
+      type: 'Contact',
+      lightweight: true,
+    });
+
+    expect(result.current.seedNodes).toHaveLength(2);
+    expect(
+      result.current.seedNodes.every((n) => n.entityType === 'Company')
+    ).toBe(true);
+    expect(result.current.seedNodes.every((n) => n.isSeed)).toBe(true);
+  });
+});
+
+describe('useGraphSeed — tagLinked mode', () => {
+  beforeEach(() => {
+    mockGetByType.mockImplementation(({ type }: { type: string }) => {
+      if (type === 'Contact') {
+        return Promise.resolve({
+          success: true,
+          data: {
+            entities: [
+              {
+                id: 'c1',
+                properties: {
+                  first_name: 'Alice',
+                  last_name: 'A',
+                  updated_at: '2026-01-02T00:00:00Z',
+                },
+              },
+              {
+                id: 'c2',
+                properties: {
+                  first_name: 'Bob',
+                  last_name: 'B',
+                  updated_at: '2026-01-05T00:00:00Z',
+                },
+              },
+            ],
+          },
+        });
+      }
+      if (type === 'Tag') {
+        return Promise.resolve({
+          success: true,
+          data: { entities: [{ id: 't1', name: 'VIP', properties: {} }] },
+        });
+      }
+      return Promise.resolve({
+        success: true,
+        data: { entities: [{ id: 'co1', name: 'NAGRA', properties: {} }] },
+      });
+    });
+  });
+
+  it('fetches Contact, Tag and Company types', async () => {
+    const { result } = renderHook(() =>
+      useGraphSeed({ viewMode: 'tagLinked' })
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockGetByType).toHaveBeenCalledWith({
+      type: 'Contact',
+      lightweight: true,
+    });
+    expect(mockGetByType).toHaveBeenCalledWith({
+      type: 'Tag',
+      lightweight: true,
+    });
+    expect(mockGetByType).toHaveBeenCalledWith({
+      type: 'Company',
+      lightweight: true,
+    });
+  });
+
+  it('pre-positions nodes into Y bands (Tag top, Contact middle, Company bottom)', async () => {
+    const { result } = renderHook(() =>
+      useGraphSeed({ viewMode: 'tagLinked' })
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const byType = (t: string) =>
+      result.current.seedNodes.filter((n) => n.entityType === t);
+
+    expect(byType('Tag')[0].y).toBeGreaterThan(0);
+    expect(byType('Contact')[0].y).toBe(0);
+    expect(byType('Company')[0].y).toBeLessThan(0);
+
+    // Tags first, then Contacts, then Companies in the array
+    expect(result.current.seedNodes[0].entityType).toBe('Tag');
+  });
+
+  it('sorts contacts by updated_at DESC and labels them by display name', async () => {
+    const { result } = renderHook(() =>
+      useGraphSeed({ viewMode: 'tagLinked' })
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    const contacts = result.current.seedNodes.filter(
+      (n) => n.entityType === 'Contact'
+    );
+    // c2 (Jan 5) sorts before c1 (Jan 2)
+    expect(contacts[0].id).toBe('c2');
+    expect(contacts[0].label).toContain('Bob');
+  });
+});
+
+describe('useGraphSeed — enabled flag', () => {
+  it('does not fetch when enabled is false', async () => {
+    mockGetByType.mockResolvedValue({ success: true, data: [] });
+    renderHook(() => useGraphSeed({ enabled: false }));
+    // give the effect a tick
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockGetByType).not.toHaveBeenCalled();
+  });
+});
+
+describe('useGraphSeed — surfaces backend failure', () => {
+  it('throws and reports error when a result has success:false', async () => {
+    mockGetByType.mockResolvedValue({
+      success: false,
+      error: 'backend exploded',
+    });
+
+    const { result } = renderHook(() => useGraphSeed());
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.error).toBe('backend exploded');
+    expect(result.current.seedNodes).toEqual([]);
+  });
+});

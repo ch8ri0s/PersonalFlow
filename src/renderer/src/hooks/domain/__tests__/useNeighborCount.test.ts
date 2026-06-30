@@ -115,6 +115,28 @@ describe('useNeighborCount', () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
+  it('falls into the catch and reports 0 when the consumer callback throws', async () => {
+    // The IPC client never rejects (it wraps errors as { success:false }), so the
+    // hook's catch only fires when the onUpdate callback itself throws. Verify the
+    // hook still attempts the 0-count fallback in that case.
+    const onUpdate = vi.fn().mockImplementationOnce(() => {
+      throw new Error('consumer boom');
+    });
+    mockInvoke.mockResolvedValue({ success: true, data: [{ id: 'r1' }] });
+
+    renderHook(() => useNeighborCount(['n1'], onUpdate));
+    vi.advanceTimersByTime(500);
+
+    await vi.waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    // First call (success path) carried the real count and threw;
+    // the catch retried with a 0 fallback.
+    expect(onUpdate).toHaveBeenNthCalledWith(1, 'n1', 1);
+    expect(onUpdate).toHaveBeenNthCalledWith(2, 'n1', 0);
+  });
+
   it('cleans up timer on unmount before firing', () => {
     const onUpdate = vi.fn();
     mockInvoke.mockResolvedValue({ success: true, data: [] });

@@ -12,6 +12,21 @@ import {
   applyMinConnectionsFilter,
   countVisibleNodes,
   countVisibleEdges,
+  networkNodeToGraphNode,
+  networkEdgeToGraphEdge,
+  computeInitialPosition,
+  bfsReachableFromSeeds,
+  collectExpandedNodeIds,
+  spreadHorizontally,
+  runLayeredLayout,
+  runHubSpokeLayout,
+  runForceLayoutOnVisibleNodes,
+  detectCommunities,
+  resetCommunityFingerprint,
+  markBridges,
+  resetBridgeFingerprint,
+  applyDegreeSizing,
+  INITIAL_POSITION_RADIUS,
 } from '../useExpandCollapseGraph.helpers';
 
 // ── Test Data Builders ──────────────────────────────────────────────────────────
@@ -472,5 +487,420 @@ describe('applyMinConnectionsFilter — Large scale (simulating user DB)', () =>
     // This was the bug — knows inflated the count in work mode
     applyMinConnectionsFilter(graph, seedIds, 2, false);
     expect(graph.getNodeAttribute('c-0', 'hidden')).toBe(false);
+  });
+});
+
+// ── networkNodeToGraphNode ──────────────────────────────────────────────────
+
+describe('networkNodeToGraphNode', () => {
+  it('maps entity fields and uses the entity name as label', () => {
+    const gn = networkNodeToGraphNode({
+      entity: {
+        id: 'abc12345678',
+        name: 'Alice',
+        type: 'Contact',
+        properties: { city: 'NY' },
+      },
+      depth: 1,
+    });
+    expect(gn.id).toBe('abc12345678');
+    expect(gn.label).toBe('Alice');
+    expect(gn.type).toBe('Contact');
+    expect(gn.data?.entity?.properties).toEqual({ city: 'NY' });
+    expect(gn.data?.entity?.id).toBe('abc12345678');
+  });
+
+  it('falls back to "<Type> <id-prefix>" when name is empty', () => {
+    const gn = networkNodeToGraphNode({
+      entity: { id: '0123456789ab', name: '', type: 'Company' },
+      depth: 0,
+    });
+    expect(gn.label).toBe('Company 01234567');
+  });
+
+  it('defaults properties to an empty object when absent', () => {
+    const gn = networkNodeToGraphNode({
+      entity: { id: 'x'.repeat(12), name: 'X', type: 'Tag' },
+      depth: 0,
+    });
+    expect(gn.data?.entity?.properties).toEqual({});
+  });
+});
+
+// ── networkEdgeToGraphEdge ──────────────────────────────────────────────────
+
+describe('networkEdgeToGraphEdge', () => {
+  it('builds a deterministic id and humanizes the relation label', () => {
+    const ge = networkEdgeToGraphEdge(
+      { from: 'a', to: 'b', relationType: 'works_at', isCurrent: true },
+      3
+    );
+    expect(ge.id).toBe('a-b-works_at-3');
+    expect(ge.source).toBe('a');
+    expect(ge.target).toBe('b');
+    expect(ge.type).toBe('works_at');
+    expect(ge.label).toBe('works at');
+    expect(ge.data?.isCurrent).toBe(true);
+  });
+
+  it('passes through an undefined isCurrent', () => {
+    const ge = networkEdgeToGraphEdge(
+      { from: 'a', to: 'b', relationType: 'knows' },
+      0
+    );
+    expect(ge.data?.isCurrent).toBeUndefined();
+    expect(ge.label).toBe('knows');
+  });
+});
+
+// ── computeInitialPosition ──────────────────────────────────────────────────
+
+describe('computeInitialPosition', () => {
+  it('places the first node to the right of its parent (angle 0)', () => {
+    const p = computeInitialPosition(0, 0, 0, 4);
+    expect(p.x).toBeCloseTo(INITIAL_POSITION_RADIUS);
+    expect(p.y).toBeCloseTo(0);
+  });
+
+  it('offsets from the parent coordinates', () => {
+    const p = computeInitialPosition(10, 20, 0, 4);
+    expect(p.x).toBeCloseTo(10 + INITIAL_POSITION_RADIUS);
+    expect(p.y).toBeCloseTo(20);
+  });
+
+  it('guards against total=0 (no division by zero)', () => {
+    const p = computeInitialPosition(5, 5, 0, 0);
+    expect(Number.isFinite(p.x)).toBe(true);
+    expect(p.x).toBeCloseTo(5 + INITIAL_POSITION_RADIUS);
+    expect(p.y).toBeCloseTo(5);
+  });
+});
+
+// ── bfsReachableFromSeeds ────────────────────────────────────────────────────
+
+function buildSeedGraph(): MultiGraph {
+  const g = new MultiGraph();
+  g.addNode('s1', { isSeed: true, hidden: false });
+  g.addNode('s2', { isSeed: true, hidden: false });
+  g.addNode('c1', { isSeed: false, hidden: false });
+  g.addNode('c2', { isSeed: false, hidden: false });
+  g.addNode('hiddenSeed', { isSeed: true, hidden: true });
+  g.addNode('orphan', { isSeed: false, hidden: false });
+  g.addEdge('s1', 'c1');
+  g.addEdge('s2', 'c2');
+  return g;
+}
+
+describe('bfsReachableFromSeeds', () => {
+  it('returns seeds plus their non-hidden reachable neighbors', () => {
+    const survivors = bfsReachableFromSeeds(buildSeedGraph());
+    expect(survivors).toEqual(new Set(['s1', 's2', 'c1', 'c2']));
+  });
+
+  it('excludes hidden seeds and unreachable orphans', () => {
+    const survivors = bfsReachableFromSeeds(buildSeedGraph());
+    expect(survivors.has('hiddenSeed')).toBe(false);
+    expect(survivors.has('orphan')).toBe(false);
+  });
+
+  it('does not traverse through hidden neighbors', () => {
+    const g = buildSeedGraph();
+    g.setNodeAttribute('c1', 'hidden', true);
+    const survivors = bfsReachableFromSeeds(g);
+    expect(survivors.has('c1')).toBe(false);
+  });
+
+  it("orphans an excluded node's exclusive children but re-adds the node itself", () => {
+    const survivors = bfsReachableFromSeeds(buildSeedGraph(), 's1');
+    // s1 is always a survivor (seeds are always visible)
+    expect(survivors.has('s1')).toBe(true);
+    // c1 was only reachable via s1 -> now orphaned
+    expect(survivors.has('c1')).toBe(false);
+    // the other branch is unaffected
+    expect(survivors.has('s2')).toBe(true);
+    expect(survivors.has('c2')).toBe(true);
+  });
+});
+
+// ── collectExpandedNodeIds ───────────────────────────────────────────────────
+
+describe('collectExpandedNodeIds', () => {
+  it('returns the ids of nodes flagged expanded', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { expanded: true });
+    g.addNode('b', { expanded: false });
+    g.addNode('c', { expanded: true });
+    expect(collectExpandedNodeIds(g)).toEqual(new Set(['a', 'c']));
+  });
+
+  it('returns an empty set when nothing is expanded', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { expanded: false });
+    expect(collectExpandedNodeIds(g).size).toBe(0);
+  });
+});
+
+// ── spreadHorizontally ───────────────────────────────────────────────────────
+
+describe('spreadHorizontally', () => {
+  it('pushes overlapping nodes apart to at least the minimum gap', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { x: 0, y: 0 });
+    g.addNode('b', { x: 10, y: 0 });
+    spreadHorizontally(g, ['a', 'b']);
+    const xa = g.getNodeAttribute('a', 'x') as number;
+    const xb = g.getNodeAttribute('b', 'x') as number;
+    expect(Math.abs(xb - xa)).toBeGreaterThanOrEqual(50);
+  });
+
+  it('leaves already well-separated nodes untouched', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { x: 0, y: 0 });
+    g.addNode('b', { x: 500, y: 0 });
+    spreadHorizontally(g, ['a', 'b']);
+    expect(g.getNodeAttribute('a', 'x')).toBe(0);
+    expect(g.getNodeAttribute('b', 'x')).toBe(500);
+  });
+});
+
+// ── runLayeredLayout ─────────────────────────────────────────────────────────
+
+describe('runLayeredLayout', () => {
+  it('assigns Tag to the top band, Contact to the middle, Company to the bottom', () => {
+    const g = new MultiGraph();
+    g.addNode('t1', { entityType: 'Tag', hidden: false, x: 0, y: 0 });
+    g.addNode('c1', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
+    g.addNode('co1', { entityType: 'Company', hidden: false, x: 0, y: 0 });
+    runLayeredLayout(g);
+    expect(g.getNodeAttribute('t1', 'y')).toBeGreaterThan(0);
+    expect(g.getNodeAttribute('c1', 'y')).toBe(0);
+    expect(g.getNodeAttribute('co1', 'y')).toBeLessThan(0);
+  });
+
+  it('centers a single-node band at x=0 and spreads multi-node bands symmetrically', () => {
+    const g = new MultiGraph();
+    g.addNode('t1', { entityType: 'Tag', hidden: false, x: 0, y: 0 });
+    g.addNode('c1', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
+    g.addNode('c2', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
+    runLayeredLayout(g);
+    expect(g.getNodeAttribute('t1', 'x')).toBe(0);
+    // two contacts: gap = 150, totalWidth = 150, startX = -75
+    expect(g.getNodeAttribute('c1', 'x')).toBe(-75);
+    expect(g.getNodeAttribute('c2', 'x')).toBe(75);
+  });
+
+  it('routes unknown entity types into the Contact band', () => {
+    const g = new MultiGraph();
+    g.addNode('weird', {
+      entityType: 'Mystery',
+      hidden: false,
+      x: 999,
+      y: 999,
+    });
+    runLayeredLayout(g);
+    // unknown band Y defaults to 0 (Contact band)
+    expect(g.getNodeAttribute('weird', 'y')).toBe(0);
+    // and it was repositioned on X (single node -> 0)
+    expect(g.getNodeAttribute('weird', 'x')).toBe(0);
+  });
+
+  it('skips hidden nodes', () => {
+    const g = new MultiGraph();
+    g.addNode('hid', { entityType: 'Tag', hidden: true, x: 42, y: 42 });
+    runLayeredLayout(g);
+    expect(g.getNodeAttribute('hid', 'x')).toBe(42);
+    expect(g.getNodeAttribute('hid', 'y')).toBe(42);
+  });
+});
+
+// ── runHubSpokeLayout ────────────────────────────────────────────────────────
+
+describe('runHubSpokeLayout', () => {
+  it('gives Company nodes extra mass and runs without throwing', () => {
+    const g = new MultiGraph();
+    g.addNode('co', { entityType: 'Company', x: 0, y: 0 });
+    g.addNode('p', { entityType: 'Contact', x: 10, y: 10 });
+    g.addEdge('co', 'p');
+    expect(() => runHubSpokeLayout(g, 5)).not.toThrow();
+    expect(g.getNodeAttribute('co', 'mass')).toBe(5);
+  });
+
+  it('accepts custom force settings', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { entityType: 'Contact', x: 0, y: 0 });
+    g.addNode('b', { entityType: 'Contact', x: 5, y: 5 });
+    g.addEdge('a', 'b');
+    expect(() =>
+      runHubSpokeLayout(g, 3, {
+        attraction: 0.001,
+        repulsion: 0.2,
+        gravity: 0.01,
+      })
+    ).not.toThrow();
+  });
+});
+
+// ── runForceLayoutOnVisibleNodes ─────────────────────────────────────────────
+
+describe('runForceLayoutOnVisibleNodes', () => {
+  it('returns early when fewer than 2 nodes are visible', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { hidden: false, x: 5, y: 5, entityType: 'Contact' });
+    g.addNode('b', { hidden: true, x: 9, y: 9, entityType: 'Contact' });
+    runForceLayoutOnVisibleNodes(g);
+    // only 1 visible -> no layout, positions unchanged
+    expect(g.getNodeAttribute('a', 'x')).toBe(5);
+    expect(g.getNodeAttribute('a', 'y')).toBe(5);
+  });
+
+  it('lays out visible nodes and leaves hidden nodes untouched', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { hidden: false, x: 0, y: 0, entityType: 'Contact' });
+    g.addNode('b', { hidden: false, x: 100, y: 0, entityType: 'Company' });
+    g.addNode('h', { hidden: true, x: 50, y: 50, entityType: 'Contact' });
+    g.addEdge('a', 'b');
+    runForceLayoutOnVisibleNodes(g);
+    expect(typeof g.getNodeAttribute('a', 'x')).toBe('number');
+    expect(Number.isFinite(g.getNodeAttribute('a', 'x') as number)).toBe(true);
+    // hidden node was not part of the simulation
+    expect(g.getNodeAttribute('h', 'x')).toBe(50);
+    expect(g.getNodeAttribute('h', 'y')).toBe(50);
+  });
+});
+
+// ── detectCommunities ────────────────────────────────────────────────────────
+
+describe('detectCommunities', () => {
+  it('marks every node communityId=-1 when there are fewer than 3 nodes', () => {
+    const g = new MultiGraph();
+    g.addNode('a', {});
+    g.addNode('b', {});
+    resetCommunityFingerprint();
+    detectCommunities(g);
+    expect(g.getNodeAttribute('a', 'communityId')).toBe(-1);
+    expect(g.getNodeAttribute('b', 'communityId')).toBe(-1);
+  });
+
+  it('assigns numeric community ids on a non-trivial graph', () => {
+    const g = new MultiGraph();
+    ['a', 'b', 'c', 'd'].forEach((id) => g.addNode(id, {}));
+    g.addEdge('a', 'b');
+    g.addEdge('c', 'd');
+    resetCommunityFingerprint();
+    detectCommunities(g);
+    ['a', 'b', 'c', 'd'].forEach((id) =>
+      expect(typeof g.getNodeAttribute(id, 'communityId')).toBe('number')
+    );
+  });
+
+  it('no-ops when topology is unchanged, recomputes after a fingerprint reset', () => {
+    const g = new MultiGraph();
+    ['a', 'b', 'c', 'd'].forEach((id) => g.addNode(id, {}));
+    g.addEdge('a', 'b');
+    g.addEdge('c', 'd');
+    resetCommunityFingerprint();
+    detectCommunities(g);
+
+    // Tamper, then call again with identical topology -> guarded no-op
+    g.setNodeAttribute('a', 'communityId', 999);
+    detectCommunities(g);
+    expect(g.getNodeAttribute('a', 'communityId')).toBe(999);
+
+    // After reset it recomputes and overwrites the tampered value
+    resetCommunityFingerprint();
+    detectCommunities(g);
+    expect(g.getNodeAttribute('a', 'communityId')).not.toBe(999);
+  });
+});
+
+// ── markBridges ──────────────────────────────────────────────────────────────
+
+describe('markBridges', () => {
+  it('marks all nodes isBridge=false for graphs smaller than 3 nodes', () => {
+    const g = new MultiGraph();
+    g.addNode('a', {});
+    g.addNode('b', {});
+    resetBridgeFingerprint();
+    markBridges(g);
+    expect(g.getNodeAttribute('a', 'isBridge')).toBe(false);
+    expect(g.getNodeAttribute('b', 'isBridge')).toBe(false);
+  });
+
+  it('assigns a boolean isBridge to every node of a larger graph', () => {
+    const g = new MultiGraph();
+    ['l1', 'l2', 'bridge', 'r1', 'r2'].forEach((id) => g.addNode(id, {}));
+    g.addEdge('l1', 'l2');
+    g.addEdge('l1', 'bridge');
+    g.addEdge('l2', 'bridge');
+    g.addEdge('bridge', 'r1');
+    g.addEdge('r1', 'r2');
+    g.addEdge('bridge', 'r2');
+    resetBridgeFingerprint();
+    markBridges(g);
+    g.forEachNode((id) =>
+      expect(typeof g.getNodeAttribute(id, 'isBridge')).toBe('boolean')
+    );
+  });
+
+  it('guards against redundant passes until the fingerprint is reset', () => {
+    const g = new MultiGraph();
+    ['a', 'b', 'c'].forEach((id) => g.addNode(id, {}));
+    g.addEdge('a', 'b');
+    g.addEdge('b', 'c');
+    resetBridgeFingerprint();
+    markBridges(g);
+    g.setNodeAttribute('a', 'isBridge', 'TAMPERED');
+    markBridges(g); // same topology -> no-op
+    expect(g.getNodeAttribute('a', 'isBridge')).toBe('TAMPERED');
+    resetBridgeFingerprint();
+    markBridges(g);
+    expect(typeof g.getNodeAttribute('a', 'isBridge')).toBe('boolean');
+  });
+});
+
+// ── applyDegreeSizing ────────────────────────────────────────────────────────
+
+describe('applyDegreeSizing', () => {
+  it('sizes contacts and companies by visible degree and leaves Tags untouched', () => {
+    const g = new MultiGraph();
+    g.addNode('contact', { entityType: 'Contact', size: 10 });
+    g.addNode('company', { entityType: 'Company', size: 14 });
+    g.addNode('tag', { entityType: 'Tag', size: 10 });
+    g.addNode('c2', { entityType: 'Contact', size: 10 });
+    g.addEdge('contact', 'company', { hidden: false });
+    g.addEdge('contact', 'c2', { hidden: false });
+    // self-loop is ignored
+    g.addEdge('contact', 'contact', { hidden: false });
+    applyDegreeSizing(g);
+    // contact degree 2 -> 8 + 2*1.5 = 11
+    expect(g.getNodeAttribute('contact', 'size')).toBe(11);
+    // company degree 1 -> 14 + 1*0.8 = 14.8
+    expect(g.getNodeAttribute('company', 'size')).toBeCloseTo(14.8);
+    // tag size unchanged
+    expect(g.getNodeAttribute('tag', 'size')).toBe(10);
+    // c2 degree 1 -> 8 + 1.5 = 9.5
+    expect(g.getNodeAttribute('c2', 'size')).toBe(9.5);
+  });
+
+  it('ignores hidden edges when counting degree', () => {
+    const g = new MultiGraph();
+    g.addNode('a', { entityType: 'Contact', size: 10 });
+    g.addNode('b', { entityType: 'Contact', size: 10 });
+    g.addEdge('a', 'b', { hidden: true });
+    applyDegreeSizing(g);
+    // no visible edges -> base size 8
+    expect(g.getNodeAttribute('a', 'size')).toBe(8);
+  });
+
+  it('clamps a high-degree contact to the maximum size', () => {
+    const g = new MultiGraph();
+    g.addNode('hub', { entityType: 'Contact', size: 10 });
+    for (let i = 0; i < 20; i++) {
+      g.addNode(`n${i}`, { entityType: 'Contact', size: 10 });
+      g.addEdge('hub', `n${i}`, { hidden: false });
+    }
+    applyDegreeSizing(g);
+    // 8 + 20*1.5 = 38 -> clamped to 22
+    expect(g.getNodeAttribute('hub', 'size')).toBe(22);
   });
 });

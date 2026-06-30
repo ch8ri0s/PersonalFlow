@@ -1170,3 +1170,68 @@ describe('useExpandCollapseGraph', () => {
     });
   });
 });
+
+describe('useExpandCollapseGraph — filter mode switch re-layout', () => {
+  it('re-runs layered layout and bumps layoutVersion when switching into tags mode', async () => {
+    const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+        useExpandCollapseGraph(props),
+      {
+        initialProps: {
+          seedNodes: seeds,
+          filterOptions: { filterByRelationType: ['works_at'] },
+        },
+      }
+    );
+
+    const versionBefore = result.current.mirrorState.layoutVersion;
+
+    await act(async () => {
+      rerender({
+        seedNodes: seeds,
+        filterOptions: { filterByRelationType: ['tagged_with'] },
+      });
+    });
+
+    // runLayeredLayout lifts the Tag seed into the top Y-band
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'y')).toBeGreaterThan(
+      0
+    );
+    expect(result.current.mirrorState.layoutVersion).toBeGreaterThan(
+      versionBefore
+    );
+  });
+
+  it('restores a circular spread when switching back to all/work mode', async () => {
+    const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+        useExpandCollapseGraph(props),
+      {
+        initialProps: {
+          seedNodes: seeds,
+          filterOptions: { filterByRelationType: ['tagged_with'] },
+        },
+      }
+    );
+
+    const versionBefore = result.current.mirrorState.layoutVersion;
+
+    await act(async () => {
+      rerender({
+        seedNodes: seeds,
+        filterOptions: { filterByRelationType: ['works_at'] },
+      });
+    });
+
+    // Circular spread places every node on radius 40 around (50, 50)
+    const x = result.current.graph.getNodeAttribute(U('t1'), 'x') as number;
+    const y = result.current.graph.getNodeAttribute(U('t1'), 'y') as number;
+    const radiusSq = (x - 50) ** 2 + (y - 50) ** 2;
+    expect(radiusSq).toBeCloseTo(1600, 0);
+    expect(result.current.mirrorState.layoutVersion).toBeGreaterThan(
+      versionBefore
+    );
+  });
+});

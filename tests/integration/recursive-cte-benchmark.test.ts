@@ -14,9 +14,15 @@ describe('Recursive CTE Performance Benchmark', () => {
       run: vi.fn(),
     };
 
+    const prepareMock = vi.fn().mockReturnValue(mockPreparedStmt);
+
     mockDb = {
+      // IDatabaseAccess.prepare is called directly on the service's `db`
+      // (single-hop — see RelationshipNetworkService's `prepare()` helper),
+      // not reached through a nested raw better-sqlite3 handle.
+      prepare: prepareMock,
       db: {
-        prepare: vi.fn().mockReturnValue(mockPreparedStmt),
+        prepare: prepareMock,
         transaction: vi.fn().mockImplementation((fn) => fn()),
       },
       isConnected: vi.fn().mockReturnValue(true),
@@ -128,10 +134,10 @@ describe('Recursive CTE Performance Benchmark', () => {
       await relationshipService.getEntityNetwork(entityId, 3);
 
       // Verify only 2 prepare calls: 1 for entity check, 1 for CTE query
-      expect(mockDb.db.prepare).toHaveBeenCalledTimes(2);
+      expect(mockDb.prepare).toHaveBeenCalledTimes(2);
 
       // Verify the CTE query was called
-      const cteCall = (mockDb.db.prepare as any).mock.calls.find(
+      const cteCall = (mockDb.prepare as any).mock.calls.find(
         (call: any[]) => call[0].includes('WITH RECURSIVE network')
       );
       expect(cteCall).toBeDefined();
@@ -197,7 +203,7 @@ describe('Recursive CTE Performance Benchmark', () => {
 
       // Should reuse prepared statements (cache working)
       // prepare() should be called same number of times as unique queries
-      const prepareCalls = (mockDb.db.prepare as any).mock.calls;
+      const prepareCalls = (mockDb.prepare as any).mock.calls;
       expect(prepareCalls.length).toBeLessThanOrEqual(6); // Max 2 unique queries * 3 calls if no caching
     });
   });

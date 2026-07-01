@@ -23,14 +23,15 @@ import { KG_SCHEMA } from '../../setup/testSchema';
 
 /**
  * Minimal IDatabaseAccess adapter wrapping a better-sqlite3 Database.
- * BaseDatabaseService only reaches into `db.db.prepare(...)` for the
- * synchronous executeQuery/executeStatement helpers EntityCacheService
- * uses, so we wire those plus stubs for the other interface members.
+ * EntityCacheService reaches into `prepare` for statement execution and
+ * `exec` for multi-statement DDL (table/index creation), so we wire both
+ * plus stubs for the other interface members.
  */
 function makeDbAdapter(db: Database.Database) {
   return {
     db,
     prepare: (sql: string) => db.prepare(sql),
+    exec: (sql: string) => db.exec(sql),
     all: async <T = any>(sql: string, params: any[] = []) =>
       db.prepare(sql).all(...params) as T[],
     get: async (sql: string, params: any[] = []) =>

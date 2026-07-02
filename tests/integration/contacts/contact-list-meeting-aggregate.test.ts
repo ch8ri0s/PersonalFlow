@@ -31,6 +31,7 @@ function makeDbAdapter(db: Database.Database) {
   return {
     db,
     prepare: (sql: string) => db.prepare(sql),
+    exec: (sql: string) => db.exec(sql),
     all: async <T = any>(sql: string, params: any[] = []) =>
       db.prepare(sql).all(...params) as T[],
     get: async (sql: string, params: any[] = []) =>

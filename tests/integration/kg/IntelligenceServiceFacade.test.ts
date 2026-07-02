@@ -28,6 +28,7 @@ import {
   createDatabaseWrapper,
 } from '../../helpers/facade-factory';
 import { IntelligenceServiceFacade as IntelligenceServiceFacadeClass } from '../../../src/services/kg/IntelligenceServiceFacade';
+import { EntityRepository } from '../../../src/repositories/EntityRepository';
 
 // Unmock better-sqlite3 for integration tests - we need real database
 vi.unmock('better-sqlite3');
@@ -1026,7 +1027,12 @@ describe('IntelligenceServiceFacade Integration Tests', () => {
         entityService,
         relationshipService,
         searchService,
-        uninitializedTransformers
+        uninitializedTransformers,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        new EntityRepository(dbWrapper)
       );
 
       const result = await service.generateEmbedding({

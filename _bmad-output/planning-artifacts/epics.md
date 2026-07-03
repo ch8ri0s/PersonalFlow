@@ -214,7 +214,7 @@ All 9 NFRs (NFR-AR1–9) are cross-cutting acceptance gates on every epic; NFR-A
 
 ## Epic List
 
-> **Sequencing note (ADR-E3):** Epic 58 carries the highest number but is **sequenced first** — it is agent-context safety for the whole program (removing repo artifacts that mislead AI-driven implementation), not tail-end cleanup. Recommended execution order: **58 → 50 → 51 → 52 → 53 → 54 → 55 → 56 → 57** (55–57 flexible after their dependencies).
+> **Sequencing note (ADR-E3 + First-Principles amendment):** Epic 58 carries the highest number but is **sequenced first** — it is agent-context safety for the whole program (removing repo artifacts that mislead AI-driven implementation), not tail-end cleanup. Recommended execution order: **58 → 50 ∥ 51 → 52 → 53 → 54**, with **Epic 55 parallel-eligible any time after Epic 50** (its user-visible freshness value consumes nothing from 52/53/54 and must not wait for sync infrastructure), Epic 56 after Epic 51 (FR-AR48 needs rich-profile extraction), Epic 57 anytime. Epics 50 and 51 touch different layers (handlers/workflow vs ai/prompts) and can run in parallel.
 
 ### Epic 50: LinkedIn Capture That Updates, Not Duplicates
 

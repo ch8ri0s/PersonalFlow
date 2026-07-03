@@ -242,7 +242,7 @@ LinkedIn enrichment works fully offline on the bundled Gemma model; hostile prof
 ### Epic 52: One Person, Many Sources — Non-Destructive Identity
 
 Every source keeps its own record; matching is explainable per field; merge is a reversible link (keep-together/keep-separate rules); field values are decided by per-field survivorship computed at read. Unmerge is always possible. *(Issues #570 + #571, consolidated: same dedup domain.)*
-**FRs covered:** FR-AR15–18, FR-AR35–38, FR-AR46 (migration + historical dedup sweep) · **UX:** UX-DR1 · **Extends:** Epic 41 (strategy registry) · **Uses:** Epic 45 (embedding substrate) for FR-AR37
+**FRs covered:** FR-AR15–18, FR-AR35–38, FR-AR46 (migration + historical dedup sweep) · **UX:** UX-DR1 · **Extends:** Epic 41 (strategy registry; 52.5 absorbs story 41.1 if not yet built) · **Uses:** Epic 45 (embedding substrate) for FR-AR37 · **Depends on:** Epic 50 stories 50.1–50.2 (`linkedin_url_norm` normalizer + key column feed 52.3's blocking keys)
 **Story-structure note (ADR-E4):** the first two stories MUST be the foundation pair — (52.1) raw source-record layer, (52.2) aggregation-exceptions link store — because Epic 53 depends on exactly these two and nothing else in this epic.
 
 ### Epic 53: Shared Sync Core + Apple Contacts Delta Rework
@@ -575,6 +575,7 @@ So that the freshest trustworthy value always wins — and I have the final say.
 **And** `entity_field_provenance` is written by the same code path that decides values — provenance can no longer disagree with stored values
 **And** per-field provenance is recorded on normal integration writes, not only merges (FR-AR18)
 **And** changing a survivorship rule re-decides values without data migration
+**And** if Epic 41 is not yet implemented when this story starts, it absorbs story 41.1 (create the minimal registry with `single`/`multi`/`manual`) as its first task — the registry is a real dependency, not an assumption
 
 ### Story 52.6: Merge-Review Panel — Reasons and Star-Picks
 
@@ -796,6 +797,7 @@ So that I reconnect before relationships go cold.
 **When** this story ships
 **Then** a real handler + service implement it end-to-end, ranking by the existing exponential recency decay (`SuggestionScoringService`, 90-day half-life) over verification + interaction recency (FR-AR26)
 **And** the tab renders real data: `days_since_contact`, urgency tiers, reconnect actions
+**And** ranking degrades gracefully when interaction data is absent (verification recency only); full verification+interaction ranking activates once 55.4 lands — no dependency on the later story
 **And** the new IPC channel updates the contract-integrity snapshot AND the handler-count test in the same PR (MEMORY.md rule)
 
 ### Story 55.3: Staleness Everywhere It Matters

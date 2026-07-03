@@ -836,3 +836,126 @@ So that job changes surface from signals I already have.
 **And** free-mail domains (gmail, outlook, etc.) and known-alias domains never trigger it
 **And** duplicate hints for the same contact+domain are coalesced; dismissing writes a suppression
 **And** accepting routes into the LinkedIn re-check queue (55.3)
+
+## Epic 56: Queryable Career History
+
+"Where did Jane work in 2024?" answered from indexed relation temporality via an asOf(date) API; dead temporal columns resolved by ADR; career history backfilled from rich-profile extraction. (Issue #572; FR-AR39–40, 48; FR-AR48 depends on Epic 51.)
+
+### Story 56.1: Temporal Columns Decided and Enforced
+
+As a maintainer,
+I want the schema to contain no temporal columns that nothing writes,
+So that the data model tells the truth about what it tracks.
+
+**Acceptance Criteria:**
+
+**Given** entity `valid_from`/`valid_to` are never written (`EntityCRUDRepository.ts:47-71, :232`)
+**When** this story ships
+**Then** an ADR records the decision — recommended: drop the dead entity columns (honest tombstone model) and promote `works_at` `start_date`/`end_date` to indexed relation columns or indexed generated columns (FR-AR39)
+**And** the schema change ships as a reversible migration; existing `works_at` JSON dates migrate into the indexed representation
+**And** an architecture test (or documented exception list) enforces "no column no code writes" going forward
+
+### Story 56.2: asOf(date) Employment Queries
+
+As a networker,
+I want to ask "where did Jane work in 2024" or "who did I know at Google in 2023",
+So that my graph answers questions about the past, not just the present.
+
+**Acceptance Criteria:**
+
+**Given** the indexed temporality from 56.1
+**When** `RelationshipServiceFacade.asOf(date)` queries run (employer-of-contact-as-of, contacts-at-company-during-period)
+**Then** results are correct across LinkedIn-diff job rotations (verified with a rotated fixture) (FR-AR40)
+**And** EXPLAIN QUERY PLAN shows index usage — no full-table JSON extraction (NFR-AR5)
+**And** the query is exposed over IPC (contract snapshot updated) and consumed by the contact-detail career timeline
+
+### Story 56.3: Career-History Backfill from Extracted Experiences
+
+As a user enriching a contact from LinkedIn,
+I want their whole career history to land in the graph,
+So that asOf() has years of history from the very first capture.
+
+**Acceptance Criteria:**
+
+**Given** a rich-profile extraction (Epic 51) returning `experiences[]` with companies, titles, and dates
+**When** the user applies the enrichment
+**Then** past positions create dated historical `works_at` relations (ended, with `start_date`/`end_date`), deduplicated against existing relations by company + overlapping period (FR-AR48)
+**And** each backfilled relation carries provenance (`source: linkedin_enrichment`, confidence)
+**And** conflicting overlaps (extraction says X, graph says Y for the same period) queue for review rather than overwrite
+**And** re-applying the same enrichment is idempotent
+
+## Epic 57: Capture Health & Diagnostics
+
+Extraction-source telemetry, a diagnostics panel, one DOM extractor — LinkedIn DOM drift becomes visible before users see garbage. (Issue #574; FR-AR43–45; UX-DR5; cross-refs #438.)
+
+### Story 57.1: Extraction-Source Telemetry + Queue-Loss Warnings
+
+As a user relying on LinkedIn capture,
+I want the extension to record how each capture was extracted and warn when the queue drops data,
+So that silent quality decay becomes impossible.
+
+**Acceptance Criteria:**
+
+**Given** a capture completing in the extension
+**When** the payload is built
+**Then** it is tagged `extraction_source: voyager | dom | manual-edit`, and local counters accumulate source share + selector-failure rate (FR-AR43) — stored locally, never transmitted (NFR-AR1)
+**And** when the offline queue overflows its 100-item cap, the popup shows a visible warning with the dropped count instead of silently discarding (FR-AR45)
+**And** the rebuilt bundle passes `extension-bundle-sync.test.ts`
+
+### Story 57.2: Diagnostics Panel
+
+As a user,
+I want one place showing capture and sync health,
+So that I notice LinkedIn DOM drift before my data quality does.
+
+**Acceptance Criteria:**
+
+**Given** telemetry from 57.1
+**When** the diagnostics panel (Settings) renders
+**Then** it shows: extraction-source share over the last N captures, selector-failure rate, offline-queue state incl. overflow events, and per-connector sync health where available (last sync, token state, pending conflicts — from 53.6, rendered defensively if absent) (UX-DR5)
+**And** a DOM-fallback share spike is visually flagged as "LinkedIn may have changed — captures may degrade"
+**And** i18n + a11y checklists pass (NFR-AR6)
+
+### Story 57.3: One LinkedIn DOM Extractor
+
+As a maintainer,
+I want a single selector surface for LinkedIn parsing,
+So that DOM drift has one place to break and one place to fix.
+
+**Acceptance Criteria:**
+
+**Given** the shared `profileExtractor` and the older Cheerio-based `LinkedInParser.ts` (different selector set, no dedicated tests)
+**When** this story ships
+**Then** `LinkedInParser`'s callers are migrated to the shared extractor and the file is deleted — or both are kept with dedicated fixtures/tests and documented distinct roles (FR-AR44; cross-ref issue #438)
+**And** no production code path parses LinkedIn DOM outside the surviving module (architecture test)
+
+## Epic 58: Repo Truth — Context Hygiene (sequenced first)
+
+No artifact in the repo lies to humans or AI agents. Agent-context safety for the whole program — executed before Epics 50–57 (ADR-E3). (Issue #573; FR-AR41–42.)
+
+### Story 58.1: Remove the Artifacts That Lie
+
+As a maintainer whose implementation work is agent-driven,
+I want no repo artifact describing a system that doesn't exist,
+So that neither humans nor AI agents build on misinformation.
+
+**Acceptance Criteria:**
+
+**Given** `knowledge-graph-schema.sql` (describes a schema the app never ran), `src/prompts/*.yaml` + `PromptLoader` (zero importers), and the three 2025-11 root debt docs
+**When** this story ships
+**Then** the schema file is deleted or regenerated from live migrations with a generation header; the prompt YAML + loader are deleted (or wired to live services — decision documented); each debt doc gains a prominent `> HISTORICAL (2025-11) — do not cite as current` banner (FR-AR41)
+**And** grep confirms no remaining reference to the deleted artifacts
+
+### Story 58.2: Trust Map + Root Sweep
+
+As a maintainer,
+I want CLAUDE.md to tell agents what to trust and the repo root to stop shedding debris,
+So that every AI session starts from truth.
+
+**Acceptance Criteria:**
+
+**Given** CLAUDE.md's stale counts and the root-level debris (3.6 MB `lint-unused-vars.json`, lint/test outputs, `emergency-patch.js`, one-off `test-*.js`, orphaned `eslint.config.mjs`, ~12 stray images)
+**When** this story ships
+**Then** CLAUDE.md contains the source-of-truth map (schema → migrations; live prompts → inline locations; dedup thresholds → config; merge semantics → value-decider module) and directory pointers replace rot-prone counts (FR-AR42)
+**And** the debris is deleted (or relocated under `assets/`/`docs/` where genuinely used) and `.gitignore` gains patterns preventing recurrence
+**And** `npm run typecheck && npm run lint` still pass (nothing deleted was live)

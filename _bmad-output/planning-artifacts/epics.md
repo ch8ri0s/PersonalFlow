@@ -1,5 +1,5 @@
 ---
-stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics']
+stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics', 'step-03-create-stories']
 inputDocuments:
   - docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md
   - docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md
@@ -665,7 +665,7 @@ So that syncs are instant instead of full-store scans.
 
 **Given** an Objective-C(++) N-API addon extending the existing native-module pipeline (`NATIVE_MODULES_QUICK_START.md`, `rebuild-native.cjs`)
 **When** `getChanges(sinceToken)` is called
-**Then** it wraps `enumeratorForChangeHistoryFetchRequest` (ObjC-only API) returning `{events[], newToken}` with typed events (addContact/updateContact/deleteContact tombstone/group events/dropEverything), fetching per-container records (`shouldUnifyResults=false`)
+**Then** it wraps `enumeratorForChangeHistoryFetchRequest` (ObjC-only API) returning `{events[], newToken}` with typed events (addContact/updateContact/deleteContact tombstone/group events/dropEverything), fetching per-container records (`shouldUnifyResults=false`) (FR-AR21, native half — connector half in 53.5)
 **And** an empty/nil token yields dropEverything + full enumeration (initial sync == resync)
 **And** `excludedTransactionAuthors: ["PersonalFLOW"]` is applied on fetch; a `CNContactStoreDidChange` listener surfaces as an EventEmitter (node-mac-contacts pattern)
 **And** `changeHistoryExpired`/`invalidAnchor` errors surface as typed results; the addon builds on a macOS CI runner (or ships as a prebuilt artifact), while non-mac CI runs unit tests against a mock bridge only (native-module-free per MEMORY.md)

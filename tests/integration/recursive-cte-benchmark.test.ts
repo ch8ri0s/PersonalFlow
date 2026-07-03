@@ -19,6 +19,10 @@ describe('Recursive CTE Performance Benchmark', () => {
         prepare: vi.fn().mockReturnValue(mockPreparedStmt),
         transaction: vi.fn().mockImplementation((fn) => fn()),
       },
+      // Canonical IDatabaseAccess.prepare — RelationshipNetworkService calls
+      // this.db!.prepare() directly (mirrors MainDatabaseService's top-level
+      // prepare(), not the nested db.db.prepare() raw handle).
+      prepare: vi.fn().mockReturnValue(mockPreparedStmt),
       isConnected: vi.fn().mockReturnValue(true),
       initialize: vi.fn().mockResolvedValue(undefined),
       close: vi.fn().mockResolvedValue(undefined),
@@ -128,10 +132,10 @@ describe('Recursive CTE Performance Benchmark', () => {
       await relationshipService.getEntityNetwork(entityId, 3);
 
       // Verify only 2 prepare calls: 1 for entity check, 1 for CTE query
-      expect(mockDb.db.prepare).toHaveBeenCalledTimes(2);
+      expect((mockDb as any).prepare).toHaveBeenCalledTimes(2);
 
       // Verify the CTE query was called
-      const cteCall = (mockDb.db.prepare as any).mock.calls.find(
+      const cteCall = ((mockDb as any).prepare as any).mock.calls.find(
         (call: any[]) => call[0].includes('WITH RECURSIVE network')
       );
       expect(cteCall).toBeDefined();

@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { OAuthRedirectHandler } from '../../../src/electron/oauth/OAuthRedirectHandler';
 import { app } from 'electron';
 import * as http from 'http';
+import { AddressInfo } from 'node:net';
 
 /**
  * Yield to the microtask queue so that `.then()` chains already in flight
@@ -652,10 +653,22 @@ describe('OAuthRedirectHandler', () => {
     });
 
     it('should handle port allocation failure', async () => {
-      // Try to use a privileged port
-      await expect(
-        handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })
-      ).rejects.toThrow();
+      // Occupy a port so the loopback server fails with EADDRINUSE.
+      // (Binding to a privileged port like 80 only fails for non-root
+      // users, which makes that approach flaky when tests run as root.)
+      const blocker = http.createServer();
+      await new Promise<void>((resolve) => {
+        blocker.listen(0, '127.0.0.1', resolve);
+      });
+      const { port } = blocker.address() as AddressInfo;
+
+      try {
+        await expect(
+          handler.startLoopbackServer({ port, host: '127.0.0.1' })
+        ).rejects.toThrow();
+      } finally {
+        await new Promise<void>((resolve) => blocker.close(() => resolve()));
+      }
     });
 
     it('should validate redirect URI format', () => {

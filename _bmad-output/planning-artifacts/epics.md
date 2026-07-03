@@ -162,6 +162,7 @@ The 2026-01 UX spec predates this scope; the following UX-DRs derive from the re
 - UX-DR4: **Freshness surfaces** — staleness sort/filter in the contact list, a dashboard tile ("N contacts unverified 6+ months"), a re-check queue view for the LinkedIn tab, and job-change suggestions as actionable events ("verify on LinkedIn") — never silent field updates.
 - UX-DR5: **Diagnostics panel** — extraction-source share (voyager/DOM/manual), selector-failure rate, offline-queue state incl. overflow warnings, per-connector sync health (last sync, token state, pending conflicts).
 - UX-DR6: All new surfaces meet the standing checklist: i18n keys, `DialogDescription`, `aria-label` on icon buttons, keyboard navigation, non-color-only status indicators.
+- UX-DR7: **Unified Review Inbox** — every confirm/review item across the program (duplicate suggestions 52.6, sync conflicts 53.2, capture conflicts 50.5, job-change events 55.6/59.3, enrichment overlaps 56.3) lands in the existing suggestions-inbox/Activity Center surface (Epic 15) as typed cards with accept/reject actions. No epic introduces a new bespoke inbox. *(Added by Cross-Functional War Room elicitation — confirmation-fatigue guard.)*
 
 ### FR Coverage Map
 
@@ -224,6 +225,8 @@ All 9 NFRs (NFR-AR1–9) are cross-cutting acceptance gates on every epic; NFR-A
 ## Epic List
 
 > **Sequencing note (ADR-E3 + First-Principles amendment):** Epic 58 carries the highest number but is **sequenced first** — it is agent-context safety for the whole program (removing repo artifacts that mislead AI-driven implementation), not tail-end cleanup. Recommended execution order: **58 → 50 ∥ 51 → 52 → 53 → 54**, with **Epic 55 parallel-eligible any time after Epic 50** (its user-visible freshness value consumes nothing from 52/53/54 and must not wait for sync infrastructure), Epic 56 after Epic 51 (FR-AR48 needs rich-profile extraction), Epic 57 anytime. Epics 50 and 51 touch different layers (handlers/workflow vs ai/prompts) and can run in parallel. Epic 59 (added during elicitation) sits at the program tail: after Epic 52 foundations; its 59.1 validation spike may run early at any time.
+>
+> **Release checkpoints (War Room):** **R1** = 58 + 50 + 51 — "captures update instead of duplicating; local AI works and is safe" (shippable alone). **R2** = 52 + 55 — "one person, many sources + freshness cockpit". **R3** = 53 + 54 — "sync engine, Apple rework, Outlook". **R4** = 56 + 57 + 59 — "career history, diagnostics, DMA connector". Each checkpoint is a coherent, marketable release.
 
 ### Epic 50: LinkedIn Capture That Updates, Not Duplicates
 
@@ -362,7 +365,7 @@ So that updates carry provenance and company changes preserve career history.
 
 **Given** a matched capture with changed fields
 **When** the update path runs
-**Then** changes flow through the diff/apply engine (`computeProfileDiff` → apply): non-conflicting new fields apply automatically, conflicting fields land in the review queue (FR-AR5, UX-DR3 — reusing the existing diff-review surface)
+**Then** changes flow through the diff/apply engine (`computeProfileDiff` → apply): non-conflicting new fields apply automatically, conflicting fields land in the unified Review Inbox (FR-AR5, UX-DR3/UX-DR7)
 **Given** the capture's company differs from the current `works_at`
 **When** the change is applied
 **Then** the old relation is ended (`valid_to`) and a new one created (`valid_from`), identical to the embedded-tab rotation (FR-AR6)
@@ -504,6 +507,7 @@ So that no import ever overwrites what another source knew.
 **And** manual edits write to a dedicated `manual` source record (which later outranks connectors in survivorship)
 **And** a connector attempting to write outside its own records fails a guard (enforced in code + tested)
 **And** the KG contact entity remains the aggregate view over its source records — existing read paths keep working
+**And** implementation is preceded by a short solution-design doc (source-record representation within the 3-table KG, read-path strategy) reviewed before code — Epic 45 design-spec precedent
 **And** schema changes ship as a migration via `npm run migration:create`
 
 ### Story 52.2: Aggregation-Exceptions Link Store — Merge as a Reversible Rule (foundation)
@@ -581,7 +585,7 @@ So that reviewing duplicates is fast and safe.
 
 **Given** a suggest-band pair in the review panel
 **When** it renders
-**Then** the per-field match-weight breakdown from 52.3 is displayed (why flagged), all values from both records are shown, and multi-value fields offer a star-pick for the primary (UX-DR1 — folk pattern)
+**Then** the per-field match-weight breakdown from 52.3 is displayed (why flagged), all values from both records are shown, and multi-value fields offer a star-pick for the primary (UX-DR1 — folk pattern; surfaced via the unified Review Inbox, UX-DR7)
 **And** confirming writes a `keep_together` rule + any star-picks as field pins; dismissing writes `keep_separate`
 **And** the panel meets the a11y checklist and uses i18n keys (NFR-AR6)
 
@@ -631,7 +635,7 @@ So that nothing is silently overwritten at sync time.
 **Given** a both-sides-changed ident with differing content
 **When** the engine processes it
 **Then** a conflict record is stored with both versions + base (FR-AR20), and resolution follows policy: `prefer_local`, `prefer_remote`, or `review`
-**And** `review` conflicts appear in the existing review-queue surface (UX-DR3) with per-field accept/reject
+**And** `review` conflicts appear in the unified Review Inbox (UX-DR3/UX-DR7) with per-field accept/reject
 **And** resolving a conflict writes through the raw source-record layer (52.1) and records provenance
 **And** unresolved conflicts never block subsequent sync runs
 
@@ -662,7 +666,7 @@ So that syncs are instant instead of full-store scans.
 **Then** it wraps `enumeratorForChangeHistoryFetchRequest` (ObjC-only API) returning `{events[], newToken}` with typed events (addContact/updateContact/deleteContact tombstone/group events/dropEverything), fetching per-container records (`shouldUnifyResults=false`)
 **And** an empty/nil token yields dropEverything + full enumeration (initial sync == resync)
 **And** `excludedTransactionAuthors: ["PersonalFLOW"]` is applied on fetch; a `CNContactStoreDidChange` listener surfaces as an EventEmitter (node-mac-contacts pattern)
-**And** `changeHistoryExpired`/`invalidAnchor` errors surface as typed results, and the addon is CI-buildable with unit tests running against a mock bridge (native-module-free per MEMORY.md)
+**And** `changeHistoryExpired`/`invalidAnchor` errors surface as typed results; the addon builds on a macOS CI runner (or ships as a prebuilt artifact), while non-mac CI runs unit tests against a mock bridge only (native-module-free per MEMORY.md)
 
 ### Story 53.5: Apple Connector on the Engine — O(changes) Sync
 
@@ -846,7 +850,7 @@ So that job changes surface from signals I already have.
 
 **Given** an email from `jane@newco.com` while the KG says Jane works at OldCo
 **When** the Gmail scan processes it
-**Then** a "possible job change — verify on LinkedIn" suggestion is emitted with the evidence (sender domain, current company) — never an automatic edit (FR-AR31, UX-DR4)
+**Then** a "possible job change — verify on LinkedIn" suggestion is emitted with the evidence (sender domain, current company) — never an automatic edit — into the unified Review Inbox (FR-AR31, UX-DR4/UX-DR7)
 **And** free-mail domains (gmail, outlook, etc.) and known-alias domains never trigger it
 **And** duplicate hints for the same contact+domain are coalesced; dismissing writes a suppression
 **And** accepting routes into the LinkedIn re-check queue (55.3)
@@ -895,7 +899,7 @@ So that asOf() has years of history from the very first capture.
 **When** the user applies the enrichment
 **Then** past positions create dated historical `works_at` relations (ended, with `start_date`/`end_date`), deduplicated against existing relations by company + overlapping period (FR-AR48)
 **And** each backfilled relation carries provenance (`source: linkedin_enrichment`, confidence)
-**And** conflicting overlaps (extraction says X, graph says Y for the same period) queue for review rather than overwrite
+**And** conflicting overlaps (extraction says X, graph says Y for the same period) queue in the unified Review Inbox (UX-DR7) rather than overwrite
 **And** re-applying the same enrichment is idempotent
 
 ## Epic 57: Capture Health & Diagnostics
@@ -1019,7 +1023,7 @@ So that career moves surface as events I confirm — the compliant UserGems mech
 
 **Given** a new snapshot and the previous one
 **When** the diff runs locally
-**Then** per-connection company/position changes emit review-queue events with evidence (old → new, snapshot dates) — never silent edits (FR-AR51)
+**Then** per-connection company/position changes emit events into the unified Review Inbox (UX-DR7) with evidence (old → new, snapshot dates) — never silent edits (FR-AR51)
 **And** accepting an event rotates `works_at` through the standard apply machinery with provenance (`source: linkedin_dma`)
 **And** events coalesce with email-domain hints (55.6) for the same contact — one review item, two evidence lines
 **And** first-snapshot runs (no previous) emit no change events

@@ -544,6 +544,7 @@ So that I can decide merges quickly and confidently.
 **And** two records from the same source are never auto-joined — same-source pairs go to review only
 **And** the hand-rolled Double Metaphone is replaced by `natural` v8's implementation (FR-AR38), with mutation-test baseline non-regression (NFR-AR7)
 **And** blocking-key candidate generation is index-backed (EXPLAIN QUERY PLAN verified, NFR-AR5)
+**And** initial per-field weights are hand-set config values documented with rationale (Android-tier priors: identity/email/phone decisive, name-only must be strong), with a documented offline recalibration path (Splink + DuckDB on an exported corpus)
 
 ### Story 52.4: One Dedup Engine, One Threshold Source, Embeddings Decided
 
@@ -716,6 +717,7 @@ So that PersonalFLOW can read my Outlook contacts.
 **Then** OAuth runs with PKCE (RFC-8252 pattern already used for LinkedIn/Gmail) requesting the minimal `Contacts.Read` scope — read-only per v1 scope (FR-AR47, NFR-AR1: opt-in, clearly labeled cloud connection)
 **And** tokens are stored via the existing secure token-store pattern; disconnect revokes local tokens and offers deletion of synced source records
 **And** the connector registers in the existing connectors settings panel with i18n + a11y (NFR-AR6)
+**And** a cancelled or failed OAuth leaves no partial connector state — no stored tokens, no half-registered connector
 **And** no EWS or Outlook-REST endpoint appears anywhere (NFR-AR9)
 
 ### Story 54.2: Per-Folder Delta Sync into the Engine
@@ -806,7 +808,7 @@ So that keeping data fresh becomes a routine, not an archaeology project.
 
 **Given** `last_verified_at` (55.1)
 **When** the contact list renders
-**Then** sort/filter by verification staleness is available with no perceptible latency at 5k contacts (FR-AR27, NFR-AR5)
+**Then** sort/filter by verification staleness is available, rendering in < 200 ms at 5k contacts (FR-AR27, NFR-AR5)
 **And** a dashboard tile shows "N contacts unverified for 6+ months" linking to the filtered list
 **And** a re-check queue view lists the stalest contacts with one-click open-in-LinkedIn-tab (UX-DR4)
 **And** the outdated-info insight (`InsightsService`) keys off `last_verified_at` instead of `updated_at` (FR-AR28)
@@ -930,7 +932,7 @@ So that I notice LinkedIn DOM drift before my data quality does.
 
 **Given** telemetry from 57.1
 **When** the diagnostics panel (Settings) renders
-**Then** it shows: extraction-source share over the last N captures, selector-failure rate, offline-queue state incl. overflow events, and per-connector sync health where available (last sync, token state, pending conflicts — from 53.6, rendered defensively if absent) (UX-DR5)
+**Then** it shows: extraction-source share over the last 50 captures (configurable), selector-failure rate, offline-queue state incl. overflow events, and per-connector sync health where available (last sync, token state, pending conflicts — from 53.6, rendered defensively if absent) (UX-DR5)
 **And** a DOM-fallback share spike is visually flagged as "LinkedIn may have changed — captures may degrade"
 **And** i18n + a11y checklists pass (NFR-AR6)
 
@@ -1011,6 +1013,7 @@ So that my graph has an authoritative, consented LinkedIn baseline.
 **Then** `GET /rest/memberSnapshotData?q=criteria&domain=CONNECTIONS` is paginated to completion with quota-aware backoff and the correct `LinkedIn-Version` header (FR-AR50)
 **And** each connection lands as a `linkedin_api` source record via the raw layer (52.1) — a distinct source from extension captures — flowing through the 52.3 matcher for aggregation
 **And** re-pulling is idempotent (no duplicate source records)
+**And** the job-change diff (59.3) consumes only complete snapshots — an interrupted pull resumes or restarts without corrupting the previous stored snapshot
 **And** pull runs are audited (when, how many, quota state), visible in the diagnostics panel where present
 
 ### Story 59.3: Snapshot-to-Snapshot Job-Change Diff

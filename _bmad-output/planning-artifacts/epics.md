@@ -1,5 +1,5 @@
 ---
-stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics', 'step-03-create-stories']
+stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics', 'step-03-create-stories', 'step-04-final-validation']
 inputDocuments:
   - docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md
   - docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md

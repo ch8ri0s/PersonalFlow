@@ -82,6 +82,12 @@ Epic numbering continues the existing registry (`epics/index.md`, highest = 49):
 - FR-AR30: `contact_list_cache` populates `last_interaction_date` / `last_interaction_type` from those signals; "sort by last interaction" orders correctly with no-interaction contacts last.
 - FR-AR31: An email from a sender domain that contradicts the contact's current company emits a "possible job change — verify on LinkedIn" suggestion (never an automatic edit).
 
+**LinkedIn DMA connector — EEA/CH compliant API (added during epic elicitation; no source issue)**
+
+- FR-AR49: Users in the EEA/Switzerland can connect LinkedIn's Member Data Portability API (3rd Party) via OAuth (`r_dma_portability_3rd_party`), with consent lifetime (≤1 year) tracked, expiry surfaced, and re-consent guided; the feature is geo-gated and clearly labeled as an opt-in cloud connection (NFR-AR1); a validation spike confirms self-serve API access before build-out (Epic 47 precedent).
+- FR-AR50: Connection snapshots are pulled via the Member Snapshot API (`domain=CONNECTIONS`, paginated, quota-aware with backoff) and land as `linkedin_api` source records through the raw layer — a distinct source from extension captures.
+- FR-AR51: Each snapshot is diffed against the previous one per connection (company/position); detected job changes emit review-queue events with evidence — never silent edits — coalesced with email-domain hints (FR-AR31), on a configurable cadence (default 14–30 days) with pull auditing.
+
 **Prompt eval harness (#569)**
 
 - FR-AR32: A promptfoo-based golden harness evaluates the real local model (Transformers.js provider or `file://` provider calling PersonalFLOW's own inference path) on 30–50 fixtures including non-English/accented names and 5–10 adversarial profiles.
@@ -209,12 +215,15 @@ The 2026-01 UX spec predates this scope; the following UX-DRs derive from the re
 | FR-AR46 | Epic 52 | Migration to source-record model + historical dedup sweep |
 | FR-AR47 | Epic 54 | Outlook v1 = read + tombstones; write-back a separate story |
 | FR-AR48 | Epic 56 | Career-history backfill from extracted experiences[] |
+| FR-AR49 | Epic 59 | DMA consent flow, geo-gating, validation spike |
+| FR-AR50 | Epic 59 | Connections snapshots → linkedin_api source records |
+| FR-AR51 | Epic 59 | Snapshot-to-snapshot job-change diff + cadence |
 
 All 9 NFRs (NFR-AR1–9) are cross-cutting acceptance gates on every epic; NFR-AR9 (Graph-only, EWS deadline 2026-10-01) binds Epic 54 specifically.
 
 ## Epic List
 
-> **Sequencing note (ADR-E3 + First-Principles amendment):** Epic 58 carries the highest number but is **sequenced first** — it is agent-context safety for the whole program (removing repo artifacts that mislead AI-driven implementation), not tail-end cleanup. Recommended execution order: **58 → 50 ∥ 51 → 52 → 53 → 54**, with **Epic 55 parallel-eligible any time after Epic 50** (its user-visible freshness value consumes nothing from 52/53/54 and must not wait for sync infrastructure), Epic 56 after Epic 51 (FR-AR48 needs rich-profile extraction), Epic 57 anytime. Epics 50 and 51 touch different layers (handlers/workflow vs ai/prompts) and can run in parallel.
+> **Sequencing note (ADR-E3 + First-Principles amendment):** Epic 58 carries the highest number but is **sequenced first** — it is agent-context safety for the whole program (removing repo artifacts that mislead AI-driven implementation), not tail-end cleanup. Recommended execution order: **58 → 50 ∥ 51 → 52 → 53 → 54**, with **Epic 55 parallel-eligible any time after Epic 50** (its user-visible freshness value consumes nothing from 52/53/54 and must not wait for sync infrastructure), Epic 56 after Epic 51 (FR-AR48 needs rich-profile extraction), Epic 57 anytime. Epics 50 and 51 touch different layers (handlers/workflow vs ai/prompts) and can run in parallel. Epic 59 (added during elicitation) sits at the program tail: after Epic 52 foundations; its 59.1 validation spike may run early at any time.
 
 ### Epic 50: LinkedIn Capture That Updates, Not Duplicates
 
@@ -263,6 +272,11 @@ A diagnostics panel shows extraction-source share (voyager vs DOM fallback), sel
 
 No artifact in the repo lies to humans or AI agents: the dead schema file and prompt YAML are removed (or regenerated/wired), debt docs are stamped historical, CLAUDE.md gains a source-of-truth map, root debris is swept. *(Issue #573; maintainer epic, same category as Epics 41/42.)*
 **FRs covered:** FR-AR41–42 · **Depends on:** none · **Sequenced before Epics 50–57 (ADR-E3: agent-context safety).**
+
+### Epic 59: LinkedIn DMA Connector (EEA/CH)
+
+Swiss/EEA users get the industry's first compliant LinkedIn freshness pipeline: yearly consent, connection snapshots pulled via LinkedIn's official Member Data Portability API, diffed locally into job-change events — the UserGems mechanic, consented and private. No personal CRM visibly uses this API yet. *(Added during epic elicitation from the reference research §3; no source issue.)*
+**FRs covered:** FR-AR49–51 · **Depends on:** Epic 52 foundation stories (source records); review-queue surfaces (existing) · **Complementary to:** Epic 47 (Parallel VIP monitoring — different mechanism, same event surface), Epic 55.6 (email-domain hints — coalesced)
 
 ## Epic 50: LinkedIn Capture That Updates, Not Duplicates
 
@@ -959,3 +973,67 @@ So that every AI session starts from truth.
 **Then** CLAUDE.md contains the source-of-truth map (schema → migrations; live prompts → inline locations; dedup thresholds → config; merge semantics → value-decider module) and directory pointers replace rot-prone counts (FR-AR42)
 **And** the debris is deleted (or relocated under `assets/`/`docs/` where genuinely used) and `.gitignore` gains patterns preventing recurrence
 **And** `npm run typecheck && npm run lint` still pass (nothing deleted was live)
+
+## Epic 59: LinkedIn DMA Connector (EEA/CH)
+
+Swiss/EEA users get the industry's first compliant LinkedIn freshness pipeline: yearly consent, connection snapshots via LinkedIn's official Member Data Portability API, diffed locally into job-change events. (Added during elicitation; FR-AR49–51; depends on Epic 52 foundations.)
+
+### Story 59.1: Validation Spike + Consent Flow
+
+As a Swiss/EEA user,
+I want to grant PersonalFLOW consented access to my own LinkedIn data,
+So that my connections stay fresh through an official, compliant channel.
+
+**Acceptance Criteria:**
+
+**Given** a time-boxed validation spike (Epic 47 precedent)
+**When** it completes
+**Then** self-serve access to the "Member Data Portability API (3rd Party)" product is confirmed with a working token against `memberSnapshotData`, and findings (quotas, field coverage, approval friction) are documented before further stories are built (FR-AR49)
+**Given** the spike passes and a user connects LinkedIn from Settings
+**When** OAuth runs
+**Then** the `r_dma_portability_3rd_party` scope is requested with the consent date stored; expiry (≤1 year) is surfaced ahead of time with a guided re-consent flow
+**And** the feature is geo-gated (EEA/CH) with an honest explanation elsewhere, clearly labeled as an opt-in cloud connection (NFR-AR1); disconnect revokes tokens and offers source-record deletion
+
+### Story 59.2: Connections Snapshot into Source Records
+
+As a connected user,
+I want my LinkedIn connections (with company and position) pulled on demand,
+So that my graph has an authoritative, consented LinkedIn baseline.
+
+**Acceptance Criteria:**
+
+**Given** a valid token
+**When** a snapshot pull runs
+**Then** `GET /rest/memberSnapshotData?q=criteria&domain=CONNECTIONS` is paginated to completion with quota-aware backoff and the correct `LinkedIn-Version` header (FR-AR50)
+**And** each connection lands as a `linkedin_api` source record via the raw layer (52.1) — a distinct source from extension captures — flowing through the 52.3 matcher for aggregation
+**And** re-pulling is idempotent (no duplicate source records)
+**And** pull runs are audited (when, how many, quota state), visible in the diagnostics panel where present
+
+### Story 59.3: Snapshot-to-Snapshot Job-Change Diff
+
+As a user,
+I want job changes among my connections detected from consecutive snapshots,
+So that career moves surface as events I confirm — the compliant UserGems mechanic.
+
+**Acceptance Criteria:**
+
+**Given** a new snapshot and the previous one
+**When** the diff runs locally
+**Then** per-connection company/position changes emit review-queue events with evidence (old → new, snapshot dates) — never silent edits (FR-AR51)
+**And** accepting an event rotates `works_at` through the standard apply machinery with provenance (`source: linkedin_dma`)
+**And** events coalesce with email-domain hints (55.6) for the same contact — one review item, two evidence lines
+**And** first-snapshot runs (no previous) emit no change events
+
+### Story 59.4: Cadence + Consent Lifecycle
+
+As a user,
+I want snapshots pulled on a sensible schedule with my consent respected,
+So that freshness is automatic and never outlives my permission.
+
+**Acceptance Criteria:**
+
+**Given** a connected account
+**When** the scheduler runs
+**Then** snapshots pull on a configurable cadence (default within 14–30 days), pausable per the standard connector controls (FR-AR51)
+**And** an approaching consent expiry (≤1 year) surfaces a re-consent prompt; an expired consent pauses pulls and never errors silently
+**And** consent revocation (detected via API auth failure) stops pulls immediately and marks the connector state honestly

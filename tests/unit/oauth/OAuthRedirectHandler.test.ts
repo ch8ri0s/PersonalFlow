@@ -651,12 +651,18 @@ describe('OAuthRedirectHandler', () => {
       );
     });
 
-    it('should handle port allocation failure', async () => {
-      // Try to use a privileged port
-      await expect(
-        handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })
-      ).rejects.toThrow();
-    });
+    // Binding to a privileged port (<1024) is only rejected by the OS for
+    // non-root users; running as root (e.g. in a container) can bind it
+    // successfully, which would make this assertion meaningless.
+    it.skipIf(process.getuid?.() === 0)(
+      'should handle port allocation failure',
+      async () => {
+        // Try to use a privileged port
+        await expect(
+          handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })
+        ).rejects.toThrow();
+      }
+    );
 
     it('should validate redirect URI format', () => {
       const uri = handler.getCustomSchemeRedirectUri();

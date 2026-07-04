@@ -26,7 +26,7 @@
  *   per-keystroke re-mount, missing memoisation, sync work in render).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   searchClient: {
@@ -94,15 +94,16 @@ describe('Performance gate: useNetworkSearch (renderer-side overhead)', () => {
       );
 
       // Wait for: debounce fire → settings read microtasks → hybrid IPC
-      // (ENGINE_P95_MS) → state settle. The 50 ms tail covers React reconcile
-      // + any microtask flush.
-      await new Promise((r) => setTimeout(r, DEBOUNCE_MS + ENGINE_P95_MS + 50));
+      // (ENGINE_P95_MS) → state settle. Poll rather than sleep a fixed
+      // window — under CI/parallel-run CPU contention a fixed sleep can
+      // elapse before the chain finishes, which would fail the sanity
+      // check below for reasons unrelated to renderer overhead.
+      await waitFor(() => expect(result.current.lane).toBe('hybrid'), {
+        timeout: DEBOUNCE_MS + ENGINE_P95_MS + 5000,
+        interval: 5,
+      });
 
       const t1 = performance.now();
-
-      // Sanity: the search actually completed and surfaced the hybrid lane.
-      // If this regresses (e.g. lane stays 'idle'), the measurement is bogus.
-      expect(result.current.lane).toBe('hybrid');
 
       // Renderer overhead = total wall-clock − (debounce + simulated engine).
       // Anything left over is what the hook + React added on top.

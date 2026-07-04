@@ -37,6 +37,7 @@ function makeDbAdapter(db: Database.Database) {
       db.prepare(sql).get(...params),
     run: async (sql: string, params: any[] = []) =>
       db.prepare(sql).run(...params),
+    exec: (sql: string) => db.exec(sql),
     withTransaction: <T>(cb: () => T): T => db.transaction(cb)(),
     beginTransaction: () => {
       db.prepare('BEGIN').run();

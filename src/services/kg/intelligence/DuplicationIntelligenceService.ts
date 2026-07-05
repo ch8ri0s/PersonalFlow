@@ -257,26 +257,55 @@ export class DuplicationIntelligenceService extends BaseService {
   }
 
   /**
-   * Generate embeddings for all entities
+   * Expected embedding dimensionality (Xenova/all-MiniLM-L6-v2). A stored
+   * `entities.embedding` BLOB with a different length is treated as stale/
+   * incompatible and regenerated rather than used as-is.
+   */
+  private static readonly EMBEDDING_DIMENSIONS = 384;
+
+  /**
+   * Reinterpret a SQLite BLOB-as-Buffer as a Float32Array view over the same
+   * underlying bytes. Mirrors
+   * `workflows/duplicateMatchStrategies.ts#bufferToFloat32`. Returns null when
+   * there is no buffer or it isn't 4-byte aligned.
+   */
+  private bufferToFloat32(buf?: Buffer): Float32Array | null {
+    if (!buf || buf.byteLength % 4 !== 0) return null;
+    return new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
+  }
+
+  /**
+   * Generate embeddings for all entities, reusing the persisted
+   * `entities.embedding` BLOB (Story 45 embedding pipeline) whenever an
+   * entity already carries one of the expected dimensionality, and only
+   * invoking the AI provider — a model forward pass on the Electron main
+   * process — for entities that still lack a usable stored embedding.
+   * Newly generated embeddings are used for this scan only; persisting them
+   * is out of scope here (owned by the embedding pipeline).
    */
   private async generateEmbeddingMap(
     entities: Entity[]
   ): Promise<Map<string, Float32Array>> {
-    const entityTexts = entities.map((e) => this.entityToSearchText(e));
-    const embeddings: Float32Array[] = [];
+    const embeddingMap = new Map<string, Float32Array>();
 
-    for (const text of entityTexts) {
+    for (const entity of entities) {
+      const stored = this.bufferToFloat32(entity.embedding);
+      if (
+        stored &&
+        stored.length === DuplicationIntelligenceService.EMBEDDING_DIMENSIONS
+      ) {
+        embeddingMap.set(entity.id, stored);
+        continue;
+      }
+
+      const text = this.entityToSearchText(entity);
       const embedding = await this.aiProvider!.generateEmbedding(text);
-      embeddings.push(
+      embeddingMap.set(
+        entity.id,
         embedding instanceof Float32Array
           ? embedding
           : new Float32Array(embedding)
       );
-    }
-
-    const embeddingMap = new Map<string, Float32Array>();
-    for (let i = 0; i < entities.length; i++) {
-      embeddingMap.set(entities[i].id, embeddings[i]);
     }
 
     return embeddingMap;

@@ -116,25 +116,33 @@ export const VirtualizedContactTable: React.FC<
   // Bulk operations hook
   const bulkOps = useContactBulkOperations();
 
-  // Get selected contact IDs
-  const selectedContactIds = useMemo(() => {
-    return Object.keys(rowSelection)
-      .filter((key) => rowSelection[key])
-      .map((index) => contacts[parseInt(index)]?.id)
-      .filter(Boolean) as string[];
-  }, [rowSelection, contacts]);
+  // Lookup map for the current page's contacts, keyed by id. Row selection
+  // is keyed by entity id (see `getRowId` passed to VirtualizedDataTable
+  // below), so selection keys are already the contact ids we need.
+  const contactsById = useMemo(() => {
+    const map = new Map<string, Contact>();
+    contacts.forEach((contact) => map.set(contact.id, contact));
+    return map;
+  }, [contacts]);
 
-  // Get selected contacts with names for preview
+  // Get selected contact IDs — selection keys ARE the contact ids (getRowId),
+  // not page-relative row indices, so no index -> id translation is needed.
+  const selectedContactIds = useMemo(() => {
+    return Object.keys(rowSelection).filter((id) => rowSelection[id]);
+  }, [rowSelection]);
+
+  // Get selected contacts with names for preview. Selection is cleared on
+  // server page change (see effect below), so every selected id is
+  // guaranteed to resolve against the current page's contacts.
   const selectedContactsPreview = useMemo(() => {
-    return Object.keys(rowSelection)
-      .filter((key) => rowSelection[key])
-      .map((index) => {
-        const contact = contacts[parseInt(index)];
+    return selectedContactIds
+      .map((id) => {
+        const contact = contactsById.get(id);
         if (!contact) return null;
-        return { id: contact.id, name: getDisplayName(contact) };
+        return { id, name: getDisplayName(contact) };
       })
       .filter(Boolean) as Array<{ id: string; name: string }>;
-  }, [rowSelection, contacts]);
+  }, [selectedContactIds, contactsById]);
 
   const selectedCount = selectedContactIds.length;
 
@@ -156,6 +164,20 @@ export const VirtualizedContactTable: React.FC<
   const handleClearSelection = useCallback(() => {
     setRowSelection({});
   }, []);
+
+  // Clear selection whenever the server-side page changes. Selection is now
+  // keyed by contact id (getRowId) rather than row index, so it no longer
+  // silently points at the wrong contacts after paging — but a selection
+  // made on page 1 referring to ids that are no longer rendered is still
+  // confusing (e.g. an empty-looking preview). Clearing on page change keeps
+  // the semantics conservative and the preview lookup above always resolvable.
+  const prevPageIndexRef = React.useRef(serverPagination?.pageIndex);
+  useEffect(() => {
+    if (prevPageIndexRef.current !== serverPagination?.pageIndex) {
+      prevPageIndexRef.current = serverPagination?.pageIndex;
+      setRowSelection({});
+    }
+  }, [serverPagination?.pageIndex]);
 
   // Fetch available tags when tags dialog opens
   useEffect(() => {
@@ -472,6 +494,7 @@ export const VirtualizedContactTable: React.FC<
         clearSearchLabel={t('accessibility.clearSearch')}
         rowSelection={rowSelection}
         onRowSelectionChange={setRowSelection}
+        getRowId={(contact) => contact.id}
       />
 
       {/* Delete Confirmation Modal */}

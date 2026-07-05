@@ -19,6 +19,7 @@
 
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { NoteFileService } from '../../../services/kg/NoteFileService';
+import type { SettingsService } from '../../../services/kg/SettingsService';
 
 export interface SettingsHandlerServices {
   /** Raw database access — used by `kg:settings:exportDatabase` to issue
@@ -28,12 +29,13 @@ export interface SettingsHandlerServices {
   /** Settings service — backs every `kg:settings:*` channel (get/update/
    *  batchUpdate/delete/getAll/getDatabaseInfo/getEncryptionStatus,
    *  plus persisting `storage.notesPath` for changeNotesPath).
-   *  Kept as `any | null` because tightening to the real `SettingsService`
-   *  surfaces pre-existing call-site bugs (handler passes `userId` to
-   *  `setSetting`, but `SettingOptions` declares `user_id`; and `params.value`
-   *  arrives as `unknown` from the Zod union schema). Both are out-of-scope
-   *  for this narrow-interface migration; tracked as a separate follow-up. */
-  kgSettingsService: any;
+   *  Typed as the real `SettingsService` (== `SettingsServiceFacade`) so
+   *  call-site signature drift (e.g. `setSetting` takes a single
+   *  `SettingOptions` object with a `user_id` field, not positional args
+   *  or a `userId` field) is caught at compile time. Matches the narrow-
+   *  interface pattern used by `update-services.types.ts`,
+   *  `system-services.types.ts`, and `ai-services.types.ts`. */
+  kgSettingsService: SettingsService | null;
   /** Note-file service — used by `kg:settings:getNotesPath`,
    *  `kg:settings:changeNotesPath` (updateNotesDir), and
    *  `kg:settings:showNotesFolder` (getNotesDir). */

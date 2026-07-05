@@ -13,6 +13,29 @@ import { logger } from '../../../utils/logger';
 import { paths } from '../../appSetup';
 import { getSharedAuditLogService } from './privacyHandlers';
 
+/**
+ * Single key/value branch of the `settings.update` union schema. The union's
+ * `z.object({}).passthrough()` bulk branch leaves every field `unknown` after
+ * an `in` check, so narrow explicitly before calling the typed SettingsService.
+ */
+interface SingleSettingUpdateParams {
+  key: string;
+  value: unknown;
+  user_id?: string;
+}
+
+function isSingleSettingUpdate(
+  params: unknown
+): params is SingleSettingUpdateParams {
+  if (typeof params !== 'object' || params === null) return false;
+  const p = params as Record<string, unknown>;
+  return (
+    typeof p.key === 'string' &&
+    'value' in p &&
+    (p.user_id === undefined || typeof p.user_id === 'string')
+  );
+}
+
 async function exportEncryptedDatabase(
   services: SettingsHandlerServices
 ): Promise<{ success: boolean; data?: { path: string }; error?: string }> {
@@ -100,7 +123,7 @@ export function registerSettingsHandlers(
       });
 
       // Check if it's a single key-value update or bulk update
-      if ('key' in params && 'value' in params) {
+      if (isSingleSettingUpdate(params)) {
         // Single key-value update
         logger.info(
           '[SETTINGS-UPDATE-HANDLER] Single key-value update detected'
@@ -108,7 +131,7 @@ export function registerSettingsHandlers(
         const result = await services.kgSettingsService?.setSetting({
           key: params.key,
           value: params.value,
-          userId: params.user_id,
+          user_id: params.user_id,
         });
         if (!result) {
           return {
@@ -176,7 +199,7 @@ export function registerSettingsHandlers(
           services.kgSettingsService?.setSetting({
             key: setting.key,
             value: setting.value,
-            userId: params.user_id,
+            user_id: params.user_id,
           })
         )
       );
@@ -379,11 +402,18 @@ export function registerSettingsHandlers(
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
       logger.debug('Setting setting', params);
-      const result = await services.kgSettingsService?.setSetting(
-        params.key,
-        params.value,
-        params.user_id
-      );
+      if (!isSingleSettingUpdate(params)) {
+        return {
+          success: false,
+          error: 'Invalid params: expected { key, value, user_id? }',
+          code: 'VALIDATION_ERROR' as const,
+        };
+      }
+      const result = await services.kgSettingsService?.setSetting({
+        key: params.key,
+        value: params.value,
+        user_id: params.user_id,
+      });
       if (!result) {
         return {
           success: false,

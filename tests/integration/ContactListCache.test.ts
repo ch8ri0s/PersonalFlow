@@ -2493,14 +2493,20 @@ describe('Service alignment with migrated schema', () => {
     const {
       ContactListService,
     } = await import('../../src/services/kg/contacts/ContactListService');
-    const {
-      createTransactionEnabledDatabaseWrapper,
-    } = await import('../helpers/facade-factory');
 
+    // Deliberately NOT using the facade-factory wrappers — they provision the
+    // migrated cache table as a test fixture, which is exactly what this test
+    // must simulate being absent.
     const bareDb = new (require('better-sqlite3'))(':memory:');
-    const service = new ContactListService(
-      createTransactionEnabledDatabaseWrapper(bareDb)
-    );
+    const bareWrapper = {
+      db: bareDb,
+      prepare: (sql: string) => bareDb.prepare(sql),
+      exec: (sql: string) => bareDb.exec(sql),
+      isConnected: () => true,
+      initialize: async () => {},
+      shutdown: async () => {},
+    };
+    const service = new ContactListService(bareWrapper as any);
 
     await expect(service.initialize()).rejects.toThrow(
       /contact_list_cache table is missing/

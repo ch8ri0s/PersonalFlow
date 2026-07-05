@@ -64,6 +64,8 @@ describe('RelationRepository', () => {
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'manual',
         is_current INTEGER DEFAULT 1,
+        valid_to DATETIME,
+        deleted_at DATETIME,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         created_by TEXT DEFAULT '',
@@ -448,6 +450,43 @@ describe('RelationRepository', () => {
       const found = await repository.findById(testRelation.id);
       expect(found).toBeDefined();
       expect(found?.id).toBe(testRelation.id);
+    });
+
+    it('should write all tombstone columns on soft delete', async () => {
+      await repository.softDelete(testRelation.id);
+
+      const row = db
+        .prepare(
+          'SELECT is_current, deleted_at, valid_to FROM relations WHERE id = ?'
+        )
+        .get(testRelation.id) as {
+        is_current: number;
+        deleted_at: string | null;
+        valid_to: string | null;
+      };
+
+      expect(row.is_current).toBe(0);
+      expect(row.deleted_at).not.toBeNull();
+      expect(row.valid_to).not.toBeNull();
+    });
+
+    it('should allow re-creating the same relation after soft delete', async () => {
+      // Production defines this partial UNIQUE index (migration 20251108);
+      // the slot is only freed if soft delete writes deleted_at.
+      db.exec(`
+        CREATE UNIQUE INDEX idx_relations_unique_active
+        ON relations(from_entity_id, to_entity_id, relation_type)
+        WHERE deleted_at IS NULL
+      `);
+
+      await repository.softDelete(testRelation.id);
+
+      const recreated = await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: emailId,
+        relation_type: 'has_email',
+      });
+      expect(recreated.id).toBeDefined();
     });
   });
 

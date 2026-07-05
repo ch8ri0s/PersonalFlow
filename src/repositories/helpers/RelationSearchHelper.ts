@@ -205,16 +205,21 @@ export function deleteAllForEntity(
   db: IDatabaseAccess,
   entityId: string
 ): number {
+  // ✅ TOMBSTONE CONSISTENCY: write is_current, deleted_at, and valid_to
+  // together so the idx_relations_unique_active partial UNIQUE index
+  // (keyed on `deleted_at IS NULL`) and other deleted_at readers
+  // (orphan cleanup, restore) see these rows as deleted.
+  const now = new Date().toISOString();
   const sql = `
     UPDATE relations
-    SET is_current = 0, updated_at = ?
+    SET is_current = 0, deleted_at = ?, valid_to = ?, updated_at = ?
     WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
   `;
 
   const rawDb = getRawDb(db);
   const result = rawDb
     .prepare(sql)
-    .run(new Date().toISOString(), entityId, entityId);
+    .run(now, now, now, entityId, entityId);
   return result.changes;
 }
 

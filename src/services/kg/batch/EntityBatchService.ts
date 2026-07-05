@@ -67,13 +67,16 @@ export class EntityBatchService extends BaseDatabaseService {
           entities: [],
         };
 
-        // Validate ALL entities BEFORE transaction
+        // Validate ALL entities BEFORE transaction; entities that fail
+        // validation must be skipped by the insert loop below, not persisted.
+        const failedIndices = new Set<number>();
         for (let i = 0; i < entities.length; i++) {
           const validationResult = await this.validationService.validateEntity(
             entities[i].type,
             entities[i].data
           );
           if (!validationResult.success) {
+            failedIndices.add(i);
             result.failed++;
             result.errors.push({
               index: i,
@@ -90,6 +93,9 @@ export class EntityBatchService extends BaseDatabaseService {
         const idb = this.db as IDatabaseAccess;
         idb.withTransaction(() => {
           for (let i = 0; i < entities.length; i++) {
+            if (failedIndices.has(i)) {
+              continue; // already counted as failed during validation
+            }
             try {
               const entityData = entities[i];
               const entity = this.createSingleEntity(entityData);
@@ -295,7 +301,7 @@ export class EntityBatchService extends BaseDatabaseService {
       type: existing.type,
       name: updatedName,
       properties: updatedProperties,
-      confidence: existing.confidence ?? existing.confidence,
+      confidence: confidence ?? existing.confidence,
       source: existing.source,
       is_current: 1,
       created_at: existing.created_at,
@@ -352,16 +358,35 @@ export class EntityBatchService extends BaseDatabaseService {
   }
 
   private deleteSingleEntity(id: string): boolean {
+    // Mirror EntityLifecycleService.delete: write the full tombstone and
+    // cascade to relations. Setting only is_current used to leave the entity
+    // visible to reads filtering on deleted_at (e.g. EntityReadService.getById)
+    // and its relations dangling as active.
+    const now = new Date().toISOString();
+
     const result = this.executeStatement(
       `
       UPDATE entities
-      SET is_current = 0, valid_to = CURRENT_TIMESTAMP
-      WHERE id = ? AND is_current = 1
+      SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
+      WHERE id = ? AND deleted_at IS NULL
     `,
-      [id]
+      [now, now, now, id]
     );
 
-    return result.changes > 0;
+    if (result.changes === 0) {
+      return false;
+    }
+
+    this.executeStatement(
+      `
+      UPDATE relations
+      SET deleted_at = ?, is_current = 0, valid_to = ?, updated_at = ?
+      WHERE (from_entity_id = ? OR to_entity_id = ?) AND deleted_at IS NULL
+    `,
+      [now, now, now, id, id]
+    );
+
+    return true;
   }
 
   async batchGet(ids: string[]): Promise<ServiceResult<Entity[]>> {

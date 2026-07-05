@@ -205,12 +205,20 @@ vi.mock(
 );
 
 describe('registerSystemHandlersOnly', () => {
-  it('is a no-op that does not throw', async () => {
-    vi.resetModules();
-    const { registerSystemHandlersOnly } =
-      await import('../../../src/electron/handlers/registerHandlers');
-    expect(() => registerSystemHandlersOnly()).not.toThrow();
-  });
+  it(
+    'is a no-op that does not throw',
+    async () => {
+      // vi.resetModules() forces a full re-transform/re-evaluation of the
+      // handler module graph on re-import, which can exceed the default
+      // 5s timeout under heavy parallel test-run contention even though
+      // it resolves in under a second in isolation.
+      vi.resetModules();
+      const { registerSystemHandlersOnly } =
+        await import('../../../src/electron/handlers/registerHandlers');
+      expect(() => registerSystemHandlersOnly()).not.toThrow();
+    },
+    15000
+  );
 });
 
 describe('shutdownHandlers', () => {

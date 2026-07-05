@@ -282,14 +282,14 @@ export class DeduplicationOrchestrator extends EventEmitter {
     const normalized = normalizedResult.data;
     const preprocessingTime = Date.now() - preprocessingStart;
 
+    // Aggregates only: serializing every entity's normalized fields was O(n)
+    // JSON work per scan on the main process and wrote PII (names, emails,
+    // phone numbers) into the logs.
     logger.info('Deduplication: preprocessing completed', {
       entity_count: normalized.length,
-      entities_with_blocking_keys: normalized.map((e) => ({
-        id: e.id.slice(0, 8),
-        type: e.type,
-        blocking_keys: e.blockingKeys,
-        normalized_fields: e.normalizedFields,
-      })),
+      entities_with_blocking_keys: normalized.filter(
+        (e) => e.blockingKeys.length > 0
+      ).length,
     });
 
     emitStageEvent({
@@ -407,16 +407,15 @@ export class DeduplicationOrchestrator extends EventEmitter {
       candidatePairs = pairsResult.data;
       reductionRate =
         ((maxPossiblePairs - candidatePairs.length) / maxPossiblePairs) * 100;
+      // Aggregates only — logging every block's key and member ids was O(n)
+      // serialization per scan and leaked blocking keys (derived from
+      // names/emails) into the logs.
       logger.info('Deduplication: blocking completed', {
         blocks_created: blocksResult.data.size,
         candidate_pairs: candidatePairs.length,
-        block_keys: Array.from(blocksResult.data.keys()),
-        block_sizes: Array.from(blocksResult.data.entries()).map(
-          ([key, ents]) => ({
-            key,
-            size: ents.length,
-            entity_ids: ents.map((e) => e.id.slice(0, 8)),
-          })
+        largest_block: Math.max(
+          0,
+          ...Array.from(blocksResult.data.values(), (ents) => ents.length)
         ),
       });
     } else {

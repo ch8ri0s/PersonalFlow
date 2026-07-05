@@ -118,16 +118,9 @@ export function registerSettingsHandlers(
     schema: schemas.settings.update,
     rateLimit: { maxRequests: 100, windowMs: 60000 },
     handler: async (params) => {
-      logger.info('[SETTINGS-UPDATE-HANDLER] Received params:', {
-        params: JSON.stringify(params, null, 2),
-      });
-
       // Check if it's a single key-value update or bulk update
       if (isSingleSettingUpdate(params)) {
-        // Single key-value update
-        logger.info(
-          '[SETTINGS-UPDATE-HANDLER] Single key-value update detected'
-        );
+        logger.debug('Settings update (single key)', { key: params.key });
         const result = await services.kgSettingsService?.setSetting({
           key: params.key,
           value: params.value,
@@ -159,16 +152,12 @@ export function registerSettingsHandlers(
           }
         }
 
-        logger.info('[SETTINGS-UPDATE-HANDLER] Single update result:', {
-          result: JSON.stringify(result, null, 2),
-        });
         return result;
       } else {
         // Bulk update - params is an object with multiple settings
-        logger.info(
-          '[SETTINGS-UPDATE-HANDLER] Bulk update detected with keys:',
-          Object.keys(params)
-        );
+        logger.debug('Settings update (bulk)', {
+          keys: Object.keys(params as Record<string, unknown>),
+        });
         const result = await services.kgSettingsService?.updateSettings(params);
         if (!result) {
           return {
@@ -177,9 +166,6 @@ export function registerSettingsHandlers(
             code: 'SERVICE_UNAVAILABLE' as const,
           };
         }
-        logger.info('[SETTINGS-UPDATE-HANDLER] Bulk update result:', {
-          result: JSON.stringify(result, null, 2),
-        });
         return result;
       }
     },

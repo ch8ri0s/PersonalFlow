@@ -20,6 +20,7 @@ import { EntityEventEmitter } from '../../../../src/services/kg/events/EntityEve
 vi.unmock('better-sqlite3');
 
 import Database from 'better-sqlite3';
+import { ensureMigratedContactListCacheTable } from '../../../helpers/facade-factory';
 import { EntityServiceFacade } from '../../../../src/services/kg/EntityServiceFacade';
 import {
   EntityCRUDFacade,
@@ -118,6 +119,10 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         FOREIGN KEY (relation_id) REFERENCES relations(id)
       );
     `);
+
+    // EntityCacheService/ContactListService no longer create the cache table
+    // (they require the migrated schema); provision the migrated shape here.
+    ensureMigratedContactListCacheTable(db);
 
     // Wrap in DatabaseService
     dbService = {

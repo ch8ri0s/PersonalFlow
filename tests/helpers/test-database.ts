@@ -8,6 +8,7 @@
  */
 
 import Database from 'better-sqlite3';
+import { ensureMigratedContactListCacheTable } from './facade-factory';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import crypto from 'crypto';
@@ -270,6 +271,9 @@ async function initializeSchema(db: Database): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_observations_type ON observations(observation_type);
     CREATE INDEX IF NOT EXISTS idx_observations_observed ON observations(observed_at);
   `);
+
+  // EntityCacheService/ContactListService require the migrated cache table
+  ensureMigratedContactListCacheTable(db);
 }
 
 /**

@@ -87,44 +87,131 @@ export class ContactListService extends BaseServiceDB {
   }
 
   /**
-   * Refresh contact cache
+   * Full cache rebuild against the migration schema
+   * (20251008000000-add-contact-list-cache — no updated_at column).
+   *
+   * The table is normally maintained by the migration's triggers; this
+   * rebuild recomputes every derived column with the same join logic the
+   * triggers and EntityCacheService.refreshContactCache use. The previous
+   * "simplified" rebuild wiped emails/phones/companies to NULL and named an
+   * updated_at column that does not exist in the migrated schema.
    */
   async refreshContactCache(): Promise<ServiceResult<void>> {
     return safeExecute(
       async () => {
-        // Clear cache
         this.executeStatement('DELETE FROM contact_list_cache');
 
-        // Rebuild (simplified version)
-        // Schema must match EntityCacheService's schema
         const insertSql = `
           INSERT INTO contact_list_cache (
-            id, name, primary_email, primary_phone,
-            email_count, phone_count, current_company, current_company_id,
-            current_position, tags, tag_count,
+            id, name, first_name, last_name,
+            primary_email, primary_phone, email_count, phone_count,
+            current_company, current_company_id, current_position,
+            linkedin_url, tags, tag_count,
             last_interaction_date, last_interaction_type,
-            meeting_count, note_count,
-            created_at, updated_at, cached_at
+            note_count, meeting_count,
+            confidence, created_at, cached_at
           )
           SELECT
             e.id,
             COALESCE(e.name, json_extract(e.properties, '$.first_name') || ' ' || json_extract(e.properties, '$.last_name')) as name,
-            NULL as primary_email,
-            NULL as primary_phone,
-            0 as email_count,
-            0 as phone_count,
-            NULL as current_company,
-            NULL as current_company_id,
-            json_extract(e.properties, '$.job_title') as current_position,
-            '[]' as tags,
-            0 as tag_count,
-            NULL as last_interaction_date,
-            NULL as last_interaction_type,
-            0 as meeting_count,
-            0 as note_count,
+            json_extract(e.properties, '$.first_name'),
+            json_extract(e.properties, '$.last_name'),
+            (
+              SELECT em.properties->>'$.address'
+              FROM entities em JOIN relations r ON r.to_entity_id = em.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_email'
+                AND r.is_current = 1 AND em.is_current = 1 AND em.type = 'Email'
+                AND json_extract(r.properties, '$.is_primary') IN (1, 'true')
+              LIMIT 1
+            ),
+            (
+              SELECT p.properties->>'$.number'
+              FROM entities p JOIN relations r ON r.to_entity_id = p.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_phone'
+                AND r.is_current = 1 AND p.is_current = 1 AND p.type = 'Phone'
+                AND json_extract(r.properties, '$.is_primary') IN (1, 'true')
+              LIMIT 1
+            ),
+            (
+              SELECT COUNT(*)
+              FROM relations r JOIN entities em ON r.to_entity_id = em.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_email'
+                AND r.is_current = 1 AND em.is_current = 1 AND em.type = 'Email'
+            ),
+            (
+              SELECT COUNT(*)
+              FROM relations r JOIN entities p ON r.to_entity_id = p.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_phone'
+                AND r.is_current = 1 AND p.is_current = 1 AND p.type = 'Phone'
+            ),
+            (
+              SELECT c.name
+              FROM entities c JOIN relations r ON r.to_entity_id = c.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'works_at'
+                AND r.is_current = 1 AND c.is_current = 1 AND c.type = 'Company'
+                AND json_extract(r.properties, '$.is_current') IN (1, 'true')
+              ORDER BY r.created_at DESC LIMIT 1
+            ),
+            (
+              SELECT r.to_entity_id
+              FROM entities c JOIN relations r ON r.to_entity_id = c.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'works_at'
+                AND r.is_current = 1 AND c.is_current = 1 AND c.type = 'Company'
+                AND json_extract(r.properties, '$.is_current') IN (1, 'true')
+              ORDER BY r.created_at DESC LIMIT 1
+            ),
+            COALESCE(
+              (
+                SELECT json_extract(r.properties, '$.position')
+                FROM entities c JOIN relations r ON r.to_entity_id = c.id
+                WHERE r.from_entity_id = e.id AND r.relation_type = 'works_at'
+                  AND r.is_current = 1 AND c.is_current = 1 AND c.type = 'Company'
+                  AND json_extract(r.properties, '$.is_current') IN (1, 'true')
+                ORDER BY r.created_at DESC LIMIT 1
+              ),
+              json_extract(e.properties, '$.job_title')
+            ),
+            json_extract(e.properties, '$.linkedin_url'),
+            (
+              SELECT json_group_array(t.name)
+              FROM relations r JOIN entities t ON r.to_entity_id = t.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_tag'
+                AND r.is_current = 1 AND t.is_current = 1 AND t.type = 'Tag'
+            ),
+            (
+              SELECT COUNT(*)
+              FROM relations r JOIN entities t ON r.to_entity_id = t.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_tag'
+                AND r.is_current = 1 AND t.is_current = 1 AND t.type = 'Tag'
+            ),
+            (
+              SELECT MAX(i.created_at)
+              FROM relations r JOIN entities i ON r.to_entity_id = i.id
+              WHERE r.from_entity_id = e.id AND r.relation_type IN ('participated_in', 'has_note')
+                AND r.is_current = 1 AND i.type IN ('Meeting', 'Call', 'Note') AND i.is_current = 1
+            ),
+            (
+              SELECT i.type
+              FROM relations r JOIN entities i ON r.to_entity_id = i.id
+              WHERE r.from_entity_id = e.id AND r.relation_type IN ('participated_in', 'has_note')
+                AND r.is_current = 1 AND i.type IN ('Meeting', 'Call', 'Note') AND i.is_current = 1
+              ORDER BY i.created_at DESC LIMIT 1
+            ),
+            (
+              SELECT COUNT(*)
+              FROM relations r JOIN entities i ON r.to_entity_id = i.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'has_note'
+                AND i.type = 'Note' AND r.is_current = 1 AND i.is_current = 1
+            ),
+            (
+              SELECT COUNT(*)
+              FROM relations r JOIN entities i ON r.to_entity_id = i.id
+              WHERE r.from_entity_id = e.id AND r.relation_type = 'participated_in'
+                AND i.type = 'Meeting' AND r.is_current = 1 AND i.is_current = 1
+            ),
+            e.confidence,
             e.created_at,
-            e.updated_at,
-            CURRENT_TIMESTAMP as cached_at
+            CURRENT_TIMESTAMP
           FROM entities e
           WHERE e.type = 'Contact'
             AND e.deleted_at IS NULL
@@ -190,36 +277,20 @@ export class ContactListService extends BaseServiceDB {
   }
 
   /**
-   * Ensure cache table exists
-   * Note: This table is also managed by EntityCacheService
-   * Schema must match EntityCacheService's schema
+   * The table is owned by migration 20251008000000-add-contact-list-cache
+   * (plus its trigger fix-ups). Creating a service-side variant here used to
+   * produce a divergent schema in environments where migrations had not run;
+   * fail loudly instead so the drift cannot reappear.
    */
   private async ensureCacheTable(): Promise<void> {
-    const createSql = `
-      CREATE TABLE IF NOT EXISTS contact_list_cache (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        primary_email TEXT,
-        primary_phone TEXT,
-        email_count INTEGER DEFAULT 0,
-        phone_count INTEGER DEFAULT 0,
-        current_company TEXT,
-        current_company_id TEXT,
-        current_position TEXT,
-        tags TEXT,
-        tag_count INTEGER DEFAULT 0,
-        last_interaction_date TEXT,
-        last_interaction_type TEXT,
-        meeting_count INTEGER DEFAULT 0,
-        note_count INTEGER DEFAULT 0,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        cached_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (id) REFERENCES entities(id) ON DELETE CASCADE
-      )
-    `;
-
-    this.executeStatement(createSql);
+    const row = this.executeQuerySingle<{ name: string }>(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'contact_list_cache'`
+    );
+    if (!row) {
+      throw new Error(
+        'contact_list_cache table is missing — run database migrations (20251008000000-add-contact-list-cache) before using ContactListService'
+      );
+    }
   }
 
   /**

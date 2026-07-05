@@ -614,18 +614,7 @@ export class EntityMergeService extends BaseService {
   }
 
   private async softDeleteDuplicates(duplicates: Entity[]): Promise<number> {
-    let count = 0;
-    for (const dup of duplicates) {
-      const result = await this.entityService.deleteEntity(dup.id);
-      // Throw so the merge rolls back instead of committing a live "duplicate"
-      if (!result.success) {
-        throw new DatabaseError(
-          `Failed to soft-delete duplicate ${dup.id} during merge`,
-          { duplicateEntityId: dup.id, error: result.error }
-        );
-      }
-      count++;
-    }
-    return count;
+    const { deleted } = await this.deleteDuplicateEntities(duplicates);
+    return deleted.length;
   }
 }

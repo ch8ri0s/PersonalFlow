@@ -130,8 +130,7 @@ export class EntityMergeService extends BaseService {
 
     for (const duplicate of duplicates) {
       const deleteResult = await this.entityService.deleteEntity(duplicate.id);
-      // Throw so the merge transaction rolls back: collecting a warning and
-      // committing used to leave a "merged" duplicate still current.
+      // Throw so the merge rolls back instead of committing a live "duplicate"
       if (!deleteResult.success) {
         throw new DatabaseError(
           `Failed to delete duplicate ${duplicate.id} during merge`,
@@ -618,8 +617,7 @@ export class EntityMergeService extends BaseService {
     let count = 0;
     for (const dup of duplicates) {
       const result = await this.entityService.deleteEntity(dup.id);
-      // Throw so the merge transaction rolls back: warn-and-continue used to
-      // commit merges where a "deleted" duplicate was still current.
+      // Throw so the merge rolls back instead of committing a live "duplicate"
       if (!result.success) {
         throw new DatabaseError(
           `Failed to soft-delete duplicate ${dup.id} during merge`,

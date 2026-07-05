@@ -4,7 +4,6 @@
  * Handles property merging and relationship transfer operations
  */
 
-import { logger } from '../../../../utils/logger';
 import type { Entity } from '../../EntityService.types';
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { RelationMergeResult } from '../../../../types/merge';

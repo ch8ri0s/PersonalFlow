@@ -233,18 +233,25 @@ describe('EntityEmbeddingRepository — vec_entities sync', () => {
       expect(ok).toBe(true); // the entities.embedding write is unaffected
     });
 
-    it('backfillVecEntities no-ops when vec_entities does not exist', () => {
+    it('backfillVecEntities no-ops when vec_entities does not exist', async () => {
       db.exec('DROP TABLE vec_entities');
       insertEntity(db, 'e1');
       repo.updateEmbeddingSync('e1', makeEmbeddingBuffer(1)); // no-op (table missing)
 
-      const result = repo.backfillVecEntities();
+      const result = await repo.backfillVecEntities();
       expect(result).toEqual({ inserted: 0, skipped: 0 });
+    });
+
+    it('syncVecCurrentFlag no-ops when vec_entities does not exist', () => {
+      db.exec('DROP TABLE vec_entities');
+      insertEntity(db, 'e1');
+
+      expect(() => repo.syncVecCurrentFlag('e1')).not.toThrow();
     });
   });
 
   describe('backfillVecEntities', () => {
-    it('backfills entities that already have an embedding BLOB but no vec_entities row', () => {
+    it('backfills entities that already have an embedding BLOB but no vec_entities row', async () => {
       // Simulate a pre-migration entity: embedding BLOB present, written by
       // direct SQL rather than through the repository (so vec_entities was
       // never synced).
@@ -255,23 +262,23 @@ describe('EntityEmbeddingRepository — vec_entities sync', () => {
       );
       expect(vecRow(db, 'e1')).toBeUndefined();
 
-      const result = repo.backfillVecEntities();
+      const result = await repo.backfillVecEntities();
 
       expect(result.inserted).toBe(1);
       expect(vecRow(db, 'e1')).toMatchObject({ entity_id: 'e1', is_current: 1 });
     });
 
-    it('is idempotent — calling it twice does not error and does not duplicate rows', () => {
+    it('is idempotent — calling it twice does not error and does not duplicate rows', async () => {
       insertEntity(db, 'e1');
       db.prepare('UPDATE entities SET embedding = ? WHERE id = ?').run(
         makeEmbeddingBuffer(1),
         'e1'
       );
 
-      const first = repo.backfillVecEntities();
+      const first = await repo.backfillVecEntities();
       expect(first.inserted).toBe(1);
 
-      const second = repo.backfillVecEntities();
+      const second = await repo.backfillVecEntities();
       expect(second.inserted).toBe(0);
 
       const count = (
@@ -282,7 +289,7 @@ describe('EntityEmbeddingRepository — vec_entities sync', () => {
       expect(count).toBe(1);
     });
 
-    it('skips soft-deleted entities and dimension-mismatched BLOBs', () => {
+    it('skips soft-deleted entities and dimension-mismatched BLOBs', async () => {
       insertEntity(db, 'active');
       insertEntity(db, 'deleted', 0);
       db.prepare('UPDATE entities SET embedding = ? WHERE id = ?').run(
@@ -300,12 +307,106 @@ describe('EntityEmbeddingRepository — vec_entities sync', () => {
         'bad-dim'
       );
 
-      const result = repo.backfillVecEntities();
+      const result = await repo.backfillVecEntities();
 
       expect(result.inserted).toBe(1);
       expect(vecRow(db, 'active')).toBeDefined();
       expect(vecRow(db, 'deleted')).toBeUndefined();
       expect(vecRow(db, 'bad-dim')).toBeUndefined();
+    });
+
+    it('chunks a large backfill across multiple INSERT batches', async () => {
+      // BACKFILL_CHUNK_SIZE is 500 (implementation detail) — 1200 rows forces
+      // three INSERT...SELECT passes (500 + 500 + 200), exercising the
+      // chunking loop (and its setImmediate yield between batches).
+      const TOTAL = 1200;
+      for (let i = 0; i < TOTAL; i++) {
+        const id = `bulk-${i}`;
+        insertEntity(db, id);
+        db.prepare('UPDATE entities SET embedding = ? WHERE id = ?').run(
+          makeEmbeddingBuffer(i),
+          id
+        );
+      }
+
+      // Count how many times the chunked INSERT...SELECT statement actually
+      // runs, by intercepting db.prepare() and wrapping the returned
+      // statement's .run(). Spying on the module-level `setImmediate` import
+      // isn't reliable here (it's a named import from 'node:timers', a
+      // separate binding from the global), so this counts chunk executions
+      // directly instead.
+      const originalPrepare = db.prepare.bind(db);
+      let insertRunCalls = 0;
+      const prepareSpy = vi
+        .spyOn(db, 'prepare')
+        .mockImplementation((sql: string) => {
+          const stmt = originalPrepare(sql);
+          if (/INSERT INTO vec_entities/.test(sql)) {
+            const originalRun = stmt.run.bind(stmt);
+            stmt.run = ((...args: unknown[]) => {
+              insertRunCalls++;
+              return originalRun(...args);
+            }) as typeof stmt.run;
+          }
+          return stmt;
+        });
+
+      const result = await repo.backfillVecEntities();
+
+      expect(result.inserted).toBe(TOTAL);
+      // 1200 rows at 500/chunk needs 3 batches (500 + 500 + 200).
+      expect(insertRunCalls).toBeGreaterThan(1);
+
+      const count = (
+        db.prepare('SELECT COUNT(*) as c FROM vec_entities').get() as {
+          c: number;
+        }
+      ).c;
+      expect(count).toBe(TOTAL);
+
+      prepareSpy.mockRestore();
+    });
+  });
+
+  describe('syncVecCurrentFlag', () => {
+    it('flips an existing vec_entities row to is_current = 0 after a soft-delete', () => {
+      insertEntity(db, 'e1');
+      repo.updateEmbeddingSync('e1', makeEmbeddingBuffer(1));
+      expect(vecRow(db, 'e1')).toMatchObject({ entity_id: 'e1', is_current: 1 });
+
+      // Simulate the soft-delete writer flipping entities.is_current first
+      // (as EntityCRUDRepository.softDelete / EntityLifecycleService.delete /
+      // EntityBatchService.deleteSingleEntity do) then calling the sync hook.
+      db.prepare('UPDATE entities SET is_current = 0 WHERE id = ?').run('e1');
+      repo.syncVecCurrentFlag('e1');
+
+      expect(vecRow(db, 'e1')).toMatchObject({ entity_id: 'e1', is_current: 0 });
+    });
+
+    it('flips an existing vec_entities row back to is_current = 1 after a restore', () => {
+      insertEntity(db, 'e1', 0);
+      // Directly seed a stale vec row (is_current = 0) as if the entity had
+      // been embedded before being soft-deleted.
+      db.prepare(
+        'INSERT INTO vec_entities(entity_id, embedding, is_current) VALUES (?, ?, ?)'
+      ).run('e1', makeEmbeddingBuffer(1), BigInt(0));
+
+      db.prepare('UPDATE entities SET is_current = 1 WHERE id = ?').run('e1');
+      repo.syncVecCurrentFlag('e1');
+
+      expect(vecRow(db, 'e1')).toMatchObject({ entity_id: 'e1', is_current: 1 });
+    });
+
+    it('is absence-tolerant: no-ops (does not insert) when the entity has no vec_entities row yet', () => {
+      insertEntity(db, 'e1'); // never embedded/synced — no vec row exists
+
+      expect(() => repo.syncVecCurrentFlag('e1')).not.toThrow();
+      expect(vecRow(db, 'e1')).toBeUndefined();
+    });
+
+    it('is absence-tolerant: no-ops when the entity itself does not exist', () => {
+      expect(() => repo.syncVecCurrentFlag('does-not-exist')).not.toThrow();
+      expect(vecRow(db, 'does-not-exist')).toBeUndefined();
     });
   });
 });

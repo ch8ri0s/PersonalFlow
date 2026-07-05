@@ -13,6 +13,7 @@ import type {
 } from '../EntityService.types';
 import { ValidationService } from '../ValidationService';
 import { EntityEventEmitter } from '../events/EntityEventEmitter';
+import { EntityEmbeddingRepository } from '../../../repositories/entity/EntityEmbeddingRepository';
 
 export interface BatchCreateResult {
   total: number;
@@ -40,6 +41,14 @@ export interface BatchDeleteResult {
 export class EntityBatchService extends BaseDatabaseService {
   private validationService: ValidationService;
   private readonly entityEventEmitter: EntityEventEmitter;
+  /**
+   * Cheap, absence-tolerant handle used only to keep vec_entities.is_current
+   * in step with entities.is_current after deleteSingleEntity's soft-delete
+   * (contract §B3b index hygiene). See EntityLifecycleService for the same
+   * pattern — EntityEmbeddingRepository wraps nothing but `db`, so a private
+   * instance here is the least invasive DI path.
+   */
+  private readonly embeddingRepo: EntityEmbeddingRepository;
 
   constructor(
     db: IDatabaseAccess,
@@ -48,6 +57,7 @@ export class EntityBatchService extends BaseDatabaseService {
     super('EntityBatchService', db as any);
     this.validationService = new ValidationService();
     this.entityEventEmitter = entityEventEmitter;
+    this.embeddingRepo = new EntityEmbeddingRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -385,6 +395,11 @@ export class EntityBatchService extends BaseDatabaseService {
     `,
       [now, now, now, id, id]
     );
+
+    // Index hygiene (contract §B3b): keep vec_entities.is_current in step
+    // with the entity. No-op if the entity was never embedded/synced, or if
+    // vec_entities/sqlite-vec is unavailable.
+    this.embeddingRepo.syncVecCurrentFlag(id);
 
     return true;
   }

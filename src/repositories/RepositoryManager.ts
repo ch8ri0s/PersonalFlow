@@ -7,7 +7,10 @@
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { EntityRepository } from './EntityRepository';
 import { RelationRepository } from './RelationRepository';
-import { EntityEmbeddingRepository } from './entity/EntityEmbeddingRepository';
+import {
+  EntityEmbeddingRepository,
+  VEC_EMBEDDING_BYTES,
+} from './entity/EntityEmbeddingRepository';
 import { SqliteVecRepository } from './vector/SqliteVecRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
@@ -53,14 +56,23 @@ export class RepositoryManager {
         // One-time (idempotent) catch-up backfill so upgrading users don't
         // wait for their embeddings to be rewritten before semantic search
         // returns results. Safe to run on every startup — only inserts
-        // entity_ids not already present in vec_entities.
-        const { inserted, skipped } = new EntityEmbeddingRepository(
-          this.db
-        ).backfillVecEntities();
-        logger.info('Vector search repository initialized', {
-          backfilled: inserted,
-          skipped,
-        });
+        // entity_ids not already present in vec_entities. Skipped entirely
+        // once the cheap COUNT probe shows nothing left to backfill, so a
+        // fully-synced DB doesn't pay for a COUNT + INSERT...SELECT pass on
+        // every app startup.
+        if (this.backfillNeeded()) {
+          const { inserted, skipped } = await new EntityEmbeddingRepository(
+            this.db
+          ).backfillVecEntities();
+          logger.info('Vector search repository initialized', {
+            backfilled: inserted,
+            skipped,
+          });
+        } else {
+          logger.info(
+            'vec_entities already fully synced — skipping backfill pass'
+          );
+        }
       } else {
         logger.info(
           'Vector search unavailable (extension not loaded or vec_entities missing) — semantic search will use FTS fallback'
@@ -95,6 +107,39 @@ export class RepositoryManager {
       return !!table;
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * Cheap COUNT probe: skip the backfillVecEntities() call entirely once
+   * vec_entities already holds as many rows as there are eligible
+   * (embedding present, matching dimension, active) entities — so a fully
+   * synced DB doesn't pay for a COUNT + INSERT...SELECT pass on every app
+   * startup.
+   *
+   * Heuristic, not exact: vec_entities can retain rows for entities later
+   * soft-deleted (EntityEmbeddingRepository.syncVecCurrentFlag keeps their
+   * is_current flag current rather than removing the row — contract §B3b
+   * hygiene), so the two counts can legitimately diverge even when nothing
+   * needs backfilling. In that case this returns true and
+   * backfillVecEntities() runs one fast, idempotent no-op pass — harmless,
+   * just not the absolute cheapest possible path.
+   */
+  private backfillNeeded(): boolean {
+    try {
+      const rawDb = this.db.db;
+      const eligible = rawDb
+        .prepare(
+          `SELECT COUNT(*) as c FROM entities
+           WHERE embedding IS NOT NULL AND is_current = 1 AND LENGTH(embedding) = ?`
+        )
+        .get(VEC_EMBEDDING_BYTES) as { c: number };
+      const synced = rawDb
+        .prepare('SELECT COUNT(*) as c FROM vec_entities')
+        .get() as { c: number };
+      return eligible.c !== synced.c;
+    } catch {
+      return true;
     }
   }
 

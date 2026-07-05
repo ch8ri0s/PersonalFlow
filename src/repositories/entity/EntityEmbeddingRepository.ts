@@ -6,6 +6,7 @@
  * split.
  */
 
+import { setImmediate } from 'node:timers';
 import { BaseEntitySliceRepository } from './BaseEntitySliceRepository';
 import type { Entity } from '../../types/kg/entity.types';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -14,8 +15,15 @@ import * as EmbeddingHelper from '../helpers/EntityEmbeddingHelper';
 
 /** Xenova/all-MiniLM-L6-v2 embedding dimensionality (see CLAUDE.md AI/LLM section). */
 const VEC_EMBEDDING_DIMENSIONS = 384;
-/** float32 = 4 bytes/dim — the exact BLOB length vec_entities.embedding accepts. */
-const VEC_EMBEDDING_BYTES = VEC_EMBEDDING_DIMENSIONS * 4;
+/**
+ * float32 = 4 bytes/dim — the exact BLOB length vec_entities.embedding accepts.
+ * Exported so RepositoryManager's cheap "is backfill needed?" COUNT probe can
+ * reuse the same "eligible" definition without duplicating the magic number.
+ */
+export const VEC_EMBEDDING_BYTES = VEC_EMBEDDING_DIMENSIONS * 4;
+
+/** Rows migrated per INSERT...SELECT batch inside backfillVecEntities(). */
+const BACKFILL_CHUNK_SIZE = 500;
 
 export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
   constructor(db: IDatabaseAccess) {
@@ -47,11 +55,7 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
         return;
       }
 
-      const entityRow = rawDb
-        .prepare('SELECT is_current FROM entities WHERE id = ?')
-        .get(id) as { is_current: number } | undefined;
-
-      if (entityRow?.is_current === 1) {
+      if (this.getLiveIsCurrent(id) === 1) {
         rawDb
           .prepare(
             'INSERT INTO vec_entities(entity_id, embedding, is_current) VALUES (?, ?, ?)'
@@ -62,6 +66,59 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
       // vec_entities table or sqlite-vec extension unavailable — no-op.
       // Non-vector platforms/builds continue to work; semantic search
       // falls back to FTS (RepositoryManager.getVectorRepository() is null).
+    }
+  }
+
+  /**
+   * Look up an entity's live `is_current` flag directly off `entities` —
+   * shared by {@link syncVecEntityRow} (embedding writes) and
+   * {@link syncVecCurrentFlag} (soft-delete/restore writes) so both never
+   * trust a caller-supplied flag that could be stale by the time it's read.
+   * Returns `undefined` when the entity row doesn't exist.
+   */
+  private getLiveIsCurrent(id: string): number | undefined {
+    const rawDb = this.db.db;
+    const entityRow = rawDb
+      .prepare('SELECT is_current FROM entities WHERE id = ?')
+      .get(id) as { is_current: number } | undefined;
+    return entityRow?.is_current;
+  }
+
+  /**
+   * Sync an entity's `is_current` flag into its existing `vec_entities` row
+   * — the lightweight counterpart to {@link syncVecEntityRow} for
+   * soft-delete/restore writers (`EntityCRUDRepository.softDelete/restore`,
+   * `EntityLifecycleService.delete/restore`, `EntityBatchService`'s cascade
+   * delete) that flip `entities.is_current` without rewriting the embedding
+   * BLOB itself. Keeping the vec-side flag current is index hygiene only —
+   * `SqliteVecRepository.searchSimilar()` already re-joins `entities` and
+   * re-checks `is_current` on every read, so a lagging flag here can never
+   * leak a soft-deleted entity into KNN results (contract §B3b, S13).
+   *
+   * Looks up the live flag directly off `entities` (never trusts a
+   * caller-supplied value) and applies a plain UPDATE against the row
+   * already in `vec_entities`. Deliberately does NOT insert: if the entity
+   * has no vec_entities row yet (no embedding has ever been synced), there
+   * is nothing to keep in sync — cheap and absence-tolerant. No-ops
+   * entirely (including when the entity itself no longer exists) when
+   * vec_entities/sqlite-vec is unavailable or the lookup fails.
+   *
+   * Public: this is the one sanctioned way for callers outside this file to
+   * touch vec_entities, preserving the write-discipline architecture gate
+   * (tests/unit/architecture/vec-entities-write-discipline.test.ts) while
+   * still letting soft-delete/restore code keep the index current.
+   */
+  syncVecCurrentFlag(entityId: string): void {
+    try {
+      const isCurrent = this.getLiveIsCurrent(entityId);
+      if (isCurrent === undefined) return;
+
+      this.db.db
+        .prepare('UPDATE vec_entities SET is_current = ? WHERE entity_id = ?')
+        .run(BigInt(isCurrent), entityId);
+    } catch {
+      // vec_entities table or sqlite-vec extension unavailable — no-op.
+      // Reads are already immune to a stale vec-side flag (see doc comment).
     }
   }
 
@@ -77,8 +134,16 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
    * whose embedding length doesn't match VEC_EMBEDDING_BYTES (defensive:
    * guards against legacy/corrupt BLOBs of a different dimension). No-ops
    * entirely if vec_entities/sqlite-vec is unavailable.
+   *
+   * Chunked: runs the INSERT...SELECT in batches of BACKFILL_CHUNK_SIZE
+   * rows (rather than one statement covering the whole table) and yields
+   * to the event loop between batches, so a large first-run backfill on an
+   * upgrading user's existing entity population doesn't block app startup
+   * for the duration of a single long-running statement. Each batch is
+   * still idempotent on its own (same NOT IN guard), so the loop is safe to
+   * interrupt/retry.
    */
-  backfillVecEntities(): { inserted: number; skipped: number } {
+  async backfillVecEntities(): Promise<{ inserted: number; skipped: number }> {
     try {
       const rawDb = this.db.db;
 
@@ -89,20 +154,28 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
         )
         .get() as { c: number };
 
-      const result = rawDb
-        .prepare(
-          `INSERT INTO vec_entities(entity_id, embedding, is_current)
-           SELECT id, embedding, is_current FROM entities
-           WHERE embedding IS NOT NULL
-             AND is_current = 1
-             AND LENGTH(embedding) = ?
-             AND id NOT IN (SELECT entity_id FROM vec_entities)`
-        )
-        .run(VEC_EMBEDDING_BYTES);
+      const insertBatch = rawDb.prepare(
+        `INSERT INTO vec_entities(entity_id, embedding, is_current)
+         SELECT id, embedding, is_current FROM entities
+         WHERE embedding IS NOT NULL
+           AND is_current = 1
+           AND LENGTH(embedding) = ?
+           AND id NOT IN (SELECT entity_id FROM vec_entities)
+         LIMIT ?`
+      );
+
+      let totalInserted = 0;
+      for (;;) {
+        const result = insertBatch.run(VEC_EMBEDDING_BYTES, BACKFILL_CHUNK_SIZE);
+        totalInserted += result.changes;
+        if (result.changes < BACKFILL_CHUNK_SIZE) break;
+        // Yield to the event loop between batches — see doc comment above.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
 
       return {
-        inserted: result.changes,
-        skipped: Math.max(eligible.c - result.changes, 0),
+        inserted: totalInserted,
+        skipped: Math.max(eligible.c - totalInserted, 0),
       };
     } catch {
       // vec_entities table or sqlite-vec extension unavailable — no-op.

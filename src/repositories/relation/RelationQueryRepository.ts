@@ -13,10 +13,6 @@ import type {
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import * as SearchHelper from '../helpers/RelationSearchHelper';
 import { mapRowToRelation as mapRowToRelationHelper } from '../helpers/RelationMapperHelper';
-import {
-  filterCurrentRows,
-  isCurrentRow,
-} from '../helpers/CurrentStateFilterHelper';
 
 export class RelationQueryRepository extends BaseRelationSliceRepository {
   constructor(db: IDatabaseAccess) {
@@ -120,7 +116,10 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    * Query relations with flexible filters.
    * Migrated from QueryOperationsHelper.queryRelations.
    *
-   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   * is_current is filtered in SQL. The old app-side filter (justified by an
+   * alleged better-sqlite3 bug that does not reproduce on the production
+   * driver) ran AFTER LIMIT/OFFSET, so pages silently shrank whenever
+   * soft-deleted rows landed inside the SQL page.
    */
   queryRelations(options: {
     from_entity_id?: string;
@@ -132,6 +131,10 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
   }): Relation[] {
     let sql = 'SELECT * FROM relations WHERE 1=1';
     const params: any[] = [];
+
+    const isCurrent = options.is_current ?? true;
+    sql += ' AND is_current = ?';
+    params.push(isCurrent ? 1 : 0);
 
     if (options.from_entity_id) {
       sql += ' AND from_entity_id = ?';
@@ -159,17 +162,12 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
 
     const rows = this.executeQuery<any>(sql, params);
 
-    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
-    const filtered = filterCurrentRows(rows, options.is_current ?? true);
-
-    return filtered.map((row) => mapRowToRelationHelper(row));
+    return rows.map((row) => mapRowToRelationHelper(row));
   }
 
   /**
    * Get all relationships for an entity in a given direction.
    * Migrated from QueryOperationsHelper.getEntityRelations.
-   *
-   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
    */
   getEntityRelationsByDirection(
     entityId: string,
@@ -179,22 +177,19 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
     const params: any[] = [];
 
     if (direction === 'outgoing') {
-      sql = 'SELECT * FROM relations WHERE from_entity_id = ?';
+      sql = 'SELECT * FROM relations WHERE from_entity_id = ? AND is_current = 1';
       params.push(entityId);
     } else if (direction === 'incoming') {
-      sql = 'SELECT * FROM relations WHERE to_entity_id = ?';
+      sql = 'SELECT * FROM relations WHERE to_entity_id = ? AND is_current = 1';
       params.push(entityId);
     } else {
       sql =
-        'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?)';
+        'SELECT * FROM relations WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1';
       params.push(entityId, entityId);
     }
 
     const rows = this.executeQuery<any>(sql, params);
-
-    // WORKAROUND: better-sqlite3 bug — filter is_current via helper in application code.
-    const filtered = filterCurrentRows(rows);
-    return filtered.map((row) => mapRowToRelationHelper(row));
+    return rows.map((row) => mapRowToRelationHelper(row));
   }
 
   /**
@@ -207,9 +202,6 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    * unsupported. This honors the INTENT by sorting in JS on
    * `properties.strength ?? 0`. `strength` is surfaced on each returned
    * relation for parity with the previous RowTransformers mapping.
-   *
-   * WORKAROUND: better-sqlite3 bug — is_current is filtered in app code via
-   * getEntityRelationsByDirection.
    */
   findActiveForEntity(
     entityId: string,
@@ -232,20 +224,18 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
    * Check if a specific relationship exists (active).
    * Migrated from QueryOperationsHelper.relationExists.
    *
-   * WORKAROUND: better-sqlite3 bug — filters is_current in application code.
+   * is_current is part of the SQL predicate — the old LIMIT 1 with no ORDER
+   * BY inspected an arbitrary row, so a soft-deleted + re-created pair could
+   * report false for a relation that is in fact active.
    */
   relationExists(from: string, to: string, type: string): boolean {
     const sql = `
-      SELECT is_current FROM relations
+      SELECT 1 FROM relations
       WHERE from_entity_id = ? AND to_entity_id = ? AND relation_type = ?
+        AND is_current = 1
       LIMIT 1
     `;
-    const row = this.executeQueryOne<{ is_current: number }>(sql, [
-      from,
-      to,
-      type,
-    ]);
-    // WORKAROUND: better-sqlite3 bug — check is_current via helper in application code.
-    return isCurrentRow(row);
+    const row = this.executeQueryOne<{ 1: number }>(sql, [from, to, type]);
+    return row !== undefined && row !== null;
   }
 }

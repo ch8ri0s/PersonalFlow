@@ -1223,6 +1223,37 @@ describe('RelationRepository', () => {
       expect(deleted).toHaveLength(1);
       expect(deleted[0].is_current).toBe(false);
     });
+
+    it('should return full pages when soft-deleted rows interleave (limit applied after is_current)', async () => {
+      // The old implementation applied LIMIT in SQL and filtered is_current
+      // in JS afterwards, so pages silently shrank when deleted rows landed
+      // inside the SQL page.
+      const extraEmails: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const id = createEntity('Email', `extra${i}@example.com`);
+        extraEmails.push(id);
+        await repository.create({
+          from_entity_id: contact1Id,
+          to_entity_id: id,
+          relation_type: 'has_extra_email',
+        });
+      }
+
+      // Soft-delete two of the newest relations (they sort first by
+      // created_at DESC, i.e. inside the first SQL page of the old code)
+      const newest = repository.queryRelations({
+        relation_type: 'has_extra_email',
+      });
+      await repository.softDelete(newest[0].id);
+      await repository.softDelete(newest[1].id);
+
+      const page = repository.queryRelations({
+        relation_type: 'has_extra_email',
+        limit: 2,
+      });
+      expect(page).toHaveLength(2);
+      expect(page.every((r) => r.is_current)).toBe(true);
+    });
   });
 
   describe('getEntityRelationsByDirection (migrated helper method)', () => {

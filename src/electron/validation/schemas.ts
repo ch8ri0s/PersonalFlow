@@ -38,6 +38,7 @@ export {
   relationTraverseSchema,
   relationBatchGetSchema,
   relationQuerySchema,
+  relationGraphEdgesSchema,
   relationSchemas,
 } from './relationSchemas';
 export {

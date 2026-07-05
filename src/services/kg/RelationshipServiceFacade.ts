@@ -22,6 +22,7 @@ import type {
   NetworkTraversalOptions,
   RelationType,
   RelationshipService,
+  GraphEdgeRelation,
 } from './RelationshipService.types';
 
 /**
@@ -235,6 +236,13 @@ export class RelationshipServiceFacade
     relationTypes?: string[]
   ): Promise<ServiceResult<Record<string, Relation[]>>> {
     return this.crudService.getBatchRelationships(entityIds, relationTypes);
+  }
+
+  async getGraphEdges(
+    entityIds: string[],
+    limit?: number
+  ): Promise<ServiceResult<GraphEdgeRelation[]>> {
+    return this.queryService.getGraphEdges(entityIds, limit);
   }
 
   // ==========================================

@@ -8,6 +8,7 @@
 import { BaseRelationSliceRepository } from './BaseRelationSliceRepository';
 import type {
   Relation,
+  RelationEdge,
   RelationSearchOptions,
 } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -15,6 +16,22 @@ import * as SearchHelper from '../helpers/RelationSearchHelper';
 import { mapRowToRelation as mapRowToRelationHelper } from '../helpers/RelationMapperHelper';
 
 export class RelationQueryRepository extends BaseRelationSliceRepository {
+  /**
+   * Default hard cap for `getGraphEdgesForEntities` when the caller does not
+   * specify one. The "show all" graph view caps rendered contacts at 200
+   * (MAX_GRAPH_CONTACTS) plus an unbounded-but-typically-small set of
+   * companies/tags; at an average of ~5-10 relations/contact (email, phone,
+   * works_at, tags, colleagues) this comfortably covers real graphs while
+   * still bounding the worst case (previously: the entire relations table,
+   * no limit at all).
+   */
+  static readonly GRAPH_EDGE_DEFAULT_LIMIT = 5000;
+
+  // Mirrors RelationBatchRepository.BATCH_CHUNK_SIZE: each entity id is
+  // bound twice (once per side of the OR), so chunk at 499 to stay under
+  // SQLite's 999-parameter limit.
+  private static readonly GRAPH_EDGE_CHUNK_SIZE = 499;
+
   constructor(db: IDatabaseAccess) {
     super(db, 'relations');
   }
@@ -177,7 +194,8 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
     const params: any[] = [];
 
     if (direction === 'outgoing') {
-      sql = 'SELECT * FROM relations WHERE from_entity_id = ? AND is_current = 1';
+      sql =
+        'SELECT * FROM relations WHERE from_entity_id = ? AND is_current = 1';
       params.push(entityId);
     } else if (direction === 'incoming') {
       sql = 'SELECT * FROM relations WHERE to_entity_id = ? AND is_current = 1';
@@ -237,5 +255,73 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
     `;
     const row = this.executeQueryOne<{ 1: number }>(sql, [from, to, type]);
     return row !== undefined && row !== null;
+  }
+
+  /**
+   * Lean edge-list query for graph-rendering consumers: returns active
+   * relations touching ANY of the given entity ids (either direction),
+   * projected down to only the fields a graph renderer consumes (id,
+   * endpoints, type, properties) — no confidence/source/timestamps/audit
+   * columns.
+   *
+   * Replaces the previous `relationDirectClient.query({})` "show all"
+   * pattern, which loaded the ENTIRE relations table (unbounded, full rows)
+   * over IPC regardless of how many entities the graph actually renders.
+   *
+   * Chunks the IN-clause at GRAPH_EDGE_CHUNK_SIZE (mirrors
+   * `batchGetRelationsForEntities`) to stay under SQLite's 999-parameter
+   * limit, de-duplicates rows that could otherwise be returned by two
+   * different chunks (a relation whose two endpoints land in different
+   * id chunks would match both chunks' WHERE clauses), and stops once
+   * `limit` edges have been collected.
+   *
+   * is_current is filtered in SQL (not app-side) per the fix documented on
+   * `queryRelations` above.
+   */
+  getGraphEdgesForEntities(
+    entityIds: string[],
+    limit: number = RelationQueryRepository.GRAPH_EDGE_DEFAULT_LIMIT
+  ): RelationEdge[] {
+    const edges: RelationEdge[] = [];
+    if (entityIds.length === 0 || limit <= 0) return edges;
+
+    const uniqueIds = Array.from(new Set(entityIds));
+    const seenRelationIds = new Set<string>();
+    const chunkSize = RelationQueryRepository.GRAPH_EDGE_CHUNK_SIZE;
+
+    for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+      const chunk = uniqueIds.slice(i, i + chunkSize);
+      const placeholders = chunk.map(() => '?').join(',');
+
+      const sql = `
+        SELECT id, from_entity_id, to_entity_id, relation_type, properties
+        FROM relations
+        WHERE (from_entity_id IN (${placeholders}) OR to_entity_id IN (${placeholders}))
+          AND is_current = 1
+        ORDER BY created_at DESC
+      `;
+
+      const rows = this.executeQuery<any>(sql, [...chunk, ...chunk]);
+
+      for (const row of rows) {
+        if (seenRelationIds.has(row.id)) continue;
+        seenRelationIds.add(row.id);
+
+        edges.push({
+          id: row.id,
+          from_entity_id: row.from_entity_id,
+          to_entity_id: row.to_entity_id,
+          relation_type: row.relation_type,
+          properties:
+            typeof row.properties === 'string'
+              ? JSON.parse(row.properties)
+              : row.properties || {},
+        });
+
+        if (edges.length >= limit) return edges;
+      }
+    }
+
+    return edges;
   }
 }

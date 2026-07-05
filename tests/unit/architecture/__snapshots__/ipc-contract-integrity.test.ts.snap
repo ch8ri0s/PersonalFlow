@@ -207,6 +207,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "kg:relation:dismissInferred",
   "kg:relation:get",
   "kg:relation:getBatch",
+  "kg:relation:getGraphEdges",
   "kg:relation:inferConnections",
   "kg:relation:network",
   "kg:relation:promoteInferred",

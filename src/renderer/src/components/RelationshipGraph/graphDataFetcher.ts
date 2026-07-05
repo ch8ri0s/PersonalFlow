@@ -36,13 +36,11 @@ export async function fetchShowAllGraphData(
 ): Promise<FetchedGraphData> {
   logger.info('Fetching all entities for network view');
 
-  const [contactsResult, companiesResult, tagsResult, relationsResult] =
-    await Promise.all([
-      entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
-      entityDirectClient.getByType({ type: 'Company', lightweight: true }),
-      entityDirectClient.getByType({ type: 'Tag', lightweight: true }),
-      relationDirectClient.query({}),
-    ]);
+  const [contactsResult, companiesResult, tagsResult] = await Promise.all([
+    entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
+    entityDirectClient.getByType({ type: 'Company', lightweight: true }),
+    entityDirectClient.getByType({ type: 'Tag', lightweight: true }),
+  ]);
 
   const contactEntities =
     contactsResult.data?.entities || contactsResult.data || [];
@@ -59,6 +57,19 @@ export async function fetchShowAllGraphData(
   const annotatedTags = (Array.isArray(tagEntities) ? tagEntities : []).map(
     (e: any) => ({ ...e, _graphType: 'Tag' })
   );
+
+  // Fetch only the relations touching entities we actually loaded, instead
+  // of the entire relations table (KG-first schema: relations is the
+  // largest table — emails/phones/works_at/tags all live there too).
+  const knownEntityIds = [
+    ...annotatedContacts.map((e: any) => e.id),
+    ...annotatedCompanies.map((e: any) => e.id),
+    ...annotatedTags.map((e: any) => e.id),
+  ];
+
+  const relationsResult = knownEntityIds.length
+    ? await relationDirectClient.getGraphEdges({ entity_ids: knownEntityIds })
+    : { success: true, data: [] };
 
   const relationsData = relationsResult.success
     ? relationsResult.data || []

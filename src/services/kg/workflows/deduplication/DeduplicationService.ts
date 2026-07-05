@@ -127,6 +127,10 @@ export interface FindDuplicatesResult {
     totalComparisons: number;
     executionTimeMs: number;
     blockingReduction?: number;
+    /** True when candidate pairs were dropped due to the maxCandidates cap. */
+    truncated: boolean;
+    /** Number of candidate pairs dropped by the maxCandidates cap. */
+    droppedPairs: number;
   };
 }
 
@@ -348,6 +352,8 @@ export class DeduplicationService extends BaseService {
         totalComparisons: pipeline.totalComparisons,
         executionTimeMs: Date.now() - startTime,
         blockingReduction: pipeline.stageMetrics.blocking.reductionRate,
+        truncated: pipeline.truncated,
+        droppedPairs: pipeline.droppedPairs,
       },
     };
 

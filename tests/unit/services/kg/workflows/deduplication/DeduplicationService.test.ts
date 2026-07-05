@@ -225,6 +225,11 @@ describe('DeduplicationService', () => {
 
       expect(result.success).toBe(true);
       // Should still execute without errors
+      // Audit finding #3: truncation must be surfaced, not silent. All
+      // candidates share the same email domain, so blocking alone won't
+      // reduce the ~5050 possible pairs below the cap of 10.
+      expect(result.data!.metrics.truncated).toBe(true);
+      expect(result.data!.metrics.droppedPairs).toBeGreaterThan(0);
     });
 
     it('should handle no candidates (single entity check)', async () => {

@@ -109,7 +109,7 @@ export class DeduplicationOrchestrator extends EventEmitter {
 
       // Stage 3: Comparison
       currentStage = 'comparison';
-      const compResult = this.runComparison(
+      const compResult = await this.runComparison(
         blockingResult.candidatePairs,
         entityType,
         emitStageEvent
@@ -239,6 +239,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
         clusters: result.clusters.length,
         duplicates_found: result.duplicatesFound,
         total_entities: result.totalEntities,
+        truncated: result.truncated,
+        dropped_pairs: result.droppedPairs,
       },
     });
     this.activityRegistryService.completeActivity(activityId);
@@ -352,6 +354,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
         blocksCreated: number;
         reductionRate: number;
         blockingTime: number;
+        truncated: boolean;
+        droppedPairs: number;
       }
     | { success: false; error: ServiceResult<DeduplicationPipelineResult> } {
     emitStageEvent({
@@ -427,10 +431,20 @@ export class DeduplicationOrchestrator extends EventEmitter {
       }
     }
 
+    let truncated = false;
+    let droppedPairs = 0;
     if (
       mergedConfig.maxCandidates &&
       candidatePairs.length > mergedConfig.maxCandidates
     ) {
+      truncated = true;
+      droppedPairs = candidatePairs.length - mergedConfig.maxCandidates;
+      logger.warn('Deduplication: candidate pairs truncated by maxCandidates', {
+        candidate_pairs_before: candidatePairs.length,
+        candidate_pairs_after: mergedConfig.maxCandidates,
+        max_candidates: mergedConfig.maxCandidates,
+        dropped_pairs: droppedPairs,
+      });
       candidatePairs = candidatePairs.slice(0, mergedConfig.maxCandidates);
     }
 
@@ -444,6 +458,8 @@ export class DeduplicationOrchestrator extends EventEmitter {
         candidatePairs: candidatePairs.length,
         reductionRate,
         timeMs: blockingTime,
+        truncated,
+        droppedPairs,
       },
     });
     return {
@@ -452,23 +468,26 @@ export class DeduplicationOrchestrator extends EventEmitter {
       blocksCreated,
       reductionRate,
       blockingTime,
+      truncated,
+      droppedPairs,
     };
   }
 
-  private runComparison(
+  private async runComparison(
     candidatePairs: Array<[any, any]>,
     entityType: EntityType,
     emitStageEvent: (e: PipelineStageEvent) => void
-  ):
+  ): Promise<
     | { success: true; comparisons: any[]; comparisonTime: number }
-    | { success: false; error: ServiceResult<DeduplicationPipelineResult> } {
+    | { success: false; error: ServiceResult<DeduplicationPipelineResult> }
+  > {
     emitStageEvent({
       stage: 'comparison',
       status: 'started',
       timestamp: new Date(),
     });
     const comparisonStart = Date.now();
-    const comparisonResult = this.comparisonService.batchCompare(
+    const comparisonResult = await this.comparisonService.batchCompare(
       candidatePairs,
       entityType
     );

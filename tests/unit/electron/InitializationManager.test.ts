@@ -28,7 +28,7 @@ vi.mock('../../../src/electron/appSetup', () => ({
 // Mock MainDatabaseService.
 // verifyDatabaseConnection() routes through the canonical IDatabaseAccess
 // get()/all() accessors, so the mock implements those (get() discriminates by
-// SQL: PRAGMA integrity_check vs the SELECT 1 probe). The raw `db` handle is
+// SQL: PRAGMA quick_check vs the SELECT 1 probe). The raw `db` handle is
 // retained for any other code path that still references it.
 vi.mock('../../../src/main/db/MainDatabaseService', () => ({
   MainDatabaseService: class {
@@ -46,7 +46,7 @@ vi.mock('../../../src/main/db/MainDatabaseService', () => ({
       }),
     };
     async get(sql: string) {
-      if (sql.includes('integrity_check')) return { integrity_check: 'ok' };
+      if (sql.includes('quick_check')) return { quick_check: 'ok' };
       if (sql.includes('SELECT 1')) return { test: 1 };
       return undefined;
     }
@@ -275,10 +275,10 @@ describe('InitializationManager.verifyDatabaseConnection', () => {
     ];
     return {
       get: vi.fn(async (sql: string) => {
-        if (sql.includes('integrity_check')) {
+        if (sql.includes('quick_check')) {
           return overrides && 'integrity' in overrides
             ? overrides.integrity
-            : { integrity_check: 'ok' };
+            : { quick_check: 'ok' };
         }
         if (sql.includes('SELECT 1')) {
           return overrides && 'selectOne' in overrides
@@ -321,7 +321,7 @@ describe('InitializationManager.verifyDatabaseConnection', () => {
 
   it('fails when the integrity check does not return "ok"', async () => {
     const result = await runVerify(
-      makeFakeDb({ integrity: { integrity_check: 'malformed database' } })
+      makeFakeDb({ integrity: { quick_check: 'malformed database' } })
     );
     expect(result.success).toBe(false);
     expect(result.integrityOk).toBe(false);

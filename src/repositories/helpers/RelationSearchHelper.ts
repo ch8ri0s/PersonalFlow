@@ -17,6 +17,34 @@ function getRawDb(db: IDatabaseAccess): IDatabaseAccess['db'] {
   return db.db;
 }
 
+// Per-connection prepared-statement cache. better-sqlite3 does not cache
+// prepared statements, and these helpers back the hottest relation queries
+// (findByEntityId, search, existsBetween, countByEntity) — re-compiling the
+// SQL on every call bypassed the LRU cache BaseRepository.prepare() provides.
+// WeakMap keys on the raw connection so closed databases can be collected.
+const STATEMENT_CACHE_MAX = 200;
+const statementCaches = new WeakMap<object, Map<string, any>>();
+
+function prepareCached(db: IDatabaseAccess, sql: string): any {
+  const rawDb = getRawDb(db);
+  let cache = statementCaches.get(rawDb);
+  if (!cache) {
+    cache = new Map();
+    statementCaches.set(rawDb, cache);
+  }
+  let stmt = cache.get(sql);
+  if (!stmt) {
+    stmt = rawDb.prepare(sql);
+    if (cache.size >= STATEMENT_CACHE_MAX) {
+      // Evict the oldest entry (Map preserves insertion order)
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(sql, stmt);
+  }
+  return stmt;
+}
+
 /**
  * Search execution options
  */
@@ -95,8 +123,7 @@ export function executeSearch(
   `.trim();
 
   const allParams = [...params, ...limitClause.params];
-  const rawDb = getRawDb(db);
-  const rows = rawDb.prepare(sql).all(...allParams) as any[];
+  const rows = prepareCached(db, sql).all(...allParams) as any[];
 
   return rows.map((row) => mapRowToRelation(row));
 }
@@ -130,8 +157,7 @@ export function findBetweenEntities(
     ORDER BY created_at DESC
   `;
 
-  const rawDb = getRawDb(db);
-  const rows = rawDb.prepare(sql).all(...params) as any[];
+  const rows = prepareCached(db, sql).all(...params) as any[];
   return rows.map((row) => mapRowToRelation(row));
 }
 
@@ -162,8 +188,7 @@ export function existsBetween(
     LIMIT 1
   `;
 
-  const rawDb = getRawDb(db);
-  const result = rawDb.prepare(sql).get(...params);
+  const result = prepareCached(db, sql).get(...params);
   return result !== undefined;
 }
 
@@ -177,8 +202,7 @@ export function getRelationTypes(db: IDatabaseAccess): string[] {
     ORDER BY relation_type
   `;
 
-  const rawDb = getRawDb(db);
-  const rows = rawDb.prepare(sql).all() as Array<{ relation_type: string }>;
+  const rows = prepareCached(db, sql).all() as Array<{ relation_type: string }>;
   return rows.map((row) => row.relation_type);
 }
 
@@ -191,8 +215,7 @@ export function countByEntity(db: IDatabaseAccess, entityId: string): number {
     WHERE (from_entity_id = ? OR to_entity_id = ?) AND is_current = 1
   `;
 
-  const rawDb = getRawDb(db);
-  const result = rawDb.prepare(sql).get(entityId, entityId) as
+  const result = prepareCached(db, sql).get(entityId, entityId) as
     | { count: number }
     | undefined;
   return result?.count || 0;
@@ -245,7 +268,6 @@ export function findDeleted(
     ORDER BY updated_at DESC
   `;
 
-  const rawDb = getRawDb(db);
-  const rows = rawDb.prepare(sql).all(...params) as any[];
+  const rows = prepareCached(db, sql).all(...params) as any[];
   return rows.map((row) => mapRowToRelation(row));
 }

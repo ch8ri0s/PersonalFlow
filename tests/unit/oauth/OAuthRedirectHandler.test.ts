@@ -652,9 +652,11 @@ describe('OAuthRedirectHandler', () => {
     });
 
     it('should handle port allocation failure', async () => {
-      // Try to use a privileged port
+      // Out-of-range port: Node rejects this deterministically
+      // (ERR_SOCKET_BAD_PORT) regardless of process privileges, unlike a
+      // privileged port (e.g. 80) which only fails for non-root processes.
       await expect(
-        handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })
+        handler.startLoopbackServer({ port: 99999, host: '127.0.0.1' })
       ).rejects.toThrow();
     });
 

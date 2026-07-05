@@ -7,6 +7,8 @@
 import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 import { EntityRepository } from './EntityRepository';
 import { RelationRepository } from './RelationRepository';
+import { EntityEmbeddingRepository } from './entity/EntityEmbeddingRepository';
+import { SqliteVecRepository } from './vector/SqliteVecRepository';
 import { IEntityRepository } from './interfaces/IEntityRepository';
 import { IRelationRepository } from './interfaces/IRelationRepository';
 import { IVectorRepository } from './interfaces/IVectorRepository';
@@ -39,11 +41,60 @@ export class RepositoryManager {
       this.entityRepository = new EntityRepository(this.db);
       this.relationRepository = new RelationRepository(this.db);
 
+      // Vector search: instantiate only when the sqlite-vec extension is
+      // loaded AND the vec_entities virtual table exists (migration
+      // 20260520000000 applied). Either being absent — an older platform
+      // without the native extension, or a DB that hasn't migrated yet — is
+      // a graceful degrade: getVectorRepository() stays null and callers
+      // (SemanticSearchService, DuplicateSearchService) fall back to FTS.
+      if (this.isVectorSearchAvailable()) {
+        this.vectorRepository = new SqliteVecRepository(this.db);
+
+        // One-time (idempotent) catch-up backfill so upgrading users don't
+        // wait for their embeddings to be rewritten before semantic search
+        // returns results. Safe to run on every startup — only inserts
+        // entity_ids not already present in vec_entities.
+        const { inserted, skipped } = new EntityEmbeddingRepository(
+          this.db
+        ).backfillVecEntities();
+        logger.info('Vector search repository initialized', {
+          backfilled: inserted,
+          skipped,
+        });
+      } else {
+        logger.info(
+          'Vector search unavailable (extension not loaded or vec_entities missing) — semantic search will use FTS fallback'
+        );
+      }
+
       this.initialized = true;
       logger.info('RepositoryManager initialized successfully');
     } catch (error) {
       logger.error('Failed to initialize RepositoryManager:', error as Error);
       throw error;
+    }
+  }
+
+  /**
+   * Vector search is available only when both the sqlite-vec extension is
+   * loaded (vec_version() resolves) AND the vec_entities virtual table
+   * exists (created by migration 20260520000000). Uses the raw better-sqlite3
+   * handle directly (rather than the async IDatabaseAccess convenience
+   * methods) so this check works against any IDatabaseAccess implementation
+   * that exposes `.db`, including lightweight test doubles.
+   */
+  private isVectorSearchAvailable(): boolean {
+    try {
+      const rawDb = this.db.db;
+      rawDb.prepare('SELECT vec_version() AS v').get();
+      const table = rawDb
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vec_entities'"
+        )
+        .get();
+      return !!table;
+    } catch {
+      return false;
     }
   }
 

@@ -12,9 +12,102 @@ import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { mapRowToEntity } from '../helpers/EntityMapperHelper';
 import * as EmbeddingHelper from '../helpers/EntityEmbeddingHelper';
 
+/** Xenova/all-MiniLM-L6-v2 embedding dimensionality (see CLAUDE.md AI/LLM section). */
+const VEC_EMBEDDING_DIMENSIONS = 384;
+/** float32 = 4 bytes/dim — the exact BLOB length vec_entities.embedding accepts. */
+const VEC_EMBEDDING_BYTES = VEC_EMBEDDING_DIMENSIONS * 4;
+
 export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
   constructor(db: IDatabaseAccess) {
     super(db, 'entities');
+  }
+
+  /**
+   * Sync one entity's row into `vec_entities` — idempotent DELETE-then-INSERT
+   * keyed on entity_id (contract §A5 §B3b). This is the ONLY method in src/
+   * permitted to mutate vec_entities directly; enforced by
+   * tests/unit/architecture/vec-entities-write-discipline.test.ts.
+   *
+   * Looks up the entity's current `is_current` flag directly (rather than
+   * trusting a caller-supplied flag) so a write against an already
+   * soft-deleted entity — e.g. via updateEmbeddingFull, whose UPDATE has no
+   * is_current guard — never re-adds it to the KNN index (S13 invariant).
+   *
+   * Guards for vec_entities/sqlite-vec being unavailable (older platform, or
+   * a database that hasn't applied migration 20260520000000 yet) by
+   * swallowing the error: the entities.embedding BLOB write — the caller's
+   * actual job — must never fail because the vector projection is missing.
+   */
+  private syncVecEntityRow(id: string, embedding: Buffer | null): void {
+    try {
+      const rawDb = this.db.db;
+      rawDb.prepare('DELETE FROM vec_entities WHERE entity_id = ?').run(id);
+
+      if (!embedding || embedding.length !== VEC_EMBEDDING_BYTES) {
+        return;
+      }
+
+      const entityRow = rawDb
+        .prepare('SELECT is_current FROM entities WHERE id = ?')
+        .get(id) as { is_current: number } | undefined;
+
+      if (entityRow?.is_current === 1) {
+        rawDb
+          .prepare(
+            'INSERT INTO vec_entities(entity_id, embedding, is_current) VALUES (?, ?, ?)'
+          )
+          .run(id, embedding, BigInt(1));
+      }
+    } catch {
+      // vec_entities table or sqlite-vec extension unavailable — no-op.
+      // Non-vector platforms/builds continue to work; semantic search
+      // falls back to FTS (RepositoryManager.getVectorRepository() is null).
+    }
+  }
+
+  /**
+   * One-time bulk backfill of vec_entities from existing entities.embedding
+   * BLOBs. Called by RepositoryManager.initialize() when vector search
+   * becomes available, so upgrading users don't have to wait for their
+   * embeddings to be rewritten before semantic search starts returning
+   * results.
+   *
+   * Idempotent — only inserts entity_ids not already present in
+   * vec_entities — so it is safe to call on every app startup. Skips rows
+   * whose embedding length doesn't match VEC_EMBEDDING_BYTES (defensive:
+   * guards against legacy/corrupt BLOBs of a different dimension). No-ops
+   * entirely if vec_entities/sqlite-vec is unavailable.
+   */
+  backfillVecEntities(): { inserted: number; skipped: number } {
+    try {
+      const rawDb = this.db.db;
+
+      const eligible = rawDb
+        .prepare(
+          `SELECT COUNT(*) as c FROM entities
+           WHERE embedding IS NOT NULL AND is_current = 1`
+        )
+        .get() as { c: number };
+
+      const result = rawDb
+        .prepare(
+          `INSERT INTO vec_entities(entity_id, embedding, is_current)
+           SELECT id, embedding, is_current FROM entities
+           WHERE embedding IS NOT NULL
+             AND is_current = 1
+             AND LENGTH(embedding) = ?
+             AND id NOT IN (SELECT entity_id FROM vec_entities)`
+        )
+        .run(VEC_EMBEDDING_BYTES);
+
+      return {
+        inserted: result.changes,
+        skipped: Math.max(eligible.c - result.changes, 0),
+      };
+    } catch {
+      // vec_entities table or sqlite-vec extension unavailable — no-op.
+      return { inserted: 0, skipped: 0 };
+    }
   }
 
   /** Synchronous embedding update for use within transactions */
@@ -30,7 +123,11 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
       new Date().toISOString(),
       id,
     ]);
-    return result.changes > 0;
+    const success = result.changes > 0;
+    if (success) {
+      this.syncVecEntityRow(id, embedding);
+    }
+    return success;
   }
 
   /**
@@ -91,7 +188,11 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
       new Date().toISOString(),
       id,
     ]);
-    return result.changes > 0;
+    const success = result.changes > 0;
+    if (success) {
+      this.syncVecEntityRow(id, data.embedding);
+    }
+    return success;
   }
 
   /**

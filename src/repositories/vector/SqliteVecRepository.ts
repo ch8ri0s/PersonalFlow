@@ -12,7 +12,7 @@
  * For datasets >50K entities, consider upgrading to vectorlite (HNSW indexing)
  */
 
-import type { MainDatabaseService } from '../../main/db/MainDatabaseService';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import type {
   IVectorRepository,
   VectorSearchResult,
@@ -23,10 +23,10 @@ import type {
 import { logger } from '../../utils/logger';
 
 export class SqliteVecRepository implements IVectorRepository {
-  private db: MainDatabaseService;
+  private db: IDatabaseAccess;
   private metrics: VectorPerformanceMetrics;
 
-  constructor(db: MainDatabaseService) {
+  constructor(db: IDatabaseAccess) {
     this.db = db;
     this.metrics = {
       totalSearches: 0,
@@ -59,6 +59,10 @@ export class SqliteVecRepository implements IVectorRepository {
       let sql: string;
       const params: unknown[] = [];
 
+      // Both branches JOIN entities and re-check e.is_current: the vec-side
+      // is_current flag can lag behind an entity soft-delete (only embedding
+      // writes resync it), and a deleted contact must never surface in
+      // semantic search (S13). The join makes reads immune to index staleness.
       if (options?.entityType) {
         // CTE: KNN scan inside vec_entities (with is_current guard), then JOIN
         // with entities table to apply entity type filter.
@@ -71,22 +75,28 @@ export class SqliteVecRepository implements IVectorRepository {
           SELECT k.entity_id, k.distance
           FROM knn k
           JOIN entities e ON k.entity_id = e.id
-          WHERE e.type = ?
+          WHERE e.type = ? AND e.is_current = 1
           ORDER BY k.distance
           LIMIT ?
         `;
         params.push(embeddingBuffer, fetchK, options.entityType, limit);
       } else {
         sql = `
-          SELECT entity_id, distance
-          FROM vec_entities
-          WHERE embedding MATCH ? AND k = ? AND is_current = 1
-          ORDER BY distance
+          WITH knn AS (
+            SELECT entity_id, distance
+            FROM vec_entities
+            WHERE embedding MATCH ? AND k = ? AND is_current = 1
+          )
+          SELECT k.entity_id, k.distance
+          FROM knn k
+          JOIN entities e ON k.entity_id = e.id
+          WHERE e.is_current = 1
+          ORDER BY k.distance
         `;
         params.push(embeddingBuffer, limit);
       }
 
-      const rows = (await this.db.query(sql, params as any[])) as Array<{
+      const rows = (await this.db.all(sql, params as any[])) as Array<{
         entity_id: string;
         distance: number;
       }>;
@@ -182,7 +192,7 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async getIndexedCount(): Promise<number> {
     try {
-      const result = (await this.db.query(
+      const result = (await this.db.all(
         'SELECT COUNT(*) as count FROM entities WHERE embedding IS NOT NULL AND is_current = 1'
       )) as Array<{ count: number }>;
       return result[0]?.count || 0;
@@ -194,7 +204,7 @@ export class SqliteVecRepository implements IVectorRepository {
 
   async isIndexed(id: string): Promise<boolean> {
     try {
-      const result = (await this.db.query(
+      const result = (await this.db.all(
         'SELECT COUNT(*) as count FROM entities WHERE id = ? AND embedding IS NOT NULL',
         [id]
       )) as Array<{ count: number }>;
@@ -221,7 +231,7 @@ export class SqliteVecRepository implements IVectorRepository {
   async healthCheck(): Promise<boolean> {
     try {
       // Check if sqlite-vec is loaded by calling vec_version()
-      const result = (await this.db.query(
+      const result = (await this.db.all(
         'SELECT vec_version() as version'
       )) as Array<{ version: string }>;
       return !!result[0]?.version;

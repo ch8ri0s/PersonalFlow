@@ -311,7 +311,11 @@ export class AIProviderManager {
   }
 
   /**
-   * Check if chat interface is supported by active provider
+   * @deprecated Reports only that the active provider *has* a chat method —
+   * NOT that a chat() call will succeed (TransformersProvider.chat() throws
+   * until #565, and cloud mode is served by the registry, which this never
+   * consults). Use the async {@link canChat} probe instead; Story 51.2 (AC6)
+   * decides this method's final fate. No production callers remain (#593).
    */
   supportsChatInterface(): boolean {
     const activeProvider = this.providers.get(this.activeProviderName);

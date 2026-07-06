@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 59 done — full 50-59 batch complete
+last_updated: 2026-07-06 # story-creation loop: Epic 45 stories created (verification-oriented; epic already largely implemented)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -410,13 +410,13 @@ development_status:
   epic-44-retrospective: optional
 
   # Epic 45: Semantic Embedding Substrate + Dedup MVP (6 stories) — no story files yet
-  epic-45: backlog
-  45-1-entity-event-emitter-infrastructure: backlog
-  45-2-iembeddingprovider-interface-and-transformers-adapter: backlog
-  45-3-wire-embedding-generation-on-entity-events: backlog
-  45-4-populate-embedding-similar-match-reason-in-dedup: backlog
-  45-5-backfill-embeddings-for-existing-entities-on-app-start: backlog
-  45-6-remove-dead-embedding-coordinator-stubs: backlog
+  epic-45: in-progress
+  45-1-entity-event-emitter-infrastructure: ready-for-dev
+  45-2-iembeddingprovider-interface-and-transformers-adapter: ready-for-dev
+  45-3-wire-embedding-generation-on-entity-events: ready-for-dev
+  45-4-populate-embedding-similar-match-reason-in-dedup: ready-for-dev
+  45-5-backfill-embeddings-for-existing-entities-on-app-start: ready-for-dev
+  45-6-remove-dead-embedding-coordinator-stubs: ready-for-dev
   epic-45-retrospective: optional
 
   # Epic 46: Email Metadata Tag-Based Linking (8 stories) — all story files present (2026-06-17)

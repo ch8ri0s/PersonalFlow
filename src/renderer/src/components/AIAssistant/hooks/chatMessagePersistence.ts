@@ -28,6 +28,26 @@ export type PersistableMessageType =
   | 'batch-preview-card'
   | 'enrichment-preview-card';
 
+/**
+ * Human-readable summary for a persisted `query-result` message.
+ *
+ * Epic 38 close-out: query-result messages collapse to `'assistant'`
+ * on persist (the DB enum has no query-result type). Previously the
+ * raw `queryResultData` JSON was stored as content, so a restored
+ * session showed `{"results":[...],"total":N}` as a chat bubble.
+ * Entity names are language-neutral, so no i18n at persist time.
+ */
+export function summarizeQueryResultForPersistence(data: {
+  results: Array<{ name?: string }>;
+  total?: number;
+}): string {
+  const names = data.results
+    .map((r) => r.name)
+    .filter((n): n is string => Boolean(n));
+  if (names.length === 0) return `(${data.total ?? 0})`;
+  return names.join(', ');
+}
+
 export function toPersistableType(type: string): PersistableMessageType {
   if (
     type === 'user' ||

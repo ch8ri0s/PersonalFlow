@@ -1,6 +1,6 @@
 # Story 38.2: Event Notes + Tags + Batch Extraction
 
-Status: ready-for-dev
+Status: done
 
 ## Story
 
@@ -196,10 +196,21 @@ return matched
 
 ### Agent Model Used
 
-claude-sonnet-4-6
+claude-sonnet-4-6 (implementation) · claude-fable-5 (Epic 38 completion review pass, 2026-07-06)
 
 ### Debug Log References
 
 ### Completion Notes List
 
+- FIXED (blocker): `extractBatchFromMessage` had zero production callers — the extract handler only ran the single path, so multi-contact messages silently dropped every contact after the first (AC #1 unreachable). New `ChatExtractionService.extractForChat` runs extraction once and returns a single- or batch-shaped result matching the renderer's detection in chatFlowHandlers.
+- FIXED: tag matching (AC #2) called `entityService.getByType`, which does not exist on EntityServiceFacade — the swallowed TypeError made every tag `create-new`. Now uses `queryEntities({ type: 'Tag' })`.
+- FIXED: event-note contacts (AC #3) — the renderer never sent `params.contacts`, so notes had an empty Contacts line and pronoun cohorts were all named "Contact". Contact names are now derived server-side from approval results / staged links.
+- FIXED: all-failed batches no longer create Tag entities or an orphan note before returning `success:false`; batch extraction failure surfaces as `success:false` (P-10 parity); BatchPreviewCard filters items without a suggestion id (one empty id used to Zod-reject the whole batch); batch confirms broadcast `kg:change` per created contact/tag.
+- FIXED (FR-AC9 hook): batch confirms in a session with a registered event note now APPEND confirmed contacts to that note instead of doing nothing.
+
 ### File List
+
+- src/services/kg/chat/ChatExtractionService.ts (extractForChat, queryEntities, bare-name fallback in batch)
+- src/electron/handlers/migrated/chatHandlers.ts, chatHandlerHelpers.ts
+- src/renderer/src/components/AIAssistant/components/BatchPreviewCard.tsx
+- tests/unit/services/kg/chat/ChatExtractionService.batch.test.ts, tests/unit/electron/handlers/chatHandlers.batch.test.ts

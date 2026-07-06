@@ -1,6 +1,6 @@
 # Story 38.4: Enhanced LLM Modes + NL Queries
 
-Status: dev-complete
+Status: done
 
 ## Story
 
@@ -177,10 +177,17 @@ Note: The `'enrich'` intent is detected by the existing pronoun check in `useCha
 
 ### Agent Model Used
 
-claude-sonnet-4-6
+claude-sonnet-4-6 (implementation) · claude-fable-5 (Epic 38 completion review pass, 2026-07-06)
 
 ### Debug Log References
 
 ### Completion Notes List
 
+- Verified: `kg:chat:query` genuinely reuses NLQueryService (FR-AC16, no duplicated query logic); enhanced extraction is registry-backed with never-throw silent fallback (AC #4); backend classifier is authoritative with redirect_to handling (IG-1).
+- FIXED: restored NL-query results rendered as a raw JSON blob after session reopen (`{"results":[...]}` bubble) — query-result messages now persist a readable name-list summary (`summarizeQueryResultForPersistence`).
+- FIXED: renderer classifier mirror drift — the bare trailing-`?` cue misrouted "Add Bob to contacts?" to the query channel (rescued only by the backend redirect at the cost of a round trip). The renderer now mirrors the backend's write-verb-opener guard.
+
 ### File List
+
+- src/renderer/src/components/AIAssistant/utils/intentClassifier.ts
+- src/renderer/src/components/AIAssistant/hooks/chatMessagePersistence.ts, useChatMessages.ts

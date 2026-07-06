@@ -58,7 +58,7 @@ interface AiChatSidebarProps {
    * omitted, focus restoration is skipped (e.g. Escape-close from
    * inside the panel with no originating trigger).
    */
-  triggerRef?: React.RefObject<HTMLElement>;
+  triggerRef?: React.RefObject<HTMLElement | null>;
 }
 
 export const AiChatSidebar: React.FC<AiChatSidebarProps> = ({

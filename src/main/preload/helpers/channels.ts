@@ -50,7 +50,6 @@ export const ALLOWED_CHANNEL_PREFIXES = [
   'navigation:',
   'export:',
   'activity:',
-  'metrics:',
 ] as const;
 
 export const ALLOWED_EXACT_CHANNELS = new Set<string>([

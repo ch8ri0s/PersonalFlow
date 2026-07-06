@@ -58,7 +58,7 @@ import type { IVectorRepository } from '../../src/repositories/interfaces/IVecto
  * tests/integration/ContactListCache.test.ts against the real migration).
  */
 export function ensureMigratedContactListCacheTable(db: Database): void {
-  db.exec(`
+  const sql = `
     CREATE TABLE IF NOT EXISTS contact_list_cache (
       id TEXT PRIMARY KEY,
       name TEXT,
@@ -82,7 +82,14 @@ export function ensureMigratedContactListCacheTable(db: Database): void {
       created_at TEXT,
       cached_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
-  `);
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Tolerate unusable handles (e.g. tests that deliberately pass a CLOSED
+    // database to assert graceful service-level error handling). The service
+    // under test then surfaces its own error, which is what those tests pin.
+  }
 }
 
 /**

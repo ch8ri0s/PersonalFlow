@@ -80,9 +80,8 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'update:*',
     'version:*',
 
-    // Activity, metrics, and tag channels
+    // Activity and tag channels
     'activity:*',
-    'metrics:*',
     'tag:*',
   ],
 

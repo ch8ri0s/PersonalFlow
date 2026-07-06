@@ -339,19 +339,6 @@ export function getElectronServices(): ElectronServices | null {
 }
 
 /**
- * Shutdown AI Process Manager
- */
-async function shutdownAIProcessManager(services: Services): Promise<void> {
-  if (
-    services.aiProcessManager &&
-    typeof services.aiProcessManager.shutdown === 'function'
-  ) {
-    await services.aiProcessManager.shutdown();
-    logger.info('AI Process Manager shutdown complete');
-  }
-}
-
-/**
  * Shutdown integration services (PostHog, Opik)
  */
 async function shutdownIntegrationServices(services: Services): Promise<void> {
@@ -439,9 +426,6 @@ export async function shutdownServices(): Promise<void> {
   logger.info('Shutting down Knowledge Graph services...');
 
   try {
-    // Phase 0: Shutdown AI Process Manager first (independent worker process)
-    await shutdownAIProcessManager(services);
-
     // Phase 0.5: MacContactsBridge shutdown is handled by AppleContactsPlugin.onUnload() (Story 36.1)
 
     // Phase 1: Shutdown integration services (depend on KG services)

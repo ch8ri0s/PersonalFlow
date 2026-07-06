@@ -14,11 +14,11 @@
     "src/renderer/src/ipc/transforms.ts",
     "src/utils/normalizationUtils.ts"
   ],
-  "_thresholds_comment": "History: baseline measured 2026-06-10 at 49.84% overall (transforms 92%, UnionFind 80%, GoldenRecordBuilder 65%, CompositeScorer 54%, normalizationUtils 48%, PhoneticCalculator 22%). PR #577 (b6c5836) then deleted similarity/, scoring/ and clustering/ as dead code; issue #590 repaired the allowlist with the live dedup-pipeline equivalents (DedupeKeyService, ClusteringService, ComparisonService, MatchingService), which are UNMEASURED as of 2026-07-06. break temporarily relaxed 45->40 as a conservative floor until the first nightly re-measures the repaired allowlist; then re-ratchet upward as survivors get killed (next stops: 45, 50, 60).",
+  "_thresholds_comment": "History: 2026-06-10 baseline 49.84% was measured against a partly-deleted allowlist (PR #577/b6c5836 removed similarity/, scoring/, clustering/ as dead code); issue #590 repaired the allowlist with the live dedup-pipeline equivalents. Re-measured 2026-07-06 on the repaired allowlist (full nightly invocation, 1213 mutants, 2m41s): 49.88% total / 64.84% covered — 603 killed, 2 timeout, 328 survived, 280 no-coverage. Per file (score, killed/timeout/survived/no-cov): transforms 91.89% (33/1/3/0), MatchingService 81.08% (60/0/6/8), ClusteringService 71.43% (100/0/33/7), GoldenRecordBuilder 65.45% (197/0/90/14), ComparisonService 44.33% (43/0/38/16), normalizationUtils 43.27% (89/1/118/0), DedupeKeyService 22.75% total but 66.94% covered (81/0/40/235 — the 235 no-coverage mutants are a test-coverage gap, not weak assertions; add tests before judging it a poor mutation target). break set to 44 = min(45, floor(49.88)-5), a 5-point flakiness margin under the measured score; re-ratchet upward as survivors get killed (next stops: 45, 50, 60).",
   "thresholds": {
     "high": 90,
     "low": 80,
-    "break": 40
+    "break": 44
   },
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": {

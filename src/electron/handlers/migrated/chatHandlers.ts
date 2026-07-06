@@ -35,9 +35,11 @@ import {
   processBatchItems,
   resolveTagEntityIds,
   createTagRelations,
-  createEventNoteWithRelations,
   stageExtractionContacts,
   resolveStagedLinkItem,
+  approveSuggestionWithBroadcast,
+  resolveBatchEventNote,
+  buildBatchConfirmResponse,
 } from './chatHandlerHelpers';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
@@ -261,35 +263,16 @@ export function registerChatHandlers(
       const userId = context.userId || 'local-user';
 
       if (params.action === 'confirm') {
-        const result = await svc.approveSuggestion(
+        // Guardrail: entity mutations must broadcast kg:change so the
+        // contact list / graph refresh after a chat-created contact —
+        // the helper approves AND broadcasts.
+        return approveSuggestionWithBroadcast(
+          svc,
           params.suggestion_id,
           userId
         );
-        // Guardrail: entity mutations must broadcast kg:change so the
-        // contact list / graph refresh after a chat-created contact.
-        if (result?.success && result.data?.entity?.id) {
-          broadcastKgChange({
-            entityType: result.data.entity.type ?? 'contact',
-            operation: 'created',
-            entityId: result.data.entity.id,
-          });
-          for (const extra of [
-            result.data.emailEntity,
-            result.data.companyEntity,
-          ]) {
-            if (extra?.id) {
-              broadcastKgChange({
-                entityType: extra.type ?? 'entity',
-                operation: 'created',
-                entityId: extra.id,
-              });
-            }
-          }
-        }
-        return result;
-      } else {
-        return await svc.dismissSuggestion(params.suggestion_id, userId);
       }
+      return svc.dismissSuggestion(params.suggestion_id, userId);
     }) as ContextualHandler,
   });
 
@@ -344,46 +327,17 @@ export function registerChatHandlers(
         await createTagRelations(confirmedEntityIds, activeTagIds, services);
       }
 
-      // Step 3: Create event note if requested
-      let notePath: string | undefined;
-      if (
-        params.create_event_note &&
-        params.event_title &&
-        confirmedEntityIds.length > 0
-      ) {
-        notePath = await createEventNoteWithRelations({
-          params,
-          confirmedEntityIds,
-          confirmedContacts,
-          services,
-        });
-      } else if (params.session_id && confirmedContacts.length > 0) {
-        // FR-AC9 (Epic 38 close-out): follow-up batch confirms in a
-        // session that already produced an event note ("also met James
-        // at the dinner") APPEND to that note instead of doing nothing.
-        // Previously appendContactToNote was only reachable for
-        // enrichment-created companies, never for contacts.
-        const sessionSvc = getSessionService();
-        const existingNotePath = sessionSvc?.getEventNotePath(
-          params.session_id
-        );
-        const noteSvc = existingNotePath ? getNoteService() : null;
-        if (existingNotePath && noteSvc) {
-          for (const contact of confirmedContacts) {
-            const appendResult = await noteSvc.appendContactToNote(
-              existingNotePath,
-              contact
-            );
-            if (!appendResult.success) {
-              logger.warn('Chat: failed to append contact to event note', {
-                note: existingNotePath,
-                error: appendResult.error,
-              });
-            }
-          }
-          notePath = existingNotePath;
-        }
-      }
+      // Step 3: Create the event note, or — FR-AC9 (Epic 38 close-out) —
+      // append follow-up batch confirms ("also met James at the dinner")
+      // to the session's existing note instead of doing nothing.
+      const notePath = await resolveBatchEventNote({
+        params,
+        confirmedEntityIds,
+        confirmedContacts,
+        services,
+        getSessionService,
+        getNoteService,
+      });
 
       // P-5 FR-AC9: register the event note on the session so later
       // enrichment ("also met James at the dinner") can append to it
@@ -410,31 +364,12 @@ export function registerChatHandlers(
         });
       }
 
-      // P-26: `success: true` must mean the operation actually did
-      // something. If every item in the batch failed, surface that to
-      // the caller with `success: false` + aggregated errors so the
-      // renderer doesn't show a misleading success toast.
-      const anySucceeded = itemResults.some((r) => r.success);
-      if (!anySucceeded && itemResults.length > 0) {
-        return {
-          success: false,
-          error: 'All batch items failed',
-          data: {
-            items: itemResults,
-            note_path: notePath,
-            tags_applied: activeTagIds.length,
-          },
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          items: itemResults,
-          note_path: notePath,
-          tags_applied: activeTagIds.length,
-        },
-      };
+      // P-26: success:false with aggregated errors when every item failed.
+      return buildBatchConfirmResponse(
+        itemResults,
+        notePath,
+        activeTagIds.length
+      );
     }) as ContextualHandler,
   });
 

@@ -43,6 +43,7 @@ import type {
   ChatExtractionResult,
   ExtractedField,
 } from '../../../services/kg/chat/ChatExtractionService';
+import type { ChatSessionService } from '../../../services/kg/chat/ChatSessionService';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 /** Result of processing a single batch item */
@@ -397,4 +398,104 @@ export async function createEventNoteWithRelations(options: {
   }
 
   return noteResult.data.relative_path;
+}
+
+/**
+ * Approve a persisted suggestion and broadcast `kg:change` for the
+ * created entity (plus any email/company side-entities) so the contact
+ * list / graph refresh after a chat-created contact.
+ */
+export async function approveSuggestionWithBroadcast(
+  svc: SuggestionApprovalService,
+  suggestionId: string,
+  userId: string
+) {
+  const result = await svc.approveSuggestion(suggestionId, userId);
+  if (!result?.success || !result.data?.entity?.id) return result;
+
+  broadcastKgChange({
+    entityType: result.data.entity.type ?? 'contact',
+    operation: 'created',
+    entityId: result.data.entity.id,
+  });
+  for (const extra of [result.data.emailEntity, result.data.companyEntity]) {
+    if (extra?.id) {
+      broadcastKgChange({
+        entityType: extra.type ?? 'entity',
+        operation: 'created',
+        entityId: extra.id,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Resolve the event note for a confirmed batch: create a new note when
+ * requested (`create_event_note` + `event_title`), otherwise append the
+ * confirmed contacts to the session's existing note (FR-AC9 follow-up
+ * batches). Returns the note path, or undefined when no note was
+ * created/updated. No side effects when nothing was confirmed.
+ */
+export async function resolveBatchEventNote(options: {
+  params: any;
+  confirmedEntityIds: string[];
+  confirmedContacts: Array<{ name: string; entity_id: string }>;
+  services: ChatHelperServices;
+  getSessionService: () => ChatSessionService | null;
+  getNoteService: () => ChatNoteService | null;
+}): Promise<string | undefined> {
+  const { params, confirmedEntityIds, confirmedContacts } = options;
+  if (confirmedEntityIds.length === 0) return undefined;
+
+  if (params.create_event_note && params.event_title) {
+    return createEventNoteWithRelations({
+      params,
+      confirmedEntityIds,
+      confirmedContacts,
+      services: options.services,
+    });
+  }
+
+  if (!params.session_id) return undefined;
+  const existingNotePath = options
+    .getSessionService()
+    ?.getEventNotePath(params.session_id);
+  if (!existingNotePath) return undefined;
+  const noteSvc = options.getNoteService();
+  if (!noteSvc) return undefined;
+
+  for (const contact of confirmedContacts) {
+    const appendResult = await noteSvc.appendContactToNote(
+      existingNotePath,
+      contact
+    );
+    if (!appendResult.success) {
+      logger.warn('Chat: failed to append contact to event note', {
+        note: existingNotePath,
+        error: appendResult.error,
+      });
+    }
+  }
+  return existingNotePath;
+}
+
+/**
+ * P-26: an all-failed batch returns success:false with aggregated
+ * per-item errors so the renderer doesn't show a misleading toast.
+ */
+export function buildBatchConfirmResponse(
+  itemResults: BatchItemResult[],
+  notePath: string | undefined,
+  tagsApplied: number
+): { success: boolean; error?: string; data: unknown } {
+  const data = {
+    items: itemResults,
+    note_path: notePath,
+    tags_applied: tagsApplied,
+  };
+  if (itemResults.length > 0 && !itemResults.some((r) => r.success)) {
+    return { success: false, error: 'All batch items failed', data };
+  }
+  return { success: true, data };
 }

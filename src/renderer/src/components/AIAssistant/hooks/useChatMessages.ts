@@ -394,9 +394,7 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   const [isLoading, setIsLoading] = React.useState(false);
 
   // Window-lifetime session id (see module-scope note above).
-  if (windowSessionId === null) {
-    windowSessionId = globalThis.crypto.randomUUID();
-  }
+  windowSessionId ??= globalThis.crypto.randomUUID();
   const sessionId = React.useRef<string>(windowSessionId);
   const confirmedEntities = React.useRef<ConfirmedEntity[]>([]);
   // P-35: gate the welcome-message effect behind the session-restore

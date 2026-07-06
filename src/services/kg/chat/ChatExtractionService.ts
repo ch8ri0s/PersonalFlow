@@ -71,11 +71,10 @@ const EVENT_PATTERN =
 
 // Bare-name fallback helpers live in ./ChatExtractionFallbacks.
 import { applyBareNameFallback } from './ChatExtractionFallbacks';
-import type { ExtractedEntityCompat } from './ChatExtractionService.types';
-
 // Narrow dependency interfaces live in ./ChatExtractionService.types
 // (typed minimally to avoid coupling to concrete facades).
 import type {
+  ExtractedEntityCompat,
   ChatIntelligenceService,
   ChatSearchService,
   ChatEntityService,

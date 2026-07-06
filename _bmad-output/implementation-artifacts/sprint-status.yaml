@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epics 51,52,53 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 50 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -464,13 +464,13 @@ development_status:
   # Defined in planning-artifacts/epics.md (monolithic). No story files on disk yet → all backlog.
 
   # Epic 50: LinkedIn Capture That Updates, Not Duplicates (6 stories)
-  epic-50: backlog
-  50-1-canonical-linkedin-url-normalization: backlog
-  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: backlog
-  50-3-lookup-first-import-url-match-means-update: backlog
-  50-4-update-existing-capture-affordance-in-the-extension: backlog
-  50-5-matched-captures-reconcile-through-the-diff-apply-engine: backlog
-  50-6-fresher-data-never-loses-silently: backlog
+  epic-50: in-progress
+  50-1-canonical-linkedin-url-normalization: ready-for-dev
+  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: ready-for-dev
+  50-3-lookup-first-import-url-match-means-update: ready-for-dev
+  50-4-update-existing-capture-affordance-in-the-extension: ready-for-dev
+  50-5-matched-captures-reconcile-through-the-diff-apply-engine: ready-for-dev
+  50-6-fresher-data-never-loses-silently: ready-for-dev
   epic-50-retrospective: optional
 
   # Epic 51: Trustworthy Local AI (7 stories)

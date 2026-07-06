@@ -1,6 +1,6 @@
 # Story 38.3: Multi-Turn Conversation + Enrichment
 
-Status: dev-complete
+Status: done
 
 ## Story
 
@@ -239,10 +239,24 @@ if (hasPronouns && hasContext) {
 
 ### Agent Model Used
 
-claude-sonnet-4-6
+claude-sonnet-4-6 (implementation) · claude-fable-5 (Epic 38 completion review pass, 2026-07-06)
 
 ### Debug Log References
 
 ### Completion Notes List
 
+- FIXED (guardrail): `kg:chat:confirm-enrichment` never broadcast `kg:change` after mutating the contact / creating a company — views stayed stale. `applyEnrichment` now surfaces `created_entities` and the handler broadcasts contact `updated` + company `created`.
+- FIXED: history restore kept the OLDEST 200 messages (`ORDER BY ASC LIMIT`) — long sessions silently lost their newest messages on reopen. Now newest-N re-ordered ASC.
+- FIXED: `chat_messages` retention was dead code — `pruneOldSessions` (keep 10) is now fired (fire-and-forget) from the `kg:chat:session:latest` handler.
+- FIXED: `saveMessage` swallowed repository errors and the handler returned `success:true` for failed writes — it now returns boolean and the handler surfaces an honest failure.
+- FIXED: renderer pronoun routing lacked the French pronouns the backend resolves ("Il est le CEO…" created a duplicate instead of enriching) — PRONOUN_RE widened.
+- FIXED (38.5 overlap): window-lifetime session id + restore-race fix + state-based welcome gate in `useChatMessages` (see 38.5 record).
+- Known limitations (documented, not fixed — feature-level): backend `ChatSessionService.resolveTarget` plural/batch-cohort resolution has no production caller (renderer resolution is single-entity); restored enrichment preview cards keep live Confirm buttons although staged enrichments are memory-only (confirm after restart fails gracefully); drift details from `applyEnrichment` are not re-presented in the UI.
+
 ### File List
+
+- src/services/kg/chat/ChatSessionService.ts, ChatEnrichmentService.ts
+- src/repositories/ChatMessageRepository.ts
+- src/electron/handlers/migrated/chatHandlers.ts
+- src/renderer/src/components/AIAssistant/hooks/useChatMessages.ts
+- tests/unit/services/kg/chat/ChatSessionService.test.ts, tests/unit/electron/handlers/chatHandlers.test.ts

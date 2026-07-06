@@ -360,12 +360,12 @@ development_status:
   epic-37-retrospective: optional
 
   # Epic 38: AI Chat — Conversational Knowledge Graph Assistant (5 stories)
-  epic-38: in-progress
-  38-1-extraction-engine-and-fast-confirmation: review
-  38-2-event-notes-and-tags-and-batch-extraction: review
-  38-3-multi-turn-conversation-and-enrichment: review
-  38-4-enhanced-llm-modes-and-nl-queries: review
-  38-5-mount-ai-chat-panel-in-right-sidebar: ready-for-dev
+  epic-38: done
+  38-1-extraction-engine-and-fast-confirmation: done
+  38-2-event-notes-and-tags-and-batch-extraction: done
+  38-3-multi-turn-conversation-and-enrichment: done
+  38-4-enhanced-llm-modes-and-nl-queries: done
+  38-5-mount-ai-chat-panel-in-right-sidebar: done
   epic-38-retrospective: optional
 
   # Epic 39: Visible Provenance on Merged Contacts (3 stories) — observation-sourced slice

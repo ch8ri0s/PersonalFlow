@@ -1,6 +1,6 @@
 # Story 38.1: Extraction Engine + Fast Confirmation
 
-Status: in-progress
+Status: done
 
 ## Story
 
@@ -204,10 +204,21 @@ function wrapGemmaPrompt(instruction: string): string {
 
 ### Agent Model Used
 
-claude-sonnet-4-6
+claude-sonnet-4-6 (implementation) · claude-fable-5 (Epic 38 completion review pass, 2026-07-06)
 
 ### Debug Log References
 
+Completion review found and fixed three runtime-blocking defects in the shipped code (all covered by updated unit tests + the ai-chat e2e spec):
+
 ### Completion Notes List
 
+- FIXED (blocker): extraction returned throwaway `randomUUID()` suggestion ids that were never staged — `kg:chat:confirm-suggestion` always failed with "Suggestion not found". `create` proposals are now persisted via `SuggestionApprovalService.createSuggestion` at extract time; `link` proposals are staged in-memory (`src/services/kg/chat/ChatLinkStaging.ts`, TTL+LRU, mirrors enrichment staging) and confirm resolves them WITHOUT creating a duplicate entity.
+- FIXED (blocker): dedup (AC #2) was dead code — `semanticSearch` was called without `use_embeddings` (always `[]`) and read `entity_id` off a hit whose real shape is `{ entity, score, similarity }`. Now uses `SearchServiceFacade.findDuplicates` (email→has_email resolution + fuzzy name matching, vector when available).
+- FIXED (guardrail): confirm-suggestion now broadcasts `kg:change` for the created contact (+ email/company side entities) so list/detail/graph views refresh.
+- Dev Note: `extractFromMessage` remains for direct use/tests; the handler now goes through `extractForChat` (see 38.2 record).
+
 ### File List
+
+- src/services/kg/chat/ChatExtractionService.ts, ChatExtractionService.types.ts, ChatLinkStaging.ts (new)
+- src/electron/handlers/migrated/chatHandlers.ts, chatHandlerHelpers.ts
+- tests/unit/services/kg/chat/ChatExtractionService.test.ts, tests/unit/electron/handlers/chatHandlers.test.ts

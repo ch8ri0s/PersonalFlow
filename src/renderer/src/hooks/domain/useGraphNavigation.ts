@@ -11,10 +11,8 @@
  * - Navigation history tracking
  */
 
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { Node } from '@xyflow/react';
-import type { EntityNodeData } from './useGraphLayout';
 import { logger } from '../../utils/logger';
 
 /**
@@ -54,22 +52,6 @@ export function useGraphNavigation() {
       }
     },
     [navigate]
-  );
-
-  /**
-   * Handle double-click on node to navigate
-   */
-  const handleNodeDoubleClick = useCallback(
-    (event: React.MouseEvent, node: Node) => {
-      event.stopPropagation();
-
-      const data = node.data as unknown as EntityNodeData;
-      const entityId = data.entityId || node.id;
-      const entityType = data.entityType;
-
-      navigateToEntity(entityId, entityType);
-    },
-    [navigateToEntity]
   );
 
   /**
@@ -118,7 +100,6 @@ export function useGraphNavigation() {
     navigateToEntity,
     navigateToRelated,
     navigateToFilteredGraph,
-    handleNodeDoubleClick,
     goBack,
   };
 }

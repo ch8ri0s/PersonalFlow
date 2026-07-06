@@ -26,7 +26,8 @@ export interface EntityServiceLike {
   ): Promise<ServiceResult<Entity>>;
   updateEntity(
     idOrOptions:
-      string | { id: string; data: Record<string, unknown>; userId?: string },
+      | string
+      | { id: string; data: Record<string, unknown>; userId?: string },
     updates?: Record<string, unknown>
   ): Promise<ServiceResult<Entity>>;
   deleteEntity(
@@ -50,7 +51,10 @@ export interface RelationshipServiceLike {
   getEntityRelations(
     entityId: string,
     directionOrOptions?:
-      'incoming' | 'outgoing' | 'both' | Partial<QueryRelationOptions>
+      | 'incoming'
+      | 'outgoing'
+      | 'both'
+      | Partial<QueryRelationOptions>
   ): Promise<ServiceResult<Relation[]>>;
   createRelation(options: {
     from: string;

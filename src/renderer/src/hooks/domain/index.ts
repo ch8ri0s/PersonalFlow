@@ -52,12 +52,12 @@ export { usePreSaveDuplicateCheck } from './usePreSaveDuplicateCheck';
 export { useDuplicateCount } from './useDuplicateCount';
 
 // Graph Domain
-export { useGraphLayout } from './useGraphLayout';
-export type { EntityNodeData } from './useGraphLayout';
-
-export { useGraphInteractions } from './useGraphInteractions';
+export type { EntityNodeData } from '../../components/RelationshipGraph/types';
 
 export { useGraphNavigation } from './useGraphNavigation';
+
+export { useGraphSeed } from './useGraphSeed';
+export type { SigmaNodeAttributes, GraphSeedMode } from './useGraphSeed';
 
 // Workflow Domain
 export { useStreamlinedWorkflow } from './useStreamlinedWorkflow';

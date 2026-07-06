@@ -113,12 +113,7 @@ const Network: React.FC = () => {
       />
 
       <div key={refreshKey}>
-        <NetworkGraphContainer
-          selectedEntityId={selectedEntityId}
-          degrees={degrees}
-          selectedRelations={selectedRelations}
-          tNetwork={tNetwork}
-        />
+        <NetworkGraphContainer selectedRelations={selectedRelations} />
       </div>
     </div>
   );

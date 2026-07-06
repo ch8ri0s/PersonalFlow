@@ -133,7 +133,10 @@ describe('TagService', () => {
 
       await TagService.getAll({ limit: 10, offset: 20 });
 
-      expect(mockTagClient.getAll).toHaveBeenCalledWith({ limit: 10, offset: 20 });
+      expect(mockTagClient.getAll).toHaveBeenCalledWith({
+        limit: 10,
+        offset: 20,
+      });
     });
 
     it('should handle API failure', async () => {
@@ -168,7 +171,10 @@ describe('TagService', () => {
   describe('getPopular', () => {
     it('should fetch popular tags', async () => {
       const mockTags = [{ id: 'tag-1', name: 'VIP' }];
-      mockTagClient.getPopular.mockResolvedValue({ success: true, data: mockTags });
+      mockTagClient.getPopular.mockResolvedValue({
+        success: true,
+        data: mockTags,
+      });
 
       const result = await TagService.getPopular(10);
 
@@ -285,7 +291,10 @@ describe('TagService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockResults);
-      expect(mockTagClient.search).toHaveBeenCalledWith({ query: 'VIP', limit: undefined });
+      expect(mockTagClient.search).toHaveBeenCalledWith({
+        query: 'VIP',
+        limit: undefined,
+      });
     });
 
     it('should pass limit parameter', async () => {
@@ -296,7 +305,10 @@ describe('TagService', () => {
 
       await TagService.search('tag', 2);
 
-      expect(mockTagClient.search).toHaveBeenCalledWith({ query: 'tag', limit: 2 });
+      expect(mockTagClient.search).toHaveBeenCalledWith({
+        query: 'tag',
+        limit: 2,
+      });
     });
 
     it('should handle search failure', async () => {
@@ -372,14 +384,19 @@ describe('TagService', () => {
         error: 'Tag relation not found',
       });
 
-      const result = await TagService.removeFromEntity('entity-1', 'tag-nonexistent');
+      const result = await TagService.removeFromEntity(
+        'entity-1',
+        'tag-nonexistent'
+      );
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Tag relation not found');
     });
 
     it('should handle exceptions gracefully', async () => {
-      mockTagClient.removeFromEntity.mockRejectedValue(new Error('Network error'));
+      mockTagClient.removeFromEntity.mockRejectedValue(
+        new Error('Network error')
+      );
 
       const result = await TagService.removeFromEntity('entity-1', 'tag-1');
 
@@ -445,7 +462,10 @@ describe('TagService', () => {
           score: 0.9,
         },
       ];
-      mockTagClient.getClusters.mockResolvedValue({ success: true, data: mockClusters });
+      mockTagClient.getClusters.mockResolvedValue({
+        success: true,
+        data: mockClusters,
+      });
 
       const result = await TagService.getClusters({
         entityType: 'Contact',
@@ -481,7 +501,10 @@ describe('TagService', () => {
           reason: 'Similar contacts',
         },
       ];
-      mockTagClient.getRecommendations.mockResolvedValue({ success: true, data: mockRecs });
+      mockTagClient.getRecommendations.mockResolvedValue({
+        success: true,
+        data: mockRecs,
+      });
 
       const result = await TagService.getRecommendations('entity-1');
 

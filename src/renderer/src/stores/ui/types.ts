@@ -31,12 +31,15 @@ export interface GraphStats {
 export interface GraphModeState {
   centerEntityId: string | null;
   selectedNodeId: string | null;
+  selectedNodeLabel: string | null;
+  selectedNodeEntityType: string | null;
   zoom: number;
   searchOverlayOpen: boolean;
   filterPanelOpen: boolean;
   nodeDetailOpen: boolean;
   degrees: number;
   graphViewMode: GraphViewMode;
+  minSeedConnections: number;
   selectedRelations: string[];
   selectedTags: string[];
   graphStats: GraphStats;
@@ -85,13 +88,18 @@ export interface GraphSlice {
   openGraphSearch: () => void;
   closeGraphSearch: () => void;
   toggleGraphFilter: () => void;
-  openNodeDetail: (nodeId: string) => void;
+  openNodeDetail: (
+    nodeId: string,
+    nodeLabel?: string | null,
+    nodeEntityType?: string | null
+  ) => void;
   closeNodeDetail: () => void;
   closeAllGraphOverlays: () => void;
   setGraphDegrees: (degrees: number) => void;
   setGraphRelations: (relations: string[]) => void;
   setGraphTags: (tags: string[]) => void;
   setGraphViewMode: (mode: GraphViewMode) => void;
+  setMinSeedConnections: (min: number) => void;
   setGraphStats: (stats: GraphStats) => void;
   triggerGraphRefresh: () => void;
 }

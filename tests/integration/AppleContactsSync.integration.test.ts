@@ -345,14 +345,28 @@ describe('Apple Contacts Sync Integration', () => {
       db.prepare(
         `INSERT INTO apple_sync_state (id, apple_identifier, last_synced, sync_status, sync_direction, metadata)
          VALUES (?, ?, ?, ?, ?, ?)`
-      ).run(randomUUID(), 'ABPerson:duplicate', new Date().toISOString(), 'synced', 'bidirectional', '{}');
+      ).run(
+        randomUUID(),
+        'ABPerson:duplicate',
+        new Date().toISOString(),
+        'synced',
+        'bidirectional',
+        '{}'
+      );
 
       // Attempt to insert another with same apple_identifier directly
       expect(() => {
         db.prepare(
           `INSERT INTO apple_sync_state (id, apple_identifier, last_synced, sync_status, sync_direction, metadata)
            VALUES (?, ?, ?, ?, ?, ?)`
-        ).run(randomUUID(), 'ABPerson:duplicate', new Date().toISOString(), 'pending', 'to_apple', '{}');
+        ).run(
+          randomUUID(),
+          'ABPerson:duplicate',
+          new Date().toISOString(),
+          'pending',
+          'to_apple',
+          '{}'
+        );
       }).toThrow();
     });
   });

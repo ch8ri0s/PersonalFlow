@@ -28,17 +28,17 @@
 
 ## Commands
 
-| Command | What it does | Use when… |
-| --- | --- | --- |
+| Command                              | What it does                                                                                                   | Use when…                                           |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `/softcom-ship <slice> [--engine=…]` | Drives one slice from contract to an open PR through the constant gate chain; stops at the PR for human merge. | You have a framed, contracted slice ready to build. |
-| `/softcom-slice <spec-or-epic>` | Breaks a locked spec into one-outcome = one-PR slices (5-point test · SPIDR · contract-first). | Right after the contract is locked. |
+| `/softcom-slice <spec-or-epic>`      | Breaks a locked spec into one-outcome = one-PR slices (5-point test · SPIDR · contract-first).                 | Right after the contract is locked.                 |
 
 ## Skills (auto-triggered)
 
-| Skill | Triggers on… |
-| --- | --- |
-| `spec-to-pr-pipeline` | "spec to PR", "specification reception", "ship a slice", "engine-pluggable pipeline", "received a client spec". |
-| `new-code-coverage-gate` | "new-code coverage", "patch coverage", "diff coverage", "coverage gate", "coverage:diff". |
+| Skill                    | Triggers on…                                                                                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `spec-to-pr-pipeline`    | "spec to PR", "specification reception", "ship a slice", "engine-pluggable pipeline", "received a client spec". |
+| `new-code-coverage-gate` | "new-code coverage", "patch coverage", "diff coverage", "coverage gate", "coverage:diff".                       |
 
 ## Day-in-the-life (a received spec)
 
@@ -53,13 +53,13 @@
 
 ## What's inside
 
-| Path | Purpose |
-| --- | --- |
-| `commands/softcom-ship.md` | Per-slice orchestrator (the centerpiece). |
-| `commands/softcom-slice.md` | Phase 3 slicing helper (SPIDR · 5-point test). |
-| `skills/spec-to-pr-pipeline/` | The reception → PR runbook (Phases 0-7, engine matrix, human touchpoints). |
-| `skills/new-code-coverage-gate/` | Patch-coverage gate + bundled `scripts/diff-coverage.cjs`. |
-| `assets/pipeline.svg` | The one-page visual (utility + usage). |
+| Path                             | Purpose                                                                    |
+| -------------------------------- | -------------------------------------------------------------------------- |
+| `commands/softcom-ship.md`       | Per-slice orchestrator (the centerpiece).                                  |
+| `commands/softcom-slice.md`      | Phase 3 slicing helper (SPIDR · 5-point test).                             |
+| `skills/spec-to-pr-pipeline/`    | The reception → PR runbook (Phases 0-7, engine matrix, human touchpoints). |
+| `skills/new-code-coverage-gate/` | Patch-coverage gate + bundled `scripts/diff-coverage.cjs`.                 |
+| `assets/pipeline.svg`            | The one-page visual (utility + usage).                                     |
 
 ## Install
 

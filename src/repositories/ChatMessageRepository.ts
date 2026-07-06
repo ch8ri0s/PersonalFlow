@@ -208,12 +208,19 @@ export class ChatMessageRepository extends BaseRepository<ChatMessageRow> {
     }
     params.push(safeLimit);
 
+    // Epic 38 close-out: keep the NEWEST `limit` rows, not the oldest —
+    // a long-lived session would otherwise silently drop its most recent
+    // messages on restore. The inner subquery selects the newest N, the
+    // outer SELECT re-orders them ASC for display.
     const sql = `
-      SELECT id, session_id, user_id, type, content, created_at, confirmed_entity_ids, is_current
-      FROM chat_messages
-      WHERE session_id = ? AND is_current = 1${ownershipClause}
+      SELECT * FROM (
+        SELECT id, session_id, user_id, type, content, created_at, confirmed_entity_ids, is_current
+        FROM chat_messages
+        WHERE session_id = ? AND is_current = 1${ownershipClause}
+        ORDER BY created_at DESC, id DESC
+        LIMIT ?
+      )
       ORDER BY created_at ASC, id ASC
-      LIMIT ?
     `;
     return this.executeQuery<ChatMessageRow>(sql, params);
   }

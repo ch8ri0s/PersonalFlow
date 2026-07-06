@@ -112,7 +112,8 @@ export interface NetworkEdge {
   from: string;
   to: string;
   relationType: string;
-  properties?: any;
+  isCurrent?: boolean;
+  properties?: Record<string, unknown>;
 }
 
 export interface NetworkTraversalOptions {

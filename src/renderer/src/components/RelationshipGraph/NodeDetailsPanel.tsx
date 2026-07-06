@@ -10,12 +10,18 @@ interface NodeDetailsPanelProps {
     edge: GraphEdge;
   }[];
   onClose: () => void;
+  /** True when this node is identified as a bridge contact (high betweenness centrality) */
+  isBridge?: boolean;
+  /** Number of distinct communities this bridge connects */
+  communityCount?: number;
 }
 
 export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
   node,
   connections,
   onClose,
+  isBridge,
+  communityCount,
 }) => {
   const { tGraphMode } = useTranslation();
 
@@ -38,10 +44,30 @@ export const NodeDetailsPanel: React.FC<NodeDetailsPanelProps> = ({
       <div className="node-details-header">
         <div className={`node-type-indicator ${node.type}`}></div>
         <div className="node-title">{node.label}</div>
-        <button className="close-button" onClick={onClose}>
+        <button
+          className="close-button"
+          onClick={onClose}
+          aria-label={tGraphMode('details.close')}
+        >
           ×
         </button>
       </div>
+
+      {/* Bridge contact indicator */}
+      {isBridge &&
+        (() => {
+          const label =
+            communityCount != null && communityCount > 0
+              ? tGraphMode('nodeDetails.connectsCommunities', {
+                  count: communityCount,
+                })
+              : tGraphMode('nodeDetails.bridgeContact');
+          return (
+            <div className="bridge-indicator" title={label} aria-label={label}>
+              ◈ {label}
+            </div>
+          );
+        })()}
 
       {/* Node properties (extracted from data object) */}
       {node.data && (

@@ -2994,13 +2994,44 @@
       "expand": "Expand sidebar",
       "degree1Label": "Level 1",
       "degree2Label": "Level 2",
-      "degree3Label": "Level 3"
+      "degree3Label": "Level 3",
+      "minConnectionsLabel": "Min Connections",
+      "minConn0Label": "All",
+      "minConn1Label": "1+",
+      "minConn2Label": "2+",
+      "minConn0Desc": "Show all seed nodes",
+      "minConn1Desc": "At least 1 connection",
+      "minConn2Desc": "At least 2 connections"
     },
     "legend": {
       "title": "Entity Types",
       "contact": "Contact",
       "company": "Company",
-      "tag": "Tag"
+      "tag": "Tag",
+      "worksAtCurrent": "Works at (current)",
+      "worksAtFormer": "Works at (former)",
+      "taggedWith": "Tagged with",
+      "social": "Knows / Social",
+      "bridge": "Bridge contact",
+      "community": "Community halo"
+    },
+    "hint": {
+      "expandInstruction": "Click any contact to explore their connections",
+      "dismiss": "Dismiss hint"
+    },
+    "error": {
+      "loadFailed": "Graph visualization failed to load. Please try refreshing."
+    },
+    "details": {
+      "close": "Close details"
+    },
+    "controls": {
+      "resetToSeed": "Reset to seed view",
+      "hideLabels": "Hide labels",
+      "showLabels": "Show labels"
+    },
+    "warning": {
+      "largeGraph": "Large graph — performance may vary"
     },
     "help": {
       "title": "Graph Help",

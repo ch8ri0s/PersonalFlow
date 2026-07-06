@@ -65,7 +65,9 @@ function getMissingInfoCount(services: ServiceContainer): number {
 }
 
 /** Get top 5 most-used tags. */
-function getTopTags(services: ServiceContainer): { tag: string; count: number }[] {
+function getTopTags(
+  services: ServiceContainer
+): { tag: string; count: number }[] {
   try {
     const db = services.db as any;
     const rows = db.db
@@ -84,7 +86,10 @@ function getTopTags(services: ServiceContainer): { tag: string; count: number }[
   }
 }
 
-export function registerCrmSummary(server: McpServer, services: ServiceContainer): void {
+export function registerCrmSummary(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'crm-summary',
     {
@@ -95,28 +100,35 @@ export function registerCrmSummary(server: McpServer, services: ServiceContainer
     },
     async () => {
       try {
-        const [contactsResult, companiesResult, recentResult] = await Promise.all([
-          (services.entityService as any).queryEntities({
-            entity_types: ['Contact'],
-            limit: 1,
-            include_count: true,
-          }),
-          (services.entityService as any).queryEntities({
-            entity_types: ['Company'],
-            limit: 1,
-            include_count: true,
-          }),
-          (services.entityService as any).queryEntities({
-            entity_types: ['Contact'],
-            limit: 5,
-            sort_by: 'created_at',
-            sort_order: 'desc',
-          }),
-        ]);
+        const [contactsResult, companiesResult, recentResult] =
+          await Promise.all([
+            (services.entityService as any).queryEntities({
+              entity_types: ['Contact'],
+              limit: 1,
+              include_count: true,
+            }),
+            (services.entityService as any).queryEntities({
+              entity_types: ['Company'],
+              limit: 1,
+              include_count: true,
+            }),
+            (services.entityService as any).queryEntities({
+              entity_types: ['Contact'],
+              limit: 5,
+              sort_by: 'created_at',
+              sort_order: 'desc',
+            }),
+          ]);
 
-        const totalContacts = contactsResult.data?.total || contactsResult.data?.length || 0;
-        const totalCompanies = companiesResult.data?.total || companiesResult.data?.length || 0;
-        const recentContacts = (recentResult.data?.entities || recentResult.data || [])
+        const totalContacts =
+          contactsResult.data?.total || contactsResult.data?.length || 0;
+        const totalCompanies =
+          companiesResult.data?.total || companiesResult.data?.length || 0;
+        const recentContacts = (
+          recentResult.data?.entities ||
+          recentResult.data ||
+          []
+        )
           .slice(0, 5)
           .map((e: any) => ({
             id: e.id,
@@ -135,7 +147,9 @@ export function registerCrmSummary(server: McpServer, services: ServiceContainer
           contacts_missing_info: getMissingInfoCount(services),
         });
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Failed to generate summary'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Failed to generate summary'}`
+        );
       }
     }
   );

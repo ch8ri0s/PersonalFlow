@@ -15,12 +15,15 @@ import type {
 export const initialGraphMode: GraphModeState = {
   centerEntityId: null,
   selectedNodeId: null,
+  selectedNodeLabel: null,
+  selectedNodeEntityType: null,
   zoom: 1,
   searchOverlayOpen: false,
   filterPanelOpen: false,
   nodeDetailOpen: false,
   degrees: 2,
   graphViewMode: 'allRelationships',
+  minSeedConnections: 2,
   selectedRelations: [],
   selectedTags: [],
   graphStats: {
@@ -33,6 +36,15 @@ export const initialGraphMode: GraphModeState = {
 
 export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
   graphMode: initialGraphMode,
+
+  setMinSeedConnections: (min: number) =>
+    set(
+      (state) => ({
+        graphMode: { ...state.graphMode, minSeedConnections: min },
+      }),
+      false,
+      'setMinSeedConnections'
+    ),
   graphRefreshTrigger: 0,
 
   setGraphCenterEntity: (entityId: string | null) =>
@@ -83,12 +95,18 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       'toggleGraphFilter'
     ),
 
-  openNodeDetail: (nodeId: string) =>
+  openNodeDetail: (
+    nodeId: string,
+    nodeLabel?: string | null,
+    nodeEntityType?: string | null
+  ) =>
     set(
       (state) => ({
         graphMode: {
           ...state.graphMode,
           selectedNodeId: nodeId,
+          selectedNodeLabel: nodeLabel ?? null,
+          selectedNodeEntityType: nodeEntityType ?? null,
           nodeDetailOpen: true,
         },
       }),
@@ -103,6 +121,8 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
           ...state.graphMode,
           nodeDetailOpen: false,
           selectedNodeId: null,
+          selectedNodeLabel: null,
+          selectedNodeEntityType: null,
         },
       }),
       false,

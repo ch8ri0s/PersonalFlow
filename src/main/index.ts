@@ -58,6 +58,12 @@ const isDev =
   process.env.NODE_ENV === 'development' ||
   process.env.ELECTRON_DEV === 'true';
 
+// Enable Chrome remote debugging in dev so DevTools MCP can connect at port 9222.
+// Must be called before app.whenReady().
+if (isDev) {
+  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+}
+
 // Version checking handled by SimpleVersionCheckService through IPC handlers
 // See src/services/update/SimpleVersionCheckService.ts
 

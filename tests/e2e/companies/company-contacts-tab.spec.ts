@@ -76,10 +76,15 @@ async function seedCurrentEmployee(
   companyName: string
 ): Promise<string> {
   const result = await mainWindow.evaluate(
-    async (name): Promise<{ ok: boolean; contactId?: string; reason?: string }> => {
+    async (
+      name
+    ): Promise<{ ok: boolean; contactId?: string; reason?: string }> => {
       const kg = (window as unknown as { kg?: any }).kg;
       if (!kg?.workflow?.createContact) {
-        return { ok: false, reason: 'window.kg.workflow.createContact missing' };
+        return {
+          ok: false,
+          reason: 'window.kg.workflow.createContact missing',
+        };
       }
       try {
         const r = await kg.workflow.createContact({
@@ -90,7 +95,10 @@ async function seedCurrentEmployee(
           },
         });
         if (!r?.success || !r?.data?.contact?.id) {
-          return { ok: false, reason: r?.error ?? 'createContact returned failure' };
+          return {
+            ok: false,
+            reason: r?.error ?? 'createContact returned failure',
+          };
         }
         return { ok: true, contactId: r.data.contact.id as string };
       } catch (e) {
@@ -116,7 +124,9 @@ async function seedFormerEmployee(
   companyName: string
 ): Promise<string> {
   const result = await mainWindow.evaluate(
-    async (name): Promise<{ ok: boolean; contactId?: string; reason?: string }> => {
+    async (
+      name
+    ): Promise<{ ok: boolean; contactId?: string; reason?: string }> => {
       const kg = (window as unknown as { kg?: any }).kg;
       if (!kg?.workflow?.createContact || !kg?.relation) {
         return { ok: false, reason: 'Required IPC methods missing' };
@@ -131,7 +141,10 @@ async function seedFormerEmployee(
           },
         });
         if (!r?.success || !r?.data?.contact?.id) {
-          return { ok: false, reason: r?.error ?? 'createContact returned failure' };
+          return {
+            ok: false,
+            reason: r?.error ?? 'createContact returned failure',
+          };
         }
         const contactId = r.data.contact.id as string;
 
@@ -164,7 +177,8 @@ async function seedFormerEmployee(
         if (!updateResult?.success) {
           return {
             ok: false,
-            reason: updateResult?.error ?? 'Failed to update employment to former',
+            reason:
+              updateResult?.error ?? 'Failed to update employment to former',
           };
         }
 

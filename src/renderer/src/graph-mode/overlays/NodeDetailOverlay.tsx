@@ -17,13 +17,18 @@ import {
   Briefcase,
   Globe,
   Tag,
+  Users,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { Button } from '../../ui';
-import { entityDirectClient } from '../../ipc/clients';
+import {
+  entityDirectClient,
+  kgRelationClient,
+  kgEntityClient,
+} from '../../ipc/clients';
 import { logger } from '../../utils/logger';
 
 interface EntityData {
@@ -36,14 +41,55 @@ interface EntityData {
     attribute: string;
     value: string;
   }>;
+  // Transformed contact shape (camelCase)
+  displayName?: string;
+  firstName?: string;
+  lastName?: string;
+  jobTitle?: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+  // Transformed company shape (camelCase)
+  industry?: string;
+  website?: string;
+  domain?: string;
+  sector?: string;
 }
 
 interface NodeDetailOverlayProps {
   entityId: string;
 }
 
-/** Extract a property value from entity properties or observations */
+interface ContactSummary {
+  id: string;
+  firstName?: string;
+  lastName?: string;
+}
+
+interface EntityBatchRow {
+  id: string;
+  properties?: { first_name?: string; last_name?: string };
+}
+
+function toContactSummary(row: EntityBatchRow): ContactSummary {
+  return {
+    id: row.id,
+    firstName: row.properties?.first_name,
+    lastName: row.properties?.last_name,
+  };
+}
+
+/** Extract a property value from entity properties, direct fields, or observations */
 function getProp(entity: EntityData, key: string): string | undefined {
+  // Check direct camelCase fields first (transformed entity shape)
+  const entityRecord = entity as unknown as Record<string, unknown>;
+  const directVal = Object.hasOwn(entityRecord, key)
+    ? // eslint-disable-next-line security/detect-object-injection
+      entityRecord[key]
+    : undefined;
+  if (directVal != null && directVal !== '') return String(directVal);
+
+  // Check properties bag (raw entity shape)
   const props = entity.properties ?? {};
   if (Object.hasOwn(props, key)) {
     const val = props[key as keyof typeof props];
@@ -67,7 +113,12 @@ function pushRow(
 /** Build info rows for a contact entity */
 function getContactRows(entity: EntityData): InfoRow[] {
   const rows: InfoRow[] = [];
-  pushRow(rows, <Briefcase size={13} />, 'Job', getProp(entity, 'job_title'));
+  pushRow(
+    rows,
+    <Briefcase size={13} />,
+    'Job',
+    getProp(entity, 'jobTitle') || getProp(entity, 'job_title')
+  );
   pushRow(rows, <Building2 size={13} />, 'Company', getProp(entity, 'company'));
   pushRow(rows, <Mail size={13} />, 'Email', getProp(entity, 'email'));
   pushRow(rows, <Phone size={13} />, 'Phone', getProp(entity, 'phone'));
@@ -83,7 +134,10 @@ function getContactRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows for a company entity */
-function getCompanyRows(entity: EntityData): InfoRow[] {
+function getCompanyRows(
+  entity: EntityData,
+  contacts: ContactSummary[]
+): InfoRow[] {
   const rows: InfoRow[] = [];
   pushRow(
     rows,
@@ -94,6 +148,19 @@ function getCompanyRows(entity: EntityData): InfoRow[] {
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
+  if (contacts.length > 0) {
+    const preview = contacts.slice(0, 3).map((c) => {
+      const first = c.firstName ?? '';
+      const last = c.lastName ?? '';
+      return `${first} ${last}`.trim() || 'Unknown';
+    });
+    const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
+    rows.push({
+      icon: <Users size={13} />,
+      label: 'Contacts',
+      value: `${contacts.length} — ${preview.join(', ')}${more}`,
+    });
+  }
   return rows;
 }
 
@@ -110,13 +177,80 @@ function getTagRows(entity: EntityData): InfoRow[] {
 }
 
 /** Build info rows based on entity type */
-function getInfoRows(entity: EntityData): InfoRow[] {
-  const type = entity.entityType?.toLowerCase();
+function getInfoRows(
+  entity: EntityData,
+  resolvedType: string,
+  contacts: ContactSummary[]
+): InfoRow[] {
+  const type = resolvedType.toLowerCase();
   if (type === 'contact') return getContactRows(entity);
-  if (type === 'company') return getCompanyRows(entity);
+  if (type === 'company') return getCompanyRows(entity, contacts);
   if (type === 'tag') return getTagRows(entity);
   return [];
 }
+
+/** Content area rendered after entity loads (or fails to load). */
+const NodeDetailContent: React.FC<{
+  entity: EntityData | null;
+  infoRows: InfoRow[];
+  onOpenInClassic: () => void;
+  notFoundLabel: string;
+  openInClassicLabel: string;
+}> = ({
+  entity,
+  infoRows,
+  onOpenInClassic,
+  notFoundLabel,
+  openInClassicLabel,
+}) => {
+  const footer = (
+    <div className="px-3 py-2 border-t border-border">
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={onOpenInClassic}
+        className="w-full gap-1.5 h-7 text-xs"
+        data-testid="open-in-classic-button"
+      >
+        <ExternalLink size={12} />
+        {openInClassicLabel}
+      </Button>
+    </div>
+  );
+
+  if (!entity) {
+    return (
+      <>
+        <div className="px-3 py-3 text-xs text-muted-foreground text-center">
+          {notFoundLabel}
+        </div>
+        {footer}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {infoRows.length > 0 ? (
+        <div className="px-3 py-2.5 space-y-1.5">
+          {infoRows.map((row) => (
+            <div key={row.label} className="flex items-start gap-2 text-xs">
+              <span className="text-muted-foreground mt-0.5 shrink-0">
+                {row.icon}
+              </span>
+              <span className="text-foreground break-words">{row.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="px-3 py-3 text-xs text-muted-foreground">
+          {notFoundLabel}
+        </div>
+      )}
+      {footer}
+    </>
+  );
+};
 
 export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   entityId,
@@ -126,15 +260,54 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
   const switchToClassic = useUIStore((state) => state.switchToClassic);
   const [entity, setEntity] = useState<EntityData | null>(null);
+  const [companyContacts, setCompanyContacts] = useState<ContactSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setCompanyContacts([]);
+
+    const loadCompanyContacts = async (companyId: string) => {
+      try {
+        const relsResult = await kgRelationClient.query({
+          to_entity_id: companyId,
+          relation_type: 'works_at',
+          limit: 50,
+        });
+        if (
+          !relsResult?.success ||
+          !Array.isArray(relsResult.data) ||
+          relsResult.data.length === 0
+        )
+          return;
+        const contactIds: string[] = relsResult.data.map(
+          (r) => r.from_entity_id
+        );
+        const batchResult = await kgEntityClient.getBatch({ ids: contactIds });
+        if (batchResult?.success && Array.isArray(batchResult.data)) {
+          setCompanyContacts(
+            (batchResult.data as EntityBatchRow[]).map(toContactSummary)
+          );
+        }
+      } catch (relError) {
+        logger.warn('Failed to fetch company contacts', { relError });
+      }
+    };
+
     const fetchEntity = async () => {
       setLoading(true);
       try {
         const result = await entityDirectClient.get({ id: entityId });
         if (result?.success && result.data) {
           setEntity(result.data);
+          if (result.data.entityType?.toLowerCase() === 'company') {
+            await loadCompanyContacts(entityId);
+          }
+        } else {
+          logger.warn('Entity not found for detail overlay', {
+            entityId,
+            success: result?.success,
+            error: (result as unknown as Record<string, unknown>)?.error,
+          });
         }
       } catch (error) {
         logger.error('Failed to fetch entity for detail overlay', { error });
@@ -165,7 +338,9 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   const entityType = entity?.entityType || 'Contact';
   const color =
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
-  const infoRows = entity ? getInfoRows(entity) : [];
+  const infoRows = entity
+    ? getInfoRows(entity, entityType, companyContacts)
+    : [];
 
   return (
     <div
@@ -211,45 +386,14 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         <div className="flex items-center justify-center py-6">
           <LoadingSpinner size="xs" centered={false} />
         </div>
-      ) : entity ? (
-        <>
-          {infoRows.length > 0 ? (
-            <div className="px-3 py-2.5 space-y-1.5">
-              {infoRows.map((row) => (
-                <div key={row.label} className="flex items-start gap-2 text-xs">
-                  <span className="text-muted-foreground mt-0.5 shrink-0">
-                    {row.icon}
-                  </span>
-                  <span className="text-foreground break-words">
-                    {row.value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="px-3 py-3 text-xs text-muted-foreground">
-              {tGraphMode('nodeDetail.notFound')}
-            </div>
-          )}
-
-          {/* Footer */}
-          <div className="px-3 py-2 border-t border-border">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleOpenInClassic}
-              className="w-full gap-1.5 h-7 text-xs"
-              data-testid="open-in-classic-button"
-            >
-              <ExternalLink size={12} />
-              {tGraphMode('nodeDetail.openInClassic')}
-            </Button>
-          </div>
-        </>
       ) : (
-        <div className="px-3 py-3 text-xs text-muted-foreground text-center">
-          {tGraphMode('nodeDetail.notFound')}
-        </div>
+        <NodeDetailContent
+          entity={entity}
+          infoRows={infoRows}
+          onOpenInClassic={handleOpenInClassic}
+          notFoundLabel={tGraphMode('nodeDetail.notFound')}
+          openInClassicLabel={tGraphMode('nodeDetail.openInClassic')}
+        />
       )}
     </div>
   );

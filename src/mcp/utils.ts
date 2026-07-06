@@ -54,7 +54,8 @@ function addOptionalFields(
   opts?: { phones?: boolean; linkedin?: boolean; created_at?: boolean }
 ): void {
   const props = entity.properties || {};
-  if (opts?.phones) contact.phones = props.phones?.map((p: any) => p.number || p) || [];
+  if (opts?.phones)
+    contact.phones = props.phones?.map((p: any) => p.number || p) || [];
   if (opts?.linkedin) contact.linkedin_url = props.linkedin_url || null;
   if (opts?.created_at) contact.created_at = entity.created_at || null;
 }

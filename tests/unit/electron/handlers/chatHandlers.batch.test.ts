@@ -16,7 +16,16 @@ vi.mock('../../../../src/services/kg/chat/ChatExtractionService', () => ({
   ChatExtractionService: class MockChatExtractionService {
     extractFromMessage = vi.fn();
     extractBatchFromMessage = vi.fn();
+    extractForChat = vi.fn();
   },
+}));
+
+// Staged-link map (Epic 38 close-out): default "no staged link" so
+// the batch tests exercise the persisted-suggestion path.
+vi.mock('../../../../src/services/kg/chat/ChatLinkStaging', () => ({
+  stageLinkSuggestion: vi.fn(),
+  getStagedLinkSuggestion: vi.fn(() => null),
+  clearStagedLinkSuggestion: vi.fn(),
 }));
 
 vi.mock(

@@ -34,7 +34,14 @@ describe('Blocking Key Debug', () => {
     properties: {
       first_name: 'Roger',
       last_name: 'Federer',
-      emails: [{ address: 'roger@rolex.com', is_primary: true, type: 'work', is_verified: false }],
+      emails: [
+        {
+          address: 'roger@rolex.com',
+          is_primary: true,
+          type: 'work',
+          is_verified: false,
+        },
+      ],
       phones: [],
       title: '',
       company: 'Rolex',
@@ -50,14 +57,21 @@ describe('Blocking Key Debug', () => {
     it('should generate lastname_initial:f for Federer', () => {
       // generateLastNameBlockingKeys expects properties object directly, NOT { properties: {...} }
       const keys = generateLastNameBlockingKeys({ last_name: 'Federer' });
-      console.log('Last name blocking keys for { last_name: "Federer" }:', keys);
+      console.log(
+        'Last name blocking keys for { last_name: "Federer" }:',
+        keys
+      );
       expect(keys).toContain('lastname_initial:f');
     });
 
     it('should handle properties object correctly', () => {
       // Pass the properties object directly
-      const keys1 = generateLastNameBlockingKeys(rogerFederer1.properties as Record<string, unknown>);
-      const keys2 = generateLastNameBlockingKeys(rogerFederer2.properties as Record<string, unknown>);
+      const keys1 = generateLastNameBlockingKeys(
+        rogerFederer1.properties as Record<string, unknown>
+      );
+      const keys2 = generateLastNameBlockingKeys(
+        rogerFederer2.properties as Record<string, unknown>
+      );
 
       console.log('Roger Federer 1 lastname keys:', keys1);
       console.log('Roger Federer 2 lastname keys:', keys2);
@@ -162,8 +176,8 @@ describe('Blocking Key Debug', () => {
       console.log('Roger Federer 2 blocking keys:', normalized2.blockingKeys);
 
       // Find overlapping keys
-      const overlap = normalized1.blockingKeys!.filter(
-        key => normalized2.blockingKeys!.includes(key)
+      const overlap = normalized1.blockingKeys!.filter((key) =>
+        normalized2.blockingKeys!.includes(key)
       );
 
       console.log('Overlapping blocking keys:', overlap);

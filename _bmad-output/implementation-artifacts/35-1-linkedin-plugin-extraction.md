@@ -120,6 +120,7 @@ so that LinkedIn is the second proven connector plugin with commercial licensing
     Follow whatever 34.4 decided. If 34.4 chose (b), update `oauthCallbackServer.ts` to accept dynamic route registration and remove the hardcoded LinkedIn import
 
   - [x] 4.5: Verify the `X-PF-Token` authentication pattern works after the move. The token auth is in `linkedinApiServer.ts` — it must continue to validate session tokens the same way. No changes to the auth flow
+
 - [x] **Task 5: Move IPC handler file** (AC: 1, 4, 8)
   - [x] 5.1: Move `src/electron/handlers/migrated/linkedinHandlers.ts` → `src/plugins/linkedin/handlers/linkedinHandlers.ts`
   - [x] 5.2: The current handler uses `IPCHandlerFactory` and receives the full `Services` bag. After extraction, it must use the IPluginContext's handler registration mechanism (from Story 34.4). Check how Gmail's handlers are registered — match the pattern

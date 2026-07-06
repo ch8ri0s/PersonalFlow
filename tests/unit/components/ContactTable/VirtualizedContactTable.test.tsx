@@ -404,7 +404,10 @@ describe('VirtualizedContactTable', () => {
 
     // Should trigger tag search via typed IPC client
     await waitFor(() => {
-      expect(mockKg.invoke).toHaveBeenCalledWith('tag:search', { query: 'developer', limit: undefined });
+      expect(mockKg.invoke).toHaveBeenCalledWith('tag:search', {
+        query: 'developer',
+        limit: undefined,
+      });
     });
   });
 

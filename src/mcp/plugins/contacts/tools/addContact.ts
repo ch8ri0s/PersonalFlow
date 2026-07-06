@@ -17,10 +17,15 @@ const inputSchema = {
   company: z
     .string()
     .optional()
-    .describe('Company name — auto-creates company entity and works_at relation if needed'),
+    .describe(
+      'Company name — auto-creates company entity and works_at relation if needed'
+    ),
   job_title: z.string().optional().describe('Job title'),
   tags: z.array(z.string()).optional().describe('Tags to apply'),
-  note: z.string().optional().describe('Initial note content (written to markdown file)'),
+  note: z
+    .string()
+    .optional()
+    .describe('Initial note content (written to markdown file)'),
   how_we_met: z
     .string()
     .optional()
@@ -29,14 +34,25 @@ const inputSchema = {
   duplicate_handling: z
     .enum(['check', 'create_anyway'])
     .optional()
-    .describe('How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless'),
+    .describe(
+      'How to handle duplicates. "check" (default) returns matches without creating, "create_anyway" creates regardless'
+    ),
 };
 
 type AddContactArgs = z.infer<z.ZodObject<typeof inputSchema>>;
 
 /** Build contact_data for ContactWorkflowService from tool args. */
 function buildContactData(args: AddContactArgs): Record<string, any> {
-  const { first_name, last_name, emails, phones, company, job_title, tags, linkedin_url } = args;
+  const {
+    first_name,
+    last_name,
+    emails,
+    phones,
+    company,
+    job_title,
+    tags,
+    linkedin_url,
+  } = args;
 
   const contact_data: Record<string, any> = {
     first_name,
@@ -82,7 +98,8 @@ function handleDuplicateResponse(result: any): ReturnType<typeof textResponse> {
 
   return textResponse({
     duplicates_found: dupes,
-    message: 'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or use merge-contacts to merge with an existing contact.',
+    message:
+      'Potential duplicates found. Use duplicate_handling: "create_anyway" to create regardless, or use merge-contacts to merge with an existing contact.',
   });
 }
 
@@ -117,11 +134,15 @@ async function handleNoteCreation(
 }
 
 /** Handle a failed creation result — duplicates or generic error. */
-function handleCreationFailure(result: any): ReturnType<typeof textResponse> | ReturnType<typeof errorResponse> {
+function handleCreationFailure(
+  result: any
+): ReturnType<typeof textResponse> | ReturnType<typeof errorResponse> {
   if (result.data?.duplicates && result.data.duplicates.length > 0) {
     return handleDuplicateResponse(result);
   }
-  return errorResponse(`Error creating contact: ${result.error || 'Unknown error'}`);
+  return errorResponse(
+    `Error creating contact: ${result.error || 'Unknown error'}`
+  );
 }
 
 /** Process post-creation side effects (notes, company flag). */
@@ -135,7 +156,12 @@ async function processPostCreation(
   const company_created = !!(args.company && result.data?.company_created);
 
   if (entity && (args.note || args.how_we_met)) {
-    note_created = await handleNoteCreation(services, entity.id, args.note, args.how_we_met);
+    note_created = await handleNoteCreation(
+      services,
+      entity.id,
+      args.note,
+      args.how_we_met
+    );
   }
 
   return { entity, company_created, note_created };
@@ -166,7 +192,10 @@ function buildSuccessResponse(
   return textResponse(response);
 }
 
-export function registerAddContact(server: McpServer, services: ServiceContainer): void {
+export function registerAddContact(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'add-contact',
     {
@@ -180,7 +209,9 @@ export function registerAddContact(server: McpServer, services: ServiceContainer
         const { duplicate_handling = 'check' } = args;
         const contact_data = buildContactData(args);
 
-        const result = await (services.contactWorkflowService as any).createContact({
+        const result = await (
+          services.contactWorkflowService as any
+        ).createContact({
           contact_data,
           skip_duplicate_check: duplicate_handling === 'create_anyway',
         });
@@ -192,9 +223,16 @@ export function registerAddContact(server: McpServer, services: ServiceContainer
         const { entity, company_created, note_created } =
           await processPostCreation(services, result, args);
 
-        return buildSuccessResponse(entity, args, company_created, note_created);
+        return buildSuccessResponse(
+          entity,
+          args,
+          company_created,
+          note_created
+        );
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Failed to create contact'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Failed to create contact'}`
+        );
       }
     }
   );

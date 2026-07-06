@@ -138,6 +138,7 @@ if (typeof window !== 'undefined') {
         traverse: vi.fn().mockResolvedValue({ success: true, data: [] }),
         network: vi.fn().mockResolvedValue({ success: true, data: [] }),
         findRelations: vi.fn().mockResolvedValue({ success: true, data: [] }),
+        getBatch: vi.fn().mockResolvedValue({ success: true, data: {} }),
       },
 
       // Unified search across all entities

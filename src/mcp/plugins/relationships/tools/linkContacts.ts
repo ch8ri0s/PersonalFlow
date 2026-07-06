@@ -27,9 +27,7 @@ const RELATION_TYPES = [
 const inputSchema = {
   from_id: z.string().describe('Source contact entity ID'),
   to_id: z.string().describe('Target contact entity ID'),
-  type: z
-    .enum(RELATION_TYPES)
-    .describe('Relationship type'),
+  type: z.enum(RELATION_TYPES).describe('Relationship type'),
   context: z
     .string()
     .optional()
@@ -37,7 +35,10 @@ const inputSchema = {
 };
 
 /** Resolve display name for an entity, falling back to its ID. */
-async function resolveEntityName(services: ServiceContainer, entity_id: string): Promise<string> {
+async function resolveEntityName(
+  services: ServiceContainer,
+  entity_id: string
+): Promise<string> {
   try {
     const res = await (services.entityService as any).getEntity(entity_id);
     if (res.success && res.data) {
@@ -72,7 +73,10 @@ function buildLinkResponse(opts: {
   });
 }
 
-export function registerLinkContacts(server: McpServer, services: ServiceContainer): void {
+export function registerLinkContacts(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'link-contacts',
     {
@@ -85,7 +89,9 @@ export function registerLinkContacts(server: McpServer, services: ServiceContain
       try {
         const { from_id, to_id, type, context } = args;
 
-        const result = await (services.relationshipService as any).createRelation({
+        const result = await (
+          services.relationshipService as any
+        ).createRelation({
           from_entity_id: from_id,
           to_entity_id: to_id,
           relation_type: type,
@@ -93,7 +99,9 @@ export function registerLinkContacts(server: McpServer, services: ServiceContain
         });
 
         if (!result.success || !result.data) {
-          return errorResponse(`Error creating relation: ${result.error || 'Failed'}`);
+          return errorResponse(
+            `Error creating relation: ${result.error || 'Failed'}`
+          );
         }
 
         const [from_name, to_name] = await Promise.all([
@@ -102,10 +110,18 @@ export function registerLinkContacts(server: McpServer, services: ServiceContain
         ]);
 
         return buildLinkResponse({
-          relation: result.data, from_id, to_id, from_name, to_name, rel_type: type, context,
+          relation: result.data,
+          from_id,
+          to_id,
+          from_name,
+          to_name,
+          rel_type: type,
+          context,
         });
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Failed to link contacts'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Failed to link contacts'}`
+        );
       }
     }
   );

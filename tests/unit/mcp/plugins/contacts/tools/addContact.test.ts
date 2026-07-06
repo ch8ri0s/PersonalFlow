@@ -57,7 +57,9 @@ describe('add-contact tool', () => {
       id: 'c-1',
       properties: { first_name: 'Marie', last_name: 'Dupont' },
     };
-    (mock_services.contactWorkflowService as any).createContact.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).createContact.mockResolvedValue({
       success: true,
       data: { entity: mock_entity },
     });
@@ -76,7 +78,9 @@ describe('add-contact tool', () => {
   });
 
   it('returns duplicates when found and duplicate_handling is check', async () => {
-    (mock_services.contactWorkflowService as any).createContact.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).createContact.mockResolvedValue({
       success: false,
       data: {
         duplicates: [
@@ -98,7 +102,9 @@ describe('add-contact tool', () => {
 
   it('creates note when note and how_we_met provided', async () => {
     const mock_entity = { id: 'c-1', properties: {} };
-    (mock_services.contactWorkflowService as any).createContact.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).createContact.mockResolvedValue({
       success: true,
       data: { entity: mock_entity },
     });
@@ -113,7 +119,9 @@ describe('add-contact tool', () => {
       duplicate_handling: 'create_anyway',
     });
 
-    expect((mock_services.contactWorkflowService as any).addNote).toHaveBeenCalledWith(
+    expect(
+      (mock_services.contactWorkflowService as any).addNote
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         contactId: 'c-1',
         content: expect.stringContaining('Conference'),
@@ -126,7 +134,9 @@ describe('add-contact tool', () => {
 
   it('succeeds even when note creation fails', async () => {
     const mock_entity = { id: 'c-1', properties: {} };
-    (mock_services.contactWorkflowService as any).createContact.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).createContact.mockResolvedValue({
       success: true,
       data: { entity: mock_entity },
     });
@@ -146,9 +156,9 @@ describe('add-contact tool', () => {
   });
 
   it('returns error on service exception', async () => {
-    (mock_services.contactWorkflowService as any).createContact.mockRejectedValue(
-      new Error('DB connection lost')
-    );
+    (
+      mock_services.contactWorkflowService as any
+    ).createContact.mockRejectedValue(new Error('DB connection lost'));
 
     const result = await tool_handler({
       first_name: 'Test',
@@ -161,7 +171,9 @@ describe('add-contact tool', () => {
 
   it('builds email and phone arrays in correct format', async () => {
     const mock_entity = { id: 'c-1', properties: {} };
-    (mock_services.contactWorkflowService as any).createContact.mockResolvedValue({
+    (
+      mock_services.contactWorkflowService as any
+    ).createContact.mockResolvedValue({
       success: true,
       data: { entity: mock_entity },
     });
@@ -173,7 +185,8 @@ describe('add-contact tool', () => {
       duplicate_handling: 'create_anyway',
     });
 
-    const call_args = (mock_services.contactWorkflowService as any).createContact.mock.calls[0][0];
+    const call_args = (mock_services.contactWorkflowService as any)
+      .createContact.mock.calls[0][0];
     expect(call_args.contact_data.emails).toEqual([
       { address: 'bob@work.com', type: 'other', is_primary: true },
       { address: 'bob@home.com', type: 'other', is_primary: false },

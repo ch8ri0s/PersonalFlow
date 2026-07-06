@@ -147,6 +147,23 @@ let allContactKeys: [CNKeyDescriptor] = [
 
 // MARK: - Helpers
 
+/// Return the iCloud container identifier, or nil if not found.
+func iCloudContainerIdentifier() -> String? {
+    let store = CNContactStore()
+    do {
+        let containers = try store.containers(matching: nil)
+        // iCloud container has type .cardDAV; local is .local, Exchange is .exchange
+        if let icloud = containers.first(where: { $0.type == .cardDAV }) {
+            return icloud.identifier
+        }
+        // Fallback: default container (usually iCloud on Apple devices)
+        return store.defaultContainerIdentifier()
+    } catch {
+        log("iCloudContainerIdentifier: error fetching containers: \(error.localizedDescription)")
+        return store.defaultContainerIdentifier()
+    }
+}
+
 func readLineFromStdIn() -> String? {
     return readLine()
 }
@@ -294,6 +311,10 @@ func handleAuthorize(_ req: Request) {
 func handleList(_ req: Request) {
     let store = CNContactStore()
     let request = CNContactFetchRequest(keysToFetch: allContactKeys)
+    // Filter to iCloud container only to avoid duplicates from multiple accounts
+    if let containerId = iCloudContainerIdentifier() {
+        request.predicate = CNContact.predicateForContactsInContainer(withIdentifier: containerId)
+    }
     var results: [ContactRecord] = []
     do {
         try store.enumerateContacts(with: request) { contact, _ in
@@ -442,9 +463,13 @@ func handleGetChanges(_ req: Request) {
     let tokenStr = req.params?["token"]?.stringValue
 
     if tokenStr == nil || tokenStr!.isEmpty {
-        // FULL SYNC: enumerate all contacts, then grab the current history token
+        // FULL SYNC: enumerate iCloud contacts, then grab the current history token
         log("getChanges: no token provided, performing full sync")
         let fetchReq = CNContactFetchRequest(keysToFetch: allContactKeys)
+        // Filter to iCloud container only
+        if let containerId = iCloudContainerIdentifier() {
+            fetchReq.predicate = CNContact.predicateForContactsInContainer(withIdentifier: containerId)
+        }
         var allContacts: [ContactRecord] = []
         do {
             try store.enumerateContacts(with: fetchReq) { contact, _ in

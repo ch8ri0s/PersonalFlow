@@ -77,6 +77,12 @@ export type {
   RelationDirectOperations,
 } from './graphOperations';
 
+// Relation invoke operations (kg:relation:*)
+export type {
+  RelationOperations,
+  RelationQueryRow,
+} from './relationOperations';
+
 // Merge Operations (Feature: 002-dedup-merge-optimization)
 export type {
   MergeOperations,

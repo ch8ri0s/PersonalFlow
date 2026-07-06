@@ -141,7 +141,9 @@ describe('ConnectionItem', () => {
 
       // Both via entities should have icons
       const acmeChip = screen.getByText('Acme Corp').closest('[role="button"]');
-      const janeChip = screen.getByText('Jane Smith').closest('[role="button"]');
+      const janeChip = screen
+        .getByText('Jane Smith')
+        .closest('[role="button"]');
 
       expect(acmeChip?.querySelector('svg')).toBeInTheDocument();
       expect(janeChip?.querySelector('svg')).toBeInTheDocument();
@@ -201,7 +203,9 @@ describe('ConnectionItem', () => {
       expect(handleViaEntityClick).toHaveBeenCalledWith('company-1', 'Company');
 
       // Click on second via entity
-      const janeChip = screen.getByText('Jane Smith').closest('[role="button"]');
+      const janeChip = screen
+        .getByText('Jane Smith')
+        .closest('[role="button"]');
       fireEvent.click(janeChip!);
       expect(handleViaEntityClick).toHaveBeenCalledWith('contact-2', 'Contact');
     });
@@ -390,7 +394,9 @@ describe('ConnectionItem', () => {
 
     it('does not invoke onEntityClick when callback is not provided', () => {
       render(<ConnectionItem connection={mockSecondDegreeConnection} />);
-      const entityArea = screen.getByText('Jane Smith').closest('[role="button"]');
+      const entityArea = screen
+        .getByText('Jane Smith')
+        .closest('[role="button"]');
       // Should not throw when the optional callback is undefined.
       expect(() => fireEvent.click(entityArea!)).not.toThrow();
     });

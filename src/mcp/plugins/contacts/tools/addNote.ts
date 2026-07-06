@@ -12,10 +12,16 @@ import { textResponse, errorResponse } from '../../../utils';
 const inputSchema = {
   contact_id: z.string().describe('Contact entity ID'),
   content: z.string().describe('Markdown note content to add'),
-  heading: z.string().optional().describe('Note title/heading (defaults to ISO date)'),
+  heading: z
+    .string()
+    .optional()
+    .describe('Note title/heading (defaults to ISO date)'),
 };
 
-export function registerAddNote(server: McpServer, services: ServiceContainer): void {
+export function registerAddNote(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'add-note',
     {
@@ -52,7 +58,9 @@ export function registerAddNote(server: McpServer, services: ServiceContainer): 
         });
 
         if (!result.success) {
-          return errorResponse(`Error adding note: ${result.error || 'Failed'}`);
+          return errorResponse(
+            `Error adding note: ${result.error || 'Failed'}`
+          );
         }
 
         return textResponse({

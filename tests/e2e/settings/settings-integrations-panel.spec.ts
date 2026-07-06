@@ -30,17 +30,25 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
     const tabPanel = settingsPage.getPanel('integrations');
     await expect(tabPanel).toBeVisible();
 
-    const integrationsCard = settingsPage.page.locator('[data-testid="integrations-panel"]');
+    const integrationsCard = settingsPage.page.locator(
+      '[data-testid="integrations-panel"]'
+    );
     await expect(integrationsCard).toBeVisible();
   });
 
-  test('Gmail card shows disconnected state with connect button', async ({ mainWindow }) => {
+  test('Gmail card shows disconnected state with connect button', async ({
+    mainWindow,
+  }) => {
     // Gmail card uses dynamic testid: `${id}-integration-card` where id="gmail"
-    const gmailCard = mainWindow.locator('[data-testid="gmail-integration-card"]');
+    const gmailCard = mainWindow.locator(
+      '[data-testid="gmail-integration-card"]'
+    );
     await expect(gmailCard).toBeVisible();
 
     // Connect button is visible when not connected
-    const connectButton = mainWindow.locator('[data-testid="gmail-connect-button"]');
+    const connectButton = mainWindow.locator(
+      '[data-testid="gmail-connect-button"]'
+    );
     await expect(connectButton).toBeVisible();
     await expect(connectButton).toBeEnabled();
 
@@ -50,12 +58,18 @@ test.describe('Settings Integrations Panel @regression @settings @integrations',
   });
 
   test('LinkedIn extension card renders', async ({ mainWindow }) => {
-    const linkedinCard = mainWindow.locator('[data-testid="linkedin-integration-card"]');
+    const linkedinCard = mainWindow.locator(
+      '[data-testid="linkedin-integration-card"]'
+    );
     await expect(linkedinCard).toBeVisible();
   });
 
-  test('MCP settings section renders below integration cards', async ({ mainWindow }) => {
-    const mcpSection = mainWindow.locator('[data-testid="mcp-settings-section"]');
+  test('MCP settings section renders below integration cards', async ({
+    mainWindow,
+  }) => {
+    const mcpSection = mainWindow.locator(
+      '[data-testid="mcp-settings-section"]'
+    );
     await expect(mcpSection).toBeVisible();
   });
 });

@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # created Epic 24 stories 24-4/24-5 (last ready-to-dev gap); all in-progress epics now fully specced
+last_updated: 2026-07-06 # dev-story 58.1 (remove artifacts that lie) → review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -541,7 +541,7 @@ development_status:
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
   epic-58: in-progress
-  58-1-remove-the-artifacts-that-lie: ready-for-dev
+  58-1-remove-the-artifacts-that-lie: review
   58-2-trust-map-and-root-sweep: ready-for-dev
   epic-58-retrospective: optional
 

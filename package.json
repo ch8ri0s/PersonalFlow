@@ -45,6 +45,7 @@
     "prepare-icon-legacy": "bash scripts/create-enhanced-icon.sh && node scripts/prepare-icon.js",
     "test:production": "node scripts/test-production-build.js",
     "test:icons": "node scripts/test-icon-generation.js",
+    "prebuild": "npm run build:extension-bundle",
     "build": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs",
     "build:signed": "cross-env NODE_ENV=production npm run prepare-icon && node scripts/rebuild-native.cjs electron && npm run copy-native-deps && electron-vite build && node scripts/run-electron-builder.cjs --publish=never",
     "build:signed:retry": "cross-env NODE_ENV=production TIMESTAMP_SERVER=http://timestamp.digicert.com npm run build:signed",

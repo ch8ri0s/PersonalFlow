@@ -1,6 +1,6 @@
 # Story 44.4: Shared LinkedIn Profile Extractor + Expanded Embedded-Tab Diff Fields
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -85,51 +85,51 @@ so that the two LinkedIn surfaces share one source of truth for selectors and I 
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Extract pure helpers + selectors into shared module** (AC: 1)
-  - [ ] 1.1 Create `src/shared/linkedin/profileExtractor.ts` (new file). Define the `ProfileFieldKey` discriminated-union type (10 keys per AC1), the `ProfileData` shape (snake_case fields matching the extension's current contract), and the `LINKEDIN_PROFILE_SELECTORS` typed constant (port the selectors currently in `src/electron/services/linkedinDomSelectors.ts` AND the inline selectors from `extensions/linkedin/content/extractor.js` — `extractCurrentExperience` selectors, `extractTopCardData` heuristics, contact-info section selectors).
-  - [ ] 1.2 Port pure helpers verbatim from `extractor.js` (lines 263–316: `splitName`, `parseHeadline`, `cleanLinkedInUrl`). Add JSDoc tagged `@pure` and corresponding unit tests at `tests/unit/shared/linkedin/profileExtractor.test.ts` covering the existing edge cases the extension exercises (multi-pipe headlines, `at` / `@` separator, dash variants, comma fallback, single-name, full-URL cleaning).
-  - [ ] 1.3 Implement `extractProfileFields(fields: readonly ProfileFieldKey[]): Promise<Partial<ProfileData>>`. Reads ONLY the requested fields. Composes the existing strategies: `extractTopCardData` for name/headline/location, `extractCurrentExperience` for company/job_title/company_logo, `extractContactInfo` for email/phone. Returns a partial object — fields the caller didn't request are absent (not null) so consumers can distinguish "not requested" from "requested but unreadable".
-  - [ ] 1.4 Top-of-file JSDoc mirroring 44.3's `linkedinDomSelectors.ts` privacy header — point to AC1 + verification date.
+- [x] **Task 1 — Extract pure helpers + selectors into shared module** (AC: 1)
+  - [x] 1.1 Create `src/shared/linkedin/profileExtractor.ts` (new file). Define the `ProfileFieldKey` discriminated-union type (10 keys per AC1), the `ProfileData` shape (snake_case fields matching the extension's current contract), and the `LINKEDIN_PROFILE_SELECTORS` typed constant (port the selectors currently in `src/electron/services/linkedinDomSelectors.ts` AND the inline selectors from `extensions/linkedin/content/extractor.js` — `extractCurrentExperience` selectors, `extractTopCardData` heuristics, contact-info section selectors).
+  - [x] 1.2 Port pure helpers verbatim from `extractor.js` (lines 263–316: `splitName`, `parseHeadline`, `cleanLinkedInUrl`). Add JSDoc tagged `@pure` and corresponding unit tests at `tests/unit/shared/linkedin/profileExtractor.test.ts` covering the existing edge cases the extension exercises (multi-pipe headlines, `at` / `@` separator, dash variants, comma fallback, single-name, full-URL cleaning).
+  - [x] 1.3 Implement `extractProfileFields(fields: readonly ProfileFieldKey[]): Promise<Partial<ProfileData>>`. Reads ONLY the requested fields. Composes the existing strategies: `extractTopCardData` for name/headline/location, `extractCurrentExperience` for company/job_title/company_logo, `extractContactInfo` for email/phone. Returns a partial object — fields the caller didn't request are absent (not null) so consumers can distinguish "not requested" from "requested but unreadable".
+  - [x] 1.4 Top-of-file JSDoc mirroring 44.3's `linkedinDomSelectors.ts` privacy header — point to AC1 + verification date.
 
-- [ ] **Task 2 — Extension build pipeline** (AC: 9)
-  - [ ] 2.1 Create `scripts/build-extension-bundle.mjs`. Use `esbuild` (already in devDependencies via `electron-vite` — confirm) to compile `src/shared/linkedin/profileExtractor.ts` → `extensions/linkedin/content/_shared-extractor.bundle.js`. Format: IIFE; target: `chrome110`; bundle: true; minify: false (debuggability matters more than bytes for a 10KB extension content script).
-  - [ ] 2.2 The bundle exposes ONE global: `window.__pf_extract_profile_fields = extractProfileFields` plus the typed selectors at `window.__pf_linkedin_selectors`. Banner with source TS SHA (computed from file content via `crypto.createHash('sha256')`).
-  - [ ] 2.3 Add npm script `build:extension-bundle` in `package.json`. Wire into existing `build` chain (e.g. `prebuild:extension-bundle` runs before the renderer build, OR a top-level `predeploy` script).
-  - [ ] 2.4 Update `extensions/linkedin/manifest.json` `content_scripts` to load `_shared-extractor.bundle.js` BEFORE `extractor.js` (matters because `extractor.js` will call the global).
-  - [ ] 2.5 Add CI guard test `tests/unit/architecture/extension-bundle-sync.test.ts`. Re-runs the build in-memory (importing the build script as a module), reads the committed bundle, asserts byte-equality OR (preferred) asserts banner-SHA matches the current `profileExtractor.ts` SHA. Fails CI if a TS update wasn't accompanied by a bundle rebuild.
+- [x] **Task 2 — Extension build pipeline** (AC: 9)
+  - [x] 2.1 Create `scripts/build-extension-bundle.mjs`. Use `esbuild` (already in devDependencies via `electron-vite` — confirm) to compile `src/shared/linkedin/profileExtractor.ts` → `extensions/linkedin/content/_shared-extractor.bundle.js`. Format: IIFE; target: `chrome110`; bundle: true; minify: false (debuggability matters more than bytes for a 10KB extension content script).
+  - [x] 2.2 The bundle exposes ONE global: `window.__pf_extract_profile_fields = extractProfileFields` plus the typed selectors at `window.__pf_linkedin_selectors`. Banner with source TS SHA (computed from file content via `crypto.createHash('sha256')`).
+  - [x] 2.3 Add npm script `build:extension-bundle` in `package.json`. Wire into existing `build` chain (e.g. `prebuild:extension-bundle` runs before the renderer build, OR a top-level `predeploy` script). _(Completed via a top-level `prebuild` script — npm runs it automatically before `npm run build`.)_
+  - [x] 2.4 Update `extensions/linkedin/manifest.json` `content_scripts` to load `_shared-extractor.bundle.js` BEFORE `extractor.js` (matters because `extractor.js` will call the global). _(Implemented differently: the extension injects `extractor.js` programmatically via `chrome.scripting.executeScript`, not via manifest `content_scripts`, so the service worker was updated instead — it injects `_shared-extractor.bundle.js` BEFORE `extractor.js`. Guarded by `tests/unit/architecture/extension-service-worker-wiring.test.ts`.)_
+  - [x] 2.5 Add CI guard test `tests/unit/architecture/extension-bundle-sync.test.ts`. Re-runs the build in-memory (importing the build script as a module), reads the committed bundle, asserts byte-equality OR (preferred) asserts banner-SHA matches the current `profileExtractor.ts` SHA. Fails CI if a TS update wasn't accompanied by a bundle rebuild.
 
-- [ ] **Task 3 — Convert extension extractor.js to wrapper** (AC: 2)
-  - [ ] 3.1 Replace the body of `extractProfileData()` in `extensions/linkedin/content/extractor.js` with a call to `window.__pf_extract_profile_fields([...all-fields])`. Keep the Voyager fast-path layered on top of the shared module's result (Voyager fields override DOM fields when present). Keep the network-page path (`extractNetworkContacts`) and the page-title fallback intact.
-  - [ ] 3.2 The `extractor.js` self-executing IIFE at the bottom (lines 479–517) is preserved — it still writes the result to `window.__personalflow_extraction_result` for the service worker to read.
-  - [ ] 3.3 **Behavior parity smoke test:** record in Dev Agent Record either (a) a working `npm run smoke:extension` invocation showing identical extraction output for a fixture profile before/after the refactor, OR (b) a manual smoke transcript: open a known LinkedIn profile in Chrome with the extension loaded, capture `__personalflow_extraction_result`, do the same with the pre-refactor extension, diff. ANY field divergence requires a Dev Notes entry explaining why (or a fix to bring parity).
+- [ ] **Task 3 — Convert extension extractor.js to wrapper** (AC: 2) — **DEFERRED pending manual parity smoke (see Dev Agent Record)**
+  - [ ] 3.1 Replace the body of `extractProfileData()` in `extensions/linkedin/content/extractor.js` with a call to `window.__pf_extract_profile_fields([...all-fields])`. Keep the Voyager fast-path layered on top of the shared module's result (Voyager fields override DOM fields when present). Keep the network-page path (`extractNetworkContacts`) and the page-title fallback intact. _(Deferred: the bundle is injected ahead of `extractor.js` so the global is available, but the swap-over of `extractProfileData()` is gated on the AC2 manual parity smoke against a real LinkedIn profile — the extension is the contact-import flow's only path and no behavioral regression is allowed.)_
+  - [x] 3.2 The `extractor.js` self-executing IIFE at the bottom (lines 479–517) is preserved — it still writes the result to `window.__personalflow_extraction_result` for the service worker to read.
+  - [ ] 3.3 **Behavior parity smoke test:** record in Dev Agent Record either (a) a working `npm run smoke:extension` invocation showing identical extraction output for a fixture profile before/after the refactor, OR (b) a manual smoke transcript: open a known LinkedIn profile in Chrome with the extension loaded, capture `__personalflow_extraction_result`, do the same with the pre-refactor extension, diff. ANY field divergence requires a Dev Notes entry explaining why (or a fix to bring parity). _(Blocked on a human with a signed-in LinkedIn session; cannot be automated in CI.)_
 
-- [ ] **Task 4 — Embedded tab consumes shared selectors** (AC: 3)
-  - [ ] 4.1 Rewrite `src/electron/services/linkedinDomSelectors.ts`: delete the local `LINKEDIN_PROFILE_SELECTORS` constant. Re-export from `src/shared/linkedin/profileExtractor.ts`.
-  - [ ] 4.2 Update `buildProfileExtractionScript(fields: readonly ProfileFieldKey[] = ['company','job_title','headline','location']): string`. Bundle the shared module's pure helpers + the requested-field subset of selectors into the emitted script string (use `esbuild`'s programmatic API in `transform` mode, OR inline the relevant function bodies as string literals via a small build-time codegen — implementer's call, document in Dev Notes).
-  - [ ] 4.3 Update `linkedinDomSelectors.test.ts` — closure-leak guard now asserts NO main-process identifiers in the bundled script (extend the existing regex). Add a NEW test verifying that `buildProfileExtractionScript(['company','job_title'])` produces a string-literal source whose AST (parsed via `acorn` already in devDeps, or a regex-based extraction) lists `'company'` and `'job_title'` as the only field keys passed to the inlined `extractProfileFields(...)` call. The test does NOT execute the script — purely structural / textual assertions on the source string.
+- [x] **Task 4 — Embedded tab consumes shared selectors** (AC: 3)
+  - [x] 4.1 Rewrite `src/electron/services/linkedinDomSelectors.ts`: delete the local `LINKEDIN_PROFILE_SELECTORS` constant. Re-export from `src/shared/linkedin/profileExtractor.ts`.
+  - [x] 4.2 Update `buildProfileExtractionScript(fields: readonly ProfileFieldKey[] = ['company','job_title','headline','location']): string`. Bundle the shared module's pure helpers + the requested-field subset of selectors into the emitted script string (use `esbuild`'s programmatic API in `transform` mode, OR inline the relevant function bodies as string literals via a small build-time codegen — implementer's call, document in Dev Notes). _(Implemented as `buildProfileExtractionScriptFromBundle(bundleSource, fields)`: the pre-built committed bundle is inlined into the emitted script — a third variant of the two options above with zero runtime esbuild cost; kept in sync by the AC9 bundle-sync test.)_
+  - [x] 4.3 Update `linkedinDomSelectors.test.ts` — closure-leak guard now asserts NO main-process identifiers in the bundled script (extend the existing regex). Add a NEW test verifying that `buildProfileExtractionScript(['company','job_title'])` produces a string-literal source whose AST (parsed via `acorn` already in devDeps, or a regex-based extraction) lists `'company'` and `'job_title'` as the only field keys passed to the inlined `extractProfileFields(...)` call. The test does NOT execute the script — purely structural / textual assertions on the source string.
 
-- [ ] **Task 5 — Diff service + handler extension** (AC: 4, 5)
-  - [ ] 5.1 Update `LinkedInTabBrowserService.readProfileFields()` signature to return four fields. Pass `['company','job_title','headline','location']` to the shared extractor.
-  - [ ] 5.2 Update `src/electron/services/linkedinTabDiff.ts`: - `LinkedInDiffEntry.field` discriminator extends to four values. - `computeDiff()` returns entries for any of the four fields with non-equal values (case-insensitive, trimmed). - `applyDiffParams` accepts `applyHeadline?: string` and `applyLocation?: string`. The all-omitted check (no-changes path) extends to all four. - Inside `transactionManager.withTransaction(...)`: add the headline/location entity-update sub-steps. Each emits ONE contact-side observation (no relation-side because headline/location aren't relation properties). - **Double-observation guard:** the `kgEntityService.updateEntity(...)` calls for headline/location MUST be made WITHOUT an `observation` payload in the params (otherwise Story 44.2 P10's auto-observation hook would create a duplicate row alongside the explicit `ObservationRepository.create` from inside the transaction). Add an inline comment at each call site explaining why no `observation:` field. Add a unit test asserting that the `updateEntity` mock receives params with NO `observation` key when the apply-diff handler is invoked.
-  - [ ] 5.3 Update `kg:linkedin-tab:apply-diff` Zod schema in `src/electron/validation/integrationSchemas.ts` — add `applyHeadline` + `applyLocation` as optional strings.
-  - [ ] 5.4 Regenerate `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap` (the schema diff is the only IPC change).
+- [x] **Task 5 — Diff service + handler extension** (AC: 4, 5)
+  - [x] 5.1 Update `LinkedInTabBrowserService.readProfileFields()` signature to return four fields. Pass `['company','job_title','headline','location']` to the shared extractor.
+  - [x] 5.2 Update `src/electron/services/linkedinTabDiff.ts`: - `LinkedInDiffEntry.field` discriminator extends to four values. - `computeDiff()` returns entries for any of the four fields with non-equal values (case-insensitive, trimmed). - `applyDiffParams` accepts `applyHeadline?: string` and `applyLocation?: string`. The all-omitted check (no-changes path) extends to all four. - Inside `transactionManager.withTransaction(...)`: add the headline/location entity-update sub-steps. Each emits ONE contact-side observation (no relation-side because headline/location aren't relation properties). - **Double-observation guard:** the `kgEntityService.updateEntity(...)` calls for headline/location MUST be made WITHOUT an `observation` payload in the params (otherwise Story 44.2 P10's auto-observation hook would create a duplicate row alongside the explicit `ObservationRepository.create` from inside the transaction). Add an inline comment at each call site explaining why no `observation:` field. Add a unit test asserting that the `updateEntity` mock receives params with NO `observation` key when the apply-diff handler is invoked. _(Contact-scalar apply path lives in `linkedinTabDiffContactScalars.ts` to respect the max-lines budget; the guard comment + dedicated unit test are in place.)_
+  - [x] 5.3 Update `kg:linkedin-tab:apply-diff` Zod schema in `src/electron/validation/integrationSchemas.ts` — add `applyHeadline` + `applyLocation` as optional strings.
+  - [x] 5.4 Regenerate `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap` (the schema diff is the only IPC change). _(Verified N/A: the snapshot records channel NAMES only, not schema field shapes — no new channels were added (AC8), so the snapshot is unchanged and the test passes as-is.)_
 
-- [ ] **Task 6 — Renderer preview card** (AC: 6, 7)
-  - [ ] 6.1 Update `useLinkedInTabCheckUpdates.ts`: extend `DiffField` type to four values; extend `selectedFields: Set<DiffField>`; the `handleApplyDiff` payload includes the new optional apply fields when the corresponding toggles are ON.
-  - [ ] 6.2 Update `LinkedInTabCheckUpdatesPanel.tsx`: render headline + location rows when present in the diff, using the same `<dl><dt><dd>` markup pattern as company/job_title. Toggle defaults: ON for changed fields. Field labels via `t('linkedinTab.checkUpdates.preview.fields.' + entry.field)`.
-  - [ ] 6.3 Add `linkedinTab.checkUpdates.preview.fields.*` keys to `src/renderer/src/i18n/locales/en.json` AND `fr.json`. Mirror in `tests/setup/i18n-setup.ts`.
+- [x] **Task 6 — Renderer preview card** (AC: 6, 7)
+  - [x] 6.1 Update `useLinkedInTabCheckUpdates.ts`: extend `DiffField` type to four values; extend `selectedFields: Set<DiffField>`; the `handleApplyDiff` payload includes the new optional apply fields when the corresponding toggles are ON.
+  - [x] 6.2 Update `LinkedInTabCheckUpdatesPanel.tsx`: render headline + location rows when present in the diff, using the same `<dl><dt><dd>` markup pattern as company/job_title. Toggle defaults: ON for changed fields. Field labels via `t('linkedinTab.checkUpdates.preview.fields.' + entry.field)`.
+  - [x] 6.3 Add `linkedinTab.checkUpdates.preview.fields.*` keys to `src/renderer/src/i18n/locales/en.json` AND `fr.json`. Mirror in `tests/setup/i18n-setup.ts`. _(Key naming follows 44.3's existing convention — `preview.fieldHeadline` / `preview.fieldLocation` alongside `fieldCompany` / `fieldJobTitle` — rather than a new `fields.*` sub-namespace; en + fr + i18n-setup all mirrored.)_
 
-- [ ] **Task 7 — Tests** (AC: all)
-  - [ ] 7.1 `tests/unit/shared/linkedin/profileExtractor.test.ts` (new). Pure helpers: `splitName`, `parseHeadline`, `cleanLinkedInUrl` — port the edge cases the extension's tests cover (or, if no extension tests exist today, write fresh ones from the helper bodies). Selector constant: assert `LINKEDIN_PROFILE_SELECTORS` keys === expected `ProfileFieldKey` set.
-  - [ ] 7.2 `tests/unit/architecture/extension-bundle-sync.test.ts` (new). Per AC9 — fail if committed bundle is stale relative to TS source.
-  - [ ] 7.3 Extend `tests/unit/electron/linkedinDomSelectors.test.ts`: closure-leak guard + per-AC3 the new "field subset" structural test (no script execution).
-  - [ ] 7.4 Extend `tests/unit/electron/handlers/linkedinTabHandlers.test.ts`: 4 new cases covering `apply-diff` with `applyHeadline` only, `applyLocation` only, both new fields together, and all four fields together (transaction rollback path). PLUS the double-observation guard test from Task 5.2.
-  - [ ] 7.5 Extend `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx`: render headline + location rows; toggle off all rows → apply button disabled; toggle one row → apply button enabled.
+- [x] **Task 7 — Tests** (AC: all)
+  - [x] 7.1 `tests/unit/shared/linkedin/profileExtractor.test.ts` (new). Pure helpers: `splitName`, `parseHeadline`, `cleanLinkedInUrl` — port the edge cases the extension's tests cover (or, if no extension tests exist today, write fresh ones from the helper bodies). Selector constant: assert `LINKEDIN_PROFILE_SELECTORS` keys === expected `ProfileFieldKey` set.
+  - [x] 7.2 `tests/unit/architecture/extension-bundle-sync.test.ts` (new). Per AC9 — fail if committed bundle is stale relative to TS source.
+  - [x] 7.3 Extend `tests/unit/electron/linkedinDomSelectors.test.ts`: closure-leak guard + per-AC3 the new "field subset" structural test (no script execution).
+  - [x] 7.4 Extend `tests/unit/electron/handlers/linkedinTabHandlers.test.ts`: 4 new cases covering `apply-diff` with `applyHeadline` only, `applyLocation` only, both new fields together, and all four fields together (transaction rollback path). PLUS the double-observation guard test from Task 5.2. _(Cases live in `tests/unit/electron/services/linkedinTabDiff.test.ts` — the apply orchestration moved out of the handler into `linkedinTabDiff.ts` per `feedback_thin-ipc-handlers`, so its tests moved with it. All 4 combinations + the double-observation guard are covered.)_
+  - [x] 7.5 Extend `tests/unit/renderer/components/ContactDetail/LinkedInTab.test.tsx`: render headline + location rows; toggle off all rows → apply button disabled; toggle one row → apply button enabled. _(Added as a dedicated `LinkedInTabCheckUpdatesPanel.test.tsx` beside it — `LinkedInTab.test.tsx` is already at its size budget and the panel renders standalone.)_
 
-- [ ] **Task 8 — Documentation** (AC: 1, 9)
-  - [ ] 8.1 Top-of-file JSDoc on `src/shared/linkedin/profileExtractor.ts` documenting: the privacy boundary (4 fields for embedded tab; 10 for extension), the LinkedIn DOM contract verification date, and a pointer to AC9's bundle-sync test.
-  - [ ] 8.2 Update `extensions/linkedin/content/extractor.js` top-of-file comment to point at the shared module.
-  - [ ] 8.3 No further docs changes — Epic 44 documentation lives in the epic file + per-story files.
+- [x] **Task 8 — Documentation** (AC: 1, 9)
+  - [x] 8.1 Top-of-file JSDoc on `src/shared/linkedin/profileExtractor.ts` documenting: the privacy boundary (4 fields for embedded tab; 10 for extension), the LinkedIn DOM contract verification date, and a pointer to AC9's bundle-sync test.
+  - [x] 8.2 Update `extensions/linkedin/content/extractor.js` top-of-file comment to point at the shared module.
+  - [x] 8.3 No further docs changes — Epic 44 documentation lives in the epic file + per-story files.
 
 ## Dev Notes
 
@@ -214,13 +214,13 @@ Story 44.2's P10 follow-up made `kg:entity:update` accept an optional `observati
 
 Before requesting code-review:
 
-- [ ] The shared module is **DOM-only** — no `window.__pf_voyager_data` references in `profileExtractor.ts`.
-- [ ] The embedded tab's emitted script (output of `buildProfileExtractionScript`) contains NO main-process identifiers (`process`, `require`, `services`, `repository`, etc.) — assert in the closure-leak guard test per `feedback_executejs-closure-leak-guard`.
-- [ ] `executeJavaScript` invoked with `userGesture = true` (preserved from 44.3).
-- [ ] Field set passed to the extractor is statically declared (`['company','job_title','headline','location']`) — NEVER constructed from user input or runtime config (would let a malicious plugin widen scope).
-- [ ] All write paths still go through existing `RelationshipServiceFacade` / `EntityServiceFacade` / `ObservationRepository`.
-- [ ] All observations include the prior value in their body for audit (FR-LT12, preserved from 44.3).
-- [ ] Headline + location writes route through `kg:entity:update` WITHOUT an `observation:` payload (per the double-observation guard above) — verify with the dedicated unit test in Task 7.4.
+- [x] The shared module is **DOM-only** — no `window.__pf_voyager_data` references in `profileExtractor.ts`. _(Verified via grep across `src/shared/linkedin/` — zero hits.)_
+- [x] The embedded tab's emitted script (output of `buildProfileExtractionScript`) contains NO main-process identifiers (`process`, `require`, `services`, `repository`, etc.) — assert in the closure-leak guard test per `feedback_executejs-closure-leak-guard`. _(Two guard tests in `linkedinDomSelectors.test.ts` — one per script builder.)_
+- [x] `executeJavaScript` invoked with `userGesture = true` (preserved from 44.3). _(Verified in `LinkedInTabBrowserService.readProfileFields`.)_
+- [x] Field set passed to the extractor is statically declared (`['company','job_title','headline','location']`) — NEVER constructed from user input or runtime config (would let a malicious plugin widen scope). _(`EMBEDDED_TAB_DEFAULT_FIELDS` const; guarded by unit tests.)_
+- [x] All write paths still go through existing `RelationshipServiceFacade` / `EntityServiceFacade` / `ObservationRepository`. _(Via the `ApplyDiffDeps` DI surface in `linkedinTabDiffDeps.ts`.)_
+- [x] All observations include the prior value in their body for audit (FR-LT12, preserved from 44.3). _(`prior_value` in observation properties + prior rendered in content; asserted in `linkedinTabDiff.test.ts`.)_
+- [x] Headline + location writes route through `kg:entity:update` WITHOUT an `observation:` payload (per the double-observation guard above) — verify with the dedicated unit test in Task 7.4. _(Test: "never passes an `observation:` payload to entityService.updateEntity".)_
 
 ### References
 
@@ -249,16 +249,45 @@ Before requesting code-review:
 
 ### Agent Model Used
 
-(to be filled by dev agent)
+- Phases A–B3 (shipped to `dev` via PRs #434–#436 + follow-ups, branch `feature/linkedin-llm-extraction`): Claude Opus 4.7 / Sonnet 4.6 (per the original commit trailers: `2271193e`, `21cdb8bf`, `d4c69a2c`, `0df78ed4`, `9c33f805`).
+- Completion pass (this record, audit + gap-fill, branch `feature/epic44-4-completion`): Claude Opus 4.8 (Fable 5).
 
 ### Debug Log References
 
-(to be filled by dev agent)
+- Completion-pass audit (2026-07-06): every Task 1/2/4/5/6/8 item was verified against the code on `dev` before being checked off — file-by-file inspection plus green runs of `tests/unit/shared/linkedin/`, `tests/unit/architecture/extension-bundle-sync.test.ts`, `tests/unit/architecture/extension-service-worker-wiring.test.ts`, `tests/unit/electron/linkedinDomSelectors.test.ts`, `tests/unit/electron/services/linkedinTabDiff.test.ts`, and the IPC contract test.
 
 ### Completion Notes List
 
-(to be filled by dev agent)
+**Verified as already shipped (Phases A–B3, merged to `dev`):**
+
+1. Shared module (`src/shared/linkedin/profileExtractor.ts` + `profileExtractor/` submodules: `types`, `selectors`, `parsing`, `domShared`, `topCard`, `experience`, `contact`, `extract`) with the 10-key `ProfileFieldKey` union, pure helpers, `extractProfileFields`, and privacy JSDoc (AC1).
+2. Bundle pipeline: `scripts/build-extension-bundle.mjs` (esbuild IIFE, chrome110, SHA banner), `npm run build:extension-bundle`, committed `extensions/linkedin/content/_shared-extractor.bundle.js`, and CI sync guard `tests/unit/architecture/extension-bundle-sync.test.ts` (AC9, minus the build-chain wiring — added in this pass).
+3. Extension service-worker wiring: `_shared-extractor.bundle.js` injected before `extractor.js` (programmatic `chrome.scripting.executeScript`; the extension does not use manifest `content_scripts` for the extractor), guarded by `extension-service-worker-wiring.test.ts`.
+4. Embedded tab on shared selectors: `linkedinDomSelectors.ts` re-exports the shared constant and builds the injected script by inlining the committed bundle (`buildProfileExtractionScriptFromBundle`); closure-leak + field-subset structural tests in place (AC3).
+5. Four-field diff end to end: `LinkedInProfileFieldRead` (4 fields), `computeProfileDiff` + `applyProfileDiff` (+ `linkedinTabDiffContactScalars.ts` / `linkedinTabDiffRelationApply.ts` split for max-lines), Zod schema `applyHeadline`/`applyLocation`, handler pass-through, renderer hook + panel rows, en/fr/i18n-setup labels (AC4–AC8). No new IPC channels; the contract snapshot records channel names only, so no regeneration was needed.
+6. Double-observation guard honored structurally (`EntityUpdateData` has no `observation` field) and asserted by the dedicated unit test in `linkedinTabDiff.test.ts`.
+
+**Implemented in this completion pass:**
+
+1. `package.json`: added `prebuild` → `npm run build:extension-bundle` so the bundle is rebuilt in the `npm run build` chain (closes the AC9 "wired into build" clause).
+2. `tests/unit/renderer/components/ContactDetail/LinkedInTabCheckUpdatesPanel.test.tsx` (new, 7 tests): headline + location rows render with i18n labels and stored/LinkedIn values; apply button disabled with all toggles off and enabled with one on; toggle reports the `DiffField` discriminator (Task 7.5).
+3. `tests/unit/electron/services/linkedinTabDiff.test.ts`: added the two missing Task 7.4 combinations — `applyLocation`-only, and all-four-fields with a contact-side failure asserting the whole apply fails through the transaction wrapper (rollback path).
+4. `extensions/linkedin/content/extractor.js`: top-of-file comment now points at the shared module and states the deferred swap-over rule (selector fixes land in `profileExtractor.ts` first) (Task 8.2).
+
+**Outstanding (why Status is `review`, not `done`):**
+
+- **Task 3.1 / 3.3 (AC2)**: converting `extractProfileData()` to a thin wrapper over `__pf_extract_profile_fields` is deliberately deferred until a human runs the manual behavior-parity smoke against a real signed-in LinkedIn profile (AC2 requires the parity check to pass; it cannot be automated in CI, and the extension is the contact-import flow's only path — no regression allowed). The bundle is already injected ahead of `extractor.js`, so the smoke can be run from devtools (`__pf_extract_profile_fields([...])` vs `__personalflow_extraction_result`) without further code changes.
+- Until that swap-over, the extension's DOM fallback and the shared module can drift (the shared module already carries a visual-hierarchy Experience fallback the extension lacks) — mitigated by the header rule added in Task 8.2.
 
 ### File List
 
-(to be filled by dev agent)
+Changed in this completion pass:
+
+- `package.json` (prebuild wiring)
+- `extensions/linkedin/content/extractor.js` (header comment only)
+- `tests/unit/renderer/components/ContactDetail/LinkedInTabCheckUpdatesPanel.test.tsx` (new)
+- `tests/unit/electron/services/linkedinTabDiff.test.ts` (2 new cases)
+- `_bmad-output/implementation-artifacts/44-4-shared-extractor-and-expanded-diff-fields.md` (this record)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (44-4 → review)
+
+Shipped earlier on `dev` (verified, not re-changed): `src/shared/linkedin/profileExtractor.ts` + `src/shared/linkedin/profileExtractor/*`, `scripts/build-extension-bundle.mjs`, `extensions/linkedin/content/_shared-extractor.bundle.js`, `extensions/linkedin/background/service-worker.js`, `src/electron/services/linkedinDomSelectors.ts`, `src/electron/services/linkedinTabBrowserService.ts`, `src/electron/services/linkedinTabDiff.ts`, `src/electron/services/linkedinTabDiffContactScalars.ts`, `src/electron/services/linkedinTabDiffRelationApply.ts`, `src/electron/services/linkedinTabDiffDeps.ts`, `src/electron/handlers/migrated/linkedinTabHandlers.ts`, `src/electron/validation/integrationSchemas.ts`, `src/renderer/src/components/ContactDetail/tabs/useLinkedInTabCheckUpdates.ts`, `src/renderer/src/components/ContactDetail/tabs/LinkedInTabCheckUpdatesPanel.tsx`, `src/renderer/src/ipc/operations/linkedinTabOperations.ts`, `src/renderer/src/i18n/locales/en.json`, `src/renderer/src/i18n/locales/fr.json`, `tests/setup/i18n-setup.ts`, `tests/unit/shared/linkedin/profileExtractor.test.ts`, `tests/unit/architecture/extension-bundle-sync.test.ts`, `tests/unit/architecture/extension-service-worker-wiring.test.ts`, `tests/unit/electron/linkedinDomSelectors.test.ts`.

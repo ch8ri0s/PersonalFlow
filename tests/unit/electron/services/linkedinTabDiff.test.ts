@@ -319,3 +319,122 @@ describe('applyProfileDiff — Story 44.2 P10 double-observation guard', () => {
     }
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────
+// applyProfileDiff — Task 7.4 combination cases
+// ─────────────────────────────────────────────────────────────────────
+
+describe('applyProfileDiff — Task 7.4 combination cases', () => {
+  it('writes location only when headline is omitted', async () => {
+    const mock = makeMockDeps({ headline: 'Old headline', location: 'Lyon' });
+
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyLocation: 'Paris, France' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    expect(mock.updateEntity).toHaveBeenCalledTimes(1);
+    const [, calledUpdates] = mock.updateEntity.mock.calls[0];
+    expect(calledUpdates.properties).toEqual({ location: 'Paris, France' });
+    expect(mock.observationCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('all four fields together: a contact-side failure fails the WHOLE apply (transaction rollback path)', async () => {
+    // Relation side (company + job_title) succeeds; the contact-side
+    // updateEntity then throws. In production the throw propagates out
+    // of `transactionManager.withTransaction`, which rolls back the
+    // already-executed relation rotation — here we assert the contract
+    // that makes that rollback possible: the error escapes the
+    // orchestrator (no swallowing) and surfaces as the transaction
+    // failure code, AFTER the relation-side writes were attempted.
+    const mock = makeMockDeps({ headline: 'Old', location: 'Lyon' });
+    // Relation-side plumbing: one active works_at at Initech.
+    Object.assign(mock.deps.relationService, {
+      queryRelations: vi.fn().mockResolvedValue({
+        success: true,
+        data: [
+          {
+            id: 'rel-1',
+            from_entity_id: 'contact-123',
+            to_entity_id: 'company-initech',
+            relation_type: 'works_at',
+            valid_from: '2025-01-01T00:00:00Z',
+            properties: { job_title: 'Engineer' },
+          },
+        ],
+      }),
+      endRelation: vi.fn().mockResolvedValue({ success: true, data: {} }),
+      createRelation: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'rel-2' } }),
+    });
+    // Company lookup: `readCurrentEmployment` resolves the current
+    // company entity; `findOrCreateCompany` finds the target by name.
+    mock.getEntity.mockImplementation(async (id: string) =>
+      id === 'company-initech'
+        ? {
+            success: true,
+            data: {
+              id: 'company-initech',
+              type: 'Company',
+              name: 'Initech',
+              properties: { name: 'Initech' },
+              confidence: 1,
+              is_current: 1,
+            },
+          }
+        : {
+            success: true,
+            data: {
+              id: 'contact-123',
+              type: 'Contact',
+              name: 'Olivier Schaer',
+              properties: { headline: 'Old', location: 'Lyon' },
+              confidence: 1,
+              is_current: 1,
+            },
+          }
+    );
+    (
+      mock.deps.entityService.queryEntities as ReturnType<typeof vi.fn>
+    ).mockResolvedValue({
+      success: true,
+      data: {
+        entities: [
+          {
+            id: 'company-acme',
+            type: 'Company',
+            name: 'Acme Corp',
+            properties: { name: 'Acme Corp' },
+            confidence: 1,
+            is_current: 1,
+          },
+        ],
+      },
+    });
+    // Contact-side write blows up AFTER the relation rotation ran.
+    mock.updateEntity.mockRejectedValue(new Error('disk I/O error'));
+
+    const result = await applyProfileDiff(
+      {
+        contactId: 'contact-123',
+        applyCompany: 'Acme Corp',
+        applyJobTitle: 'VP Engineering',
+        applyHeadline: 'VP Engineering at Acme',
+        applyLocation: 'Paris, France',
+      },
+      mock.deps
+    );
+
+    // Relation-side writes were attempted first…
+    expect(mock.deps.relationService.createRelation).toHaveBeenCalled();
+    // …then the contact-side throw failed the whole apply — the
+    // transaction wrapper reports the single failure code the handler
+    // surfaces to the renderer, and SQLite rolls back the rotation.
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe('LINKEDIN_TAB_APPLY_DIFF_FAILED');
+    }
+  });
+});

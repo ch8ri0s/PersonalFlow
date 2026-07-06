@@ -113,8 +113,14 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
     const allNameCells = mainWindow.locator(
       '[data-testid^="virtualized-contact-table-name-"]'
     );
-    await expect(allNameCells.first()).toBeVisible({ timeout: 10_000 });
-    expect(await allNameCells.count()).toBe(3);
+    // Use a retrying count assertion rather than a one-shot
+    // `.count()` snapshot: the renderer's kg:change fan-out is coalesced
+    // behind a 150ms trailing debounce (UnifiedDataSubscriptionManager),
+    // so the list can legitimately still be mid-refresh for a moment
+    // after the mutating IPC call resolves. `toHaveCount` polls until it
+    // matches (or times out), which is required for correctness here —
+    // a plain `.count()` read is a race against that debounce window.
+    await expect(allNameCells).toHaveCount(3, { timeout: 10_000 });
 
     // 5. canUndo should report true while still in the undo window
     //    (proves snapshots were created during the merge).
@@ -189,8 +195,12 @@ test.describe('Merge Undo @regression @duplicates @merge @undo', () => {
     //    soft-deleted duplicate (duplicateId) is back at is_current=1.
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
-    await expect(allNameCells.first()).toBeVisible({ timeout: 10_000 });
-    expect(await allNameCells.count()).toBe(4);
+    // As above: the Contacts page stays mounted across this navigate()
+    // (same route, no remount/fresh initial fetch), so recovering from
+    // the stale post-merge list depends entirely on the debounced
+    // kg:change subscription refetch. Poll via `toHaveCount` instead of
+    // reading `.count()` once — see comment at the post-merge assertion.
+    await expect(allNameCells).toHaveCount(4, { timeout: 10_000 });
 
     // 9. The original primary entity is still the live row at primaryId
     //    (proper undo does NOT soft-delete it — just reverts properties).

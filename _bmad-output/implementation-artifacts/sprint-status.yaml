@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 48 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 49 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -452,12 +452,12 @@ development_status:
   epic-48-retrospective: optional
 
   # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — no story files yet
-  epic-49: backlog
-  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: backlog
-  49-2-graph-wide-gap-rollup: backlog
-  49-3-profile-gaps-panel-in-the-contact-profile: backlog
-  49-4-dismiss-snooze-gaps: backlog
-  49-5-what-to-fix-review-surface: backlog
+  epic-49: in-progress
+  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: ready-for-dev
+  49-2-graph-wide-gap-rollup: ready-for-dev
+  49-3-profile-gaps-panel-in-the-contact-profile: ready-for-dev
+  49-4-dismiss-snooze-gaps: ready-for-dev
+  49-5-what-to-fix-review-surface: ready-for-dev
   epic-49-retrospective: optional
 
   # ── Architecture-Remediation batch (Epics 50-59), merged from origin/dev 2026-07-06 ──

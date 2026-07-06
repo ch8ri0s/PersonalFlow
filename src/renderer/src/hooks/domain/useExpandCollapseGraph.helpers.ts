@@ -87,7 +87,7 @@ export function networkEdgeToGraphEdge(
     source: ne.from,
     target: ne.to,
     type: ne.relationType,
-    label: ne.relationType.replace(/_/g, ' '),
+    label: ne.relationType.replaceAll('_', ' '),
     data: {
       isCurrent: ne.isCurrent,
     },

@@ -137,7 +137,7 @@ function mergeSeedEdges(
       try {
         graph.mergeEdge(from, to, {
           relationType: rel.relation_type,
-          label: rel.relation_type.replace(/_/g, ' '),
+          label: rel.relation_type.replaceAll('_', ' '),
           hidden: false,
           isCurrent: rel.is_current ?? true,
         });

@@ -35,7 +35,7 @@ export interface SigmaNodeAttributes {
   y: number;
   size: number;
   color: string;
-  entityType: 'Contact' | 'Company' | string;
+  entityType: string;
   isSeed: boolean;
   hiddenNeighborCount: number;
   expanded: boolean;
@@ -82,7 +82,7 @@ function unwrapEntities(result: {
   error?: string;
   data?: unknown;
 }): LightweightEntity[] {
-  if (result && result.success === false) {
+  if (result?.success === false) {
     throw new Error(result.error || 'Failed to fetch seed entities');
   }
   const data = result?.data as

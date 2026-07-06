@@ -249,7 +249,15 @@ export class IntelligenceServiceFacade extends BaseService {
       chat: (messages) => ai.chat(messages),
       getStatus: async () => {
         const status = await ai.getAIStatus();
-        return { available: status.available, provider: status.provider };
+        // #593: getAIStatus().available covers the always-local pipelines
+        // (embeddings/extraction/dedup); chat servability is a separate
+        // capability. Gate on both so enrichment degrades to a typed
+        // provider_unavailable instead of throwing after a positive check.
+        const chatReady = await ai.canChat();
+        return {
+          available: status.available && chatReady,
+          provider: status.provider,
+        };
       },
     });
     return enricher.enrich(input);

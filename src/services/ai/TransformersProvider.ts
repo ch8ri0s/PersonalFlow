@@ -158,6 +158,17 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
+   * Chat is NOT servable (#593): chat() below throws unconditionally until
+   * Gemma-backed local chat lands (ticket #565). Reporting false here keeps
+   * the availability signal honest — isAvailable() stays true because
+   * embeddings/extraction/dedup still work. Flip this when #565 implements
+   * chat().
+   */
+  async canChat(): Promise<boolean> {
+    return false;
+  }
+
+  /**
    * Chat interface is not supported by Transformers.js provider
    * Use Ollama provider for chat features
    */

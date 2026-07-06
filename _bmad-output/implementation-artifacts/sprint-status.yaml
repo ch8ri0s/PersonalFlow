@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 60 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop COMPLETE: all 74 ready-batch stories created
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -434,12 +434,12 @@ development_status:
   epic-46-retrospective: optional
 
   # Epic 47: VIP Job-Change Monitoring (Parallel) (5 stories) — no story files yet
-  epic-47: backlog
-  47-1-detection-mechanism-validation-spike: backlog
-  47-2-curate-the-vip-watchlist: backlog
-  47-3-watch-lifecycle-scheduled-checks-and-lifecycle-safety: backlog
-  47-4-job-change-suggestions-update-career-history: backlog
-  47-5-monitoring-controls-costs-and-visibility: backlog
+  epic-47: in-progress
+  47-1-detection-mechanism-validation-spike: ready-for-dev
+  47-2-curate-the-vip-watchlist: ready-for-dev
+  47-3-watch-lifecycle-scheduled-checks-and-lifecycle-safety: ready-for-dev
+  47-4-job-change-suggestions-update-career-history: ready-for-dev
+  47-5-monitoring-controls-costs-and-visibility: ready-for-dev
   epic-47-retrospective: optional
 
   # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — no story files yet

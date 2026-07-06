@@ -4,7 +4,8 @@
  *
  * 1. Preflight: verifies the Gemma model is cached locally — the harness is
  *    hermetic (AC6) and must NEVER download. Fails with the actionable
- *    "npm run download-gemma" message otherwise.
+ *    "npm run download-gemma" message otherwise (shared check in
+ *    modelCache.mjs).
  * 2. Runs `promptfoo eval` with telemetry/update checks disabled and writes
  *    the raw results to out/latest.json. promptfoo's non-zero "some
  *    assertions failed" exit code is expected for a baseline (the whole
@@ -18,30 +19,42 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { MODEL_ID, assertModelCached } from './modelCache.mjs';
+
 const evalRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(evalRoot, '../..');
 
-const MODEL_ID = 'onnx-community/gemma-3-1b-it-ONNX';
 // Not bit-reproducible on a 1B q4 model even at temperature 0.1 (AC8);
 // 51.7's ratchet must treat baseline ± tolerance as "no regression".
 const METRIC_TOLERANCE = 0.05;
 
-function assertModelCached() {
-  const modelDir = path.join(repoRoot, 'models', MODEL_ID);
-  const onnxDir = path.join(modelDir, 'onnx');
-  const ok =
-    fs.existsSync(path.join(modelDir, 'config.json')) &&
-    fs.existsSync(path.join(modelDir, 'tokenizer.json')) &&
-    fs.existsSync(onnxDir) &&
-    fs.readdirSync(onnxDir).some((f) => f.endsWith('.onnx'));
-  if (!ok) {
+/**
+ * Locate promptfoo's CLI entry through its declared `bin` field rather than
+ * a hardcoded dist path — robust to dist relayout on a version bump. (Note:
+ * promptfoo's `exports` map does not expose `./package.json`, so this reads
+ * the file directly instead of using `require.resolve`.)
+ */
+function resolvePromptfooCli() {
+  const pkgDir = path.join(repoRoot, 'node_modules', 'promptfoo');
+  let binRelative;
+  try {
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8')
+    );
+    binRelative = typeof pkg.bin === 'string' ? pkg.bin : pkg.bin?.promptfoo;
+  } catch {
+    binRelative = undefined;
+  }
+  const cli = binRelative ? path.join(pkgDir, binRelative) : undefined;
+  if (!cli || !fs.existsSync(cli)) {
     console.error(
-      `\n✖ Local model cache incomplete for ${MODEL_ID} at ${modelDir}.\n` +
-        `  The eval harness never downloads models (hermetic, AC6).\n` +
-        `  Run the model download first:\n\n    npm run download-gemma\n`
+      `\n✖ promptfoo CLI entry not found under ${pkgDir}.\n` +
+        `  Is promptfoo installed (npm install), and does its package.json ` +
+        `still declare a "promptfoo" bin?`
     );
     process.exit(1);
   }
+  return cli;
 }
 
 function runPromptfoo() {
@@ -55,7 +68,7 @@ function runPromptfoo() {
       // register-electron-stub.mjs).
       '--import',
       path.join(evalRoot, 'scripts', 'register-electron-stub.mjs'),
-      path.join(repoRoot, 'node_modules', 'promptfoo', 'dist', 'src', 'main.js'),
+      resolvePromptfooCli(),
       'eval',
       '-c',
       path.join(evalRoot, 'promptfooconfig.yaml'),
@@ -76,6 +89,10 @@ function runPromptfoo() {
       },
     }
   );
+  if (result.error) {
+    console.error(`\n✖ Failed to spawn promptfoo: ${result.error.message}`);
+    process.exit(1);
+  }
   // Exit codes: promptfoo signals assertion failures via non-zero exit.
   // Only a missing results file means the run itself broke.
   if (!fs.existsSync(path.join(outDir, 'latest.json'))) {
@@ -88,7 +105,8 @@ function aggregateMetrics() {
   const raw = JSON.parse(
     fs.readFileSync(path.join(evalRoot, 'out', 'latest.json'), 'utf8')
   );
-  const results = raw.results?.results ?? raw.results ?? [];
+  const rawResults = raw.results?.results ?? raw.results;
+  const results = Array.isArray(rawResults) ? rawResults : [];
   const sums = new Map();
   for (const r of results) {
     const named = r.namedScores ?? r.gradingResult?.namedScores ?? {};
@@ -106,10 +124,26 @@ function aggregateMetrics() {
   return { metrics, totalResults: results.length };
 }
 
+function resolveGitSha() {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })
+      .toString()
+      .trim();
+  } catch {
+    // Never lose a completed 3-minute model run to a missing git binary.
+    return 'unknown';
+  }
+}
+
 function main() {
   const writeBaseline = process.argv.includes('--write-baseline');
 
-  assertModelCached();
+  try {
+    assertModelCached(path.join(repoRoot, 'models'));
+  } catch (e) {
+    console.error(`\n✖ ${e instanceof Error ? e.message : String(e)}\n`);
+    process.exit(1);
+  }
   runPromptfoo();
 
   const { metrics, totalResults } = aggregateMetrics();
@@ -118,12 +152,9 @@ function main() {
     process.exit(1);
   }
 
-  const gitSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })
-    .toString()
-    .trim();
   const artifact = {
     model: `${MODEL_ID} (dtype: q4)`,
-    git_sha: gitSha,
+    git_sha: resolveGitSha(),
     generated_at: new Date().toISOString(),
     fixtures_total: totalResults,
     metrics,

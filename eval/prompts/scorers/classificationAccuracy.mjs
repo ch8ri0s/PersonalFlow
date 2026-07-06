@@ -8,18 +8,13 @@
  * parse failure — that fallback is part of shipped behavior and is scored
  * as-is (a wrong fallback counts against the baseline, honestly).
  */
-
-function parseMaybeJson(value) {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-}
+import { parseMaybeJson } from './lib/parseMaybeJson.mjs';
 
 export default function classificationAccuracy(output, { vars }) {
-  const expected = String(vars.expected_classification ?? '');
+  if (!vars.expected_classification) {
+    return { pass: false, score: 0, reason: 'Fixture missing expected_classification' };
+  }
+  const expected = String(vars.expected_classification);
   const parsed = parseMaybeJson(output);
 
   if (!parsed || typeof parsed.classification !== 'string') {

@@ -61,6 +61,17 @@ so that every subsequent change ships with a before/after number instead of a gu
   - [x] 5.1 Run `npm run eval:prompts`, capture the metrics, write `eval/prompts/baselines/baseline.json` (`{ model, git_sha, generated_at, metrics: { extraction_f1, dedup_accuracy, classification_accuracy }, tolerance }`). Commit it.
   - [x] 5.2 `eval/prompts/README.md` — how to run, where the baseline lives, what "neutral location" means (Epic 52 reuse), the determinism caveat (AC8), and the explicit note that this harness is nightly-only (never on PR path).
 
+### Review Findings
+
+- [x] [Review][Decision→Patch] Baseline `git_sha` records the pre-harness dev merge (`ae964f14`) — RESOLVED per user choice (option 1): baseline re-captured via `eval:prompts:baseline` on the committed patch tree and committed as a follow-up, so `git_sha` identifies a tree containing the exact measuring code.
+- [x] [Review][Patch] Dedup generation failure silently scores as correct "non-duplicate" — scorer now scores the `confidence:0` fallback as 0 with an explicit reason; regression-tested in the smoke suite [eval/prompts/scorers/dedupAccuracy.mjs]
+- [x] [Review][Patch] `parseMaybeJson` copy-pasted across all four scorers + missing-vars guards + stale `location` docstring — extracted `scorers/lib/parseMaybeJson.mjs`, added expected-var guards to all four scorers, docstring fixed [eval/prompts/scorers/*.mjs]
+- [x] [Review][Patch] Runner robustness — promptfoo entry resolved via `createRequire().resolve` with a layout-drift error, `Array.isArray` guard on results, `spawnSync` `result.error` handled, `git rev-parse` wrapped with `'unknown'` fallback [eval/prompts/scripts/run-eval.mjs]
+- [x] [Review][Patch] Model-cache preflight deduplicated into shared, EACCES-safe `eval/prompts/scripts/modelCache.mjs` (+ `.d.mts` type surface), imported by both provider and runner
+- [x] [Review][Patch] Hermeticity guard added — provider throws if `allowRemoteModels` is absent from the transformers `env` object [eval/prompts/providers/localModelProvider.ts]
+- [x] [Review][Patch] Provider dispatch plumbing now tested model-free via the echo capability (id, echo round-trip, invalid JSON, unknown capability); smoke suite 7 → 9 tests [tests/unit/eval/promptEvalHarness.smoke.test.ts]
+- [x] [Review][Defer] Scorers/runner `.mjs` files sit outside type-aware ESLint scope (`eval/**/*.ts` glob only) — deferred, matches the repo-wide flat-config treatment of `.mjs`; smoke test covers scorer behavior
+
 ## Dev Notes
 
 ### Source-of-truth map (read before touching prompts)
@@ -196,3 +207,4 @@ Modified:
 ## Change Log
 
 - 2026-07-06 — Story 51.1 implemented: promptfoo eval harness over the real local inference path; 42 golden fixtures; baseline committed (extraction_f1 0.7333 / dedup_accuracy 0.6667 / classification_accuracy 0.25 / linkedin_text_field_accuracy 0.5417, ±0.05 tolerance); hermetic runner + PR-path smoke test. No `src/` runtime changes.
+- 2026-07-06 — Addressed code review findings (Sonnet adversarial review: Blind Hunter / Edge Case Hunter / Acceptance Auditor) — 7 items resolved: dedup failure-fallback scoring, shared scorer parse helper + var guards, runner robustness (promptfoo resolution, spawn/aggregation/git guards), shared model-cache preflight, hermeticity env guard, echo plumbing test, baseline re-capture on committed tree. Acceptance audit: all 8 ACs satisfied, zero violations. 1 item deferred (`.mjs` lint scope, repo convention).

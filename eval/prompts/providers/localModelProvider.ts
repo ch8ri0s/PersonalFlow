@@ -25,9 +25,10 @@
  * shipped service hardcodes (temperature 0.1 etc.). A 1B q4 model is still
  * not bit-reproducible — scores carry a tolerance band, see the README.
  */
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { MODEL_ID, assertModelCached } from '../scripts/modelCache.mjs';
 
 import { TransformersPipelineManager } from '../../../src/services/kg/transformers/pipeline/TransformersPipelineManager';
 import { TextGenerationService } from '../../../src/services/kg/transformers/text/TextGenerationService';
@@ -37,40 +38,11 @@ import { SenderClassificationService } from '../../../src/services/kg/transforme
 import { LinkedInProfileLLMExtractor } from '../../../src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor';
 import type { Message } from '../../../src/services/ai/types';
 
-const MODEL_ID = 'onnx-community/gemma-3-1b-it-ONNX';
-
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../..'
 );
 const modelsPath = path.join(repoRoot, 'models');
-
-/**
- * AC6: fail fast with an actionable message when the model is not cached —
- * never fall through to a network pull. Mirrors the presence checks in
- * `scripts/download-gemma-model.cjs`.
- */
-function assertModelCached(): void {
-  const modelDir = path.join(modelsPath, MODEL_ID);
-  const required = ['config.json', 'tokenizer.json'];
-  const missing = required.filter(
-    // Paths are module constants (repo-relative model cache), not user input.
-    // eslint-disable-next-line security/detect-non-literal-fs-filename
-    (f) => !fs.existsSync(path.join(modelDir, f))
-  );
-  const onnxDir = path.join(modelDir, 'onnx');
-  const hasWeights =
-    fs.existsSync(onnxDir) &&
-    fs.readdirSync(onnxDir).some((f) => f.endsWith('.onnx'));
-  if (missing.length > 0 || !hasWeights) {
-    throw new Error(
-      `Local model cache incomplete for ${MODEL_ID} at ${modelDir} ` +
-        `(missing: ${[...missing, ...(hasWeights ? [] : ['onnx weights'])].join(', ')}). ` +
-        `The eval harness never downloads models. Run the model download first:\n` +
-        `  npm run download-gemma`
-    );
-  }
-}
 
 interface EvalServices {
   textGeneration: TextGenerationService;
@@ -84,12 +56,19 @@ let servicesPromise: Promise<EvalServices> | null = null;
 
 function getServices(): Promise<EvalServices> {
   servicesPromise ??= (async () => {
-    assertModelCached();
+    assertModelCached(modelsPath);
 
     // Force offline BEFORE any pipeline is constructed. The pipeline manager
     // sets cacheDir/allowLocalModels but not allowRemoteModels; the eval
-    // harness must be hermetic (AC6).
+    // harness must be hermetic (AC6). If the library ever renames the flag,
+    // fail loudly instead of silently re-enabling network access.
     const { env } = await import('@huggingface/transformers');
+    if (!('allowRemoteModels' in (env as object))) {
+      throw new Error(
+        '@huggingface/transformers env no longer exposes allowRemoteModels — ' +
+          'hermeticity (AC6) cannot be guaranteed; update the eval provider.'
+      );
+    }
     (env as { allowRemoteModels: boolean }).allowRemoteModels = false;
 
     const pipelineManager = new TransformersPipelineManager({

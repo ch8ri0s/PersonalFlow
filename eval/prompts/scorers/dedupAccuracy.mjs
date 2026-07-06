@@ -4,23 +4,30 @@
  * YES/NO-substring verdict either agrees with the ground-truth label or not.
  * The aggregate `dedup_accuracy` metric is the mean over fixtures.
  */
-
-function parseMaybeJson(value) {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-}
+import { parseMaybeJson } from './lib/parseMaybeJson.mjs';
 
 export default function dedupAccuracy(output, { vars }) {
+  if (vars.expected_is_duplicate === undefined) {
+    return { pass: false, score: 0, reason: 'Fixture missing expected_is_duplicate' };
+  }
   const expected =
     vars.expected_is_duplicate === true || vars.expected_is_duplicate === 'true';
   const parsed = parseMaybeJson(output);
 
   if (!parsed || typeof parsed.isDuplicate !== 'boolean') {
     return { pass: false, score: 0, reason: 'Unparseable provider output' };
+  }
+
+  // The shipped service degrades a failed generation to
+  // {isDuplicate:false, confidence:0, reasoning:'Analysis failed'} under a
+  // success envelope. That is an infrastructure failure, not a model verdict —
+  // scoring it as a correct "non-duplicate" would inflate the baseline.
+  if (parsed.confidence === 0) {
+    return {
+      pass: false,
+      score: 0,
+      reason: `Generation failure fallback (confidence=0): ${parsed.reasoning}`,
+    };
   }
 
   const correct = parsed.isDuplicate === expected;

@@ -14,6 +14,7 @@
  * The aggregate `extraction_f1` metric is therefore a macro-average of
  * per-fixture F1 scores. Story 51.7's ratchet must compare like-for-like.
  */
+import { parseMaybeJson } from './lib/parseMaybeJson.mjs';
 
 function normalizeName(type, name) {
   const s = String(name ?? '');
@@ -26,16 +27,10 @@ function toKey(entity) {
   return `${entity.type}::${normalizeName(entity.type, entity.name)}`;
 }
 
-function parseMaybeJson(value) {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-}
-
 export default function extractionF1(output, { vars }) {
+  if (vars.expected_entities === undefined) {
+    return { pass: false, score: 0, reason: 'Fixture missing expected_entities' };
+  }
   const expected = parseMaybeJson(vars.expected_entities) ?? [];
   const parsed = parseMaybeJson(output);
   const actual = Array.isArray(parsed?.entities) ? parsed.entities : [];

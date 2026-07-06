@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import LocalModelProvider from '../../../eval/prompts/providers/localModelProvider';
 import generateTests from '../../../eval/prompts/testcases.mjs';
 import extractionF1 from '../../../eval/prompts/scorers/extractionF1.mjs';
 import dedupAccuracy from '../../../eval/prompts/scorers/dedupAccuracy.mjs';
@@ -171,5 +172,43 @@ describe('prompt eval harness smoke (Story 51.1)', () => {
       { vars }
     );
     expect(failed.score).toBe(0);
+  });
+
+  it('dedup scorer treats the generation-failure fallback as a miss', () => {
+    const failure = dedupAccuracy(
+      JSON.stringify({
+        success: true,
+        isDuplicate: false,
+        confidence: 0,
+        reasoning: 'Analysis failed',
+      }),
+      { vars: { expected_is_duplicate: false } }
+    );
+    expect(failure.score).toBe(0);
+  });
+
+  it('provider dispatch plumbing works model-free via the echo capability', async () => {
+    const provider = new LocalModelProvider();
+    expect(provider.id()).toBe('personalflow-local-gemma-3-1b-q4');
+
+    const ok = await provider.callApi(
+      JSON.stringify({ capability: 'echo', input: { ping: 'pong' } })
+    );
+    expect(ok).toHaveProperty('output');
+    expect(JSON.parse((ok as { output: string }).output)).toEqual({
+      success: true,
+      echoed: { ping: 'pong' },
+    });
+
+    const notJson = await provider.callApi('not json');
+    expect(notJson).toHaveProperty('error');
+
+    const unknownCapability = await provider.callApi(
+      JSON.stringify({ capability: 'nope', input: {} })
+    );
+    expect(unknownCapability).toHaveProperty('error');
+    expect((unknownCapability as { error: string }).error).toContain(
+      'Unknown eval capability'
+    );
   });
 });

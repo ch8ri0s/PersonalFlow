@@ -2,8 +2,9 @@
 /**
  * Per-fixture LinkedIn visible-text field accuracy (Story 51.1, AC2d).
  *
- * Scores the fraction of expected scalar fields (first_name, last_name,
- * current_company, current_title, location) the extractor got right, with
+ * Scores the fraction of the fixture's expected scalar fields (whatever keys
+ * its `expected` object carries — currently first_name, last_name,
+ * current_company, current_title) the extractor got right, with
  * NFC/lowercase/whitespace normalization (diacritics preserved). A failed
  * extraction (success=false) scores 0.
  *
@@ -19,16 +20,12 @@ function normalize(value) {
     .trim();
 }
 
-function parseMaybeJson(value) {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return null;
-  }
-}
+import { parseMaybeJson } from './lib/parseMaybeJson.mjs';
 
 export default function linkedinTextFieldAccuracy(output, { vars }) {
+  if (!vars.expected_profile) {
+    return { pass: false, score: 0, reason: 'Fixture missing expected_profile' };
+  }
   const expected = parseMaybeJson(vars.expected_profile) ?? {};
   const parsed = parseMaybeJson(output);
 

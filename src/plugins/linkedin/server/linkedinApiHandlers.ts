@@ -7,6 +7,13 @@
 
 import { z } from 'zod';
 import { logger } from '../../../utils/logger';
+import {
+  routeSingleCapture,
+  mapSingleOutcomeToResponse,
+  mapOutcomeToBatchRow,
+  normalizeEmails,
+  normalizePhones,
+} from './linkedinImportRouting';
 
 // Zod schemas for request validation
 export const contactDataSchema = z.object({
@@ -50,18 +57,26 @@ export const contactDataSchema = z.object({
   source: z.string().optional(),
 });
 
+// Story 50.3: 'update_existing' explicitly routes a URL match to an update
+// (as opposed to 'check', which short-circuits without persisting, and
+// 'skip', which drops the capture entirely when a match exists).
+const duplicateHandlingEnum = z.enum([
+  'check',
+  'skip',
+  'create_anyway',
+  'update_existing',
+]);
+
+export type DuplicateHandling = z.infer<typeof duplicateHandlingEnum>;
+
 const contactImportSchema = z.object({
   contact_data: contactDataSchema,
-  duplicate_handling: z
-    .enum(['check', 'skip', 'create_anyway'])
-    .default('check'),
+  duplicate_handling: duplicateHandlingEnum.default('check'),
 });
 
 const batchImportSchema = z.object({
   contacts: z.array(contactDataSchema).min(1).max(100),
-  duplicate_handling: z
-    .enum(['check', 'skip', 'create_anyway'])
-    .default('skip'),
+  duplicate_handling: duplicateHandlingEnum.default('skip'),
 });
 
 // Types for service callbacks
@@ -74,27 +89,13 @@ export type SearchByNameFn = (
 export type UpdateContactFn = (contactId: string, options: any) => Promise<any>;
 
 /**
- * Normalize email/phone arrays from mixed string/object to object-only.
- */
-function normalizeEmails(emails: any[] | undefined) {
-  return emails?.map((e: any) =>
-    typeof e === 'string' ? { address: e, is_primary: false } : e
-  );
-}
-
-function normalizePhones(phones: any[] | undefined) {
-  return phones?.map((p: any) =>
-    typeof p === 'string' ? { number: p, is_primary: false } : p
-  );
-}
-
-/**
  * Single contact import handler
  */
 export async function handleContactImport(
   body: any,
   createContact: CreateContactFn,
-  _searchByLinkedinUrl: SearchByLinkedinUrlFn
+  searchByLinkedinUrl: SearchByLinkedinUrlFn,
+  updateContact: UpdateContactFn
 ): Promise<{ status: number; body: any }> {
   const parsed = contactImportSchema.safeParse(body);
   if (!parsed.success) {
@@ -111,41 +112,12 @@ export async function handleContactImport(
   const { contact_data, duplicate_handling } = parsed.data;
 
   try {
-    const result = await createContact({
-      contact_data: {
-        ...contact_data,
-        emails: normalizeEmails(contact_data.emails),
-        phones: normalizePhones(contact_data.phones),
-      },
-      auto_deduplicate: duplicate_handling === 'check',
-      skip_deduplication: duplicate_handling === 'create_anyway',
-      create_relations: true,
+    const outcome = await routeSingleCapture(contact_data, duplicate_handling, {
+      createContact,
+      searchByLinkedinUrl,
+      updateContact,
     });
-
-    if (!result.success) {
-      return {
-        status: 500,
-        body: {
-          success: false,
-          error: result.error || 'Contact creation failed',
-        },
-      };
-    }
-
-    return {
-      status: 200,
-      body: {
-        success: true,
-        data: {
-          contact: result.data.contact,
-          was_merged: result.data.was_merged,
-          duplicates_found: result.data.duplicates_found || [],
-          is_new:
-            !result.data.was_merged &&
-            (result.data.duplicates_found || []).length === 0,
-        },
-      },
-    };
+    return mapSingleOutcomeToResponse(outcome);
   } catch (error) {
     logger.error('LinkedIn contact import error', {
       error: (error as Error).message,
@@ -158,30 +130,6 @@ export async function handleContactImport(
   }
 }
 
-/** Classify a single contact import result for batch tallying. */
-function classifyBatchResult(
-  contact: { first_name: string; last_name: string },
-  result: any,
-  duplicate_handling: string
-): { name: string; status: string; id?: string; match_reason?: string } {
-  const name = `${contact.first_name} ${contact.last_name}`;
-  if (!result.success) return { name, status: 'error' };
-  if (result.data.was_merged) {
-    return { name, status: 'merged', id: result.data.contact?.id };
-  }
-  if (
-    (result.data.duplicates_found || []).length > 0 &&
-    duplicate_handling === 'skip'
-  ) {
-    return {
-      name,
-      status: 'skipped_duplicate',
-      match_reason: 'existing_contact',
-    };
-  }
-  return { name, status: 'created', id: result.data.contact?.id };
-}
-
 const BATCH_CHUNK_SIZE = 5;
 
 /**
@@ -190,7 +138,8 @@ const BATCH_CHUNK_SIZE = 5;
 export async function handleBatchImport(
   body: any,
   createContact: CreateContactFn,
-  _searchByLinkedinUrl: SearchByLinkedinUrlFn
+  searchByLinkedinUrl: SearchByLinkedinUrlFn,
+  updateContact: UpdateContactFn
 ): Promise<{ status: number; body: any }> {
   const parsed = batchImportSchema.safeParse(body);
   if (!parsed.success) {
@@ -214,17 +163,13 @@ export async function handleBatchImport(
     const chunk = contacts.slice(i, i + BATCH_CHUNK_SIZE);
     const chunkResults = await Promise.allSettled(
       chunk.map(async (contact) => {
-        const result = await createContact({
-          contact_data: {
-            ...contact,
-            emails: normalizeEmails(contact.emails),
-            phones: normalizePhones(contact.phones),
-          },
-          auto_deduplicate: duplicate_handling !== 'create_anyway',
-          skip_deduplication: duplicate_handling === 'create_anyway',
-          create_relations: true,
+        const outcome = await routeSingleCapture(contact, duplicate_handling, {
+          createContact,
+          searchByLinkedinUrl,
+          updateContact,
         });
-        return { contact, result };
+        const name = `${contact.first_name} ${contact.last_name}`;
+        return mapOutcomeToBatchRow(name, outcome);
       })
     );
 
@@ -235,14 +180,16 @@ export async function handleBatchImport(
         continue;
       }
 
-      const item = classifyBatchResult(
-        settled.value.contact,
-        settled.value.result,
-        duplicate_handling
-      );
+      const item = settled.value;
       results.push({ name: item.name, status: item.status, id: item.id });
 
-      if (item.status === 'created' || item.status === 'merged') {
+      // AC8: imported = created + updated + merged; skipped = everything
+      // that did NOT persist (skipped_duplicate / checked / error).
+      if (
+        item.status === 'created' ||
+        item.status === 'updated' ||
+        item.status === 'merged'
+      ) {
         imported++;
       } else {
         skipped++;
@@ -275,7 +222,7 @@ export async function handleDuplicateCheck(
 
   try {
     const result = await searchByLinkedinUrl(linkedinUrl);
-    if (result && result.id) {
+    if (result?.id) {
       return {
         status: 200,
         body: {

@@ -276,7 +276,8 @@ describe('handleContactUpdate — service payload contract', () => {
 // ─── handleBatchImport — parallel chunks ─────────────────────────────────────
 
 describe('handleBatchImport', () => {
-  const noop = vi.fn();
+  const noop = vi.fn(); // searchByLinkedinUrl stub — resolves undefined (no match) by default
+  const updateContact = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -284,7 +285,12 @@ describe('handleBatchImport', () => {
 
   it('returns 400 when contacts array is empty', async () => {
     const createContact = vi.fn();
-    const res = await handleBatchImport({ contacts: [] }, createContact, noop);
+    const res = await handleBatchImport(
+      { contacts: [] },
+      createContact,
+      noop,
+      updateContact
+    );
     expect(res.status).toBe(400);
     expect(createContact).not.toHaveBeenCalled();
   });
@@ -304,7 +310,8 @@ describe('handleBatchImport', () => {
     const res = await handleBatchImport(
       { contacts, duplicate_handling: 'skip' },
       createContact,
-      noop
+      noop,
+      updateContact
     );
 
     expect(res.status).toBe(200);
@@ -326,7 +333,8 @@ describe('handleBatchImport', () => {
     const res = await handleBatchImport(
       { contacts, duplicate_handling: 'skip' },
       createContact,
-      noop
+      noop,
+      updateContact
     );
 
     expect(res.status).toBe(200);
@@ -334,25 +342,30 @@ describe('handleBatchImport', () => {
     expect(createContact).toHaveBeenCalledTimes(7);
   });
 
-  it('marks contact as skipped_duplicate when duplicate found and handling=skip', async () => {
-    const contacts = [makeContact()];
+  // Regression test for arch-review UU-2: a row must be labeled
+  // skipped_duplicate ONLY when the lookup-first routing found a match
+  // BEFORE persisting — never for a row createContact actually persisted.
+  it('marks contact as skipped_duplicate ONLY via lookup-first match (never a persisted row)', async () => {
+    const contacts = [
+      makeContact({ linkedin_url: 'https://www.linkedin.com/in/johndoe' }),
+    ];
 
-    const createContact = vi.fn().mockResolvedValue({
-      success: true,
-      data: {
-        was_merged: false,
-        duplicates_found: [{ id: 'dup-1' }],
-        contact: { id: 'x' },
-      },
-    });
+    const createContact = vi.fn();
+    const searchByLinkedinUrl = vi.fn().mockResolvedValue({ id: 'dup-1' });
 
     const res = await handleBatchImport(
       { contacts, duplicate_handling: 'skip' },
       createContact,
-      noop
+      searchByLinkedinUrl,
+      updateContact
     );
 
+    // Nothing was persisted: createContact must NEVER be called for a
+    // lookup-first skip.
+    expect(createContact).not.toHaveBeenCalled();
+    expect(updateContact).not.toHaveBeenCalled();
     expect(res.body.data.skipped).toBe(1);
+    expect(res.body.data.imported).toBe(0);
     expect(res.body.data.results[0].status).toBe('skipped_duplicate');
     expect(res.body.data.duplicates).toHaveLength(1);
   });
@@ -368,7 +381,8 @@ describe('handleBatchImport', () => {
     const res = await handleBatchImport(
       { contacts, duplicate_handling: 'skip' },
       createContact,
-      noop
+      noop,
+      updateContact
     );
 
     expect(res.body.data.imported).toBe(1);
@@ -386,7 +400,8 @@ describe('handleBatchImport', () => {
     const res = await handleBatchImport(
       { contacts, duplicate_handling: 'skip' },
       createContact,
-      noop
+      noop,
+      updateContact
     );
 
     expect(res.body.data.skipped).toBe(1);
@@ -401,7 +416,8 @@ describe('handleBatchImport', () => {
     const res = await handleBatchImport(
       { contacts, duplicate_handling: 'skip' },
       createContact,
-      noop
+      noop,
+      updateContact
     );
 
     expect(res.status).toBe(200);
@@ -415,7 +431,7 @@ describe('handleBatchImport', () => {
 describe('handleContactImport', () => {
   it('returns 400 for invalid payload', async () => {
     const createContact = vi.fn();
-    const res = await handleContactImport({}, createContact, vi.fn());
+    const res = await handleContactImport({}, createContact, vi.fn(), vi.fn());
     expect(res.status).toBe(400);
     expect(createContact).not.toHaveBeenCalled();
   });
@@ -436,6 +452,7 @@ describe('handleContactImport', () => {
         duplicate_handling: 'check',
       },
       createContact,
+      vi.fn(),
       vi.fn()
     );
 

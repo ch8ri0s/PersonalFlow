@@ -155,7 +155,7 @@ export function handleHealthCheck(): { status: string } {
 // --- CORS & Auth ---
 
 function setCorsHeaders(res: ServerResponse, origin?: string): void {
-  if (origin && origin.startsWith('chrome-extension://')) {
+  if (origin?.startsWith('chrome-extension://')) {
     res.setHeader('Access-Control-Allow-Origin', origin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
@@ -249,7 +249,7 @@ function handleUnauthenticatedRoute(
   }
 
   if (req.method === 'GET' && url.pathname === '/api/linkedin/auth') {
-    if (!origin || !origin.startsWith('chrome-extension://')) {
+    if (!origin?.startsWith('chrome-extension://')) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -339,7 +339,8 @@ function routeAuthenticatedApi(
           handleContactImport(
             body,
             handlers.createContact,
-            handlers.searchByLinkedinUrl
+            handlers.searchByLinkedinUrl,
+            handlers.updateContact
           )
         ),
       handlers.onContactImported
@@ -359,7 +360,8 @@ function routeAuthenticatedApi(
           handleBatchImport(
             body,
             handlers.createContact,
-            handlers.searchByLinkedinUrl
+            handlers.searchByLinkedinUrl,
+            handlers.updateContact
           )
         ),
       handlers.onContactImported

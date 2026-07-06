@@ -13,6 +13,8 @@ import { LinkedInService } from './services/LinkedInService';
 import { LinkedInConnector } from './LinkedInConnector';
 import { routeLinkedinApi } from './server/linkedinApiServer';
 import { registerLinkedInHandlers } from './handlers/linkedinHandlers';
+import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
+import { generateDedupeKey } from '../../utils/hashUtils';
 
 const LINKEDIN_HTTP_PREFIX = '/api/linkedin/';
 
@@ -45,10 +47,17 @@ export class LinkedInPlugin implements Plugin {
         createContact: (options) =>
           ctx.contactWorkflowService.createContact(options),
         searchByLinkedinUrl: async (linkedinUrl: string) => {
+          // Story 50.3 (AC10): match on the normalized dedupe key — Story
+          // 50.2's O(1) index — instead of a raw `linkedin_url` string
+          // match that fails on formatting variants.
+          const canonical = normalizeLinkedInUrlOrNull(linkedinUrl);
+          if (!canonical) return null;
+          const key = generateDedupeKey(canonical);
+          if (!key) return null;
           const result = await ctx.searchService.findByProperty(
             'Contact',
-            'linkedin_url',
-            linkedinUrl
+            'dedupe_keys.linkedin_url_key',
+            key
           );
           if (result.success && result.data && result.data.length > 0) {
             return result.data[0];

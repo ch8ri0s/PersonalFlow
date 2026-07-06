@@ -56,7 +56,8 @@ describe('linkedinApiServer', () => {
       const result = await handleContactImport(
         {},
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(400);
       expect(result.body.success).toBe(false);
@@ -88,7 +89,8 @@ describe('linkedinApiServer', () => {
       const result = await handleContactImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(result.body.success).toBe(true);
@@ -120,7 +122,8 @@ describe('linkedinApiServer', () => {
       const result = await handleContactImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(500);
       expect(result.body.success).toBe(false);
@@ -150,7 +153,8 @@ describe('linkedinApiServer', () => {
       const result = await handleContactImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(mockCreateContact).toHaveBeenCalledWith(
@@ -168,7 +172,8 @@ describe('linkedinApiServer', () => {
       const result = await handleBatchImport(
         {},
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(400);
     });
@@ -196,7 +201,8 @@ describe('linkedinApiServer', () => {
       const result = await handleBatchImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(result.body.data.imported).toBe(2);
@@ -226,7 +232,8 @@ describe('linkedinApiServer', () => {
       const result = await handleBatchImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(result.body.data.imported).toBe(1);

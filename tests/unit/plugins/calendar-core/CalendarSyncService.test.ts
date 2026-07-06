@@ -4,7 +4,8 @@
  *
  * The service orchestrates:
  *   load cursor -> connector.pullEvents -> eventToMeeting / linkAttendees
- *   -> upsert Meeting entities -> create participated_in relations
+ *   -> upsert Meeting entities -> create participated_in relations in the
+ *      canonical Contact -> Meeting direction (#589)
  *   -> persist cursor + sync metadata
  *
  * Real-world dependencies (EntityService, RelationshipService, SearchService,
@@ -437,20 +438,21 @@ describe('CalendarSyncService', () => {
         calendarExternalId: 'cal-primary',
       });
 
-      // Expect two participated_in relations: Meeting -> Contact (alice, bob)
+      // Expect two participated_in relations in the canonical
+      // Contact -> Meeting direction (#589): contact = from, meeting = to.
       const participated = relSvc.relations.filter(
         (r) => r.relation_type === 'participated_in'
       );
       expect(participated).toHaveLength(2);
       const contactIds = participated
-        .map((r) => r.to_entity_id)
+        .map((r) => r.from_entity_id)
         .sort((a, b) => a.localeCompare(b));
       expect(contactIds).toEqual(['contact-alice', 'contact-bob']);
-      // Relations should originate from the newly created Meeting.
+      // Relations should point at the newly created Meeting.
       const meetings = entitySvc.entities.filter((e) => e.type === 'Meeting');
       expect(meetings).toHaveLength(1);
       for (const r of participated) {
-        expect(r.from_entity_id).toBe(meetings[0].id);
+        expect(r.to_entity_id).toBe(meetings[0].id);
       }
       expect(result.attendeesLinked).toBe(2);
     });
@@ -511,8 +513,8 @@ describe('CalendarSyncService', () => {
         },
         {
           id: 'participated-1',
-          from_entity_id: 'meeting-1',
-          to_entity_id: 'contact-alice',
+          from_entity_id: 'contact-alice',
+          to_entity_id: 'meeting-1',
           relation_type: 'participated_in',
           properties: {},
           is_current: 1,

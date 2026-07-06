@@ -132,7 +132,7 @@ export interface GraphEdgeRelation {
   id: string;
   from_entity_id: string;
   to_entity_id: string;
-  relation_type: RelationType | string;
+  relation_type: string; // Typically a RelationType value; string to mirror RelationEdge
   properties: Record<string, any>;
 }
 

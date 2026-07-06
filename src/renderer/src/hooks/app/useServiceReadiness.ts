@@ -227,10 +227,10 @@ class ServiceReadinessStore {
    * the first subscriber. Independent of `checkServicesReady`'s in-flight
    * guard (mirrors the original per-instance dual-poller design).
    */
-  private checkWithRetry = async (): Promise<void> => {
+  private readonly checkWithRetry = async (): Promise<void> => {
     try {
-      // eslint-disable-next-line no-restricted-syntax -- TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
-      const result = await window.kg.isServicesReady();
+      // TODO(ipc-migration): migrate to typed client in src/renderer/src/ipc/clients; see MEMORY.md
+      const result = await globalThis.window.kg.isServicesReady();
       if (result?.success && result.data?.ready) {
         this.emit(createStateFromStatus(result.data));
         this.hasCheckedOnce = true;

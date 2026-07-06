@@ -291,8 +291,7 @@ export class DuplicationIntelligenceService extends BaseService {
     for (const entity of entities) {
       const stored = this.bufferToFloat32(entity.embedding);
       if (
-        stored &&
-        stored.length === DuplicationIntelligenceService.EMBEDDING_DIMENSIONS
+        stored?.length === DuplicationIntelligenceService.EMBEDDING_DIMENSIONS
       ) {
         embeddingMap.set(entity.id, stored);
         continue;

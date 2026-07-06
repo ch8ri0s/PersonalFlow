@@ -144,8 +144,8 @@ function getWhitelistRegex(pattern: string): RegExp {
   let regex = compiledWhitelistPatterns.get(pattern);
   if (!regex) {
     const regexPattern = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
-      .replace(/\*/g, '.*'); // Convert * to .*
+      .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`) // Escape regex special chars
+      .replaceAll('*', '.*'); // Convert * to .*
     regex = new RegExp(`^${regexPattern}$`);
     compiledWhitelistPatterns.set(pattern, regex);
   }
@@ -189,8 +189,8 @@ export function isOriginTrusted(
   for (const pattern of trustedOrigins) {
     // Convert wildcard pattern to regex
     const regexPattern = pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&') // Escape regex special chars
-      .replace(/\*/g, '.*'); // Convert * to .*
+      .replaceAll(/[.+^${}()|[\]\\]/g, String.raw`\$&`) // Escape regex special chars
+      .replaceAll('*', '.*'); // Convert * to .*
 
     const regex = new RegExp(`^${regexPattern}$`);
 

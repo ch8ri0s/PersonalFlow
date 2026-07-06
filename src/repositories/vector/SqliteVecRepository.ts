@@ -23,7 +23,7 @@ import type {
 import { logger } from '../../utils/logger';
 
 export class SqliteVecRepository implements IVectorRepository {
-  private db: IDatabaseAccess;
+  private readonly db: IDatabaseAccess;
   private metrics: VectorPerformanceMetrics;
 
   constructor(db: IDatabaseAccess) {

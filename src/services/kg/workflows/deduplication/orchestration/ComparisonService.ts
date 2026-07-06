@@ -166,30 +166,7 @@ export class ComparisonService {
       const errors: string[] = [];
 
       for (let i = 0; i < pairs.length; i++) {
-        const pair = pairs[i];
-        try {
-          const [entity1, entity2] = pair;
-
-          if (!entity1.normalizedFields || !entity2.normalizedFields) {
-            errors.push(
-              `Pair (${pair[0].id}, ${pair[1].id}): Missing normalized field data`
-            );
-            continue;
-          }
-
-          // Already normalized by Preprocessing — never re-normalize (or
-          // regenerate dedupe-key hashes) per pair here.
-          const score = strategy.calculateSimilarityFromNormalized(
-            entity1,
-            entity2
-          );
-          results.push({ pair, score });
-        } catch (error) {
-          // Log error but continue processing
-          errors.push(
-            `Pair (${pair[0].id}, ${pair[1].id}): ${error instanceof Error ? error.message : String(error)}`
-          );
-        }
+        this.compareNormalizedPair(strategy, pairs[i], results, errors);
 
         const isLastPair = i === pairs.length - 1;
         if (!isLastPair && (i + 1) % COMPARISON_YIELD_CHUNK_SIZE === 0) {
@@ -213,6 +190,41 @@ export class ComparisonService {
         error: `Batch comparison failed: ${error instanceof Error ? error.message : String(error)}`,
         code: 500,
       };
+    }
+  }
+
+  /**
+   * Score a single pre-normalized pair, appending the result or the error.
+   *
+   * Already normalized by Preprocessing — never re-normalize (or regenerate
+   * dedupe-key hashes) per pair here. Errors are collected, not thrown, so
+   * one bad pair never fails the whole batch.
+   */
+  private compareNormalizedPair(
+    strategy: DeduplicationStrategy<Entity>,
+    pair: [NormalizedEntity, NormalizedEntity],
+    results: ComparisonResult[],
+    errors: string[]
+  ): void {
+    try {
+      const [entity1, entity2] = pair;
+
+      if (!entity1.normalizedFields || !entity2.normalizedFields) {
+        errors.push(
+          `Pair (${pair[0].id}, ${pair[1].id}): Missing normalized field data`
+        );
+        return;
+      }
+
+      const score = strategy.calculateSimilarityFromNormalized(
+        entity1,
+        entity2
+      );
+      results.push({ pair, score });
+    } catch (error) {
+      errors.push(
+        `Pair (${pair[0].id}, ${pair[1].id}): ${error instanceof Error ? error.message : String(error)}`
+      );
     }
   }
 

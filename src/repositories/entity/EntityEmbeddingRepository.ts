@@ -51,7 +51,7 @@ export class EntityEmbeddingRepository extends BaseEntitySliceRepository {
       const rawDb = this.db.db;
       rawDb.prepare('DELETE FROM vec_entities WHERE entity_id = ?').run(id);
 
-      if (!embedding || embedding.length !== VEC_EMBEDDING_BYTES) {
+      if (embedding?.length !== VEC_EMBEDDING_BYTES) {
         return;
       }
 

@@ -112,7 +112,7 @@ describe('DuplicationIntelligenceService', () => {
 
       expect(mockAiProvider.generateEmbedding).not.toHaveBeenCalled();
       // Stored embeddings are identical → cosine similarity 1.0 → grouped.
-      expect(groups.length).toBe(1);
+      expect(groups).toHaveLength(1);
       expect(groups[0].duplicates.map((d: any) => d.id)).toEqual(['contact-2']);
     });
 

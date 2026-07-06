@@ -354,7 +354,7 @@ describe('ComparisonService - TDD', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data!.length).toBe(2);
+      expect(result.data!).toHaveLength(2);
       expect(result.data![0].pair).toBe(pairs[0]);
       expect(result.data![0].score).toBeDefined();
     });
@@ -363,7 +363,7 @@ describe('ComparisonService - TDD', () => {
       const result = await comparisonService.batchCompare([], 'Contact');
 
       expect(result.success).toBe(true);
-      expect(result.data!.length).toBe(0);
+      expect(result.data!).toHaveLength(0);
     });
 
     it('should handle large batch efficiently', async () => {
@@ -397,7 +397,7 @@ describe('ComparisonService - TDD', () => {
       const duration = Date.now() - start;
 
       expect(result.success).toBe(true);
-      expect(result.data!.length).toBe(100);
+      expect(result.data!).toHaveLength(100);
       // Should process 100 pairs in < 100ms
       expect(duration).toBeLessThan(100);
     });
@@ -741,7 +741,7 @@ describe('ComparisonService - TDD', () => {
         const result = await comparisonService.batchCompare(pairs, 'Contact');
 
         expect(result.success).toBe(true);
-        expect(result.data!.length).toBe(10);
+        expect(result.data!).toHaveLength(10);
         expect(normalizeEntitySpy).not.toHaveBeenCalled();
         expect(generateDedupeKeysSpy).not.toHaveBeenCalled();
         expect(generatePrimaryDedupeKeySpy).not.toHaveBeenCalled();

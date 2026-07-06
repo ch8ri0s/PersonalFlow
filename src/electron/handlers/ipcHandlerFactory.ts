@@ -57,7 +57,7 @@ export class IPCHandlerFactory {
   // Channel names are fixed at register() time, so the whitelist decision is
   // computed once per channel instead of per invocation; cleared whenever the
   // security config (and thus the whitelist) changes.
-  private whitelistDecisions = new Map<string, boolean>();
+  private readonly whitelistDecisions = new Map<string, boolean>();
 
   constructor(
     userSessionManager: UserSessionManager,

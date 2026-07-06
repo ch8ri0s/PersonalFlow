@@ -4,7 +4,28 @@
  */
 
 import type * as cheerio from 'cheerio';
-import type { LinkedInProfileData } from '../HTMLParserService';
+
+export interface LinkedInProfileData {
+  name?: string;
+  headline?: string;
+  location?: string;
+  about?: string;
+  experience?: Array<{
+    title: string;
+    company: string;
+    duration?: string;
+    description?: string;
+  }>;
+  education?: Array<{
+    school: string;
+    degree?: string;
+    field?: string;
+    duration?: string;
+  }>;
+  skills?: string[];
+  profileUrl?: string;
+  imageUrl?: string;
+}
 
 export function parseLinkedInBasicInfo(
   $: cheerio.CheerioAPI

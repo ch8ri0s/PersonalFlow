@@ -18,7 +18,7 @@ import {
 } from '../../../../repositories/AISuggestionRepository';
 import { aiSuggestionRowToEntity } from '../../../../repositories/aiSuggestion/AISuggestionMapper';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
 const SERVICE_NAME = 'SuggestionApprovalService';
 

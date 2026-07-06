@@ -12,7 +12,7 @@
  */
 
 import { logger } from '../../../utils/logger';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../types/kg/entity.types';
 import type { Relation } from '../RelationshipService.types';
 import {
@@ -532,8 +532,7 @@ export class RelationshipInferenceService implements IRelationshipInferenceServi
 
   private async writeAudit(
     action:
-      | 'relationship_inference.confirmed'
-      | 'relationship_inference.dismissed',
+      'relationship_inference.confirmed' | 'relationship_inference.dismissed',
     detail: Record<string, unknown>
   ): Promise<void> {
     if (!this.deps.auditService) return;

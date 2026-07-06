@@ -11,7 +11,7 @@
  * lookup) is threaded through an explicit deps object.
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SyncState } from '../../../../types/sync';
 import { MacContactsBridge } from '../../native/MacContactsBridge';

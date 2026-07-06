@@ -4,7 +4,7 @@
  * Handles duplicate detection logic for bulk import operations
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import type { BulkImportItem } from './types';
 import type { DeduplicationService } from '../deduplication/DeduplicationService';

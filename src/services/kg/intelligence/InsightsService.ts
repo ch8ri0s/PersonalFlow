@@ -13,7 +13,7 @@
  */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { EntityType } from '../EntityService.types';
 import type { InsightGeneration } from '../IntelligenceService.types';

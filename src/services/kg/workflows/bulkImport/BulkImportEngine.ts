@@ -15,7 +15,7 @@
  * here, passing collaborators + side-effect callbacks via the context.
  */
 
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../EntityService.types';
 import { logger } from '../../../../utils/logger';
 import { ValidationError } from '../../../../utils/errors';

@@ -15,7 +15,7 @@ import type {
   DetectDuplicatesOptions,
   DetectDuplicatesResult,
   DuplicateGroupWithEntities,
-} from '../../services/kg/workflows/DuplicateReviewService';
+} from '../../services/kg/workflows/duplicateReview/DuplicateReviewService.types';
 import type {
   DuplicateGroup,
   DuplicateGroupFilter,
@@ -35,7 +35,7 @@ import type {
 import type {
   EntityMergeOptions,
   EntityMergeResult,
-} from '../../services/kg/workflows/EntityMergeService';
+} from '../../services/kg/workflows/EntityMergeService.types';
 
 /**
  * Interface for DuplicateReviewService
@@ -133,4 +133,15 @@ export interface DuplicateDetectionServiceInterface extends BaseService {
   checkSingleContact(
     options: SingleContactCheckOptions
   ): Promise<ServiceResult<SingleContactCheckResult>>;
+}
+
+/**
+ * Structural shape of the workflow-tier DuplicatesFacade — delegates each
+ * namespace to the sibling service interfaces, so consumers can type the
+ * facade without importing its implementation class.
+ */
+export interface DuplicatesFacadeLike {
+  detect: DuplicateDetectionServiceInterface;
+  review: DuplicateReviewServiceInterface;
+  merge: EntityMergeServiceInterface;
 }

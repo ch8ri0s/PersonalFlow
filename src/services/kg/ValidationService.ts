@@ -4,7 +4,7 @@
  * Validates entity data based on type-specific rules with Zod schemas
  */
 import type { EntityType } from './EntityService.types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import {
   createPhoneEntitySchema,
   EmailEntitySchema,

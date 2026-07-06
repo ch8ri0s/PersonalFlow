@@ -6,20 +6,12 @@ import { Briefcase, Calendar, ExternalLink, Pencil } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { EmploymentEditModal } from './EmploymentEditModal';
 import { findOverlappingEmployment } from './utils/overlapDetection';
+import type { EmploymentData } from './employmentTypes';
 
-/**
- * Employment data structure from contact:getDetail endpoint
- * Story 1.8: Added relationId for edit capability
- */
-export interface EmploymentData {
-  relationId: string;
-  companyId: string;
-  companyName: string;
-  position?: string;
-  startDate?: string;
-  endDate?: string;
-  isCurrent: boolean;
-}
+// EmploymentData now lives in ./employmentTypes (to break an import cycle);
+// re-exported here for backward compatibility (the Employment barrel and other
+// consumers import it from this module).
+export type { EmploymentData };
 
 interface EmploymentHistoryCardProps {
   /** Contact ID for context */

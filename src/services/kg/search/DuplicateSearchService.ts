@@ -4,7 +4,7 @@
 /* eslint-disable complexity -- Duplicate detection requires multiple conditional branches for different entity types */
 
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { Entity, EntityType } from '../EntityService.types';
 import { logger } from '../../../utils/logger';

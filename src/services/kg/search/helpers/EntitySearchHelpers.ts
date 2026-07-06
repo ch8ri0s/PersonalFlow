@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import type { Entity, EntityType } from '../../EntityService.types';
 import type { RequestContext } from '../../../../types/RequestContext';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
 /**
  * Helper methods for EntitySearchService to reduce file size

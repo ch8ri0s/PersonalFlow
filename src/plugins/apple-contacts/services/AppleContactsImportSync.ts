@@ -6,7 +6,7 @@
  * Handles contact import processing, batch operations, and bidirectional sync.
  */
 
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type {
   Entity,
   EntityService,

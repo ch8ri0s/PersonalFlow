@@ -19,13 +19,13 @@
 
 import { randomUUID } from 'node:crypto';
 import type { Entity, EntityType } from '../../types/kg/entity.types';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { CurrentEmployment } from './linkedinTabContactResolver';
 import type {
   ApplyDiffDeps,
   EntityWriteServiceLike,
   ObservationWriteLike,
-} from './linkedinTabDiff';
+} from './linkedinTabDiffDeps';
 
 // The relation-level apply path needs to know whether to rotate the
 // works_at relation (company changed) or just patch its job_title

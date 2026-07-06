@@ -12,7 +12,7 @@
  * and error semantics are preserved verbatim.
  */
 
-import type { ServiceResult } from '../../../../../types/services';
+import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
 import type { TransactionManager } from '../../../TransactionManager';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';

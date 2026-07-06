@@ -17,7 +17,7 @@ import {
   Checkbox,
 } from '../../ui';
 import { useEmploymentEditForm } from './useEmploymentEditForm';
-import type { EmploymentData } from './EmploymentHistoryCard';
+import type { EmploymentData } from './employmentTypes';
 
 interface EmploymentEditModalProps {
   open: boolean;

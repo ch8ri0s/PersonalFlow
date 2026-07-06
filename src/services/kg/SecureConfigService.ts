@@ -12,7 +12,7 @@
  */
 
 import { logger } from '../../utils/logger.js';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import { BaseService } from '../BaseService.js';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { PlatformSecureStorage } from './PlatformSecureStorage.js';

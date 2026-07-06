@@ -23,7 +23,7 @@
 
 import { shell } from 'electron';
 import { logger } from '../../../../utils/logger.js';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { EntityService } from '../../../../services/kg/EntityService.types';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SecureStorage } from '../../../core/types';

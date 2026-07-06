@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { BaseService } from '../BaseService';
-import type { ServiceResult } from '../../types/services';
+import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { RequestContext } from '../../types/RequestContext';
 import { CommonRelationshipHooks } from './events/RelationshipEventEmitter';
@@ -21,6 +21,7 @@ import type {
   NetworkGraph,
   NetworkTraversalOptions,
   RelationType,
+  RelationshipService,
 } from './RelationshipService.types';
 
 /**
@@ -30,7 +31,10 @@ import type {
  * This facade maintains the exact same public API as the original RelationshipService,
  * ensuring zero breaking changes for existing code.
  */
-export class RelationshipServiceFacade extends BaseService {
+export class RelationshipServiceFacade
+  extends BaseService
+  implements RelationshipService
+{
   private crudService: RelationshipCRUDService;
   private helperService: RelationshipHelperService;
   private networkService: RelationshipNetworkService;

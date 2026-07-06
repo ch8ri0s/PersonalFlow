@@ -4,7 +4,7 @@
  * Extracted from UserService to reduce file size
  */
 
-import type { UserOptions, UserEntity } from '../UserService';
+import type { UserOptions, UserEntity } from '../UserService.types';
 
 /**
  * Build user entity data for creation

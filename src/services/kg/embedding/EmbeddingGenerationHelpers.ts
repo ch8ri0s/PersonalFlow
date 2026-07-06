@@ -5,7 +5,7 @@
  */
 
 import type { Entity, EntityType } from '../EntityService.types';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { EmbeddingGenerationResult } from '../EntityEmbeddingService';
 import { logger } from '../../../utils/logger';
 

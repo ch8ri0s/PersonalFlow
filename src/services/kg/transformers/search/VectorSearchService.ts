@@ -9,7 +9,7 @@
  * the search subsystem provides ANN-backed alternatives in
  * `services/kg/search/`.
  */
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
 import type { EntityRepository } from '../../../../repositories/EntityRepository';
 

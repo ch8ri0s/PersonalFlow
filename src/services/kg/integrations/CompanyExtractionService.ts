@@ -10,7 +10,7 @@
 import { logger } from '../../../utils/logger';
 import { isPublicEmailProvider } from '../../../config/publicEmailProviders';
 import type { CompanyExtraction } from './CompanyExtractionService.types';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../EntityService.types';
 
 /**

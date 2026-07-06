@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { BaseService } from '../../BaseService';
-import type { ServiceResult } from '../../../types/services';
+import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
@@ -34,8 +34,8 @@ import type {
   EntityMergeOptions,
   EntityMergeResult,
   EntityMergeServiceDependencies,
+  DeduplicationServiceLike,
 } from './EntityMergeService.types';
-import type { DeduplicationService } from './deduplication/DeduplicationService';
 
 // Re-export types for backward compatibility
 export type {
@@ -49,7 +49,7 @@ export type {
 export class EntityMergeService extends BaseService {
   private entityService: EntityServiceLike;
   private relationshipService: RelationshipServiceLike;
-  private deduplicationService: DeduplicationService;
+  private deduplicationService: DeduplicationServiceLike;
   private transactionManager: TransactionManager;
   private mergeHistoryRepo: MergeHistoryRepository;
   private snapshotRepo: ContactSnapshotRepository;

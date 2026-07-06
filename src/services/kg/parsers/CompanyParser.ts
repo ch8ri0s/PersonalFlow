@@ -4,7 +4,19 @@
  */
 
 import type * as cheerio from 'cheerio';
-import type { CompanyData } from '../HTMLParserService';
+
+export interface CompanyData {
+  name?: string;
+  description?: string;
+  industry?: string;
+  website?: string;
+  location?: string;
+  size?: string;
+  founded?: string;
+  specialties?: string[];
+  logo?: string;
+  socialLinks?: Record<string, string>;
+}
 
 export function parseCompanyBasicInfo(
   $: cheerio.CheerioAPI,

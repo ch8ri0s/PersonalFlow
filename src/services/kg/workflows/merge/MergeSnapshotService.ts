@@ -9,7 +9,7 @@ import { DatabaseError } from '../../../../utils/errors';
 import type { Entity } from '../../EntityService.types';
 import type { ContactSnapshot } from '../../../../repositories/ContactSnapshotRepository';
 import { ContactSnapshotRepository } from '../../../../repositories/ContactSnapshotRepository';
-import type { ServiceResult } from '../../../../types/services';
+import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
 /**
  * Minimal relation shape captured in merge snapshots.

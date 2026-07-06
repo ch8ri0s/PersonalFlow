@@ -1,5 +1,5 @@
 /**
- * Knowledge Graph — Visual E2E Tests
+ * Knowledge Graph — Visual E2E Tests (opt-in only, see below)
  *
  * Launches the real Electron app, injects test data via window.kg IPC,
  * switches to graph mode, and takes screenshots at each stage to verify:
@@ -8,6 +8,31 @@
  *   3. Filter lens switching (all / work / tag) re-renders correctly
  *   4. Node interactions (click, double-click expand)
  *   5. Sidebar stats update after interactions
+ *
+ * ── Why this suite is gated (#592 follow-up) ────────────────────────
+ * The IPC rate limit (100 creates/min) forces ~62s pauses between seed
+ * batches: the 200-contact block budgets 10 minutes and the 1000-contact
+ * block 30 minutes — more than the entire CI e2e job timeout. Screenshots
+ * are written for HUMAN review (no toHaveScreenshot baselines), so there
+ * is no value in running it blind on every push. It therefore:
+ *   - is tagged `@visual @slow` (test:e2e:ci grep-inverts @visual;
+ *     test:e2e:fast / test:e2e:regression grep-invert @slow), and
+ *   - skips unless PF_E2E_GRAPH_VISUAL=1 is set, so a plain local
+ *     `npm run test:e2e` doesn't silently absorb ~45 minutes.
+ *
+ * To run it explicitly (needs a display + `npx electron-vite build`):
+ *
+ *   PF_E2E_GRAPH_VISUAL=1 npx playwright test \
+ *     tests/e2e/graph-visual-e2e.electron.spec.ts --project=electron
+ *
+ * Screenshots land in tests/e2e/screenshots/graph-visual/.
+ *
+ * NOTE (Epic 30): the canvas is being migrated to Sigma.js (story
+ * 30-4 "real-sigma-webgl-canvas" in review on
+ * feature/epic30-interactive-graph). Selectors below accept both the
+ * current `graph-mode-canvas` testid and the upcoming
+ * `sigma-canvas-container`; `graph-sidebar-minconn-0` does not exist on
+ * dev yet (soft-guarded — the click is skipped when absent).
  */
 
 import {
@@ -33,8 +58,8 @@ const SCREENSHOT_DIR = path.join(
 const BATCH_SIZE = 80;
 const RATE_LIMIT_PAUSE_MS = 62_000;
 
-// Ensure screenshot output directory exists
-fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
+// Opt-in gate — see the header comment for the full invocation.
+const GRAPH_VISUAL_ENABLED = process.env.PF_E2E_GRAPH_VISUAL === '1';
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -539,12 +564,20 @@ async function readSidebarStats(
 
 // ─── Test Suite ─────────────────────────────────────────────────────
 
-base.describe('Knowledge Graph — Visual E2E', () => {
+base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
+  base.skip(
+    !GRAPH_VISUAL_ENABLED,
+    'Heavy visual suite (~45 min of rate-limit pauses) — set ' +
+      'PF_E2E_GRAPH_VISUAL=1 to run it explicitly (#592)'
+  );
+
   let electronApp: ElectronApplication;
   let page: Page;
   let testProfileDir: string;
 
   base.beforeAll(async () => {
+    // Ensure screenshot output directory exists (only when actually running)
+    fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
     const result = await launchApp();
     electronApp = result.electronApp;
     page = result.page;
@@ -630,7 +663,13 @@ base.describe('Knowledge Graph — Visual E2E', () => {
     });
 
     base('should interact with nodes at 50 contacts', async () => {
-      const container = page.locator('[data-testid="sigma-canvas-container"]');
+      // Accept both the current canvas testid and the Epic 30 Sigma one
+      // (`sigma-canvas-container` does not exist on dev yet).
+      const container = page
+        .locator(
+          '[data-testid="graph-mode-canvas"], [data-testid="sigma-canvas-container"]'
+        )
+        .first();
       await expect(container).toBeVisible();
       const box = await container.boundingBox();
       if (box) {

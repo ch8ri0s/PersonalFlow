@@ -98,13 +98,14 @@ const PLAYWRIGHT_ROOTS = ['tests/e2e/', 'tests/e2e-extension/'];
 const PLAYWRIGHT_FILE_RE = /\.(spec|smoke)\.ts$/;
 
 /**
- * Known pre-existing Playwright orphan (named *.test.ts, so playwright's
- * testMatch skips it). Reported in #592; repairing/renaming it is an e2e
- * concern. Do NOT add new entries here — name new e2e files *.spec.ts.
+ * Known pre-existing Playwright orphans (named *.test.ts, so playwright's
+ * testMatch skips them). The single #592 baseline entry
+ * (tests/e2e/graph-visual-e2e.electron.test.ts) was resolved by renaming
+ * it to graph-visual-e2e.electron.spec.ts with an opt-in gate
+ * (PF_E2E_GRAPH_VISUAL=1) + @visual @slow tags. This set MUST stay empty —
+ * name new e2e files *.spec.ts (or *.smoke.ts) from the start.
  */
-const KNOWN_PLAYWRIGHT_ORPHANS = new Set([
-  'tests/e2e/graph-visual-e2e.electron.test.ts',
-]);
+const KNOWN_PLAYWRIGHT_ORPHANS = new Set<string>([]);
 
 const JS_TS = /\.(test|spec)\.(js|ts)$/;
 const JS_TS_JSX_TSX = /\.(test|spec)\.(js|ts|jsx|tsx)$/;

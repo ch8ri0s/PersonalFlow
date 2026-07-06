@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { textResponse, errorResponse, mapEntityToContact } from '../../../src/mcp/utils';
+import {
+  textResponse,
+  errorResponse,
+  mapEntityToContact,
+} from '../../../src/mcp/utils';
 
 describe('MCP Utils', () => {
   describe('textResponse', () => {

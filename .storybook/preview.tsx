@@ -7,6 +7,23 @@ import './tailwind.css';
 import '../src/renderer/src/styles/storybook.css';
 
 const preview: Preview = {
+  globalTypes: {
+    theme: {
+      description: 'Toggle light/dark mode',
+      toolbar: {
+        title: 'Theme',
+        icon: 'mirror',
+        items: [
+          { value: 'light', title: 'Light', icon: 'sun' },
+          { value: 'dark', title: 'Dark', icon: 'moon' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+  },
+  initialGlobals: {
+    theme: 'light',
+  },
   parameters: {
     controls: {
       matchers: {
@@ -58,13 +75,37 @@ const preview: Preview = {
 export default preview;
 
 export const decorators = [
-  (Story: React.ComponentType) => (
-    <MemoryRouter>
-      <I18nextProvider i18n={i18n}>
-        <Story />
-      </I18nextProvider>
-    </MemoryRouter>
-  ),
+  (Story: React.ComponentType, context: { globals: { theme?: string } }) => {
+    const isDark = context.globals.theme === 'dark';
+    React.useEffect(() => {
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.setAttribute(
+        'data-theme',
+        isDark ? 'dark' : 'light'
+      );
+    }, [isDark]);
+
+    return (
+      <MemoryRouter>
+        <I18nextProvider i18n={i18n}>
+          <div
+            className={isDark ? 'dark' : ''}
+            style={
+              isDark
+                ? {
+                    background: '#0C1420',
+                    color: '#E8EBEF',
+                    minHeight: '100vh',
+                  }
+                : undefined
+            }
+          >
+            <Story />
+          </div>
+        </I18nextProvider>
+      </MemoryRouter>
+    );
+  },
 ];
 
 // Provide safe mocks for Electron bridge in Storybook to avoid loading hangs

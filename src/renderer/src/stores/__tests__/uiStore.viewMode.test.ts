@@ -396,6 +396,110 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
+  // setMinSeedConnections
+  // ---------------------------------------------------------------------------
+
+  describe('setMinSeedConnections', () => {
+    it('should update minSeedConnections', () => {
+      useUIStore.getState().setMinSeedConnections(5);
+      expect(getGraphMode().minSeedConnections).toBe(5);
+    });
+
+    it('should allow setting it to 0 (show all)', () => {
+      useUIStore.getState().setMinSeedConnections(3);
+      useUIStore.getState().setMinSeedConnections(0);
+      expect(getGraphMode().minSeedConnections).toBe(0);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // setGraphViewMode
+  // ---------------------------------------------------------------------------
+
+  describe('setGraphViewMode', () => {
+    it('should switch to workRelationships', () => {
+      useUIStore.getState().setGraphViewMode('workRelationships');
+      expect(getGraphMode().graphViewMode).toBe('workRelationships');
+    });
+
+    it('should switch to tagLinked', () => {
+      useUIStore.getState().setGraphViewMode('tagLinked');
+      expect(getGraphMode().graphViewMode).toBe('tagLinked');
+    });
+
+    it('should not disturb other graph state', () => {
+      useUIStore.getState().setGraphCenterEntity('entity-9');
+      useUIStore.getState().setGraphViewMode('tagLinked');
+      expect(getGraphMode().centerEntityId).toBe('entity-9');
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // setGraphStats
+  // ---------------------------------------------------------------------------
+
+  describe('setGraphStats', () => {
+    it('should replace graphStats with the provided object', () => {
+      const stats = {
+        nodeCount: 42,
+        edgeCount: 17,
+        entityTypeCounts: { Contact: 30, Company: 12 },
+        availableTags: ['vip', 'tech'],
+      };
+      useUIStore.getState().setGraphStats(stats);
+      expect(getGraphMode().graphStats).toEqual(stats);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // openNodeDetail / closeNodeDetail — label + entityType
+  // ---------------------------------------------------------------------------
+
+  describe('openNodeDetail with label and entityType', () => {
+    it('stores the provided label and entityType', () => {
+      useUIStore
+        .getState()
+        .openNodeDetail('node-1', 'Alice Anderson', 'Contact');
+      const gm = getGraphMode();
+      expect(gm.selectedNodeId).toBe('node-1');
+      expect(gm.selectedNodeLabel).toBe('Alice Anderson');
+      expect(gm.selectedNodeEntityType).toBe('Contact');
+      expect(gm.nodeDetailOpen).toBe(true);
+    });
+
+    it('defaults label and entityType to null when omitted', () => {
+      useUIStore.getState().openNodeDetail('node-2');
+      const gm = getGraphMode();
+      expect(gm.selectedNodeLabel).toBeNull();
+      expect(gm.selectedNodeEntityType).toBeNull();
+    });
+  });
+
+  describe('closeNodeDetail clears label and entityType', () => {
+    it('resets the node detail metadata', () => {
+      useUIStore.getState().openNodeDetail('node-1', 'Acme Inc', 'Company');
+      useUIStore.getState().closeNodeDetail();
+      const gm = getGraphMode();
+      expect(gm.nodeDetailOpen).toBe(false);
+      expect(gm.selectedNodeId).toBeNull();
+      expect(gm.selectedNodeLabel).toBeNull();
+      expect(gm.selectedNodeEntityType).toBeNull();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // triggerGraphRefresh
+  // ---------------------------------------------------------------------------
+
+  describe('triggerGraphRefresh', () => {
+    it('increments the graphRefreshTrigger counter', () => {
+      const before = useUIStore.getState().graphRefreshTrigger;
+      useUIStore.getState().triggerGraphRefresh();
+      expect(useUIStore.getState().graphRefreshTrigger).toBe(before + 1);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
   // localStorage persistence
   // ---------------------------------------------------------------------------
 

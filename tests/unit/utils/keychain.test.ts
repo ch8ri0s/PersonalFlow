@@ -14,7 +14,9 @@ vi.mock('electron', () => {
   return {
     safeStorage: {
       isEncryptionAvailable: vi.fn(() => encryptionAvailable),
-      encryptString: vi.fn((plaintext: string) => Buffer.from(`enc:${plaintext}`)),
+      encryptString: vi.fn((plaintext: string) =>
+        Buffer.from(`enc:${plaintext}`)
+      ),
       decryptString: vi.fn((buffer: Buffer) => {
         const str = buffer.toString('utf-8');
         if (str.startsWith('enc:')) return str.slice(4);
@@ -22,7 +24,9 @@ vi.mock('electron', () => {
       }),
       getSelectedStorageBackend: vi.fn(() => 'mock-backend'),
       // Helper for tests to toggle encryption availability
-      __setEncryptionAvailable: (val: boolean) => { encryptionAvailable = val; },
+      __setEncryptionAvailable: (val: boolean) => {
+        encryptionAvailable = val;
+      },
     },
     app: {
       getPath: vi.fn(() => '/tmp/test-personalflow'),
@@ -77,7 +81,9 @@ describe('KeychainService safeStorage Tests', () => {
       const parsed = JSON.parse(encryptArg);
       const entry = parsed[`${testService}:${testAccount}`];
       expect(entry).toBeDefined();
-      expect(Buffer.from(entry.data, 'base64').toString('utf-8')).toBe(testPassword);
+      expect(Buffer.from(entry.data, 'base64').toString('utf-8')).toBe(
+        testPassword
+      );
 
       // Verify the store file was written
       const storeFile = Object.values(mockFs)[0];
@@ -241,7 +247,10 @@ describe('KeychainService safeStorage Tests', () => {
       const calls = [...infoSpy.mock.calls, ...debugSpy.mock.calls];
       const accountValues = calls
         .map((args) => args[1])
-        .filter((ctx): ctx is { account?: string } => ctx != null && typeof ctx === 'object')
+        .filter(
+          (ctx): ctx is { account?: string } =>
+            ctx != null && typeof ctx === 'object'
+        )
         .map((ctx) => ctx.account)
         .filter((v): v is string => typeof v === 'string');
 
@@ -348,9 +357,11 @@ describe('KeychainService safeStorage Tests', () => {
       await keychain.setPassword(testService, testAccount, testPassword);
 
       // Second read should use cache (no additional decrypt call)
-      const decryptCallsBefore = vi.mocked(safeStorage.decryptString).mock.calls.length;
+      const decryptCallsBefore = vi.mocked(safeStorage.decryptString).mock.calls
+        .length;
       await keychain.getPassword(testService, testAccount);
-      const decryptCallsAfter = vi.mocked(safeStorage.decryptString).mock.calls.length;
+      const decryptCallsAfter = vi.mocked(safeStorage.decryptString).mock.calls
+        .length;
 
       expect(decryptCallsAfter).toBe(decryptCallsBefore);
     });

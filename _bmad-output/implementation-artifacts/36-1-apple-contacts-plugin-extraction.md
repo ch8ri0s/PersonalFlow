@@ -323,3 +323,40 @@ src/plugins/apple-contacts/
 ### Completion Notes List
 
 ### File List
+
+**Created:**
+
+- `src/plugins/apple-contacts/index.ts` (plugin entry point)
+- `src/plugins/apple-contacts/services/` (12 service files)
+- `src/plugins/apple-contacts/repositories/` (3 repository files)
+- `src/plugins/apple-contacts/types/AppleContactsSyncService.types.ts`
+- `src/plugins/apple-contacts/native/` (MacContactsBridge, AppleScriptTemplates, helpers/)
+- `src/plugins/apple-contacts/agent/AppleContactsSyncAgent.ts`
+- `src/plugins/apple-contacts/connector/AppleContactsConnector.ts`
+- `src/plugins/apple-contacts/handlers/macContactHandlers.ts`
+
+**Modified:**
+
+- `src/core/composition/legacyBridge.ts` (Apple services → null, managed by plugin)
+- `src/core/composition/types.ts`
+- `src/electron/connectorInit.ts`
+- `src/electron/handlers/registerHandlers.ts`
+- `src/electron/initialization/integration-services.ts`
+- `src/electron/serviceManager.ts`
+- `src/main/index.ts`
+- `src/services/kg/integrations/connectors/index.ts`
+- 30+ test files (import paths updated)
+- `tests/unit/core/composition/legacyBridge.test.ts` (Apple services expected null)
+
+**Deleted:** (moved to plugin)
+
+- All files under the old `src/services/kg/integrations/Apple*`, `MacContacts*`, `ConflictDetection*`, `WriteBackQueue*` paths
+- `src/repositories/AppleSyncStateRepository.ts`, `ChangeQueueRepository.ts`, `WriteBackQueueRepository.ts`
+- `src/electron/native/MacContactsBridge.ts`, `AppleScriptTemplates.ts`, `helpers/`
+- `src/services/kg/agents/AppleContactsSyncAgent.ts`
+- `src/services/kg/integrations/connectors/AppleContactsConnector.ts`
+- `src/electron/handlers/migrated/macContactHandlers.ts`
+
+### Change Log
+
+- 2026-04-16: Implemented Story 36-1 — Apple Contacts Plugin Extraction. Moved 22 source files and updated 30+ test files. Platform-guarded plugin integration with `ElectronConnectorContext`. Zero regressions caused by this story.

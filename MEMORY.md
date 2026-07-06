@@ -4,6 +4,7 @@
 > correction, update MEMORY.md with a rule that prevents repeating the mistake").
 >
 > **How the Facts-First pipeline uses this file — the loop closes here:**
+>
 > - **Feed-back (Frame / Contract beat):** the pipeline reads the lessons below
 >   as a _known-gotchas checklist_ the contract-check gate must clear before code.
 > - **Capture (self-review beat):** at the tail of each slice, any new lesson —
@@ -22,6 +23,7 @@
 ## 2026-06-01 · Story 40.4 (PR #487, native pipeline POC)
 
 ### [ipc/preload] `window.kg.system` is a function, not a namespace
+
 - **Trigger:** exposing a new `kg:<domain>:*` channel to the renderer.
 - **Rule:** `window.kg.system` is already the `kg:system:operation` **function**.
   New system channels expose as `window.kg.<name>()` on the **root** `kg` object
@@ -30,6 +32,7 @@
 - **Evidence:** drift caught + reconciled in the same commit; `contract.md` drift note.
 
 ### [ipc/tests] A new IPC channel turns TWO tests red — reconcile both in the same PR
+
 - **Trigger:** adding any `factory.register({ channel })`.
 - **Rule:** expect (a) `tests/unit/architecture/ipc-contract-integrity.test.ts`
   channel snapshot — update with `vitest -u` and verify the diff is **only** your
@@ -38,6 +41,7 @@
 - **Evidence:** PR #487 — snapshot diff was exactly `+ "kg:system:storageStats"`.
 
 ### [testing] Keep SQLite logic native-module-free so red→green runs without a rebuild
+
 - **Trigger:** unit-testing code that reads SQLite when `better-sqlite3`'s native
   build may be absent (e.g. `npm ci --ignore-scripts`).
 - **Rule:** import `better-sqlite3` as a **type only**, split pure compute from the
@@ -46,6 +50,7 @@
 - **Evidence:** `src/electron/handlers/migrated/storageStats.ts` compute/read split.
 
 ### [conventions] snake_case across IPC, camelCase for the method name
+
 - **Trigger:** defining a data shape that crosses the IPC boundary.
 - **Rule:** payload fields are snake_case (`total_db_bytes`); the renderer-facing
   method is camelCase (`storageStats`). (Reaffirms CLAUDE.md.)
@@ -54,6 +59,7 @@
 ## 2026-06-02 · PR #493 (pipeline scaffolding + CI coverage gate)
 
 ### [sonar] SonarCloud's server enforces SonarJS rules local ESLint omits
+
 - **Trigger:** new code that `npm run lint` passes but Sonar flags (e.g. a new `.sort()`).
 - **Rule:** `eslint .` carries only a subset of `eslint-plugin-sonarjs`; the
   SonarCloud server ruleset is larger. `Array.prototype.sort()` on non-strings
@@ -62,6 +68,7 @@
 - **Evidence:** PR #493 — `diff-coverage.cjs` S2871 Reliability-D gate failure.
 
 ### [ci/coverage] Never run `--coverage` on the blocking renderer test suite
+
 - **Trigger:** wiring a coverage run into a CI job that runs the full renderer
   (happy-dom + `userEvent`) unit suite.
 - **Rule:** v8 coverage instrumentation slows the suite enough that

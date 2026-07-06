@@ -268,7 +268,9 @@ describe('useLinkedInExtensionStatus', () => {
       // React emits a console.error when state is updated on an unmounted
       // component ("Can't perform a React state update..."). Spy so we can
       // assert the hook cleaned up correctly.
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleErrorSpy = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
 
       const { result, unmount } = renderHook(() =>
         useLinkedInExtensionStatus()
@@ -287,7 +289,11 @@ describe('useLinkedInExtensionStatus', () => {
       });
 
       const stateUpdateWarnings = consoleErrorSpy.mock.calls.filter((args) =>
-        args.some((a) => typeof a === 'string' && /can'?t perform a React state update/i.test(a))
+        args.some(
+          (a) =>
+            typeof a === 'string' &&
+            /can'?t perform a React state update/i.test(a)
+        )
       );
       expect(stateUpdateWarnings).toHaveLength(0);
 

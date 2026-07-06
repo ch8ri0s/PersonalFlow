@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { getNodeInitials } from '../ReactFlowGraph';
+import { getNodeInitials } from '../types';
 
 describe('getNodeInitials', () => {
   describe('Contact initials', () => {

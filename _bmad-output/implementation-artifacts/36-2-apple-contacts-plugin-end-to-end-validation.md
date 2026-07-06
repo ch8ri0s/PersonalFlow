@@ -174,15 +174,15 @@ Must be implemented and merged before starting this story:
 
 This story mirrors **Story 34-3 (Gmail End-to-End Validation)**. Read that story file first — its SKIPPED notation pattern, its task structure, and its Dev Agent Record format are the expected template. Key differences for Apple Contacts:
 
-| Dimension              | Gmail (34-3)                 | Apple Contacts (36-2)                                         |
-| ---------------------- | ---------------------------- | ------------------------------------------------------------- |
-| Auth model             | OAuth 2.0 (Google)           | macOS Contacts permission (system dialog)                     |
-| Data flow              | One-way (Gmail → KG)         | Bidirectional (Mac ↔ PersonalFLOW)                            |
-| Native dependencies    | None (HTTP API)              | MacContactsBridge helper process + AppleScript                |
-| Platform constraint    | Cross-platform               | macOS only (requires platform exclusion testing)              |
-| Extra services         | GmailScanService             | ChangeDetector + WriteBackQueue + ConflictDetection + Scheduler |
-| IPC channels           | `kg:gmail:*` (~15)           | `macContacts:*` (23)                                          |
-| Repositories           | None (in-memory only)        | 3 (AppleSyncState, ChangeQueue, WriteBackQueue)               |
+| Dimension           | Gmail (34-3)          | Apple Contacts (36-2)                                           |
+| ------------------- | --------------------- | --------------------------------------------------------------- |
+| Auth model          | OAuth 2.0 (Google)    | macOS Contacts permission (system dialog)                       |
+| Data flow           | One-way (Gmail → KG)  | Bidirectional (Mac ↔ PersonalFLOW)                              |
+| Native dependencies | None (HTTP API)       | MacContactsBridge helper process + AppleScript                  |
+| Platform constraint | Cross-platform        | macOS only (requires platform exclusion testing)                |
+| Extra services      | GmailScanService      | ChangeDetector + WriteBackQueue + ConflictDetection + Scheduler |
+| IPC channels        | `kg:gmail:*` (~15)    | `macContacts:*` (23)                                            |
+| Repositories        | None (in-memory only) | 3 (AppleSyncState, ChangeQueue, WriteBackQueue)                 |
 
 ### Code Review Fixes from Story 36-1 to Validate
 
@@ -313,6 +313,7 @@ Claude Opus 4.6 (1M context)
 ### File List
 
 **Created:**
+
 - `tests/unit/plugins/apple-contacts/AppleContactsPlugin.test.ts` — 12 tests covering plugin lifecycle, platform guard, rollback behavior, and all 36-1 code review fixes
 
 **Modified:** None (validation story; no production code changed).

@@ -41,13 +41,13 @@ each intent line to a mechanical check — that is the whole point.
 
 ## Engine matrix
 
-| Beat | native | openspec (default for spec-given) | bmad (opt-in, greenfield) |
-| --- | --- | --- | --- |
+| Beat           | native                  | openspec (default for spec-given)                          | bmad (opt-in, greenfield)     |
+| -------------- | ----------------------- | ---------------------------------------------------------- | ----------------------------- |
 | Intake / Frame | hand-written `frame.md` | translate given spec → `openspec/specs/` + `/opsx:propose` | `create-prd` + `create-story` |
-| Contract | hand-written scenarios | requirements (RFC-2119) + Given/When/Then | story ACs |
-| Tasks | ad hoc | `tasks.md` | story tasks |
-| Spec↔code sync | manual | `/opsx:archive` merges delta into source-of-truth | story status |
-| Weight | lowest | low · stack-agnostic · brownfield | high |
+| Contract       | hand-written scenarios  | requirements (RFC-2119) + Given/When/Then                  | story ACs                     |
+| Tasks          | ad hoc                  | `tasks.md`                                                 | story tasks                   |
+| Spec↔code sync | manual                  | `/opsx:archive` merges delta into source-of-truth          | story status                  |
+| Weight         | lowest                  | low · stack-agnostic · brownfield                          | high                          |
 
 ## Logical steps on specification reception
 
@@ -65,7 +65,7 @@ requirement links back to the client clause.
 **Phase 2 — Contract-check gate 👤.** Run `/softcom-check`: every requirement →
 `fact` (with a verification method) · `commentary` · `delete`; every no-go names
 a check. **👤 Client clarification loop** on the non-verifiable/ambiguous lines
-*before* code; record an assumptions register. **Lock the contract** (sign-off
+_before_ code; record an assumptions register. **Lock the contract** (sign-off
 per epic, not per story).
 
 **Phase 3 — Slice.** Break the locked spec into one-outcome = one-PR slices
@@ -81,7 +81,7 @@ per epic, not per story).
 automated review all fire with no human → **👤 final review + merge**.
 
 **Phase 6 — Archive & acceptance.** Source-of-truth spec advances; update the
-traceability matrix; the Given/When/Then scenarios *are* the client acceptance script.
+traceability matrix; the Given/When/Then scenarios _are_ the client acceptance script.
 
 **Phase 7 — Change orders / drift.** New spec version → delta proposal →
 `/softcom-check` in drift mode → back to Phase 3. Spec and code always move in the

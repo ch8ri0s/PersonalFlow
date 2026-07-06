@@ -158,9 +158,7 @@ async function runFullTextBypass(ctx: SearchContext): Promise<void> {
 
 // Pure helper — race the hybrid IPC against a fallback timeout. Returns a
 // discriminated union so callers can branch on `kind`.
-function raceHybridAgainstTimeout(
-  ctx: SearchContext
-): Promise<
+function raceHybridAgainstTimeout(ctx: SearchContext): Promise<
   | { kind: 'timeout' }
   | {
       kind: 'result';

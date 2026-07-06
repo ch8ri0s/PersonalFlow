@@ -2,233 +2,252 @@
 /**
  * Knowledge Graph View Component
  *
- * Visualizes entity relationships from the PersonalFlow Knowledge Graph.
- * Integrates with RelationshipService backend for real-time network traversal.
- *
- * Data fetching and graph state are managed by `useGraphData` hook;
- * the raw "show all" fetch lives in `graphDataFetcher.ts`.
+ * Visualizes entity relationships from the PersonalFlow Knowledge Graph
+ * using the Sigma WebGL renderer with expand/collapse interaction.
  */
 
-import React, { useEffect, useRef } from 'react';
-import { ReactFlowGraph } from './ReactFlowGraph';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import type { MultiGraph } from 'graphology';
+import type { GraphData, GraphOptions } from './types';
+import { SigmaGraphCanvas } from './SigmaGraphCanvas';
+import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
+import { GraphLegend } from './GraphLegend';
 import { useUIStore } from '../../stores/uiStore';
-import { useTranslation } from '../../hooks';
-import { useGraphData } from './hooks/useGraphData';
-import { LoadingSpinner } from '../LoadingSpinner';
+import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
+import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
+import type {
+  GraphMirrorState,
+  GraphFilterOptions,
+} from '../../hooks/domain/useExpandCollapseGraph';
 
 interface KnowledgeGraphViewProps {
-  contactId?: string;
-  companyId?: string;
-  entityId?: string; // Direct entity ID from knowledge graph
-  degrees?: number; // Degrees of separation (default: 2)
-  width?: number;
-  height?: number;
-  onBack?: () => void;
-  showObservations?: boolean;
   filterByRelationType?: string[];
-  showAll?: boolean; // Show all entities (not just connected ones)
   // Enhanced filtering options
-  filterByJobTitle?: string; // Filter to show only contacts with specific job title
-  filterByCompany?: string; // Filter to show only contacts at specific company
-  filterByTag?: string[]; // Filter to show only entities with specific tags
-  showOnlyCurrentEmployment?: boolean; // Show only current employment relationships
-  onNodeClick?: (nodeId: string) => void;
+  filterByJobTitle?: string;
+  filterByCompany?: string;
+  filterByTag?: string[];
+  showOnlyCurrentEmployment?: boolean;
+  onNodeClick?: (
+    nodeId: string,
+    nodeLabel?: string,
+    nodeEntityType?: string
+  ) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
-  refreshTrigger?: number;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
-  contactId,
-  companyId,
-  entityId,
-  degrees = 2,
-  width: _width = 800,
-  height: _height = 600,
-  onBack,
-  showObservations: _showObservations = false,
   filterByRelationType,
-  showAll = false,
   filterByJobTitle,
   filterByCompany,
   filterByTag,
   showOnlyCurrentEmployment = false,
   onNodeClick: onNodeClickProp,
   onNodeDoubleClick: onNodeDoubleClickProp,
-  refreshTrigger,
 }) => {
-  const {
-    graphData,
-    loading,
-    error,
-    centerEntityId,
-    graphOptions,
-    setGraphOptions,
-    refetchInferred,
-  } = useGraphData({
-    contactId,
-    companyId,
-    entityId,
-    degrees,
-    filterByRelationType,
-    showAll,
-    filterByJobTitle,
-    filterByCompany,
-    filterByTag,
-    showOnlyCurrentEmployment,
-    refreshTrigger,
-  });
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [sigmaMirrorState, setSigmaMirrorState] =
+    useState<GraphMirrorState | null>(null);
+  // Callback ref for resetToSeedView from SigmaGraphCanvas
+  const resetToSeedRef = useRef<(() => void) | null>(null);
+  // Sigma camera controls ref — wired to GraphControls zoom/reset
+  const cameraRef = useRef<SigmaCameraControls | null>(null);
+  // Graphology graph ref — read-only access for bridge/community attrs
+  const sigmaGraphRef = useRef<MultiGraph | null>(null);
+  // showLabels toggle (local UI state, not tied to the legacy graphOptions)
+  const [showLabels, setShowLabels] = useState(true);
 
-  const [selectedNodeId, setSelectedNodeId] = React.useState<string | null>(
-    null
+  const setGraphStats = useUIStore((state) => state.setGraphStats);
+
+  // Derive seed view mode from the active relation type filter
+  const seedViewMode: GraphSeedMode = filterByRelationType?.includes(
+    'tagged_with'
+  )
+    ? 'tagLinked'
+    : filterByRelationType?.includes('works_at')
+      ? 'workRelationships'
+      : 'allRelationships';
+
+  const { seedNodes } = useGraphSeed({ viewMode: seedViewMode });
+
+  // Legend filter override — set when user clicks an edge type in the legend.
+  const [legendFilterOverride, setLegendFilterOverride] =
+    useState<GraphFilterOptions | null>(null);
+
+  const handleLegendFilterChange = (opts: GraphFilterOptions) => {
+    setLegendFilterOverride((prev) => {
+      const same =
+        JSON.stringify(prev?.filterByRelationType) ===
+        JSON.stringify(opts.filterByRelationType);
+      return same ? null : opts;
+    });
+  };
+
+  // Memoized filter options to avoid new object references on every render.
+  const filterOptions = useMemo(
+    () =>
+      legendFilterOverride
+        ? {
+            filterByRelationType:
+              legendFilterOverride.filterByRelationType ?? filterByRelationType,
+            showOnlyCurrentEmployment,
+            filterByJobTitle,
+            filterByCompany,
+            filterByTag,
+          }
+        : {
+            filterByRelationType,
+            showOnlyCurrentEmployment,
+            filterByJobTitle,
+            filterByCompany,
+            filterByTag,
+          },
+    [
+      legendFilterOverride,
+      filterByRelationType,
+      showOnlyCurrentEmployment,
+      filterByJobTitle,
+      filterByCompany,
+      filterByTag,
+    ]
   );
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const setGraphStats = useUIStore((state) => state.setGraphStats);
-  const { tGraphMode } = useTranslation();
-
-  // Push graph stats to store for sidebar consumption
+  // Push graph stats to store for sidebar consumption.
   useEffect(() => {
-    const entityTypeCounts: Record<string, number> = {};
-    const availableTags: Array<{ id: string; name: string; color?: string }> =
-      [];
-    graphData.nodes.forEach((node) => {
-      const type = node.type || 'unknown';
-      entityTypeCounts[type] = (entityTypeCounts[type] || 0) + 1;
-      if (type === 'Tag') {
-        availableTags.push({
-          id: node.id,
-          name: node.label,
-          color: node.data?.color,
-        });
-      }
-    });
+    if (sigmaMirrorState === null) return;
     setGraphStats({
-      nodeCount: graphData.nodes.length,
-      edgeCount: graphData.edges.length,
-      entityTypeCounts,
-      availableTags,
+      nodeCount: sigmaMirrorState.visibleNodeCount,
+      edgeCount: sigmaMirrorState.visibleEdgeCount,
+      entityTypeCounts: {},
+      availableTags: [],
     });
-  }, [graphData.nodes, graphData.edges, setGraphStats]);
+  }, [sigmaMirrorState, setGraphStats]);
 
-  // Get selected node and connections
-  const selectedNode = selectedNodeId
-    ? graphData.nodes.find((node) => node.id === selectedNodeId)
-    : null;
+  // Compute bridge info for selected node from graphology attributes.
+  // sigmaMirrorState is a dep because it updates after every markBridges call,
+  // making this memo reactive to graph topology changes even though sigmaGraphRef
+  // itself is non-reactive.
+  const bridgeInfo = useMemo(() => {
+    if (!selectedNodeId || !sigmaGraphRef.current) return null;
+    const graph = sigmaGraphRef.current;
+    if (!graph.hasNode(selectedNodeId)) return null;
+    if (graph.getNodeAttribute(selectedNodeId, 'isBridge') !== true)
+      return null;
+    const communityIds = new Set<number>();
+    graph.forEachNeighbor(selectedNodeId, (_neighbor, attrs) => {
+      const cid = attrs.communityId as number | undefined;
+      if (cid != null && cid >= 0) communityIds.add(cid);
+    });
+    return { isBridge: true, communityCount: communityIds.size };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNodeId, sigmaMirrorState]);
 
-  const selectedNodeConnections = selectedNodeId
-    ? graphData.edges
-        .filter(
-          (edge) =>
-            edge.source === selectedNodeId || edge.target === selectedNodeId
-        )
-        .map((edge) => {
-          const connectedNodeId =
-            edge.source === selectedNodeId ? edge.target : edge.source;
-          const connectedNode = graphData.nodes.find(
-            (node) => node.id === connectedNodeId
-          );
+  // Build a minimal GraphNode for NodeDetailsPanel when a node is selected.
+  const selectedNode = useMemo(() => {
+    if (!selectedNodeId || !sigmaGraphRef.current) return null;
+    const graph = sigmaGraphRef.current;
+    if (!graph.hasNode(selectedNodeId)) return null;
+    const label =
+      (graph.getNodeAttribute(selectedNodeId, 'label') as string) ||
+      selectedNodeId;
+    const entityType =
+      (graph.getNodeAttribute(selectedNodeId, 'entityType') as string) ||
+      'Contact';
+    return {
+      id: selectedNodeId,
+      label,
+      type: entityType,
+      data: {
+        entity: {
+          id: selectedNodeId,
+          type: entityType,
+          name: label,
+          properties: {} as Record<string, string | number | boolean>,
+        },
+      },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNodeId, sigmaMirrorState]);
 
-          if (!connectedNode) return null;
-
-          return {
-            node: connectedNode,
-            edge,
-          };
-        })
-        .filter(Boolean)
-    : [];
-
-  // Control handlers
-  const handleZoomIn = () =>
-    setGraphOptions((prev) => ({ ...prev, zoom: (prev.zoom || 1) + 0.2 }));
-  const handleZoomOut = () =>
-    setGraphOptions((prev) => ({
-      ...prev,
-      zoom: Math.max(0.1, (prev.zoom || 1) - 0.2),
-    }));
+  const handleZoomIn = () => cameraRef.current?.zoomIn();
+  const handleZoomOut = () => cameraRef.current?.zoomOut();
   const handleReset = () => {
-    setGraphOptions({
-      centerNodeId: centerEntityId || undefined,
-      showLabels: graphOptions.showLabels,
-    });
+    cameraRef.current?.reset();
     setSelectedNodeId(null);
   };
-  const handleCenterNode = () =>
-    setGraphOptions((prev) => ({
-      ...prev,
-      centerNodeId: centerEntityId || undefined,
-    }));
-  const handleToggleLabels = () =>
-    setGraphOptions((prev) => ({ ...prev, showLabels: !prev.showLabels }));
-  const handleNodeClick = (nodeId: string) => setSelectedNodeId(nodeId);
+  const handleToggleLabels = () => setShowLabels((prev) => !prev);
+  const handleNodeClick = React.useCallback((nodeId: string) => {
+    setSelectedNodeId(nodeId);
+  }, []);
 
-  // Loading state
-  if (loading) {
-    return (
-      <div
-        className="flex flex-col items-center justify-center h-full gap-3"
-        role="status"
-        aria-live="polite"
-      >
-        <LoadingSpinner size="md" centered={false} />
-        <div className="text-sm text-muted-foreground">
-          {tGraphMode('loading')}
-        </div>
-      </div>
-    );
-  }
+  /** Enrich onNodeClick with graph node attributes (label, entityType) */
+  const enrichedNodeClick = useMemo(() => {
+    return (nodeId: string) => {
+      // Always update internal selection state
+      handleNodeClick(nodeId);
+      // Also call parent handler if provided
+      if (onNodeClickProp) {
+        const graph = sigmaGraphRef.current;
+        const label = graph?.hasNode(nodeId)
+          ? (graph.getNodeAttribute(nodeId, 'label') as string) || undefined
+          : undefined;
+        const entityType = graph?.hasNode(nodeId)
+          ? (graph.getNodeAttribute(nodeId, 'entityType') as string) ||
+            undefined
+          : undefined;
+        onNodeClickProp(nodeId, label, entityType);
+      }
+    };
+  }, [onNodeClickProp, handleNodeClick]);
 
-  // Error state
-  if (error) {
-    return (
-      <div
-        className="flex flex-col items-center justify-center h-full gap-3"
-        role="alert"
-      >
-        <div className="text-3xl">⚠️</div>
-        <div className="text-sm text-destructive">{error}</div>
-        {onBack && (
-          <button
-            className="text-sm text-primary hover:underline"
-            onClick={onBack}
-          >
-            {tGraphMode('goBack')}
-          </button>
-        )}
-      </div>
-    );
-  }
+  // Empty GraphData/GraphOptions stubs for SigmaGraphCanvas prop types
+  const emptyData: GraphData = useMemo(() => ({ nodes: [], edges: [] }), []);
+  const graphOptions: GraphOptions = useMemo(
+    () => ({ showLabels }),
+    [showLabels]
+  );
 
   return (
-    <div ref={containerRef} className="w-full h-full">
-      {/* Graph visualization */}
-      <ReactFlowGraph
-        data={graphData}
+    <div className="w-full h-full">
+      <SigmaGraphCanvas
+        data={emptyData}
         options={graphOptions}
-        onNodeClick={onNodeClickProp || handleNodeClick}
+        seedNodes={seedNodes}
+        filterOptions={filterOptions}
+        onNodeClick={enrichedNodeClick}
         onNodeDoubleClick={onNodeDoubleClickProp}
-        onInferredChanged={refetchInferred}
+        onMirrorStateChange={setSigmaMirrorState}
+        resetToSeedRef={resetToSeedRef}
+        cameraRef={cameraRef}
+        graphRef={sigmaGraphRef}
       />
 
-      {/* Controls */}
       <GraphControls
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
         onReset={handleReset}
-        onCenterNode={handleCenterNode}
+        onCenterNode={undefined}
         onToggleLabels={handleToggleLabels}
-        showLabels={!!graphOptions.showLabels}
-        hasCenterNode={!!centerEntityId}
+        showLabels={showLabels}
+        hasCenterNode={false}
+        onResetToSeed={() => resetToSeedRef.current?.()}
+        visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
       />
 
-      {/* Node details */}
+      <GraphLegend
+        standalone
+        filterOptions={filterOptions}
+        onFilterChange={handleLegendFilterChange}
+      />
+
       {selectedNode && (
         <NodeDetailsPanel
           node={selectedNode}
-          connections={selectedNodeConnections as any[]}
+          connections={[]}
           onClose={() => setSelectedNodeId(null)}
+          isBridge={bridgeInfo?.isBridge}
+          communityCount={bridgeInfo?.communityCount}
         />
       )}
     </div>

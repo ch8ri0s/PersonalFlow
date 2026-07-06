@@ -11,7 +11,12 @@ import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
  * Connector source type categories
  */
 export type ConnectorSourceType =
-  'email' | 'social' | 'crm' | 'file' | 'calendar' | 'messaging';
+  | 'email'
+  | 'social'
+  | 'crm'
+  | 'file'
+  | 'calendar'
+  | 'messaging';
 
 /**
  * Authentication method supported by a connector

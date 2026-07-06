@@ -74,7 +74,6 @@ const IntegrationDetailDialog: FC<IntegrationDetailDialogProps> = ({
 }) => {
   const { tCompanies, tSettings, tCommon } = useTranslation();
   const [syncHistory, setSyncHistory] = useState<SyncHistoryEvent[]>([]);
-
   const integrationType = service
     ? serviceIdToIntegrationType[service.id] || service.id
     : '';

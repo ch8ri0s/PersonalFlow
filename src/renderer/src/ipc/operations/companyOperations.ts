@@ -113,10 +113,7 @@ export interface CompanyOperations {
    * Search companies by text query
    * Channel: company:search
    */
-  search: (params: {
-    query: string;
-    limit?: number;
-  }) => Promise<
+  search: (params: { query: string; limit?: number }) => Promise<
     ServiceResult<{
       companies: Company[];
       hasMore: boolean;
@@ -203,9 +200,7 @@ export interface CompanyOperations {
    * Delete orphan companies (no active relationships)
    * Channel: company:deleteOrphans
    */
-  deleteOrphans: (params: {
-    dryRun: boolean;
-  }) => Promise<
+  deleteOrphans: (params: { dryRun: boolean }) => Promise<
     ServiceResult<{
       count: number;
       deleted?: number;

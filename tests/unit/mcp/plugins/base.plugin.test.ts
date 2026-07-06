@@ -4,7 +4,9 @@ vi.mock('zod/v4', async () => {
   const actual = await vi.importActual('zod');
   return { ...actual, default: actual };
 });
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: vi.fn() }));
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
 
 import { BasePlugin } from '../../../../src/mcp/plugins/base.plugin';
 import type { ServiceContainer, ServiceKey } from '../../../../src/mcp/types';

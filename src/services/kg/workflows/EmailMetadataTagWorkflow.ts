@@ -234,7 +234,8 @@ export class EmailMetadataTagWorkflow extends BaseService {
    */
   async runBatch(
     envelopes:
-      AsyncIterable<EmailHeaderEnvelope> | Iterable<EmailHeaderEnvelope>
+      | AsyncIterable<EmailHeaderEnvelope>
+      | Iterable<EmailHeaderEnvelope>
   ): Promise<RunStats> {
     const stats = createEmptyStats();
     const matcher = await this.prepareMatcher();

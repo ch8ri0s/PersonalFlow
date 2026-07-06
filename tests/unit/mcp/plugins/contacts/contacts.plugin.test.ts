@@ -4,7 +4,9 @@ vi.mock('zod/v4', async () => {
   const actual = await vi.importActual('zod');
   return { ...actual, default: actual };
 });
-vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({ McpServer: vi.fn() }));
+vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
+  McpServer: vi.fn(),
+}));
 
 import { ContactsPlugin } from '../../../../../src/mcp/plugins/contacts/contacts.plugin';
 
@@ -43,14 +45,18 @@ describe('ContactsPlugin', () => {
     expect(mock_server.registerTool).toHaveBeenCalledTimes(5);
     expect(mock_server.registerPrompt).toHaveBeenCalledTimes(2);
 
-    const tool_names = mock_server.registerTool.mock.calls.map((c: any) => c[0]);
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(tool_names).toContain('add-contact');
     expect(tool_names).toContain('find-contacts');
     expect(tool_names).toContain('get-contact');
     expect(tool_names).toContain('update-contact');
     expect(tool_names).toContain('add-note');
 
-    const prompt_names = mock_server.registerPrompt.mock.calls.map((c: any) => c[0]);
+    const prompt_names = mock_server.registerPrompt.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(prompt_names).toContain('just-met-someone');
     expect(prompt_names).toContain('who-is-this');
   });

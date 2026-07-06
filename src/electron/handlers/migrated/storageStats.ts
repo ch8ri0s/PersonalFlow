@@ -74,9 +74,9 @@ export function readStorageStats(db: BetterSqlite3.Database): StorageStats {
   const pageSize = db.pragma('page_size', { simple: true }) as number;
   const total_db_bytes = pageCount * pageSize;
 
-  const countRow = db.prepare('SELECT COUNT(*) AS n FROM observations').get() as
-    | { n: number }
-    | undefined;
+  const countRow = db
+    .prepare('SELECT COUNT(*) AS n FROM observations')
+    .get() as { n: number } | undefined;
   const observations_row_count = countRow?.n ?? 0;
 
   const sizeRow = db

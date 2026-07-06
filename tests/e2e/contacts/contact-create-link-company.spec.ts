@@ -28,10 +28,15 @@ async function seedCompany(
   companyName: string
 ): Promise<string> {
   const result = await mainWindow.evaluate(
-    async (name): Promise<{ ok: boolean; companyId?: string; reason?: string }> => {
+    async (
+      name
+    ): Promise<{ ok: boolean; companyId?: string; reason?: string }> => {
       const kg = (window as unknown as { kg?: any }).kg;
       if (!kg?.workflow?.createContact) {
-        return { ok: false, reason: 'window.kg.workflow.createContact missing' };
+        return {
+          ok: false,
+          reason: 'window.kg.workflow.createContact missing',
+        };
       }
       try {
         const r = await kg.workflow.createContact({
@@ -42,13 +47,19 @@ async function seedCompany(
           },
         });
         if (!r?.success || !r?.data?.contact?.id) {
-          return { ok: false, reason: r?.error ?? 'createContact returned failure' };
+          return {
+            ok: false,
+            reason: r?.error ?? 'createContact returned failure',
+          };
         }
         const worksAt = (r.data.created_relations ?? []).find(
           (rel: any) => rel.relation_type === 'works_at'
         );
         if (!worksAt) {
-          return { ok: false, reason: 'works_at relation not found in response' };
+          return {
+            ok: false,
+            reason: 'works_at relation not found in response',
+          };
         }
         // Soft-delete the throwaway contact immediately so it does not
         // show up in the contacts list during the test.
@@ -111,7 +122,9 @@ test.describe('Contact Create + Link Company @regression @contact @create @compa
 
     // Wait for the dropdown to appear and select the first option (the
     // existing "Acme Corp" entity — not the "Create new" option).
-    const dropdown = modal.locator('[data-testid="company-autocomplete-dropdown"]');
+    const dropdown = modal.locator(
+      '[data-testid="company-autocomplete-dropdown"]'
+    );
     await expect(dropdown).toBeVisible({ timeout: 5000 });
 
     // Click the first option that contains the company name text. We prefer
@@ -155,7 +168,9 @@ test.describe('Contact Create + Link Company @regression @contact @create @compa
     // The CompanyTab renders [data-testid="contact-company-name"] when a
     // company is linked, or [data-testid="contact-no-company-empty-state"]
     // when it is not. We assert the company name is present.
-    const companyNameEl = mainWindow.locator('[data-testid="contact-company-name"]');
+    const companyNameEl = mainWindow.locator(
+      '[data-testid="contact-company-name"]'
+    );
     await expect(companyNameEl).toBeVisible({ timeout: 5000 });
     await expect(companyNameEl).toContainText(COMPANY_NAME);
   });

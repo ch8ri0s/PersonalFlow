@@ -83,7 +83,8 @@ describe('update-contact tool', () => {
       emails: ['a@b.com', 'c@d.com'],
     });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock.calls[0][1];
+    const call_args = (mock_services.entityService as any).updateEntity.mock
+      .calls[0][1];
     expect(call_args.properties.emails).toEqual([
       { address: 'a@b.com', type: 'other', is_primary: true },
       { address: 'c@d.com', type: 'other', is_primary: false },
@@ -101,7 +102,8 @@ describe('update-contact tool', () => {
       phones: ['+1111', '+2222'],
     });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock.calls[0][1];
+    const call_args = (mock_services.entityService as any).updateEntity.mock
+      .calls[0][1];
     expect(call_args.properties.phones).toEqual([
       { number: '+1111', type: 'other', is_primary: true },
       { number: '+2222', type: 'other', is_primary: false },
@@ -116,7 +118,8 @@ describe('update-contact tool', () => {
 
     await tool_handler({ id: 'c-1', company: 'Acme' });
 
-    const call_args = (mock_services.entityService as any).updateEntity.mock.calls[0][1];
+    const call_args = (mock_services.entityService as any).updateEntity.mock
+      .calls[0][1];
     expect(call_args.properties).toEqual({ company: 'Acme' });
     expect(call_args.properties).not.toHaveProperty('first_name');
   });

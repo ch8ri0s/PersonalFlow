@@ -275,22 +275,17 @@ export default defineConfig({
         'react-router',
         'react-router-dom',
 
-        // External store sync (needed by zustand, react-i18next, @xyflow/react)
+        // External store sync (needed by zustand, react-i18next)
         // These are CJS modules that MUST be pre-bundled for ESM compatibility
         'use-sync-external-store',
         'use-sync-external-store/shim',
         'use-sync-external-store/shim/with-selector',
 
-        // Zustand modules (dependencies of @xyflow/react)
+        // Zustand modules
         // Must be pre-bundled to fix CJS/ESM compatibility with use-sync-external-store
         'zustand',
         'zustand/vanilla',
         'zustand/traditional',
-
-        // @xyflow/react and dependencies - MUST be pre-bundled for zustand CJS/ESM interop
-        // Cannot be in exclude list when zustand/traditional is used
-        '@xyflow/react',
-        '@xyflow/system',
 
         // i18n (loaded synchronously in App.tsx)
         'i18next',
@@ -321,7 +316,7 @@ export default defineConfig({
         '@tanstack/react-table',
         '@tanstack/react-virtual',
         'lucide-react', // Large icon library - loads with first component using it
-        // NOTE: @xyflow/react and @xyflow/system moved to include for zustand CJS/ESM interop
+        // @xyflow/react removed — Sigma.js is the sole graph renderer
 
         // Development dependencies - never load in dev mode
         'vitest',

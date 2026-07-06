@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Unit tests for useExpandCollapseGraph helper functions.
+ * Focuses on runLayeredLayout and applyMinConnectionsFilter — the two functions
+ * responsible for tag-mode layout and filtering.
+ */
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MultiGraph } from 'graphology';
+import {
+  runLayeredLayout,
+  applyMinConnectionsFilter,
+  countVisibleNodes,
+  countVisibleEdges,
+} from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function makeGraph() {
+  return new MultiGraph();
+}
+
+function addNode(
+  g: MultiGraph,
+  id: string,
+  entityType: string,
+  isSeed = true,
+  hidden = false
+) {
+  g.addNode(id, { entityType, isSeed, hidden, x: 0, y: 0, size: 10 });
+}
+
+function addEdge(
+  g: MultiGraph,
+  from: string,
+  to: string,
+  relationType: string
+) {
+  g.addEdge(from, to, { relationType, hidden: false });
+}
+
+// ── runLayeredLayout ──────────────────────────────────────────────────────────
+
+describe('runLayeredLayout', () => {
+  it('places Tags at positive Y, Contacts at Y=0, Companies at negative Y', () => {
+    const g = makeGraph();
+    addNode(g, 'tag1', 'Tag');
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'co1', 'Company');
+
+    runLayeredLayout(g);
+
+    const tagY = g.getNodeAttribute('tag1', 'y') as number;
+    const contactY = g.getNodeAttribute('c1', 'y') as number;
+    const companyY = g.getNodeAttribute('co1', 'y') as number;
+
+    expect(tagY).toBeGreaterThan(0);
+    expect(contactY).toBe(0);
+    expect(companyY).toBeLessThan(0);
+  });
+
+  it('spreads nodes in the same band horizontally with gap >= 30', () => {
+    const g = makeGraph();
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'c2', 'Contact');
+    addNode(g, 'c3', 'Contact');
+
+    runLayeredLayout(g);
+
+    const xs = ['c1', 'c2', 'c3'].map(
+      (id) => g.getNodeAttribute(id, 'x') as number
+    );
+    xs.sort((a, b) => a - b);
+    // Each adjacent pair must be >= 30 apart
+    expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(30);
+    expect(xs[2] - xs[1]).toBeGreaterThanOrEqual(30);
+  });
+
+  it('skips hidden nodes in layout', () => {
+    const g = makeGraph();
+    addNode(g, 'tag1', 'Tag');
+    addNode(g, 'tag2', 'Tag', true, true); // hidden
+    addNode(g, 'c1', 'Contact');
+
+    runLayeredLayout(g);
+
+    // tag2 should not have been repositioned by layout (stays at 0,0)
+    // tag1 should be at positive Y
+    const tag1Y = g.getNodeAttribute('tag1', 'y') as number;
+    expect(tag1Y).toBeGreaterThan(0);
+  });
+
+  it('places a single-node band at X=0', () => {
+    const g = makeGraph();
+    addNode(g, 'tag1', 'Tag');
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'c2', 'Contact');
+
+    runLayeredLayout(g);
+
+    expect(g.getNodeAttribute('tag1', 'x')).toBe(0);
+  });
+
+  it('Y separation is at least 2000', () => {
+    const g = makeGraph();
+    addNode(g, 'tag1', 'Tag');
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'co1', 'Company');
+
+    runLayeredLayout(g);
+
+    const tagY = g.getNodeAttribute('tag1', 'y') as number;
+    const companyY = g.getNodeAttribute('co1', 'y') as number;
+
+    expect(tagY).toBeGreaterThanOrEqual(2000);
+    expect(companyY).toBeLessThanOrEqual(-2000);
+  });
+});
+
+// ── applyMinConnectionsFilter (tag mode) ──────────────────────────────────────
+
+describe('applyMinConnectionsFilter — tag mode', () => {
+  let g: MultiGraph;
+  let seedIdSet: Set<string>;
+
+  beforeEach(() => {
+    g = makeGraph();
+    // 3 tags, 4 contacts, 2 companies
+    addNode(g, 'tag-vip', 'Tag');
+    addNode(g, 'tag-lead', 'Tag');
+    addNode(g, 'tag-empty', 'Tag'); // no contacts
+
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'c2', 'Contact');
+    addNode(g, 'c3', 'Contact');
+    addNode(g, 'c4', 'Contact'); // not tagged
+
+    addNode(g, 'co1', 'Company');
+    addNode(g, 'co2', 'Company'); // no contacts
+
+    // tagged_with edges: Contact → Tag
+    addEdge(g, 'c1', 'tag-vip', 'tagged_with');
+    addEdge(g, 'c2', 'tag-vip', 'tagged_with');
+    addEdge(g, 'c3', 'tag-lead', 'tagged_with');
+
+    // works_at edges
+    addEdge(g, 'c1', 'co1', 'works_at');
+    addEdge(g, 'c2', 'co1', 'works_at');
+    addEdge(g, 'c3', 'co1', 'works_at');
+
+    seedIdSet = new Set([
+      'tag-vip',
+      'tag-lead',
+      'tag-empty',
+      'c1',
+      'c2',
+      'c3',
+      'c4',
+      'co1',
+      'co2',
+    ]);
+  });
+
+  it('minConnections=0 shows all tags and tagged contacts, hides companies and untagged contacts', () => {
+    // In tag mode, companies are always hidden to prevent camera extent corruption.
+    // Contacts with no tagged_with edge (c4) are also hidden.
+    applyMinConnectionsFilter(g, seedIdSet, 0, true);
+    // 3 tags + c1 + c2 + c3 = 6 visible; c4 (untagged) and co1, co2 hidden
+    expect(countVisibleNodes(g)).toBe(6);
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('c4', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(false); // tag-empty still shows (0 >= 0)
+  });
+
+  it('minConnections=1 hides tags with 0 contacts', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 1, true);
+
+    expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(false);
+  });
+
+  it('minConnections=2 hides tags with < 2 contacts', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 2, true);
+
+    expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false); // 2 contacts
+    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(true); // only 1 contact
+    expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(true); // 0 contacts
+  });
+
+  it('contacts with no visible tag are hidden', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 2, true);
+
+    // c3 connects to tag-lead which is hidden → c3 hidden
+    expect(g.getNodeAttribute('c3', 'hidden')).toBe(true);
+    // c1, c2 connect to tag-vip which is visible → shown
+    expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('c2', 'hidden')).toBe(false);
+  });
+
+  it('companies are always hidden in tag mode (camera extent fix)', () => {
+    // Companies have no tagged_with edges and corrupt graphExtent() if visible.
+    // They must always be hidden at graphology level in tag mode.
+    applyMinConnectionsFilter(g, seedIdSet, 2, true);
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
+
+    // Same for minConnections=0
+    g.forEachNode((id, a) => {
+      if (a.isSeed) g.setNodeAttribute(id, 'hidden', false);
+    });
+    applyMinConnectionsFilter(g, seedIdSet, 0, true);
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
+  });
+
+  it('untagged contact c4 is always hidden in tag mode', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 1, true);
+    // c4 has no tagged_with edge to any visible tag
+    expect(g.getNodeAttribute('c4', 'hidden')).toBe(true);
+  });
+});
+
+// ── countVisibleNodes / countVisibleEdges ─────────────────────────────────────
+
+describe('countVisibleNodes', () => {
+  it('counts only non-hidden nodes', () => {
+    const g = makeGraph();
+    addNode(g, 'n1', 'Contact');
+    addNode(g, 'n2', 'Contact', true, true); // hidden
+    addNode(g, 'n3', 'Company');
+
+    expect(countVisibleNodes(g)).toBe(2);
+  });
+});
+
+describe('countVisibleEdges', () => {
+  it('counts only edges where both endpoints are visible', () => {
+    const g = makeGraph();
+    addNode(g, 'n1', 'Contact');
+    addNode(g, 'n2', 'Tag', true, true); // hidden
+    addNode(g, 'n3', 'Company');
+
+    addEdge(g, 'n1', 'n2', 'tagged_with'); // n2 hidden → shouldn't count
+    addEdge(g, 'n1', 'n3', 'works_at'); // both visible → counts
+
+    expect(countVisibleEdges(g)).toBe(1);
+  });
+
+  it('respects filterByRelationType', () => {
+    const g = makeGraph();
+    addNode(g, 'n1', 'Contact');
+    addNode(g, 'n2', 'Tag');
+    addNode(g, 'n3', 'Company');
+
+    addEdge(g, 'n1', 'n2', 'tagged_with');
+    addEdge(g, 'n1', 'n3', 'works_at');
+
+    expect(countVisibleEdges(g, ['tagged_with'])).toBe(1);
+    expect(countVisibleEdges(g, ['works_at'])).toBe(1);
+    expect(countVisibleEdges(g, ['tagged_with', 'works_at'])).toBe(2);
+  });
+});

@@ -8,20 +8,18 @@ export type {
   GraphData,
   GraphOptions,
 } from './types';
+export { getNodeInitials } from './types';
 
 // Export components
 export { NodeDetailsPanel } from './NodeDetailsPanel';
 export { GraphControls } from './GraphControls';
 export { KnowledgeGraphView } from './KnowledgeGraphView';
-export { ReactFlowGraph } from './ReactFlowGraph';
 export { GraphLegend, ENTITY_COLORS } from './GraphLegend';
 export { EntityContextMenu } from './EntityContextMenu';
 export { EntityDetailsModal } from './EntityDetailsModal';
 export { getEntityIcon } from './entityIcons';
 export { GraphEmptyState } from './GraphEmptyState';
 export { GraphLoadingState } from './GraphLoadingState';
-export { GraphLayoutSelector } from './GraphLayoutSelector';
-export { GraphExportButton } from './GraphExportButton';
-export { GraphSizeWarning } from './GraphSizeWarning';
+export { GraphStatsPanel } from './GraphStatsPanel';
 
 // Import CSS

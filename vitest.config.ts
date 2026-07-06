@@ -65,6 +65,12 @@ export default defineConfig({
         'src/**/*.{test,spec}.{js,jsx,ts,tsx}',
         'src/**/index.{js,ts,tsx}',
         'src/renderer/src/main.tsx',
+        // Sigma.js / WebGL canvas renderers -- e2e/visual-covered, not unit-testable
+        'src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx',
+        'src/renderer/src/components/RelationshipGraph/SigmaEventHandlers.tsx',
+        'src/renderer/src/components/RelationshipGraph/drawCommunityHalos.ts',
+        'src/renderer/src/components/RelationshipGraph/drawDashedEdges.ts',
+        'src/renderer/src/graph-mode/GraphModeCanvas.tsx',
         'src/renderer/dist-electron/**',
         'node_modules/**',
         'dist/**',

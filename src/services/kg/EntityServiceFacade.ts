@@ -217,7 +217,8 @@ export class EntityServiceFacade extends BaseService implements EntityService {
   }): Promise<ServiceResult<Entity>>;
   async updateEntity(
     idOrOptions:
-      string | { id: string; data: EntityUpdateData; userId?: string },
+      | string
+      | { id: string; data: EntityUpdateData; userId?: string },
     updates?: EntityUpdateData | Record<string, unknown>
   ): Promise<ServiceResult<Entity>> {
     // Support both signatures:

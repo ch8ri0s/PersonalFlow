@@ -56,12 +56,16 @@ describe('MaintenancePlugin', () => {
     expect(mock_server.registerTool).toHaveBeenCalledTimes(3);
     expect(mock_server.registerPrompt).toHaveBeenCalledTimes(1);
 
-    const tool_names = mock_server.registerTool.mock.calls.map((c: any) => c[0]);
+    const tool_names = mock_server.registerTool.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(tool_names).toContain('find-duplicates');
     expect(tool_names).toContain('merge-contacts');
     expect(tool_names).toContain('crm-summary');
 
-    const prompt_names = mock_server.registerPrompt.mock.calls.map((c: any) => c[0]);
+    const prompt_names = mock_server.registerPrompt.mock.calls.map(
+      (c: any) => c[0]
+    );
     expect(prompt_names).toContain('weekly-review');
   });
 });

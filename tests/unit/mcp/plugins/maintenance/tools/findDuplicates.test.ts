@@ -47,13 +47,23 @@ describe('find-duplicates tool', () => {
   });
 
   it('runs global scan when no contact_id provided', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockResolvedValue({
+    (
+      mock_services.duplicateDetectionService as any
+    ).scanForDuplicates.mockResolvedValue({
       success: true,
       data: [
         {
           entities: [
-            { id: 'c-1', properties: { first_name: 'Alice', last_name: 'A' }, score: 0.9 },
-            { id: 'c-2', properties: { first_name: 'Alicia', last_name: 'A' }, score: 0.9 },
+            {
+              id: 'c-1',
+              properties: { first_name: 'Alice', last_name: 'A' },
+              score: 0.9,
+            },
+            {
+              id: 'c-2',
+              properties: { first_name: 'Alicia', last_name: 'A' },
+              score: 0.9,
+            },
           ],
         },
       ],
@@ -70,7 +80,9 @@ describe('find-duplicates tool', () => {
   });
 
   it('runs per-contact scan when contact_id provided', async () => {
-    (mock_services.duplicateDetectionService as any).findDuplicatesForEntity.mockResolvedValue({
+    (
+      mock_services.duplicateDetectionService as any
+    ).findDuplicatesForEntity.mockResolvedValue({
       success: true,
       data: [],
     });
@@ -85,7 +97,9 @@ describe('find-duplicates tool', () => {
   });
 
   it('returns error on scan failure', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockResolvedValue({
+    (
+      mock_services.duplicateDetectionService as any
+    ).scanForDuplicates.mockResolvedValue({
       success: false,
       error: 'Index corrupted',
     });
@@ -97,9 +111,9 @@ describe('find-duplicates tool', () => {
   });
 
   it('returns error on exception', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockRejectedValue(
-      new Error('OOM')
-    );
+    (
+      mock_services.duplicateDetectionService as any
+    ).scanForDuplicates.mockRejectedValue(new Error('OOM'));
 
     const result = await tool_handler({});
 
@@ -108,7 +122,9 @@ describe('find-duplicates tool', () => {
   });
 
   it('uses default threshold 0.7', async () => {
-    (mock_services.duplicateDetectionService as any).scanForDuplicates.mockResolvedValue({
+    (
+      mock_services.duplicateDetectionService as any
+    ).scanForDuplicates.mockResolvedValue({
       success: true,
       data: [],
     });

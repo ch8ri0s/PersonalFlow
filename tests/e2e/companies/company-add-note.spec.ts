@@ -112,7 +112,9 @@ test.describe('Company Add Note @regression @company @notes', () => {
     await titleInput.fill('Q1 meeting recap');
 
     // Save the note (submit button enabled once content present)
-    const saveButton = mainWindow.locator('[role="dialog"] button[type="submit"]');
+    const saveButton = mainWindow.locator(
+      '[role="dialog"] button[type="submit"]'
+    );
     await expect(saveButton).toBeEnabled({ timeout: 3000 });
     await saveButton.click();
 

@@ -7,7 +7,11 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
-import { textResponse, errorResponse, mapEntityToContact } from '../../../utils';
+import {
+  textResponse,
+  errorResponse,
+  mapEntityToContact,
+} from '../../../utils';
 
 const inputSchema = {
   id: z.string().describe('Contact entity ID to update'),
@@ -15,20 +19,27 @@ const inputSchema = {
   last_name: z.string().optional().describe('Updated last name'),
   emails: z.array(z.string()).optional().describe('Replace all emails'),
   phones: z.array(z.string()).optional().describe('Replace all phones'),
-  company: z.string().optional().describe('Change company (updates works_at relation)'),
+  company: z
+    .string()
+    .optional()
+    .describe('Change company (updates works_at relation)'),
   job_title: z.string().optional().describe('Updated job title'),
   tags: z.array(z.string()).optional().describe('Replace all tags'),
   linkedin_url: z.string().optional().describe('Updated LinkedIn URL'),
 };
 
 /** Build properties update payload from partial args. */
-function buildUpdatePayload(updates: Omit<z.infer<z.ZodObject<typeof inputSchema>>, 'id'>): Record<string, any> {
+function buildUpdatePayload(
+  updates: Omit<z.infer<z.ZodObject<typeof inputSchema>>, 'id'>
+): Record<string, any> {
   const properties: Record<string, any> = {};
 
-  if (updates.first_name !== undefined) properties.first_name = updates.first_name;
+  if (updates.first_name !== undefined)
+    properties.first_name = updates.first_name;
   if (updates.last_name !== undefined) properties.last_name = updates.last_name;
   if (updates.job_title !== undefined) properties.job_title = updates.job_title;
-  if (updates.linkedin_url !== undefined) properties.linkedin_url = updates.linkedin_url;
+  if (updates.linkedin_url !== undefined)
+    properties.linkedin_url = updates.linkedin_url;
   if (updates.company !== undefined) properties.company = updates.company;
   if (updates.tags !== undefined) properties.tags = updates.tags;
 
@@ -53,15 +64,21 @@ function buildUpdatePayload(updates: Omit<z.infer<z.ZodObject<typeof inputSchema
 
 /** Build the success response for an updated contact entity. */
 function buildUpdateResponse(entity: any): ReturnType<typeof textResponse> {
-  return textResponse({ contact: mapEntityToContact(entity, { phones: true }) });
+  return textResponse({
+    contact: mapEntityToContact(entity, { phones: true }),
+  });
 }
 
-export function registerUpdateContact(server: McpServer, services: ServiceContainer): void {
+export function registerUpdateContact(
+  server: McpServer,
+  services: ServiceContainer
+): void {
   server.registerTool(
     'update-contact',
     {
       title: 'Update Contact',
-      description: 'Update one or more fields on an existing PersonalFLOW contact.',
+      description:
+        'Update one or more fields on an existing PersonalFLOW contact.',
       inputSchema: z.object(inputSchema),
     },
     async (args) => {
@@ -74,12 +91,16 @@ export function registerUpdateContact(server: McpServer, services: ServiceContai
         });
 
         if (!result.success || !result.data) {
-          return errorResponse(`Error updating contact: ${result.error || 'Not found'}`);
+          return errorResponse(
+            `Error updating contact: ${result.error || 'Not found'}`
+          );
         }
 
         return buildUpdateResponse(result.data);
       } catch (error: any) {
-        return errorResponse(`Error: ${error.message || 'Failed to update contact'}`);
+        return errorResponse(
+          `Error: ${error.message || 'Failed to update contact'}`
+        );
       }
     }
   );

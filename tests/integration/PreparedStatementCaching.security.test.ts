@@ -462,20 +462,24 @@ describe('Prepared Statement Caching & Security Fixes', () => {
       // filters must be treated as literal values, never concatenated into SQL.
       const injectionAttempts = [
         "'; DROP TABLE entities; --",
-        "1 OR 1=1",
-        "1; SELECT * FROM sqlite_master",
+        '1 OR 1=1',
+        '1; SELECT * FROM sqlite_master',
       ];
 
       // Ensure query layer rejects or literalizes injection strings without
       // executing them. We assert by counting entities before/after each attempt.
-      const beforeCount = db.prepare('SELECT COUNT(*) as n FROM entities').get() as { n: number };
+      const beforeCount = db
+        .prepare('SELECT COUNT(*) as n FROM entities')
+        .get() as { n: number };
       for (const payload of injectionAttempts) {
         await entityService.queryEntities({
           type: 'Contact',
           properties: { name: payload },
         });
       }
-      const afterCount = db.prepare('SELECT COUNT(*) as n FROM entities').get() as { n: number };
+      const afterCount = db
+        .prepare('SELECT COUNT(*) as n FROM entities')
+        .get() as { n: number };
       expect(afterCount.n).toBe(beforeCount.n);
     });
 

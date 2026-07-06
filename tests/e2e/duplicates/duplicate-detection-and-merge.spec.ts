@@ -42,7 +42,9 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
     await duplicatesPage.clickDuplicatesTab();
 
     // Step 3: Assert the pair is flagged — at least one duplicate card visible.
-    const duplicateCards = mainWindow.locator('[data-testid^="duplicate-card-"]');
+    const duplicateCards = mainWindow.locator(
+      '[data-testid^="duplicate-card-"]'
+    );
     await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
 
     const cardCount = await duplicateCards.count();
@@ -59,7 +61,9 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    const duplicateCards = mainWindow.locator('[data-testid^="duplicate-card-"]');
+    const duplicateCards = mainWindow.locator(
+      '[data-testid^="duplicate-card-"]'
+    );
     await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
 
     // Click the card to open the comparison view.
@@ -98,7 +102,9 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
-    const duplicateCards = mainWindow.locator('[data-testid^="duplicate-card-"]');
+    const duplicateCards = mainWindow.locator(
+      '[data-testid^="duplicate-card-"]'
+    );
     await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
 
     // Step 3: Look up the duplicate group ID for this pair using getGroups,
@@ -112,7 +118,9 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
       // ServiceResult envelope: { success, data: { groups, total } } or direct array
       const groups: Array<{ id: string }> =
         result?.data?.groups ?? result?.groups ?? result ?? [];
-      return Array.isArray(groups) && groups.length > 0 ? (groups[0]?.id ?? '') : '';
+      return Array.isArray(groups) && groups.length > 0
+        ? (groups[0]?.id ?? '')
+        : '';
     });
 
     if (!groupId) {

@@ -57,10 +57,12 @@ describe('get-contact tool', () => {
       success: true,
       data: [],
     });
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue({
-      success: true,
-      data: [],
-    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [],
+      }
+    );
 
     const result = await tool_handler({ id: 'c-1' });
     const data = JSON.parse(result.content[0].text);
@@ -96,15 +98,19 @@ describe('get-contact tool', () => {
           relation_type: 'knows',
           from_entity_id: 'c-1',
           to_entity_id: 'c-2',
-          to_entity: { properties: { first_name: 'Pierre', last_name: 'Martin' } },
+          to_entity: {
+            properties: { first_name: 'Pierre', last_name: 'Martin' },
+          },
           properties: { context: 'College' },
         },
       ],
     });
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue({
-      success: true,
-      data: [],
-    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [],
+      }
+    );
 
     const result = await tool_handler({ id: 'c-1' });
     const data = JSON.parse(result.content[0].text);
@@ -124,10 +130,12 @@ describe('get-contact tool', () => {
       success: true,
       data: [],
     });
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue({
-      success: true,
-      data: [{ to_entity_id: 'note-1' }],
-    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [{ to_entity_id: 'note-1' }],
+      }
+    );
     (mock_services.entityService as any).getEntitiesByIds.mockResolvedValue({
       success: true,
       data: [{ id: 'note-1', properties: { file_path: '/notes/note1.md' } }],
@@ -150,10 +158,12 @@ describe('get-contact tool', () => {
     (mock_services.relationshipService as any).getRelations.mockRejectedValue(
       new Error('DB error')
     );
-    (mock_services.relationshipService as any).queryRelations.mockResolvedValue({
-      success: true,
-      data: [],
-    });
+    (mock_services.relationshipService as any).queryRelations.mockResolvedValue(
+      {
+        success: true,
+        data: [],
+      }
+    );
 
     const result = await tool_handler({ id: 'c-1' });
     const data = JSON.parse(result.content[0].text);

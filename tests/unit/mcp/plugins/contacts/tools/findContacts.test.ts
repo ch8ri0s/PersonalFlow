@@ -46,7 +46,11 @@ describe('find-contacts tool', () => {
         {
           entity: {
             id: 'c-1',
-            properties: { first_name: 'Marie', last_name: 'Dupont', company: 'Acme' },
+            properties: {
+              first_name: 'Marie',
+              last_name: 'Dupont',
+              company: 'Acme',
+            },
           },
         },
       ],
@@ -86,8 +90,18 @@ describe('find-contacts tool', () => {
     (mock_services.searchService as any).search.mockResolvedValue({
       success: true,
       data: [
-        { entity: { id: 'c-1', properties: { first_name: 'A', company: 'Acme' } } },
-        { entity: { id: 'c-2', properties: { first_name: 'B', company: 'Beta' } } },
+        {
+          entity: {
+            id: 'c-1',
+            properties: { first_name: 'A', company: 'Acme' },
+          },
+        },
+        {
+          entity: {
+            id: 'c-2',
+            properties: { first_name: 'B', company: 'Beta' },
+          },
+        },
       ],
     });
 

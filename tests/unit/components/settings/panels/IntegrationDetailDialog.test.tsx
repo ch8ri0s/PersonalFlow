@@ -18,6 +18,7 @@ vi.mock('lucide-react', () => ({
   AlertTriangle: (props: any) => (
     <div data-testid="alert-triangle-icon" {...props} />
   ),
+  Trash2: (props: any) => <div data-testid="trash2-icon" {...props} />,
 }));
 
 // Mock UI components

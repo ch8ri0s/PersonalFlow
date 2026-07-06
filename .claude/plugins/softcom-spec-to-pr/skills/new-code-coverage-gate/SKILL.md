@@ -29,12 +29,12 @@ Copy it to your repo's `scripts/` and add: `"coverage:diff": "node scripts/diff-
 
 ## Knobs (env or flags)
 
-| Var / flag | Default | Meaning |
-| --- | --- | --- |
-| `--base` / `DIFF_COVERAGE_BASE` | `origin/dev` | diff base (use the PR base SHA in CI) |
-| `--min` / `DIFF_COVERAGE_MIN` | `80` | minimum % of changed lines covered |
-| `DIFF_COVERAGE_ENFORCE` | unset | `1` = exit 1 below threshold (block); otherwise observe (exit 0) |
-| `DIFF_COVERAGE_STRICT` | unset | `1` = fail when an in-scope changed file is absent from lcov |
+| Var / flag                      | Default      | Meaning                                                          |
+| ------------------------------- | ------------ | ---------------------------------------------------------------- |
+| `--base` / `DIFF_COVERAGE_BASE` | `origin/dev` | diff base (use the PR base SHA in CI)                            |
+| `--min` / `DIFF_COVERAGE_MIN`   | `80`         | minimum % of changed lines covered                               |
+| `DIFF_COVERAGE_ENFORCE`         | unset        | `1` = exit 1 below threshold (block); otherwise observe (exit 0) |
+| `DIFF_COVERAGE_STRICT`          | unset        | `1` = fail when an in-scope changed file is absent from lcov     |
 
 Scope mirrors typical `coverage.include`/`exclude`; adjust the `INCLUDE_RE` /
 `EXCLUDE_RE` constants at the top of the script for your repo (e.g. exclude thin
@@ -55,19 +55,19 @@ test suite.** v8 coverage instrumentation slows a full renderer (happy-dom +
 `waitFor` timeouts). Pattern:
 
 ```yaml
-  coverage-gate:
-    needs: [quality]
-    if: github.event_name == 'pull_request'
-    continue-on-error: true            # observe — never blocks
-    steps:
-      - uses: actions/checkout@v5
-        with: { fetch-depth: 0 }        # full history for the diff
-      - run: npm ci && npm run rebuild:node
-      - run: npm run test:ci -- --coverage --retry=1 || true   # lcov even if tests flake
-      - run: npm run coverage:diff
-        env:
-          DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
-          DIFF_COVERAGE_MIN: '80'
+coverage-gate:
+  needs: [quality]
+  if: github.event_name == 'pull_request'
+  continue-on-error: true # observe — never blocks
+  steps:
+    - uses: actions/checkout@v5
+      with: { fetch-depth: 0 } # full history for the diff
+    - run: npm ci && npm run rebuild:node
+    - run: npm run test:ci -- --coverage --retry=1 || true # lcov even if tests flake
+    - run: npm run coverage:diff
+      env:
+        DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
+        DIFF_COVERAGE_MIN: '80'
 ```
 
 The blocking `tests` job stays uninstrumented. `lcov` is emitted regardless of

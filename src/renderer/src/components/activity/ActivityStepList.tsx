@@ -76,7 +76,12 @@ export const ActivityStepList: React.FC<ActivityStepListProps> = ({
     const isCurrent = !isActivityCompleted && i === activity.completedStages;
 
     let status:
-      'completed' | 'running' | 'pending' | 'failed' | 'cancelled' | 'skipped';
+      | 'completed'
+      | 'running'
+      | 'pending'
+      | 'failed'
+      | 'cancelled'
+      | 'skipped';
     if (isStageCompleted) {
       status = 'completed';
     } else if (isCurrent) {

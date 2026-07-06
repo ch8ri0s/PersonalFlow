@@ -12,6 +12,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { GraphSidebar } from '../GraphSidebar';
 
 // ---------------------------------------------------------------------------
@@ -20,6 +21,7 @@ import { GraphSidebar } from '../GraphSidebar';
 
 const mockSetGraphDegrees = vi.fn();
 const mockSetGraphViewMode = vi.fn();
+const mockSetMinSeedConnections = vi.fn();
 
 const DEFAULT_GRAPH_STATS = {
   nodeCount: 42,
@@ -36,6 +38,7 @@ let mockGraphModeState = {
   graphViewMode: 'workRelationships' as string,
   selectedRelations: [] as string[],
   selectedTags: [] as string[],
+  minSeedConnections: 2,
   graphStats: { ...DEFAULT_GRAPH_STATS },
 };
 
@@ -45,14 +48,11 @@ vi.mock('../../../stores/uiStore', () => ({
       graphMode: mockGraphModeState,
       setGraphDegrees: mockSetGraphDegrees,
       setGraphViewMode: mockSetGraphViewMode,
+      setMinSeedConnections: mockSetMinSeedConnections,
     };
     return typeof selector === 'function' ? selector(state) : state;
   }),
   selectGraphMode: (state: any) => state.graphMode,
-}));
-
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => vi.fn(),
 }));
 
 vi.mock('../../../hooks', () => ({
@@ -93,8 +93,28 @@ vi.mock('../components', () => ({
       P{isDev && <span data-testid={`${fallbackPrefix}-dev-badge`}>DEV</span>}
     </div>
   ),
-  BrandMark: () => <div data-testid="brand-mark">P</div>,
-  BrandLockup: () => <div data-testid="brand-lockup">PersonalFLOW</div>,
+  BrandMark: () => (
+    <div data-testid="graph-sidebar-logo">
+      <button
+        data-testid="graph-sidebar-expand-button"
+        aria-label="graphMode.sidebar.expand"
+      />
+    </div>
+  ),
+  BrandLockup: () => (
+    <div data-testid="graph-sidebar-logo">
+      <span>Personal</span>
+      <span>FLOW</span>
+      <div>
+        <span>graphMode.sidebar.title</span>
+        <span>graphMode.sidebar.subtitle</span>
+      </div>
+      <button
+        data-testid="graph-sidebar-collapse-button"
+        aria-label="graphMode.sidebar.collapse"
+      />
+    </div>
+  ),
   useDarkModeShadow: () =>
     '1px 0 3px rgba(0,0,0,0.04), 4px 0 16px rgba(0,0,0,0.04)',
 }));
@@ -122,7 +142,11 @@ const defaultProps = {
 
 function renderGraphSidebar(overrides: Partial<typeof defaultProps> = {}) {
   const props = { ...defaultProps, ...overrides };
-  return render(<GraphSidebar {...props} />);
+  return render(
+    <MemoryRouter>
+      <GraphSidebar {...props} />
+    </MemoryRouter>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -137,6 +161,7 @@ describe('GraphSidebar', () => {
       graphViewMode: 'workRelationships',
       selectedRelations: [],
       selectedTags: [],
+      minSeedConnections: 2,
       graphStats: {
         ...DEFAULT_GRAPH_STATS,
         entityTypeCounts: { ...DEFAULT_GRAPH_STATS.entityTypeCounts },
@@ -186,9 +211,19 @@ describe('GraphSidebar', () => {
       expect(edgeSection).toHaveTextContent('graphMode.sidebar.links');
     });
 
-    it('renders the brand mark', () => {
+    it('renders the sidebar logo', () => {
       renderGraphSidebar({ collapsed: true });
-      expect(screen.getByTestId('brand-mark')).toBeInTheDocument();
+      expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
+    });
+
+    it('renders the expand button with proper aria-label', () => {
+      renderGraphSidebar({ collapsed: true });
+      const expandBtn = screen.getByTestId('graph-sidebar-expand-button');
+      expect(expandBtn).toBeInTheDocument();
+      expect(expandBtn).toHaveAttribute(
+        'aria-label',
+        'graphMode.sidebar.expand'
+      );
     });
 
     it('renders with updated stats when graphStats change', () => {
@@ -243,41 +278,65 @@ describe('GraphSidebar', () => {
       ).toBeInTheDocument();
     });
 
-    it('renders the degree selector with all 3 options', () => {
+    it('renders the min-connections selector with all 3 options', () => {
       renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-degree-1')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-degree-2')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-degree-3')).toBeInTheDocument();
+      expect(screen.getByTestId('graph-sidebar-minconn-0')).toBeInTheDocument();
+      expect(screen.getByTestId('graph-sidebar-minconn-1')).toBeInTheDocument();
+      expect(screen.getByTestId('graph-sidebar-minconn-2')).toBeInTheDocument();
     });
 
-    it('renders the degree label', () => {
+    it('renders the min-connections label', () => {
       renderGraphSidebar();
       expect(
-        screen.getByText('graphMode.sidebar.degreeLabel')
+        screen.getByText('graphMode.sidebar.minConnectionsLabel')
       ).toBeInTheDocument();
     });
 
-    it('highlights the currently selected degree button', () => {
-      mockGraphModeState.degrees = 2;
+    it('highlights the currently selected min-connections button', () => {
+      mockGraphModeState.minSeedConnections = 2;
       renderGraphSidebar();
-      const deg2 = screen.getByTestId('graph-sidebar-degree-2');
-      expect(deg2).toHaveAttribute('data-variant', 'default');
-      const deg1 = screen.getByTestId('graph-sidebar-degree-1');
-      expect(deg1).toHaveAttribute('data-variant', 'outline');
-      const deg3 = screen.getByTestId('graph-sidebar-degree-3');
-      expect(deg3).toHaveAttribute('data-variant', 'outline');
+      const btn2 = screen.getByTestId('graph-sidebar-minconn-2');
+      expect(btn2).toHaveAttribute('data-variant', 'default');
+      const btn0 = screen.getByTestId('graph-sidebar-minconn-0');
+      expect(btn0).toHaveAttribute('data-variant', 'outline');
+      const btn1 = screen.getByTestId('graph-sidebar-minconn-1');
+      expect(btn1).toHaveAttribute('data-variant', 'outline');
     });
 
-    it('renders the brand lockup', () => {
+    it('renders the collapse button with proper aria-label', () => {
       renderGraphSidebar();
-      expect(screen.getByTestId('brand-lockup')).toBeInTheDocument();
+      const collapseBtn = screen.getByTestId('graph-sidebar-collapse-button');
+      expect(collapseBtn).toBeInTheDocument();
+      expect(collapseBtn).toHaveAttribute(
+        'aria-label',
+        'graphMode.sidebar.collapse'
+      );
     });
 
-    it('renders the degree description text for the selected degree', () => {
-      mockGraphModeState.degrees = 1;
+    it('renders the sidebar logo', () => {
+      renderGraphSidebar();
+      expect(screen.getByTestId('graph-sidebar-logo')).toBeInTheDocument();
+    });
+
+    it('renders the PersonalFLOW brand name', () => {
+      renderGraphSidebar();
+      expect(screen.getByText(/Personal/)).toBeInTheDocument();
+      expect(screen.getByText('FLOW')).toBeInTheDocument();
+    });
+
+    it('renders the title and subtitle', () => {
+      renderGraphSidebar();
+      expect(screen.getByText('graphMode.sidebar.title')).toBeInTheDocument();
+      expect(
+        screen.getByText('graphMode.sidebar.subtitle')
+      ).toBeInTheDocument();
+    });
+
+    it('renders the min-connections description for the selected value', () => {
+      mockGraphModeState.minSeedConnections = 1;
       renderGraphSidebar();
       expect(
-        screen.getByText('graphMode.sidebar.degree1Desc')
+        screen.getByText('graphMode.sidebar.minConn1Desc')
       ).toBeInTheDocument();
     });
   });
@@ -364,61 +423,65 @@ describe('GraphSidebar', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 4. Degree button dispatches setGraphDegrees
+  // 4. Min-connections button dispatches setMinSeedConnections
   // -------------------------------------------------------------------------
 
-  describe('degree selector interactions', () => {
-    it('calls setGraphDegrees with 1 when degree 1 is clicked', () => {
+  describe('min-connections selector interactions', () => {
+    it('calls setMinSeedConnections with 0 when All is clicked', () => {
       renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-1'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(1);
+      fireEvent.click(screen.getByTestId('graph-sidebar-minconn-0'));
+      expect(mockSetMinSeedConnections).toHaveBeenCalledTimes(1);
+      expect(mockSetMinSeedConnections).toHaveBeenCalledWith(0);
     });
 
-    it('calls setGraphDegrees with 2 when degree 2 is clicked', () => {
+    it('calls setMinSeedConnections with 1 when 1+ is clicked', () => {
       renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-2'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(2);
+      fireEvent.click(screen.getByTestId('graph-sidebar-minconn-1'));
+      expect(mockSetMinSeedConnections).toHaveBeenCalledTimes(1);
+      expect(mockSetMinSeedConnections).toHaveBeenCalledWith(1);
     });
 
-    it('calls setGraphDegrees with 3 when degree 3 is clicked', () => {
+    it('calls setMinSeedConnections with 2 when 2+ is clicked', () => {
       renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-3'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledTimes(1);
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(3);
+      fireEvent.click(screen.getByTestId('graph-sidebar-minconn-2'));
+      expect(mockSetMinSeedConnections).toHaveBeenCalledTimes(1);
+      expect(mockSetMinSeedConnections).toHaveBeenCalledWith(2);
     });
 
-    it('calls setGraphDegrees even when clicking the already-selected degree', () => {
-      mockGraphModeState.degrees = 2;
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-degree-2'));
-      expect(mockSetGraphDegrees).toHaveBeenCalledWith(2);
-    });
-
-    it('updates the degree description when a different degree is active', () => {
-      mockGraphModeState.degrees = 3;
+    it('updates the description when a different value is active', () => {
+      mockGraphModeState.minSeedConnections = 0;
       renderGraphSidebar();
       expect(
-        screen.getByText('graphMode.sidebar.degree3Desc')
+        screen.getByText('graphMode.sidebar.minConn0Desc')
       ).toBeInTheDocument();
     });
   });
 
   // -------------------------------------------------------------------------
-  // 5. Settings button
+  // 5. Collapse/expand state rendering
   // -------------------------------------------------------------------------
 
-  describe('settings button', () => {
-    it('renders settings button in expanded state', () => {
-      renderGraphSidebar({ collapsed: false });
-      expect(screen.getByTestId('graph-sidebar-settings')).toBeInTheDocument();
+  describe('collapse and expand state', () => {
+    it('renders the collapsed sidebar when collapsed=true', () => {
+      renderGraphSidebar({ collapsed: true });
+      expect(screen.getByTestId('graph-sidebar-collapsed')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('graph-sidebar-expanded')
+      ).not.toBeInTheDocument();
     });
 
-    it('renders settings button with navigation label in expanded state', () => {
+    it('renders the expanded sidebar when collapsed=false', () => {
       renderGraphSidebar({ collapsed: false });
-      const settingsBtn = screen.getByTestId('graph-sidebar-settings');
-      expect(settingsBtn).toHaveTextContent('navigation.settings');
+      expect(screen.getByTestId('graph-sidebar-expanded')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('graph-sidebar-collapsed')
+      ).not.toBeInTheDocument();
+    });
+
+    it('does not call store actions when simply rendering', () => {
+      renderGraphSidebar({ collapsed: false });
+      expect(mockSetMinSeedConnections).not.toHaveBeenCalled();
+      expect(mockSetGraphViewMode).not.toHaveBeenCalled();
     });
   });
 

@@ -20,81 +20,78 @@
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 
-test(
-  'Gmail onboarding entry renders OAuth CTA and returns cleanly when declined @regression @workflows @onboarding @gmail',
-  async ({ mainWindow }) => {
-    // ── Block any OAuth navigation before interacting with the UI ──────────
-    await mainWindow.route('**/oauth2/**', (route) => route.abort());
-    await mainWindow.route('**/accounts.google.com/**', (route) =>
-      route.abort()
-    );
+test('Gmail onboarding entry renders OAuth CTA and returns cleanly when declined @regression @workflows @onboarding @gmail', async ({
+  mainWindow,
+}) => {
+  // ── Block any OAuth navigation before interacting with the UI ──────────
+  await mainWindow.route('**/oauth2/**', (route) => route.abort());
+  await mainWindow.route('**/accounts.google.com/**', (route) => route.abort());
 
-    // ── Reset onboarding state so Welcome screen renders ───────────────────
-    // The mainWindow fixture has already bypassed onboarding (step=2, done=true).
-    // Reset the DB and the localStorage cache, then hard-reload so the
-    // module-level in-memory cache is cleared too.
-    await mainWindow.evaluate(async () => {
-      await globalThis.kg.user.updateOnboarding(0, false);
-      globalThis.localStorage.removeItem('personalflow:onboarding_status');
-    });
-    await mainWindow.reload();
-    await mainWindow.waitForLoadState('domcontentloaded');
-    await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
+  // ── Reset onboarding state so Welcome screen renders ───────────────────
+  // The mainWindow fixture has already bypassed onboarding (step=2, done=true).
+  // Reset the DB and the localStorage cache, then hard-reload so the
+  // module-level in-memory cache is cleared too.
+  await mainWindow.evaluate(async () => {
+    await globalThis.kg.user.updateOnboarding(0, false);
+    globalThis.localStorage.removeItem('personalflow:onboarding_status');
+  });
+  await mainWindow.reload();
+  await mainWindow.waitForLoadState('domcontentloaded');
+  await mainWindow.locator('#root:not(:empty)').waitFor({ timeout: 15_000 });
 
-    // ── Assert Welcome screen is visible ───────────────────────────────────
-    // The language-selector button is unique to the Welcome page (not present
-    // in AppLayout) and is the most reliable render indicator. Same pattern as
-    // onboarding-welcome-screen.spec.ts.
-    const languageSelector = mainWindow.locator(
-      '[data-testid="language-selector"]'
-    );
-    await expect(languageSelector).toBeVisible({ timeout: 15_000 });
-    await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
+  // ── Assert Welcome screen is visible ───────────────────────────────────
+  // The language-selector button is unique to the Welcome page (not present
+  // in AppLayout) and is the most reliable render indicator. Same pattern as
+  // onboarding-welcome-screen.spec.ts.
+  const languageSelector = mainWindow.locator(
+    '[data-testid="language-selector"]'
+  );
+  await expect(languageSelector).toBeVisible({ timeout: 15_000 });
+  await expect(mainWindow).toHaveURL(/\/welcome/, { timeout: 5_000 });
 
-    // ── Click the Gmail path option ────────────────────────────────────────
-    // The Gmail button uses aria-label={t('onboarding.welcome.gmailPath.title')}
-    // which resolves to "Connect Gmail" in English.
-    const gmailPathButton = mainWindow.getByRole('button', {
-      name: /Connect Gmail/i,
-    });
-    await expect(gmailPathButton).toBeVisible({ timeout: 5_000 });
-    await gmailPathButton.click();
+  // ── Click the Gmail path option ────────────────────────────────────────
+  // The Gmail button uses aria-label={t('onboarding.welcome.gmailPath.title')}
+  // which resolves to "Connect Gmail" in English.
+  const gmailPathButton = mainWindow.getByRole('button', {
+    name: /Connect Gmail/i,
+  });
+  await expect(gmailPathButton).toBeVisible({ timeout: 5_000 });
+  await gmailPathButton.click();
 
-    // ── Assert GmailOnboarding screen renders on the explanation step ──────
-    const gmailOnboarding = mainWindow.locator(
-      '[data-testid="gmail-onboarding"]'
-    );
-    await expect(gmailOnboarding).toBeVisible({ timeout: 10_000 });
+  // ── Assert GmailOnboarding screen renders on the explanation step ──────
+  const gmailOnboarding = mainWindow.locator(
+    '[data-testid="gmail-onboarding"]'
+  );
+  await expect(gmailOnboarding).toBeVisible({ timeout: 10_000 });
 
-    const explanationStep = mainWindow.locator(
-      '[data-testid="gmail-onboarding-explanation"]'
-    );
-    await expect(explanationStep).toBeVisible({ timeout: 5_000 });
+  const explanationStep = mainWindow.locator(
+    '[data-testid="gmail-onboarding-explanation"]'
+  );
+  await expect(explanationStep).toBeVisible({ timeout: 5_000 });
 
-    // ── Assert the OAuth CTA button is visible ─────────────────────────────
-    // Do NOT click it — that would open the system browser and hit Google.
-    const oauthCta = mainWindow.locator('[data-testid="gmail-connect-button"]');
-    await expect(oauthCta).toBeVisible();
-    await expect(oauthCta).toBeEnabled();
+  // ── Assert the OAuth CTA button is visible ─────────────────────────────
+  // Do NOT click it — that would open the system browser and hit Google.
+  const oauthCta = mainWindow.locator('[data-testid="gmail-connect-button"]');
+  await expect(oauthCta).toBeVisible();
+  await expect(oauthCta).toBeEnabled();
 
-    // ── Decline: click "Back to Welcome" ──────────────────────────────────
-    // The back button has aria-label={t('onboarding.gmail.backToWelcome')}
-    // which resolves to "Back to Welcome" in English.
-    const backButton = mainWindow.getByRole('button', {
-      name: /Back to Welcome/i,
-    });
-    await expect(backButton).toBeVisible({ timeout: 5_000 });
-    await backButton.click();
+  // ── Decline: click "Back to Welcome" ──────────────────────────────────
+  // The back button has aria-label={t('onboarding.gmail.backToWelcome')}
+  // which resolves to "Back to Welcome" in English.
+  const backButton = mainWindow.getByRole('button', {
+    name: /Back to Welcome/i,
+  });
+  await expect(backButton).toBeVisible({ timeout: 5_000 });
+  await backButton.click();
 
-    // ── Assert Welcome screen is visible again ────────────────────────────
-    await mainWindow.waitForURL(/\/welcome/, { timeout: 10_000 });
-    await expect(languageSelector).toBeVisible({ timeout: 5_000 });
+  // ── Assert Welcome screen is visible again ────────────────────────────
+  await mainWindow.waitForURL(/\/welcome/, { timeout: 10_000 });
+  await expect(languageSelector).toBeVisible({ timeout: 5_000 });
 
-    // ── Assert onboarding state is unchanged (not completed) ─────────────
-    // getOnboarding returns ServiceResult<{ completed: boolean; step: number }>
-    const status = await mainWindow.evaluate(async () =>
-      globalThis.kg.user.getOnboarding()
-    );
-    expect(status.data?.completed).toBe(false);
-  }
-);
+  // ── Assert onboarding state is unchanged (not completed) ─────────────
+  // getOnboarding returns ServiceResult<{ completed: boolean; step: number }>
+  const status = await mainWindow.evaluate(async () =>
+    globalThis.kg.user.getOnboarding()
+  );
+  expect(status.data?.completed).toBe(false);
+});

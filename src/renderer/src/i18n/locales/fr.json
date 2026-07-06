@@ -2994,13 +2994,44 @@
       "expand": "Développer le panneau latéral",
       "degree1Label": "Niveau 1",
       "degree2Label": "Niveau 2",
-      "degree3Label": "Niveau 3"
+      "degree3Label": "Niveau 3",
+      "minConnectionsLabel": "Connexions min.",
+      "minConn0Label": "Tous",
+      "minConn1Label": "1+",
+      "minConn2Label": "2+",
+      "minConn0Desc": "Afficher tous les nœuds",
+      "minConn1Desc": "Au moins 1 connexion",
+      "minConn2Desc": "Au moins 2 connexions"
     },
     "legend": {
       "title": "Types d'entités",
       "contact": "Contact",
       "company": "Entreprise",
-      "tag": "Tag"
+      "tag": "Tag",
+      "worksAtCurrent": "Travaille à (actuel)",
+      "worksAtFormer": "Travaille à (ancien)",
+      "taggedWith": "Tagué avec",
+      "social": "Connaît / Social",
+      "bridge": "Contact pont",
+      "community": "Halo communautaire"
+    },
+    "hint": {
+      "expandInstruction": "Cliquez sur un contact pour explorer ses connexions",
+      "dismiss": "Fermer l'indice"
+    },
+    "error": {
+      "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."
+    },
+    "details": {
+      "close": "Fermer les détails"
+    },
+    "controls": {
+      "resetToSeed": "Revenir à la vue initiale",
+      "hideLabels": "Masquer les étiquettes",
+      "showLabels": "Afficher les étiquettes"
+    },
+    "warning": {
+      "largeGraph": "Graphe large — les performances peuvent varier"
     },
     "help": {
       "title": "Aide du graphe",

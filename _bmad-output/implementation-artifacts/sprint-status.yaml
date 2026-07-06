@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 57 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 55 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -514,13 +514,13 @@ development_status:
   epic-54-retrospective: optional
 
   # Epic 55: Freshness Cockpit (6 stories)
-  epic-55: backlog
-  55-1-last-verified-at-a-real-verification-timestamp: backlog
-  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: backlog
-  55-3-staleness-everywhere-it-matters: backlog
-  55-4-interaction-timestamps-from-gmail-and-calendar: backlog
-  55-5-sort-by-last-interaction-becomes-real: backlog
-  55-6-job-change-hints-from-email-domains: backlog
+  epic-55: in-progress
+  55-1-last-verified-at-a-real-verification-timestamp: ready-for-dev
+  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: ready-for-dev
+  55-3-staleness-everywhere-it-matters: ready-for-dev
+  55-4-interaction-timestamps-from-gmail-and-calendar: ready-for-dev
+  55-5-sort-by-last-interaction-becomes-real: ready-for-dev
+  55-6-job-change-hints-from-email-domains: ready-for-dev
   epic-55-retrospective: optional
 
   # Epic 56: Queryable Career History (3 stories)

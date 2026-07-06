@@ -1,7 +1,7 @@
 {
   "model": "onnx-community/gemma-3-1b-it-ONNX (dtype: q4)",
-  "git_sha": "ae964f1403d51a0965feeb909bb0d098d17e3f02",
-  "generated_at": "2026-07-06T17:07:26.712Z",
+  "git_sha": "0bb87386bf169770253c5c845bae98fa91e0a382",
+  "generated_at": "2026-07-06T18:42:38.472Z",
   "fixtures_total": 42,
   "metrics": {
     "extraction_f1": {
@@ -17,7 +17,7 @@
       "fixtures": 12
     },
     "linkedin_text_field_accuracy": {
-      "score": 0.5417,
+      "score": 0.4583,
       "fixtures": 6
     }
   },

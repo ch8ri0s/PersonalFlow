@@ -1,6 +1,6 @@
 # Story 51.1: Prompt Eval Harness — Baseline the Current Prompts
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

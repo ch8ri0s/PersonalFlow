@@ -74,6 +74,11 @@ q4 model is **not bit-reproducible**, so scores within the tolerance band are
 NOT regressions and no assertion is a hard equality on raw model text. Run
 outputs (`out/`) are git-ignored; only the baseline is version-controlled.
 
+Observed cross-run variance: the three 12-fixture metrics reproduced exactly
+across back-to-back runs, but the 6-fixture `linkedin_text_field_accuracy`
+moved ±0.08 (two field flips at 1/24 granularity). Story 51.7 should size the
+ratchet tolerance per metric — small-N metrics need a wider band than ±0.05.
+
 ## Hermeticity
 
 `npm run eval:prompts` never touches the network: the provider forces

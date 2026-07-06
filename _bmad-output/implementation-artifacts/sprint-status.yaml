@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 54 stories created (batch 50-59 complete)
+last_updated: 2026-07-06 # story-creation loop: Epic 59 done — full 50-59 batch complete
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -544,11 +544,11 @@ development_status:
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)
-  epic-59: backlog
-  59-1-validation-spike-and-consent-flow: backlog
-  59-2-connections-snapshot-into-source-records: backlog
-  59-3-snapshot-to-snapshot-job-change-diff: backlog
-  59-4-cadence-and-consent-lifecycle: backlog
+  epic-59: in-progress
+  59-1-validation-spike-and-consent-flow: ready-for-dev
+  59-2-connections-snapshot-into-source-records: ready-for-dev
+  59-3-snapshot-to-snapshot-job-change-diff: ready-for-dev
+  59-4-cadence-and-consent-lifecycle: ready-for-dev
   epic-59-retrospective: optional
 
   # Epic 60: Parallel Connector Plugin & On-Demand Contact Research (5 stories)

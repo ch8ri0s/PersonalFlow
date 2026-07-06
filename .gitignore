@@ -267,3 +267,16 @@ tests/e2e-extension/.build/
 .scratch/
 .gstack/
 .context/
+
+# Root debris guards (Epic 58 — Repo Truth / Context Hygiene)
+# Lint/analysis output dumps — never commit (multi-MB, every root glob pays for them)
+/lint-unused-vars.json
+*.lint.json
+# Ad-hoc test-run output at repo root (distinct from the tracked tests/e2e-* dirs)
+/test-results/
+# Stray dev screenshots dropped at repo root (root-anchored so tracked assets/,
+# src/**/assets, tests/e2e screenshots & visual-baselines stay tracked)
+/storybook-*.png
+/*-screenshot.png
+# Convention: one-off root scripts (emergency-patch.js, test-*.js probes) do NOT
+# belong at the repo root — put throwaway probes in scripts/ or tests/, not here.

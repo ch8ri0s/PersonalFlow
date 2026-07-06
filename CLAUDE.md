@@ -4,11 +4,11 @@ This file provides guidance to Claude Code when working with PersonalFLOW.
 
 ## Product Overview
 
-PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure (3 core tables: entities, relations, observations).
+PersonalFLOW is a **privacy-focused desktop CRM** using **Knowledge Graph-first architecture**. All data lives as entities and relationships in a graph structure whose core is **entities, relations, observations** (plus satellite tables — enumerate `src/database/migrations/` for the full schema).
 
-**Stack**: Electron 41 + React 19 + TypeScript 5.9 + SQLite + Tailwind 4 + shadcn/ui + Zod 4 + Vitest 4 + i18next
+**Stack**: Electron + React + TypeScript + SQLite + Tailwind + shadcn/ui + Zod + Vitest + i18next. Version truth is **`package.json`** — never trust hardcoded versions in prose (they drift; e.g. current majors are Electron 42 / TS 6, not older numbers a doc may cite).
 
-**Architecture**: 7 service facades + factory-pattern IPC handlers (43 files) + repository pattern
+**Architecture**: service facades + factory-pattern IPC handlers + repository pattern — enumerate `src/electron/handlers/migrated/` for the handler set rather than trusting a file count.
 
 > Full vision: [`/docs/00-vision/`](/docs/00-vision/) | Architecture: [`/docs/02-epics/00-overview.md`](/docs/02-epics/00-overview.md)
 
@@ -51,6 +51,16 @@ import { EntityService } from '../services/kg/EntityServiceFacade'; // Tests: im
 
 Functions with >4 parameters must use an options object (ESLint `max-params` rule, max 5).
 
+## Source-of-Truth Map (trust in this order)
+
+When code and prose disagree, trust the code path named here — not a count, a snapshot, or an older doc. Enumerate directories; never trust a hardcoded file count.
+
+- **Schema** → `src/database/migrations/` is canonical (enumerate the directory — don't trust a count). The root `knowledge-graph-schema.sql` is **DEAD/removed** (it described a schema that never ran — wrong table names, columns, and type enum); never read it.
+- **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/electron/ai-worker/index.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system.
+- **Dedup thresholds** → `src/services/kg/workflows/deduplication/config/DeduplicationConfig.ts` is canonical (auto-merge `0.93` / review `0.65`); any other value in the tree is a legacy default.
+- **Merge semantics** → `src/services/kg/workflows/merge/MergeOperationsService.ts` decides the stored VALUES; `src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts` only writes provenance rows — the two can disagree, and the MergeOperationsService result wins for stored values.
+- **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
+
 ## Architecture
 
 ### Service Layer
@@ -79,7 +89,7 @@ Functions with >4 parameters must use an options object (ESLint `max-params` rul
 ### IPC Handlers (Factory Pattern)
 
 ```
-/src/electron/handlers/migrated/   # 35 files + contact/ (8 files)
+/src/electron/handlers/migrated/   # enumerate this dir + contact/ — don't trust a count
   entityHandlers, relationHandlers, searchHandlers, settingsHandlers,
   userHandlers, intelligenceHandlers, contactWorkflowHandlers,
   duplicateHandlers, mergeHandlers, gmailHandlers, linkedinHandlers,
@@ -114,7 +124,7 @@ Plugins access core services ONLY through `IPluginContext` — direct imports fr
 ### Database
 
 ```
-/src/database/migrations/          # 32 migration files
+/src/database/migrations/          # enumerate this dir — canonical schema, don't trust a count
 ```
 
 ### AI/LLM (Local-First)

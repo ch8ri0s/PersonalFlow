@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Public facade for the Transformers.js wrapper. Composes the seven
+ * Public facade for the Transformers.js wrapper. Composes the six
  * sub-services (pipeline manager, embedding, text generation, entity
- * extraction, sender classification, duplication analysis, vector search)
- * and delegates each public method to the right one.
+ * extraction, sender classification, duplication analysis) and delegates
+ * each public method to the right one.
+ *
+ * Vector similarity search previously lived here (`findSimilar`, backed by
+ * an in-memory linear scan over all embedded entities) but has been
+ * superseded by the `vec_entities` sqlite-vec KNN index — see
+ * `EntityRepositoryFacade.findSimilar` / `EntityQueryRepository.findSimilar`.
  *
  * Phase 2.1a split — replaces the monolithic `TransformersService` class
  * (916 LOC) with a thin facade + per-concern modules. The legacy file
@@ -30,7 +35,6 @@ import { TextGenerationService } from './text/TextGenerationService';
 import { EntityExtractionService } from './extraction/EntityExtractionService';
 import { SenderClassificationService } from './extraction/SenderClassificationService';
 import { DuplicationAnalysisService } from './extraction/DuplicationAnalysisService';
-import { VectorSearchService } from './search/VectorSearchService';
 
 const DEFAULT_CONFIG: TransformersConfig = {
   useLocalModels: true,
@@ -48,7 +52,6 @@ export class TransformersFacade extends BaseService {
   private readonly entityExtractionService: EntityExtractionService;
   private readonly senderClassificationService: SenderClassificationService;
   private readonly duplicationAnalysisService: DuplicationAnalysisService;
-  private readonly vectorSearchService: VectorSearchService;
 
   constructor(db: IDatabaseAccess, config?: Partial<TransformersConfig>) {
     super('TransformersService', db as any);
@@ -72,7 +75,6 @@ export class TransformersFacade extends BaseService {
     this.duplicationAnalysisService = new DuplicationAnalysisService(
       this.textGenerationService
     );
-    this.vectorSearchService = new VectorSearchService(entityRepo);
   }
 
   protected async initializeService(): Promise<void> {
@@ -125,10 +127,6 @@ export class TransformersFacade extends BaseService {
     entity: Entity
   ): Promise<ServiceResult<EmbeddingResult>> {
     return this.embeddingService.generateEntityEmbedding(entity);
-  }
-
-  findSimilar(embedding: Float32Array, limit?: number, threshold?: number) {
-    return this.vectorSearchService.findSimilar(embedding, limit, threshold);
   }
 
   analyzeForDuplication(entity1Text: string, entity2Text: string) {

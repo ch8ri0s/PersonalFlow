@@ -141,6 +141,7 @@ dev-app-update.yml
 test-data/
 playwright-report/
 tests/e2e-results/
+test-results/
 
 # Documentation (optional - commit if needed)
 *_REPORT.md
@@ -267,3 +268,5 @@ tests/e2e-extension/.build/
 .scratch/
 .gstack/
 .context/
+.serena/
+.gbrain-source

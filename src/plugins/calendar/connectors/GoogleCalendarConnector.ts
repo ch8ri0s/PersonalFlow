@@ -377,7 +377,11 @@ export class GoogleCalendarConnector implements ICalendarConnector {
       {
         type: 'Integration',
         is_current: true,
-        properties: { provider: 'gmail' },
+        // Filter by status:'connected' (mirrors Gmail's
+        // getConnectedIntegrationId) so that with multiple gmail Integration
+        // entities we resolve the connected one — not an unordered entities[0]
+        // that may point at a stale/disconnected id with no keychain token.
+        properties: { provider: 'gmail', status: 'connected' },
       },
       { limit: 1 }
     );

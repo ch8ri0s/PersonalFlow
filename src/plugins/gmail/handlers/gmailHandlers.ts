@@ -104,6 +104,29 @@ export function registerGmailHandlers(
         };
       }
 
+      // The entity flag says 'connected', but it can go stale if the keychain
+      // token was cleared out-of-band. Verify a usable credential actually
+      // exists before reporting connected — otherwise the renderer shows a
+      // dead "Connected" integration with a Refresh button that can only fail.
+      // Short-circuiting here also avoids a futile refresh (and its error
+      // noise) on every status poll. getValidAccessToken/refreshTokens have
+      // already reconciled the entity to 'disconnected' in this case.
+      if (
+        gmailService.hasStoredCredentials &&
+        !(await gmailService.hasStoredCredentials(integration.id))
+      ) {
+        return {
+          success: true,
+          data: {
+            connected: false,
+            authenticated: false,
+            reason: 'Reconnect required',
+            integration_id: integration.id,
+            email: integration.properties?.user_email,
+          },
+        };
+      }
+
       // Check OAuth tokens and last scan timestamp in parallel
 
       const [authResult, scanTimestampResult] = await Promise.all([

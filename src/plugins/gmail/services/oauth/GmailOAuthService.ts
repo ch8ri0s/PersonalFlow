@@ -345,6 +345,10 @@ export class GmailOAuthService {
       // Get current tokens from keychain
       const currentTokens = await this.tokenStore.get(integration_id);
       if (!currentTokens) {
+        // Keychain blob is gone but the entity may still be flagged
+        // 'connected' — reconcile so the UI prompts a reconnect instead of
+        // offering a Refresh that can never succeed.
+        await this.reconcileMissingCredentials(integration_id);
         throw new Error('No tokens found in keychain');
       }
 
@@ -423,6 +427,51 @@ export class GmailOAuthService {
   }
 
   /**
+   * True when a usable OAuth credential exists in the keychain for this
+   * integration — the blob is present and still carries an access or refresh
+   * token. Unlike {@link isAuthenticated}, a near-expiry access token still
+   * counts as connected because the refresh token can mint a new one. Used to
+   * verify a stale `status:'connected'` entity flag against real keychain
+   * state, so the UI does not advertise "connected" after the token vanishes.
+   */
+  async hasStoredCredentials(integration_id: string): Promise<boolean> {
+    try {
+      const tokens = await this.tokenStore.get(integration_id);
+      return !!tokens && (!!tokens.access_token || !!tokens.refresh_token);
+    } catch (error) {
+      logger.error('Gmail credential presence check error:', error as Error);
+      return false;
+    }
+  }
+
+  /**
+   * Reconcile a stale `status:'connected'` Integration entity when its
+   * keychain token has vanished (OS keychain reset, external revoke, etc.).
+   * Without this, {@link GmailService.isConnected} and the integrations UI
+   * keep advertising "connected" while every token fetch / refresh fails.
+   * Flipping the entity to 'disconnected' makes the UI prompt a reconnect.
+   */
+  private async reconcileMissingCredentials(
+    integration_id: string
+  ): Promise<void> {
+    try {
+      await this.entityService.updateEntity(integration_id, {
+        status: 'disconnected',
+        disconnected_at: new Date(),
+      });
+      logger.warn(
+        'Gmail credentials missing — integration marked disconnected',
+        { integration_id: integration_id.substring(0, 8) + '...' }
+      );
+    } catch (error) {
+      logger.error(
+        'Failed to reconcile missing Gmail credentials',
+        error as Error
+      );
+    }
+  }
+
+  /**
    * Disconnect Gmail integration
    */
   async disconnect(integration_id: string): Promise<ServiceResult<void>> {
@@ -469,6 +518,9 @@ export class GmailOAuthService {
       // Get tokens from keychain
       const tokens = await this.tokenStore.get(integration_id);
       if (!tokens) {
+        // Keychain blob is gone but the entity may still be flagged
+        // 'connected' — reconcile so status surfaces a reconnect prompt.
+        await this.reconcileMissingCredentials(integration_id);
         throw new Error('No tokens found in keychain');
       }
 

@@ -27,7 +27,6 @@ export function toLegacyServices(electron: ElectronServices): Services {
     opikService: electron.integrations.opikService as any,
 
     // AI Process Management
-    aiProcessManager: electron.intelligence.aiProcessManager as any,
     llmRegistry: electron.intelligence.llmRegistry as any,
     aiProviderManager: electron.intelligence.aiProviderManager as any,
 

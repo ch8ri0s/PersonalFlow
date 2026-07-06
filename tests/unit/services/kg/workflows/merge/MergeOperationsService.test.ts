@@ -30,7 +30,7 @@ function createMockRelationshipService() {
           (r) =>
             r.from_entity_id === entityId || r.to_entity_id === entityId
         );
-        return { data: entityRelations, error: null };
+        return { success: true, data: entityRelations };
       }
     ),
 
@@ -40,7 +40,7 @@ function createMockRelationshipService() {
         _to: string,
         _type: string
       ): Promise<ServiceResult<boolean>> => {
-        return { data: false, error: null };
+        return { success: true, data: false };
       }
     ),
 
@@ -59,12 +59,12 @@ function createMockRelationshipService() {
           properties: options.properties,
           is_current: true,
         };
-        return { data: newRelation, error: null };
+        return { success: true, data: newRelation };
       }
     ),
 
     deleteRelation: vi.fn(async (_id: string): Promise<ServiceResult<void>> => {
-      return { data: undefined, error: null };
+      return { success: true, data: undefined };
     }),
 
     updateRelation: vi.fn(
@@ -76,7 +76,7 @@ function createMockRelationshipService() {
         if (relation) {
           Object.assign(relation, updates);
         }
-        return { data: relation || null, error: null };
+        return { success: true, data: relation || null };
       }
     ),
   };
@@ -395,6 +395,86 @@ describe('MergeOperationsService', () => {
       expect(result.data!.transferred_count).toBe(2);
       expect(result.data!.transferred_email_ids).toContain('email-dup1');
       expect(result.data!.transferred_email_ids).toContain('email-dup2');
+    });
+  });
+
+  describe('failure paths (merge atomicity)', () => {
+    const representativeId = 'contact-rep';
+    const duplicateId = 'contact-dup1';
+    const emailRelation = {
+      id: 'rel-1',
+      from_entity_id: duplicateId,
+      to_entity_id: 'email-1',
+      relation_type: 'has_email',
+      properties: { value: 'john@example.com' },
+      is_current: true,
+    };
+
+    it('does not delete the original relation when re-create fails (selective merge)', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.createRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'insert failed',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(/Failed to transfer relation rel-1/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed delete of the original relation (selective merge)', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.deleteRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'delete failed',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          ['email-1'],
+          []
+        )
+      ).rejects.toThrow(/Failed to delete original relation rel-1/);
+    });
+
+    it('does not delete the original relation when re-create fails (transferEntityRelations)', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.createRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'insert failed',
+      });
+
+      await expect(
+        service.transferEntityRelations(duplicateId, representativeId)
+      ).rejects.toThrow(/Failed to transfer relation rel-1/);
+
+      expect(mockRelationshipService.deleteRelation).not.toHaveBeenCalled();
+    });
+
+    it('propagates a failed delete of an unselected relation', async () => {
+      mockRelationshipService._setRelations([emailRelation]);
+      mockRelationshipService.deleteRelation.mockResolvedValueOnce({
+        success: false,
+        error: 'delete failed',
+      });
+
+      await expect(
+        service.mergeRelationsSelectively(
+          representativeId,
+          [duplicateId],
+          [], // email NOT selected -> delete path
+          []
+        )
+      ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
     });
   });
 });

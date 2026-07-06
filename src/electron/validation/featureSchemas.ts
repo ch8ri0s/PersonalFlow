@@ -76,26 +76,6 @@ export const contactEnhanceSchema = z.object({
     .optional(),
 });
 
-// ===== METRICS OPERATION SCHEMAS =====
-export const metricsGetAllSchema = z.object({}).optional();
-
-export const metricsExportPrometheusSchema = z.object({}).optional();
-
-export const metricsExportJSONSchema = z.object({}).optional();
-
-export const metricsGetSchema = z.object({
-  name: z.string().min(1),
-  labels: z.record(z.string(), z.any()).optional().default({}),
-});
-
-export const metricsResetSchema = z.object({}).optional();
-
-export const metricsResetMetricSchema = z.object({
-  name: z.string().min(1),
-});
-
-export const metricsGetSummarySchema = z.object({}).optional();
-
 // ===== PRIVACY/CONSENT SCHEMAS (Story 6-4) =====
 const integrationTypeSchema = z.enum(['gmail', 'mac_contacts', 'linkedin']);
 
@@ -299,16 +279,6 @@ export const companySchemas = {
 export const contactIntelligenceSchemas = {
   autoTag: contactAutoTagSchema,
   enhance: contactEnhanceSchema,
-};
-
-export const metricsSchemas = {
-  getAll: metricsGetAllSchema,
-  exportPrometheus: metricsExportPrometheusSchema,
-  exportJSON: metricsExportJSONSchema,
-  get: metricsGetSchema,
-  reset: metricsResetSchema,
-  resetMetric: metricsResetMetricSchema,
-  getSummary: metricsGetSummarySchema,
 };
 
 export const privacySchemas = {

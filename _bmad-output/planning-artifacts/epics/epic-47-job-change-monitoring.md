@@ -3,7 +3,7 @@ epicNumber: 47
 title: 'VIP Job-Change Monitoring (Parallel)'
 status: 'draft'
 dependencies:
-  - 46 # Parallel Connector Plugin — foundation stories only (46.1 connection, 46.2 ledger); NOT the research UI
+  - 60 # Parallel Connector Plugin — foundation stories only (60.1 connection, 60.2 ledger); NOT the research UI
 relatedEpics:
   - 9 # Mac Contacts Sync — FR48 change-detection concept precedent
   - 11 # Relationship Intelligence — consumer of job-change signals
@@ -18,11 +18,11 @@ authoredAt: '2026-06-10'
 Users can place selected VIP contacts under standing job-change watch: the system tracks exactly those contacts (primary mechanism: Parallel Monitor watches, validated by spike), checks for detection events on a battery-friendly schedule, and surfaces detected job changes as cited, confidence-scored suggestions — accepting one updates the contact's career history through the existing works_at/formerly_at timeline patterns. Monitoring is pausable per contact and globally, hard-bounded by the spend cap, and consent never outlives its subject.
 
 **FRs covered:** FR-PE12 through FR-PE16 (defined inline below), FR-PE17 (monitoring costs), FR-PE18 (watch auto-pause at spend cap)
-**NFRs covered:** NFR-PE1 through NFR-PE11 — defined in `epic-46-parallel-contact-research.md`; they apply to this epic in full
-**Hard dependencies:** Epic 46 **foundation stories only** (connector plugin, key + consent, audit, cost ledger + spend cap, suggestion landing zone) — NOT the research preview/flow UI; Epic 47 work can start in parallel once Epic 46's foundation lands
-**Mechanism note:** First story is a validation spike — the Parallel Monitor API (GA'd recently) is the primary mechanism; scheduled Task-API batch re-research over the watchlist is the sanctioned fallback. Both implementations live behind the plugin-internal detection interface (see Epic 46 vendor isolation note), so the mechanism choice never leaks outside the plugin.
-**Go/no-go gate:** Rollout is informed by Epic 46's local acceptance-rate metric on research suggestions (see Epic 46 design principles).
-**Standalone check:** ✅ Builds only on shipped Epic 46 foundation; requires nothing from future epics.
+**NFRs covered:** NFR-PE1 through NFR-PE11 — defined in `epic-60-parallel-contact-research.md`; they apply to this epic in full
+**Hard dependencies:** Epic 60 **foundation stories only** (connector plugin, key + consent, audit, cost ledger + spend cap, suggestion landing zone) — NOT the research preview/flow UI; Epic 47 work can start in parallel once Epic 60's foundation lands
+**Mechanism note:** First story is a validation spike — the Parallel Monitor API (GA'd recently) is the primary mechanism; scheduled Task-API batch re-research over the watchlist is the sanctioned fallback. Both implementations live behind the plugin-internal detection interface (see Epic 60 vendor isolation note), so the mechanism choice never leaks outside the plugin.
+**Go/no-go gate:** Rollout is informed by Epic 60's local acceptance-rate metric on research suggestions (see Epic 60 design principles).
+**Standalone check:** ✅ Builds only on shipped Epic 60 foundation; requires nothing from future epics.
 
 ### Functional Requirements (this epic)
 
@@ -32,7 +32,7 @@ FR-PE14: The system periodically checks for detection events on a background sch
 FR-PE15: Detected job changes surface as AI suggestions with confidence indicators and citations; accepting a job change updates employment relations using existing career-history patterns (works_at → formerly_at transition, new position record)
 FR-PE16: Users can pause and resume monitoring globally or per contact without losing the watchlist
 FR-PE17 (scoped): Monitoring costs appear in the shared cost ledger, displayed separately from research costs
-FR-PE18 (scoped): Reaching the monthly spend cap auto-pauses watches with a user notification; cap mechanics are defined in Epic 46
+FR-PE18 (scoped): Reaching the monthly spend cap auto-pauses watches with a user notification; cap mechanics are defined in Epic 60
 
 ---
 
@@ -43,7 +43,7 @@ I want a validated job-change detection mechanism behind a plugin-internal inter
 So that the remaining Epic 47 stories build on a proven mechanism that can be swapped without any change leaking outside the plugin.
 
 **FRs covered:** FR-PE13 (detection interface + mechanism decision)
-**Depends on:** Epic 46 foundation stories (46.1 connection, 46.2 ledger) — not the research UI
+**Depends on:** Epic 60 foundation stories (60.1 connection, 60.2 ledger) — not the research UI
 
 **Acceptance Criteria:**
 
@@ -63,7 +63,7 @@ So that the remaining Epic 47 stories build on a proven mechanism that can be sw
 **Given** both evaluations
 **When** the mechanism decision is made
 **Then** it is recorded as an ADR in `docs/architecture-decisions/` with the cost comparison
-**And** the ADR records the designated vendor swap candidates from the Epic 46 vendor-isolation note: primary **Exa** (deep-reasoning search with `output_schema` + citations; Monitors at $15/1k requests, webhook-first so polling adaptation required; note their /research/v1 → /search migration as API-churn risk), secondary the no-new-vendor Epic 29 piggyback (Claude/OpenAI web-search tools + Task-batch re-research); B2B data-broker APIs remain explicitly rejected
+**And** the ADR records the designated vendor swap candidates from the Epic 60 vendor-isolation note: primary **Exa** (deep-reasoning search with `output_schema` + citations; Monitors at $15/1k requests, webhook-first so polling adaptation required; note their /research/v1 → /search migration as API-churn risk), secondary the no-new-vendor Epic 29 piggyback (Claude/OpenAI web-search tools + Task-batch re-research); B2B data-broker APIs remain explicitly rejected
 **And** the chosen implementation passes a live test detecting at least one known job change
 **And** no UI changes ship in this story
 
@@ -76,7 +76,7 @@ I want to mark specific contacts for job-change watching,
 So that standing monitoring applies to exactly the people I chose and no one else.
 
 **FRs covered:** FR-PE12, FR-PE5 (consent entries for watch toggles)
-**Depends on:** Epic 46 foundation stories (46.1 connection); independent of Story 47.1
+**Depends on:** Epic 60 foundation stories (60.1 connection); independent of Story 47.1
 
 **Acceptance Criteria:**
 

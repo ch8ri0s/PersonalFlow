@@ -470,6 +470,144 @@ describe('VirtualizedContactTable', () => {
     expect(checkboxes.length).toBeGreaterThan(0);
   });
 
+  describe('Row selection keyed by entity id (regression)', () => {
+    // Regression coverage for: row selection used to be keyed by
+    // page-relative row index (TanStack's default `getRowId` behavior).
+    // VirtualizedContactTable now passes `getRowId={(contact) => contact.id}`
+    // to VirtualizedDataTable, so selection must track the contact's id and
+    // stay correct even when the underlying row order changes.
+
+    it('should report selected ids (not row indices) via onSelectedIdsChange', () => {
+      const onSelectedIdsChange = vi.fn();
+      render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      // Select Jane Smith — id '2', second row (page-relative index 1).
+      const janeCheckbox = screen.getByTestId(
+        'virtualized-contact-table-select-2'
+      );
+      fireEvent.click(janeCheckbox);
+
+      expect(onSelectedIdsChange).toHaveBeenCalledWith(['2']);
+    });
+
+    it('should keep selection attached to the same contact after row order changes', () => {
+      const { rerender } = render(
+        <MemoryRouter>
+          <VirtualizedContactTable {...defaultProps} />
+        </MemoryRouter>
+      );
+
+      // Select Jane Smith (id '2'), currently the second row.
+      fireEvent.click(screen.getByTestId('virtualized-contact-table-select-2'));
+
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-2')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).not.toBeChecked();
+
+      // Re-render with the same contacts but swapped order. With the old
+      // index-keyed selection, whatever contact now sits at row index 1
+      // (John, id '1') would incorrectly appear selected. With id-keyed
+      // selection, Jane (id '2') must remain the selected one regardless
+      // of position.
+      rerender(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            contacts={[mockContacts[1], mockContacts[0]]}
+          />
+        </MemoryRouter>
+      );
+
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-2')
+      ).toBeChecked();
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).not.toBeChecked();
+    });
+
+    it('should clear selection when the server-side page changes', () => {
+      const onSelectedIdsChange = vi.fn();
+      const { rerender } = render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 0, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByTestId('virtualized-contact-table-select-1'));
+      expect(onSelectedIdsChange).toHaveBeenLastCalledWith(['1']);
+
+      // Simulate the parent advancing to the next server page.
+      rerender(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 1, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      expect(onSelectedIdsChange).toHaveBeenLastCalledWith([]);
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).not.toBeChecked();
+    });
+
+    it('should not clear selection when contacts data changes without a page change', () => {
+      const onSelectedIdsChange = vi.fn();
+      const { rerender } = render(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 0, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByTestId('virtualized-contact-table-select-1'));
+      expect(onSelectedIdsChange).toHaveBeenLastCalledWith(['1']);
+
+      // Same page, e.g. a background refresh — selection should survive.
+      rerender(
+        <MemoryRouter>
+          <VirtualizedContactTable
+            {...defaultProps}
+            totalContacts={100}
+            serverPagination={{ pageIndex: 0, pageSize: 20 }}
+            onServerPaginationChange={vi.fn()}
+            onSelectedIdsChange={onSelectedIdsChange}
+          />
+        </MemoryRouter>
+      );
+
+      expect(
+        screen.getByTestId('virtualized-contact-table-select-1')
+      ).toBeChecked();
+    });
+  });
+
   it('should render avatar initials correctly', () => {
     render(
       <MemoryRouter>

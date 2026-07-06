@@ -158,9 +158,7 @@ export class SemanticSearchService extends BaseService {
         queryEmbedding,
         {
           limit: options.limit || 20,
-          distanceThreshold: options.similarity_threshold
-            ? 1 / options.similarity_threshold - 1
-            : undefined,
+          similarityThreshold: options.similarity_threshold,
           entityType: options.entity_types?.[0], // Use first type if multiple specified
         }
       );

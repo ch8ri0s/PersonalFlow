@@ -18,7 +18,7 @@ const mockToast = {
   loading: vi.fn(),
   dismiss: vi.fn(),
 };
-vi.mock('../../../src/renderer/src/hooks/useToast', () => ({
+vi.mock('../../../src/renderer/src/hooks/app/useToast', () => ({
   useToast: () => mockToast,
 }));
 

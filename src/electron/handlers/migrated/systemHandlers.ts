@@ -95,6 +95,14 @@ export function registerSystemHandlers(
   });
 
   // ===== SUBSCRIBE TO CHANGES =====
+  // NOTE: This is an intentional no-op acknowledgement, not a real per-client
+  // subscription registry. Change notifications are NOT filtered per
+  // subscription — every renderer window receives every `kg:change` broadcast
+  // (see kgChangeBroadcast.ts) and filters locally by entity type in
+  // UnifiedDataSubscriptionManager. This handler exists so the renderer's
+  // subscribe/unsubscribe bookkeeping (reference counting per entity type)
+  // has a backend call to await; the returned `subscriptionId` is a fixed
+  // marker, not a real handle, and the renderer does not read it.
   factory.register({
     channel: 'kg:subscribe',
     schema: undefined,
@@ -103,7 +111,7 @@ export function registerSystemHandlers(
         return {
           success: true,
           data: {
-            subscriptionId: `sub_${Date.now()}`,
+            subscriptionId: 'noop',
             entityType: params.entityType,
             relationshipType: params.relationshipType,
           },
@@ -116,6 +124,9 @@ export function registerSystemHandlers(
   });
 
   // ===== UNSUBSCRIBE FROM CHANGES =====
+  // NOTE: See kg:subscribe above — honest no-op, no server-side subscription
+  // state to tear down. Change fan-out is global (kg:change broadcast) and
+  // filtered client-side.
   factory.register({
     channel: 'kg:unsubscribe',
     schema: undefined,
@@ -125,7 +136,7 @@ export function registerSystemHandlers(
           success: true,
           data: {
             unsubscribed: true,
-            subscriptionId: params.subscriptionId,
+            subscriptionId: 'noop',
             entityType: params.entityType,
           },
         };

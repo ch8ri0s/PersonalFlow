@@ -2,16 +2,11 @@
 // Domain Hooks - Business logic and domain-specific operations
 
 // Contact Domain
-export { useContactOperations } from './useContactOperations';
-export type { UseContactOperationsReturn } from './useContactOperations';
-
 export { useContactForm } from './useContactForm';
 export type {
   UseContactFormArgs,
   UseContactFormResult,
 } from './useContactForm';
-
-export { useStreamlinedContact } from './useStreamlinedContact';
 
 export { useStreamlinedContactForm } from './useStreamlinedContactForm';
 
@@ -34,9 +29,6 @@ export { useContactBulkOperations } from './useContactBulkOperations';
 export type { UseContactBulkOperationsReturn } from './useContactBulkOperations';
 
 // Company Domain
-export { useCompanyOperations } from './useCompanyOperations';
-export type { UseCompanyOperationsReturn } from './useCompanyOperations';
-
 export { useCompanyDetail } from './useCompanyDetail';
 
 export { useCompanyInlineEdit } from './useCompanyInlineEdit';
@@ -46,10 +38,6 @@ export type {
 } from './useCompanyInlineEdit';
 
 export { useCompanyIntelligence } from './useCompanyIntelligence';
-
-// Tag Domain
-export { useTagOperations } from './useTagOperations';
-export type { UseTagOperationsReturn } from './useTagOperations';
 
 // Entity Domain
 export { useEntityNavigation } from './useEntityNavigation';

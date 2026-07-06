@@ -106,6 +106,10 @@ export class GmailService {
     return this.oauth.isAuthenticated(integration_id);
   }
 
+  hasStoredCredentials(integration_id: string): Promise<boolean> {
+    return this.oauth.hasStoredCredentials(integration_id);
+  }
+
   getValidAccessToken(integration_id: string): Promise<ServiceResult<string>> {
     return this.oauth.getValidAccessToken(integration_id);
   }
@@ -212,12 +216,19 @@ export class GmailService {
         type: 'Integration',
         properties: { provider: 'gmail', status: 'connected' },
       });
+      const entity =
+        integrations.success && integrations.data
+          ? integrations.data.entities[0]
+          : undefined;
+      if (!entity) {
+        return false;
+      }
 
-      return !!(
-        integrations.success &&
-        integrations.data &&
-        integrations.data.entities.length > 0
-      );
+      // Trust but verify: the entity's 'connected' flag can go stale if the
+      // keychain token is cleared out-of-band (OS keychain reset, revoke).
+      // Confirm a usable credential actually exists before reporting
+      // connected — otherwise the UI advertises a dead integration.
+      return await this.hasStoredCredentials(entity.id);
     } catch (error) {
       logger.error('Gmail connection check error:', {
         error: error instanceof Error ? error.message : String(error),

@@ -122,6 +122,21 @@ export interface NetworkTraversalOptions {
   includeMetadata?: boolean; // Include path and depth info
 }
 
+/**
+ * Lean edge projection for graph-rendering consumers (e.g. the "show all"
+ * relationship graph view). Mirrors `RelationEdge` from
+ * `repositories/interfaces/IRelationRepository` structurally — kept as a
+ * separate declaration so this module stays a dependency leaf (see the
+ * `RelationshipService` interface doc comment below).
+ */
+export interface GraphEdgeRelation {
+  id: string;
+  from_entity_id: string;
+  to_entity_id: string;
+  relation_type: string; // Typically a RelationType value; string to mirror RelationEdge
+  properties: Record<string, any>;
+}
+
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
@@ -196,6 +211,10 @@ export interface RelationshipService {
     entityIds: string[],
     relationTypes?: string[]
   ): Promise<ServiceResult<Record<string, Relation[]>>>;
+  getGraphEdges(
+    entityIds: string[],
+    limit?: number
+  ): Promise<ServiceResult<GraphEdgeRelation[]>>;
 
   // Network
   traverseRelations(

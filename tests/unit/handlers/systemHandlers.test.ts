@@ -263,7 +263,7 @@ describe('System IPC Handlers', () => {
   });
 
   describe('kg:subscribe Handler', () => {
-    it('should create subscription', async () => {
+    it('should acknowledge subscription with a no-op marker (no per-client filtering — see kg:change broadcast)', async () => {
       const handler = registeredHandlers.get('kg:subscribe');
       const result = await handler.handler({
         entityType: 'Contact',
@@ -271,35 +271,23 @@ describe('System IPC Handlers', () => {
       });
 
       expect(result.success).toBe(true);
-      expect(result.data.subscriptionId).toMatch(/^sub_\d+$/);
+      expect(result.data.subscriptionId).toBe('noop');
       expect(result.data.entityType).toBe('Contact');
       expect(result.data.relationshipType).toBe('has_email');
-    });
-
-    it('should create unique subscription IDs', async () => {
-      const handler = registeredHandlers.get('kg:subscribe');
-      const result1 = await handler.handler({ entityType: 'Contact' });
-
-      // Wait 5ms to ensure different timestamp (1ms may not be enough on fast systems)
-      await new Promise((resolve) => setTimeout(resolve, 5));
-
-      const result2 = await handler.handler({ entityType: 'Company' });
-
-      expect(result1.data.subscriptionId).not.toBe(result2.data.subscriptionId);
     });
   });
 
   describe('kg:unsubscribe Handler', () => {
-    it('should unsubscribe successfully', async () => {
+    it('should acknowledge unsubscribe with a no-op marker', async () => {
       const handler = registeredHandlers.get('kg:unsubscribe');
       const result = await handler.handler({
-        subscriptionId: 'sub_123',
+        subscriberId: 'frontend-abc',
         entityType: 'Contact',
       });
 
       expect(result.success).toBe(true);
       expect(result.data.unsubscribed).toBe(true);
-      expect(result.data.subscriptionId).toBe('sub_123');
+      expect(result.data.subscriptionId).toBe('noop');
       expect(result.data.entityType).toBe('Contact');
     });
   });
@@ -543,20 +531,14 @@ describe('System IPC Handlers', () => {
       });
     });
 
-    it('should handle errors in kg:subscribe', async () => {
-      // Mock Date.now to throw
-      const originalDateNow = Date.now;
-      Date.now = () => {
-        throw new Error('Date error');
-      };
-
+    it('should handle errors in kg:subscribe gracefully', async () => {
       const handler = registeredHandlers.get('kg:subscribe');
-      const result = await handler.handler({ entityType: 'Contact' });
+      // Passing null triggers a TypeError reading `.entityType` off it,
+      // exercising the handler's catch branch.
+      const result = await handler.handler(null as any);
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Date error');
-
-      Date.now = originalDateNow;
+      expect(result.error).toBeDefined();
     });
   });
 

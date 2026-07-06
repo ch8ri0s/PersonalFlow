@@ -416,6 +416,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('No tokens found in keychain');
+      // Stale 'connected' entity is reconciled to 'disconnected' so the UI
+      // stops offering a Refresh that can never succeed.
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+        INTEGRATION_ID,
+        expect.objectContaining({ status: 'disconnected' })
+      );
     });
 
     it('should fail when no refresh_token is available', async () => {
@@ -593,6 +599,11 @@ describe('GmailService - Token Lifecycle Integration', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('No tokens found in keychain');
+      // A vanished token reconciles the stale 'connected' entity flag.
+      expect(mockEntityService.updateEntity).toHaveBeenCalledWith(
+        INTEGRATION_ID,
+        expect.objectContaining({ status: 'disconnected' })
+      );
     });
 
     it('should fail when integration entity not found', async () => {
@@ -960,6 +971,57 @@ describe('GmailService - Token Lifecycle Integration', () => {
       // No expires_at with refresh_token triggers proactive refresh
       expect(result.success).toBe(true);
       expect(result.data).toBe('ya29.refreshed-token');
+    });
+  });
+
+  describe('isConnected (keychain-aware)', () => {
+    const connectedEntity = {
+      success: true,
+      data: { entities: [{ id: INTEGRATION_ID }] },
+    };
+
+    it('returns false when the entity is connected but the keychain has no token', async () => {
+      (mockEntityService.queryEntities as any).mockResolvedValueOnce(
+        connectedEntity
+      );
+      // tokenStore.get -> getPassword resolves null (default) => no credential
+      const connected = await gmailService.isConnected();
+
+      expect(connected).toBe(false);
+    });
+
+    it('returns true when a usable token exists in the keychain', async () => {
+      (mockEntityService.queryEntities as any).mockResolvedValueOnce(
+        connectedEntity
+      );
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify({
+          access_token: 'ya29.live-token',
+          refresh_token: '1//live-refresh',
+          expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        })
+      );
+
+      const connected = await gmailService.isConnected();
+
+      expect(connected).toBe(true);
+    });
+
+    it('returns true on a refreshable credential even if the access token is near expiry', async () => {
+      (mockEntityService.queryEntities as any).mockResolvedValueOnce(
+        connectedEntity
+      );
+      (mockSecureStorage.getPassword as any).mockResolvedValueOnce(
+        JSON.stringify({
+          access_token: 'ya29.stale',
+          refresh_token: '1//live-refresh',
+          expires_at: new Date(Date.now() - 1000).toISOString(),
+        })
+      );
+
+      const connected = await gmailService.isConnected();
+
+      expect(connected).toBe(true);
     });
   });
 });

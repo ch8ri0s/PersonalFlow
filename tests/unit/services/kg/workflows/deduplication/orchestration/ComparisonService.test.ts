@@ -5,12 +5,13 @@
  * ComparisonService handles entity similarity calculation using strategies.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ComparisonService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/ComparisonService';
 import { ContactDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
 import { CompanyDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
 import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
 import type { Entity } from '../../../../../../../src/types/kg';
+import * as hashUtils from '../../../../../../../src/utils/hashUtils';
 
 // Helper to create Entity objects for testing
 // Note: Contact schema uses emails/phones arrays, not email/phone strings
@@ -305,7 +306,7 @@ describe('ComparisonService - TDD', () => {
   });
 
   describe('Batch comparison', () => {
-    it('should compare multiple pairs', () => {
+    it('should compare multiple pairs', async () => {
       const pairs: Array<[NormalizedEntity, NormalizedEntity]> = [
         [
           {
@@ -349,23 +350,23 @@ describe('ComparisonService - TDD', () => {
         ],
       ];
 
-      const result = comparisonService.batchCompare(pairs, 'Contact');
+      const result = await comparisonService.batchCompare(pairs, 'Contact');
 
       expect(result.success).toBe(true);
       expect(result.data).toBeDefined();
-      expect(result.data!.length).toBe(2);
+      expect(result.data!).toHaveLength(2);
       expect(result.data![0].pair).toBe(pairs[0]);
       expect(result.data![0].score).toBeDefined();
     });
 
-    it('should handle empty pairs array', () => {
-      const result = comparisonService.batchCompare([], 'Contact');
+    it('should handle empty pairs array', async () => {
+      const result = await comparisonService.batchCompare([], 'Contact');
 
       expect(result.success).toBe(true);
-      expect(result.data!.length).toBe(0);
+      expect(result.data!).toHaveLength(0);
     });
 
-    it('should handle large batch efficiently', () => {
+    it('should handle large batch efficiently', async () => {
       // Create 100 pairs
       const pairs: Array<[NormalizedEntity, NormalizedEntity]> = Array.from(
         { length: 100 },
@@ -392,16 +393,16 @@ describe('ComparisonService - TDD', () => {
       );
 
       const start = Date.now();
-      const result = comparisonService.batchCompare(pairs, 'Contact');
+      const result = await comparisonService.batchCompare(pairs, 'Contact');
       const duration = Date.now() - start;
 
       expect(result.success).toBe(true);
-      expect(result.data!.length).toBe(100);
+      expect(result.data!).toHaveLength(100);
       // Should process 100 pairs in < 100ms
       expect(duration).toBeLessThan(100);
     });
 
-    it('should continue processing on individual errors', () => {
+    it('should continue processing on individual errors', async () => {
       const pairs: Array<[NormalizedEntity, NormalizedEntity]> = [
         [
           {
@@ -445,7 +446,7 @@ describe('ComparisonService - TDD', () => {
         ],
       ];
 
-      const result = comparisonService.batchCompare(pairs, 'Contact');
+      const result = await comparisonService.batchCompare(pairs, 'Contact');
 
       // Should succeed overall and process what it can
       expect(result.success).toBe(true);
@@ -640,6 +641,115 @@ describe('ComparisonService - TDD', () => {
       );
 
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe('Redundant normalization regression (audit finding #1)', () => {
+    // Both entities already carry `normalizedFields` — as they would coming
+    // out of the Preprocessing stage. compareEntities/batchCompare must
+    // score from those fields directly and must NOT re-normalize (which
+    // would also regenerate hash-based dedupe keys via SHA-256).
+    function normalizedContactPair(): [NormalizedEntity, NormalizedEntity] {
+      const contact1: NormalizedEntity = {
+        id: 'contact-1',
+        type: 'Contact',
+        normalizedFields: {
+          email: 'john@example.com',
+          phone: '15551234567',
+          firstName: 'john',
+          lastName: 'doe',
+        },
+        blockingKeys: [],
+        originalEntity: createContactEntity('contact-1', {
+          emails: [{ value: 'john@example.com', isPrimary: true }],
+          phones: [{ value: '555-123-4567', isPrimary: true }],
+          first_name: 'John',
+          last_name: 'Doe',
+        }),
+      };
+      const contact2: NormalizedEntity = {
+        id: 'contact-2',
+        type: 'Contact',
+        normalizedFields: {
+          email: 'john@example.com',
+          phone: '15551234567',
+          firstName: 'john',
+          lastName: 'doe',
+        },
+        blockingKeys: [],
+        originalEntity: createContactEntity('contact-2', {
+          emails: [{ value: 'john@example.com', isPrimary: true }],
+          phones: [{ value: '555-123-4567', isPrimary: true }],
+          first_name: 'John',
+          last_name: 'Doe',
+        }),
+      };
+      return [contact1, contact2];
+    }
+
+    it('compareEntities does not regenerate dedupe-key SHA-256 hashes', () => {
+      const generateDedupeKeySpy = vi.spyOn(hashUtils, 'generateDedupeKey');
+      const generateDedupeKeysSpy = vi.spyOn(hashUtils, 'generateDedupeKeys');
+      const generatePrimaryDedupeKeySpy = vi.spyOn(
+        hashUtils,
+        'generatePrimaryDedupeKey'
+      );
+      const normalizeEntitySpy = vi.spyOn(
+        ContactDeduplicationStrategy.prototype,
+        'normalizeEntity'
+      );
+
+      try {
+        const [contact1, contact2] = normalizedContactPair();
+
+        const result = comparisonService.compareEntities(
+          contact1,
+          contact2,
+          'Contact'
+        );
+
+        expect(result.success).toBe(true);
+        expect(normalizeEntitySpy).not.toHaveBeenCalled();
+        expect(generateDedupeKeySpy).not.toHaveBeenCalled();
+        expect(generateDedupeKeysSpy).not.toHaveBeenCalled();
+        expect(generatePrimaryDedupeKeySpy).not.toHaveBeenCalled();
+      } finally {
+        generateDedupeKeySpy.mockRestore();
+        generateDedupeKeysSpy.mockRestore();
+        generatePrimaryDedupeKeySpy.mockRestore();
+        normalizeEntitySpy.mockRestore();
+      }
+    });
+
+    it('batchCompare does not regenerate dedupe-key SHA-256 hashes across a batch', async () => {
+      const generateDedupeKeysSpy = vi.spyOn(hashUtils, 'generateDedupeKeys');
+      const generatePrimaryDedupeKeySpy = vi.spyOn(
+        hashUtils,
+        'generatePrimaryDedupeKey'
+      );
+      const normalizeEntitySpy = vi.spyOn(
+        ContactDeduplicationStrategy.prototype,
+        'normalizeEntity'
+      );
+
+      try {
+        const pairs: Array<[NormalizedEntity, NormalizedEntity]> = Array.from(
+          { length: 10 },
+          () => normalizedContactPair()
+        );
+
+        const result = await comparisonService.batchCompare(pairs, 'Contact');
+
+        expect(result.success).toBe(true);
+        expect(result.data!).toHaveLength(10);
+        expect(normalizeEntitySpy).not.toHaveBeenCalled();
+        expect(generateDedupeKeysSpy).not.toHaveBeenCalled();
+        expect(generatePrimaryDedupeKeySpy).not.toHaveBeenCalled();
+      } finally {
+        generateDedupeKeysSpy.mockRestore();
+        generatePrimaryDedupeKeySpy.mockRestore();
+        normalizeEntitySpy.mockRestore();
+      }
     });
   });
 });

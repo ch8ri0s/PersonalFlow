@@ -38,7 +38,12 @@ vi.mock('../../../src/renderer/src/hooks/domain/useUnifiedData', () => ({
     refetch: vi.fn(),
   })),
   useContact: vi.fn(),
-  useCompany: vi.fn(),
+  useCompany: vi.fn(() => ({
+    data: null,
+    loading: false,
+    error: null,
+    refetch: vi.fn(),
+  })),
 }));
 
 vi.mock('../../../src/renderer/src/hooks/app/useAnalytics', () => ({
@@ -71,7 +76,10 @@ global.window = {
   },
 } as any;
 
-import { useContacts } from '../../../src/renderer/src/hooks/domain/useUnifiedData';
+import {
+  useContacts,
+  useCompany,
+} from '../../../src/renderer/src/hooks/domain/useUnifiedData';
 import { useContactsCRUD } from '../../../src/renderer/src/pages/contacts/useContactsCRUD';
 
 describe('useContactsLogic', () => {
@@ -389,6 +397,53 @@ describe('useContactsLogic', () => {
       // Contacts returned from backend are passed through as-is
       expect(result.current.contacts.length).toBe(1);
       expect(result.current.contacts[0].id).toBe('1');
+    });
+
+    it('should call useCompany with the filter id for a targeted single-entity lookup (not useCompanies)', () => {
+      const wrapperWithFilter = ({
+        children,
+      }: {
+        children: React.ReactNode;
+      }) => (
+        <MemoryRouter initialEntries={['/?company=company-42']}>
+          {children}
+        </MemoryRouter>
+      );
+
+      renderHook(() => useContactsLogic(), { wrapper: wrapperWithFilter });
+
+      expect(useCompany).toHaveBeenCalledWith('company-42');
+    });
+
+    it('should call useCompany with an empty id when no company filter is set', () => {
+      renderHook(() => useContactsLogic(), { wrapper });
+
+      expect(useCompany).toHaveBeenCalledWith('');
+    });
+
+    it('should resolve companyFilterName from the targeted useCompany lookup', () => {
+      (useCompany as any).mockReturnValue({
+        data: { id: 'company-42', name: 'Acme Corp' },
+        loading: false,
+        error: null,
+        refetch: vi.fn(),
+      });
+
+      const wrapperWithFilter = ({
+        children,
+      }: {
+        children: React.ReactNode;
+      }) => (
+        <MemoryRouter initialEntries={['/?company=company-42']}>
+          {children}
+        </MemoryRouter>
+      );
+
+      const { result } = renderHook(() => useContactsLogic(), {
+        wrapper: wrapperWithFilter,
+      });
+
+      expect(result.current.companyFilterName).toBe('Acme Corp');
     });
   });
 });

@@ -109,6 +109,11 @@ export interface TopBarProps {
   onToggleAiAssistant?: () => void;
   /** Whether AI assistant is currently open */
   aiAssistantOpen?: boolean;
+  /**
+   * Ref attached to the AI-toggle button so the chat panel can return
+   * focus to its trigger on close (Story 38.5 AC #6).
+   */
+  aiToggleRef?: React.Ref<HTMLButtonElement>;
   /** Current view mode */
   viewMode?: ViewMode;
   /** View mode change handler — when present, shows the toggle */
@@ -121,6 +126,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleSidebar,
   onToggleAiAssistant,
   aiAssistantOpen = false,
+  aiToggleRef,
   viewMode = 'classic',
   onViewModeChange,
 }) => {
@@ -195,6 +201,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
+                    ref={aiToggleRef}
                     variant="ghost"
                     size="icon"
                     onClick={onToggleAiAssistant}

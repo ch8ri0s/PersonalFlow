@@ -311,10 +311,15 @@ export const BatchPreviewCard: React.FC<BatchPreviewCardProps> = ({
   const handleConfirmAll = React.useCallback(() => {
     if (!onConfirmBatch) return;
     onConfirmBatch({
-      items: contactStates.map((cs) => ({
-        suggestionId: cs.suggestionId,
-        action: cs.included ? 'confirm' : 'dismiss',
-      })),
+      // Epic 38 close-out: drop items without a suggestion id — one
+      // empty-string id fails the backend's z.string().uuid() and
+      // Zod-rejects the ENTIRE batch.
+      items: contactStates
+        .filter((cs) => cs.suggestionId)
+        .map((cs) => ({
+          suggestionId: cs.suggestionId,
+          action: cs.included ? 'confirm' : 'dismiss',
+        })),
       tags: tagStates.map((ts) => ({
         name: ts.name,
         action: ts.included ? ts.action : 'dismiss',

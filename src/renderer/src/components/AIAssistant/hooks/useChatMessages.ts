@@ -18,6 +18,7 @@ import {
   collectConfirmedEntitiesFromHistory,
   extractReferencedEntityIds,
   rehydrateStoredMessage,
+  summarizeQueryResultForPersistence,
   toPersistableType,
 } from './chatMessagePersistence';
 import {
@@ -42,8 +43,36 @@ export type {
 
 import type { ChatMessageData } from './chatMessageBuilders';
 
-/** Pronoun pattern for detecting follow-up references */
-const PRONOUN_RE = /\b(he|she|him|her|them|they|the person|the contact)\b/i;
+/** Pronoun pattern for detecting follow-up references.
+ *
+ * Epic 38 close-out: includes the French pronouns the backend
+ * ChatSessionService already resolves — without them "Il est le CEO
+ * de NewCo" routed to extraction instead of enrichment, silently
+ * creating a duplicate contact instead of updating the confirmed one.
+ */
+const PRONOUN_RE =
+  /\b(he|she|him|her|them|they|the person|the contact|il|elle|ils|elles|lui|eux|la personne|le contact)\b/i;
+
+/**
+ * Window-lifetime chat session id (Epic 38 close-out, Story 38.5 AC #2).
+ *
+ * Previously a fresh UUID was minted per hook mount (`useRef` initial
+ * value) — closing/reopening the sidebar regenerated the id and relied
+ * on a DB round-trip to recover the prior session; a message sent
+ * before the async restore resolved was persisted under the throwaway
+ * id, splitting one conversation across two DB sessions. Module scope
+ * makes the id survive remounts for the lifetime of the window; the
+ * restore effect only runs the latest-session lookup on the FIRST
+ * mount per window.
+ */
+let windowSessionId: string | null = null;
+let windowSessionRestored = false;
+
+/** Test-only: reset the module-scoped window session state. */
+export function __resetWindowChatSessionForTests(): void {
+  windowSessionId = null;
+  windowSessionRestored = false;
+}
 
 /** Confirmed entity reference for session context */
 interface ConfirmedEntity {
@@ -54,8 +83,8 @@ interface ConfirmedEntity {
 
 /** Shared handler context passed to module-level handler functions */
 interface HandlerContext {
-  sessionId: React.MutableRefObject<string>;
-  confirmedEntities: React.MutableRefObject<ConfirmedEntity[]>;
+  sessionId: React.RefObject<string>;
+  confirmedEntities: React.RefObject<ConfirmedEntity[]>;
   setMessages: React.Dispatch<React.SetStateAction<ChatMessageData[]>>;
   t: TFunction;
   /**
@@ -76,15 +105,19 @@ interface HandlerContext {
 /** Persist a message to the session backend (fire-and-forget) */
 function persistMessage(sessionId: string, msg: ChatMessageData): void {
   try {
+    // Epic 38 close-out: query-result messages collapse to 'assistant'
+    // rows — store a readable name list, not the raw JSON payload that
+    // used to render as a `{"results":...}` bubble after restore.
     const serializedContent =
-      msg.content ||
-      JSON.stringify(
-        msg.previewData ||
-          msg.batchPreviewData ||
-          msg.enrichmentPreviewData ||
-          msg.queryResultData ||
-          ''
-      );
+      msg.type === 'query-result' && msg.queryResultData
+        ? summarizeQueryResultForPersistence(msg.queryResultData)
+        : msg.content ||
+          JSON.stringify(
+            msg.previewData ||
+              msg.batchPreviewData ||
+              msg.enrichmentPreviewData ||
+              ''
+          );
     const promise = chatClient.session.saveMessage({
       session_id: sessionId,
       message: {
@@ -360,13 +393,22 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   const [inputValue, setInputValue] = React.useState('');
   const [isLoading, setIsLoading] = React.useState(false);
 
-  const sessionId = React.useRef<string>(globalThis.crypto.randomUUID());
+  // Window-lifetime session id (see module-scope note above).
+  if (windowSessionId === null) {
+    windowSessionId = globalThis.crypto.randomUUID();
+  }
+  const sessionId = React.useRef<string>(windowSessionId);
   const confirmedEntities = React.useRef<ConfirmedEntity[]>([]);
   // P-35: gate the welcome-message effect behind the session-restore
   // attempt so restored messages aren't overwritten on first paint.
-  // A ref (not state) to avoid an extra render in the common first-
-  // mount path.
-  const restoreAttempted = React.useRef(false);
+  // Epic 38 close-out: STATE, not a ref — the ref version never
+  // triggered the welcome effect to re-run on a fresh install (no
+  // prior session → flip the ref → no re-render → empty panel).
+  const [restoreAttempted, setRestoreAttempted] = React.useState(false);
+  // Epic 38 close-out: sendMessage awaits this before persisting so a
+  // message typed before the async restore resolves can't be saved
+  // under a session id the restore is about to replace.
+  const restorePromise = React.useRef<Promise<void> | null>(null);
   // Story 38.5 AC #3: extract a target entity id from selectedData
   // when the panel is opened on /contact/:id. Accept either the wire
   // shape (`entity_id`) or a camelCase alias (`entityId`) so callers
@@ -397,34 +439,39 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   // the component unmounts before the promises resolve.
   React.useEffect(() => {
     let cancelled = false;
-    (async () => {
+    restorePromise.current = (async () => {
       try {
-        const latest = await chatClient.session.latest();
-        if (cancelled) return;
-        const priorSessionId =
-          latest.success && latest.data ? latest.data.session_id : null;
-        if (priorSessionId) {
-          const history = await chatClient.session.loadHistory({
-            session_id: priorSessionId,
-          });
+        // Only consult `latest()` on the FIRST mount per window; later
+        // remounts (sidebar close/reopen) resume the window session
+        // directly and just reload its history.
+        let targetSessionId = sessionId.current;
+        if (!windowSessionRestored) {
+          windowSessionRestored = true;
+          const latest = await chatClient.session.latest();
           if (cancelled) return;
-          if (history.success && history.data && history.data.length > 0) {
-            sessionId.current = priorSessionId;
-            const restored = history.data
-              .map(rehydrateStoredMessage)
-              .filter((m): m is ChatMessageData => m !== null);
-            confirmedEntities.current = collectConfirmedEntitiesFromHistory(
-              history.data
-            );
-            setMessages(restored);
-            restoreAttempted.current = true;
-            return;
-          }
+          const priorSessionId =
+            latest.success && latest.data ? latest.data.session_id : null;
+          if (priorSessionId) targetSessionId = priorSessionId;
+        }
+        const history = await chatClient.session.loadHistory({
+          session_id: targetSessionId,
+        });
+        if (cancelled) return;
+        if (history.success && history.data && history.data.length > 0) {
+          sessionId.current = targetSessionId;
+          windowSessionId = targetSessionId;
+          const restored = history.data
+            .map(rehydrateStoredMessage)
+            .filter((m): m is ChatMessageData => m !== null);
+          confirmedEntities.current = collectConfirmedEntitiesFromHistory(
+            history.data
+          );
+          setMessages(restored);
         }
       } catch {
         /* restore is best-effort — fall through to welcome message */
       }
-      if (!cancelled) restoreAttempted.current = true;
+      if (!cancelled) setRestoreAttempted(true);
     })();
     return () => {
       cancelled = true;
@@ -432,7 +479,7 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
   }, []);
 
   React.useEffect(() => {
-    if (!restoreAttempted.current) return;
+    if (!restoreAttempted) return;
     if (messages.length === 0) {
       const suggestedQueries = getSuggestedQueries(currentPage, selectedData);
       setMessages([
@@ -445,11 +492,20 @@ export const useChatMessages = (currentPage: string, selectedData?: any) => {
         },
       ]);
     }
-  }, [currentPage, selectedData, messages.length]);
+  }, [currentPage, selectedData, messages.length, restoreAttempted]);
 
   const sendMessage = React.useCallback(
     async (messageText: string) => {
       if (!messageText.trim() || isLoading) return;
+      // Wait for the session restore so the message is persisted under
+      // the session id the restore may adopt (Epic 38 close-out race).
+      if (restorePromise.current) {
+        try {
+          await restorePromise.current;
+        } catch {
+          /* restore is best-effort */
+        }
+      }
       appendAndPersist(
         {
           id: `user-${Date.now()}`,

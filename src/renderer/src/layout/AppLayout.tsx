@@ -56,6 +56,7 @@ import { logger } from '../utils/logger';
 import {
   isContactDetailPage,
   isCompaniesPage,
+  getContactDetailId,
   getSidebarVariant,
 } from '../utils/routeMetadata';
 
@@ -71,6 +72,9 @@ interface AppLayoutProps {
 export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   const location = useLocation();
   const { tAccessibility } = useTranslation();
+  // Story 38.5 AC #6: chat panel returns focus to its TopBar trigger
+  // on close.
+  const aiChatTriggerRef = React.useRef<HTMLButtonElement>(null);
 
   // Custom hooks — all hooks must be called unconditionally (Rules of Hooks)
   const { themeMode, setThemeMode } = useTheme();
@@ -125,6 +129,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
   // Route-based flags (needed before useEffect)
   const isContactDetail = isContactDetailPage(location.pathname);
   const isCompanies = isCompaniesPage(location.pathname);
+  // Story 38.5 AC #3 (Epic 38 close-out): derive the contact id from
+  // the route. `uiStore.selectedEntityId` is only set by the drawer
+  // flow and stays null on /contacts/:id, which left the chat panel's
+  // enrichment targeting permanently inert.
+  const contactDetailId = getContactDetailId(location.pathname);
 
   // Sonar: extract nested ternary into a single readable expression
   // for the AI chat panel's currentPage prop.
@@ -243,6 +252,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
           onToggleSidebar={toggleSidebar}
           onToggleAiAssistant={toggleAiAssistant}
           aiAssistantOpen={aiAssistantOpen}
+          aiToggleRef={aiChatTriggerRef}
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
         />
@@ -305,10 +315,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
             <AiChatSidebar
               onClose={() => setAiAssistantOpen(false)}
               currentPage={aiChatCurrentPage}
+              triggerRef={aiChatTriggerRef}
               selectedData={
-                isContactDetail && selectedEntityId
-                  ? { entity_id: selectedEntityId }
-                  : undefined
+                contactDetailId ? { entity_id: contactDetailId } : undefined
               }
             />
           )}

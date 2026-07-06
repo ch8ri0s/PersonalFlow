@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # sprint-planning refresh + origin/dev merge: +epics 45-59 & 60, +stories 32-7/32-8, 40/41→ready-for-dev, epic-46 collision resolved (parallel-research renumbered →60)
+last_updated: 2026-07-06 # story-creation loop: Epic 58 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -538,9 +538,9 @@ development_status:
   epic-57-retrospective: optional
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
-  epic-58: backlog
-  58-1-remove-the-artifacts-that-lie: backlog
-  58-2-trust-map-and-root-sweep: backlog
+  epic-58: in-progress
+  58-1-remove-the-artifacts-that-lie: ready-for-dev
+  58-2-trust-map-and-root-sweep: ready-for-dev
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)

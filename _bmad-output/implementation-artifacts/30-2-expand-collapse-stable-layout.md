@@ -108,3 +108,18 @@ Implemented expand/collapse with stable layout for the graphology-backed graph v
 - `src/renderer/src/hooks/domain/useExpandCollapseGraph.ts` — NEW: expand/collapse hook with Graph Sync Contract
 - `src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx` — MODIFIED: wired useExpandCollapseGraph + SigmaEventHandlers + graphology-to-GraphData bridge
 - `src/renderer/src/hooks/domain/__tests__/useExpandCollapseGraph.test.ts` — NEW: 26 unit tests covering all AC scenarios
+
+## Completion Audit (2026-07-06, Epic 30 completion pass)
+
+- AC1 (expand via relation.network + applyGraphFilters + mergeEdge): DONE.
+- AC2 (cap 20 by relation count, +N badge): PARTIAL — cap and remainder badge
+  implemented; the "click +N more loads next batch" paging affordance is NOT
+  implemented and is deferred to the Epic 31 graph-polish backlog (same bucket
+  as the trackpad expand affordance TODO in SigmaGraphCanvas.tsx).
+- AC3 (smart leaf auto-expand): DONE — depends on hiddenNeighborCount, which is
+  populated for seed nodes by updateHiddenNeighborCounts.
+- AC4 (deterministic placement, pinned existing nodes): EVOLVED — replaced by
+  mode-aware layouts (runLayeredLayout / ForceAtlas2-on-visible) + layoutVersion
+  camera resets; verified stable by graph-mode-aware-layout e2e.
+- AC5 (collapse BFS from seeds), AC6 (Cmd+Z undo), AC7 (Graph Sync Contract,
+  hook is sole graph writer), AC8 (unit tests): DONE.

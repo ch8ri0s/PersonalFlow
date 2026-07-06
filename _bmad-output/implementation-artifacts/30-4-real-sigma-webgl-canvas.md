@@ -3,7 +3,7 @@
 **Epic:** 30 — Interactive Knowledge Graph (Sigma.js Migration)
 **Story ID:** 30-4
 **Story Key:** 30-4-real-sigma-webgl-canvas
-**Status:** ready-for-dev
+**Status:** review
 **Created:** 2026-03-21
 **Author:** BMad Story Context Engine
 
@@ -503,3 +503,20 @@ Replaced the ReactFlow HTML bridge inside `SigmaCanvasInner` with the real Sigma
 - `tests/unit/renderer/KnowledgeGraphView.sigma.test.tsx` — add sigma mock, canvas WebGL mock, 3 new Phase 2 tests
 
 ### Status: review
+
+## Review Fixes (2026-07-06, Epic 30 completion pass)
+
+Reviewed against the design spec; defects fixed on `feature/epic30-completion`:
+
+- Error-boundary fallback text moved to i18n (`graphMode.error.loadFailed`, en+fr).
+- Removed the dead `experimental.sigmaGraph: false` settings write and the unused
+  `onFlagDisabled` prop (flag-era residue; nothing reads the flag since ReactFlow
+  removal in `98a2dc3e`). The WebGL probe now logs pass/fail only.
+- Removed vestigial `fallbackData`/`fallbackOptions` props (ignored since the
+  ReactFlow fallback was retired).
+- Deleted the orphaned `useNeighborCount` hook + tests (superseded by
+  `updateHiddenNeighborCounts` in `useExpandCollapseGraph`).
+
+All 11 ACs verified DONE (AC1's "ReactFlow fallback preserved" is superseded:
+the error boundary now renders an i18n'd error panel). Gates: typecheck, lint
+(zero warnings), 213 graph unit tests, electron-vite production build.

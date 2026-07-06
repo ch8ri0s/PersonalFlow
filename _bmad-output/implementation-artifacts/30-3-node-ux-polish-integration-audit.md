@@ -120,3 +120,21 @@ So that exploring the knowledge graph feels intuitive, responsive, and consisten
 - i18n keys follow existing patterns: `graphMode.hint.expandInstruction`, `graphMode.controls.resetToSeed`, `graphMode.warning.largeGraph`
 - `GraphControls` currently calls `setGraphOptions` — in the Sigma path, replace with Sigma camera API calls; the component interface may need a `onResetToSeed` prop added
 - After this story, `experimental.sigmaGraph: true` should be fully usable end-to-end — Olivier verifies manually before the flag is promoted to stable
+
+## Completion Audit (2026-07-06, Epic 30 completion pass)
+
+- AC1 (badges + seed emphasis): DONE as label suffixes `(+N)` / `(−)` / `(...)`
+  in the nodeReducer rather than canvas-drawn badges; seeds get larger sigmaNodeSize
+  (no glow). Accepted visual deviation.
+- AC2 (selection dimming): DONE via gray `#cccccc` + label suppression instead of
+  literal 30% opacity. Accepted visual deviation.
+- AC3 (double-click navigate, right-click context menu): DONE.
+- AC4 (first-time hint): DONE as dismissible bottom bar persisted in
+  `experimental.sigmaGraphHintDismissed`.
+- AC5 (>150 warning + reset-to-seed): DONE (LARGE_GRAPH_THRESHOLD=150,
+  resetToSeedView re-applies isolation hiding).
+- AC6 (integration audit): DONE with one documented deviation —
+  `KnowledgeGraphView` performs read-only graphology reads via `graphRef`
+  (selectedNode label/type, bridge info), reactive through mirrorState. The
+  hook remains the sole writer per the Graph Sync Contract.
+- AC7 (trackpad TODO comment), AC8 (integration test): DONE.

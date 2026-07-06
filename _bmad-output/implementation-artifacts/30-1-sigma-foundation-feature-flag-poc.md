@@ -108,3 +108,28 @@ So that the migration is safely gated and users with compatible hardware see the
 - `src/renderer/src/hooks/domain/index.ts` — added useGraphSeed and useNeighborCount exports
 - `src/renderer/src/components/RelationshipGraph/KnowledgeGraphView.tsx` — removed fetchShowAllGraphData/MAX_GRAPH_CONTACTS, added sigma feature flag, conditional rendering
 - `package.json` / `package-lock.json` — new dependencies
+
+## Completion Audit (2026-07-06, Epic 30 completion pass)
+
+The Phase-1 architecture this story describes (settings.experimental.sigmaGraph
+flag + ReactFlowGraph fallback) was deliberately superseded by commit `98a2dc3e`
+("remove ReactFlow, keep Sigma.js only"): Sigma is now the sole renderer and the
+flag no longer exists. AC verdicts against current code:
+
+- AC1 (flag gating): SUPERSEDED — no flag; `KnowledgeGraphView` always renders `SigmaGraphCanvas`.
+- AC2 (POC checks): reduced to a WebGL availability probe that logs its outcome; the
+  dead `experimental.sigmaGraph: false` settings write was removed in the completion pass.
+  A real Sigma constructor failure lands in `SigmaErrorBoundary`.
+- AC3 (seed query): DIVERGED — `useGraphSeed` now fetches all Contacts/Companies
+  (sorted `updated_at DESC`); the top-20/top-5 cap was replaced by Story 30-5's
+  isolation-hiding, and layout moved into `useExpandCollapseGraph`.
+- AC4 (`useNeighborCount`): SUPERSEDED — hook was never wired and has been deleted;
+  `updateHiddenNeighborCounts` inside `useExpandCollapseGraph` populates the +N badges
+  from already-fetched batch relations (no extra IPC).
+- AC5 (error boundary): boundary survives but falls back to an i18n'd error panel
+  (`graphMode.error.loadFailed`), not ReactFlow (removed).
+- AC6 (tests): DONE — `useGraphSeed`/`graphFilters` suites current and green.
+
+Retirements now fully complete: `fetchShowAllGraphData` + `MAX_GRAPH_CONTACTS`
+(dead module `graphDataFetcher.ts` and both test suites deleted 2026-07-06);
+`calculateClusteredPositions`/`calculateMultiHubPositions` verified gone.

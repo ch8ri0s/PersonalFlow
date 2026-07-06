@@ -1,7 +1,7 @@
 ---
 appendix: 'A'
 title: 'Architecture Remediation Epics'
-status: 'draft'
+status: 'draft' # 2026-07-06 review: partially overlaps the Epics 50-59 program — A5 partially done (ESLint plugin-boundary gates live), A4.3 source hygiene overlaps Epic 58; A1 (composition root — three bootstrap paths still separate) and A2 (transport contracts) remain valid but unscheduled. Reconcile into a program checkpoint or re-stamp as Phase-2 before executing.
 sourceFile: 'architecture-remediation-epics.md'
 ---
 

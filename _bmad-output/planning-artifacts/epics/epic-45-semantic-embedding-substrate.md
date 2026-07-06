@@ -1,7 +1,7 @@
 ---
 epicNumber: 45
 title: 'Semantic Embedding Substrate + Dedup MVP'
-status: 'draft'
+status: 'done' # verified in code on dev 2026-07-06 — EntityEventEmitter wired into EntityServiceFacade/EntityBatchService (45.1/45.3), IEmbeddingProvider + TransformersEmbeddingProvider (45.2), embedding_similar live in duplicateMatchStrategies + DuplicateCardDetails UI (45.4), EmbeddingBackfillService (45.5), dead EmbeddingCoordinator stubs removed (45.6). Sprint tracking lagged the implementation.
 dependencies:
   - 2 # Local AI Infrastructure — Stories 2.3 (compute embeddings), 2.4 (provider fallback chain)
   - 4 # Duplicate Detection & Merge — Story 4.1 (AI-powered duplicate detection)

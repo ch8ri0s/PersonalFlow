@@ -110,6 +110,15 @@ const KNOWN_PLAYWRIGHT_ORPHANS = new Set<string>([]);
 const JS_TS = /\.(test|spec)\.(js|ts)$/;
 const JS_TS_JSX_TSX = /\.(test|spec)\.(js|ts|jsx|tsx)$/;
 
+/** node-db project — integration (js/ts) + happy-dom (jsx/tsx, minus graph/). */
+function isCollectedIntegration(rel: string): boolean {
+  if (JS_TS.test(rel)) return true;
+  if (/\.(test|spec)\.(jsx|tsx)$/.test(rel)) {
+    return !rel.startsWith('tests/integration/graph/');
+  }
+  return false;
+}
+
 /** Is this repo-relative path collected by one of the vitest projects? */
 function isCollectedByVitest(rel: string): boolean {
   if (NODE_EXACT_FILES.has(rel)) return true;
@@ -127,13 +136,7 @@ function isCollectedByVitest(rel: string): boolean {
     return JS_TS.test(rel);
   }
   // node-db project — integration (js/ts) + happy-dom (jsx/tsx, minus graph/)
-  if (rel.startsWith('tests/integration/')) {
-    if (JS_TS.test(rel)) return true;
-    if (/\.(test|spec)\.(jsx|tsx)$/.test(rel)) {
-      return !rel.startsWith('tests/integration/graph/');
-    }
-    return false;
-  }
+  if (rel.startsWith('tests/integration/')) return isCollectedIntegration(rel);
   // node-db project — performance suites must use the .perf.test.{js,ts} suffix
   if (rel.startsWith('tests/performance/')) {
     return /\.perf\.test\.(js|ts)$/.test(rel);

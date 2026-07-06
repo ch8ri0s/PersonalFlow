@@ -3,8 +3,6 @@ import {
   GraphNodeSchema,
   GraphEdgeSchema,
   GraphDataSchema,
-  GraphOptionsSchema,
-  FilterOptionsSchema,
   validateGraphNode,
   validateGraphEdge,
   validateGraphData,
@@ -17,8 +15,6 @@ import {
   GRAPH_SIZE_LIMITS,
   LAYOUT_TYPES,
   EMPLOYMENT_STATUS,
-  type GraphNode,
-  type GraphEdge,
   type GraphData,
 } from '../../../src/types/graph';
 
@@ -261,7 +257,12 @@ describe('GraphDataSchema', () => {
     const invalidData = {
       nodes: [{ id: 'node-1', label: 'Node 1', type: 'Contact' }],
       edges: [
-        { id: 'edge-1', source: 'node-1', target: 'node-999', type: 'works_at' },
+        {
+          id: 'edge-1',
+          source: 'node-1',
+          target: 'node-999',
+          type: 'works_at',
+        },
       ],
     };
 
@@ -345,7 +346,12 @@ describe('Validation Helper Functions', () => {
       const invalidData = {
         nodes: [{ id: 'node-1', label: 'Test', type: 'Contact' }],
         edges: [
-          { id: 'edge-1', source: 'node-1', target: 'node-999', type: 'works_at' },
+          {
+            id: 'edge-1',
+            source: 'node-1',
+            target: 'node-999',
+            type: 'works_at',
+          },
         ],
       };
       expect(() => validateGraphData(invalidData)).toThrow();
@@ -381,7 +387,12 @@ describe('Validation Helper Functions', () => {
       const invalidData = {
         nodes: [{ id: 'node-1', label: 'Test', type: 'Contact' }],
         edges: [
-          { id: 'edge-1', source: 'node-1', target: 'node-999', type: 'works_at' },
+          {
+            id: 'edge-1',
+            source: 'node-1',
+            target: 'node-999',
+            type: 'works_at',
+          },
         ],
       };
       const result = safeValidateGraphData(invalidData);
@@ -480,8 +491,18 @@ describe('calculateGraphStatistics', () => {
       ],
       edges: [
         { id: 'edge-1', source: 'node-1', target: 'node-2', type: 'works_at' },
-        { id: 'edge-2', source: 'node-1', target: 'node-3', type: 'tagged_with' },
-        { id: 'edge-3', source: 'node-2', target: 'node-3', type: 'tagged_with' },
+        {
+          id: 'edge-2',
+          source: 'node-1',
+          target: 'node-3',
+          type: 'tagged_with',
+        },
+        {
+          id: 'edge-3',
+          source: 'node-2',
+          target: 'node-3',
+          type: 'tagged_with',
+        },
       ],
     };
 

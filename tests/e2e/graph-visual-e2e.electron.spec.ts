@@ -40,7 +40,7 @@ import {
   ElectronApplication,
   Page,
   expect,
-  test as base,
+  test,
 } from '@playwright/test';
 import path from 'path';
 import { cwd } from 'process';
@@ -305,7 +305,7 @@ async function seedGraphData(
     data: {
       first_name: `${firstNames[i % firstNames.length]}-${i}`,
       last_name: `${lastNames[Math.floor(i / firstNames.length) % lastNames.length]}-${i}`,
-      job_title: i % 3 === 0 ? 'Manager' : i % 3 === 1 ? 'Engineer' : 'Analyst',
+      job_title: ['Manager', 'Engineer', 'Analyst'][i % 3],
     },
   }));
 
@@ -564,8 +564,8 @@ async function readSidebarStats(
 
 // ─── Test Suite ─────────────────────────────────────────────────────
 
-base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
-  base.skip(
+test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
+  test.skip(
     !GRAPH_VISUAL_ENABLED,
     'Heavy visual suite (~45 min of rate-limit pauses) — set ' +
       'PF_E2E_GRAPH_VISUAL=1 to run it explicitly (#592)'
@@ -575,7 +575,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
   let page: Page;
   let testProfileDir: string;
 
-  base.beforeAll(async () => {
+  test.beforeAll(async () => {
     // Ensure screenshot output directory exists (only when actually running)
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
     const result = await launchApp();
@@ -584,7 +584,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
     testProfileDir = result.testProfileDir;
   });
 
-  base.afterAll(async () => {
+  test.afterAll(async () => {
     if (electronApp) {
       await electronApp.close();
     }
@@ -595,9 +595,9 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
 
   // ── Scale test: 50 contacts ──────────────────────────────────────
 
-  base.describe('Scale: 50 contacts, 5 companies', () => {
-    base('should seed 50 contacts and switch to graph mode', async () => {
-      base.setTimeout(180_000); // 3 minutes for seeding + rate limit pauses
+  test.describe('Scale: 50 contacts, 5 companies', () => {
+    test('should seed 50 contacts and switch to graph mode', async () => {
+      test.setTimeout(180_000); // 3 minutes for seeding + rate limit pauses
 
       const ids = await seedGraphData(page, 50, 5);
       expect(ids.contactIds.length).toBe(50);
@@ -614,7 +614,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await takeNamedScreenshot(page, '50c-01-graph-all-relationships');
     });
 
-    base('should render in dark mode with 50 contacts', async () => {
+    test('should render in dark mode with 50 contacts', async () => {
       await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.waitForTimeout(1_500);
 
@@ -631,7 +631,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await page.waitForTimeout(500);
     });
 
-    base('should switch filter lenses with 50 contacts', async () => {
+    test('should switch filter lenses with 50 contacts', async () => {
       // Work relationships
       const workBtn = page.locator(
         '[data-testid="graph-sidebar-viewmode-workRelationships"]'
@@ -662,7 +662,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       }
     });
 
-    base('should interact with nodes at 50 contacts', async () => {
+    test('should interact with nodes at 50 contacts', async () => {
       // Accept both the current canvas testid and the Epic 30 Sigma one
       // (`sigma-canvas-container` does not exist on dev yet).
       const container = page
@@ -692,9 +692,9 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
 
   // ── Scale test: 200 contacts ─────────────────────────────────────
 
-  base.describe('Scale: 200 contacts, 15 companies', () => {
-    base('should seed 200 contacts and render graph', async () => {
-      base.setTimeout(600_000); // 10 min — need ~3 rate-limit pauses
+  test.describe('Scale: 200 contacts, 15 companies', () => {
+    test('should seed 200 contacts and render graph', async () => {
+      test.setTimeout(600_000); // 10 min — need ~3 rate-limit pauses
 
       // Switch back to classic mode to seed more data (verified toggle)
       await switchToClassicMode(page);
@@ -714,7 +714,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await takeNamedScreenshot(page, '200c-01-graph-all-relationships');
     });
 
-    base('should handle filter switching at 200 contacts', async () => {
+    test('should handle filter switching at 200 contacts', async () => {
       const workBtn = page.locator(
         '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
@@ -742,7 +742,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       }
     });
 
-    base('should handle dark mode at 200 contacts', async () => {
+    test('should handle dark mode at 200 contacts', async () => {
       await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.waitForTimeout(1_500);
       await takeNamedScreenshot(page, '200c-04-dark-mode');
@@ -755,9 +755,9 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
 
   // ── Scale test: 1000 contacts ────────────────────────────────────
 
-  base.describe('Scale: 1000 contacts, 50 companies', () => {
-    base('should seed 1000 contacts and render graph', async () => {
-      base.setTimeout(1_800_000); // 30 min — need ~15 rate-limit pauses
+  test.describe('Scale: 1000 contacts, 50 companies', () => {
+    test('should seed 1000 contacts and render graph', async () => {
+      test.setTimeout(1_800_000); // 30 min — need ~15 rate-limit pauses
 
       // Switch back to classic mode to seed more data (verified toggle)
       await switchToClassicMode(page);
@@ -777,7 +777,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await takeNamedScreenshot(page, '1000c-01-graph-all-relationships');
     });
 
-    base('should handle filter switching at 1000 contacts', async () => {
+    test('should handle filter switching at 1000 contacts', async () => {
       const workBtn = page.locator(
         '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
@@ -805,7 +805,7 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       }
     });
 
-    base('should render dark mode at 1000 contacts', async () => {
+    test('should render dark mode at 1000 contacts', async () => {
       await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.waitForTimeout(2_000);
       await takeNamedScreenshot(page, '1000c-04-dark-mode');
@@ -818,8 +818,8 @@ base.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
 
   // ── Final summary ────────────────────────────────────────────────
 
-  base.describe('Summary', () => {
-    base('should list all captured screenshots', async () => {
+  test.describe('Summary', () => {
+    test('should list all captured screenshots', async () => {
       await takeNamedScreenshot(page, 'final-state');
 
       const screenshots = fs

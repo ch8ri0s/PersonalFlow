@@ -7,9 +7,9 @@
  * @module MacContactsChangeDetector
  */
 
-import { createHash } from 'node:crypto';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
+import * as contactBaseline from './contact-baseline';
 import type {
   MacContactRecord,
   MacContactsChanges,
@@ -59,59 +59,19 @@ export class MacContactsChangeDetector {
   /**
    * Compute a deterministic SHA-256 hash over normalized, sorted contact fields.
    * Used as fallback when CNChangeHistoryFetchRequest is unavailable.
+   * Delegates to the shared contact-baseline module — the SAME implementation
+   * AppleContactsImportSync uses to write the baseline at import time (#591).
    */
   computeContactHash(contact: MacContactRecord): string {
-    const emails: string[] = [];
-    const phones: string[] = [];
-
-    if (contact.methods) {
-      for (const m of contact.methods) {
-        if (m.method_type === 'email') {
-          emails.push(m.value.trim().toLowerCase());
-        } else if (m.method_type === 'phone') {
-          phones.push(m.value.replace(/\D/g, ''));
-        }
-      }
-    }
-
-    const normalized = {
-      given_name: (contact.first_name || '').trim().toLowerCase(),
-      family_name: (contact.last_name || '').trim().toLowerCase(),
-      organization_name: (contact.organization || '').trim().toLowerCase(),
-      job_title: (contact.job_title || '').trim().toLowerCase(),
-      emails: emails.sort(),
-      phones: phones.sort(),
-    };
-
-    const json = JSON.stringify(normalized);
-    return createHash('sha256').update(json).digest('hex');
+    return contactBaseline.computeContactHash(contact);
   }
 
   /**
    * Build a ContactSnapshot from a MacContactRecord for storage.
+   * Delegates to the shared contact-baseline module (see computeContactHash).
    */
   buildContactSnapshot(contact: MacContactRecord): ContactSnapshot {
-    const emails: string[] = [];
-    const phones: string[] = [];
-
-    if (contact.methods) {
-      for (const m of contact.methods) {
-        if (m.method_type === 'email') {
-          emails.push(m.value);
-        } else if (m.method_type === 'phone') {
-          phones.push(m.value);
-        }
-      }
-    }
-
-    return {
-      given_name: contact.first_name || '',
-      family_name: contact.last_name || '',
-      organization_name: contact.organization || '',
-      job_title: contact.job_title || '',
-      emails,
-      phones,
-    };
+    return contactBaseline.buildContactSnapshot(contact);
   }
 
   /**

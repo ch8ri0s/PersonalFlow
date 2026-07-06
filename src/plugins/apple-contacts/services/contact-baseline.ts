@@ -40,6 +40,18 @@ export interface ContactBaseline {
 }
 
 /**
+ * Code-unit string comparator (S2871: sort needs an explicit compare fn).
+ * Deliberately NOT localeCompare: this ordering feeds the SHA-256 content
+ * hash, so it must be deterministic across machines and locales — a
+ * locale-aware sort would make identical contacts hash differently.
+ */
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
  * Compute a deterministic SHA-256 hash over normalized, sorted contact fields.
  * Used as fallback when CNChangeHistoryFetchRequest is unavailable.
  */
@@ -62,8 +74,8 @@ export function computeContactHash(contact: BaselineContactRecord): string {
     family_name: (contact.last_name || '').trim().toLowerCase(),
     organization_name: (contact.organization || '').trim().toLowerCase(),
     job_title: (contact.job_title || '').trim().toLowerCase(),
-    emails: emails.sort(),
-    phones: phones.sort(),
+    emails: emails.sort(byCodeUnit),
+    phones: phones.sort(byCodeUnit),
   };
 
   const json = JSON.stringify(normalized);

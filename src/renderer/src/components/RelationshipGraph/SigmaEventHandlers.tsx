@@ -29,9 +29,9 @@ export interface SigmaEventHandlersProps {
 export const SigmaEventHandlers: React.FC<SigmaEventHandlersProps> = ({
   onUndo,
 }) => {
-  // Stable ref so the listener is registered once and always calls the latest onUndo.
-  // Same pattern as useNeighborCount's onUpdateRef — avoids re-registering on every
-  // expand (lastExpansion changes → handleUndo gets a new reference → onUndo changes).
+  // Stable ref so the listener is registered once and always calls the latest onUndo
+  // — avoids re-registering on every expand (lastExpansion changes → handleUndo gets
+  // a new reference → onUndo changes).
   const onUndoRef = useRef(onUndo);
   onUndoRef.current = onUndo;
 

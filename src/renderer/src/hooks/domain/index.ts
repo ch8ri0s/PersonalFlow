@@ -59,8 +59,6 @@ export { useGraphNavigation } from './useGraphNavigation';
 export { useGraphSeed } from './useGraphSeed';
 export type { SigmaNodeAttributes, GraphSeedMode } from './useGraphSeed';
 
-export { useNeighborCount } from './useNeighborCount';
-
 // Workflow Domain
 export { useStreamlinedWorkflow } from './useStreamlinedWorkflow';
 

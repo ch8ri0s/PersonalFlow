@@ -3019,6 +3019,9 @@
       "expandInstruction": "Cliquez sur un contact pour explorer ses connexions",
       "dismiss": "Fermer l'indice"
     },
+    "error": {
+      "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."
+    },
     "details": {
       "close": "Fermer les détails"
     },

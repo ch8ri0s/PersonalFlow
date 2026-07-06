@@ -3019,6 +3019,9 @@
       "expandInstruction": "Click any contact to explore their connections",
       "dismiss": "Dismiss hint"
     },
+    "error": {
+      "loadFailed": "Graph visualization failed to load. Please try refreshing."
+    },
     "details": {
       "close": "Close details"
     },

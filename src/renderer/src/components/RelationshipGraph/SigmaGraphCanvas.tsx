@@ -39,6 +39,16 @@ export interface SigmaCameraControls {
   reset: () => void;
 }
 
+/** Fallback rendered when the Sigma canvas crashes (needs hooks, so not in the class). */
+const SigmaErrorFallback: React.FC = () => {
+  const { tGraphMode } = useTranslation();
+  return (
+    <div className="flex items-center justify-center w-full h-full text-muted-foreground">
+      <p>{tGraphMode('error.loadFailed')}</p>
+    </div>
+  );
+};
+
 /**
  * Error boundary wrapping Sigma — on crash, renders a simple error message.
  */
@@ -63,11 +73,7 @@ class SigmaErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
-      return (
-        <div className="flex items-center justify-center w-full h-full text-muted-foreground">
-          <p>Graph visualization failed to load. Please try refreshing.</p>
-        </div>
-      );
+      return <SigmaErrorFallback />;
     }
     return this.props.children;
   }
@@ -80,7 +86,6 @@ interface SigmaGraphCanvasProps {
   filterOptions?: GraphFilterOptions;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
-  onFlagDisabled?: () => void;
   onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
   /** Ref callback to receive the resetToSeedView function from expand/collapse hook */
   resetToSeedRef?: React.MutableRefObject<(() => void) | null>;
@@ -132,14 +137,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   filterOptions,
   onNodeClick,
   onNodeDoubleClick,
-  onFlagDisabled,
   onMirrorStateChange,
   resetToSeedRef,
   cameraRef,
   graphRef,
 }) => {
-  const pocChecked = useRef(false);
-  const { tGraphMode: _tGraphMode } = useTranslation();
+  const webglChecked = useRef(false);
 
   // Sigma DOM container and instance refs
   const containerRef = useRef<HTMLDivElement>(null);
@@ -269,38 +272,24 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       .catch(() => {});
   }, []);
 
-  // WebGL POC check — run once on mount
+  // WebGL availability check — run once on mount. If WebGL is unavailable the
+  // Sigma constructor below will throw and the error boundary shows the
+  // fallback message; this check just makes the root cause explicit in logs.
   useEffect(() => {
-    if (pocChecked.current) return;
-    pocChecked.current = true;
+    if (webglChecked.current) return;
+    webglChecked.current = true;
 
-    const runPocChecks = async () => {
-      try {
-        const canvas = document.createElement('canvas');
-        const gl =
-          canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
-        if (!gl) {
-          throw new Error(
-            'WebGL context not available in this Chromium renderer'
-          );
-        }
-        logger.info('SigmaGraphCanvas: All POC checks passed');
-      } catch (err: unknown) {
-        const message =
-          err instanceof Error ? err.message : 'Unknown POC check failure';
-        logger.error(
-          'SigmaGraphCanvas: POC check failed, disabling sigma flag',
-          { error: message }
-        );
-        await settingsClient
-          .update({ 'experimental.sigmaGraph': false })
-          .catch(() => {});
-        onFlagDisabled?.();
-      }
-    };
-
-    runPocChecks();
-  }, [onFlagDisabled]);
+    const canvas = document.createElement('canvas');
+    const gl =
+      canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+    if (gl) {
+      logger.info('SigmaGraphCanvas: WebGL availability check passed');
+    } else {
+      logger.error(
+        'SigmaGraphCanvas: WebGL context not available in this Chromium renderer'
+      );
+    }
+  }, []);
 
   /** Resolve entity type and label for a node from graph attrs or data fallback. */
   const resolveNodeMeta = useCallback(
@@ -784,29 +773,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   );
 };
 
-interface SigmaGraphCanvasFullProps extends SigmaGraphCanvasProps {
-  fallbackData?: GraphData;
-  fallbackOptions?: GraphOptions;
-}
-
-export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasFullProps> = (
-  props
-) => {
+export const SigmaGraphCanvas: React.FC<SigmaGraphCanvasProps> = (props) => {
   return (
     <SigmaErrorBoundary>
-      <SigmaCanvasInner
-        data={props.data}
-        options={props.options}
-        seedNodes={props.seedNodes}
-        filterOptions={props.filterOptions}
-        onNodeClick={props.onNodeClick}
-        onNodeDoubleClick={props.onNodeDoubleClick}
-        onFlagDisabled={props.onFlagDisabled}
-        onMirrorStateChange={props.onMirrorStateChange}
-        resetToSeedRef={props.resetToSeedRef}
-        cameraRef={props.cameraRef}
-        graphRef={props.graphRef}
-      />
+      <SigmaCanvasInner {...props} />
     </SigmaErrorBoundary>
   );
 };

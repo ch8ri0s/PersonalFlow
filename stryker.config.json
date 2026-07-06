@@ -1,24 +1,24 @@
 {
   "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "_comment": "Mutation testing is SCOPED, not repo-wide: the `mutate` list below is the allowlist of pure-logic core modules where test quality matters most (deduplication scoring/clustering/merge, IPC case transforms, normalization). Nightly CI runs the full allowlist (npm run mutation); PRs run only changed allowlisted files (npm run mutation:diff). Extend the list deliberately — every addition increases CI time.",
+  "_comment": "Mutation testing is SCOPED, not repo-wide: the `mutate` list below is the allowlist of pure-logic core modules where test quality matters most (deduplication key-generation/comparison/matching/clustering/merge, IPC case transforms, normalization). Nightly CI runs the full allowlist (npm run mutation); PRs run only changed allowlisted files (npm run mutation:diff). Extend the list deliberately — every addition increases CI time. Allowlist rot is guarded by tests/unit/architecture/stryker-mutate-globs.test.ts: every non-negated glob must match at least one file on disk.",
   "testRunner": "vitest",
   "vitest": {
     "configFile": "vitest.stryker.config.ts"
   },
   "mutate": [
-    "src/services/kg/workflows/deduplication/similarity/*.ts",
-    "!src/services/kg/workflows/deduplication/similarity/index.ts",
-    "src/services/kg/workflows/deduplication/clustering/UnionFind.ts",
-    "src/services/kg/workflows/deduplication/scoring/CompositeScorer.ts",
+    "src/services/kg/workflows/deduplication/DedupeKeyService.ts",
+    "src/services/kg/workflows/deduplication/orchestration/ClusteringService.ts",
+    "src/services/kg/workflows/deduplication/orchestration/ComparisonService.ts",
+    "src/services/kg/workflows/deduplication/orchestration/MatchingService.ts",
     "src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts",
     "src/renderer/src/ipc/transforms.ts",
     "src/utils/normalizationUtils.ts"
   ],
-  "_thresholds_comment": "Measured baseline 2026-06-10: 49.84% overall (transforms 92%, UnionFind 80%, GoldenRecordBuilder 65%, CompositeScorer 54%, normalizationUtils 48%, PhoneticCalculator 22% — the metaphone switch dominates). break=45 guards against REGRESSION below the baseline; ratchet it upward as survivors get killed (next stops: 50, 60, 70).",
+  "_thresholds_comment": "History: baseline measured 2026-06-10 at 49.84% overall (transforms 92%, UnionFind 80%, GoldenRecordBuilder 65%, CompositeScorer 54%, normalizationUtils 48%, PhoneticCalculator 22%). PR #577 (b6c5836) then deleted similarity/, scoring/ and clustering/ as dead code; issue #590 repaired the allowlist with the live dedup-pipeline equivalents (DedupeKeyService, ClusteringService, ComparisonService, MatchingService), which are UNMEASURED as of 2026-07-06. break temporarily relaxed 45->40 as a conservative floor until the first nightly re-measures the repaired allowlist; then re-ratchet upward as survivors get killed (next stops: 45, 50, 60).",
   "thresholds": {
     "high": 90,
     "low": 80,
-    "break": 45
+    "break": 40
   },
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": {

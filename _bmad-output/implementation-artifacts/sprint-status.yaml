@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 49 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 60 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -553,10 +553,10 @@ development_status:
 
   # Epic 60: Parallel Connector Plugin & On-Demand Contact Research (5 stories)
   # Renumbered from Epic 46 on 2026-07-06 to resolve the collision with Email Metadata Tag-Based Linking.
-  epic-60: backlog
-  60-1-connect-parallel-ai-with-explicit-consent: backlog
-  60-2-cost-ledger-and-monthly-spend-cap: backlog
-  60-3-research-this-contact-preview-send-and-track: backlog
-  60-4-review-research-results-as-suggestions: backlog
-  60-5-research-tasks-in-the-activity-center: backlog
+  epic-60: in-progress
+  60-1-connect-parallel-ai-with-explicit-consent: ready-for-dev
+  60-2-cost-ledger-and-monthly-spend-cap: ready-for-dev
+  60-3-research-this-contact-preview-send-and-track: ready-for-dev
+  60-4-review-research-results-as-suggestions: ready-for-dev
+  60-5-research-tasks-in-the-activity-center: ready-for-dev
   epic-60-retrospective: optional

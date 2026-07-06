@@ -7,7 +7,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Contact } from '../../types';
-import { useContacts, useAnalytics, useCompanies } from '../../hooks';
+import { useContacts, useAnalytics, useCompany } from '../../hooks';
 import { useContactTextSearch } from '../../hooks/domain/useContactTextSearch';
 import type { ContactSearchResult } from '../../hooks/domain/useContactTextSearch';
 import { useContactsCRUD } from './useContactsCRUD';
@@ -145,7 +145,10 @@ export function useContactsLogic(): UseContactsLogicReturn {
   const contacts = rawContacts ?? [];
   const totalContacts = meta?.total ?? contacts.length;
 
-  const { data: companies = [] } = useCompanies();
+  // Targeted single-entity lookup for the filter chip's company name — NOT
+  // an unbounded useCompanies() fetch of every company just to resolve one
+  // name. Reuses useCompany()'s own skip-when-empty-id + cache behavior.
+  const { data: companyFilterEntity } = useCompany(companyFilter ?? '');
   const { trackFeatureUsage } = useAnalytics();
 
   // Text search (Story 3.1)
@@ -166,13 +169,10 @@ export function useContactsLogic(): UseContactsLogicReturn {
 
   // Look up company name when filter is set but name is not known
   useEffect(() => {
-    if (companyFilter && !companyFilterName && companies.length > 0) {
-      const company = companies.find((c: Company) => c.id === companyFilter);
-      if (company) {
-        setCompanyFilterName(company.name);
-      }
+    if (companyFilter && !companyFilterName && companyFilterEntity) {
+      setCompanyFilterName((companyFilterEntity as Company).name);
     }
-  }, [companyFilter, companyFilterName, companies]);
+  }, [companyFilter, companyFilterName, companyFilterEntity]);
 
   // Handle company filter changes — reset pagination on filter change
   const handleCompanyFilterChange = useCallback(

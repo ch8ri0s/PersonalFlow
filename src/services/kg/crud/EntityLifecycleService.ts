@@ -16,18 +16,29 @@ import { v4 as uuidv4, validate as uuidValidate } from 'uuid';
 import type { DeleteEntityResult } from '../../../types/kg';
 import type { EntityCacheService } from '../cache/EntityCacheService';
 import type { TransactionManager } from '../TransactionManager';
+import { EntityEmbeddingRepository } from '../../../repositories/entity/EntityEmbeddingRepository';
 
 export interface EntityLifecycleOptions {
   userId?: string;
 }
 
 export class EntityLifecycleService extends BaseServiceDB {
+  /**
+   * Cheap, absence-tolerant handle used only to keep vec_entities.is_current
+   * in step with entities.is_current after soft-delete/restore (contract
+   * §B3b index hygiene). EntityEmbeddingRepository wraps nothing but `db`,
+   * so instantiating a private instance here — rather than threading it
+   * through more constructors — is the least invasive DI path.
+   */
+  private readonly embeddingRepo: EntityEmbeddingRepository;
+
   constructor(
     db: IDatabaseAccess,
     private transactionManager: TransactionManager,
     private cacheService?: EntityCacheService
   ) {
     super('EntityLifecycleService', db as any);
+    this.embeddingRepo = new EntityEmbeddingRepository(db);
   }
 
   protected async initializeService(): Promise<void> {
@@ -93,6 +104,11 @@ export class EntityLifecycleService extends BaseServiceDB {
               observationCount: observationCountResult?.[0]?.count ?? 0,
             };
           });
+
+        // Index hygiene (contract §B3b): keep vec_entities.is_current in
+        // step with the entity. No-op if the entity was never embedded/
+        // synced, or if vec_entities/sqlite-vec is unavailable.
+        this.embeddingRepo.syncVecCurrentFlag(id);
 
         // Invalidate cache
         this.invalidateCache(id);
@@ -218,6 +234,10 @@ export class EntityLifecycleService extends BaseServiceDB {
             [now, id, id, deletedAt, deletedAt]
           );
         });
+
+        // Index hygiene (contract §B3b): keep vec_entities.is_current in
+        // step with the entity.
+        this.embeddingRepo.syncVecCurrentFlag(id);
 
         // Invalidate cache to ensure fresh data is fetched after restore
         this.invalidateCache(id);

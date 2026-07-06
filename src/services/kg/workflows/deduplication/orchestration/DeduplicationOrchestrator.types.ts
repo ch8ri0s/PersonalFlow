@@ -39,6 +39,15 @@ export interface DeduplicationPipelineResult {
   totalComparisons: number;
   duplicatesFound: number;
   executionTime: number;
+  /**
+   * True when the candidate-pair count exceeded `maxCandidates` and was
+   * silently sliced down during the Blocking stage. When true, some
+   * candidate pairs were never compared and duplicates among them may be
+   * missed — see `droppedPairs` for how many.
+   */
+  truncated: boolean;
+  /** Number of candidate pairs dropped by the `maxCandidates` cap (0 if not truncated). */
+  droppedPairs: number;
   stageMetrics: {
     preprocessing: { entitiesNormalized: number; timeMs: number };
     hash_matching: {
@@ -52,6 +61,10 @@ export interface DeduplicationPipelineResult {
       candidatePairs: number;
       reductionRate: number;
       timeMs: number;
+      /** True when candidatePairs exceeded maxCandidates and was sliced down. */
+      truncated: boolean;
+      /** Number of candidate pairs dropped by the maxCandidates cap. */
+      droppedPairs: number;
     };
     comparison: { pairsCompared: number; timeMs: number };
     matching: {
@@ -134,7 +147,7 @@ export interface ComparisonServiceLike {
   batchCompare(
     pairs: Array<[NormalizedEntity, NormalizedEntity]>,
     type: EntityType
-  ): ServiceResult<ComparisonResult[]>;
+  ): Promise<ServiceResult<ComparisonResult[]>>;
 }
 
 export interface MatchingServiceLike {

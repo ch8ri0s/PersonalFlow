@@ -19,7 +19,6 @@ import { TransformersEmbeddingProvider } from '../../services/kg/embedding/provi
 import { EmbeddingBackfillService } from '../../services/kg/embedding/EmbeddingBackfillService';
 import type { RepositoryManager } from '../../repositories/RepositoryManager';
 import { AIProviderManager } from '../../services/ai/AIProviderManager';
-import { AIProcessManager } from '../../services/ai/AIProcessManager';
 import { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 import type { SecureConfigService } from '../../services/kg/SecureConfigService';
@@ -46,7 +45,6 @@ export async function initializeIntelligenceServices(
 ): Promise<{
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
-  aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
   kgIntelligenceService: IntelligenceServiceFacade;
   llmRegistry: LLMProviderRegistry | null;
@@ -116,34 +114,6 @@ export async function initializeIntelligenceServices(
     llmRegistry = null;
   }
 
-  // Initialize AIProcessManager for isolated AI operations
-  const aiProcessManager = new AIProcessManager({
-    maxRestartAttempts: 3,
-    healthCheckInterval: 10000, // 10 seconds
-    healthCheckTimeout: 5000, // 5 seconds
-    requestTimeout: 30000, // 30 seconds
-  });
-
-  // Spawn AI worker process in background - don't block initialization
-  // The main process can still use AIProviderManager directly as fallback
-  aiProcessManager
-    .spawn()
-    .then(() => {
-      const status = aiProcessManager.getStatus();
-      logger.info('✓ AIProcessManager worker spawned', {
-        isRunning: status.isRunning,
-        isHealthy: status.isHealthy,
-        pid: status.processId,
-      });
-    })
-    .catch((error) => {
-      // Log error but don't fail initialization - main thread AI is still available
-      logger.warn('AIProcessManager spawn failed, using main thread fallback', {
-        error: error instanceof Error ? error.message : 'Unknown error',
-      });
-    });
-  logger.info('✓ AIProcessManager initialized (worker spawning in background)');
-
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
 
@@ -183,7 +153,6 @@ export async function initializeIntelligenceServices(
   return {
     transformersService,
     aiProviderManager,
-    aiProcessManager,
     entityEmbeddingService,
     kgIntelligenceService,
     llmRegistry,

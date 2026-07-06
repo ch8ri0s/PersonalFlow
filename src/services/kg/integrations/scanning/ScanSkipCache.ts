@@ -76,10 +76,10 @@ export class ScanSkipCache {
         FROM entities e
         JOIN relations r ON e.id = r.to_entity_id
         JOIN entities c ON r.from_entity_id = c.id
-        WHERE e.entity_type = 'Email'
+        WHERE e.type = 'Email'
           AND r.relation_type = 'has_email'
           AND r.is_current = 1
-          AND c.entity_type = 'Contact'
+          AND c.type = 'Contact'
           AND c.is_current = 1
           AND e.is_current = 1
       `
@@ -92,7 +92,7 @@ export class ScanSkipCache {
       }
       return true;
     } catch (error) {
-      logger.debug('Direct SQL KG email load failed, falling back:', {
+      logger.error('Direct SQL KG email load failed, falling back:', {
         error: error instanceof Error ? error.message : String(error),
       });
       return false;

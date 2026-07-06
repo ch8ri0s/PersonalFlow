@@ -203,5 +203,34 @@ export function registerRelationHandlers(
     },
   });
 
+  // Graph Edges - Lean edge-list query for the "show all" graph view.
+  // Replaces the unbounded `relationDirectClient.query({})` "load the
+  // entire relations table" pattern: scoped to the caller's entity ids,
+  // projected to only graph-consumed fields, capped.
+  factory.register({
+    channel: 'kg:relation:getGraphEdges',
+    schema: schemas.relation.graphEdges,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      logger.debug('Getting graph edges', {
+        entityCount: params.entity_ids.length,
+        limit: params.limit,
+      });
+
+      if (!services.kgRelationshipService) {
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      return await services.kgRelationshipService.getGraphEdges(
+        params.entity_ids,
+        params.limit
+      );
+    },
+  });
+
   logger.info('Relationship handlers registered with factory');
 }

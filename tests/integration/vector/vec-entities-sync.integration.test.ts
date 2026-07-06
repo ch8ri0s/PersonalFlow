@@ -109,6 +109,23 @@ function insertVecRow(
   ).run(entityId, toBuffer(embedding), BigInt(isCurrent));
 }
 
+/**
+ * Seed the entities row backing a vec_entities row. searchSimilar re-checks
+ * entities.is_current on read (S13 hardening: the vec-side flag can lag an
+ * entity soft-delete), so KNN results only surface ids resolving to a live
+ * entity.
+ */
+function insertEntityRow(
+  db: BetterSqlite3.Database,
+  entityId: string,
+  isCurrent: 0 | 1
+): void {
+  db.prepare(
+    `INSERT INTO entities (id, type, name, is_current, deleted_at, created_at, updated_at)
+     VALUES (?, 'Contact', ?, ?, ?, datetime('now'), datetime('now'))`
+  ).run(entityId, entityId, isCurrent, isCurrent ? null : '2026-01-01T00:00:00.000Z');
+}
+
 // ── Test suite ────────────────────────────────────────────────────────────────
 
 describe('vec_entities KNN sync invariants', () => {
@@ -131,6 +148,13 @@ describe('vec_entities KNN sync invariants', () => {
     insertVecRow(db, 'bob-kumar', bobKumarEmb, 1);
     insertVecRow(db, 'alice-zhang', aliceZhangEmb, 1);
     insertVecRow(db, 'charlie-davis', charlieDavisEmb, 0); // soft-deleted
+
+    // Backing entities rows — searchSimilar joins entities and re-checks
+    // is_current, so every vec row needs its entity (charlie soft-deleted)
+    insertEntityRow(db, 'alice-chen', 1);
+    insertEntityRow(db, 'bob-kumar', 1);
+    insertEntityRow(db, 'alice-zhang', 1);
+    insertEntityRow(db, 'charlie-davis', 0);
   });
 
   afterEach(() => {
@@ -259,11 +283,26 @@ describe('vec_entities KNN sync invariants', () => {
     });
 
     it('S13: restoring a soft-deleted entity makes it visible in searchSimilar', async () => {
+      // A real restore flips both the entity row and the vec-side flag
+      db.prepare(
+        "UPDATE entities SET is_current = 1, deleted_at = NULL WHERE id = 'charlie-davis'"
+      ).run();
       db.prepare(
         "UPDATE vec_entities SET is_current = 1 WHERE entity_id = 'charlie-davis'"
       ).run();
       const results = await repo.searchSimilar(charlieDavisEmb, { limit: 10 });
       expect(results.map((r) => r.id)).toContain('charlie-davis');
+    });
+
+    it('S13: a stale vec row (entity soft-deleted, vec flag lagging) never surfaces', async () => {
+      // Simulate the lag window: entity soft-deleted but vec_entities not yet
+      // resynced (only embedding writes resync it) — the read-side entities
+      // join must exclude it regardless.
+      db.prepare(
+        "UPDATE entities SET is_current = 0, deleted_at = datetime('now') WHERE id = 'bob-kumar'"
+      ).run();
+      const results = await repo.searchSimilar(bobKumarEmb, { limit: 10 });
+      expect(results.map((r) => r.id)).not.toContain('bob-kumar');
     });
 
     // ── A3: canonical similarity field ──────────────────────────────────────

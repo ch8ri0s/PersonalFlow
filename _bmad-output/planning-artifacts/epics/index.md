@@ -458,12 +458,12 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 9: Mac Contacts Sync](./epic-09-mac-contacts-sync.md) — _validated_
 - [Epic 10: CSV Import/Export](./epic-10-csv-import-export.md) — _validated_
 - [Epic 11: Relationship Intelligence](./epic-11-relationship-intelligence.md) — _validated_
-- [Epic 12: LinkedIn Enrichment](./epic-12-linkedin-enrichment.md) — _validated_
+- [Epic 12: LinkedIn Enrichment](./epic-12-linkedin-enrichment.md) — **superseded** (2026-07-06: 12.1/12.2 delivered by Epic 44; 12.3 parked for future bulk enrichment)
 
 ### Vision Track
 
-- [Epic 13: Platform Extensibility](./epic-13-platform-extensibility.md) — _validated_
-- [Epic 14: Advanced Visualization & Cross-Platform](./epic-14-advanced-visualization.md) — _validated_
+- [Epic 13: Platform Extensibility](./epic-13-platform-extensibility.md) — **superseded** (2026-07-06: 13.1 subsumed by Epic 32; 13.2 folded into Epic 55.2)
+- [Epic 14: Advanced Visualization & Cross-Platform](./epic-14-advanced-visualization.md) — _validated_ (14.1 superseded by Epics 16+30, residual: path-finding/saved views/export; 14.2–14.3 remain vision items)
 
 ### Workflow Visibility
 
@@ -472,8 +472,8 @@ The following requirement sets came from supplemental epic files. Their full tex
 ### UX & Graph Intelligence
 
 - [Epic 16: UX Graph Experience & Enhanced Command Palette](./epic-16-ux-graph-command-palette.md) — _validated_
-- _Epic 17 — gap (not used)_
-- _Epic 18 — gap (not used)_
+- Epic 17: Rich Notes & Backlinks — **done** (tracked in sprint-status.yaml only; no epic file — number reused from former gap)
+- Epic 18: Email Content Extraction — _in-progress_ (story 18.1 ready-for-dev; tracked in sprint-status.yaml only; no epic file — number reused from former gap)
 
 ### Network Effect Track
 
@@ -488,10 +488,10 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 24: Premium Feature Licensing](./epic-24-premium-feature-licensing.md) — _validated_
 - [Epic 25: Expressive Graph Queries](./epic-25-expressive-graph-queries.md) — _validated_
 - [Epic 26: Instant Graph Navigation](./epic-26-instant-graph-navigation.md) — _validated_
-- [Epic 27: Smart Graph Visualization](./epic-27-smart-graph-visualization.md) — _validated_
+- [Epic 27: Smart Graph Visualization](./epic-27-smart-graph-visualization.md) — _validated, descoped_ (2026-07-06: 27.3/27.4 dropped — conflict with Epic 30 Sigma.js migration; 27.1/27.2 remain, 27.2 endpoint reusable as Sigma seed loader)
 - [Epic 28: PostHog Telemetry Integration](./epic-28-posthog-telemetry.md) — _validated_
 - [Epic 29: Multi-Tier LLM Provider Abstraction](./epic-29-multi-tier-llm-provider.md) — _validated_
-- _Epic 30 — gap (MCP Server work absorbed into Epic 32)_
+- Epic 30: Interactive Knowledge Graph (Sigma.js Migration) — _in-progress_ (30.4 in review; design spec `docs/superpowers/specs/2026-03-18-interactive-graph-sigma-design.md`, stories in sprint-status.yaml; number reused from former gap once MCP work moved to Epic 32)
 - _Epic 31 — gap (not used)_
 
 ### MCP & Plugin Architecture
@@ -501,7 +501,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 34: Plugin Core Infrastructure & Gmail Plugin Extraction](./epic-34-plugin-core-gmail.md) — _validated_
 - [Epic 35: LinkedIn Plugin Extraction](./epic-35-linkedin-plugin.md) — _validated_
 - [Epic 36: Apple Contacts Plugin Extraction](./epic-36-apple-contacts-plugin.md) — _validated_ (deferred to Phase 2)
-- [Epic 37: Outlook 365 Integration Plugin](./epic-37-outlook-365-plugin.md) — _draft_
+- [Epic 37: Outlook 365 Integration Plugin](./epic-37-outlook-365-plugin.md) — **superseded** (2026-07-06: folded into Epic 54, Graph-only Outlook Contacts Sync)
 
 ### Conversational AI
 
@@ -511,7 +511,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 - [Epic 39: Visible Provenance on Merged Contacts](./epic-39-visible-provenance.md) — _draft_
 - [Epic 40: Universal Audit Log for Contact Changes](./epic-40-universal-audit-log.md) — _draft_
-- [Epic 41: Field-Strategy Registry Refactor](./epic-41-field-strategy-registry.md) — _draft_
+- [Epic 41: Field-Strategy Registry Refactor](./epic-41-field-strategy-registry.md) — **superseded** (2026-07-06: absorbed into Epic 52.5 per-field survivorship; 41.4 manual-resolve carries into 52.6)
 - [Epic 42: Offline Rebuild & Forensics Tool](./epic-42-offline-rebuild-forensics.md) — _draft_
 - [Epic 43: Replay-Based Merge Undo](./epic-43-replay-based-merge-undo.md) — **deferred** (trigger: Epic 40 in production ≥4 weeks AND no NFR violations observed)
 
@@ -521,7 +521,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ### Semantic Intelligence
 
-- [Epic 45: Semantic Embedding Substrate + Dedup MVP](./epic-45-semantic-embedding-substrate.md) — _draft_ (6 stories, event bus + provider abstraction + dedup integration + backfill + cleanup; depends on Epic 02 substrate + Epic 04 consumer)
+- [Epic 45: Semantic Embedding Substrate + Dedup MVP](./epic-45-semantic-embedding-substrate.md) — **done** (verified in code 2026-07-06; 6 stories, event bus + provider abstraction + dedup integration + backfill + cleanup; depends on Epic 02 substrate + Epic 04 consumer)
 - [Epic 46: Email Metadata Tag-Based Linking (Subject + To + CC)](./epic-46-email-metadata-tag-linking.md) — _draft_ (8 stories; subject→tag matcher, tagged_with suggestions, co-occurrence anchor, new-tag promotion, inbox filter, opt-out/denylist, undo + provenance audit)
 
 ### Web Enrichment Track (Parallel)
@@ -544,6 +544,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 ## Numbering Notes
 
-- Epic numbers 17, 18, 30, 31, 33 are intentional gaps. **Do not renumber to close them** — external references (story files, ADRs, commit messages, the `epic30AddedAt` audit trail) depend on the existing numbering.
+- Epic numbers 31 and 33 are intentional gaps. **Do not renumber to close them** — external references (story files, ADRs, commit messages, the `epic30AddedAt` audit trail) depend on the existing numbering.
+- Former gaps 17, 18, 30 were reused by later epics (17 Rich Notes — done, 18 Email Content Extraction, 30 Sigma.js Graph Migration) tracked in `sprint-status.yaml` without epic files here; the 46→60 renumbering (2026-07-06) shows number collisions are a real risk — always check sprint-status.yaml before assigning a number.
 - Architecture remediation uses a separate alphanumeric track (A1–A5) and lives in the appendix to keep architectural-governance lifecycle distinct from product-feature lifecycle.
-- Per-epic frontmatter carries `status` (`validated` / `draft` / `deferred` / `design-only`), `dependencies`, and `sourceFile` (audit). Update these as epics evolve.
+- Per-epic frontmatter carries `status` (`validated` / `draft` / `deferred` / `design-only` / `superseded` / `done`), `dependencies`, and `sourceFile` (audit). Update these as epics evolve.

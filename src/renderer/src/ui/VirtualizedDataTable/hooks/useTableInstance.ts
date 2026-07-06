@@ -31,6 +31,14 @@ interface UseTableInstanceProps<TData, TValue> {
   onRowSelectionChange?: OnChangeFn<RowSelectionState>;
   /** When true, disables client-side sorting (for server-side sorting) */
   manualSorting?: boolean;
+  /**
+   * Optional row id resolver. Without this, TanStack Table defaults row ids
+   * to the page-relative row index, which breaks row selection semantics
+   * across server-side page changes (selection keys stop referring to the
+   * rows the user actually selected). Pass a stable entity id (e.g. `row.id`)
+   * whenever row selection needs to survive pagination or re-sorting.
+   */
+  getRowId?: (row: TData, index: number) => string;
 }
 
 export const useTableInstance = <TData, TValue>({
@@ -44,6 +52,7 @@ export const useTableInstance = <TData, TValue>({
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
   manualSorting,
+  getRowId,
 }: UseTableInstanceProps<TData, TValue>) => {
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [internalRowSelection, setInternalRowSelection] =
@@ -73,6 +82,7 @@ export const useTableInstance = <TData, TValue>({
     getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
+    ...(getRowId ? { getRowId } : {}),
     state: {
       sorting,
       columnFilters,

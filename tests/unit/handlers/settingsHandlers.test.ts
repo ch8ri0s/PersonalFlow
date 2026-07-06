@@ -207,7 +207,7 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
         key: 'theme',
         value: 'light',
-        userId: 'user-123',
+        user_id: 'user-123',
       });
     });
 
@@ -234,7 +234,7 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
         key: 'language',
         value: 'en',
-        userId: undefined,
+        user_id: undefined,
       });
     });
 
@@ -298,8 +298,45 @@ describe('Settings IPC Handlers', () => {
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
         key: 'notification_preferences',
         value: complexValue,
-        userId: undefined,
+        user_id: undefined,
       });
+    });
+
+    it('should propagate user_id to setSetting for a user-scoped update (SettingOptions contract)', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          key: 'app.theme',
+          value: 'dark',
+          user_id: 'user-456',
+        },
+      };
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:settings:update');
+      const result = await handler.handler({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-456',
+      });
+
+      expect(result).toEqual(mockResult);
+      // SettingOptions (src/services/kg/settings/appSettings/AppSettingsService.types.ts)
+      // declares `user_id`, not `userId` — a per-user setting silently became
+      // global when the handler sent the wrong field name.
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-456',
+      });
+      expect(
+        mockServices.kgSettingsService!.setSetting
+      ).not.toHaveBeenCalledWith(
+        expect.objectContaining({ userId: expect.anything() })
+      );
     });
   });
 
@@ -331,6 +368,16 @@ describe('Settings IPC Handlers', () => {
       expect(result.data).toEqual(mockResults);
       expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(
         3
+      );
+      // user_id (SettingOptions field) must propagate to every setSetting
+      // call, not `userId` (which the service would silently ignore).
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenNthCalledWith(
+        1,
+        { key: 'theme', value: 'dark', user_id: 'user-123' }
+      );
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenNthCalledWith(
+        3,
+        { key: 'notifications', value: true, user_id: 'user-123' }
       );
     });
 
@@ -371,6 +418,81 @@ describe('Settings IPC Handlers', () => {
       expect(result.success).toBe(true);
       expect(result.data).toEqual([]);
       expect(mockServices.kgSettingsService!.setSetting).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('kg:settings:set Handler', () => {
+    it('should set a setting via a single SettingOptions object (not positional args)', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          key: 'app.theme',
+          value: 'dark',
+          user_id: 'user-123',
+        },
+      };
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:settings:set');
+      const result = await handler.handler({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-123',
+      });
+
+      expect(result).toEqual(mockResult);
+      // setSetting(options: SettingOptions) takes ONE options object.
+      // Calling it as setSetting(key, value, user_id) would destructure
+      // `{key, value}` from a string, leaving `key: undefined`.
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'app.theme',
+        value: 'dark',
+        user_id: 'user-123',
+      });
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledTimes(
+        1
+      );
+    });
+
+    it('should set a setting without user_id', async () => {
+      const mockResult = {
+        success: true,
+        data: { key: 'app.language', value: 'en' },
+      };
+
+      mockServices.kgSettingsService!.setSetting = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:settings:set');
+      const result = await handler.handler({
+        key: 'app.language',
+        value: 'en',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'app.language',
+        value: 'en',
+        user_id: undefined,
+      });
+    });
+
+    it('should return SERVICE_UNAVAILABLE when service not available', async () => {
+      const servicesWithoutSettings = {} as Services;
+      registerSettingsHandlers(factory, servicesWithoutSettings);
+
+      const handler = registeredHandlers.get('kg:settings:set');
+
+      const result = await handler.handler({ key: 'app.theme', value: 'dark' });
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Settings service not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 

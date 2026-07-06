@@ -428,15 +428,17 @@ export class InitializationManager {
       // narrowed across the awaits + avoids Sonar S2259 on the class field).
       const db = this.db;
 
-      // Run integrity check. `PRAGMA integrity_check` returns a result set
-      // ([{ integrity_check: 'ok' }] when healthy; one row per problem
-      // otherwise), so it runs through the canonical get() — equivalent to the
-      // prior `pragma('integrity_check', { simple: true })`, which returned the
-      // first row's first column.
-      const integrityRow = (await db.get('PRAGMA integrity_check')) as
-        | { integrity_check?: string }
+      // Run integrity check. `PRAGMA quick_check` returns a result set
+      // ([{ quick_check: 'ok' }] when healthy; one row per problem otherwise).
+      // quick_check skips index-content verification, so unlike the previous
+      // full integrity_check its cost does not grow with database size — this
+      // runs in the blocking critical phase of EVERY startup, with the window
+      // already visible, so an O(whole-database) scan here froze launch on
+      // large databases. Structural corruption is still detected.
+      const integrityRow = (await db.get('PRAGMA quick_check')) as
+        | { quick_check?: string }
         | undefined;
-      const integrityResult = integrityRow?.integrity_check ?? 'unknown';
+      const integrityResult = integrityRow?.quick_check ?? 'unknown';
       const integrityOk = integrityResult === 'ok';
 
       if (!integrityOk) {

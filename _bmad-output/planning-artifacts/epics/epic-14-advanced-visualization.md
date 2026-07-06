@@ -12,7 +12,9 @@ Users can explore interactive graph visualizations showing relationship clusters
 
 **FRs covered:** FR62, FR63, FR64
 
-### Story 14.1: Interactive Graph Exploration
+### Story 14.1: Interactive Graph Exploration — SUPERSEDED (2026-07-06)
+
+> ~70% delivered by Epic 16 (filters, sidebar, hover/highlight) + Epic 30 (WebGL force layout, drag, expand-on-demand). Genuine residual scope worth keeping: find-path-between-two-contacts, saved views, PNG/HTML export — re-file as follow-ups when prioritized. Stories 14.2 (Android) and 14.3 (team sharing) remain distinct vision items.
 
 As a user,
 I want to explore an interactive graph visualization with advanced features,

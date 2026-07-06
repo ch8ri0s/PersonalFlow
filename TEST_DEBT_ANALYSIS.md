@@ -1,4 +1,7 @@
 # PersonalFlow CRM - Comprehensive Test Debt Analysis
+
+> HISTORICAL (2025-11) — do not cite as current. The codebase has ~3×'d since; several claims here are now false (e.g. the LinkedIn/AI loop IS tested now).
+
 Date: 2025-11-21
 Analyst: Claude Code (Test Engineer Agent)
 

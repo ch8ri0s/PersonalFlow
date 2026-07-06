@@ -1,5 +1,7 @@
 # PersonalFlow CRM - Comprehensive Technical Debt Analysis
 
+> HISTORICAL (2025-11) — do not cite as current. The codebase has ~3×'d since; several claims here are now false (e.g. the LinkedIn/AI loop IS tested now).
+
 **Analysis Date**: 2025-11-21
 **Codebase**: PersonalFlow CRM Knowledge Graph Architecture
 **Total Lines of Code**: ~163,740 lines

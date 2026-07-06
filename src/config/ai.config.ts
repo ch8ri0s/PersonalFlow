@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
-/* eslint-disable security/detect-non-literal-fs-filename */
 /**
  * Centralized AI/LLM Configuration for PersonalFlow CRM
  * Single source of truth for all AI provider settings and runtime switching
  */
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
 
 export type AIProvider =
   | 'openai'
@@ -57,13 +54,6 @@ export interface AIConfig {
     cacheModels: boolean;
     modelsPath: string;
     dtype: string;
-  };
-
-  // Prompt configuration
-  prompts: {
-    baseDir: string;
-    cache: boolean;
-    reloadOnChange: boolean;
   };
 
   // Performance settings
@@ -221,11 +211,6 @@ const DEFAULT_CONFIG: AIConfig = {
     modelsPath: './models',
     dtype: 'q4',
   },
-  prompts: {
-    baseDir: './prompts',
-    cache: true,
-    reloadOnChange: true,
-  },
   performance: {
     maxConcurrent: 5,
     cacheEnabled: true,
@@ -326,28 +311,6 @@ export class AIConfigManager {
         this.listeners.splice(index, 1);
       }
     };
-  }
-
-  /**
-   * Load YAML prompt from file system
-   */
-  loadPrompt(filename: string): string | null {
-    try {
-      const promptPath = join(this.config.prompts.baseDir, filename);
-      if (!existsSync(promptPath)) {
-        return null;
-      }
-      return readFileSync(promptPath, 'utf-8');
-    } catch (error) {
-      // Use proper logging instead of console
-      if (typeof window !== 'undefined' && (window as any).logger) {
-        (window as any).logger.warn(
-          `Failed to load prompt ${filename}:`,
-          error
-        );
-      }
-      return null;
-    }
   }
 
   /**

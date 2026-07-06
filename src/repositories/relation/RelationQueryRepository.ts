@@ -18,9 +18,7 @@ import { mapRowToRelation as mapRowToRelationHelper } from '../helpers/RelationM
 export class RelationQueryRepository extends BaseRelationSliceRepository {
   /**
    * Default hard cap for `getGraphEdgesForEntities` when the caller does not
-   * specify one. The "show all" graph view caps rendered contacts at 200
-   * (MAX_GRAPH_CONTACTS) plus an unbounded-but-typically-small set of
-   * companies/tags; at an average of ~5-10 relations/contact (email, phone,
+   * specify one. At an average of ~5-10 relations/contact (email, phone,
    * works_at, tags, colleagues) this comfortably covers real graphs while
    * still bounding the worst case (previously: the entire relations table,
    * no limit at all).

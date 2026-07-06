@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop COMPLETE: all 74 ready-batch stories created
+last_updated: 2026-07-06 # created Epic 24 stories 24-4/24-5 (last ready-to-dev gap); all in-progress epics now fully specced
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -231,8 +231,8 @@ development_status:
   24-1-license-types-verification-service-and-ipc-handlers: ready-for-dev
   24-2-license-settings-panel: ready-for-dev
   24-3-premiumgate-component-and-feature-gating-hook: ready-for-dev
-  24-4-gate-existing-premium-features: backlog
-  24-5-data-aware-premium-previews: backlog
+  24-4-gate-existing-premium-features: ready-for-dev
+  24-5-data-aware-premium-previews: ready-for-dev
   epic-24-retrospective: optional
 
   # Epic 28: PostHog Telemetry Integration (5 stories)

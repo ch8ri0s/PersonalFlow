@@ -528,6 +528,11 @@ The following requirement sets came from supplemental epic files. Their full tex
 - [Epic 48: Two-Tier Relation Wiring (Structural vs Inference)](./epic-48-two-tier-relation-wiring.md) — _draft_ (5 stories; deterministic no-LLM structural tier + gated inference tier + provenance + backfill; authored 2026-06-14 from gbrain analysis)
 - [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _draft_ (5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
 
+### Architecture-Remediation Program (2026-07)
+
+- **[Epics 50–59: Architecture-Review Remediation](../epics.md)** — _validated_ (10 epics, 48 stories; authored 2026-07-03 from the 2026-07-02 architecture review + reference-implementations research + issues #563–#576; readiness-checked READY 2026-07-03). Whole-document format pending shard-into-registry after program approval. Execution order **58 → 50 ∥ 51 → 52 → 53 → 54**, 55 parallel-eligible after 50, 59 tail; release checkpoints R1–R4.
+  - Epic 50: LinkedIn Capture That Updates, Not Duplicates · Epic 51: Trustworthy Local AI · Epic 52: Non-Destructive Identity (extends 41, uses 45, feeds 53) · Epic 53: Shared Sync Core + Apple Delta Rework · Epic 54: Outlook Contacts Sync · Epic 55: Freshness Cockpit (complements 47, feeds 49) · Epic 56: Queryable Career History · Epic 57: Capture Health & Diagnostics · Epic 58: Repo Truth (sequenced first) · Epic 59: LinkedIn DMA Connector (EEA/CH)
+
 ### Appendix A: Architecture Remediation
 
 - [Architecture Epics A1–A5](./appendix-a-architecture-remediation.md) — _draft_ (composition root, transport contracts, domain ownership, data access boundaries, governance)

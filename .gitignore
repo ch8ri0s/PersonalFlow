@@ -268,3 +268,5 @@ tests/e2e-extension/.build/
 .scratch/
 .gstack/
 .context/
+.serena/
+.gbrain-source

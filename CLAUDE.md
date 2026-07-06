@@ -225,3 +225,21 @@ This project is indexed by GitNexus as **PersonalFlow** (57021 symbols, 88126 re
 | Index, status, clean, wiki CLI commands      | `.claude/skills/gitnexus/gitnexus-cli/SKILL.md`             |
 
 <!-- gitnexus:end -->
+
+# GBrain — Cross-Session Knowledge
+
+A shared knowledge brain (Supabase + pgvector, 768-d nomic embeddings) accessed via the `gbrain` MCP. It holds decisions, transcripts, docs, and an indexed copy of the PersonalFLOW code — the **same brain** the self-hosted Hermes WebUI reads, so anything captured here is queryable from the browser/phone too.
+
+## Layer division — pick the right tool
+
+| Need                                                               | Use                                                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------- |
+| "What did we decide / discuss before?" — memory, transcripts, docs | **gbrain** (`search`, `recall`, `query`, `get_page`) |
+| Code impact / callers / callees / execution flows (authoritative)  | **GitNexus**                                         |
+| Exact string or file                                               | **Grep**                                             |
+
+gbrain's `code_*` surfaces overlap GitNexus but are thinner — GitNexus stays the source of truth for "what breaks if I change X". gbrain wins for narrative memory the code graph doesn't hold.
+
+## Capture habit
+
+When a non-obvious decision lands, persist it with `put_page` (or `extract_facts`) so it survives context resets and shows up in Hermes. This is the cross-session, cross-device complement to local `MEMORY.md`.

@@ -391,6 +391,14 @@ export interface DedupeKeySet {
   phone_keys: string[];
 
   /**
+   * SHA-256 (16 hex) of the Story 50.1 canonical LinkedIn URL
+   * (`linkedin.com/in/<slug>`). Empty string when the contact has no valid
+   * profile URL. The strongest single identity key — two people almost never
+   * share a LinkedIn profile URL.
+   */
+  linkedin_url_key: string;
+
+  /**
    * Timestamp when keys were last generated
    * Used for cache invalidation and debugging
    */
@@ -424,7 +432,7 @@ export interface DedupeMatchResult {
   /**
    * Which key type matched
    */
-  matchedKeyType: 'primary' | 'email' | 'phone' | null;
+  matchedKeyType: 'linkedin_url' | 'primary' | 'email' | 'phone' | null;
 }
 
 /**
@@ -442,6 +450,9 @@ export interface GenerateKeysInput {
 
   /** All phone numbers (normalized) */
   allPhones?: string[];
+
+  /** Raw LinkedIn URL (canonicalized + hashed into linkedin_url_key) */
+  linkedinUrl?: string;
 }
 
 /**

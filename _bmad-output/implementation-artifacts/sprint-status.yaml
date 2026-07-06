@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # dev-story 50.1 (canonical LinkedIn URL normalization) → review
+last_updated: 2026-07-06 # dev-story 50.2 (linkedin_url dedupe hash + blocking key) → review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -468,7 +468,7 @@ development_status:
   # Epic 50: LinkedIn Capture That Updates, Not Duplicates (6 stories)
   epic-50: in-progress
   50-1-canonical-linkedin-url-normalization: review
-  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: ready-for-dev
+  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: review
   50-3-lookup-first-import-url-match-means-update: ready-for-dev
   50-4-update-existing-capture-affordance-in-the-extension: ready-for-dev
   50-5-matched-captures-reconcile-through-the-diff-apply-engine: ready-for-dev

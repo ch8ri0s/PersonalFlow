@@ -483,6 +483,7 @@ export default [
       'src/renderer/src/ui/VirtualizedDataTable/**/*',
       'src/services/kg/crud/**/*',
       'src/services/kg/workflows/deduplication/orchestration/**/*',
+      'src/services/kg/workflows/deduplication/DedupeKeyService.ts',
       'src/services/kg/workflows/ContactWorkflowService.ts',
     ],
     rules: {

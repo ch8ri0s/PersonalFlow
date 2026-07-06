@@ -12,6 +12,9 @@ import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import { type SuggestionQueryOptions } from '../../../repositories/AISuggestionRepository';
+import { ObservationRepository } from '../../../repositories/ObservationRepository';
+import { TransactionManager } from '../../../services/kg/TransactionManager';
+import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
@@ -22,9 +25,21 @@ function getSuggestionService(
   services: SuggestionHandlerServices
 ): SuggestionApprovalService | null {
   if (!suggestionService && services.db && services.kgEntityService) {
-    suggestionService = new SuggestionApprovalService(services.db, {
+    const db = services.db;
+    suggestionService = new SuggestionApprovalService(db, {
       entityService: services.kgEntityService,
       relationshipService: services.kgRelationshipService ?? undefined,
+      // Story 50.5: approving a `linkedin_field_conflict` suggestion
+      // applies the confirmed value through the shared diff/apply
+      // engine (works_at rotation + provenance) instead of the generic
+      // create-entity path.
+      fieldConflictApplier: (payload) =>
+        applyConfirmedConflict(payload, {
+          entityService: services.kgEntityService,
+          relationService: services.kgRelationshipService,
+          observationRepository: new ObservationRepository(db),
+          transactionManager: new TransactionManager(db),
+        }),
     });
   }
   return suggestionService;

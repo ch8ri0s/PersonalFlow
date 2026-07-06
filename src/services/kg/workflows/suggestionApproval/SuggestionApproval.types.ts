@@ -52,6 +52,18 @@ export interface SuggestionCounts {
  */
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
+/**
+ * Story 50.5 — approve-side counterpart of a queued
+ * `linkedin_field_conflict` suggestion (see
+ * `linkedinCaptureReconcileConflicts.ts`'s `applyConfirmedConflict`).
+ * Kept as a loosely-typed payload/result pair here (rather than importing
+ * the concrete LinkedIn types) so this shared workflow-dependencies file
+ * doesn't couple to a single plugin's engine.
+ */
+export type FieldConflictApplier = (
+  payload: Record<string, unknown>
+) => Promise<{ success: boolean; error?: string }>;
+
 export interface SuggestionApprovalDependencies {
   entityService: {
     createEntity(
@@ -70,4 +82,14 @@ export interface SuggestionApprovalDependencies {
       userId?: string;
     }): Promise<ServiceResult<Relation>>;
   };
+  /**
+   * Story 50.5 — applies a confirmed `linkedin_field_conflict`
+   * suggestion's value through the diff/apply engine instead of the
+   * generic create-entity approval path. `undefined` when the caller
+   * hasn't wired it (e.g. tests exercising unrelated suggestion types) —
+   * `SuggestionWorkflowService.executeApproval` throws (leaving the
+   * suggestion `pending`, data-safe) if a `linkedin_field_conflict`
+   * suggestion is approved without this dependency present.
+   */
+  fieldConflictApplier?: FieldConflictApplier;
 }

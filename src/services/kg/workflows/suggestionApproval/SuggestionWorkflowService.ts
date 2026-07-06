@@ -27,6 +27,7 @@ import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type {
   ApprovalResult,
   BulkOperationResult,
+  FieldConflictApplier,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
 import {
@@ -55,9 +56,29 @@ function isTagLinkSuggestion(suggestion: AISuggestion): boolean {
   );
 }
 
+/** Minimal shape of a Story 50.5 `linkedin_field_conflict` suggestion payload. */
+interface LinkedInFieldConflictApprovalPayload {
+  kind?: unknown;
+}
+
+/**
+ * True for a Story 50.5 LinkedIn field-conflict suggestion. Deliberately
+ * narrow — ONLY `suggestionType === 'contact' && payload.kind ===
+ * 'linkedin_field_conflict'` — so no other suggestion type or flow can
+ * ever be routed through the field-conflict applier by accident.
+ */
+function isLinkedInFieldConflictSuggestion(suggestion: AISuggestion): boolean {
+  return (
+    suggestion.suggestionType === 'contact' &&
+    (suggestion.payload as LinkedInFieldConflictApprovalPayload | undefined)
+      ?.kind === 'linkedin_field_conflict'
+  );
+}
+
 export class SuggestionWorkflowService {
   private readonly entityService: SuggestionApprovalDependencies['entityService'];
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
+  private readonly fieldConflictApplier?: FieldConflictApplier;
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,
@@ -67,6 +88,7 @@ export class SuggestionWorkflowService {
   ) {
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
+    this.fieldConflictApplier = dependencies.fieldConflictApplier;
   }
 
   /**
@@ -129,6 +151,17 @@ export class SuggestionWorkflowService {
     // Intercept before the generic create-entity path below.
     if (isTagLinkSuggestion(suggestion)) {
       return this.approveTagLink(suggestion, suggestionId, userId);
+    }
+
+    // Story 50.5: a `linkedin_field_conflict` suggestion confirms a
+    // capture value that disagreed with an already-stored field —
+    // approving it applies that value through the diff/apply engine
+    // (works_at rotation + provenance for company changes), NOT the
+    // generic create-entity path below. Intercept before
+    // mapSuggestionTypeToEntityType so no other suggestion type/flow is
+    // touched by this guard.
+    if (isLinkedInFieldConflictSuggestion(suggestion)) {
+      return this.approveFieldConflict(suggestion, suggestionId, userId);
     }
 
     // Map suggestion type to entity type
@@ -366,6 +399,54 @@ export class SuggestionWorkflowService {
     );
 
     return { suggestion: approvedSuggestion, relation: relationResult.data };
+  }
+
+  /**
+   * Approve a Story 50.5 `linkedin_field_conflict` suggestion: apply the
+   * confirmed value through the diff/apply engine (via the injected
+   * `fieldConflictApplier`) instead of creating a new entity — both
+   * endpoints (the contact, and the company for a confirmed company
+   * change) already exist in the graph.
+   *
+   * No `fieldConflictApplier` dependency wired → throw. The caller
+   * (`approveSuggestion`) rolls back its transaction on any thrown
+   * error, so the suggestion stays `pending` rather than being silently
+   * marked approved with no effect — data-safe by construction.
+   */
+  private async approveFieldConflict(
+    suggestion: AISuggestion,
+    suggestionId: string,
+    userId: string
+  ): Promise<ApprovalResult> {
+    if (!this.fieldConflictApplier) {
+      throw new Error(
+        'fieldConflictApplier is required to approve a linkedin_field_conflict suggestion'
+      );
+    }
+
+    const applyResult = await this.fieldConflictApplier(suggestion.payload);
+    if (!applyResult.success) {
+      throw new Error(
+        `Failed to apply linkedin_field_conflict: ${applyResult.error || 'Unknown error'}`
+      );
+    }
+
+    const approvedSuggestion = await this.suggestionRepo.approve(
+      suggestionId,
+      userId
+    );
+    if (!approvedSuggestion) {
+      throw new Error('Failed to update suggestion status');
+    }
+
+    // No extra 'entity_created' audit row — nothing is created (both the
+    // contact and, for a confirmed company change, the company already
+    // exist). The `approve()` call above already wrote the 'approved'
+    // audit entry; the applied-field provenance lives on the
+    // `linkedin_diff_applied` observation the engine wrote (prior/new
+    // value + source), per Story 50.5's decision to skip a duplicate
+    // provenance trail.
+    return { suggestion: approvedSuggestion };
   }
 
   /**

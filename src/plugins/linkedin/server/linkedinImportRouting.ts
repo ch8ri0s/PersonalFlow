@@ -16,6 +16,7 @@
  * diverge again.
  */
 
+import { logger } from '../../../utils/logger';
 import type {
   CreateContactFn,
   SearchByLinkedinUrlFn,
@@ -46,11 +47,34 @@ export type RouteOutcome =
   | { status: 'checked'; duplicates_found: any[] }
   | { status: 'error'; error: string };
 
+/**
+ * Story 50.5 — a matched capture's company/job_title/location/headline
+ * route through the shared diff/apply reconciliation engine instead of
+ * a blind field-clobbering update. `reconcileCapture` is optional and
+ * wired via `PluginContext.captureReconciler` — when absent (services
+ * still booting, or a caller that hasn't wired it, e.g. older tests),
+ * `routeSingleCapture` falls back to the pre-50.5 blind update so
+ * existing behaviour is preserved exactly.
+ */
+export type ReconcileCaptureFn = (
+  contactId: string,
+  captureData: any
+) => Promise<{ success: boolean; data?: unknown; error?: string }>;
+
 export interface RouteCaptureDeps {
   createContact: CreateContactFn;
   searchByLinkedinUrl: SearchByLinkedinUrlFn;
   updateContact: UpdateContactFn;
+  reconcileCapture?: ReconcileCaptureFn | null;
 }
+
+/**
+ * Fields the diff/apply engine owns end-to-end once `reconcileCapture`
+ * is wired — stripped from the residual `updateContact` call so the
+ * engine's decision (auto-apply vs. queue-to-review) is never
+ * clobbered by a second, unconditional write of the same field.
+ */
+const ENGINE_MANAGED_FIELDS = ['company', 'job_title', 'location', 'headline'];
 
 /** Map a `createContact` ServiceResult to a route outcome. A `null` contact
  * with no error means the workflow's `check_only` short-circuit fired (with
@@ -86,6 +110,76 @@ function buildUpdateContactData(contact_data: any): Record<string, any> {
     stripped[key] = value;
   }
   return stripped;
+}
+
+/** Story 50.5: same as `buildUpdateContactData`, minus the fields the
+ * diff/apply engine already decided (fill vs. queue-to-review) via
+ * `reconcileCapture`. Used only on the `reconcileCapture`-wired path —
+ * the fallback path keeps calling `buildUpdateContactData` unchanged. */
+function buildResidualUpdateData(contact_data: any): Record<string, any> {
+  const full = buildUpdateContactData(contact_data);
+  const residual: Record<string, any> = {};
+  for (const [key, value] of Object.entries(full)) {
+    if (ENGINE_MANAGED_FIELDS.includes(key)) continue;
+    residual[key] = value;
+  }
+  return residual;
+}
+
+/**
+ * Update an already-matched contact (Story 50.3's `update_existing` /
+ * default-when-matched routing). Extracted from `routeSingleCapture` to
+ * keep that function's cognitive complexity within budget.
+ *
+ * Story 50.5: routes company/job_title/location/headline through the
+ * diff/apply reconciliation engine BEFORE the residual update, so a
+ * stored value the user corrected is never blindly clobbered by a
+ * stale/wrong LinkedIn re-capture. Falls back to the pre-50.5 blind
+ * update when `reconcileCapture` isn't wired (graceful degradation —
+ * never a hard failure).
+ */
+async function routeMatchedUpdate(
+  matchId: string,
+  contact_data: any,
+  deps: RouteCaptureDeps
+): Promise<RouteOutcome> {
+  if (deps.reconcileCapture) {
+    const reconcileResult = await deps.reconcileCapture(matchId, contact_data);
+    if (!reconcileResult.success) {
+      return {
+        status: 'error',
+        error: reconcileResult.error || 'Contact field reconciliation failed',
+      };
+    }
+    const updateResult = await deps.updateContact(matchId, {
+      contact_data: buildResidualUpdateData(contact_data),
+      add_emails: normalizeEmails(contact_data.emails),
+      add_phones: normalizePhones(contact_data.phones),
+    });
+    if (!updateResult.success) {
+      return {
+        status: 'error',
+        error: updateResult.error || 'Contact update failed',
+      };
+    }
+    return { status: 'updated', contact: updateResult.data?.contact };
+  }
+
+  logger.warn(
+    'linkedinImportRouting: reconcileCapture not wired — falling back to blind field update (pre-50.5 behaviour)'
+  );
+  const updateResult = await deps.updateContact(matchId, {
+    contact_data: buildUpdateContactData(contact_data),
+    add_emails: normalizeEmails(contact_data.emails),
+    add_phones: normalizePhones(contact_data.phones),
+  });
+  if (!updateResult.success) {
+    return {
+      status: 'error',
+      error: updateResult.error || 'Contact update failed',
+    };
+  }
+  return { status: 'updated', contact: updateResult.data?.contact };
 }
 
 /**
@@ -134,18 +228,7 @@ export async function routeSingleCapture(
       return { status: 'checked', duplicates_found: [match] };
     }
     // 'update_existing' (or the default routing when a match exists)
-    const updateResult = await deps.updateContact(match.id, {
-      contact_data: buildUpdateContactData(contact_data),
-      add_emails: normalizeEmails(contact_data.emails),
-      add_phones: normalizePhones(contact_data.phones),
-    });
-    if (!updateResult.success) {
-      return {
-        status: 'error',
-        error: updateResult.error || 'Contact update failed',
-      };
-    }
-    return { status: 'updated', contact: updateResult.data?.contact };
+    return routeMatchedUpdate(match.id, contact_data, deps);
   }
 
   // No match (or no URL to match on) — create. Under 'check', still request

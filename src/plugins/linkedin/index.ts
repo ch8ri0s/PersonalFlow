@@ -74,6 +74,14 @@ export class LinkedInPlugin implements Plugin {
         onContactImported: (data) => {
           ctx.electron.sendToRenderer('linkedin:contact-imported', data);
         },
+        // Story 50.5: route a matched capture's company/job_title/location
+        // through the shared diff/apply reconciliation engine. `null` when
+        // the host hasn't wired `captureReconciler` yet — the routing layer
+        // falls back to the pre-50.5 blind update in that case.
+        reconcileCapture: ctx.captureReconciler
+          ? (contactId: string, captureData: Record<string, unknown>) =>
+              ctx.captureReconciler!.reconcileCapture(contactId, captureData)
+          : null,
       })
     );
 

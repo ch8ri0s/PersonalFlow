@@ -13,6 +13,7 @@ import {
   mapOutcomeToBatchRow,
   normalizeEmails,
   normalizePhones,
+  type ReconcileCaptureFn,
 } from './linkedinImportRouting';
 
 // Zod schemas for request validation
@@ -90,12 +91,19 @@ export type UpdateContactFn = (contactId: string, options: any) => Promise<any>;
 
 /**
  * Single contact import handler
+ *
+ * `reconcileCapture` (Story 50.5) is an OPTIONAL 5th param — deliberately
+ * additive so the 4-arg call sites already covering AC1-AC10 (Story 50.3)
+ * keep compiling and keep exercising the graceful blind-update fallback
+ * (see `routeSingleCapture`) unchanged. Only the reconcile-specific tests
+ * pass this argument.
  */
 export async function handleContactImport(
   body: any,
   createContact: CreateContactFn,
   searchByLinkedinUrl: SearchByLinkedinUrlFn,
-  updateContact: UpdateContactFn
+  updateContact: UpdateContactFn,
+  reconcileCapture?: ReconcileCaptureFn | null
 ): Promise<{ status: number; body: any }> {
   const parsed = contactImportSchema.safeParse(body);
   if (!parsed.success) {
@@ -116,6 +124,7 @@ export async function handleContactImport(
       createContact,
       searchByLinkedinUrl,
       updateContact,
+      reconcileCapture,
     });
     return mapSingleOutcomeToResponse(outcome);
   } catch (error) {
@@ -139,7 +148,8 @@ export async function handleBatchImport(
   body: any,
   createContact: CreateContactFn,
   searchByLinkedinUrl: SearchByLinkedinUrlFn,
-  updateContact: UpdateContactFn
+  updateContact: UpdateContactFn,
+  reconcileCapture?: ReconcileCaptureFn | null
 ): Promise<{ status: number; body: any }> {
   const parsed = batchImportSchema.safeParse(body);
   if (!parsed.success) {
@@ -167,6 +177,7 @@ export async function handleBatchImport(
           createContact,
           searchByLinkedinUrl,
           updateContact,
+          reconcileCapture,
         });
         const name = `${contact.first_name} ${contact.last_name}`;
         return mapOutcomeToBatchRow(name, outcome);

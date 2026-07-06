@@ -461,3 +461,145 @@ describe('handleBatchImport — lookup-first routing (Story 50.3)', () => {
     expect(statuses).toEqual(['created', 'updated']);
   });
 });
+
+// ── Story 50.5: reconcileCapture (5th, optional arg) ─────────────────────────
+describe('handleContactImport — reconcileCapture routing (Story 50.5)', () => {
+  let createContact: ReturnType<typeof vi.fn>;
+  let searchByLinkedinUrl: ReturnType<typeof vi.fn>;
+  let updateContact: ReturnType<typeof vi.fn>;
+  let reconcileCapture: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    createContact = vi.fn();
+    searchByLinkedinUrl = vi.fn();
+    updateContact = vi.fn();
+    reconcileCapture = vi.fn().mockResolvedValue({ success: true, data: {} });
+  });
+
+  it('calls reconcileCapture(match.id, contact_data) BEFORE updateContact, and strips engine-managed fields from the residual update', async () => {
+    const match = makeMatch();
+    searchByLinkedinUrl.mockResolvedValue(match);
+    updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: match.id } },
+    });
+
+    const callOrder: string[] = [];
+    reconcileCapture.mockImplementation(async () => {
+      callOrder.push('reconcileCapture');
+      return { success: true, data: {} };
+    });
+    updateContact.mockImplementation(async () => {
+      callOrder.push('updateContact');
+      return { success: true, data: { contact: { id: match.id } } };
+    });
+
+    const body = {
+      contact_data: makeContactData({
+        linkedin_url: 'https://www.linkedin.com/in/janedoe',
+        company: 'Acme Corp',
+        job_title: 'Staff Engineer',
+        location: 'Paris, France',
+        emails: ['jane@example.com'],
+        phones: ['+1-555-0100'],
+      }),
+      duplicate_handling: 'update_existing',
+    };
+
+    const res = await handleContactImport(
+      body,
+      createContact,
+      searchByLinkedinUrl,
+      updateContact,
+      reconcileCapture
+    );
+
+    expect(reconcileCapture).toHaveBeenCalledOnce();
+    expect(reconcileCapture.mock.calls[0][0]).toBe(match.id);
+    expect(reconcileCapture.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        company: 'Acme Corp',
+        job_title: 'Staff Engineer',
+      })
+    );
+    expect(callOrder).toEqual(['reconcileCapture', 'updateContact']);
+
+    expect(updateContact).toHaveBeenCalledOnce();
+    const [, options] = updateContact.mock.calls[0];
+    expect(options.contact_data).not.toHaveProperty('company');
+    expect(options.contact_data).not.toHaveProperty('job_title');
+    expect(options.contact_data).not.toHaveProperty('location');
+    expect(options.contact_data).not.toHaveProperty('headline');
+    expect(options.add_emails).toEqual([
+      { address: 'jane@example.com', is_primary: false },
+    ]);
+    expect(options.add_phones).toEqual([
+      { number: '+1-555-0100', is_primary: false },
+    ]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.was_updated).toBe(true);
+  });
+
+  it('a reconcileCapture failure short-circuits to status:error without calling updateContact', async () => {
+    const match = makeMatch();
+    searchByLinkedinUrl.mockResolvedValue(match);
+    reconcileCapture.mockResolvedValue({
+      success: false,
+      error: 'LINKEDIN_CAPTURE_RECONCILE_FAILED',
+    });
+
+    const body = {
+      contact_data: makeContactData({
+        linkedin_url: 'https://www.linkedin.com/in/janedoe',
+        company: 'Acme Corp',
+      }),
+      duplicate_handling: 'update_existing',
+    };
+
+    const res = await handleContactImport(
+      body,
+      createContact,
+      searchByLinkedinUrl,
+      updateContact,
+      reconcileCapture
+    );
+
+    expect(reconcileCapture).toHaveBeenCalledOnce();
+    expect(updateContact).not.toHaveBeenCalled();
+    expect(res.status).toBe(500);
+    expect(res.body.success).toBe(false);
+  });
+
+  it('fallback: omitting reconcileCapture keeps the pre-50.5 blind update path working', async () => {
+    const match = makeMatch();
+    searchByLinkedinUrl.mockResolvedValue(match);
+    updateContact.mockResolvedValue({
+      success: true,
+      data: { contact: { id: match.id, job_title: 'CTO' } },
+    });
+
+    const body = {
+      contact_data: makeContactData({
+        linkedin_url: 'https://www.linkedin.com/in/janedoe',
+        job_title: 'CTO',
+      }),
+      duplicate_handling: 'update_existing',
+    };
+
+    // No 5th argument — legacy 4-arg call site.
+    const res = await handleContactImport(
+      body,
+      createContact,
+      searchByLinkedinUrl,
+      updateContact
+    );
+
+    expect(reconcileCapture).not.toHaveBeenCalled();
+    expect(updateContact).toHaveBeenCalledOnce();
+    const [, options] = updateContact.mock.calls[0];
+    expect(options.contact_data.job_title).toBe('CTO');
+    expect(res.status).toBe(200);
+    expect(res.body.data.was_updated).toBe(true);
+  });
+});

@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # dev-story 50.4 (extension "Update existing" affordance) → review
+last_updated: 2026-07-06 # dev-story 50.5 (matched captures reconcile via diff/apply engine) → review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -471,7 +471,7 @@ development_status:
   50-2-linkedin-url-as-dedupe-hash-and-blocking-key: review
   50-3-lookup-first-import-url-match-means-update: review
   50-4-update-existing-capture-affordance-in-the-extension: review
-  50-5-matched-captures-reconcile-through-the-diff-apply-engine: ready-for-dev
+  50-5-matched-captures-reconcile-through-the-diff-apply-engine: review
   50-6-fresher-data-never-loses-silently: ready-for-dev
   epic-50-retrospective: optional
 

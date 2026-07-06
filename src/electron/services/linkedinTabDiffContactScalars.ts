@@ -78,6 +78,24 @@ function readScalarProperty(
   return typeof v === 'string' && v.length > 0 ? v : null;
 }
 
+/**
+ * Read `headline` + `location` off a contact entity's `properties` for
+ * diff comparison. Story 44.2's `kg:linkedin-tab:check-updates` handler
+ * has its own copy of this exact logic (`readContactScalars` in
+ * `linkedinTabHandlers.ts`) — left untouched to avoid churning the
+ * embedded-tab handler file. This export (Story 50.5) gives the
+ * capture-reconcile engine the same read without duplicating it a
+ * second time.
+ */
+export function readStoredContactScalars(
+  properties: Record<string, unknown> | null | undefined
+): StoredContactScalars {
+  return {
+    headline: readScalarProperty(properties ?? {}, 'headline'),
+    location: readScalarProperty(properties ?? {}, 'location'),
+  };
+}
+
 function buildPropertyUpdates(
   deltas: ContactDeltas,
   prior: StoredContactScalars

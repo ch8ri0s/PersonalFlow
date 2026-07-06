@@ -766,6 +766,120 @@ describe('SuggestionApprovalService', () => {
     });
   });
 
+  describe('linkedin_field_conflict approval guard (Story 50.5)', () => {
+    function createFieldConflictSuggestion(svc: SuggestionApprovalService) {
+      return svc.createSuggestion({
+        suggestionType: 'contact',
+        payload: {
+          kind: 'linkedin_field_conflict',
+          entity_id: 'contact-existing-1',
+          field: 'company',
+          prior_value: 'Initech',
+          new_value: 'Acme Corp',
+          source: 'linkedin_capture_2026-01-01T00:00:00.000Z',
+          timestamp: '2026-01-01T00:00:00.000Z',
+          first_name: 'Jane',
+          last_name: 'Doe',
+        },
+        confidence: 1,
+        sourceContext: 'linkedin_capture',
+      });
+    }
+
+    it('routes approval through fieldConflictApplier instead of creating an entity', async () => {
+      const fieldConflictApplier = vi.fn().mockResolvedValue({ success: true });
+      const svcWithApplier = new SuggestionApprovalService(
+        createMockDatabaseService(db),
+        {
+          entityService: mockEntityService,
+          relationshipService: mockRelationshipService,
+          fieldConflictApplier,
+        }
+      );
+
+      const created = await createFieldConflictSuggestion(svcWithApplier);
+      const result = await svcWithApplier.approveSuggestion(
+        created.data!.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(true);
+      expect(fieldConflictApplier).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'linkedin_field_conflict',
+          entity_id: 'contact-existing-1',
+          field: 'company',
+        })
+      );
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+      expect(result.data?.suggestion.status).toBe('approved');
+      expect(result.data?.entity).toBeUndefined();
+    });
+
+    it('throws (suggestion stays pending) when fieldConflictApplier is not wired', async () => {
+      // The default `service` in this suite's beforeEach has no
+      // fieldConflictApplier dependency.
+      const created = await createFieldConflictSuggestion(service);
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(mockEntityService.createEntity).not.toHaveBeenCalled();
+
+      const stillPending = await service.getSuggestion(created.data!.id);
+      expect(stillPending.data?.status).toBe('pending');
+    });
+
+    it('does not mark the suggestion approved when the applier reports failure', async () => {
+      const fieldConflictApplier = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'LINKEDIN_TAB_APPLY_DIFF_FAILED',
+      });
+      const svcWithApplier = new SuggestionApprovalService(
+        createMockDatabaseService(db),
+        {
+          entityService: mockEntityService,
+          relationshipService: mockRelationshipService,
+          fieldConflictApplier,
+        }
+      );
+
+      const created = await createFieldConflictSuggestion(svcWithApplier);
+      const result = await svcWithApplier.approveSuggestion(
+        created.data!.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      const stillPending = await svcWithApplier.getSuggestion(created.data!.id);
+      expect(stillPending.data?.status).toBe('pending');
+    });
+
+    it('leaves ordinary contact-suggestion approval untouched (no kind field)', async () => {
+      // Regression guard: the interception must key on
+      // `payload.kind === 'linkedin_field_conflict'`, not merely
+      // `suggestionType === 'contact'`.
+      const created = await service.createSuggestion({
+        suggestionType: 'contact',
+        payload: { first_name: 'Regular', last_name: 'Contact' },
+        confidence: 0.9,
+      });
+
+      const result = await service.approveSuggestion(
+        created.data!.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(true);
+      expect(mockEntityService.createEntity).toHaveBeenCalledWith(
+        'Contact',
+        expect.objectContaining({ first_name: 'Regular' })
+      );
+    });
+  });
+
   describe('tag_link approval (Epic 46)', () => {
     it('creates a tagged_with relation without creating an entity', async () => {
       const created = await createTagLinkSuggestion(service);

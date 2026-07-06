@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # created Epic 24 stories 24-4/24-5 (last ready-to-dev gap); all in-progress epics now fully specced
+last_updated: 2026-07-06 # 51-1 prompt eval harness → in-progress (dev-story)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -477,7 +477,7 @@ development_status:
 
   # Epic 51: Trustworthy Local AI (7 stories)
   epic-51: in-progress
-  51-1-prompt-eval-harness-baseline-the-current-prompts: ready-for-dev
+  51-1-prompt-eval-harness-baseline-the-current-prompts: review
   51-2-local-chat-and-honest-capability-status: ready-for-dev
   51-3-validate-and-retry-on-local-llm-outputs: ready-for-dev
   51-4-dedup-prompt-json-contract-with-few-shot-exemplars: ready-for-dev

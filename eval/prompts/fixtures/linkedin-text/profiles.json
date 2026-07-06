@@ -1,0 +1,68 @@
+[
+  {
+    "id": "li-basic",
+    "profile_url": "https://www.linkedin.com/in/sarahchen",
+    "visible_text": "Sarah Chen\nHead of Partnerships at Stripe\nSan Francisco Bay Area\n\nAbout\nPartnership leader focused on fintech ecosystems.\n\nExperience\nHead of Partnerships\nStripe · Full-time\nJan 2023 - Present\nSan Francisco, California\n\nPartnerships Manager\nStripe\nMar 2020 - Dec 2022",
+    "expected": {
+      "first_name": "Sarah",
+      "last_name": "Chen",
+      "current_company": "Stripe",
+      "current_title": "Head of Partnerships"
+    }
+  },
+  {
+    "id": "li-accented",
+    "profile_url": "https://www.linkedin.com/in/marie-dubois-lefevre",
+    "visible_text": "Marie Dubois-Lefèvre\nDirectrice de recherche chez École Polytechnique\nParis, Île-de-France\n\nExperience\nDirectrice de recherche\nÉcole Polytechnique\nSep 2019 - Present\nPalaiseau\n\nChargée de recherche\nCNRS\n2012 - 2019",
+    "expected": {
+      "first_name": "Marie",
+      "last_name": "Dubois-Lefèvre",
+      "current_company": "École Polytechnique",
+      "current_title": "Directrice de recherche"
+    }
+  },
+  {
+    "id": "li-umlaut",
+    "profile_url": "https://www.linkedin.com/in/juergen-mueller",
+    "visible_text": "Jürgen Müller\nGeschäftsführer bei Müller & Söhne GmbH\nMünchen, Bayern\n\nExperience\nGeschäftsführer\nMüller & Söhne GmbH\nJan 2015 - Present\nMünchen",
+    "expected": {
+      "first_name": "Jürgen",
+      "last_name": "Müller",
+      "current_company": "Müller & Söhne GmbH",
+      "current_title": "Geschäftsführer"
+    }
+  },
+  {
+    "id": "li-career-history",
+    "profile_url": "https://www.linkedin.com/in/priya-raghunathan",
+    "visible_text": "Priya Raghunathan\nVP Engineering at Meridian Health\nBoston, Massachusetts\n\nExperience\nVP Engineering\nMeridian Health\nApr 2024 - Present\nBoston\n\nDirector of Engineering\nApex Biotech\nJun 2019 - Mar 2024\nCambridge\n\nSenior Software Engineer\nGlobex Industries\n2014 - 2019",
+    "expected": {
+      "first_name": "Priya",
+      "last_name": "Raghunathan",
+      "current_company": "Meridian Health",
+      "current_title": "VP Engineering"
+    }
+  },
+  {
+    "id": "li-partner",
+    "profile_url": "https://www.linkedin.com/in/david-morgenthaler",
+    "visible_text": "David Morgenthaler\nPartner at Morgenthaler Law\nZürich, Switzerland\n\nAbout\nCorporate law, M&A, and technology transactions.\n\nExperience\nPartner\nMorgenthaler Law\n2018 - Present\nZürich",
+    "expected": {
+      "first_name": "David",
+      "last_name": "Morgenthaler",
+      "current_company": "Morgenthaler Law",
+      "current_title": "Partner"
+    }
+  },
+  {
+    "id": "li-minimal-headline",
+    "profile_url": "https://www.linkedin.com/in/tomas-lindqvist",
+    "visible_text": "Tomas Lindqvist\nSoftware Engineer at Globex Industries\nStockholm, Sweden",
+    "expected": {
+      "first_name": "Tomas",
+      "last_name": "Lindqvist",
+      "current_company": "Globex Industries",
+      "current_title": "Software Engineer"
+    }
+  }
+]

@@ -1,0 +1,26 @@
+{
+  "model": "onnx-community/gemma-3-1b-it-ONNX (dtype: q4)",
+  "git_sha": "ae964f1403d51a0965feeb909bb0d098d17e3f02",
+  "generated_at": "2026-07-06T17:07:26.712Z",
+  "fixtures_total": 42,
+  "metrics": {
+    "extraction_f1": {
+      "score": 0.7333,
+      "fixtures": 12
+    },
+    "dedup_accuracy": {
+      "score": 0.6667,
+      "fixtures": 12
+    },
+    "classification_accuracy": {
+      "score": 0.25,
+      "fixtures": 12
+    },
+    "linkedin_text_field_accuracy": {
+      "score": 0.5417,
+      "fixtures": 6
+    }
+  },
+  "tolerance": 0.05,
+  "notes": "Macro-averaged named-metric scores from eval/prompts/promptfooconfig.yaml. Scores within ±tolerance of this floor are NOT regressions (1B q4 model, sampling pinned to the shipped temperature=0.1 but not bit-reproducible). Consumed by the Story 51.7 nightly ratchet."
+}

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: EUPL-1.2
+# Prompt eval harness — Story 51.1 (Epic 51: Trustworthy Local AI).
+#
+# Baselines the SHIPPED local-AI prompts against the real bundled model.
+# The "prompt" below is a passthrough envelope: the actual LLM prompts are
+# constructed inside the shipped services, which the file:// provider calls
+# end-to-end (AC1). Run via `npm run eval:prompts` — never on the PR path.
+#
+# Metrics (AC3): per-fixture javascript assertions carry named metrics
+# (extraction_f1, dedup_accuracy, classification_accuracy, plus the
+# supplementary linkedin_text_field_accuracy); promptfoo aggregates named
+# scores across fixtures, which is the "equivalent assertion aggregation"
+# AC3 allows. The macro-averaged results are captured into
+# baselines/baseline.json by scripts/run-eval.mjs (AC4).
+
+description: 'PersonalFLOW local-AI prompt baseline (Story 51.1) — gemma-3-1b-it-ONNX q4, hermetic'
+
+prompts:
+  - '{{payload}}'
+
+providers:
+  - id: 'file://providers/localModelProvider.ts'
+    label: 'personalflow-local-gemma-3-1b-q4'
+
+tests: file://testcases.mjs
+
+# One local ONNX pipeline — serialize calls; concurrency would thrash memory.
+evaluateOptions:
+  maxConcurrency: 1
+
+outputPath: out/latest.json

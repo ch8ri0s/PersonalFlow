@@ -1,6 +1,6 @@
 # Story 51.1: Prompt Eval Harness — Baseline the Current Prompts
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -36,30 +36,30 @@ so that every subsequent change ships with a before/after number instead of a gu
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Add promptfoo as a dev dependency + `eval:prompts` script** (AC: 1, 7)
-  - [ ] 1.1 `npm i -D promptfoo` (latest stable — verify version resolves against the repo's Node ≥22.13; pin the exact version in `package.json`). Confirm it does not drag an incompatible peer (the repo has a documented ESLint/lockfile drift history — run `npm run lint` after install).
-  - [ ] 1.2 Add `"eval:prompts": "promptfoo eval -c eval/prompts/promptfooconfig.yaml"` to `package.json` scripts. Do NOT add it to `test`, `test:ci:full`, or any blocking path.
-  - [ ] 1.3 Add `eval/prompts/baselines/*.json` results and promptfoo's `.promptfoo/` output cache to `.gitignore` EXCEPT the committed baseline artifact (AC4) — the baseline is version-controlled; run outputs are not.
+- [x] **Task 1 — Add promptfoo as a dev dependency + `eval:prompts` script** (AC: 1, 7)
+  - [x] 1.1 `npm i -D promptfoo` (latest stable — verify version resolves against the repo's Node ≥22.13; pin the exact version in `package.json`). Confirm it does not drag an incompatible peer (the repo has a documented ESLint/lockfile drift history — run `npm run lint` after install).
+  - [x] 1.2 Add `"eval:prompts": "promptfoo eval -c eval/prompts/promptfooconfig.yaml"` to `package.json` scripts. Do NOT add it to `test`, `test:ci:full`, or any blocking path.
+  - [x] 1.3 Add `eval/prompts/baselines/*.json` results and promptfoo's `.promptfoo/` output cache to `.gitignore` EXCEPT the committed baseline artifact (AC4) — the baseline is version-controlled; run outputs are not.
 
-- [ ] **Task 2 — Custom `file://` provider over PersonalFLOW's real inference path** (AC: 1, 6, 8)
-  - [ ] 2.1 Create `eval/prompts/providers/localModelProvider.mjs` — a promptfoo custom provider exposing `callApi(prompt, context)`. It constructs the real `TextGenerationService` (via `TransformersPipelineManager`) with `localFilesOnly: true` and returns `{ output }`. Reuse the app's model id `onnx-community/gemma-3-1b-it-ONNX` (q4). See `src/services/kg/transformers/text/TextGenerationService.ts` for the call shape.
-  - [ ] 2.2 The provider must run OUTSIDE Electron (plain Node). Confirm `TransformersPipelineManager` can initialize without the Electron main process; if it cannot, fall back to promptfoo's built-in `huggingface:text-generation` / transformers provider pointed at the same cached model (AC1 allows either). Document which route was used and why in a header comment.
-  - [ ] 2.3 On missing local model cache, throw a clear actionable error (AC6) — never allow a network fetch.
+- [x] **Task 2 — Custom `file://` provider over PersonalFLOW's real inference path** (AC: 1, 6, 8)
+  - [x] 2.1 Create `eval/prompts/providers/localModelProvider.mjs` — a promptfoo custom provider exposing `callApi(prompt, context)`. It constructs the real `TextGenerationService` (via `TransformersPipelineManager`) with `localFilesOnly: true` and returns `{ output }`. Reuse the app's model id `onnx-community/gemma-3-1b-it-ONNX` (q4). See `src/services/kg/transformers/text/TextGenerationService.ts` for the call shape. _(Shipped as `.ts`, not `.mjs` — see Dev Agent Record.)_
+  - [x] 2.2 The provider must run OUTSIDE Electron (plain Node). Confirm `TransformersPipelineManager` can initialize without the Electron main process; if it cannot, fall back to promptfoo's built-in `huggingface:text-generation` / transformers provider pointed at the same cached model (AC1 allows either). Document which route was used and why in a header comment.
+  - [x] 2.3 On missing local model cache, throw a clear actionable error (AC6) — never allow a network fetch.
 
-- [ ] **Task 3 — Golden fixtures** (AC: 2, 3)
-  - [ ] 3.1 `eval/prompts/fixtures/extraction/*.json` — email-signature + free-text inputs, each with a ground-truth `entities[]` label. Include ≥3 accented/non-English cases (`Dubois-Lefèvre`, `École Polytechnique`, umlauts, CJK where relevant).
-  - [ ] 3.2 `eval/prompts/fixtures/dedup/*.json` — labeled duplicate + non-duplicate entity-text pairs. Keep this set connector-neutral so Epic 52 can reuse it.
-  - [ ] 3.3 `eval/prompts/fixtures/classification/*.json` — sender inputs (email/displayName/headers) labeled with one of `personal_contact | business_contact | automated_service | mailing_list` (see `SenderClassificationService.ts` definitions).
-  - [ ] 3.4 `eval/prompts/fixtures/linkedin-text/*.json` — visible-text extraction inputs with expected fields. (NOT rich-profile/Voyager — that's 51.7.)
-  - [ ] 3.5 Total fixture count: 30–50. Record the count in a README for the eval dir.
+- [x] **Task 3 — Golden fixtures** (AC: 2, 3)
+  - [x] 3.1 `eval/prompts/fixtures/extraction/*.json` — email-signature + free-text inputs, each with a ground-truth `entities[]` label. Include ≥3 accented/non-English cases (`Dubois-Lefèvre`, `École Polytechnique`, umlauts, CJK where relevant).
+  - [x] 3.2 `eval/prompts/fixtures/dedup/*.json` — labeled duplicate + non-duplicate entity-text pairs. Keep this set connector-neutral so Epic 52 can reuse it.
+  - [x] 3.3 `eval/prompts/fixtures/classification/*.json` — sender inputs (email/displayName/headers) labeled with one of `personal_contact | business_contact | automated_service | mailing_list` (see `SenderClassificationService.ts` definitions).
+  - [x] 3.4 `eval/prompts/fixtures/linkedin-text/*.json` — visible-text extraction inputs with expected fields. (NOT rich-profile/Voyager — that's 51.7.)
+  - [x] 3.5 Total fixture count: 30–50. Record the count in a README for the eval dir.
 
-- [ ] **Task 4 — promptfoo config + prompt adapters** (AC: 1, 3)
-  - [ ] 4.1 `eval/prompts/promptfooconfig.yaml` — wires the provider (Task 2), the fixture test cases (Task 3), and per-capability prompt construction. For each capability, the prompt fed to the provider MUST be the ACTUAL prompt the shipped service builds. Two options: import the service and call it end-to-end (preferred — measures real behavior), OR export the prompt-builder strings from the services and assemble them here. If exporting is needed, add a minimal named export; do NOT fork the prompt text into the eval dir (that would create a second source of truth that silently drifts — the exact anti-pattern the review flags).
-  - [ ] 4.2 `derivedMetrics`: `extraction_f1`, `dedup_accuracy`, `classification_accuracy`. Implement scorers as promptfoo JS assertions comparing parsed output to ground truth.
+- [x] **Task 4 — promptfoo config + prompt adapters** (AC: 1, 3)
+  - [x] 4.1 `eval/prompts/promptfooconfig.yaml` — wires the provider (Task 2), the fixture test cases (Task 3), and per-capability prompt construction. For each capability, the prompt fed to the provider MUST be the ACTUAL prompt the shipped service builds. Two options: import the service and call it end-to-end (preferred — measures real behavior), OR export the prompt-builder strings from the services and assemble them here. If exporting is needed, add a minimal named export; do NOT fork the prompt text into the eval dir (that would create a second source of truth that silently drifts — the exact anti-pattern the review flags).
+  - [x] 4.2 `derivedMetrics`: `extraction_f1`, `dedup_accuracy`, `classification_accuracy`. Implement scorers as promptfoo JS assertions comparing parsed output to ground truth.
 
-- [ ] **Task 5 — Baseline capture + README** (AC: 4, 8)
-  - [ ] 5.1 Run `npm run eval:prompts`, capture the metrics, write `eval/prompts/baselines/baseline.json` (`{ model, git_sha, generated_at, metrics: { extraction_f1, dedup_accuracy, classification_accuracy }, tolerance }`). Commit it.
-  - [ ] 5.2 `eval/prompts/README.md` — how to run, where the baseline lives, what "neutral location" means (Epic 52 reuse), the determinism caveat (AC8), and the explicit note that this harness is nightly-only (never on PR path).
+- [x] **Task 5 — Baseline capture + README** (AC: 4, 8)
+  - [x] 5.1 Run `npm run eval:prompts`, capture the metrics, write `eval/prompts/baselines/baseline.json` (`{ model, git_sha, generated_at, metrics: { extraction_f1, dedup_accuracy, classification_accuracy }, tolerance }`). Commit it.
+  - [x] 5.2 `eval/prompts/README.md` — how to run, where the baseline lives, what "neutral location" means (Epic 52 reuse), the determinism caveat (AC8), and the explicit note that this harness is nightly-only (never on PR path).
 
 ## Dev Notes
 
@@ -136,10 +136,63 @@ NO change to `src/` runtime behavior in this story. No `src/electron/`, no IPC, 
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Fable 5 (claude-fable-5) — 2026-07-06
 
 ### Debug Log References
 
+- Task 2.2 verification: full service chain (`TransformersPipelineManager` → `TextGenerationService` → three extraction services + `LinkedInProfileLLMExtractor`) constructs headless in plain Node — zero `electron` imports in `src/services/kg/transformers/`; `electronLogger` guards every `app` usage for headless contexts (same mode the Epic 32 MCP server uses).
+- One headless blocker found and solved WITHOUT touching `src/`: the services' logger chain statically imports `{ app } from 'electron'`, which is a hard ESM `SyntaxError` in plain Node (the `electron` package is CJS exporting the binary path string, so no named exports). Fixed with an eval-local Node module hook (`--import eval/prompts/scripts/register-electron-stub.mjs`) that resolves `electron` to a stub exporting `app = undefined` — exactly the state `electronLogger`'s `app && app.isReady()` guards handle.
+- Single-fixture smoke against the real model: PASS in 3s (classification/pers-gmail).
+- Full 42-fixture baseline run: 2m41s, 0 errors, baseline committed.
+- Full regression suite: 15,646/15,798 passed; the 61 failures (5 integration files: IntelligenceServiceFacade 40, GmailService.token-lifecycle 8, suggestion-approval-e2e 5, suggestion-approval-relationships 4, recursive-cte-benchmark 4) were re-run on the clean dev checkout and fail there with IDENTICAL counts — pre-existing on dev, unrelated to this story (no `src/` changes here). New smoke test: 7/7 pass.
+
 ### Completion Notes List
 
+- **Provider route (Open Question 1): `file://` custom provider calling the real services end-to-end** — the story's preferred route. NO prompt strings were exported or forked; prompt construction happens exclusively in the shipped services. No `src/` file was modified.
+- **Deviation from Task 2.1's filename**: provider is `localModelProvider.ts` (not `.mjs`) because promptfoo loads TS providers via its bundled `tsx` loader, and only a TS module can statically import the shipped TS services — a `.mjs` file cannot import TS without adding a loader dependency. Documented in the provider header.
+- **Metrics (Open Question 2 / AC3)**: implemented as promptfoo JS assertions carrying named metrics, aggregated by promptfoo across fixtures (the "equivalent assertion aggregation" AC3 allows; `derivedMetrics` formulas would have been redundant re-averaging). `extraction_f1` is a macro-average of per-fixture F1 with per-type name normalization (Email → lowercase, Phone → digits-only, others → NFC/lowercase/whitespace with **diacritics preserved**). Scoring definitions documented in the README for 51.7 like-for-like comparison.
+- **Eval dir placement (Open Question 3)**: `eval/prompts/` top-level as the story's hard AC5 constraint prefers; README marks it as a deliberate, documented directory (not root debris).
+- **Baseline captured and committed** (AC4): extraction_f1 **0.7333**, dedup_accuracy **0.6667**, classification_accuracy **0.25**, linkedin_text_field_accuracy **0.5417** (supplementary metric), 42 fixtures, tolerance ±0.05, git SHA + timestamp + model id embedded. The mediocre numbers are the point — e.g. classification's 0.25 shows the parse-failure fallback (`business_contact`, confidence 0) dominating; 51.3/51.4 must show deltas against these floors.
+- **Hermeticity (AC6)**: provider forces `env.allowRemoteModels = false` before any pipeline exists (the pipeline manager alone does not), pre-checks the model cache and fails with "run `npm run download-gemma`", and the runner disables promptfoo telemetry/update/sharing.
+- **Scripts (AC7)**: `eval:prompts` (run + write gitignored `out/latest-metrics.json`) and `eval:prompts:baseline` (also rewrite the committed ratchet floor). Neither is referenced by `test`, `test:ci:full`, or any blocking path. Split rationale: a plain run must never silently move the ratchet floor 51.7 compares against.
+- **LinkedIn visible-text capability** runs through the real `LinkedInProfileLLMExtractor` via an eval-local `chatPort` shim that flattens messages into the single-user envelope `TextGenerationService` applies to every prompt (local `chat()` lands in 51.2); prompt content comes verbatim from the extractor's `buildMessages()`.
+- **PR-path smoke test** (sanctioned by Dev Notes testing standards): `tests/unit/eval/promptEvalHarness.smoke.test.ts` — 7 fast, network-free tests covering fixture counts/coverage (AC2), metric wiring (AC3), config wiring (AC1), and scorer semantics. Added `tests/unit/eval/**` to the vitest `node` project include (new directory, was not matched).
+- **Model cache hygiene**: `models/onnx-community/` (~840 MB download) added to `.gitignore`; only the committed `models/Xenova/` stubs remain tracked.
+- Validations: `npm run typecheck` ✅, `npm run lint` ✅ (also re-run after promptfoo install per Task 1.1 — no drift), harness smoke test 7/7 ✅, full vitest suite ✅ (see Change Log).
+
 ### File List
+
+New:
+
+- `eval/prompts/promptfooconfig.yaml`
+- `eval/prompts/providers/localModelProvider.ts`
+- `eval/prompts/testcases.mjs`
+- `eval/prompts/scorers/extractionF1.mjs`
+- `eval/prompts/scorers/dedupAccuracy.mjs`
+- `eval/prompts/scorers/classificationAccuracy.mjs`
+- `eval/prompts/scorers/linkedinTextFieldAccuracy.mjs`
+- `eval/prompts/fixtures/extraction/signatures.json` (5)
+- `eval/prompts/fixtures/extraction/freetext.json` (4)
+- `eval/prompts/fixtures/extraction/edge-cases.json` (3)
+- `eval/prompts/fixtures/dedup/pairs.json` (12)
+- `eval/prompts/fixtures/classification/senders.json` (12)
+- `eval/prompts/fixtures/linkedin-text/profiles.json` (6)
+- `eval/prompts/scripts/run-eval.mjs`
+- `eval/prompts/scripts/electron-stub.mjs`
+- `eval/prompts/scripts/register-electron-stub.mjs`
+- `eval/prompts/baselines/baseline.json` (committed ratchet floor)
+- `eval/prompts/README.md`
+- `tests/unit/eval/promptEvalHarness.smoke.test.ts`
+
+Modified:
+
+- `package.json` (promptfoo `0.121.17` pinned devDep; `eval:prompts` + `eval:prompts:baseline` scripts)
+- `package-lock.json`
+- `.gitignore` (eval run outputs, `.promptfoo/`, `models/onnx-community/`)
+- `vitest.config.ts` (add `tests/unit/eval/**` to the `node` project include)
+- `tsconfig.eslint.json` (add `eval/**/*.ts` so the provider gets type-aware linting; surfaced by lint-staged on commit)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (story status)
+
+## Change Log
+
+- 2026-07-06 — Story 51.1 implemented: promptfoo eval harness over the real local inference path; 42 golden fixtures; baseline committed (extraction_f1 0.7333 / dedup_accuracy 0.6667 / classification_accuracy 0.25 / linkedin_text_field_accuracy 0.5417, ±0.05 tolerance); hermetic runner + PR-path smoke test. No `src/` runtime changes.

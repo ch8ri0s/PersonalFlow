@@ -83,6 +83,15 @@ coverage/
 .stryker-tmp/
 reports/mutation/
 
+# Prompt eval harness (Story 51.1) — run outputs are transient;
+# the committed ratchet floor eval/prompts/baselines/baseline.json is kept.
+eval/prompts/out/
+.promptfoo/
+
+# Local Gemma model cache (~840 MB, fetched via `npm run download-gemma`).
+# Only the tiny committed stubs under models/Xenova/ belong in git.
+models/onnx-community/
+
 # Cursor IDE files
 .cursor/
 

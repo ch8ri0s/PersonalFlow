@@ -18,7 +18,7 @@ describe('ChatExtractionService', () => {
     extractEntities: ReturnType<typeof vi.fn>;
   };
   let mockSearchService: {
-    semanticSearch: ReturnType<typeof vi.fn>;
+    findDuplicates: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -26,7 +26,7 @@ describe('ChatExtractionService', () => {
       extractEntities: vi.fn(),
     };
     mockSearchService = {
-      semanticSearch: vi.fn(),
+      findDuplicates: vi.fn(),
     };
     service = new ChatExtractionService({
       intelligenceService: mockIntelligenceService,
@@ -47,7 +47,7 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -75,13 +75,12 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [
           {
-            entity_id: 'existing-entity-123',
-            score: 0.95,
-            properties: { first_name: 'Jane', last_name: 'Smith' },
+            entity: { id: 'existing-entity-123' },
+            similarity: 0.95,
           },
         ],
       });
@@ -109,13 +108,12 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [
           {
-            entity_id: 'some-entity-456',
-            score: 0.5,
-            properties: { first_name: 'Bobby', last_name: 'Jones' },
+            entity: { id: 'some-entity-456' },
+            similarity: 0.5,
           },
         ],
       });
@@ -154,7 +152,7 @@ describe('ChatExtractionService', () => {
           success: true,
           data: [],
         });
-        mockSearchService.semanticSearch.mockResolvedValue({
+        mockSearchService.findDuplicates.mockResolvedValue({
           success: true,
           data: [],
         });
@@ -238,7 +236,7 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -270,7 +268,7 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -301,7 +299,7 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [],
       });
@@ -325,7 +323,7 @@ describe('ChatExtractionService', () => {
       expect(result.error).toContain('Service crashed');
     });
 
-    it('should fail fast on semantic search failure (no silent duplicate creation)', async () => {
+    it('should fail fast on duplicate-search failure (no silent duplicate creation)', async () => {
       // Previously the service silently degraded "search failed" to
       // "no duplicate → create" — a transient search outage would
       // then spawn duplicate Contact entities. Epic 38 review finding
@@ -341,7 +339,7 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: false,
         error: 'Search unavailable',
       });
@@ -355,7 +353,7 @@ describe('ChatExtractionService', () => {
       expect(result.error).toContain('Search unavailable');
     });
 
-    it('should fail fast when semantic search throws', async () => {
+    it('should fail fast when duplicate search throws', async () => {
       mockIntelligenceService.extractEntities.mockResolvedValue({
         success: true,
         data: [
@@ -367,7 +365,7 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockRejectedValue(
+      mockSearchService.findDuplicates.mockRejectedValue(
         new Error('network timeout')
       );
 
@@ -397,7 +395,7 @@ describe('ChatExtractionService', () => {
       expect(result.data?.action).toBe('clarify');
     });
 
-    it('should use id field from search hit when entity_id is missing', async () => {
+    it('falls back to the score field when similarity is missing', async () => {
       mockIntelligenceService.extractEntities.mockResolvedValue({
         success: true,
         data: [
@@ -409,16 +407,14 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [
           {
-            id: 'alt-entity-789',
-            // Epic 38 review finding #24: semantic hits must carry
-            // `.score` (cosine similarity). The legacy `.confidence`
-            // field alone no longer qualifies.
+            entity: { id: 'alt-entity-789' },
+            // Epic 38 review finding #24 (adapted): hits must carry
+            // `similarity` or `score`; `score` alone still qualifies.
             score: 0.9,
-            properties: { first_name: 'Lara', last_name: 'Croft' },
           },
         ],
       });
@@ -430,7 +426,7 @@ describe('ChatExtractionService', () => {
       expect(result.data?.existing_entity_id).toBe('alt-entity-789');
     });
 
-    it('skips dedup (returns create) when the semantic hit lacks a score', async () => {
+    it('skips dedup (returns create) when the duplicate hit lacks a score', async () => {
       // Finding #24: if the search backend returned `confidence` but
       // not `score`, the old code used either as dedup basis. New
       // behaviour is to treat missing-score as "can't dedup safely"
@@ -446,13 +442,12 @@ describe('ChatExtractionService', () => {
           },
         ],
       });
-      mockSearchService.semanticSearch.mockResolvedValue({
+      mockSearchService.findDuplicates.mockResolvedValue({
         success: true,
         data: [
           {
-            id: 'legacy-entity',
-            confidence: 0.99, // no score
-            properties: { first_name: 'Legacy', last_name: 'Hit' },
+            entity: { id: 'legacy-entity' },
+            confidence: 0.99, // neither similarity nor score
           },
         ],
       });

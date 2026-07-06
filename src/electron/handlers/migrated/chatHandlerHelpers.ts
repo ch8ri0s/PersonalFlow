@@ -34,6 +34,16 @@ import { ChatNoteService } from '../../../services/kg/chat/ChatNoteService';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import { generateTagColor } from '../../../services/kg/utils/tagUtils';
+import {
+  stageLinkSuggestion,
+  getStagedLinkSuggestion,
+  clearStagedLinkSuggestion,
+} from '../../../services/kg/chat/ChatLinkStaging';
+import type {
+  ChatExtractionResult,
+  ExtractedField,
+} from '../../../services/kg/chat/ChatExtractionService';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 /** Result of processing a single batch item */
 export interface BatchItemResult {
@@ -42,9 +52,125 @@ export interface BatchItemResult {
   success: boolean;
   error?: string;
   entity_id?: string;
+  /** Contact display name (from the approval result or staged link) —
+   * used server-side to populate event-note contacts and the session
+   * pronoun-resolution cohort (Epic 38 close-out: the renderer never
+   * sent `contacts`, so notes had an empty Contacts line and every
+   * cohort entry was named "Contact"). */
+  entity_name?: string;
+  /** True when the item resolved to an existing entity (link) — no KG
+   * write happened, so no `kg:change` broadcast is needed. */
+  linked?: boolean;
 }
 
-/** Process batch items (confirm/dismiss) via suggestion service */
+/** Human-readable contact name from extracted fields. */
+export function displayNameFromFields(fields: ExtractedField): string {
+  return (
+    [fields.first_name, fields.last_name].filter(Boolean).join(' ') ||
+    fields.email ||
+    'Contact'
+  );
+}
+
+/**
+ * Build the persisted-suggestion payload for a chat `create` proposal.
+ * Shape matches what SuggestionWorkflowService.executeApproval expects:
+ * flat contact fields + optional `company` sub-object (consumed by
+ * extractCompanyInfo) + `email` (consumed by extractEmailFromPayload).
+ */
+function buildSuggestionPayload(
+  fields: ExtractedField
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  if (fields.first_name) payload.first_name = fields.first_name;
+  if (fields.last_name) payload.last_name = fields.last_name;
+  if (fields.title) payload.title = fields.title;
+  if (fields.email) payload.email = fields.email;
+  if (fields.phone) payload.phone = fields.phone;
+  if (fields.company) {
+    payload.company = { company_name: fields.company, confidence: 0.8 };
+  }
+  return payload;
+}
+
+/**
+ * Stage extraction proposals so confirm-suggestion / confirm-batch can
+ * resolve them later (Epic 38 close-out: extraction previously returned
+ * `randomUUID()` ids that were never staged anywhere, so EVERY confirm
+ * failed with "Suggestion not found").
+ *
+ * - `create` → persisted AISuggestion via the approval pipeline; the
+ *   repo id replaces the throwaway uuid.
+ * - `link`   → in-memory staged link (confirming must NOT create).
+ * - `clarify`→ nothing to stage.
+ *
+ * Returns an error string when staging failed (callers surface it as a
+ * ServiceResult failure — an unconfirmable preview card is worse than
+ * an honest error).
+ */
+export async function stageExtractionContacts(
+  contacts: ChatExtractionResult[],
+  suggestionSvc: SuggestionApprovalService | null
+): Promise<string | null> {
+  for (const contact of contacts) {
+    if (contact.action === 'clarify') continue;
+
+    if (contact.action === 'link') {
+      if (!contact.existing_entity_id || !contact.suggestion_id) {
+        return 'Link proposal missing existing entity reference';
+      }
+      stageLinkSuggestion(
+        contact.suggestion_id,
+        contact.existing_entity_id,
+        displayNameFromFields(contact.fields)
+      );
+      continue;
+    }
+
+    // action === 'create'
+    if (!suggestionSvc) {
+      return 'Suggestion service not available';
+    }
+    const created = await suggestionSvc.createSuggestion({
+      suggestionType: 'contact',
+      payload: buildSuggestionPayload(contact.fields),
+      confidence: 0.8,
+      sourceContext: 'chat-extraction',
+    });
+    if (!created.success || !created.data) {
+      return created.error || 'Failed to stage suggestion';
+    }
+    contact.suggestion_id = created.data.id;
+  }
+  return null;
+}
+
+/**
+ * Resolve a confirm/dismiss on a staged LINK proposal. Returns null when
+ * the id is not a staged link (caller falls through to the persisted-
+ * suggestion path).
+ */
+export function resolveStagedLinkItem(
+  suggestionId: string,
+  action: string
+): BatchItemResult | null {
+  const staged = getStagedLinkSuggestion(suggestionId);
+  if (!staged) return null;
+  clearStagedLinkSuggestion(suggestionId);
+  if (action === 'confirm') {
+    return {
+      suggestion_id: suggestionId,
+      action: 'confirm',
+      success: true,
+      entity_id: staged.existing_entity_id,
+      entity_name: staged.entity_name,
+      linked: true,
+    };
+  }
+  return { suggestion_id: suggestionId, action: 'dismiss', success: true };
+}
+
+/** Process batch items (confirm/dismiss) via staged links or suggestion service */
 export async function processBatchItems(
   items: Array<{ suggestion_id: string; action: string }>,
   svc: SuggestionApprovalService,
@@ -52,15 +178,32 @@ export async function processBatchItems(
 ): Promise<BatchItemResult[]> {
   const results: BatchItemResult[] = [];
   for (const item of items) {
+    // Staged link proposals resolve without a KG write.
+    const linkResult = resolveStagedLinkItem(item.suggestion_id, item.action);
+    if (linkResult) {
+      results.push(linkResult);
+      continue;
+    }
     try {
       if (item.action === 'confirm') {
         const result = await svc.approveSuggestion(item.suggestion_id, userId);
+        const entity = result?.data?.entity;
         results.push({
           suggestion_id: item.suggestion_id,
           action: 'confirm',
           success: result?.success ?? true,
-          entity_id: result?.data?.entity?.id,
+          entity_id: entity?.id,
+          entity_name: (entity as { name?: string } | undefined)?.name,
         });
+        // Live list views must refresh after a chat-created contact
+        // (project guardrail: mutations broadcast kg:change).
+        if (result?.success && entity?.id) {
+          broadcastKgChange({
+            entityType: (entity as { type?: string }).type ?? 'contact',
+            operation: 'created',
+            entityId: entity.id,
+          });
+        }
       } else {
         await svc.dismissSuggestion(item.suggestion_id, userId);
         results.push({
@@ -128,6 +271,13 @@ async function resolveSingleTag(
       color: generateTagColor(normalizedName),
     });
     if (createResult.success && createResult.data) {
+      // Guardrail: entity mutations broadcast kg:change so tag lists
+      // refresh after a chat-created tag.
+      broadcastKgChange({
+        entityType: 'tag',
+        operation: 'created',
+        entityId: createResult.data.id,
+      });
       return createResult.data.id;
     }
   } catch (error) {
@@ -181,19 +331,26 @@ export async function createTagRelations(
   }
 }
 
-/** Create event note and attach a note_reference observation to each contact. */
+/** Create event note and attach a note_reference observation to each contact.
+ *
+ * Epic 38 close-out: `contacts` is now derived server-side from the
+ * batch item results (name from the approval result / staged link),
+ * not from a renderer-supplied `params.contacts` that was never sent —
+ * the note's Contacts line and frontmatter were always empty.
+ */
 export async function createEventNoteWithRelations(options: {
   params: any;
   confirmedEntityIds: string[];
+  confirmedContacts: Array<{ name: string; entity_id: string }>;
   services: ChatHelperServices;
 }): Promise<string | undefined> {
-  const { params, confirmedEntityIds, services } = options;
+  const { params, confirmedEntityIds, confirmedContacts, services } = options;
   if (!services.noteFileService) return undefined;
 
   const noteService = new ChatNoteService(
     services.noteFileService.getNotesDir()
   );
-  const contacts = (params.contacts || []).filter((c: { entity_id: string }) =>
+  const contacts = confirmedContacts.filter((c) =>
     confirmedEntityIds.includes(c.entity_id)
   );
   const tagNames = (params.tags || [])

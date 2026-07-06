@@ -253,6 +253,11 @@ describe('linkedinApiServer', () => {
         properties: {
           first_name: 'John',
           last_name: 'Doe',
+          job_title: 'Engineer',
+          company: 'Acme',
+          location: 'Zurich',
+          headline: 'Engineer at Acme',
+          linkedin_url: 'https://www.linkedin.com/in/johndoe',
         },
       });
 
@@ -263,6 +268,37 @@ describe('linkedinApiServer', () => {
       expect(result.status).toBe(200);
       expect(result.body.exists).toBe(true);
       expect(result.body.contact.id).toBe('uuid-existing');
+      expect(result.body.contact.job_title).toBe('Engineer');
+      expect(result.body.contact.company).toBe('Acme');
+      expect(result.body.contact.location).toBe('Zurich');
+      expect(result.body.contact.headline).toBe('Engineer at Acme');
+      expect(result.body.contact.linkedin_url).toBe(
+        'https://www.linkedin.com/in/johndoe'
+      );
+    });
+
+    it('returns exists:true with undefined fields when properties are sparse', async () => {
+      mockSearchByLinkedinUrl.mockResolvedValue({
+        id: 'uuid-sparse',
+        properties: {
+          first_name: 'Jane',
+          last_name: 'Roe',
+          // job_title, company, location, headline, linkedin_url omitted
+        },
+      });
+
+      const result = await handleDuplicateCheck(
+        'https://www.linkedin.com/in/janeroe',
+        mockSearchByLinkedinUrl
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.exists).toBe(true);
+      expect(result.body.contact.id).toBe('uuid-sparse');
+      expect(result.body.contact.job_title).toBeUndefined();
+      expect(result.body.contact.company).toBeUndefined();
+      expect(result.body.contact.location).toBeUndefined();
+      expect(result.body.contact.headline).toBeUndefined();
+      expect(result.body.contact.linkedin_url).toBeUndefined();
     });
 
     it('returns exists:false when no contact found', async () => {
@@ -582,6 +618,7 @@ describe('linkedinApiServer', () => {
             last_name: 'Doe',
             job_title: 'Engineer',
             company: 'Acme',
+            location: 'Zurich',
             linkedin_url: 'https://linkedin.com/in/johndoe',
           },
         },
@@ -593,6 +630,7 @@ describe('linkedinApiServer', () => {
       expect(result.body.contact.id).toBe('uuid-found');
       expect(result.body.contact.first_name).toBe('John');
       expect(result.body.contact.job_title).toBe('Engineer');
+      expect(result.body.contact.location).toBe('Zurich');
     });
 
     it('returns found:false when no match exists', async () => {

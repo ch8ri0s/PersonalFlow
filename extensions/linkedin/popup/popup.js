@@ -12,7 +12,13 @@ import {
   getQueue,
   lookupContact,
   updateContact,
+  checkDuplicate,
 } from '../utils/api-client.js';
+import {
+  computeUpdatePreview,
+  normalizeStoredContact,
+  matchedDisplayName,
+} from './popup-logic.js';
 
 // DOM references
 const states = {
@@ -23,7 +29,6 @@ const states = {
   profile: document.getElementById('state-profile'),
   network: document.getElementById('state-network'),
   success: document.getElementById('state-success'),
-  duplicate: document.getElementById('state-duplicate'),
 };
 
 const connectionStatus = document.getElementById('connection-status');
@@ -35,6 +40,7 @@ const queueBadge = document.getElementById('queue-badge');
 let currentContactData = null;
 let networkContacts = [];
 let existingContactId = null;
+let matchedContact = null;
 
 /**
  * Show a specific state, hide all others
@@ -97,20 +103,34 @@ async function init() {
       currentContactData = result.data;
       populateProfileForm(result.data);
 
-      // Check if this contact already exists
-      if (result.data.first_name && result.data.last_name) {
+      // Check if this contact already exists — prefer the LinkedIn URL
+      // match (authoritative), falling back to name lookup.
+      let matched = null;
+      if (result.data.linkedin_url) {
+        try {
+          const check = await checkDuplicate(result.data.linkedin_url);
+          if (check.exists && check.contact?.id) {
+            matched = check.contact;
+          }
+        } catch {
+          // Duplicate check failed — fall back to normal create flow
+        }
+      } else if (result.data.first_name && result.data.last_name) {
         try {
           const lookup = await lookupContact(
             result.data.first_name,
             result.data.last_name
           );
-          if (lookup.found && lookup.contact) {
-            existingContactId = lookup.contact.id;
-            setUpdateMode(true);
+          if (lookup.found && lookup.contact?.id) {
+            matched = lookup.contact;
           }
         } catch {
           // Lookup failed — fall back to normal create flow
         }
+      }
+
+      if (matched) {
+        enterUpdateMode(matched, result.data);
       }
 
       showState('profile');
@@ -244,18 +264,69 @@ function readFormData() {
 }
 
 /**
+ * Enter update mode for a matched existing contact: stash the match,
+ * flip the UI into update mode, and render the field-change preview.
+ */
+function enterUpdateMode(contact, captured) {
+  matchedContact = normalizeStoredContact(contact);
+  existingContactId = contact.id;
+  setUpdateMode(true);
+  renderUpdatePreview(captured, matchedContact);
+}
+
+/**
  * Toggle between update mode and create mode
  */
 function setUpdateMode(isUpdate) {
   const banner = document.getElementById('existing-contact-banner');
+  const bannerText = document.getElementById('existing-banner-text');
   const btnSave = document.getElementById('btn-save');
   const btnSaveNew = document.getElementById('btn-save-new');
+  const preview = document.getElementById('update-preview');
 
   banner.hidden = !isUpdate;
-  btnSave.textContent = isUpdate
-    ? 'Update in PersonalFLOW'
-    : 'Save to PersonalFLOW';
+
+  if (isUpdate) {
+    const name = matchedDisplayName(matchedContact);
+    btnSave.textContent = name ? `Update ${name}` : 'Update in PersonalFLOW';
+    bannerText.textContent = name
+      ? `${name} is already in PersonalFLOW — saving will update them.`
+      : 'This contact is already in PersonalFLOW — saving will update them.';
+  } else {
+    btnSave.textContent = 'Save to PersonalFLOW';
+  }
+
   btnSaveNew.hidden = !isUpdate;
+  preview.hidden = !isUpdate;
+
+  if (!isUpdate) {
+    preview.innerHTML = '';
+    matchedContact = null;
+  }
+}
+
+/**
+ * Render the list of fields that will change if the current form data
+ * is saved over the matched stored contact.
+ */
+function renderUpdatePreview(captured, stored) {
+  const preview = document.getElementById('update-preview');
+  const rows = computeUpdatePreview(captured, stored);
+
+  preview.innerHTML = '';
+
+  if (rows.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'No field changes — email/phone additions still apply.';
+    preview.appendChild(li);
+    return;
+  }
+
+  rows.forEach(({ label, from, to }) => {
+    const li = document.createElement('li');
+    li.textContent = `${label}: ${from || '—'} → ${to}`;
+    preview.appendChild(li);
+  });
 }
 
 /**
@@ -305,7 +376,14 @@ async function handleSaveContact(e) {
       result.success &&
       result.data.duplicates_found?.length > 0
     ) {
-      showDuplicateState(contactData, result.data.duplicates_found);
+      const dup = result.data.duplicates_found[0];
+      if (dup?.id) {
+        enterUpdateMode(dup, contactData);
+      } else {
+        errorMessage.textContent =
+          'A possible duplicate exists — open PersonalFLOW to review.';
+        showState('error');
+      }
     } else if (result.success && result.data.was_merged) {
       successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
       showState('success');
@@ -318,26 +396,8 @@ async function handleSaveContact(e) {
     showState('error');
   } finally {
     btn.classList.remove('loading');
-    btn.textContent = isUpdate
-      ? 'Update in PersonalFLOW'
-      : 'Save to PersonalFLOW';
+    setUpdateMode(!!existingContactId);
   }
-}
-
-/**
- * Show duplicate decision UI
- */
-function showDuplicateState(contactData, duplicates) {
-  currentContactData = contactData;
-  const info = document.getElementById('duplicate-info');
-  const dup = duplicates[0];
-
-  info.innerHTML = `
-    <strong>${escapeHtml(dup.name || `${dup.first_name} ${dup.last_name}`)}</strong>
-    ${dup.match_reason ? `<br><small>Match: ${escapeHtml(dup.match_reason)}</small>` : ''}
-  `;
-
-  showState('duplicate');
 }
 
 /**
@@ -368,20 +428,18 @@ async function handleBatchSave() {
   }
 }
 
-/**
- * Escape HTML to prevent XSS
- */
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
 // --- Event Listeners ---
 
 document
   .getElementById('contact-form')
   .addEventListener('submit', handleSaveContact);
+document
+  .getElementById('contact-form')
+  .addEventListener('input', () => {
+    if (existingContactId && matchedContact) {
+      renderUpdatePreview(readFormData(), matchedContact);
+    }
+  });
 document
   .getElementById('btn-save-batch')
   .addEventListener('click', handleBatchSave);
@@ -405,6 +463,7 @@ document
     btn.classList.add('loading');
     try {
       existingContactId = null;
+      setUpdateMode(false);
       const contactData = readFormData();
       if (contactData.email) {
         contactData.emails = [contactData.email];
@@ -442,37 +501,6 @@ document.getElementById('select-all').addEventListener('change', (e) => {
 document.getElementById('network-list').addEventListener('change', () => {
   updateBatchButton();
 });
-
-// Duplicate action buttons
-document
-  .getElementById('btn-save-anyway')
-  .addEventListener('click', async () => {
-    if (currentContactData) {
-      const result = await sendContact(currentContactData, 'create_anyway');
-      if (result.success) {
-        successMessage.textContent = 'Contact saved!';
-        showState('success');
-      }
-    }
-  });
-
-document.getElementById('btn-skip').addEventListener('click', () => {
-  successMessage.textContent = 'Skipped.';
-  showState('success');
-});
-
-document
-  .getElementById('btn-merge')
-  .addEventListener('click', async () => {
-    if (currentContactData) {
-      // For now, merge = create_anyway (full merge requires entity ID matching)
-      const result = await sendContact(currentContactData, 'create_anyway');
-      if (result.success) {
-        successMessage.textContent = 'Contact merged!';
-        showState('success');
-      }
-    }
-  });
 
 // Initialize
 init();

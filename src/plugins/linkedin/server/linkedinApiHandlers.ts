@@ -231,6 +231,11 @@ export async function handleDuplicateCheck(
             id: result.id,
             first_name: result.properties?.first_name,
             last_name: result.properties?.last_name,
+            job_title: result.properties?.job_title,
+            company: result.properties?.company,
+            location: result.properties?.location,
+            headline: result.properties?.headline,
+            linkedin_url: result.properties?.linkedin_url,
           },
         },
       };
@@ -275,6 +280,7 @@ export async function handleNameLookup(
         last_name: contact.properties?.last_name,
         job_title: contact.properties?.job_title,
         company: contact.properties?.company,
+        location: contact.properties?.location,
         linkedin_url: contact.properties?.linkedin_url,
       }));
       return {

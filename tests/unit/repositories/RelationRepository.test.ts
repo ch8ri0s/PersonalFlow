@@ -64,6 +64,8 @@ describe('RelationRepository', () => {
         confidence REAL DEFAULT 1.0,
         source TEXT DEFAULT 'manual',
         is_current INTEGER DEFAULT 1,
+        valid_to DATETIME,
+        deleted_at DATETIME,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         created_by TEXT DEFAULT '',
@@ -448,6 +450,43 @@ describe('RelationRepository', () => {
       const found = await repository.findById(testRelation.id);
       expect(found).toBeDefined();
       expect(found?.id).toBe(testRelation.id);
+    });
+
+    it('should write all tombstone columns on soft delete', async () => {
+      await repository.softDelete(testRelation.id);
+
+      const row = db
+        .prepare(
+          'SELECT is_current, deleted_at, valid_to FROM relations WHERE id = ?'
+        )
+        .get(testRelation.id) as {
+        is_current: number;
+        deleted_at: string | null;
+        valid_to: string | null;
+      };
+
+      expect(row.is_current).toBe(0);
+      expect(row.deleted_at).not.toBeNull();
+      expect(row.valid_to).not.toBeNull();
+    });
+
+    it('should allow re-creating the same relation after soft delete', async () => {
+      // Production defines this partial UNIQUE index (migration 20251108);
+      // the slot is only freed if soft delete writes deleted_at.
+      db.exec(`
+        CREATE UNIQUE INDEX idx_relations_unique_active
+        ON relations(from_entity_id, to_entity_id, relation_type)
+        WHERE deleted_at IS NULL
+      `);
+
+      await repository.softDelete(testRelation.id);
+
+      const recreated = await repository.create({
+        from_entity_id: contactId,
+        to_entity_id: emailId,
+        relation_type: 'has_email',
+      });
+      expect(recreated.id).toBeDefined();
     });
   });
 
@@ -1183,6 +1222,37 @@ describe('RelationRepository', () => {
       const deleted = repository.queryRelations({ is_current: false });
       expect(deleted).toHaveLength(1);
       expect(deleted[0].is_current).toBe(false);
+    });
+
+    it('should return full pages when soft-deleted rows interleave (limit applied after is_current)', async () => {
+      // The old implementation applied LIMIT in SQL and filtered is_current
+      // in JS afterwards, so pages silently shrank when deleted rows landed
+      // inside the SQL page.
+      const extraEmails: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const id = createEntity('Email', `extra${i}@example.com`);
+        extraEmails.push(id);
+        await repository.create({
+          from_entity_id: contact1Id,
+          to_entity_id: id,
+          relation_type: 'has_extra_email',
+        });
+      }
+
+      // Soft-delete two of the newest relations (they sort first by
+      // created_at DESC, i.e. inside the first SQL page of the old code)
+      const newest = repository.queryRelations({
+        relation_type: 'has_extra_email',
+      });
+      await repository.softDelete(newest[0].id);
+      await repository.softDelete(newest[1].id);
+
+      const page = repository.queryRelations({
+        relation_type: 'has_extra_email',
+        limit: 2,
+      });
+      expect(page).toHaveLength(2);
+      expect(page.every((r) => r.is_current)).toBe(true);
     });
   });
 

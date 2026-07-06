@@ -6,6 +6,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import security from 'eslint-plugin-security';
 import noSecrets from 'eslint-plugin-no-secrets';
 import sonarjs from 'eslint-plugin-sonarjs';
+import unicorn from 'eslint-plugin-unicorn';
 
 export default [
   // Global ignores — directories outside the main TypeScript project
@@ -235,6 +236,35 @@ export default [
           ],
         },
       ],
+    },
+  },
+
+  // Local parity with the SonarCloud quality profile — rules that repeatedly
+  // surfaced as Sonar "new issues" on PRs (S2933 prefer-readonly, S6582
+  // prefer-optional-chain, S6571 redundant union members, S7781 replaceAll,
+  // S7780 String.raw). Pre-existing violations are baselined in
+  // eslint-suppressions.json (ESLint bulk suppressions): new code fails,
+  // legacy debt is tolerated until touched. Most of the debt is
+  // auto-fixable — pay it down in a dedicated hygiene PR with
+  // `npx eslint src --fix` + `npm run lint:prune` (kept out of feature PRs
+  // so the churn doesn't drag the diff-coverage gate). Deliberately NOT
+  // mirrored: S7764 prefer-global-this (unicorn's autofix rewrites
+  // `window.kg` → `globalThis.kg`, which breaks both the renderer IPC-gate
+  // selector below and the preload typing) and the test-assertion rules
+  // (tests/ is intentionally outside ESLint scope; Sonar remains the gate
+  // there).
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/renderer/src/ui/shadcn/**/*'],
+    plugins: {
+      unicorn,
+    },
+    rules: {
+      '@typescript-eslint/prefer-readonly': 'error',
+      '@typescript-eslint/prefer-optional-chain': 'error',
+      '@typescript-eslint/no-redundant-type-constituents': 'error',
+      'unicorn/prefer-string-replace-all': 'error',
+      'unicorn/prefer-string-raw': 'error',
     },
   },
 

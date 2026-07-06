@@ -19,6 +19,7 @@ import type {
   RelationCreateData,
   RelationUpdateData,
   RelationSearchOptions,
+  RelationEdge,
   EntityWithRelations,
 } from '../interfaces/IRelationRepository';
 import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
@@ -130,6 +131,12 @@ export class RelationRepositoryFacade
   }
   relationExists(from: string, to: string, type: string): boolean {
     return this.queryRepo.relationExists(from, to, type);
+  }
+  getGraphEdgesForEntities(
+    entityIds: string[],
+    limit?: number
+  ): RelationEdge[] {
+    return this.queryRepo.getGraphEdgesForEntities(entityIds, limit);
   }
 
   // ────── Graph (RelationGraphRepository) ──────

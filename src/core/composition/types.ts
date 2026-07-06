@@ -50,7 +50,6 @@ import type { DeduplicationService } from '../../services/kg/workflows/deduplica
 import type { IntelligenceServiceFacade } from '../../services/kg/IntelligenceServiceFacade';
 import type { TransformersService } from '../../services/kg/TransformersService';
 import type { AIProviderManager } from '../../services/ai/AIProviderManager';
-import type { AIProcessManager } from '../../services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../services/kg/EntityEmbeddingService';
 import type { LLMProviderRegistry } from '../../services/ai/LLMProviderRegistry';
 
@@ -153,7 +152,6 @@ export interface IntelligenceServices {
   intelligenceService: IntelligenceServiceFacade;
   transformersService: TransformersService;
   aiProviderManager: AIProviderManager;
-  aiProcessManager: AIProcessManager;
   entityEmbeddingService: EntityEmbeddingService;
   /** Multi-tier LLM provider registry (Story 29.1). Null when init fails or not yet ready. */
   llmRegistry: LLMProviderRegistry | null;

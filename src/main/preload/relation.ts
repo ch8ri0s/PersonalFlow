@@ -42,4 +42,6 @@ export const relationAPI = {
     limit?: number;
     offset?: number;
   }) => ipcRenderer.invoke('kg:relation:query', params),
+  getGraphEdges: (params: { entity_ids: string[]; limit?: number }) =>
+    ipcRenderer.invoke('kg:relation:getGraphEdges', params),
 };

@@ -1,3 +1,12 @@
+> **⚠️ SUPERSEDED.** This design plan predates the shipped implementation and
+> no longer matches it: it specifies the **L2** distance metric and a
+> different `vec_entities` schema/backfill approach. The actual implementation
+> uses the **cosine** metric with a similarity-threshold contract. See
+> migration `src/database/migrations/20260520000000-create-vec-entities-table.ts`
+> and `src/repositories/vector/SqliteVecRepository.ts` for the current,
+> authoritative design. Kept for historical context only — do not implement
+> against this document.
+
 # sqlite-vec Native KNN — Implementation Plan
 
 > Implementation plan for replacing the current brute-force `vec_distance_l2(...) FROM entities` query path with a dedicated `vec0` virtual table for native KNN. The sqlite-vec extension is already loaded; this proposal completes the integration. Pattern adapted from [girard-g/polaris](https://github.com/girard-g/polaris) (`docs/database.md`).

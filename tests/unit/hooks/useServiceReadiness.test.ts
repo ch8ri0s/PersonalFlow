@@ -16,7 +16,10 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   logger: mockLogger,
 }));
 
-import { useServiceReadiness } from '../../../src/renderer/src/hooks/app/useServiceReadiness';
+import {
+  useServiceReadiness,
+  __resetServiceReadinessForTests,
+} from '../../../src/renderer/src/hooks/app/useServiceReadiness';
 
 describe('useServiceReadiness', () => {
   let mockIsServicesReady: ReturnType<typeof vi.fn>;
@@ -24,6 +27,11 @@ describe('useServiceReadiness', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // The readiness store is a module-level singleton (PERF fix: one retry
+    // loop + one appEvents listener shared across every hook instance).
+    // Reset it before each test so timers/listeners from a previous test
+    // don't leak into the next one.
+    __resetServiceReadinessForTests();
     vi.useFakeTimers({ shouldAdvanceTime: true });
 
     // Setup window.kg mocks
@@ -38,6 +46,7 @@ describe('useServiceReadiness', () => {
   });
 
   afterEach(() => {
+    __resetServiceReadinessForTests();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -210,36 +219,98 @@ describe('useServiceReadiness', () => {
   });
 
   describe('cleanup', () => {
-    it('should unsubscribe from event listener on unmount', () => {
-      const mockUnsubscribe = vi.fn();
-      mockOn.mockReturnValue(mockUnsubscribe);
-      mockIsServicesReady.mockResolvedValue({
-        success: true,
-        data: { ready: true, availableServices: [], totalServices: 0 },
-      });
-
-      const { unmount } = renderHook(() => useServiceReadiness());
-
-      unmount();
-
-      expect(mockUnsubscribe).toHaveBeenCalled();
-    });
-
-    it('should clear retry timer on unmount', async () => {
+    // NOTE: the retry loop + `services-ready` listener are now a
+    // module-level singleton (PERF fix), not tied to any one hook
+    // instance's lifecycle. Unmounting a single consumer must NOT tear
+    // down the shared loop/listener — that would defeat the whole point
+    // of hoisting them out of per-mount React state. See the 'singleton
+    // behavior' describe block below for the multi-mount characterization.
+    it('should keep retrying on the shared loop after a consumer unmounts', async () => {
       mockIsServicesReady.mockRejectedValue(
         new Error('Error invoking remote method')
       );
 
       const { unmount } = renderHook(() => useServiceReadiness());
 
-      // Unmount before retry fires
+      // Unmount the only consumer before the retry loop finishes
       unmount();
 
-      // Advance time past retry interval
-      await vi.advanceTimersByTimeAsync(1000);
+      // The shared retry loop is NOT torn down just because this one
+      // consumer unmounted — it keeps polling in the background.
+      await vi.advanceTimersByTimeAsync(500);
 
-      // Should only have the initial call (no retry after unmount)
+      expect(mockIsServicesReady.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it('should not re-register the services-ready listener when a new consumer mounts after another unmounts', () => {
+      mockIsServicesReady.mockResolvedValue({
+        success: true,
+        data: { ready: true, availableServices: [], totalServices: 0 },
+      });
+
+      const { unmount } = renderHook(() => useServiceReadiness());
+      unmount();
+
+      // A second consumer mounting later reuses the already-started
+      // singleton — it does not add a second `services-ready` listener.
+      renderHook(() => useServiceReadiness());
+
+      expect(mockOn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('singleton behavior', () => {
+    it('shares one retry loop across two simultaneous hook mounts — both see ready flip', async () => {
+      mockIsServicesReady.mockResolvedValue({
+        success: true,
+        data: {
+          ready: true,
+          availableServices: ['entity'],
+          totalServices: 1,
+        },
+      });
+
+      const { result: first } = renderHook(() => useServiceReadiness());
+      const { result: second } = renderHook(() => useServiceReadiness());
+
+      await waitFor(() => {
+        expect(first.current.ready).toBe(true);
+        expect(second.current.ready).toBe(true);
+      });
+
+      // Only one shared poll — mounting the second consumer did not start
+      // a second retry loop / issue a second IPC call.
       expect(mockIsServicesReady).toHaveBeenCalledTimes(1);
+    });
+
+    it('registers the services-ready event listener exactly once for two mounts', () => {
+      mockIsServicesReady.mockReturnValue(new Promise(() => {})); // never resolves
+
+      renderHook(() => useServiceReadiness());
+      renderHook(() => useServiceReadiness());
+
+      expect(mockOn).toHaveBeenCalledTimes(1);
+    });
+
+    it('propagates a manual checkServicesReady() call from one instance to every subscriber', async () => {
+      // The singleton's automatic mount-time retry loop consumes this first
+      // (never-resolving) response so it can't race with the manual check
+      // below; the manual call gets the persistent resolved value.
+      mockIsServicesReady.mockReturnValueOnce(new Promise(() => {}));
+      mockIsServicesReady.mockResolvedValue({
+        success: true,
+        data: { ready: true, availableServices: [], totalServices: 3 },
+      });
+
+      const { result: first } = renderHook(() => useServiceReadiness());
+      const { result: second } = renderHook(() => useServiceReadiness());
+
+      await act(async () => {
+        await first.current.checkServicesReady();
+      });
+
+      expect(first.current.totalServices).toBe(3);
+      expect(second.current.totalServices).toBe(3);
     });
   });
 

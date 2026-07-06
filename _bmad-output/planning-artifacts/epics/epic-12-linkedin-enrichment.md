@@ -1,7 +1,7 @@
 ---
 epicNumber: 12
 title: 'LinkedIn Enrichment (Growth)'
-status: 'validated'
+status: 'superseded' # retired 2026-07-06 — 12.1/12.2 delivered by Epic 44 (embedded-tab auth + opt-in diff/enrich; 12.1's cookie-capture design explicitly rejected there); 12.3 throttling parked, only relevant to a future bulk-enrichment epic. Enrichment writes must now land as source records per Epic 52.
 dependencies: []
 sourceFile: 'epics.md'
 ---

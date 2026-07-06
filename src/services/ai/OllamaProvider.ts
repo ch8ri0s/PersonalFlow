@@ -92,184 +92,55 @@ export class OllamaProvider implements AIProvider {
   }
 
   /**
-   * Generate embeddings using Ollama's embedding model
+   * Generate embeddings using Ollama's embedding model.
+   *
+   * Unreachable in practice: `AIProviderManager.generateEmbedding()` hard-routes
+   * embeddings to the Transformers.js provider (`Xenova/all-MiniLM-L6-v2`,
+   * 384-dim) regardless of active mode, because Ollama's embedding models
+   * (e.g. `nomic-embed-text`, 768-dim) are dimensionally incompatible with
+   * the 384-dim vectors already stored in SQLite. Kept as a throwing stub so
+   * the `AIProvider` interface stays satisfied without a silent dead path.
    */
-  async generateEmbedding(text: string): Promise<Float32Array | number[]> {
-    if (!this.available || !this.ollama) {
-      throw new Error(
-        'Ollama is not available. Please install and start Ollama service.'
-      );
-    }
-
-    try {
-      const response = await this.ollama.embeddings({
-        model: this.config.embeddingModel,
-        prompt: text,
-      });
-
-      // Convert to Float32Array for consistency
-      return new Float32Array(response.embedding);
-    } catch (error: any) {
-      if (
-        error.message?.includes('model') &&
-        error.message?.includes('not found')
-      ) {
-        throw new Error(
-          `Ollama model '${this.config.embeddingModel}' not found. Please run: ollama pull ${this.config.embeddingModel}`
-        );
-      }
-      throw new Error(`Ollama embedding generation failed: ${error.message}`);
-    }
+  async generateEmbedding(_text: string): Promise<Float32Array | number[]> {
+    throw new Error(
+      'OllamaProvider.generateEmbedding is unsupported: Ollama embedding models are dimensionally incompatible (768-dim) with the 384-dim Transformers.js vectors PersonalFLOW stores; embeddings always route through the Transformers provider — see AIProviderManager.generateEmbedding().'
+    );
   }
 
   /**
-   * Extract entities from text using Llama model with structured output
+   * Extract entities from text using Llama model with structured output.
+   *
+   * Unreachable in practice: `AIProviderManager.extractEntities()` always
+   * routes to the Transformers.js provider — entity extraction is a
+   * privacy-sensitive batch operation deliberately kept off any
+   * network-capable provider path. Kept as a throwing stub so the
+   * `AIProvider` interface stays satisfied without a silent dead path.
    */
   async extractEntities(
-    text: string,
-    entityTypes: string[]
+    _text: string,
+    _entityTypes: string[]
   ): Promise<Entity[]> {
-    if (!this.available || !this.ollama) {
-      throw new Error(
-        'Ollama is not available. Please install and start Ollama service.'
-      );
-    }
-
-    try {
-      const prompt = `Extract ${entityTypes.join(', ')} entities from the following text.
-Return a JSON array with objects containing these fields:
-- type: entity type (${entityTypes.join(', ')})
-- name: entity name
-- properties: object with relevant properties
-
-Text: ${text}
-
-Respond with ONLY valid JSON, no additional text.`;
-
-      const response = await this.ollama.chat({
-        model: this.config.chatModel,
-        messages: [
-          {
-            role: 'user',
-            content: prompt,
-          },
-        ],
-        format: 'json',
-        stream: false,
-      });
-
-      // Parse JSON response
-      const content = response.message.content;
-      let entities: any[];
-
-      try {
-        entities = JSON.parse(content);
-        if (!Array.isArray(entities)) {
-          entities = [entities];
-        }
-      } catch {
-        // Try to extract JSON from response
-        const jsonMatch = content.match(/\[.*\]/s);
-        if (jsonMatch) {
-          entities = JSON.parse(jsonMatch[0]);
-        } else {
-          return [];
-        }
-      }
-
-      // Convert to Entity format
-      return entities.map((extracted: any) => ({
-        id: `temp-${Date.now()}-${Math.random()}`,
-        type: extracted.type,
-        name: extracted.name,
-        properties: extracted.properties || {},
-        is_current: 1,
-        confidence: 1.0,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        deleted_at: null,
-      }));
-    } catch {
-      // Return empty array on error instead of throwing
-      return [];
-    }
+    throw new Error(
+      'OllamaProvider.extractEntities is unsupported: entity extraction always routes through the Transformers provider — see AIProviderManager.extractEntities().'
+    );
   }
 
   /**
-   * Analyze for duplication using both embeddings and LLM reasoning
+   * Analyze for duplication using both embeddings and LLM reasoning.
+   *
+   * Unreachable in practice: `AIProviderManager.analyzeForDuplication()`
+   * always routes to the Transformers.js provider for the same
+   * privacy/batch-operation reasons as `extractEntities`. Kept as a
+   * throwing stub so the `AIProvider` interface stays satisfied without a
+   * silent dead path.
    */
   async analyzeForDuplication(
-    text1: string,
-    text2: string
+    _text1: string,
+    _text2: string
   ): Promise<DuplicationAnalysis> {
-    if (!this.available || !this.ollama) {
-      throw new Error(
-        'Ollama is not available. Please install and start Ollama service.'
-      );
-    }
-
-    try {
-      // Get embeddings for similarity calculation
-      const [emb1, emb2] = await Promise.all([
-        this.generateEmbedding(text1),
-        this.generateEmbedding(text2),
-      ]);
-
-      const embeddingSimilarity = this.cosineSimilarity(emb1, emb2);
-
-      // Use LLM for reasoning if similarity is borderline
-      if (embeddingSimilarity > 0.7) {
-        const prompt = `Analyze if these two entities are duplicates of each other:
-
-Entity 1: ${text1}
-Entity 2: ${text2}
-
-Are these the same entity (duplicate)? Explain your reasoning clearly and concisely.`;
-
-        const response = await this.ollama.chat({
-          model: this.config.chatModel,
-          messages: [
-            {
-              role: 'user',
-              content: prompt,
-            },
-          ],
-          stream: false,
-        });
-
-        const reasoning = response.message.content;
-        const isDuplicate =
-          reasoning.toLowerCase().includes('yes') ||
-          reasoning.toLowerCase().includes('same') ||
-          reasoning.toLowerCase().includes('duplicate') ||
-          embeddingSimilarity > 0.9;
-
-        // Adjust confidence based on LLM reasoning
-        let confidence = embeddingSimilarity;
-        if (reasoning.toLowerCase().includes('definitely')) {
-          confidence = Math.max(confidence, 0.95);
-        } else if (reasoning.toLowerCase().includes('likely')) {
-          confidence = Math.max(confidence, 0.8);
-        }
-
-        return {
-          isDuplicate,
-          confidence,
-          reasoning,
-          method: 'ollama-hybrid',
-        };
-      }
-
-      // Low similarity - no need for LLM reasoning
-      return {
-        isDuplicate: false,
-        confidence: embeddingSimilarity,
-        reasoning: `Low embedding similarity: ${(embeddingSimilarity * 100).toFixed(1)}%`,
-        method: 'ollama-embeddings',
-      };
-    } catch (error: any) {
-      throw new Error(`Ollama deduplication analysis failed: ${error.message}`);
-    }
+    throw new Error(
+      'OllamaProvider.analyzeForDuplication is unsupported: duplication analysis always routes through the Transformers provider — see AIProviderManager.analyzeForDuplication().'
+    );
   }
 
   /**
@@ -307,40 +178,6 @@ Are these the same entity (duplicate)? Explain your reasoning clearly and concis
   }
 
   /**
-   * Check if a specific model is available
-   */
-  async isModelAvailable(modelName: string): Promise<boolean> {
-    if (!this.available || !this.ollama) {
-      return false;
-    }
-
-    try {
-      const response = await this.ollama.list();
-      return response.models.some((model: any) =>
-        model.name.includes(modelName)
-      );
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * List all available models
-   */
-  async listAvailableModels(): Promise<string[]> {
-    if (!this.available || !this.ollama) {
-      return [];
-    }
-
-    try {
-      const response = await this.ollama.list();
-      return response.models.map((model: any) => model.name);
-    } catch {
-      return [];
-    }
-  }
-
-  /**
    * Get model information
    */
   async getModelInfo(): Promise<ProviderModelInfo> {
@@ -352,33 +189,6 @@ Are these the same entity (duplicate)? Explain your reasoning clearly and concis
       available: this.available,
       active: false,
     };
-  }
-
-  /**
-   * Calculate cosine similarity between embeddings
-   */
-  private cosineSimilarity(
-    a: Float32Array | number[],
-    b: Float32Array | number[]
-  ): number {
-    if (a.length !== b.length) return 0;
-
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    normA = Math.sqrt(normA);
-    normB = Math.sqrt(normB);
-
-    if (normA === 0 || normB === 0) return 0;
-
-    return dotProduct / (normA * normB);
   }
 
   /**

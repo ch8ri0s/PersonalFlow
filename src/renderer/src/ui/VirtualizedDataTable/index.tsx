@@ -58,6 +58,14 @@ export interface VirtualizedDataTableProps<TData, TValue> {
   rowSelection?: RowSelectionState;
   /** Callback when row selection changes */
   onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  /**
+   * Optional row id resolver, forwarded to TanStack Table's `getRowId`.
+   * Without it, row selection keys default to the page-relative row index,
+   * which silently points at different rows after a page change. Pass a
+   * stable entity id (e.g. `(row) => row.id`) whenever `rowSelection` /
+   * `onRowSelectionChange` is wired up so selection survives pagination.
+   */
+  getRowId?: (row: TData, index: number) => string;
   /** Total row count from server (enables server-side pagination mode) */
   serverRowCount?: number;
   /** Callback when page changes in server-side mode */
@@ -95,6 +103,7 @@ export const VirtualizedDataTable = <TData, TValue>({
   clearSearchLabel,
   rowSelection: externalRowSelection,
   onRowSelectionChange: externalOnRowSelectionChange,
+  getRowId,
   serverRowCount,
   onServerPaginationChange,
   serverPagination,
@@ -155,6 +164,7 @@ export const VirtualizedDataTable = <TData, TValue>({
     rowSelection: externalRowSelection,
     onRowSelectionChange: externalOnRowSelectionChange,
     manualSorting: isServerSide,
+    getRowId,
   });
 
   // Get current search term from column filters

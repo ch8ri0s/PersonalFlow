@@ -70,7 +70,9 @@ So that the graph appears faster and the frontend does less work.
 - [ ] 2.8: Write integration tests for the endpoint
 - [ ] 2.9: Write benchmark test confirming <200ms response
 
-### Story 27.3: KnowledgeGraphView Migration to Backend Query
+### Story 27.3: KnowledgeGraphView Migration to Backend Query — DROPPED (2026-07-06)
+
+> Conflicts with Epic 30 (Sigma.js migration): 30 retires fetchShowAllGraphData() and the bulk-fetch model this story optimizes, replacing it with seed + lazy per-node expansion. Do not implement as written.
 
 As a **user viewing the network graph**,
 I want the graph view to use the new backend endpoint,
@@ -97,7 +99,9 @@ So that loading is faster and the component code is simpler.
 - [ ] 3.6: Update existing component tests
 - [ ] 3.7: Verify `fetchGraphData` LOC reduced by >50%
 
-### Story 27.4: Entity-Centered Graph Optimization
+### Story 27.4: Entity-Centered Graph Optimization — DROPPED (2026-07-06)
+
+> Same conflict as 27.3 — superseded by Epic 30's interaction model. Note: Story 27.2's kg:graph:visualize backend endpoint (GraphRecipes-backed) remains salvageable as Epic 30's seed loader; Epics 25/26 are unaffected and still valid backend work.
 
 As a **user viewing a specific contact's network**,
 I want the entity-centered graph mode to also use the optimized backend pipeline,

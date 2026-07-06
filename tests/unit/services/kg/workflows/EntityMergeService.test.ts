@@ -68,14 +68,22 @@ describe('EntityMergeService', () => {
         .mockResolvedValue({ success: true, data: true }),
     };
 
-    // Mock RelationshipService
+    // Mock RelationshipService. transferEntityRelations now throws on any
+    // non-success result (merge atomicity), so the defaults must model the
+    // canonical ServiceResult contract instead of returning undefined —
+    // the old swallowing catch used to hide unmocked calls.
     mockRelationshipService = {
       getRelationsFromEntity: vi.fn(),
       getRelationsToEntity: vi.fn(),
-      getEntityRelations: vi.fn(),
-      relationExists: vi.fn(),
-      createRelation: vi.fn(),
-      deleteRelation: vi.fn(),
+      getEntityRelations: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: [] }),
+      relationExists: vi.fn().mockResolvedValue({ success: true, data: false }),
+      createRelation: vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'rel-new' },
+      }),
+      deleteRelation: vi.fn().mockResolvedValue({ success: true }),
     };
 
     // Mock DeduplicationService (Epic A3.1 — canonical duplicate-finding pipeline)
@@ -909,7 +917,7 @@ describe('EntityMergeService', () => {
       expect(result.error).toContain('Failed to update');
     });
 
-    it('should include warnings when entity deletion fails', async () => {
+    it('should fail the merge when entity deletion fails', async () => {
       const primary = createTestEntity('Contact', { id: 'contact-1' });
       const duplicate = createTestEntity('Contact', { id: 'contact-2' });
 
@@ -940,9 +948,11 @@ describe('EntityMergeService', () => {
         merge_strategy: 'properties',
       });
 
-      expect(result.success).toBe(true); // Merge still succeeds
-      expect(result.data!.warnings).toHaveLength(1);
-      expect(result.data!.warnings[0]).toContain('Failed to delete');
+      // All-or-nothing: a duplicate that cannot be soft-deleted must abort
+      // the merge (and roll back the transaction) instead of committing a
+      // merge where the "deleted" duplicate is still current.
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Failed to delete duplicate contact-2');
     });
   });
 

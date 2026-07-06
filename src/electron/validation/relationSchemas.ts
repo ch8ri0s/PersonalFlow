@@ -65,6 +65,18 @@ export const relationQuerySchema = z.object({
   offset: z.number().int().nonnegative().optional(),
 });
 
+/**
+ * Lean edge-list query for the "show all" relationship graph view — see
+ * `RelationQueryRepository.getGraphEdgesForEntities`. `entity_ids` is
+ * capped generously (10000) since it carries the full set of currently
+ * loaded contacts/companies/tags (not just the 200-contact render cap);
+ * the repository chunks the IN-clause internally regardless of size.
+ */
+export const relationGraphEdgesSchema = z.object({
+  entity_ids: z.array(uuidSchema).min(1).max(10000),
+  limit: z.number().int().positive().max(20000).optional(),
+});
+
 // ── Inferred connections (co-attendance, slice 1) ──────────────────────────
 
 /** Single inference signal in slice 1. */
@@ -98,6 +110,7 @@ export const relationSchemas = {
   traverse: relationTraverseSchema,
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,
+  graphEdges: relationGraphEdgesSchema,
   inferConnections: inferConnectionsSchema,
   promoteInferred: promoteInferredSchema,
   dismissInferred: dismissInferredSchema,

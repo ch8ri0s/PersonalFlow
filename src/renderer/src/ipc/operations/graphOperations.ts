@@ -131,4 +131,16 @@ export interface RelationDirectOperations {
     limit?: number;
     offset?: number;
   }) => Promise<ServiceResult<any>>;
+
+  /**
+   * Lean edge-list query for the "show all" graph view: relations touching
+   * any of the given entity ids (either direction), projected to only the
+   * fields the graph renderer consumes (id, endpoints, type, properties).
+   * is_current is filtered server-side; capped at `limit`
+   * (server default: RelationQueryRepository.GRAPH_EDGE_DEFAULT_LIMIT).
+   */
+  getGraphEdges: (params: {
+    entity_ids: string[];
+    limit?: number;
+  }) => Promise<ServiceResult<any>>;
 }

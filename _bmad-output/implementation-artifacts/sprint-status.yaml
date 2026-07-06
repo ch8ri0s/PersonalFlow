@@ -406,7 +406,7 @@ development_status:
   44-1-linkedin-tab-shell-and-connect-flow: done
   44-2-profile-url-display-and-search-fallback: done
   44-3-opt-in-diff-and-update-contact-from-profile: done
-  44-4-shared-extractor-and-expanded-diff-fields: in-progress
+  44-4-shared-extractor-and-expanded-diff-fields: review # completion pass 2026-07-06 — all tasks done except Task 3.1/3.3 (extension wrapper swap-over, gated on manual AC2 parity smoke)
   epic-44-retrospective: optional
 
   # Epic 45: Semantic Embedding Substrate + Dedup MVP (6 stories) — verified implemented in code 2026-07-06

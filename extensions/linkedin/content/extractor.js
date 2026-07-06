@@ -3,6 +3,21 @@
  * LinkedIn Profile Data Extractor
  * Extracts visible contact data from LinkedIn profile pages via DOM parsing.
  * Uses multiple fallback selectors for resilience against LinkedIn DOM changes.
+ *
+ * Story 44.4 — shared extractor module:
+ * The canonical selector list + parsing helpers now live in
+ * `src/shared/linkedin/profileExtractor.ts`, bundled to
+ * `content/_shared-extractor.bundle.js` (see
+ * `scripts/build-extension-bundle.mjs`). The service worker injects
+ * that bundle BEFORE this file (MAIN world, devtools-observable) so
+ * `globalThis.__pf_extract_profile_fields` is available for the AC2
+ * behavior-parity smoke against a real LinkedIn profile.
+ *
+ * The full swap-over of `extractProfileData()` to the shared module
+ * (Story 44.4 Task 3.1) is DEFERRED until that manual parity smoke
+ * passes — the extension is the contact-import flow's only path and
+ * no behavioral regression is allowed. Until then, selector fixes
+ * MUST land in `profileExtractor.ts` first, then be mirrored here.
  */
 
 /**

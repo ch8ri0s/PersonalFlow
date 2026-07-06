@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 58 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epics 51,52,53 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -474,35 +474,35 @@ development_status:
   epic-50-retrospective: optional
 
   # Epic 51: Trustworthy Local AI (7 stories)
-  epic-51: backlog
-  51-1-prompt-eval-harness-baseline-the-current-prompts: backlog
-  51-2-local-chat-and-honest-capability-status: backlog
-  51-3-validate-and-retry-on-local-llm-outputs: backlog
-  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: backlog
-  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: backlog
-  51-6-live-prompt-injection-test-suite-in-ci: backlog
-  51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: backlog
+  epic-51: in-progress
+  51-1-prompt-eval-harness-baseline-the-current-prompts: ready-for-dev
+  51-2-local-chat-and-honest-capability-status: ready-for-dev
+  51-3-validate-and-retry-on-local-llm-outputs: ready-for-dev
+  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: ready-for-dev
+  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: ready-for-dev
+  51-6-live-prompt-injection-test-suite-in-ci: ready-for-dev
+  51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: ready-for-dev
   epic-51-retrospective: optional
 
   # Epic 52: One Person, Many Sources — Non-Destructive Identity (7 stories)
-  epic-52: backlog
-  52-1-raw-source-record-layer: backlog
-  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: backlog
-  52-3-explainable-fellegi-sunter-matcher: backlog
-  52-4-one-dedup-engine-one-threshold-source-embeddings-decided: backlog
-  52-5-per-field-survivorship-computed-at-read: backlog
-  52-6-merge-review-panel-reasons-and-star-picks: backlog
-  52-7-corpus-migration-and-historical-dedup-sweep: backlog
+  epic-52: in-progress
+  52-1-raw-source-record-layer: ready-for-dev
+  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: ready-for-dev
+  52-3-explainable-fellegi-sunter-matcher: ready-for-dev
+  52-4-one-dedup-engine-one-threshold-source-embeddings-decided: ready-for-dev
+  52-5-per-field-survivorship-computed-at-read: ready-for-dev
+  52-6-merge-review-panel-reasons-and-star-picks: ready-for-dev
+  52-7-corpus-migration-and-historical-dedup-sweep: ready-for-dev
   epic-52-retrospective: optional
 
   # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (6 stories)
-  epic-53: backlog
-  53-1-two-way-sync-engine-with-base-snapshot-status-db: backlog
-  53-2-conflicts-as-first-class-data: backlog
-  53-3-provider-contract-fixtures-engine-proven-against-both-shapes: backlog
-  53-4-cnchangehistory-native-addon: backlog
-  53-5-apple-connector-on-the-engine-o-changes-sync: backlog
-  53-6-retire-the-applescript-scan-cutover-and-state-migration: backlog
+  epic-53: in-progress
+  53-1-two-way-sync-engine-with-base-snapshot-status-db: ready-for-dev
+  53-2-conflicts-as-first-class-data: ready-for-dev
+  53-3-provider-contract-fixtures-engine-proven-against-both-shapes: ready-for-dev
+  53-4-cnchangehistory-native-addon: ready-for-dev
+  53-5-apple-connector-on-the-engine-o-changes-sync: ready-for-dev
+  53-6-retire-the-applescript-scan-cutover-and-state-migration: ready-for-dev
   epic-53-retrospective: optional
 
   # Epic 54: Outlook Contacts Sync (4 stories)

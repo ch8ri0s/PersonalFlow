@@ -324,7 +324,7 @@ describe('Gmail Suggestions Performance Benchmarks', () => {
       expect(result).toBeDefined();
       expect(retryCount).toBe(maxRetries);
       expect(endTime - startTime).toBeGreaterThan(3000); // Should include backoff delays
-    });
+    }, 20_000); // real setTimeout backoff waits ~6s — exceeds the 5s project default
 
     it('should batch requests efficiently', async () => {
       const individualRequests = 20;
@@ -359,9 +359,9 @@ describe('Gmail Suggestions Performance Benchmarks', () => {
       const batchedTime = batchedEnd - batchedStart;
       
       expect(batchedTime).toBeLessThan(individualTime * 0.8); // At least 20% faster
-      
+
       console.log(`Individual: ${individualTime.toFixed(2)}ms, Batched: ${batchedTime.toFixed(2)}ms`);
-    });
+    }, 20_000); // 20 sequential mock API calls with real delays — exceeds the 5s project default
   });
 
   describe('Cache Efficiency', () => {

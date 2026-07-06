@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # sprint-planning refresh + origin/dev merge: +epics 45-59 & 60, +stories 32-7/32-8, 40/41→ready-for-dev, epic-46 collision resolved (parallel-research renumbered →60)
+last_updated: 2026-07-06 # story-creation loop COMPLETE: all 74 ready-batch stories created
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -436,129 +436,129 @@ development_status:
   epic-46-retrospective: optional
 
   # Epic 47: VIP Job-Change Monitoring (Parallel) (5 stories) — no story files yet
-  epic-47: backlog
-  47-1-detection-mechanism-validation-spike: backlog
-  47-2-curate-the-vip-watchlist: backlog
-  47-3-watch-lifecycle-scheduled-checks-and-lifecycle-safety: backlog
-  47-4-job-change-suggestions-update-career-history: backlog
-  47-5-monitoring-controls-costs-and-visibility: backlog
+  epic-47: in-progress
+  47-1-detection-mechanism-validation-spike: ready-for-dev
+  47-2-curate-the-vip-watchlist: ready-for-dev
+  47-3-watch-lifecycle-scheduled-checks-and-lifecycle-safety: ready-for-dev
+  47-4-job-change-suggestions-update-career-history: ready-for-dev
+  47-5-monitoring-controls-costs-and-visibility: ready-for-dev
   epic-47-retrospective: optional
 
   # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — no story files yet
-  epic-48: backlog
-  48-1-relation-tier-registry-and-structural-wiring-service: backlog
-  48-2-route-imports-through-the-structural-tier-first: backlog
-  48-3-gate-the-inference-tier-on-structural-coverage: backlog
-  48-4-relation-tier-and-source-provenance: backlog
-  48-5-backfill-and-structural-vs-inferred-visibility: backlog
+  epic-48: in-progress
+  48-1-relation-tier-registry-and-structural-wiring-service: ready-for-dev
+  48-2-route-imports-through-the-structural-tier-first: ready-for-dev
+  48-3-gate-the-inference-tier-on-structural-coverage: ready-for-dev
+  48-4-relation-tier-and-source-provenance: ready-for-dev
+  48-5-backfill-and-structural-vs-inferred-visibility: ready-for-dev
   epic-48-retrospective: optional
 
   # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — no story files yet
-  epic-49: backlog
-  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: backlog
-  49-2-graph-wide-gap-rollup: backlog
-  49-3-profile-gaps-panel-in-the-contact-profile: backlog
-  49-4-dismiss-snooze-gaps: backlog
-  49-5-what-to-fix-review-surface: backlog
+  epic-49: in-progress
+  49-1-gapanalysisservice-deterministic-per-contact-gap-signals: ready-for-dev
+  49-2-graph-wide-gap-rollup: ready-for-dev
+  49-3-profile-gaps-panel-in-the-contact-profile: ready-for-dev
+  49-4-dismiss-snooze-gaps: ready-for-dev
+  49-5-what-to-fix-review-surface: ready-for-dev
   epic-49-retrospective: optional
 
   # ── Architecture-Remediation batch (Epics 50-59), merged from origin/dev 2026-07-06 ──
   # Defined in planning-artifacts/epics.md (monolithic). No story files on disk yet → all backlog.
 
   # Epic 50: LinkedIn Capture That Updates, Not Duplicates (6 stories)
-  epic-50: backlog
-  50-1-canonical-linkedin-url-normalization: backlog
-  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: backlog
-  50-3-lookup-first-import-url-match-means-update: backlog
-  50-4-update-existing-capture-affordance-in-the-extension: backlog
-  50-5-matched-captures-reconcile-through-the-diff-apply-engine: backlog
-  50-6-fresher-data-never-loses-silently: backlog
+  epic-50: in-progress
+  50-1-canonical-linkedin-url-normalization: ready-for-dev
+  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: ready-for-dev
+  50-3-lookup-first-import-url-match-means-update: ready-for-dev
+  50-4-update-existing-capture-affordance-in-the-extension: ready-for-dev
+  50-5-matched-captures-reconcile-through-the-diff-apply-engine: ready-for-dev
+  50-6-fresher-data-never-loses-silently: ready-for-dev
   epic-50-retrospective: optional
 
   # Epic 51: Trustworthy Local AI (7 stories)
-  epic-51: backlog
-  51-1-prompt-eval-harness-baseline-the-current-prompts: backlog
-  51-2-local-chat-and-honest-capability-status: backlog
-  51-3-validate-and-retry-on-local-llm-outputs: backlog
-  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: backlog
-  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: backlog
-  51-6-live-prompt-injection-test-suite-in-ci: backlog
-  51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: backlog
+  epic-51: in-progress
+  51-1-prompt-eval-harness-baseline-the-current-prompts: ready-for-dev
+  51-2-local-chat-and-honest-capability-status: ready-for-dev
+  51-3-validate-and-retry-on-local-llm-outputs: ready-for-dev
+  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: ready-for-dev
+  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: ready-for-dev
+  51-6-live-prompt-injection-test-suite-in-ci: ready-for-dev
+  51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: ready-for-dev
   epic-51-retrospective: optional
 
   # Epic 52: One Person, Many Sources — Non-Destructive Identity (7 stories)
-  epic-52: backlog
-  52-1-raw-source-record-layer: backlog
-  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: backlog
-  52-3-explainable-fellegi-sunter-matcher: backlog
-  52-4-one-dedup-engine-one-threshold-source-embeddings-decided: backlog
-  52-5-per-field-survivorship-computed-at-read: backlog
-  52-6-merge-review-panel-reasons-and-star-picks: backlog
-  52-7-corpus-migration-and-historical-dedup-sweep: backlog
+  epic-52: in-progress
+  52-1-raw-source-record-layer: ready-for-dev
+  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: ready-for-dev
+  52-3-explainable-fellegi-sunter-matcher: ready-for-dev
+  52-4-one-dedup-engine-one-threshold-source-embeddings-decided: ready-for-dev
+  52-5-per-field-survivorship-computed-at-read: ready-for-dev
+  52-6-merge-review-panel-reasons-and-star-picks: ready-for-dev
+  52-7-corpus-migration-and-historical-dedup-sweep: ready-for-dev
   epic-52-retrospective: optional
 
   # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (6 stories)
-  epic-53: backlog
-  53-1-two-way-sync-engine-with-base-snapshot-status-db: backlog
-  53-2-conflicts-as-first-class-data: backlog
-  53-3-provider-contract-fixtures-engine-proven-against-both-shapes: backlog
-  53-4-cnchangehistory-native-addon: backlog
-  53-5-apple-connector-on-the-engine-o-changes-sync: backlog
-  53-6-retire-the-applescript-scan-cutover-and-state-migration: backlog
+  epic-53: in-progress
+  53-1-two-way-sync-engine-with-base-snapshot-status-db: ready-for-dev
+  53-2-conflicts-as-first-class-data: ready-for-dev
+  53-3-provider-contract-fixtures-engine-proven-against-both-shapes: ready-for-dev
+  53-4-cnchangehistory-native-addon: ready-for-dev
+  53-5-apple-connector-on-the-engine-o-changes-sync: ready-for-dev
+  53-6-retire-the-applescript-scan-cutover-and-state-migration: ready-for-dev
   epic-53-retrospective: optional
 
   # Epic 54: Outlook Contacts Sync (4 stories)
-  epic-54: backlog
-  54-1-connect-a-microsoft-365-account: backlog
-  54-2-per-folder-delta-sync-into-the-engine: backlog
-  54-3-resync-first-hardening-and-photos: backlog
-  54-4-outlook-write-back: backlog
+  epic-54: in-progress
+  54-1-connect-a-microsoft-365-account: ready-for-dev
+  54-2-per-folder-delta-sync-into-the-engine: ready-for-dev
+  54-3-resync-first-hardening-and-photos: ready-for-dev
+  54-4-outlook-write-back: ready-for-dev
   epic-54-retrospective: optional
 
   # Epic 55: Freshness Cockpit (6 stories)
-  epic-55: backlog
-  55-1-last-verified-at-a-real-verification-timestamp: backlog
-  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: backlog
-  55-3-staleness-everywhere-it-matters: backlog
-  55-4-interaction-timestamps-from-gmail-and-calendar: backlog
-  55-5-sort-by-last-interaction-becomes-real: backlog
-  55-6-job-change-hints-from-email-domains: backlog
+  epic-55: in-progress
+  55-1-last-verified-at-a-real-verification-timestamp: ready-for-dev
+  55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: ready-for-dev
+  55-3-staleness-everywhere-it-matters: ready-for-dev
+  55-4-interaction-timestamps-from-gmail-and-calendar: ready-for-dev
+  55-5-sort-by-last-interaction-becomes-real: ready-for-dev
+  55-6-job-change-hints-from-email-domains: ready-for-dev
   epic-55-retrospective: optional
 
   # Epic 56: Queryable Career History (3 stories)
-  epic-56: backlog
-  56-1-temporal-columns-decided-and-enforced: backlog
-  56-2-asof-date-employment-queries: backlog
-  56-3-career-history-backfill-from-extracted-experiences: backlog
+  epic-56: in-progress
+  56-1-temporal-columns-decided-and-enforced: ready-for-dev
+  56-2-asof-date-employment-queries: ready-for-dev
+  56-3-career-history-backfill-from-extracted-experiences: ready-for-dev
   epic-56-retrospective: optional
 
   # Epic 57: Capture Health & Diagnostics (3 stories)
-  epic-57: backlog
-  57-1-extraction-source-telemetry-and-queue-loss-warnings: backlog
-  57-2-diagnostics-panel: backlog
-  57-3-one-linkedin-dom-extractor: backlog
+  epic-57: in-progress
+  57-1-extraction-source-telemetry-and-queue-loss-warnings: ready-for-dev
+  57-2-diagnostics-panel: ready-for-dev
+  57-3-one-linkedin-dom-extractor: ready-for-dev
   epic-57-retrospective: optional
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
-  epic-58: backlog
-  58-1-remove-the-artifacts-that-lie: backlog
-  58-2-trust-map-and-root-sweep: backlog
+  epic-58: in-progress
+  58-1-remove-the-artifacts-that-lie: ready-for-dev
+  58-2-trust-map-and-root-sweep: ready-for-dev
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)
-  epic-59: backlog
-  59-1-validation-spike-and-consent-flow: backlog
-  59-2-connections-snapshot-into-source-records: backlog
-  59-3-snapshot-to-snapshot-job-change-diff: backlog
-  59-4-cadence-and-consent-lifecycle: backlog
+  epic-59: in-progress
+  59-1-validation-spike-and-consent-flow: ready-for-dev
+  59-2-connections-snapshot-into-source-records: ready-for-dev
+  59-3-snapshot-to-snapshot-job-change-diff: ready-for-dev
+  59-4-cadence-and-consent-lifecycle: ready-for-dev
   epic-59-retrospective: optional
 
   # Epic 60: Parallel Connector Plugin & On-Demand Contact Research (5 stories)
   # Renumbered from Epic 46 on 2026-07-06 to resolve the collision with Email Metadata Tag-Based Linking.
-  epic-60: backlog
-  60-1-connect-parallel-ai-with-explicit-consent: backlog
-  60-2-cost-ledger-and-monthly-spend-cap: backlog
-  60-3-research-this-contact-preview-send-and-track: backlog
-  60-4-review-research-results-as-suggestions: backlog
-  60-5-research-tasks-in-the-activity-center: backlog
+  epic-60: in-progress
+  60-1-connect-parallel-ai-with-explicit-consent: ready-for-dev
+  60-2-cost-ledger-and-monthly-spend-cap: ready-for-dev
+  60-3-research-this-contact-preview-send-and-track: ready-for-dev
+  60-4-review-research-results-as-suggestions: ready-for-dev
+  60-5-research-tasks-in-the-activity-center: ready-for-dev
   epic-60-retrospective: optional

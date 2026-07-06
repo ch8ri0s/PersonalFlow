@@ -438,11 +438,6 @@
       "count": 2
     }
   },
-  "src/renderer/src/components/RelationshipGraph/graphDataFetcher.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/RelationshipGraph/types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 3
@@ -472,11 +467,6 @@
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/hooks/domain/useGraphLayout.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
@@ -1344,14 +1334,6 @@
       "count": 1
     }
   },
-  "src/utils/contactHelpers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 5
-    }
-  },
   "src/utils/contactValidation.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
@@ -1443,11 +1425,6 @@
       "count": 4
     },
     "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/utils/promptLoader.ts": {
-    "unicorn/prefer-string-raw": {
       "count": 1
     }
   },

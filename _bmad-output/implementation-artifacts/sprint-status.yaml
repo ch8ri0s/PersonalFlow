@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 45 stories created (verification-oriented; epic already largely implemented)
+last_updated: 2026-07-06 # story-creation loop: Epic 48 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -443,12 +443,12 @@ development_status:
   epic-47-retrospective: optional
 
   # Epic 48: Two-Tier Relation Wiring (Structural vs Inference) (5 stories) — no story files yet
-  epic-48: backlog
-  48-1-relation-tier-registry-and-structural-wiring-service: backlog
-  48-2-route-imports-through-the-structural-tier-first: backlog
-  48-3-gate-the-inference-tier-on-structural-coverage: backlog
-  48-4-relation-tier-and-source-provenance: backlog
-  48-5-backfill-and-structural-vs-inferred-visibility: backlog
+  epic-48: in-progress
+  48-1-relation-tier-registry-and-structural-wiring-service: ready-for-dev
+  48-2-route-imports-through-the-structural-tier-first: ready-for-dev
+  48-3-gate-the-inference-tier-on-structural-coverage: ready-for-dev
+  48-4-relation-tier-and-source-provenance: ready-for-dev
+  48-5-backfill-and-structural-vs-inferred-visibility: ready-for-dev
   epic-48-retrospective: optional
 
   # Epic 49: Profile Gap Analysis — What the Graph Does Not Know (5 stories) — no story files yet

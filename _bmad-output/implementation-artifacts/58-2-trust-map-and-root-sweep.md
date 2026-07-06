@@ -1,6 +1,6 @@
 # Story 58.2: Trust Map + Root Sweep
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -55,39 +55,39 @@ Sourced from Epic 58 → Story 58.2 (`_bmad-output/planning-artifacts/epics.md`)
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Prove deadness of every sweep target (BEFORE deleting)** (AC: 3, 4, 5, 8)
-  - [ ] 1.1 `grep -rn "eslint.config.mjs" --include="*.json" --include="*.js" --include="*.ts" --include="*.yml" --include="*.yaml" . | grep -v node_modules` → expect zero. Confirm `package.json` `"lint": "eslint ."` picks up `eslint.config.js` (the 18.2 KB file), not the `.mjs`.
-  - [ ] 1.2 `grep -rn "emergency-patch\|test-embedding-integration\|test-embedding-storage\|test-simple-bug\|test-sql-bug" . | grep -v node_modules | grep -v _bmad-output` → expect zero live references (no npm script, no import).
-  - [ ] 1.3 `grep -rn "lint-unused-vars\|test-results/" package.json .github/ scripts/ *.config.* 2>/dev/null` → confirm nothing in CI/scripts writes to or reads these as a contract.
-  - [ ] 1.4 `grep -rn "personalflow_teaser\|command-palette-screenshot\|storybook-0" --include="*.md" --include="*.ts" --include="*.tsx" --include="*.json" . | grep -v node_modules | grep -v _bmad-output` → the ONLY expected hits are the three `personalflow_teaser_*` lines in `announcement_copy.md`. Any other referenced image must be kept/relocated, not deleted.
-  - [ ] 1.5 Record findings; anything with a live reference goes to the relocate path, not delete.
+- [x] **Task 1 — Prove deadness of every sweep target (BEFORE deleting)** (AC: 3, 4, 5, 8)
+  - [x] 1.1 `grep -rn "eslint.config.mjs" --include="*.json" --include="*.js" --include="*.ts" --include="*.yml" --include="*.yaml" . | grep -v node_modules` → expect zero. Confirm `package.json` `"lint": "eslint ."` picks up `eslint.config.js` (the 18.2 KB file), not the `.mjs`.
+  - [x] 1.2 `grep -rn "emergency-patch\|test-embedding-integration\|test-embedding-storage\|test-simple-bug\|test-sql-bug" . | grep -v node_modules | grep -v _bmad-output` → expect zero live references (no npm script, no import).
+  - [x] 1.3 `grep -rn "lint-unused-vars\|test-results/" package.json .github/ scripts/ *.config.* 2>/dev/null` → confirm nothing in CI/scripts writes to or reads these as a contract.
+  - [x] 1.4 `grep -rn "personalflow_teaser\|command-palette-screenshot\|storybook-0" --include="*.md" --include="*.ts" --include="*.tsx" --include="*.json" . | grep -v node_modules | grep -v _bmad-output` → the ONLY expected hits are the three `personalflow_teaser_*` lines in `announcement_copy.md`. Any other referenced image must be kept/relocated, not deleted.
+  - [x] 1.5 Record findings; anything with a live reference goes to the relocate path, not delete.
 
-- [ ] **Task 2 — Add the source-of-truth map to CLAUDE.md** (AC: 1, 6)
-  - [ ] 2.1 Verify the five target paths still exist: `src/database/migrations/`, the three extraction/LLM/ai-worker prompt locations, `src/services/kg/workflows/deduplication/config/DeduplicationConfig.ts`, `src/services/kg/workflows/merge/MergeOperationsService.ts`, `src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts`. Use the current path if any moved.
-  - [ ] 2.2 Insert the `## Source-of-Truth Map (trust in this order)` section under "## Critical Rules" (before "## Architecture"). Use the five bullets from AC1.
-  - [ ] 2.3 Keep it pointer-shaped and count-free so it does not become the next rotting artifact.
+- [x] **Task 2 — Add the source-of-truth map to CLAUDE.md** (AC: 1, 6)
+  - [x] 2.1 Verify the five target paths still exist: `src/database/migrations/`, the three extraction/LLM/ai-worker prompt locations, `src/services/kg/workflows/deduplication/config/DeduplicationConfig.ts`, `src/services/kg/workflows/merge/MergeOperationsService.ts`, `src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts`. Use the current path if any moved.
+  - [x] 2.2 Insert the `## Source-of-Truth Map (trust in this order)` section under "## Critical Rules" (before "## Architecture"). Use the five bullets from AC1.
+  - [x] 2.3 Keep it pointer-shaped and count-free so it does not become the next rotting artifact.
 
-- [ ] **Task 3 — De-rot the counts in CLAUDE.md** (AC: 2)
-  - [ ] 3.1 Product Overview line: replace "7 service facades + factory-pattern IPC handlers (43 files) + repository pattern" count with a pointer.
-  - [ ] 3.2 "### IPC Handlers" block: replace "35 files + contact/ (8 files)" with "enumerate `src/electron/handlers/migrated/`".
-  - [ ] 3.3 "### Database" block: replace "32 migration files" with "enumerate `src/database/migrations/`".
-  - [ ] 3.4 Stack line: replace hardcoded "Electron 41 … TypeScript 5.9" with a pointer to `package.json` as version truth (optionally note current majors are Electron 42 / TS 6, but frame `package.json` as canonical).
-  - [ ] 3.5 Leave the conceptual "entities / relations / observations" framing but drop the implication that only 3 tables exist.
+- [x] **Task 3 — De-rot the counts in CLAUDE.md** (AC: 2)
+  - [x] 3.1 Product Overview line: replace "7 service facades + factory-pattern IPC handlers (43 files) + repository pattern" count with a pointer.
+  - [x] 3.2 "### IPC Handlers" block: replace "35 files + contact/ (8 files)" with "enumerate `src/electron/handlers/migrated/`".
+  - [x] 3.3 "### Database" block: replace "32 migration files" with "enumerate `src/database/migrations/`".
+  - [x] 3.4 Stack line: replace hardcoded "Electron 41 … TypeScript 5.9" with a pointer to `package.json` as version truth (optionally note current majors are Electron 42 / TS 6, but frame `package.json` as canonical).
+  - [x] 3.5 Leave the conceptual "entities / relations / observations" framing but drop the implication that only 3 tables exist.
 
-- [ ] **Task 4 — Sweep the heavy + one-off debris** (AC: 3, 7)
-  - [ ] 4.1 `git rm lint-unused-vars.json emergency-patch.js`
-  - [ ] 4.2 `git rm eslint.config.mjs` (only after Task 1.1 confirmed it is the orphaned duplicate).
-  - [ ] 4.3 `git rm test-embedding-integration.js test-embedding-storage.js test-simple-bug.js test-sql-bug.js`
-  - [ ] 4.4 `git rm -r test-results/`
+- [x] **Task 4 — Sweep the heavy + one-off debris** (AC: 3, 7)
+  - [x] 4.1 `git rm lint-unused-vars.json emergency-patch.js`
+  - [x] 4.2 `git rm eslint.config.mjs` (only after Task 1.1 confirmed it is the orphaned duplicate).
+  - [x] 4.3 `git rm test-embedding-integration.js test-embedding-storage.js test-simple-bug.js test-sql-bug.js`
+  - [x] 4.4 `git rm -r test-results/`
 
-- [ ] **Task 5 — Resolve stray root images** (AC: 4, 8)
-  - [ ] 5.1 `git rm` the storybook dev screenshots + `command-palette-screenshot.png` (unless a reviewer flags one as needed).
-  - [ ] 5.2 `git mv personalflow_teaser*.png assets/` (relocate the five marketing teasers) — pick the exact subdir per existing `assets/` convention.
-  - [ ] 5.3 Update the three teaser references in `announcement_copy.md` to the new `assets/…` path.
-  - [ ] 5.4 Record delete-vs-relocate decisions in Completion Notes.
+- [x] **Task 5 — Resolve stray root images** (AC: 4, 8)
+  - [x] 5.1 `git rm` the storybook dev screenshots + `command-palette-screenshot.png` (unless a reviewer flags one as needed).
+  - [x] 5.2 `git mv personalflow_teaser*.png assets/` (relocate the five marketing teasers) — pick the exact subdir per existing `assets/` convention.
+  - [x] 5.3 Update the three teaser references in `announcement_copy.md` to the new `assets/…` path.
+  - [x] 5.4 Record delete-vs-relocate decisions in Completion Notes.
 
-- [ ] **Task 6 — Extend `.gitignore`** (AC: 5)
-  - [ ] 6.1 Add a commented group, e.g.:
+- [x] **Task 6 — Extend `.gitignore`** (AC: 5)
+  - [x] 6.1 Add a commented group, e.g.:
     ```
     # Lint/analysis output dumps (never commit)
     /lint-unused-vars.json
@@ -96,15 +96,15 @@ Sourced from Epic 58 → Story 58.2 (`_bmad-output/planning-artifacts/epics.md`)
     /test-results/
     ```
     plus a guard for the recurrence class the team agrees on (one-off root `test-*.js` scripts / stray root screenshots).
-  - [ ] 6.2 Scope patterns so tracked assets stay tracked: run `git check-ignore -v assets/personalflow_teaser.png tests/e2e/visual-baselines/... tests/e2e/screenshots/...` and confirm they are NOT ignored.
-  - [ ] 6.3 `git status` — confirm no wanted tracked file is now flagged deleted-because-ignored.
+  - [x] 6.2 Scope patterns so tracked assets stay tracked: run `git check-ignore -v assets/personalflow_teaser.png tests/e2e/visual-baselines/... tests/e2e/screenshots/...` and confirm they are NOT ignored.
+  - [x] 6.3 `git status` — confirm no wanted tracked file is now flagged deleted-because-ignored.
 
-- [ ] **Task 7 — Verify (final gate)** (AC: 6, 7, 8)
-  - [ ] 7.1 `npm run typecheck` — green.
-  - [ ] 7.2 `npm run lint` — green (`--max-warnings=0`). (Confirms deleting `eslint.config.mjs` did not break linting — `eslint.config.js` is the live config.)
-  - [ ] 7.3 Re-run Task 1 greps — deleted paths return zero hits; relocated teasers resolve to `assets/`.
-  - [ ] 7.4 `git status` sanity: only intended deletions/moves/edits staged.
-  - [ ] 7.5 Populate Completion Notes: files deleted vs relocated, `.gitignore` patterns added, grep results, any image kept-because-referenced.
+- [x] **Task 7 — Verify (final gate)** (AC: 6, 7, 8)
+  - [x] 7.1 `npm run typecheck` — green.
+  - [x] 7.2 `npm run lint` — green (`--max-warnings=0`). (Confirms deleting `eslint.config.mjs` did not break linting — `eslint.config.js` is the live config.)
+  - [x] 7.3 Re-run Task 1 greps — deleted paths return zero hits; relocated teasers resolve to `assets/`.
+  - [x] 7.4 `git status` sanity: only intended deletions/moves/edits staged.
+  - [x] 7.5 Populate Completion Notes: files deleted vs relocated, `.gitignore` patterns added, grep results, any image kept-because-referenced.
 
 ## Dev Notes
 
@@ -208,10 +208,53 @@ Files that MUST NOT change:
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8[1m] (dev-story workflow)
 
 ### Debug Log References
 
+Task 1 deadness gate (all clean before deletion):
+
+- `eslint.config.mjs` → **zero** references (grep across `*.json/js/ts/mjs/yml/yaml`, excl. node_modules/_bmad-output). `package.json` `"lint": "eslint ."` resolves the live `eslint.config.js` (flat-config precedence; also proven by the green lint below). The only mention of `emergency-patch.js` was inside `eslint.config.mjs`'s own ignore list (dies with the orphan). Live `eslint.config.js` references none of the swept files.
+- One-off scripts (`emergency-patch`, `test-embedding-integration/storage`, `test-simple-bug`, `test-sql-bug`) → only self-references inside the files themselves + docs/ (excluded). Zero npm-script/import consumers.
+- `lint-unused-vars.json` / `test-results/` → **zero** in `package.json`, `.github/`, `scripts/`, `*.config.*`.
+- Image refs → the ONLY live consumer is `announcement_copy.md` (teasers). No referencing doc for the storybook shots or `command-palette-screenshot.png`.
+
+Final gate (Task 7): typecheck green (main + renderer); lint green ("No issues found", `--max-warnings=0` — confirms the `eslint.config.mjs` deletion was safe); AC8 dangling-ref grep = **ZERO**; `git check-ignore -v` confirms `assets/**` and `tests/e2e/screenshots/**` are NOT ignored by the new patterns.
+
 ### Completion Notes List
 
+- **AC1 — trust map added** to `CLAUDE.md` as a top-level `## Source-of-Truth Map (trust in this order)` section placed under "## Critical Rules", before "## Architecture". Contains the five required pointers (schema→migrations; live prompts→inline strings; dedup thresholds→`DeduplicationConfig.ts` 0.93/0.65; merge semantics→`MergeOperationsService` vs `GoldenRecordBuilder`; root `*_ANALYSIS.md`→HISTORICAL). Reflects **58.1's DELETE decisions** — schema and prompt YAML are stated as DEAD/removed (not merely "don't read").
+- **AC6 — trust map verified against code:** all seven target paths confirmed present at impl time; `DeduplicationConfig.ts` thresholds confirmed (autoMerge `0.93` / reviewThreshold `0.65`). No path had moved.
+- **AC2 — counts de-rotted, not corrected:** replaced "7 service facades … (43 files)", "35 files + contact/ (8 files)", "32 migration files", and the "3 core tables" implication with directory-enumerate pointers; replaced the hardcoded "Electron 41 … TS 5.9" stack line with a pointer to `package.json` as version truth (noting current majors are Electron 42 / TS 6).
+- **AC3 — heavy/one-off debris deleted:** `lint-unused-vars.json` (~3.5 MB), `emergency-patch.js`, `eslint.config.mjs` (orphan duplicate), the four root `test-*.js` probes, and `test-results/` (6 PNGs + `.last-run.json` + a chromium error-context subdir).
+- **AC4 — stray images resolved.** Deleted: 13 `storybook-*.png` + `command-palette-screenshot.png` (no referencing doc). Relocated to `assets/`: the five `personalflow_teaser*.png`. **Spec-gap decision:** a git-tracked `personalflow_teaser.gif` (~1.6 MB, referenced by `announcement_copy.md:80`) was NOT in AC4's literal list but is a same-family marketing teaser and root debris — I relocated it to `assets/` alongside the PNGs and updated its reference too, for consistency with the epic's root-sweep intent. `personalflow_teaser.png` and `_hires.png` are relocated but unreferenced (kept as tracked marketing assets, per AC "genuinely used"). **Relocation target = `assets/` (flat)** per AC4 default + existing flat `assets/` convention (icons/plist live flat there). Open Question #1 (assets/ vs assets/marketing/) resolved to the AC default; reviewer may elect a subdir.
+- **AC4 — refs updated:** all teaser references in `announcement_copy.md` (lines 80, 84, 85 — four asset references incl. the gif) now point at `assets/…`.
+- **AC5 — `.gitignore` extended** with a commented "Root debris guards (Epic 58)" group: `/lint-unused-vars.json`, `*.lint.json`, `/test-results/`, root-anchored `/storybook-*.png` and `/*-screenshot.png`, plus a documented convention note against one-off root scripts. Per Open Question #3, deliberately **avoided a broad `/test-*.js`** glob (would surprise a future legit root test) — used specific/root-anchored patterns + a convention comment instead. Verified no tracked asset becomes ignored.
+- **No file kept-because-live beyond plan** — every gate was clean; the only deviation from the literal spec is the additive `.gif` relocation (documented above).
+
 ### File List
+
+Modified:
+
+- `CLAUDE.md` — added Source-of-Truth Map section (AC1); replaced rot-prone counts + stack versions with directory/`package.json` pointers (AC2).
+- `announcement_copy.md` — updated four teaser references to relocated `assets/` paths (AC4).
+- `.gitignore` — added Epic 58 root-debris-guard group (AC5).
+- `_bmad-output/implementation-artifacts/58-2-trust-map-and-root-sweep.md` — Status, task checkboxes, Dev Agent Record.
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` — status transitions.
+
+Relocated (git mv → `assets/`):
+
+- `personalflow_teaser.png`, `personalflow_teaser_hires.png`, `personalflow_teaser_linkedin.png`, `personalflow_teaser_producthunt.png`, `personalflow_teaser_reddit.png`, `personalflow_teaser.gif`
+
+Deleted:
+
+- `lint-unused-vars.json`, `emergency-patch.js`, `eslint.config.mjs`
+- `test-embedding-integration.js`, `test-embedding-storage.js`, `test-simple-bug.js`, `test-sql-bug.js`
+- `test-results/` (directory: 6 PNGs + `.last-run.json` + chromium error-context subdir)
+- 13 × `storybook-*.png`, `command-palette-screenshot.png`
+
+## Change Log
+
+| Date       | Change                                                                                                                                                              |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 58.2 implemented: added CLAUDE.md Source-of-Truth Map + de-rotted counts; swept multi-MB root debris; relocated 6 marketing teasers to `assets/`; extended `.gitignore`. Zero runtime change; typecheck/lint green; AC8 grep zero. Status → review. |

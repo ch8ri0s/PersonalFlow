@@ -1,6 +1,6 @@
 # Story 58.1: Remove the Artifacts That Lie
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -46,40 +46,40 @@ Sourced from Epic 58 → Story 58.1 (`_bmad-output/planning-artifacts/epics.md`)
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Prove deadness (grep gate, BEFORE any deletion)** (AC: 6, 8)
-  - [ ] 1.1 Run and record: `grep -rn "promptLoader\|PromptLoader" --include="*.ts" src/ tests/` — expect only `src/utils/promptLoader.ts` (definition) and false-positive substring hits on the unrelated `ai.config.ts` `loadPrompt` method. Confirm NO `import ... promptLoader`.
-  - [ ] 1.2 Run and record: `grep -rn "knowledge-graph-schema" --include="*.ts" --include="*.js" --include="*.json" src/ tests/ scripts/` — expect zero (mentions live only in `docs/` and `_bmad-output/`).
-  - [ ] 1.3 Run and record: `grep -rn "src/prompts\|company-analysis\|contact-deduplication\|gmail-contact-analysis\|public-profile-enhancement" --include="*.ts" src/ tests/` — confirm no runtime import of the YAML files (the `transformers/extraction` and `LinkedInProfileLLMExtractor` inline-prompt files may textually contain the substring "prompts/" — verify each hit is an inline string, not an import of `src/prompts/*.yaml`).
-  - [ ] 1.4 Run and record: `grep -rn "\.loadPrompt(\|prompts\.baseDir\|baseDir" src/config/ai.config.ts` and `grep -rn "\.loadPrompt(" --include="*.ts" src/` — confirm the `ai.config` `loadPrompt` method has zero external callers.
-  - [ ] 1.5 If any grep finds a live importer/caller, HALT for that artifact — keep it, note in Completion Notes. Otherwise proceed.
+- [x] **Task 1 — Prove deadness (grep gate, BEFORE any deletion)** (AC: 6, 8)
+  - [x] 1.1 Run and record: `grep -rn "promptLoader\|PromptLoader" --include="*.ts" src/ tests/` — expect only `src/utils/promptLoader.ts` (definition) and false-positive substring hits on the unrelated `ai.config.ts` `loadPrompt` method. Confirm NO `import ... promptLoader`.
+  - [x] 1.2 Run and record: `grep -rn "knowledge-graph-schema" --include="*.ts" --include="*.js" --include="*.json" src/ tests/ scripts/` — expect zero (mentions live only in `docs/` and `_bmad-output/`).
+  - [x] 1.3 Run and record: `grep -rn "src/prompts\|company-analysis\|contact-deduplication\|gmail-contact-analysis\|public-profile-enhancement" --include="*.ts" src/ tests/` — confirm no runtime import of the YAML files (the `transformers/extraction` and `LinkedInProfileLLMExtractor` inline-prompt files may textually contain the substring "prompts/" — verify each hit is an inline string, not an import of `src/prompts/*.yaml`).
+  - [x] 1.4 Run and record: `grep -rn "\.loadPrompt(\|prompts\.baseDir\|baseDir" src/config/ai.config.ts` and `grep -rn "\.loadPrompt(" --include="*.ts" src/` — confirm the `ai.config` `loadPrompt` method has zero external callers.
+  - [x] 1.5 If any grep finds a live importer/caller, HALT for that artifact — keep it, note in Completion Notes. Otherwise proceed.
 
-- [ ] **Task 2 — Resolve the dead schema file** (AC: 1, 6, 7)
-  - [ ] 2.1 Default: `git rm knowledge-graph-schema.sql` (delete). Rationale to record: schema truth is `src/database/migrations/`; a hand-authored root snapshot can only drift and mislead.
-  - [ ] 2.2 (Only if a reviewer wants a reference snapshot) Instead of deleting, regenerate it from the live migrations and prepend a generation header marking it machine-generated + do-not-edit. Do NOT hand-edit the old contents into "correctness" — that reintroduces the same drift hazard.
-  - [ ] 2.3 Record the delete-vs-regenerate decision + rationale in Completion Notes.
+- [x] **Task 2 — Resolve the dead schema file** (AC: 1, 6, 7)
+  - [x] 2.1 Default: `git rm knowledge-graph-schema.sql` (delete). Rationale to record: schema truth is `src/database/migrations/`; a hand-authored root snapshot can only drift and mislead.
+  - [x] 2.2 (Only if a reviewer wants a reference snapshot) Instead of deleting, regenerate it from the live migrations and prepend a generation header marking it machine-generated + do-not-edit. Do NOT hand-edit the old contents into "correctness" — that reintroduces the same drift hazard.
+  - [x] 2.3 Record the delete-vs-regenerate decision + rationale in Completion Notes.
 
-- [ ] **Task 3 — Delete the dead prompt library** (AC: 2, 5, 6, 7)
-  - [ ] 3.1 `git rm src/utils/promptLoader.ts`.
-  - [ ] 3.2 `git rm src/prompts/company-analysis.yaml src/prompts/contact-deduplication.yaml src/prompts/gmail-contact-analysis.yaml src/prompts/public-profile-enhancement.yaml` (then remove the now-empty `src/prompts/` directory).
-  - [ ] 3.3 Do NOT touch any file under `src/services/kg/transformers/extraction/`, `LinkedInProfileLLMExtractor.ts`, or `src/electron/ai-worker/index.ts` — those hold the LIVE prompts (AC5).
+- [x] **Task 3 — Delete the dead prompt library** (AC: 2, 5, 6, 7)
+  - [x] 3.1 `git rm src/utils/promptLoader.ts`.
+  - [x] 3.2 `git rm src/prompts/company-analysis.yaml src/prompts/contact-deduplication.yaml src/prompts/gmail-contact-analysis.yaml src/prompts/public-profile-enhancement.yaml` (then remove the now-empty `src/prompts/` directory).
+  - [x] 3.3 Do NOT touch any file under `src/services/kg/transformers/extraction/`, `LinkedInProfileLLMExtractor.ts`, or `src/electron/ai-worker/index.ts` — those hold the LIVE prompts (AC5).
 
-- [ ] **Task 4 — Remove the second dead loader in ai.config.ts** (AC: 3, 7)
-  - [ ] 4.1 Open `src/config/ai.config.ts`. Remove the `loadPrompt(filename: string): string | null` method (~lines 333–355 in the current file).
-  - [ ] 4.2 Remove the `prompts: { baseDir: './prompts' }` runtime config value (~line 224) AND the `prompts: { baseDir: string }` field from the `AIConfig` interface (~lines 63–64). Follow the type through: if TypeScript reports the field is read elsewhere, that is a live consumer — STOP, restore, and document.
-  - [ ] 4.3 Re-run `npm run typecheck` immediately after this edit (ai.config.ts is imported by `serviceManager.ts`, `AIProviderManager.ts`, `EmbeddingQueue.ts` — the typecheck confirms the removed surface was unused by them).
+- [x] **Task 4 — Remove the second dead loader in ai.config.ts** (AC: 3, 7)
+  - [x] 4.1 Open `src/config/ai.config.ts`. Remove the `loadPrompt(filename: string): string | null` method (~lines 333–355 in the current file).
+  - [x] 4.2 Remove the `prompts: { baseDir: './prompts' }` runtime config value (~line 224) AND the `prompts: { baseDir: string }` field from the `AIConfig` interface (~lines 63–64). Follow the type through: if TypeScript reports the field is read elsewhere, that is a live consumer — STOP, restore, and document.
+  - [x] 4.3 Re-run `npm run typecheck` immediately after this edit (ai.config.ts is imported by `serviceManager.ts`, `AIProviderManager.ts`, `EmbeddingQueue.ts` — the typecheck confirms the removed surface was unused by them).
 
-- [ ] **Task 5 — Stamp the three debt docs HISTORICAL** (AC: 4)
-  - [ ] 5.1 Prepend the AC4 banner blockquote to `TECHNICAL_DEBT_ANALYSIS.md` (immediately after its `# ...` title line if present, else at the very top).
-  - [ ] 5.2 Same for `TEST_DEBT_ANALYSIS.md`.
-  - [ ] 5.3 Same for `PERFORMANCE_ANALYSIS.md`.
-  - [ ] 5.4 Do NOT delete these files and do NOT rewrite their bodies — the banner is the entire change.
+- [x] **Task 5 — Stamp the three debt docs HISTORICAL** (AC: 4)
+  - [x] 5.1 Prepend the AC4 banner blockquote to `TECHNICAL_DEBT_ANALYSIS.md` (immediately after its `# ...` title line if present, else at the very top).
+  - [x] 5.2 Same for `TEST_DEBT_ANALYSIS.md`.
+  - [x] 5.3 Same for `PERFORMANCE_ANALYSIS.md`.
+  - [x] 5.4 Do NOT delete these files and do NOT rewrite their bodies — the banner is the entire change.
 
-- [ ] **Task 6 — Verify (final gate)** (AC: 6, 7, 8)
-  - [ ] 6.1 Re-run the Task 1 grep set — confirm the deleted artifacts now return ZERO hits outside `docs/`, `_bmad-output/`, and the three stamped debt docs.
-  - [ ] 6.2 `npm run typecheck` — green.
-  - [ ] 6.3 `npm run lint` — green (`--max-warnings=0`).
-  - [ ] 6.4 Run the affected test suites (AI/config/extraction unit tests) — green, unchanged.
-  - [ ] 6.5 Populate Completion Notes: decisions taken (AC1/AC2 paths), grep commands + results, any artifact kept-because-live.
+- [x] **Task 6 — Verify (final gate)** (AC: 6, 7, 8)
+  - [x] 6.1 Re-run the Task 1 grep set — confirm the deleted artifacts now return ZERO hits outside `docs/`, `_bmad-output/`, and the three stamped debt docs.
+  - [x] 6.2 `npm run typecheck` — green.
+  - [x] 6.3 `npm run lint` — green (`--max-warnings=0`).
+  - [x] 6.4 Run the affected test suites (AI/config/extraction unit tests) — green, unchanged.
+  - [x] 6.5 Populate Completion Notes: decisions taken (AC1/AC2 paths), grep commands + results, any artifact kept-because-live.
 
 ## Dev Notes
 
@@ -181,10 +181,53 @@ Files that MUST NOT change (live prompt surface + schema truth):
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8[1m] (dev-story workflow)
 
 ### Debug Log References
 
+Grep-deadness gate (Task 1), all clean before any deletion:
+
+- `grep -rn "promptLoader\|PromptLoader" --include="*.ts" src/ tests/` → only the definition (`src/utils/promptLoader.ts` L38/L166); **zero imports**.
+- `grep -rn "knowledge-graph-schema" --include="*.ts" --include="*.js" --include="*.json" src/ tests/ scripts/` → **zero**.
+- `grep -rn "src/prompts\|company-analysis\|contact-deduplication\|gmail-contact-analysis\|public-profile-enhancement" --include="*.ts" src/ tests/` → **zero** runtime refs.
+- `grep -rn "\.loadPrompt(" --include="*.ts" src/ tests/` → **zero** external callers; `AIConfig.prompts` consumed only inside the dead `loadPrompt` (self-reference at old L336).
+
+Final gate (Task 6) — deleted artifacts return **ZERO** hits in `src/`/`tests/`/`scripts/`; `npm run typecheck` green (main + renderer); `npm run lint` green ("No issues found", `--max-warnings=0`); AI/config consumer suites green (`AIProviderManager.{fallback,cache,modeEnforcement}` + `aiProviderHandlers` = 40 passed / 0 failed).
+
 ### Completion Notes List
 
+- **AC1 decision — schema: DELETE** (`git rm knowledge-graph-schema.sql`). Rationale: schema truth is `src/database/migrations/`; a hand-authored root snapshot can only drift and mislead. Not regenerated (no owner for a generator → same drift hazard).
+- **AC2 decision — prompt library: DELETE** (`PromptLoader` + all four `src/prompts/*.yaml`, then removed the now-empty `src/prompts/` dir). Shipped prompts already live as inline strings; the YAML's temperatures/retries/thresholds were never applied at runtime, so deletion is behavior-neutral. Did NOT take the wire-to-live-services path (behavior-changing, gated by Epic 51's eval harness — out of scope for a hygiene story).
+- **AC3 — second dead loader removed** from `src/config/ai.config.ts`: deleted the `loadPrompt()` method, the runtime `prompts: { baseDir, cache, reloadOnChange }` value, and the `AIConfig.prompts` interface field. **Bonus cleanup:** the fs imports (`readFileSync`, `existsSync` from `node:fs`; `join` from `node:path`) and the file-level `/* eslint-disable security/detect-non-literal-fs-filename */` directive were used ONLY by `loadPrompt` — removing the method orphaned them, so they were removed to keep lint green under `--max-warnings=0`. Typecheck confirmed the removed surface had no consumers in `serviceManager.ts` / `AIProviderManager.ts` / `EmbeddingQueue.ts`.
+- **AC4 — three debt docs stamped HISTORICAL** with the verbatim AC4 banner as the first body line after each `# Title` (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`). Bodies otherwise untouched; docs retained (not deleted).
+- **AC5 — live prompt surface untouched** (`transformers/extraction/*`, `LinkedInProfileLLMExtractor.ts`, `ai-worker/index.ts`) and `src/database/migrations/` untouched.
+- **`js-yaml` NOT pruned** — grep shows live consumers remain (`src/services/kg/NoteFileService.ts`, `src/services/kg/chat/ChatNoteService.ts`), so `PromptLoader` was not its sole consumer. Dependency pruning left out of scope by design.
+- **No artifact kept-because-live** — every grep gate was clean, so nothing was halted/retained.
+- **Note on stale LSP diagnostic:** after removing the fs imports, the editor briefly flagged `process` as unknown at lines 389+ (pre-existing `process.env` usage). This was a stale incremental artifact — the authoritative `npm run typecheck` passed clean.
+
 ### File List
+
+Deleted:
+
+- `knowledge-graph-schema.sql`
+- `src/utils/promptLoader.ts`
+- `src/prompts/company-analysis.yaml`
+- `src/prompts/contact-deduplication.yaml`
+- `src/prompts/gmail-contact-analysis.yaml`
+- `src/prompts/public-profile-enhancement.yaml`
+- `src/prompts/` (now-empty directory)
+
+Modified:
+
+- `src/config/ai.config.ts` — removed `loadPrompt()`, `prompts` config value + `AIConfig.prompts` field, orphaned `node:fs`/`node:path` imports, and the orphaned fs eslint-disable directive.
+- `TECHNICAL_DEBT_ANALYSIS.md` — prepended HISTORICAL banner.
+- `TEST_DEBT_ANALYSIS.md` — prepended HISTORICAL banner.
+- `PERFORMANCE_ANALYSIS.md` — prepended HISTORICAL banner.
+- `_bmad-output/implementation-artifacts/58-1-remove-the-artifacts-that-lie.md` — Status, task checkboxes, Dev Agent Record.
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` — status transitions.
+
+## Change Log
+
+| Date       | Change                                                                                             |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 58.1 implemented: removed dead schema file + dead prompt library + second dead loader; stamped 3 debt docs HISTORICAL. Zero runtime behavior change; typecheck/lint/affected-tests green. Status → review. |

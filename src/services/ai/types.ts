@@ -172,6 +172,20 @@ export interface AIProviderManagerConfig {
 }
 
 /**
+ * Per-capability availability (Story 51.2, FR-AR11). Availability means
+ * "the active routing will actually serve this call" — NOT merely "a method
+ * with that name exists" (the UU-1 false positive this replaces).
+ * `generate` and `embed` always run on the local Transformers provider
+ * (privacy invariant), so they track its health regardless of mode; `chat`
+ * tracks the ACTIVE provider.
+ */
+export interface AICapabilities {
+  chat: boolean;
+  generate: boolean;
+  embed: boolean;
+}
+
+/**
  * AI availability status returned to frontend
  */
 export interface AIStatus {
@@ -185,6 +199,8 @@ export interface AIStatus {
   lastCheckedAt: string | null;
   /** Detailed provider statuses */
   providerDetails: ProviderStatus;
+  /** Per-capability serveability (additive — Story 51.2). */
+  capabilities: AICapabilities;
 }
 
 /**

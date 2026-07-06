@@ -18,6 +18,7 @@ import type {
   ProviderStatus,
   AIProviderManagerConfig,
   AIStatus,
+  AICapabilities,
   ProviderCacheEntry,
 } from './types';
 import {
@@ -40,13 +41,13 @@ const AI_DEPENDENT_FEATURES = [
 ];
 
 export class AIProviderManager {
-  private providers: Map<string, AIProvider> = new Map();
+  private readonly providers: Map<string, AIProvider> = new Map();
   private activeProviderName: string = 'transformers';
   private isInitialized = false;
-  private config: AIProviderManagerConfig;
+  private readonly config: AIProviderManagerConfig;
 
   // Provider availability caching - values from centralized config
-  private providerCache: Map<string, ProviderCacheEntry> = new Map();
+  private readonly providerCache: Map<string, ProviderCacheEntry> = new Map();
   private readonly aiConfigDefaults = getAIConfigDefaults();
   private readonly CACHE_TTL = this.aiConfigDefaults.PROVIDER_CACHE_TTL_MS;
   private readonly RETRY_INTERVAL =
@@ -54,10 +55,10 @@ export class AIProviderManager {
   private retryIntervalId: NodeJS.Timeout | null = null;
   private lastCheckedAt: Date | null = null;
 
-  private settingsService?: SettingsService;
+  private readonly settingsService?: SettingsService;
 
   constructor(
-    private db: IDatabaseAccess,
+    private readonly db: IDatabaseAccess,
     config?: AIProviderManagerConfig,
     settingsService?: SettingsService
   ) {
@@ -386,6 +387,47 @@ export class AIProviderManager {
   }
 
   /**
+   * Per-capability serveability (Story 51.2, AC4/AC6).
+   *
+   * `generate`/`embed` always run on the local Transformers provider
+   * (privacy invariant — see extractEntities/generateEmbedding), so they
+   * track ITS health regardless of the active mode. `chat` tracks the
+   * ACTIVE provider: presence of the method is necessary but not
+   * sufficient — the provider must also be healthy. Post-51.2 the
+   * Transformers provider serves chat on the same Gemma pipeline as
+   * generate, so both share one health signal (the pre-fix bug was
+   * reporting chat available while `chat()` threw unconditionally).
+   */
+  async getCapabilities(): Promise<AICapabilities> {
+    const transformersHealthy = await this.isProviderAvailable('transformers');
+    const activeProvider = this.providers.get(this.activeProviderName);
+
+    let chat = false;
+    if (activeProvider && typeof activeProvider.chat === 'function') {
+      chat =
+        this.activeProviderName === 'transformers'
+          ? transformersHealthy
+          : await this.isProviderAvailable(this.activeProviderName);
+    }
+
+    return {
+      chat,
+      generate: transformersHealthy,
+      embed: transformersHealthy,
+    };
+  }
+
+  /**
+   * Thin per-capability accessor (Story 51.2, Task 2.4).
+   */
+  async getCapabilityStatus(
+    capability: keyof AICapabilities
+  ): Promise<boolean> {
+    const capabilities = await this.getCapabilities();
+    return capabilities[capability];
+  }
+
+  /**
    * Get overall AI status for frontend
    */
   async getAIStatus(): Promise<AIStatus> {
@@ -394,6 +436,7 @@ export class AIProviderManager {
     const isAvailable = activeProvider
       ? await this.isProviderAvailable(this.activeProviderName)
       : false;
+    const capabilities = await this.getCapabilities();
 
     return {
       available: isAvailable,
@@ -401,6 +444,7 @@ export class AIProviderManager {
       degradedFeatures: isAvailable ? [] : AI_DEPENDENT_FEATURES,
       lastCheckedAt: this.lastCheckedAt?.toISOString() || null,
       providerDetails,
+      capabilities,
     };
   }
 

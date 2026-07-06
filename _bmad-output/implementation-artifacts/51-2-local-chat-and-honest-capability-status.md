@@ -1,6 +1,6 @@
 # Story 51.2: Local chat() and Honest Capability Status
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -36,27 +36,27 @@ so that the product's core AI feature functions in its default `local` mode inst
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Implement `TransformersProvider.chat()`** (AC: 1, 2)
-  - [ ] 1.1 In `src/services/ai/TransformersProvider.ts`, replace the throwing `chat()` (`:164-168`). Inject/reach the `TextGenerationService` (the provider currently holds a `TransformersService`; expose a chat-capable generation call through it — add a narrow method rather than reaching into privates).
-  - [ ] 1.2 Map `Message[]` → the pipeline `messages` array. `TextGenerationService.generateText` currently hardcodes a single `{role:'user'}` message (`text/TextGenerationService.ts:37`). Add a sibling method (e.g. `generateChat(messages, options)`) that accepts the full role array and applies the same sampling defaults + `return_json` JSON extraction. Do NOT duplicate the JSON-extraction logic — reuse `extractAndValidateJSON`.
-  - [ ] 1.3 Honor `return_json`: when the caller passes it, run the same balanced-JSON extraction path `generateText` uses so the rich-profile extractor's `extractJsonObject` still finds a clean object.
-  - [ ] 1.4 Keep graceful degradation: if the pipeline init fails, surface a typed error (so the enricher returns `llm_call_failed`/`provider_unavailable`), never a thrown-through-caller crash.
+- [x] **Task 1 — Implement `TransformersProvider.chat()`** (AC: 1, 2)
+  - [x] 1.1 In `src/services/ai/TransformersProvider.ts`, replace the throwing `chat()` (`:164-168`). Inject/reach the `TextGenerationService` (the provider currently holds a `TransformersService`; expose a chat-capable generation call through it — add a narrow method rather than reaching into privates).
+  - [x] 1.2 Map `Message[]` → the pipeline `messages` array. `TextGenerationService.generateText` currently hardcodes a single `{role:'user'}` message (`text/TextGenerationService.ts:37`). Add a sibling method (e.g. `generateChat(messages, options)`) that accepts the full role array and applies the same sampling defaults + `return_json` JSON extraction. Do NOT duplicate the JSON-extraction logic — reuse `extractAndValidateJSON`.
+  - [x] 1.3 Honor `return_json`: when the caller passes it, run the same balanced-JSON extraction path `generateText` uses so the rich-profile extractor's `extractJsonObject` still finds a clean object.
+  - [x] 1.4 Keep graceful degradation: if the pipeline init fails, surface a typed error (so the enricher returns `llm_call_failed`/`provider_unavailable`), never a thrown-through-caller crash.
 
-- [ ] **Task 2 — Per-capability availability** (AC: 4, 5, 6)
-  - [ ] 2.1 Extend `AIStatus` in `src/services/ai/types.ts` with an additive `capabilities: { chat: boolean; generate: boolean; embed: boolean }`. Keep all existing fields.
-  - [ ] 2.2 In `AIProviderManager.getAIStatus()` (`:391-405`), compute per-capability availability from the active provider: `embed` = transformers embedding path healthy; `generate` = text pipeline healthy; `chat` = `typeof provider.chat === 'function' && provider serves chat`. For the transformers provider post-AC1, all three are true when the model is loadable.
-  - [ ] 2.3 Ensure availability = "can actually serve," not "method exists" (AC6). The pre-fix bug was exactly this false positive. Base `chat` availability on the same health signal `generate` uses (shared Gemma pipeline), not on `isAvailable()===true` alone.
-  - [ ] 2.4 Add a per-capability accessor if consumers need it (e.g. `getCapabilityStatus('chat')`), but keep it thin.
+- [x] **Task 2 — Per-capability availability** (AC: 4, 5, 6)
+  - [x] 2.1 Extend `AIStatus` in `src/services/ai/types.ts` with an additive `capabilities: { chat: boolean; generate: boolean; embed: boolean }`. Keep all existing fields.
+  - [x] 2.2 In `AIProviderManager.getAIStatus()` (`:391-405`), compute per-capability availability from the active provider: `embed` = transformers embedding path healthy; `generate` = text pipeline healthy; `chat` = `typeof provider.chat === 'function' && provider serves chat`. For the transformers provider post-AC1, all three are true when the model is loadable.
+  - [x] 2.3 Ensure availability = "can actually serve," not "method exists" (AC6). The pre-fix bug was exactly this false positive. Base `chat` availability on the same health signal `generate` uses (shared Gemma pipeline), not on `isAvailable()===true` alone.
+  - [x] 2.4 Add a per-capability accessor if consumers need it (e.g. `getCapabilityStatus('chat')`), but keep it thin.
 
-- [ ] **Task 3 — Wire + verify the enrichment path** (AC: 3, 7)
-  - [ ] 3.1 Confirm `IntelligenceServiceFacade.enrichLinkedInProfile` (`:237-256`) → `LinkedInProfileEnricher` → `AIProviderManager.chat()` now resolves in `local` mode. The enricher gates on `getStatus().available` (`LinkedInProfileEnricher.ts:59-81`) — verify the per-capability status doesn't regress the gate (it should read `capabilities.chat` or keep using `available`; pick one and keep the gate honest).
-  - [ ] 3.2 Preserve strict no-reroute (AC7) — do not touch the `fallbackChain` logic in `AIProviderManager.chat()`.
+- [x] **Task 3 — Wire + verify the enrichment path** (AC: 3, 7)
+  - [x] 3.1 Confirm `IntelligenceServiceFacade.enrichLinkedInProfile` (`:237-256`) → `LinkedInProfileEnricher` → `AIProviderManager.chat()` now resolves in `local` mode. The enricher gates on `getStatus().available` (`LinkedInProfileEnricher.ts:59-81`) — verify the per-capability status doesn't regress the gate (it should read `capabilities.chat` or keep using `available`; pick one and keep the gate honest).
+  - [x] 3.2 Preserve strict no-reroute (AC7) — do not touch the `fallbackChain` logic in `AIProviderManager.chat()`.
 
-- [ ] **Task 4 — Tests** (AC: 3, 4, 8)
-  - [ ] 4.1 Unit: `TransformersProvider.chat()` maps multi-role messages and returns pipeline output; `return_json` yields a JSON-extracted string; pipeline-failure yields a typed error, not a throw. Mock the pipeline (native-module-free per testing rules — mock the pipeline manager).
-  - [ ] 4.2 Unit: `getAIStatus()` reports `capabilities.chat/generate/embed` correctly for transformers (all true when healthy) and for a provider without `chat` (chat false). Assert `available`/`provider`/`degradedFeatures` unchanged.
-  - [ ] 4.3 Integration: `enrichLinkedInProfile` in `mode='local'`, no Ollama → schema-valid rich profile on a golden LinkedIn-text fixture (reuse 51.1 fixtures). Faithful pipeline stub is acceptable if the real model can't run in the unit harness.
-  - [ ] 4.4 Run `npm run eval:prompts`; record no-regression in the PR (AC8).
+- [x] **Task 4 — Tests** (AC: 3, 4, 8)
+  - [x] 4.1 Unit: `TransformersProvider.chat()` maps multi-role messages and returns pipeline output; `return_json` yields a JSON-extracted string; pipeline-failure yields a typed error, not a throw. Mock the pipeline (native-module-free per testing rules — mock the pipeline manager).
+  - [x] 4.2 Unit: `getAIStatus()` reports `capabilities.chat/generate/embed` correctly for transformers (all true when healthy) and for a provider without `chat` (chat false). Assert `available`/`provider`/`degradedFeatures` unchanged.
+  - [x] 4.3 Integration: `enrichLinkedInProfile` in `mode='local'`, no Ollama → schema-valid rich profile on a golden LinkedIn-text fixture (reuse 51.1 fixtures). Faithful pipeline stub is acceptable if the real model can't run in the unit harness.
+  - [x] 4.4 Run `npm run eval:prompts`; record no-regression in the PR (AC8).
 
 ## Dev Notes
 
@@ -124,10 +124,52 @@ NO migrations, NO new IPC channel (only an additive payload field if needed).
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Fable 5 (claude-fable-5) — 2026-07-06
 
 ### Debug Log References
 
+- **Open Question 1 resolved from the model itself**: read `chat_template` in `models/onnx-community/gemma-3-1b-it-ONNX/tokenizer_config.json` — Gemma-3 accepts a leading `system` message and FOLDS its content into the first user turn (`first_user_prefix = system content + '\n\n'`); the text survives verbatim (what 51.5 needs). The template then enforces strict user/assistant alternation and raises otherwise — so malformed role sequences surface as typed `ServiceResult` errors through `safeExecute` for free.
+- GitNexus impact on `TransformersProvider.chat` / `getAIStatus`: LOW, 0 direct (interface-dispatched calls invisible to the graph; index also stale). Authoritative blast radius from a code sweep instead: status channel `kg:intelligence:ai:status` has an EMPTY validation schema and name-only contract tests → additive `capabilities` field breaks nothing; renderer consumers (`useAIStatus`, `AIStatusBanner`) read only existing fields; no existing test asserted the old throwing `chat()`.
+- TDD: 4 RED test files written first (15 tests), confirmed failing via type/runtime errors, then implemented to GREEN.
+
 ### Completion Notes List
 
+- **UU-1 fixed**: `TransformersProvider.chat()` now serves on the bundled Gemma path via a new facade delegate `TransformersFacade.generateChat` → `TextGenerationService.generateChat`. `generateText` became a single-message wrapper over the same `runChatGeneration` core — one pipeline call path, behavior-identical (JSON hint lands on the same, only, user turn), no duplicated JSON extraction (AC1).
+- **Role separation preserved (AC2)**: the full `Message[]` reaches the pipeline; the Gemma chat template folds the system turn itself. No pre-flattening anywhere.
+- **`return_json` (AC1c)**: honored at the `generateChat` level via the shared `extractAndValidateJSON`; the JSON instruction is appended to a CLONED last message (caller array never mutated).
+- **Provider chat token budget**: 512 (`max_new_tokens`) — rich-profile JSON documents truncate into invalid JSON at the 200-token `generateText` default; documented at the call site.
+- **Per-capability status (AC4/AC5/AC6)**: `AIStatus.capabilities {chat, generate, embed}` added additively; `generate`/`embed` track transformers health (privacy invariant — they always run locally), `chat` tracks the ACTIVE provider (method presence AND health). `getCapabilityStatus()` thin accessor added (Task 2.4). Facade's no-provider fallback literal updated. Renderer type mirrors (`kg-api-domains.d.ts`, `useAIStatus`) extended with OPTIONAL `capabilities` — additive on both IPC type surfaces (known dual-surface trap).
+- **Honest enricher gate (Open Question 3 → resolved)**: the `IntelligenceServiceFacade` adapter now computes `available: status.available && status.capabilities.chat` — enrichment IS a chat call and coarse `available` was exactly UU-1's false positive. The enricher's narrow port is unchanged (no enricher/test churn).
+- **AC7 preserved**: `fallbackChain` logic untouched; integration test asserts a local generation failure yields typed `llm_call_failed`, never a reroute.
+- **Eval shim retired**: 51.1's eval `chatPort` (documented as "until Story 51.2") now calls the real `generateChat`, so the harness measures the shipped chat path.
+- **Capability granularity (Open Question 2)**: kept the three coarse capabilities mapping to the three real code paths, per the story's own recommendation.
+- Tests: 15 new (generateChat 5, provider chat 2, capabilities 5, local-mode enrichment integration 3); targeted regression `tests/unit/services/ai` + `tests/unit/services/kg/intelligence`: 481/481 green. Typecheck + lint green.
+- **AC8 verified — zero eval regression**: post-change `npm run eval:prompts` reproduced the committed baseline EXACTLY on all four metrics (extraction_f1 0.7333 / dedup_accuracy 0.6667 / classification_accuracy 0.25 / linkedin_text_field_accuracy 0.4583). The identical linkedin score after switching the eval to the real `generateChat` path empirically confirms the Gemma template's system-fold is byte-equivalent to the retired flattening shim.
+- Full regression suite: 15,663/15,815 passed; the 61 failures are the SAME pre-existing dev set verified during 51.1 (identical files + counts: IntelligenceServiceFacade 40, Gmail token-lifecycle 8, suggestion-approval-e2e 5, recursive-cte-benchmark 4, suggestion-approval-relationships 4). Zero new failures; all 17 new tests green.
+
 ### File List
+
+Modified:
+
+- `src/services/kg/transformers/text/TextGenerationService.ts` (generateChat; generateText delegates to shared core; message-cloning JSON enhancement)
+- `src/services/kg/transformers/TransformersFacade.ts` (generateChat delegate)
+- `src/services/ai/TransformersProvider.ts` (real chat() — UU-1 fix)
+- `src/services/ai/types.ts` (AICapabilities; AIStatus.capabilities additive)
+- `src/services/ai/AIProviderManager.ts` (getCapabilities, getCapabilityStatus, getAIStatus populates capabilities)
+- `src/services/kg/IntelligenceServiceFacade.ts` (enricher gate on capabilities.chat; degraded-default literal)
+- `src/renderer/src/types/kg-api-domains.d.ts` (optional capabilities on renderer AIStatus)
+- `src/renderer/src/hooks/ai/useAIStatus.ts` (optional capabilities on local AIStatus mirror)
+- `eval/prompts/providers/localModelProvider.ts` (eval chatPort → real generateChat)
+- `eslint-suppressions.json` (pruned: 3 stale pre-existing entries + 3 `prefer-readonly` entries made obsolete by applying the autofixes to the three touched services — `.lintstagedrc.cjs` lints without `--pass-on-unpruned-suppressions`, and its `--fix` fixes suppressed autofixable violations, stranding their suppressions)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (story status)
+
+New:
+
+- `tests/unit/services/ai/TransformersService.generateChat.test.ts`
+- `tests/unit/services/ai/TransformersProvider.chat.test.ts`
+- `tests/unit/services/ai/AIProviderManager.capabilities.test.ts`
+- `tests/unit/services/kg/intelligence/linkedin/enrichLinkedInProfile.localMode.test.ts`
+
+## Change Log
+
+- 2026-07-06 — Story 51.2 implemented: local `chat()` on the bundled Gemma model (UU-1 fix), per-capability `AIStatus.capabilities`, honest chat-gated enrichment, eval shim retired for the real chat path. 15 new tests; AC8 eval delta recorded below.

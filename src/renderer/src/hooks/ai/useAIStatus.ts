@@ -24,6 +24,8 @@ interface AIStatus {
   degradedFeatures: string[];
   lastCheckedAt: string | null;
   providerDetails: Record<string, AIProviderDetails>;
+  /** Per-capability serveability (additive, Story 51.2). */
+  capabilities?: { chat: boolean; generate: boolean; embed: boolean };
 }
 
 interface UseAIStatusOptions {

@@ -17,6 +17,7 @@
  */
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
+import type { Message } from '../../ai/types';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
 import type { Entity } from '../EntityService.types';
@@ -103,6 +104,18 @@ export class TransformersFacade extends BaseService {
     options: TextGenerationOptions = {}
   ): Promise<ServiceResult<string>> {
     return this.textGenerationService.generateText(prompt, options);
+  }
+
+  /**
+   * Multi-message chat generation on the local Gemma path (Story 51.2).
+   * Narrow facade delegate so `TransformersProvider.chat()` never reaches
+   * into sub-service privates.
+   */
+  generateChat(
+    messages: Message[],
+    options: TextGenerationOptions = {}
+  ): Promise<ServiceResult<string>> {
+    return this.textGenerationService.generateChat(messages, options);
   }
 
   extractEntitiesWithLLM(

@@ -23,7 +23,7 @@ import {
 
 export class TransformersProvider implements AIProvider {
   public readonly name = 'transformers';
-  private transformersService: TransformersService;
+  private readonly transformersService: TransformersService;
   private isInitialized = false;
 
   constructor(db: IDatabaseAccess, config?: ProviderConfig) {
@@ -158,13 +158,29 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
-   * Chat interface is not supported by Transformers.js provider
-   * Use Ollama provider for chat features
+   * Chat on the bundled local Gemma model (Story 51.2 — the UU-1 fix).
+   *
+   * Delegates to the facade's multi-message `generateChat`, which applies
+   * the model's own chat template (a leading `system` turn is folded into
+   * the first user turn by the template — the text survives verbatim).
+   * Uses a 512-token budget: chat callers (the rich-profile extractor)
+   * emit whole JSON documents that the 200-token generateText default
+   * would truncate into invalid JSON.
+   *
+   * Failures surface as a thrown typed Error — AIProviderManager's strict
+   * no-fallback chain propagates it, and the LinkedIn extractor maps it to
+   * `llm_call_failed`.
    */
-  async chat(_messages: Message[]): Promise<string> {
-    throw new Error(
-      'Chat interface not supported by Transformers.js provider. Please use Ollama provider for chat features.'
-    );
+  async chat(messages: Message[]): Promise<string> {
+    const result = await this.transformersService.generateChat(messages, {
+      max_new_tokens: 512,
+    });
+    if (!result.success || !result.data) {
+      throw new Error(
+        result.error || 'Local chat generation failed on the Gemma model'
+      );
+    }
+    return result.data;
   }
 
   /**

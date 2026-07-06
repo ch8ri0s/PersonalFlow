@@ -79,23 +79,21 @@ function getServices(): Promise<EvalServices> {
     });
     const textGeneration = new TextGenerationService(pipelineManager);
 
-    // Eval-only chat shim: the local path has no chat() until Story 51.2.
-    // The prompt CONTENT still comes verbatim from the extractor's own
-    // buildMessages(); this shim only flattens roles into the single-user
-    // envelope TextGenerationService already applies to every prompt.
+    // Real chat path (Story 51.2): generateChat passes the role array to the
+    // pipeline and the Gemma chat template folds the system turn itself —
+    // this is exactly what TransformersProvider.chat() ships, so the eval
+    // measures production behavior (the pre-51.2 flattening shim is gone).
     const chatPort = {
       chat: async (messages: Message[]): Promise<string> => {
-        const flattened = messages.map((m) => m.content).join('\n\n');
-        const result = await textGeneration.generateText(flattened, {
+        const result = await textGeneration.generateChat(messages, {
           max_new_tokens: 512,
-          temperature: 0.1,
         });
         if (!result.success || !result.data) {
           throw new Error(
             typeof result.error === 'string'
               ? result.error
               : ((result.error as { message?: string } | undefined)?.message ??
-                  'generateText failed')
+                  'generateChat failed')
           );
         }
         return result.data;

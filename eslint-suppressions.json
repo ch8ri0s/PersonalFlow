@@ -438,11 +438,6 @@
       "count": 2
     }
   },
-  "src/renderer/src/components/RelationshipGraph/graphDataFetcher.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
   "src/renderer/src/components/RelationshipGraph/types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 3
@@ -472,11 +467,6 @@
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/renderer/src/hooks/domain/useGraphLayout.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 1
     }
@@ -638,22 +628,12 @@
       "count": 1
     }
   },
-  "src/services/ai/AIProviderManager.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
-    }
-  },
   "src/services/ai/HardwareCompatibilityService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/ai/OllamaProvider.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/services/ai/TransformersProvider.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
@@ -729,11 +709,6 @@
   "src/services/kg/IntelligenceService.types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
-    }
-  },
-  "src/services/kg/IntelligenceServiceFacade.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 14
     }
   },
   "src/services/kg/NoteFileService.ts": {
@@ -1443,11 +1418,6 @@
       "count": 4
     },
     "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
-  "src/utils/promptLoader.ts": {
-    "unicorn/prefer-string-raw": {
       "count": 1
     }
   },

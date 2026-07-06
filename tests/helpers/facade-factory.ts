@@ -47,6 +47,7 @@ import type { HTMLParserService } from '../../src/services/kg/HTMLParserService'
 import type { StructuredOutputValidator } from '../../src/services/kg/StructuredOutputValidator';
 import type { TransformersService } from '../../src/services/kg/TransformersService';
 import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 
 /**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
@@ -275,6 +276,7 @@ export function createIntelligenceServiceFacade(
   validatorService?: StructuredOutputValidator
 ): IntelligenceServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
+  const entityRepository = new EntityRepository(dbWrapper);
 
   // Create facade (it will create specialized services internally)
   return new IntelligenceServiceFacade(
@@ -284,7 +286,10 @@ export function createIntelligenceServiceFacade(
     searchService,
     aiProvider,
     htmlParserService,
-    validatorService
+    validatorService,
+    /* suggestionService */ undefined,
+    /* auditLogService */ undefined,
+    entityRepository
   );
 }
 

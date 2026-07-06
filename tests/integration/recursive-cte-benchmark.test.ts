@@ -14,11 +14,17 @@ describe('Recursive CTE Performance Benchmark', () => {
       run: vi.fn(),
     };
 
+    const preparedStatementSpy = vi.fn().mockReturnValue(mockPreparedStmt);
+
     mockDb = {
       db: {
-        prepare: vi.fn().mockReturnValue(mockPreparedStmt),
+        prepare: preparedStatementSpy,
         transaction: vi.fn().mockImplementation((fn) => fn()),
       },
+      // IDatabaseAccess.prepare is called directly by services (single-hop,
+      // no reach-through via `.db`); delegate to the same spy so assertions
+      // against `mockDb.db.prepare` still observe the calls.
+      prepare: preparedStatementSpy,
       isConnected: vi.fn().mockReturnValue(true),
       initialize: vi.fn().mockResolvedValue(undefined),
       close: vi.fn().mockResolvedValue(undefined),

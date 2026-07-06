@@ -202,8 +202,18 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
         throw error;
       }
     },
-    run: (sql: string) => db.prepare(sql).run(),
-    get: (sql: string) => db.prepare(sql).get(),
+    run: (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).run(...params)
+        : db.prepare(sql).run(),
+    get: (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).get(...params)
+        : db.prepare(sql).get(),
+    all: (sql: string, params?: any[]) =>
+      params && params.length > 0
+        ? db.prepare(sql).all(...params)
+        : db.prepare(sql).all(),
   };
 
   // Initialize core KG services using facade factory pattern

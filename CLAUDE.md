@@ -79,7 +79,7 @@ Functions with >4 parameters must use an options object (ESLint `max-params` rul
 ### IPC Handlers (Factory Pattern)
 
 ```
-/src/electron/handlers/migrated/   # 35 files + contact/ (8 files)
+/src/electron/handlers/migrated/   # 38 files + contact/ (8 files)
   entityHandlers, relationHandlers, searchHandlers, settingsHandlers,
   userHandlers, intelligenceHandlers, contactWorkflowHandlers,
   duplicateHandlers, mergeHandlers, gmailHandlers, linkedinHandlers,
@@ -96,7 +96,7 @@ Channels: `kg:entity:*`, `kg:relation:*`, `kg:search:*`, `kg:workflow:*`, `kg:se
   utils/constants.js              # Ports, storage keys, timeouts
 ```
 
-The extension communicates with a local HTTP server in `src/electron/linkedinApiServer.ts` via `/api/linkedin/*` routes. Auth uses a per-session token fetched from `/api/linkedin/auth` (restricted to `chrome-extension://` origins).
+The extension communicates with a local HTTP server in `src/plugins/linkedin/server/linkedinApiServer.ts` via `/api/linkedin/*` routes. Auth uses a per-session token fetched from `/api/linkedin/auth` (restricted to `chrome-extension://` origins).
 
 ### Plugin System
 

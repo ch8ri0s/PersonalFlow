@@ -7,7 +7,7 @@
  * Uses camelCase for frontend consumption per naming conventions.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useToast } from '../useToast';
+import { useToast } from '../app/useToast';
 import { useTranslation } from 'react-i18next';
 import { navigationDirectClient } from '../../ipc/clients';
 import { logger } from '../../utils/logger';

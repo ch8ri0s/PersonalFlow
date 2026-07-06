@@ -7,7 +7,10 @@ import { sqliteToBool } from '../../../utils/sqliteBooleans';
 import { RelationRepository } from '../../../repositories/RelationRepository';
 
 // Import types from RelationshipService.types
-import type { RelationType } from '../RelationshipService.types';
+import type {
+  RelationType,
+  GraphEdgeRelation,
+} from '../RelationshipService.types';
 
 /**
  * Handles advanced query operations for relationships and entities.
@@ -200,6 +203,35 @@ export class RelationshipQueryService extends BaseService {
       {
         service: this.serviceName,
         operation: 'findCommonConnections',
+      }
+    );
+  }
+
+  /**
+   * Lean edge-list query for the "show all" relationship graph view.
+   *
+   * Returns active relations touching any of the given entity ids (either
+   * direction), projected down to only the fields the graph renderer
+   * consumes — replaces the previous unbounded `relationDirectClient.query({})`
+   * "load the entire relations table" pattern.
+   *
+   * @param entityIds - Entity ids (contacts/companies/tags) currently loaded
+   *   by the graph view. Chunked internally to stay under SQLite's
+   *   999-parameter limit.
+   * @param limit - Hard cap on returned edges (default:
+   *   RelationQueryRepository.GRAPH_EDGE_DEFAULT_LIMIT).
+   */
+  async getGraphEdges(
+    entityIds: string[],
+    limit?: number
+  ): Promise<ServiceResult<GraphEdgeRelation[]>> {
+    return safeExecute(
+      async () => {
+        return this.relationRepo.getGraphEdgesForEntities(entityIds, limit);
+      },
+      {
+        service: this.serviceName,
+        operation: 'getGraphEdges',
       }
     );
   }

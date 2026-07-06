@@ -37,6 +37,7 @@ describe('Relation IPC Handlers', () => {
         getEntityNetwork: vi.fn(),
         getBatchRelationships: vi.fn(),
         queryRelations: vi.fn(),
+        getGraphEdges: vi.fn(),
       },
     } as any;
 
@@ -143,8 +144,22 @@ describe('Relation IPC Handlers', () => {
       );
     });
 
-    it('should register exactly 7 handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(7);
+    it('should register kg:relation:getGraphEdges handler', () => {
+      expect(factory.register).toHaveBeenCalledWith(
+        expect.objectContaining({
+          channel: 'kg:relation:getGraphEdges',
+          schema: expect.any(Object),
+          rateLimit: expect.objectContaining({
+            maxRequests: 100,
+            windowMs: 60000,
+          }),
+          handler: expect.any(Function),
+        })
+      );
+    });
+
+    it('should register exactly 8 handlers', () => {
+      expect(factory.register).toHaveBeenCalledTimes(8);
     });
   });
 
@@ -341,6 +356,72 @@ describe('Relation IPC Handlers', () => {
         from_entity_id: 'entity-1',
         to_entity_id: 'entity-2',
         relation_type: undefined,
+      });
+    });
+  });
+
+  describe('kg:relation:getGraphEdges Handler', () => {
+    it('should fetch graph edges for the given entity ids', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            id: 'rel-1',
+            from_entity_id: 'entity-1',
+            to_entity_id: 'entity-2',
+            relation_type: 'works_at',
+            properties: {},
+          },
+        ],
+      };
+
+      mockServices.kgRelationshipService!.getGraphEdges = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:getGraphEdges');
+      const result = await handler.handler({
+        entity_ids: ['entity-1', 'entity-2'],
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.kgRelationshipService!.getGraphEdges
+      ).toHaveBeenCalledWith(['entity-1', 'entity-2'], undefined);
+    });
+
+    it('should pass an explicit limit through to the service', async () => {
+      const mockResult = { success: true, data: [] };
+      mockServices.kgRelationshipService!.getGraphEdges = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:getGraphEdges');
+      await handler.handler({ entity_ids: ['entity-1'], limit: 50 });
+
+      expect(
+        mockServices.kgRelationshipService!.getGraphEdges
+      ).toHaveBeenCalledWith(['entity-1'], 50);
+    });
+
+    it('should throw error when service not available', async () => {
+      const servicesWithoutRelation = {} as Services;
+
+      factory = {
+        register: vi.fn((config) => {
+          registeredHandlers.set(config.channel, config);
+        }),
+      } as any;
+
+      registerRelationHandlers(factory, servicesWithoutRelation);
+
+      const handler = registeredHandlers.get('kg:relation:getGraphEdges');
+      const result = await handler.handler({ entity_ids: ['entity-1'] });
+
+      expect(result).toMatchObject({
+        success: false,
+        error: 'Relationship service not available',
+        code: 'SERVICE_UNAVAILABLE',
       });
     });
   });

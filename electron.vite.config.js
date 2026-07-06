@@ -59,7 +59,6 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
-          'ai-worker': resolve(__dirname, 'src/electron/ai-worker/index.ts'),
         },
         external: [
           'better-sqlite3',
@@ -76,7 +75,6 @@ export default defineConfig({
         ],
         output: {
           format: 'cjs',
-          // Allow code splitting for ai-worker to be separate
           inlineDynamicImports: false,
           entryFileNames: '[name].js',
           chunkFileNames: 'chunks/[name].js',

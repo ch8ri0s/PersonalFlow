@@ -9,6 +9,7 @@ import {
   createRelationshipServiceFacade,
   createSearchServiceFacade,
   createDatabaseWrapper,
+  ensureMigratedContactListCacheTable,
 } from '../../../helpers/facade-factory';
 import type { EntityServiceFacade as EntityService } from '../../../../src/services/kg/EntityServiceFacade';
 import type { RelationshipServiceFacade as RelationshipService } from '../../../../src/services/kg/RelationshipServiceFacade';
@@ -179,6 +180,9 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
 
   // Apply full KG schema
   db.exec(KG_SCHEMA);
+
+  // EntityCacheService/ContactListService require the migrated cache table
+  ensureMigratedContactListCacheTable(db);
 
   // Create database service wrapper with all required methods
   const dbService = {

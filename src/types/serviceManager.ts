@@ -26,7 +26,6 @@ export interface Services {
   opikService: OpikService | null; // Observability/monitoring integration
 
   // AI PROCESS MANAGEMENT
-  aiProcessManager: any | null; // AIProcessManager - isolated AI worker process
   llmRegistry: any | null; // LLMProviderRegistry - multi-tier LLM provider abstraction (Story 29.1)
   aiProviderManager: any | null; // AIProviderManager - multi-provider routing (Transformers/Ollama)
 

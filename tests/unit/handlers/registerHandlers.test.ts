@@ -128,9 +128,6 @@ vi.mock('../../../src/electron/handlers/migrated/systemHandlers', () => ({
 vi.mock('../../../src/electron/handlers/migrated/updateHandlers', () => ({
   registerUpdateHandlers: vi.fn(),
 }));
-vi.mock('../../../src/electron/handlers/migrated/metricsHandlers', () => ({
-  registerMetricsHandlers: vi.fn(),
-}));
 vi.mock('../../../src/electron/handlers/migrated/networkHandlers', () => ({
   registerNetworkHandlers: vi.fn(),
 }));

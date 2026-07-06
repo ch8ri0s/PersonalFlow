@@ -91,7 +91,6 @@ export class ElectronAdapter {
       intelligenceService: intelligenceResult.kgIntelligenceService,
       transformersService: intelligenceResult.transformersService,
       aiProviderManager: intelligenceResult.aiProviderManager,
-      aiProcessManager: intelligenceResult.aiProcessManager,
       entityEmbeddingService: intelligenceResult.entityEmbeddingService,
       llmRegistry: intelligenceResult.llmRegistry,
     };

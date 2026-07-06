@@ -41,7 +41,6 @@ import type { DeduplicationService } from '../../../../src/services/kg/workflows
 import type { IntelligenceServiceFacade } from '../../../../src/services/kg/IntelligenceServiceFacade';
 import type { TransformersService } from '../../../../src/services/kg/TransformersService';
 import type { AIProviderManager } from '../../../../src/services/ai/AIProviderManager';
-import type { AIProcessManager } from '../../../../src/services/ai/AIProcessManager';
 import type { EntityEmbeddingService } from '../../../../src/services/kg/EntityEmbeddingService';
 import type { OpikService } from '../../../../src/services/kg/integrations/OpikService';
 import type { PostHogService } from '../../../../src/services/kg/integrations/PostHogService';
@@ -155,9 +154,6 @@ describe('IntelligenceServices', () => {
     expectTypeOf<
       IntelligenceServices['aiProviderManager']
     >().toEqualTypeOf<AIProviderManager>();
-    expectTypeOf<
-      IntelligenceServices['aiProcessManager']
-    >().toEqualTypeOf<AIProcessManager>();
     expectTypeOf<
       IntelligenceServices['entityEmbeddingService']
     >().toEqualTypeOf<EntityEmbeddingService>();

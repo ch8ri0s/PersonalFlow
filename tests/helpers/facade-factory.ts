@@ -49,10 +49,55 @@ import type { TransformersService } from '../../src/services/kg/TransformersServ
 import type { IVectorRepository } from '../../src/repositories/interfaces/IVectorRepository';
 
 /**
+ * Test fixture for the contact_list_cache table in its MIGRATED shape
+ * (migration 20251008000000-add-contact-list-cache — note: no updated_at
+ * column). EntityCacheService/ContactListService no longer create the table
+ * themselves (they fail loudly if migrations haven't run), so test databases
+ * need this fixture. Triggers and FKs are intentionally omitted — unit tests
+ * exercise the services' own SQL, not the trigger machinery (covered by
+ * tests/integration/ContactListCache.test.ts against the real migration).
+ */
+export function ensureMigratedContactListCacheTable(db: Database): void {
+  const sql = `
+    CREATE TABLE IF NOT EXISTS contact_list_cache (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      first_name TEXT,
+      last_name TEXT,
+      primary_email TEXT,
+      primary_phone TEXT,
+      email_count INTEGER DEFAULT 0,
+      phone_count INTEGER DEFAULT 0,
+      current_company TEXT,
+      current_company_id TEXT,
+      current_position TEXT,
+      linkedin_url TEXT,
+      tags TEXT,
+      tag_count INTEGER DEFAULT 0,
+      last_interaction_date TEXT,
+      last_interaction_type TEXT,
+      note_count INTEGER DEFAULT 0,
+      meeting_count INTEGER DEFAULT 0,
+      confidence REAL DEFAULT 1.0,
+      created_at TEXT,
+      cached_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `;
+  try {
+    db.exec(sql);
+  } catch {
+    // Tolerate unusable handles (e.g. tests that deliberately pass a CLOSED
+    // database to assert graceful service-level error handling). The service
+    // under test then surfaces its own error, which is what those tests pin.
+  }
+}
+
+/**
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
 export function createDatabaseWrapper(db: Database): any {
+  ensureMigratedContactListCacheTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
     // Async IDatabaseAccess accessors — mirror MainDatabaseService so services
@@ -100,6 +145,7 @@ export function createDatabaseWrapper(db: Database): any {
  * @returns A DatabaseService-compatible wrapper with nested transaction support
  */
 export function createTransactionEnabledDatabaseWrapper(db: Database): any {
+  ensureMigratedContactListCacheTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
 

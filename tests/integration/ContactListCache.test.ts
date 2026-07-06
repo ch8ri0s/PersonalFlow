@@ -2409,3 +2409,108 @@ describe.skip('Final Integration Tests', () => {
     await applyContactListCacheMigration(db);
   });
 });
+
+// ==================================================================================
+// SERVICE <-> MIGRATION SCHEMA ALIGNMENT (regression for the three-DDL drift)
+// ==================================================================================
+// The cache table used to have three owners: the migration (production schema,
+// no updated_at) plus divergent CREATE TABLE copies in ContactListService and
+// EntityCacheService whose INSERTs named an updated_at column that does not
+// exist in the migrated schema — so both services threw at runtime in
+// production, and the "simplified" rebuild wiped emails/phones/companies.
+// These tests run both services against the REAL migrated schema.
+
+describe('Service alignment with migrated schema', () => {
+  test('ContactListService.refreshContactCache rebuilds real values against the migration schema', async () => {
+    const {
+      ContactListService,
+    } = await import('../../src/services/kg/contacts/ContactListService');
+    const {
+      createTransactionEnabledDatabaseWrapper,
+    } = await import('../helpers/facade-factory');
+
+    const contactId = await createTestContact({
+      first_name: 'Jane',
+      last_name: 'Roe',
+    });
+    const emailId = await createTestEmail('jane@example.com');
+    await createRelation(contactId, emailId, 'has_email', { is_primary: 1 });
+    const companyId = await createTestCompany('Acme');
+    await createRelation(contactId, companyId, 'works_at', { is_current: 1 });
+
+    const service = new ContactListService(
+      createTransactionEnabledDatabaseWrapper(db)
+    );
+    (service as any).initialized = true;
+
+    const refresh = await service.refreshContactCache();
+    expect(refresh.success).toBe(true);
+
+    const entry = getCacheEntry(contactId);
+    expect(entry).toBeDefined();
+    // The old "simplified" rebuild wiped these to NULL
+    expect(entry.primary_email).toBe('jane@example.com');
+    expect(entry.email_count).toBe(1);
+    expect(entry.current_company).toBe('Acme');
+    expect(entry.current_company_id).toBe(companyId);
+
+    const stats = await service.getContactListStats();
+    expect(stats.success).toBe(true);
+    expect(stats.data!.with_email).toBe(1);
+    expect(stats.data!.with_company).toBe(1);
+  });
+
+  test('EntityCacheService.refreshContactCache(contactId) works against the migration schema', async () => {
+    const {
+      EntityCacheService,
+    } = await import('../../src/services/kg/cache/EntityCacheService');
+    const {
+      createTransactionEnabledDatabaseWrapper,
+    } = await import('../helpers/facade-factory');
+
+    const contactId = await createTestContact({
+      first_name: 'John',
+      last_name: 'Smith',
+    });
+    const emailId = await createTestEmail('john.smith@example.com');
+    await createRelation(contactId, emailId, 'has_email', { is_primary: 1 });
+
+    const service = new EntityCacheService(
+      createTransactionEnabledDatabaseWrapper(db)
+    );
+    (service as any).initialized = true;
+
+    // Used to throw "table contact_list_cache has no column named updated_at"
+    const result = await service.refreshContactCache(contactId);
+    expect(result.success).toBe(true);
+
+    const entry = getCacheEntry(contactId);
+    expect(entry.primary_email).toBe('john.smith@example.com');
+    expect(entry.email_count).toBe(1);
+  });
+
+  test('service initialization fails loudly when the migration has not run', async () => {
+    const {
+      ContactListService,
+    } = await import('../../src/services/kg/contacts/ContactListService');
+
+    // Deliberately NOT using the facade-factory wrappers — they provision the
+    // migrated cache table as a test fixture, which is exactly what this test
+    // must simulate being absent.
+    const bareDb = new (require('better-sqlite3'))(':memory:');
+    const bareWrapper = {
+      db: bareDb,
+      prepare: (sql: string) => bareDb.prepare(sql),
+      exec: (sql: string) => bareDb.exec(sql),
+      isConnected: () => true,
+      initialize: async () => {},
+      shutdown: async () => {},
+    };
+    const service = new ContactListService(bareWrapper as any);
+
+    await expect(service.initialize()).rejects.toThrow(
+      /contact_list_cache table is missing/
+    );
+    bareDb.close();
+  });
+});

@@ -5,7 +5,7 @@
  */
 import * as React from 'react';
 import { useTranslation } from 'react-i18next';
-import { useToast } from '../../hooks/useToast';
+import { useToast } from '../../hooks/app/useToast';
 import { workflowContactClient } from '../../ipc/clients';
 
 interface TagScanStats {

@@ -36,7 +36,6 @@ import { registerAiHandlers } from './migrated/aiHandlers';
 import { registerAiProviderHandlers } from './migrated/aiProviderHandlers';
 import { registerSystemHandlers as registerSystemHandlersFactory } from './migrated/systemHandlers';
 import { registerUpdateHandlers } from './migrated/updateHandlers';
-import { registerMetricsHandlers } from './migrated/metricsHandlers';
 import { registerCompanyHandlers } from './migrated/companyHandlers';
 import { registerConnectorHandlers } from './migrated/connectorHandlers';
 import { registerBulkImportHandlers } from './migrated/bulkImportHandlers';
@@ -209,12 +208,6 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Update handlers', factory, registerUpdateHandlers, services);
-  registerAndLog(
-    'Metrics handlers',
-    factory,
-    registerMetricsHandlers,
-    services
-  );
   registerAndLog(
     'Network handlers',
     factory,

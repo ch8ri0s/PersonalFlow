@@ -1,5 +1,5 @@
 ---
-epicNumber: 46
+epicNumber: 60
 title: 'Parallel Connector Plugin & On-Demand Contact Research'
 status: 'draft'
 dependencies:
@@ -7,14 +7,14 @@ dependencies:
 relatedEpics:
   - 6 # Privacy, Security & Data Sovereignty — consent/audit patterns this epic extends
   - 12 # LinkedIn Enrichment — adjacent enrichment concept (public-data API)
-  - 15 # Activity Center — research task cards (Story 46.5)
+  - 15 # Activity Center — research task cards (Story 60.5)
   - 24 # Premium Feature Licensing — candidate premium feature; design must not preclude gating
   - 47 # VIP Job-Change Monitoring — consumes this epic's foundation stories
 sourceFile: 'archive/epics-parallel-enrichment.md (authored 2026-06-10 from Parallel.ai cost/benefit review + three-round elicitation: Shark Tank, Critical Perspective, Red Team)'
 authoredAt: '2026-06-10'
 ---
 
-## Epic 46: Parallel Connector Plugin & On-Demand Contact Research
+## Epic 60: Parallel Connector Plugin & On-Demand Contact Research
 
 Users can connect Parallel.ai with explicit consent and, with one click from a contact's profile, commission cited web research on that contact — previewing exactly what data is sent and what it costs, then reviewing results as accept/dismiss suggestions before anything touches the Knowledge Graph. Ships the shared Parallel connector plugin (API-key auth, consent gate, audit, cost ledger + spend cap) as its enabling stories, following the Epic 34 plugin-core precedent.
 
@@ -64,7 +64,7 @@ FR-PE18: Users can set a monthly spend cap for the Parallel integration; outboun
 
 ---
 
-### Story 46.1: Connect Parallel.ai with Explicit Consent
+### Story 60.1: Connect Parallel.ai with Explicit Consent
 
 As a privacy-conscious PersonalFLOW user,
 I want to connect my own Parallel.ai API key through an explicit, fully-disclosed consent flow,
@@ -104,14 +104,14 @@ So that web research capability exists only when I have deliberately enabled it 
 
 ---
 
-### Story 46.2: Cost Ledger & Monthly Spend Cap
+### Story 60.2: Cost Ledger & Monthly Spend Cap
 
 As a cost-conscious user,
 I want every Parallel API call priced into a local ledger with a monthly spend cap I control,
 So that web research can never generate surprise costs — the cap is a hard guard, not a dashboard.
 
 **FRs covered:** FR-PE17 (ledger foundation + display), FR-PE18 (cap setting + hard block)
-**Depends on:** Story 46.1 (plugin + settings section exist)
+**Depends on:** Story 60.1 (plugin + settings section exist)
 
 **Acceptance Criteria:**
 
@@ -136,14 +136,14 @@ So that web research can never generate surprise costs — the cap is a hard gua
 
 ---
 
-### Story 46.3: "Research this Contact" — Preview, Send, and Track
+### Story 60.3: "Research this Contact" — Preview, Send, and Track
 
 As a user preparing to meet a contact,
 I want to commission cited web research on that contact with a full preview of what is sent and what it costs,
 So that I get a meeting-ready brief without ever sharing more than I explicitly approved.
 
 **FRs covered:** FR-PE5 (write-ahead outbound-call audit), FR-PE6, FR-PE7, FR-PE8
-**Depends on:** Story 46.1 (connection + consent), Story 46.2 (ledger + cap)
+**Depends on:** Story 60.1 (connection + consent), Story 60.2 (ledger + cap)
 
 **Acceptance Criteria:**
 
@@ -164,7 +164,7 @@ So that I get a meeting-ready brief without ever sharing more than I explicitly 
 **Given** the user confirms the preview
 **When** the request executes
 **Then** a write-ahead audit intent entry is recorded BEFORE the network call and a completion entry after, each recording the actual transmitted field list (FR-PE5)
-**And** the cap check + ledger entry from Story 46.2 gate the send (FR-PE17, FR-PE18)
+**And** the cap check + ledger entry from Story 60.2 gate the send (FR-PE17, FR-PE18)
 
 **Given** the Task API responds
 **When** the response is processed
@@ -174,18 +174,18 @@ So that I get a meeting-ready brief without ever sharing more than I explicitly 
 
 **Given** a research task is running
 **When** the user keeps the dialog open
-**Then** task lifecycle states (queued / running / complete / failed) are shown in-dialog (Activity Center integration arrives in Story 46.5)
+**Then** task lifecycle states (queued / running / complete / failed) are shown in-dialog (Activity Center integration arrives in Story 60.5)
 
 ---
 
-### Story 46.4: Review Research Results as Suggestions
+### Story 60.4: Review Research Results as Suggestions
 
 As a user who commissioned research,
 I want results to arrive as per-field suggestions with citations and confidence,
 So that nothing enters my Knowledge Graph without my explicit field-by-field acceptance.
 
 **FRs covered:** FR-PE9, FR-PE10, go/no-go acceptance-rate metric
-**Depends on:** Story 46.3 (research results exist)
+**Depends on:** Story 60.3 (research results exist)
 
 **Acceptance Criteria:**
 
@@ -218,14 +218,14 @@ So that nothing enters my Knowledge Graph without my explicit field-by-field acc
 
 ---
 
-### Story 46.5: Research Tasks in the Activity Center
+### Story 60.5: Research Tasks in the Activity Center
 
 As a user running research in the background,
 I want research tasks visible in the Activity Center,
 So that I can track, retry, or navigate to results without keeping a dialog open.
 
 **FRs covered:** FR-PE11 (designated de-scope valve — fast-follow eligible if the epic exceeds ~7 stories)
-**Depends on:** Story 46.3 (research task lifecycle exists)
+**Depends on:** Story 60.3 (research task lifecycle exists)
 
 **Acceptance Criteria:**
 
@@ -243,4 +243,4 @@ So that I can track, retry, or navigate to results without keeping a dialog open
 
 **Given** the Activity Center is unavailable or the story is de-scoped to fast-follow
 **When** research runs
-**Then** the in-dialog progress from Story 46.3 remains fully functional as the fallback
+**Then** the in-dialog progress from Story 60.3 remains fully functional as the fallback

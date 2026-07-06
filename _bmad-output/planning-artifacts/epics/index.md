@@ -48,10 +48,12 @@ epic36AddedAt: '2026-03-29'
 epic36Summary: 'Apple Contacts Plugin Extraction — DEFERRED to Phase 2, deepest coupling'
 epic37AddedAt: '2026-03-29'
 epic37Summary: 'Outlook 365 Integration Plugin — new plugin from day one, Microsoft Graph API'
-epic46AddedAt: '2026-06-10'
-epic46Summary: 'Parallel Connector Plugin & On-Demand Contact Research — first PII-to-cloud integration, BYOK api_key, consent-gated, payload chokepoint, cost ledger + spend cap, research as reviewable suggestions'
+epic46AddedAt: '2026-06-17'
+epic46Summary: 'Email Metadata Tag-Based Linking (Subject + To + CC) — email header envelope contract, subject→tag matcher, tagged_with participant suggestions, co-occurrence anchor, new-tag promotion, suggestions-inbox filter, per-tag opt-out/denylist, undo + provenance audit (8 stories)'
 epic47AddedAt: '2026-06-10'
 epic47Summary: 'VIP Job-Change Monitoring (Parallel) — watchlist-scoped standing detection, mechanism validation spike (Monitor API vs Task-API batch), career-history updates via suggestions'
+epic60AddedAt: '2026-06-10'
+epic60Summary: 'Parallel Connector Plugin & On-Demand Contact Research — first PII-to-cloud integration, BYOK api_key, consent-gated, payload chokepoint, cost ledger + spend cap, research as reviewable suggestions (renumbered from Epic 46 on 2026-07-06 to resolve a number collision with Email Metadata Tag-Based Linking)'
 ---
 
 # PersonalFlow — Epic Breakdown (Index)
@@ -434,7 +436,7 @@ The following requirement sets came from supplemental epic files. Their full tex
 
 18 functional requirements (`FR-PE1` … `FR-PE18`) covering: BYOK api_key connection with consent gate and plain-language disclosure (FR-PE1–FR-PE4), write-ahead audit of consent changes and every outbound call with transmitted field list (FR-PE5), user-initiated "Research this contact" with preview-before-send and fixed v1 structured output schema (FR-PE6–FR-PE8), research results as per-field reviewable suggestions with provenance + citations (FR-PE9–FR-PE10), Activity Center visibility (FR-PE11), VIP watchlist-scoped job-change monitoring with lifecycle-safe watches (FR-PE12–FR-PE14), career-history updates via works_at/formerly_at on acceptance (FR-PE15), pause/resume (FR-PE16), cost ledger (FR-PE17), and a hard monthly spend cap with atomic check and watch auto-pause (FR-PE18). 11 NFRs covering contract-tested payload-minimization chokepoint (name/company/title/public-profile-URL only), per-action intent, key confinement to main process, offline degradation, untrusted-response handling (closed Zod schema, plain-text rendering, https-only citations), plugin isolation, i18n/a11y, naming boundary, and battery-friendly polling. First PII-to-cloud integration; preserves FR71's spirit via explicit enablement + per-action intent, never background bulk enrichment.
 
-→ Authored 2026-06-10 from Parallel.ai cost/benefit review + three-round elicitation (Shark Tank, Critical Perspective, Red Team). Full inventory: `archive/epics-parallel-enrichment.md`. Per-epic FR text inline in `epic-46-parallel-contact-research.md` (FR-PE1–11, 17, 18 + all NFRs) and `epic-47-job-change-monitoring.md` (FR-PE12–16, scoped 17/18). Epic 47 depends on Epic 46 foundation stories only; rollout gated by Epic 46's local acceptance-rate metric.
+→ Authored 2026-06-10 from Parallel.ai cost/benefit review + three-round elicitation (Shark Tank, Critical Perspective, Red Team). Full inventory: `archive/epics-parallel-enrichment.md`. Per-epic FR text inline in `epic-60-parallel-contact-research.md` (FR-PE1–11, 17, 18 + all NFRs) and `epic-47-job-change-monitoring.md` (FR-PE12–16, scoped 17/18). Epic 47 depends on Epic 60 foundation stories only; rollout gated by Epic 46's local acceptance-rate metric.
 
 ---
 
@@ -520,11 +522,12 @@ The following requirement sets came from supplemental epic files. Their full tex
 ### Semantic Intelligence
 
 - [Epic 45: Semantic Embedding Substrate + Dedup MVP](./epic-45-semantic-embedding-substrate.md) — _draft_ (6 stories, event bus + provider abstraction + dedup integration + backfill + cleanup; depends on Epic 02 substrate + Epic 04 consumer)
+- [Epic 46: Email Metadata Tag-Based Linking (Subject + To + CC)](./epic-46-email-metadata-tag-linking.md) — _draft_ (8 stories; subject→tag matcher, tagged_with suggestions, co-occurrence anchor, new-tag promotion, inbox filter, opt-out/denylist, undo + provenance audit)
 
 ### Web Enrichment Track (Parallel)
 
-- [Epic 46: Parallel Connector Plugin & On-Demand Contact Research](./epic-46-parallel-contact-research.md) — _draft_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped)
-- [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _draft_ (5 stories; mechanism validation spike first, depends on Epic 46 foundation stories only)
+- [Epic 60: Parallel Connector Plugin & On-Demand Contact Research](./epic-60-parallel-contact-research.md) — _draft_ (5 stories with BDD ACs authored 2026-06-10; BYOK, consent-gated, cost-capped; renumbered from Epic 46)
+- [Epic 47: VIP Job-Change Monitoring (Parallel)](./epic-47-job-change-monitoring.md) — _draft_ (5 stories; mechanism validation spike first, depends on Epic 60 foundation stories only)
 - [Epic 48: Two-Tier Relation Wiring (Structural vs Inference)](./epic-48-two-tier-relation-wiring.md) — _draft_ (5 stories; deterministic no-LLM structural tier + gated inference tier + provenance + backfill; authored 2026-06-14 from gbrain analysis)
 - [Epic 49: Profile Gap Analysis — What the Graph Does Not Know](./epic-49-profile-gap-analysis.md) — _draft_ (5 stories; deterministic-first gapAnalysis + rollup + Profile Gaps panel + dismiss/snooze + "What to Fix"; feeds MCP Story 32.8; authored 2026-06-14 from gbrain analysis)
 

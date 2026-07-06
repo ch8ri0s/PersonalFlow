@@ -1,7 +1,7 @@
 ---
 epicNumber: 37
 title: 'Outlook 365 Integration Plugin'
-status: 'draft'
+status: 'superseded' # retired 2026-07-06 — folded into Epic 54 (Outlook Contacts Sync, Graph-only per NFR-AR9). 37.2's People-vs-Mail-API ADR is answered by Epic 54's Graph delta mandate; 54.1 stands up the plugin + OAuth this epic proposed.
 dependencies: []
 sourceFile: 'epics.md'
 ---

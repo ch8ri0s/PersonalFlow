@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 56 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 57 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -531,10 +531,10 @@ development_status:
   epic-56-retrospective: optional
 
   # Epic 57: Capture Health & Diagnostics (3 stories)
-  epic-57: backlog
-  57-1-extraction-source-telemetry-and-queue-loss-warnings: backlog
-  57-2-diagnostics-panel: backlog
-  57-3-one-linkedin-dom-extractor: backlog
+  epic-57: in-progress
+  57-1-extraction-source-telemetry-and-queue-loss-warnings: ready-for-dev
+  57-2-diagnostics-panel: ready-for-dev
+  57-3-one-linkedin-dom-extractor: ready-for-dev
   epic-57-retrospective: optional
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes

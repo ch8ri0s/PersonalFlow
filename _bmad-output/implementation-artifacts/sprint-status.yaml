@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 50 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 56 stories created (ready-for-dev)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -524,10 +524,10 @@ development_status:
   epic-55-retrospective: optional
 
   # Epic 56: Queryable Career History (3 stories)
-  epic-56: backlog
-  56-1-temporal-columns-decided-and-enforced: backlog
-  56-2-asof-date-employment-queries: backlog
-  56-3-career-history-backfill-from-extracted-experiences: backlog
+  epic-56: in-progress
+  56-1-temporal-columns-decided-and-enforced: ready-for-dev
+  56-2-asof-date-employment-queries: ready-for-dev
+  56-3-career-history-backfill-from-extracted-experiences: ready-for-dev
   epic-56-retrospective: optional
 
   # Epic 57: Capture Health & Diagnostics (3 stories)

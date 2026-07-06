@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # story-creation loop: Epic 55 stories created (ready-for-dev)
+last_updated: 2026-07-06 # story-creation loop: Epic 54 stories created (batch 50-59 complete)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -506,11 +506,11 @@ development_status:
   epic-53-retrospective: optional
 
   # Epic 54: Outlook Contacts Sync (4 stories)
-  epic-54: backlog
-  54-1-connect-a-microsoft-365-account: backlog
-  54-2-per-folder-delta-sync-into-the-engine: backlog
-  54-3-resync-first-hardening-and-photos: backlog
-  54-4-outlook-write-back: backlog
+  epic-54: in-progress
+  54-1-connect-a-microsoft-365-account: ready-for-dev
+  54-2-per-folder-delta-sync-into-the-engine: ready-for-dev
+  54-3-resync-first-hardening-and-photos: ready-for-dev
+  54-4-outlook-write-back: ready-for-dev
   epic-54-retrospective: optional
 
   # Epic 55: Freshness Cockpit (6 stories)

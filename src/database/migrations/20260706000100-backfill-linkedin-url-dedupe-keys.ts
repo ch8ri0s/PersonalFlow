@@ -79,6 +79,41 @@ interface ContactRow {
   properties: string | null;
 }
 
+type RowOutcome = 'updated' | 'skipped';
+
+/**
+ * Backfill one Contact row: compute its `linkedin_url_key` from the canonical
+ * URL and merge it into `dedupe_keys`. Returns 'skipped' for unparseable
+ * properties, a non-profile / invalid URL (no key), or an already-current key
+ * (idempotent no-op); 'updated' when a new key was written. Extracted from the
+ * batch loop to keep cognitive complexity low.
+ */
+function backfillRow(
+  row: ContactRow,
+  updateStmt: Database.Statement
+): RowOutcome {
+  let props: Record<string, unknown>;
+  try {
+    props = row.properties ? JSON.parse(row.properties) : {};
+  } catch {
+    return 'skipped';
+  }
+
+  const canonical = normalizeLinkedInUrlOrNull(props.linkedin_url);
+  const key = canonical ? generateDedupeKey(canonical) : '';
+  if (!key) return 'skipped'; // non-profile / invalid URL — never write an empty key
+
+  const existing =
+    props.dedupe_keys && typeof props.dedupe_keys === 'object'
+      ? (props.dedupe_keys as Record<string, unknown>)
+      : {};
+  if (existing.linkedin_url_key === key) return 'skipped'; // already current — idempotent
+
+  props.dedupe_keys = { ...existing, linkedin_url_key: key };
+  updateStmt.run(JSON.stringify(props), row.id);
+  return 'updated';
+}
+
 export function up(db: Database.Database): void {
   console.log('[backfill-linkedin-url-dedupe-keys] starting...');
 
@@ -106,33 +141,11 @@ export function up(db: Database.Database): void {
 
     for (const row of rows) {
       processed++;
-      let props: Record<string, unknown>;
-      try {
-        props = row.properties ? JSON.parse(row.properties) : {};
-      } catch {
+      if (backfillRow(row, updateStmt) === 'updated') {
+        updated++;
+      } else {
         skipped++;
-        continue;
       }
-
-      const canonical = normalizeLinkedInUrlOrNull(props.linkedin_url);
-      const key = canonical ? generateDedupeKey(canonical) : '';
-      if (!key) {
-        skipped++; // non-profile / invalid URL — never write an empty key
-        continue;
-      }
-
-      const existing =
-        props.dedupe_keys && typeof props.dedupe_keys === 'object'
-          ? (props.dedupe_keys as Record<string, unknown>)
-          : {};
-      if (existing.linkedin_url_key === key) {
-        skipped++; // already current — idempotent no-op
-        continue;
-      }
-
-      props.dedupe_keys = { ...existing, linkedin_url_key: key };
-      updateStmt.run(JSON.stringify(props), row.id);
-      updated++;
     }
 
     offset += BATCH_SIZE;

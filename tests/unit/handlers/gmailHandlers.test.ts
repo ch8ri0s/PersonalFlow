@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import { registerGmailHandlers } from '../../../src/plugins/gmail/handlers/gmailHandlers';
-import type { Services } from '../../../src/types/serviceManager';
+import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/handler-services.types';
 import { logger } from '../../../src/utils/logger';
 
 // Mock dependencies
@@ -52,7 +52,7 @@ vi.mock('../../../src/services/kg/workflows/SuggestionApprovalService', () => {
 
 describe('Gmail IPC Handlers - Factory Pattern', () => {
   let factory: IPCHandlerFactory;
-  let mockServices: Services;
+  let mockServices: GmailHandlerServices;
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
@@ -89,6 +89,15 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         create: vi.fn().mockResolvedValue({ id: 'suggestion-1' }),
         dismiss: vi.fn().mockResolvedValue(true),
       } as any,
+      secureStorage: {
+        setPassword: vi.fn().mockResolvedValue(undefined),
+        getPassword: vi.fn().mockResolvedValue(null),
+        deletePassword: vi.fn().mockResolvedValue(undefined),
+      } as any,
+      gmailScanService: null as any,
+      kgRelationshipService: null as any,
+      activityRegistryService: null,
+      db: null,
     };
   });
 
@@ -683,6 +692,48 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
           disconnected_at: expect.any(Date),
         })
       );
+
+      // Verify the keychain OAuth token blob was deleted in the fallback path
+      expect(mockServices.secureStorage!.deletePassword).toHaveBeenCalledWith(
+        'personalflow-gmail-oauth',
+        'integration-to-disconnect'
+      );
+    });
+
+    it('should complete fallback disconnect even when keychain deletion fails', async () => {
+      const mockIntegration = {
+        id: 'integration-to-disconnect',
+        type: 'Integration',
+        properties: { provider: 'gmail' },
+      };
+
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValueOnce({
+          success: true,
+          data: { entities: [mockIntegration] },
+        })
+        .mockResolvedValueOnce({ success: true, data: { entities: [] } });
+
+      mockServices.kgEntityService!.updateEntity = vi.fn().mockResolvedValue({
+        success: true,
+      });
+
+      mockServices.secureStorage!.deletePassword = vi
+        .fn()
+        .mockRejectedValue(new Error('keychain unavailable'));
+
+      // Remove gmailService to trigger fallback path
+      mockServices.gmailService = undefined as any;
+
+      registerGmailHandlers(factory, mockServices);
+      const handler = registeredHandlers.get('gmail:disconnect').handler;
+
+      const result = await handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.disconnected).toBe(true);
+      expect(mockServices.secureStorage!.deletePassword).toHaveBeenCalled();
     });
   });
 

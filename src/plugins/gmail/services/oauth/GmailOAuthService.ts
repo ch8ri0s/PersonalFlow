@@ -36,6 +36,7 @@ import {
   generateCodeVerifier,
   generateSecureToken,
   getGmailUserInfo,
+  isAccessTokenExpiring,
   performGmailTokenRefresh,
 } from './gmailOAuthHelpers';
 import type { OAuthTokens } from './gmailOAuthTypes';
@@ -49,13 +50,15 @@ import {
 } from './gmailOAuthEntities';
 
 export class GmailOAuthService {
-  private entityService: EntityService;
-  private secureStorage: SecureStorage;
-  private redirectHandler: OAuthRedirectHandler;
+  private readonly entityService: EntityService;
+  private readonly secureStorage: SecureStorage;
+  private readonly redirectHandler: OAuthRedirectHandler;
   private readonly oauthStateStore: GmailOAuthStateStore;
   private readonly tokenStore: GmailOAuthTokenStore;
-  private refreshPromise: Map<string, Promise<ServiceResult<OAuthTokens>>> =
-    new Map();
+  private readonly refreshPromise: Map<
+    string,
+    Promise<ServiceResult<OAuthTokens>>
+  > = new Map();
 
   constructor(
     entityService: EntityService,
@@ -411,11 +414,8 @@ export class GmailOAuthService {
       }
 
       if (tokens.expires_at) {
-        const expiresAt = new Date(tokens.expires_at);
-        const now = new Date();
-
-        // Token is expired if it expires within the next 5 minutes
-        return expiresAt.getTime() > now.getTime() + 5 * 60 * 1000;
+        // Treat a token inside the shared expiry buffer as already expired.
+        return !isAccessTokenExpiring(tokens.expires_at);
       }
 
       // If no expiration date, assume valid
@@ -524,9 +524,12 @@ export class GmailOAuthService {
         throw new Error('No tokens found in keychain');
       }
 
-      // Check if token needs refresh: expired, or no expiry info but refresh_token available
+      // Check if token needs refresh: at/inside the shared expiry buffer, or
+      // no expiry info but a refresh_token is available to mint a new one.
+      // The buffer mirrors isAuthenticated so a token with seconds left is
+      // refreshed here instead of being handed to the API and 401ing mid-call.
       const needsRefresh = tokens.expires_at
-        ? new Date() > new Date(tokens.expires_at)
+        ? isAccessTokenExpiring(tokens.expires_at)
         : !!tokens.refresh_token;
       if (needsRefresh) {
         // Deduplicate concurrent refresh calls for the same integration

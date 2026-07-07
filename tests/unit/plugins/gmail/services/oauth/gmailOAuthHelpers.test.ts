@@ -174,6 +174,22 @@ describe('exchangeCodeForTokens', () => {
     const body = fetchMock.mock.calls[0][1].body as string;
     expect(body).not.toContain('client_secret=');
   });
+
+  it('defaults expires_in to 3600s and sets expires_at when Google omits expires_in', async () => {
+    const before = Date.now();
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: async () => ({ access_token: 'a', token_type: 'Bearer' }),
+    });
+    const tokens = await exchangeCodeForTokens('c', baseConfig, 'v');
+    expect(tokens.expires_in).toBe(3600);
+    expect(tokens.expires_at).toBeInstanceOf(Date);
+    const expiresAtMs = (tokens.expires_at as Date).getTime();
+    expect(expiresAtMs).toBeGreaterThanOrEqual(before + 3600 * 1000);
+    expect(expiresAtMs).toBeLessThanOrEqual(Date.now() + 3600 * 1000 + 100);
+  });
 });
 
 describe('getGmailUserInfo', () => {
@@ -304,14 +320,21 @@ describe('performGmailTokenRefresh', () => {
     expect(expiresAtMs).toBeLessThanOrEqual(Date.now() + 1234 * 1000 + 100);
   });
 
-  it('leaves expires_at undefined when Google does not return expires_in', async () => {
+  it('defaults expires_in to 3600s and computes expires_at when Google omits expires_in', async () => {
+    // A missing expires_in used to leave expires_at undefined, which made the
+    // token look like it "needs refresh" on every call (refresh storm). We now
+    // synthesize Google's standard 1h TTL so a single refresh is trusted.
+    const before = Date.now();
     fetchMock.mockResolvedValueOnce({
       ok: true,
       json: async () => ({ access_token: 'a', token_type: 'Bearer' }),
     });
     const result = await performGmailTokenRefresh('rt', baseConfig);
-    expect(result.expires_at).toBeUndefined();
-    expect(result.expires_in).toBeUndefined();
+    expect(result.expires_in).toBe(3600);
+    expect(result.expires_at).toBeInstanceOf(Date);
+    const expiresAtMs = (result.expires_at as Date).getTime();
+    expect(expiresAtMs).toBeGreaterThanOrEqual(before + 3600 * 1000);
+    expect(expiresAtMs).toBeLessThanOrEqual(Date.now() + 3600 * 1000 + 100);
   });
 
   it("falls back token_type to 'Bearer' when Google omits it", async () => {

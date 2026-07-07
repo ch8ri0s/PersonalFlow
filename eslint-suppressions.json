@@ -124,11 +124,6 @@
       "count": 6
     }
   },
-  "src/plugins/apple-contacts/connector/AppleContactsConnector.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
   "src/plugins/apple-contacts/native/AppleScriptTemplates.ts": {
     "unicorn/prefer-string-raw": {
       "count": 1
@@ -197,11 +192,6 @@
       "count": 2
     }
   },
-  "src/plugins/apple-contacts/services/AppleContactsSyncService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 6
-    }
-  },
   "src/plugins/apple-contacts/services/ConflictDetectionService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 3
@@ -240,11 +230,6 @@
       "count": 1
     }
   },
-  "src/plugins/gmail/handlers/gmailHandlers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 3
-    }
-  },
   "src/plugins/gmail/scanning/GmailScanAdapter.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 3
@@ -273,11 +258,6 @@
       "count": 1
     }
   },
-  "src/plugins/gmail/services/oauth/GmailOAuthService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 4
-    }
-  },
   "src/plugins/linkedin/LinkedInConnector.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
@@ -286,11 +266,6 @@
   "src/plugins/linkedin/server/linkedinApiHandlers.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
-    }
-  },
-  "src/plugins/linkedin/server/linkedinApiServer.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
     }
   },
   "src/renderer/services/FrontendLogger.ts": {

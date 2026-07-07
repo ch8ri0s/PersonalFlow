@@ -32,6 +32,36 @@ const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
 /**
+ * Refresh a token this long before its `expires_at`. Refreshing early keeps
+ * a token that is seconds from death out of a live Gmail/Calendar request
+ * (which would 401 mid-flight). Shared by `isAuthenticated` and
+ * `getValidAccessToken` so their expiry verdicts cannot drift apart.
+ */
+export const TOKEN_EXPIRY_BUFFER_MS = 5 * 60 * 1000;
+
+/**
+ * Google's standard access-token lifetime. Used to synthesize `expires_at`
+ * when a token response omits `expires_in` (rare, but seen). Without it a
+ * no-expiry token would be treated as "needs refresh" on every call and
+ * trigger one network refresh per API request. Defaulting here means a
+ * single refresh mints a token the expiry math can then trust.
+ */
+export const DEFAULT_TOKEN_EXPIRY_SECONDS = 3600;
+
+/**
+ * True when a stored token is at or inside the {@link TOKEN_EXPIRY_BUFFER_MS}
+ * window before its `expires_at` (or already past it). A token with no
+ * `expires_at` returns false here — the caller decides how to treat unknown
+ * expiry based on refresh_token availability.
+ */
+export function isAccessTokenExpiring(expires_at?: Date | string): boolean {
+  if (!expires_at) {
+    return false;
+  }
+  return new Date(expires_at).getTime() <= Date.now() + TOKEN_EXPIRY_BUFFER_MS;
+}
+
+/**
  * Build the Gmail OAuth config from optional caller-provided credentials,
  * falling back to `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` from
  * `process.env`. Either source can fill in any individual field.
@@ -180,14 +210,15 @@ export async function exchangeCodeForTokens(
 
   const tokens = await response.json();
 
+  // Default a missing expires_in to Google's standard TTL so expires_at is
+  // always set; otherwise a no-expiry token forces a refresh on every call.
+  const expires_in = tokens.expires_in ?? DEFAULT_TOKEN_EXPIRY_SECONDS;
   return {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token,
     token_type: tokens.token_type || 'Bearer',
-    expires_in: tokens.expires_in,
-    expires_at: tokens.expires_in
-      ? new Date(Date.now() + tokens.expires_in * 1000)
-      : undefined,
+    expires_in,
+    expires_at: new Date(Date.now() + expires_in * 1000),
     scope: tokens.scope,
   };
 }
@@ -281,14 +312,15 @@ export async function performGmailTokenRefresh(
 
   const tokens = await response.json();
 
+  // Default a missing expires_in to Google's standard TTL so expires_at is
+  // always set; otherwise a no-expiry token forces a refresh on every call.
+  const expires_in = tokens.expires_in ?? DEFAULT_TOKEN_EXPIRY_SECONDS;
   return {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token || refresh_token,
     token_type: tokens.token_type || 'Bearer',
-    expires_in: tokens.expires_in,
-    expires_at: tokens.expires_in
-      ? new Date(Date.now() + tokens.expires_in * 1000)
-      : undefined,
+    expires_in,
+    expires_at: new Date(Date.now() + expires_in * 1000),
     scope: tokens.scope,
   };
 }

@@ -4,6 +4,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
+import {
+  emptyChanges,
+  fetchChangesWithFallback,
+  parseHelperChangeResult,
+  type HelperChangeResult,
+  type MacContactsChanges,
+} from './helpers/change-history';
 
 export interface MacContactsStatus {
   platform: NodeJS.Platform;
@@ -27,6 +34,13 @@ export interface MacContactRecord {
     is_primary?: boolean;
   }>;
 }
+
+// Change-history wire types + mapping live in ./helpers/change-history
+// (pinned to the Swift helper's ChangeResult/ChangeEvent structs).
+export type {
+  MacContactsChangeEvent,
+  MacContactsChanges,
+} from './helpers/change-history';
 
 interface RpcRequest {
   id: string;
@@ -400,23 +414,36 @@ export class MacContactsBridge {
     }
   }
 
-  async getChanges(sinceToken?: string): Promise<{
-    contacts: MacContactRecord[];
-    deletes: string[];
-    nextToken?: string;
-  }> {
-    if (!(await this.getStatus()).authorized)
-      return { contacts: [], deletes: [] };
-    try {
-      const result = await this.call<{
-        contacts: MacContactRecord[];
-        deletes: string[];
-        nextToken?: string;
-      }>('getChanges', { sinceToken });
-      return result || { contacts: [], deletes: [] };
-    } catch {
-      return { contacts: [], deletes: [] };
-    }
+  /**
+   * Fetch contact changes from the Swift helper.
+   *
+   * Wire contract (source of truth: `handleGetChanges` in
+   * native/mac/ContactsHelper/Sources/main.swift):
+   * - Request param is `token` (base64 archived CNChangeHistory token).
+   *   No/empty token makes the helper perform a full sync.
+   * - Response carries the NEW token in `token` (not `nextToken`), plus
+   *   `full_sync`, `changes` (incremental) and `contacts` (full sync).
+   *
+   * If the helper rejects an incremental request (expired/invalid token,
+   * `CNChangeHistoryFetchRequest` unavailable on the OS), retry once without
+   * a token so the helper answers with a clean full resync.
+   */
+  async getChanges(sinceToken?: string): Promise<MacContactsChanges> {
+    if (!(await this.getStatus()).authorized) return emptyChanges();
+    return fetchChangesWithFallback({
+      fetch: (token) => this.fetchChanges(token),
+      sinceToken,
+    });
+  }
+
+  /** Single RPC round-trip for getChanges; maps the helper payload to the normalized shape. */
+  private async fetchChanges(sinceToken?: string): Promise<MacContactsChanges> {
+    const raw = await this.call<HelperChangeResult>(
+      'getChanges',
+      // Helper reads params["token"] — nil/empty means full sync.
+      sinceToken ? { token: sinceToken } : undefined
+    );
+    return parseHelperChangeResult(raw);
   }
 
   // New write capabilities for two-way sync

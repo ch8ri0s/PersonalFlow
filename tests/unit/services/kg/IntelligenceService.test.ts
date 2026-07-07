@@ -808,6 +808,52 @@ describe('IntelligenceService', () => {
     });
   });
 
+  describe('enrichLinkedInProfile chat gate (#593)', () => {
+    // Regression for issue #593: getAIStatus().available is true whenever the
+    // active provider serves embeddings/extraction, even when chat() would
+    // throw (TransformersProvider chat is unimplemented until #565; cloud
+    // mode may lack a registry/API key). The enrichment gate must ALSO
+    // consult canChat() so it degrades to a typed provider_unavailable
+    // instead of reporting available and then throwing from chat().
+
+    beforeEach(() => {
+      mockAIProvider.getAIStatus = vi.fn().mockResolvedValue({
+        available: true,
+        provider: 'transformers',
+        degradedFeatures: [],
+        lastCheckedAt: null,
+        providerDetails: {},
+      });
+    });
+
+    it('returns provider_unavailable (never calls chat) when chat is not servable despite AI being available', async () => {
+      mockAIProvider.canChat = vi.fn().mockResolvedValue(false);
+
+      const result = await intelligenceService.enrichLinkedInProfile({
+        visibleText: 'Grace Hopper — Rear Admiral at US Navy',
+      });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('provider_unavailable');
+      expect(mockAIProvider.canChat).toHaveBeenCalled();
+      expect(mockAIProvider.chat).not.toHaveBeenCalled();
+    });
+
+    it('proceeds to chat when the chat capability is servable', async () => {
+      mockAIProvider.canChat = vi.fn().mockResolvedValue(true);
+
+      const result = await intelligenceService.enrichLinkedInProfile({
+        visibleText: 'Grace Hopper — Rear Admiral at US Navy',
+      });
+
+      // The gate must let the request through to the model. Extraction may
+      // still fail on response parsing, but it must never fail with the
+      // gate's provider_unavailable code.
+      expect(mockAIProvider.chat).toHaveBeenCalled();
+      expect(result.error).not.toBe('provider_unavailable');
+    });
+  });
+
   describe('Relationship Inference', () => {
     it('should infer email relationships', async () => {
       const entity: Entity = {

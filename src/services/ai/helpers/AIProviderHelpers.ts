@@ -4,8 +4,9 @@
  * Extracted to reduce AIProviderManager.ts file size and complexity
  */
 
-import type { AIMode, AIProvider } from '../types';
+import type { AIMode, AIProvider, Message } from '../types';
 import { AIModeProviderUnavailableError } from '../types';
+import type { LLMTask } from '../llm-types';
 
 type ProviderAvailable = (name: string) => Promise<boolean>;
 
@@ -14,7 +15,11 @@ async function selectForMode(
   isProviderAvailable: ProviderAvailable
 ): Promise<string> {
   if (mode === 'local') return 'transformers';
-  if (mode === 'cloud') return 'transformers'; // chat uses LLMProviderRegistry
+  // mode='cloud': the active provider stays 'transformers' for the local-only
+  // pipelines (embeddings/extraction/dedup). Chat is served by the
+  // LLMProviderRegistry-selected cloud provider via AIProviderManager.chat()'s
+  // cloud branch (#593), not by the active provider.
+  if (mode === 'cloud') return 'transformers';
   // mode === 'ollama'
   const ollamaAvailable = await isProviderAvailable('ollama');
   if (!ollamaAvailable) {
@@ -54,8 +59,9 @@ async function selectForLegacy(
  * - mode='local'  → always 'transformers' (Transformers.js in-app SLM)
  * - mode='ollama' → 'ollama' if available, otherwise throws
  *   AIModeProviderUnavailableError (no silent cross-mode fallback)
- * - mode='cloud'  → 'transformers' for embeddings/extraction/dedup (chat is
- *   routed via LLMProviderRegistry separately, not through this manager)
+ * - mode='cloud'  → 'transformers' for embeddings/extraction/dedup; chat is
+ *   served by the LLMProviderRegistry-selected provider inside
+ *   AIProviderManager.chat() (#593), not by the active provider
  *
  * When `mode` is undefined, falls back to legacy `preferredProvider`
  * behavior (auto/transformers/ollama) for backward compatibility.
@@ -192,4 +198,69 @@ export async function cleanupProviders(
       }
     })
   );
+}
+
+/**
+ * Narrow structural port over LLMProviderRegistry — only what cloud-mode chat
+ * needs. Kept structural (no import of the registry class) so
+ * AIProviderManager stays module-independent from LLMProviderRegistry
+ * (Story 29.1 invariant, asserted by LLMProviderRegistry.test 6.14).
+ */
+export interface LLMRegistryChatPort {
+  /** Returns a "provider:model" id, null (route to in-app SLM), or throws
+   *  AIModeProviderUnavailableError when the pinned mode cannot be served. */
+  selectModel(task: LLMTask): Promise<string | null>;
+  /** Returns a Vercel AI SDK LanguageModel for the given model id. */
+  getModel(modelId: string): unknown;
+}
+
+/**
+ * Whether a chat() call routed through the registry can be serviced right
+ * now (mode='cloud'). Never throws — selection failures (no API key, consent
+ * missing, registry not wired) all mean "not servable".
+ */
+export async function canChatViaRegistry(
+  registry: LLMRegistryChatPort | undefined
+): Promise<boolean> {
+  if (!registry) return false;
+  try {
+    return (await registry.selectModel('chat')) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Execute chat through the LLMProviderRegistry-selected provider (#593,
+ * mode='cloud'). Selection errors (AIModeProviderUnavailableError with
+ * no_api_key / consent_missing) propagate unchanged so callers get the typed,
+ * honest failure. `generateText` is imported lazily — same convention as
+ * ChatEnhancedExtraction — so this module stays light at load time.
+ */
+export async function chatViaRegistry(
+  registry: LLMRegistryChatPort,
+  messages: Message[]
+): Promise<string> {
+  const modelId = await registry.selectModel('chat');
+  if (!modelId) {
+    // selectModel returned null → registry thinks we should use the in-app
+    // SLM (its mode disagrees with the manager's). Fail honestly instead of
+    // silently rerouting across modes.
+    throw new AIModeProviderUnavailableError(
+      'cloud',
+      'unknown',
+      'LLMProviderRegistry did not select a cloud model for chat'
+    );
+  }
+  const model = registry.getModel(modelId);
+  const { generateText } = await import('ai');
+  type GenerateTextOptions = Parameters<typeof generateText>[0];
+  const result = await generateText({
+    model: model as GenerateTextOptions['model'],
+    messages: messages.map((m) => ({
+      role: m.role,
+      content: m.content,
+    })) as NonNullable<GenerateTextOptions['messages']>,
+  });
+  return result.text;
 }

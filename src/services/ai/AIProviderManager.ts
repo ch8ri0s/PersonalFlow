@@ -20,11 +20,15 @@ import type {
   AIStatus,
   ProviderCacheEntry,
 } from './types';
+import { AIModeProviderUnavailableError } from './types';
 import {
   selectActiveProviderName,
   executeWithFallback,
   initializeProviders,
   cleanupProviders,
+  canChatViaRegistry,
+  chatViaRegistry,
+  type LLMRegistryChatPort,
 } from './helpers/AIProviderHelpers';
 import { getAIConfigDefaults } from '../../config/ai.config';
 import type { SettingsService } from '../kg/SettingsService';
@@ -55,6 +59,13 @@ export class AIProviderManager {
   private lastCheckedAt: Date | null = null;
 
   private settingsService?: SettingsService;
+
+  /**
+   * Optional cloud chat backend (#593). Wired via setLLMRegistry() after the
+   * LLMProviderRegistry is constructed during startup. When absent,
+   * mode='cloud' chat reports canChat()=false and chat() fails fast.
+   */
+  private llmRegistry?: LLMRegistryChatPort;
 
   constructor(
     private db: IDatabaseAccess,
@@ -300,7 +311,11 @@ export class AIProviderManager {
   }
 
   /**
-   * Check if chat interface is supported by active provider
+   * @deprecated Reports only that the active provider *has* a chat method —
+   * NOT that a chat() call will succeed (TransformersProvider.chat() throws
+   * until #565, and cloud mode is served by the registry, which this never
+   * consults). Use the async {@link canChat} probe instead; Story 51.2 (AC6)
+   * decides this method's final fate. No production callers remain (#593).
    */
   supportsChatInterface(): boolean {
     const activeProvider = this.providers.get(this.activeProviderName);
@@ -310,17 +325,71 @@ export class AIProviderManager {
   }
 
   /**
-   * Chat using active provider.
+   * Wire the cloud chat backend (#593). The LLMProviderRegistry is
+   * constructed after this manager during startup (Story 29-1 ordering), so
+   * this uses setter injection and stays optional: without a registry,
+   * mode='cloud' chat honestly reports canChat()=false and chat() fails fast
+   * with a typed error.
+   */
+  setLLMRegistry(registry: LLMRegistryChatPort | null): void {
+    this.llmRegistry = registry ?? undefined;
+  }
+
+  /**
+   * Honest chat-capability signal (#593). True only when a chat() call made
+   * right now can actually be serviced:
+   * - mode='cloud'  → the LLMProviderRegistry can select a cloud model
+   *   (registry wired + API key + consent). Never throws.
+   * - other modes / legacy routing → the active provider implements chat AND
+   *   its own capability probe passes; providers without a probe fall back to
+   *   isAvailable(). TransformersProvider reports false until #565 lands, so
+   *   mode='local' is honestly chat-unavailable.
    *
-   * In mode='ollama' this routes to Ollama. In mode='local'/'cloud', chat
-   * flows through LLMProviderRegistry instead (not through AIProviderManager).
-   * Callers that land here in those modes hit the "not supported" branch.
+   * Consult this before calling chat() — getAIStatus().available covers the
+   * always-local pipelines (embeddings/extraction/dedup) and deliberately
+   * says nothing about chat.
+   */
+  async canChat(): Promise<boolean> {
+    if (this.config.mode === 'cloud') {
+      return canChatViaRegistry(this.llmRegistry);
+    }
+
+    const activeProvider = this.providers.get(this.activeProviderName);
+    if (!activeProvider || typeof activeProvider.chat !== 'function') {
+      return false;
+    }
+    if (activeProvider.canChat) {
+      return activeProvider.canChat();
+    }
+    return this.isProviderAvailable(this.activeProviderName);
+  }
+
+  /**
+   * Chat using the mode-appropriate backend (#593).
+   *
+   * - mode='ollama' → OllamaProvider (strict, no fallback)
+   * - mode='cloud'  → the LLMProviderRegistry-selected cloud provider; fails
+   *   fast with AIModeProviderUnavailableError when the registry is not
+   *   wired or cannot serve (no API key / consent)
+   * - mode='local'  → TransformersProvider.chat(), unimplemented until #565;
+   *   canChat() reports false so gated callers degrade instead of calling in
    *
    * Strict: no cross-mode fallback. Use executeWithFallback with an empty
    * `fallbackChain` to guarantee errors propagate instead of being silently
    * rerouted.
    */
   async chat(messages: Message[]): Promise<string> {
+    if (this.config.mode === 'cloud') {
+      if (!this.llmRegistry) {
+        throw new AIModeProviderUnavailableError(
+          'cloud',
+          'unknown',
+          'No cloud chat backend is wired (LLMProviderRegistry unavailable)'
+        );
+      }
+      return chatViaRegistry(this.llmRegistry, messages);
+    }
+
     const activeProvider = this.providers.get(this.activeProviderName);
     if (!activeProvider) {
       throw new Error('No active provider available');

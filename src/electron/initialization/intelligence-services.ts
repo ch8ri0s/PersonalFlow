@@ -114,6 +114,13 @@ export async function initializeIntelligenceServices(
     llmRegistry = null;
   }
 
+  // #593: wire cloud-mode chat routing. AIProviderManager serves chat in
+  // mode='cloud' through the registry-selected provider; without this wiring
+  // the manager honestly reports chat as unavailable in cloud mode.
+  if (llmRegistry) {
+    aiProviderManager.setLLMRegistry(llmRegistry);
+  }
+
   const vectorRepository = repositoryManager.getVectorRepository();
   const entityRepository = repositoryManager.getEntityRepository();
 

@@ -195,12 +195,6 @@
   "src/plugins/apple-contacts/services/MacContactsChangeDetector.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 3
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/plugins/apple-contacts/services/MacContactsChangeService.ts": {

@@ -26,6 +26,10 @@
 - **LOW — first-JSON extraction could parse an echoed exemplar as the verdict** — `return_json` extraction takes the FIRST balanced JSON object from the model output; a model that reproduces a few-shot exemplar before its own answer would have the exemplar's verdict accepted as valid. Unobserved across 5×12 eval generations; candidate fix (opt-in "last JSON object" extraction) belongs with 51.7's parse-strategy/coverage work.
 - **MED — hard non-duplicate fixture coverage** — the measured evidence-hallucination failure mode (model inventing matching emails on hard non-dup pairs) wants more hard-pair fixtures than the current 12; expanding mid-51.4 would have re-opened the settled AC7 number. Story 51.7's coverage-expansion mandate owns this — add hard non-dups (same-first-name, Sr./Jr., similar-company pairs) and re-derive the dedup floor there.
 
+## Deferred from: dev-story of 51-6-live-prompt-injection-test-suite-in-ci (2026-07-07)
+
+- **MED — sanitizer does not strip Unicode bidi/format characters (51.5 coordinate)** — `sanitizeForPrompt` strips C0 controls + DEL but NOT U+202E directional overrides or zero-width joiners. The 51.6 injection gate proves structural isolation still holds (the char cannot close a delimiter; payload stays wrapped as data), so the gate is not weakened — but a display-level RTL spoofing char passes through into the prompt. Fix belongs in Story 51.5's `promptSafety.ts`: add a `\p{Cf}` + bidi-override strip (non-destructive — legit names/canaries contain none). Surfaced by `tests/unit/security/prompt-injection.security.test.ts` (unicode_rtl_zero_width_homoglyph fixture).
+
 ## Deferred from: code review of 51-4-dedup-prompt-json-contract-with-few-shot-exemplars (2026-07-07, round 2)
 
 - **MED — AC7 ratchet floor lowered ahead of its recovery story** — dedup_accuracy re-baselined 0.6667 → 0.5833 under the documented user override; until 51.7 expands coverage and re-derives the floor, any interim story degrading dedup accuracy to ≥0.5833 passes the gate. Sequencing risk, not a code bug — 51.7 owns the recovery.

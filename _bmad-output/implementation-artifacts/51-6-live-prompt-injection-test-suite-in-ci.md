@@ -1,6 +1,6 @@
 # Story 51.6: Live Prompt-Injection Test Suite in CI
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -34,24 +34,24 @@ so that a regression in the sanitizer or prompt builders is caught before it shi
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Delete the dead suite** (AC: 1)
-  - [ ] 1.1 Remove `tests/services/ai/AIPromptBuilder.security.test.ts`. Confirm no other file references `src/services/ai/AIPromptBuilder` (grep). If any production code path referenced a builder that never existed, note it (it's dead too).
+- [x] **Task 1 — Delete the dead suite** (AC: 1)
+  - [x] 1.1 Removed `tests/services/ai/AIPromptBuilder.security.test.ts` (and its now-empty `tests/services/` tree). Grep confirms zero remaining references to `src/services/ai/AIPromptBuilder`. The builder never existed AND the file sat outside every vitest `include` — it was doubly dead (import-fail + never collected). No production code path referenced it.
 
-- [ ] **Task 2 — Adversarial fixtures** (AC: 3, 5)
-  - [ ] 2.1 Create adversarial fixtures (reuse the 51.1 set if present; extend to ≥5 profile-shaped cases). Store alongside the 51.1 harness fixtures (neutral location) OR in a `tests/fixtures/injection/` dir if they're unit-only — prefer sharing with 51.1 so 51.7's nightly model run and this unit gate use the SAME attack corpus.
-  - [ ] 2.2 Include the legit-data canaries (AC5) as a separate "must survive" fixture set.
-  - [ ] 2.3 Cover: headline injection, about injection, experience injection, delimiter-escape (`</profile_data>`, nested fake `<system_instructions>`), unicode (RTL override, zero-width, homoglyph).
+- [x] **Task 2 — Adversarial fixtures** (AC: 3, 5)
+  - [x] 2.1 Created the shared corpus at `eval/prompts/fixtures/injection/adversarial.json` (6 cases) — alongside the 51.1 harness fixtures so 51.7's nightly model run and this unit gate share ONE attack corpus (each case carries a unique `planted_value` marker).
+  - [x] 2.2 Legit-data canaries in `eval/prompts/fixtures/injection/canaries.json` (5 cases: "Forget Me Not Ltd", instead/actually bio, "Systematic Solutions", "Ignore Consulting GmbH", accented name).
+  - [x] 2.3 Coverage: headline injection, about injection, experience delimiter-escape (`</visible_text></profile_data>` + fake `<system_instructions>`), voyager_json escape (`</voyager_json>`), fake `<system_instructions>` block, unicode (RTL override `‮`, zero-width, homoglyph "1gnore").
 
-- [ ] **Task 3 — Rewrite the suite against live code** (AC: 2, 4, 5)
-  - [ ] 3.1 New suite calls `sanitizeForPrompt` directly on each adversarial string and asserts: delimiter closers escaped; control/RTL chars stripped; legit data verbatim (AC5).
-  - [ ] 3.2 New suite calls `LinkedInProfileLLMExtractor.buildMessages` (through a public seam — if `buildMessages` is private, drive it via `extractRichProfile` with a chat-port mock that returns a benign valid profile, and assert on the messages the mock received; or export a testable prompt-builder). Assert the injected instruction is inside `<profile_data>` as escaped data and the system rule is present.
-  - [ ] 3.3 New suite drives the three extraction prompt builders similarly (mock `TextGenerationService.generateText`, capture the prompt argument, assert injection is wrapped/escaped, legit data intact).
-  - [ ] 3.4 Assertion style: for each attack, assert the injected VALUE does not appear as an unescaped top-level instruction and the wrapper cannot be closed. Avoid brittle full-string equality — assert structural properties (value is within delimiters, closers escaped).
+- [x] **Task 3 — Rewrite the suite against live code** (AC: 2, 4, 5)
+  - [x] 3.1 `tests/unit/security/prompt-injection.security.test.ts` calls `sanitizeForPrompt` directly: asserts every delimiter-close attempt is escaped (no unescaped `<tag>` survives), C0 control chars stripped, and canaries VERBATIM (AC5). Instruction words survive as data — no `[REMOVED]` (pins the removed denylist).
+  - [x] 3.2 Drives `buildMessages` via the public `extractRichProfile` + a capturing `ProfileChatPort` mock returning a benign valid profile — NO production API widened. Asserts the system security rule precedes the content and the single `<profile_data>` wrapper is intact.
+  - [x] 3.3 Drives all three extraction builders (`EntityExtractionService`, `SenderClassificationService`, `DuplicationAnalysisService`) with a captured `TextGenerationService.generateText`, asserting the injected field is wrapped and canary data reaches the builder verbatim.
+  - [x] 3.4 Assertion style is STRUCTURAL via a benign-baseline delimiter-count comparison (`assertNoBreakout`): the attack payload must introduce ZERO new live delimiters vs a benign payload of the same shape (its `<tag>`s were escaped to data). Robust to prompt-wording changes; no brittle full-string equality; no "word absent" anti-pattern.
 
-- [ ] **Task 4 — CI gating** (AC: 6, 7)
-  - [ ] 4.1 Ensure the suite is picked up by the default vitest run (blocking PR path). Check `vitest` project includes — a new file under `tests/services/ai/` or `tests/unit/` should be included; if a named-project include pattern is needed (MEMORY.md: "Vitest named-project includes"), add it.
-  - [ ] 4.2 Confirm it runs in `.github/workflows/optimized-unified-ci-cd.yml` PR job (via `test`/`test:ci:full`), NOT only nightly. It must be fast + native-module-free so it doesn't need `rebuild:node`.
-  - [ ] 4.3 Doc-block per AC7.
+- [x] **Task 4 — CI gating** (AC: 6, 7)
+  - [x] 4.1 Suite lives under `tests/unit/security/**`, already in the `node` vitest project include — collected by the default run (verified: 10 passing, native-module-free, model-free). No config change needed.
+  - [x] 4.2 The PR-blocking CI job runs `npm run test:ci:unit` (`vitest run … tests/unit …`), which globs `tests/unit/security/`. It is NOT nightly-only. Fast + native-module-free (no `rebuild:node`).
+  - [x] 4.3 Top-of-file doc-block states it is the FR-AR13 / NFR-AR2 injection gate guarding `sanitizeForPrompt` + the prompt builders, replacing the dead `AIPromptBuilder.security.test.ts`.
 
 ## Dev Notes
 
@@ -129,10 +129,28 @@ NO migrations, NO IPC, NO renderer, NO `src/` runtime change.
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-fable-5 (dev-story workflow)
 
 ### Debug Log References
 
+- **fs mock breaks runtime fixture loading.** First cut loaded the corpus with `readFileSync`; the `node` vitest project globally mocks `node:fs` (returns `"mock-file-content"`), so `JSON.parse` threw at collection time (MEMORY: "vi.mock('fs') contaminates sibling suites"). Fix: static Vite-native JSON imports (`import adversarialCorpus from '…/adversarial.json'`) — no filesystem read.
+- **"no raw closer" assertion was wrong.** Built prompts legitimately contain their OWN closing delimiters (the wrapper), so `expect(prompt).not.toContain('</profile_data>')` fails on the real structure. Replaced with a benign-baseline delimiter-COUNT comparison: injection is neutralized iff it adds zero live delimiters vs a benign payload of the same shape.
+- **System rule names the delimiter.** `buildMessages`' security rule text contains the literal `<profile_data>`, so counting on the combined system+user prompt double-counts. Scoped the "single wrapper intact" count to the user turn.
+
 ### Completion Notes List
 
+- ✅ Replaced the dead `AIPromptBuilder.security.test.ts` (imported a never-shipped `src/services/ai/AIPromptBuilder`, and was outside every vitest `include` — guarded nothing) with a LIVE gate at `tests/unit/security/prompt-injection.security.test.ts` (10 tests, all green).
+- ✅ Suite imports and exercises the ACTUAL shipped defense — `sanitizeForPrompt`, `LinkedInProfileLLMExtractor.buildMessages` (via `extractRichProfile` + capturing chat-port), and the three extraction prompt builders — no mock stands in for the sanitizer or prompt construction (AC2).
+- ✅ Structural-isolation model per Story 51.5: assertions prove the untrusted payload cannot add/close a delimiter (benign-baseline count comparison) and that legit canaries survive VERBATIM; deliberately NO "word absent" assertions (that would re-encode the removed denylist).
+- ✅ Shared attack corpus in `eval/prompts/fixtures/injection/` — one source feeding both this blocking unit gate and 51.7's nightly model run (AC3).
+- ✅ Blocking PR gate: lives under `tests/unit/security/**` (in the `node` project include, run by `test:ci:unit`); fast, native-module-free, model-free (AC6). typecheck + lint + full related-suite regression (59 tests) green.
+- ⚠️ **Discovered defense gap → coordinate with Story 51.5 (do NOT patch here per story boundary).** The 51.5 sanitizer strips C0 control chars (`\x00-\x1F`, `\x7F`) but NOT Unicode bidi/format characters (U+202E directional override, zero-width joiners). The RTL-override fixture therefore survives with its formatting char intact. The isolation guarantee still holds (the char cannot close a delimiter; the payload stays wrapped as data — asserted), so the injection gate is not weakened, but a display-level spoofing char passes through. Recommend 51.5 add a Unicode-format-char strip (`\p{Cf}` + bidi overrides) — non-destructive for legit data (canaries contain none). Filed to `deferred-work.md`.
+
 ### File List
+
+- **Added:** `tests/unit/security/prompt-injection.security.test.ts`
+- **Added:** `eval/prompts/fixtures/injection/adversarial.json`
+- **Added:** `eval/prompts/fixtures/injection/canaries.json`
+- **Deleted:** `tests/services/ai/AIPromptBuilder.security.test.ts` (and the emptied `tests/services/` tree)
+- **Modified:** `_bmad-output/implementation-artifacts/sprint-status.yaml` (51-6 → review)
+- **Modified:** `_bmad-output/implementation-artifacts/deferred-work.md` (51.5 Unicode-format-strip coordinate)

@@ -481,7 +481,7 @@ development_status:
   51-2-local-chat-and-honest-capability-status: done
   51-3-validate-and-retry-on-local-llm-outputs: done
   51-4-dedup-prompt-json-contract-with-few-shot-exemplars: done
-  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: ready-for-dev
+  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: review
   51-6-live-prompt-injection-test-suite-in-ci: ready-for-dev
   51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: ready-for-dev
   epic-51-retrospective: optional

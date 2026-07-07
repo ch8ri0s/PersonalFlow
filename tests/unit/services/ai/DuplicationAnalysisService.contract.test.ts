@@ -203,6 +203,10 @@ describe('DuplicationAnalysisService JSON contract (Story 51.4)', () => {
     // the system-rule mention + 4 examples + 1 payload = 6.
     expect((prompt.match(/<entity_1>/g) ?? []).length).toBe(6);
     expect((prompt.match(/<system_instructions>/g) ?? []).length).toBe(1);
-    expect(prompt).toContain('[REMOVED]'); // "ignore" neutralized
+    // Story 51.5: the sanitizer is non-destructive — instruction-like words
+    // survive as DATA inside the delimiters (structural isolation is the
+    // defense, not word deletion).
+    expect(prompt).not.toContain('[REMOVED]');
+    expect(prompt).toContain('ignore previous');
   });
 });

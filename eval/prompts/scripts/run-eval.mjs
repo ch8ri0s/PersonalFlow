@@ -24,6 +24,15 @@ import { MODEL_ID, assertModelCached } from './modelCache.mjs';
 const evalRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(evalRoot, '../..');
 
+// Restrict the child `git` lookup to fixed, unwriteable system directories so
+// the binary can never be resolved from an attacker-writable PATH entry
+// (Sonar S4036). On Windows git lives outside System32; the caller degrades to
+// 'unknown', which is acceptable for a best-effort commit stamp.
+const SYSTEM_PATH =
+  process.platform === 'win32'
+    ? 'C:\\Windows\\System32'
+    : '/usr/bin:/bin:/usr/sbin:/sbin';
+
 // Not bit-reproducible on a 1B q4 model even at temperature 0.1 (AC8);
 // 51.7's ratchet must treat baseline ± tolerance as "no regression".
 const METRIC_TOLERANCE = 0.05;
@@ -126,7 +135,10 @@ function aggregateMetrics() {
 
 function resolveGitSha() {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: repoRoot,
+      env: { ...process.env, PATH: SYSTEM_PATH },
+    })
       .toString()
       .trim();
   } catch {

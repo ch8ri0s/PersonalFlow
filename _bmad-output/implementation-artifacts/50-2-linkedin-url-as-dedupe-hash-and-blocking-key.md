@@ -215,3 +215,7 @@ Modified:
 | Date       | Change                                                                                                                                                                                                                                        |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-07-06 | Story 50.2 implemented: `linkedin_url_key` dedupe hash (canonical-URL SHA-256, URL-first match precedence) + `linkedin_url_norm` blocking key + index & idempotent backfill migrations. typecheck + lint green; dedup/migration suites green. |
+
+### Review Findings (code review 2026-07-07 — haiku)
+
+- [x] [Review][Defer] `queryByScalarKey` interpolates the JSON path into SQL [src/services/kg/workflows/deduplication/DedupeKeyService.ts:381] — deferred, hardening: `jsonPath` is template-interpolated into the WHERE clause. Safe today (only two hardcoded literals are ever passed, and the value is parameterized) and consistent with the pre-existing `queryByArrayKey`, but an allowlist/enum of the two known paths would harden it against future misuse.

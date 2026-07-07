@@ -436,7 +436,7 @@ describe('handleContactImport', () => {
     expect(createContact).not.toHaveBeenCalled();
   });
 
-  it('returns 200 on successful import', async () => {
+  it('returns 200 and creates on create_anyway', async () => {
     const createContact = vi.fn().mockResolvedValue({
       success: true,
       data: {
@@ -449,15 +449,58 @@ describe('handleContactImport', () => {
     const res = await handleContactImport(
       {
         contact_data: { first_name: 'Alice', last_name: 'Example' },
-        duplicate_handling: 'check',
+        duplicate_handling: 'create_anyway',
       },
       createContact,
       vi.fn(),
       vi.fn()
     );
 
+    // create_anyway genuinely creates (skips the lookup + dedup).
+    expect(createContact).toHaveBeenCalledWith(
+      expect.objectContaining({ skip_deduplication: true })
+    );
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.is_new).toBe(true);
+  });
+
+  // Story 50.3: `check` is a probe — the handler must request check_only so
+  // the workflow short-circuits and persists nothing (AC3), even with no match.
+  it('check + no match short-circuits via check_only (persists nothing)', async () => {
+    // The workflow's check_only path returns success but NO contact.
+    const createContact = vi.fn().mockResolvedValue({
+      success: true,
+      data: {
+        contact: null,
+        was_merged: false,
+        duplicates_found: [],
+        requires_confirmation: true,
+      },
+    });
+    const searchByLinkedinUrl = vi.fn().mockResolvedValue(null); // no URL match
+
+    const res = await handleContactImport(
+      {
+        contact_data: {
+          first_name: 'Alice',
+          last_name: 'Example',
+          linkedin_url: 'https://www.linkedin.com/in/alice',
+        },
+        duplicate_handling: 'check',
+      },
+      createContact,
+      searchByLinkedinUrl,
+      vi.fn()
+    );
+
+    // The handler must pass check_only so the workflow can short-circuit.
+    expect(createContact).toHaveBeenCalledWith(
+      expect.objectContaining({ check_only: true })
+    );
+    expect(res.status).toBe(200);
+    // Nothing was created — the check is a probe, not an import.
+    expect(res.body.data.is_new).toBe(false);
+    expect(res.body.data.was_updated).toBe(false);
   });
 });

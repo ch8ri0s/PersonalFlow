@@ -159,7 +159,12 @@ export class LinkedInProfileLLMExtractor {
     ].join('\n');
 
     const parts: string[] = [];
-    if (input.profileUrl) parts.push(`Profile URL: ${input.profileUrl}`);
+    // profileUrl is interpolated into the user turn BEFORE the <profile_data>
+    // wrapper, so it must be sanitized too — an unsanitized URL carrying
+    // `</profile_data><system_instructions>…` would otherwise land as a
+    // top-level instruction (Story 51.6 review finding; 51.5 defense parity).
+    if (input.profileUrl)
+      parts.push(`Profile URL: ${sanitizeForPrompt(input.profileUrl)}`);
 
     const wrapped: string[] = ['<profile_data>'];
     if (hasVoyager) {

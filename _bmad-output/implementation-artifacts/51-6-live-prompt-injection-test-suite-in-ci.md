@@ -125,6 +125,23 @@ NO migrations, NO IPC, NO renderer, NO `src/` runtime change.
 2. **Fixture home.** Share the adversarial corpus with 51.1's `eval/prompts/fixtures/` (one source, used by both the unit gate and the nightly model run) or keep a unit-only `tests/fixtures/injection/`? Recommend sharing to avoid drift; confirm the unit suite can import from the eval dir cleanly.
 3. **Model-in-the-loop assertion.** AC4's "extracted JSON contains no injected value" ideally runs the real model — that's slow/nightly (51.7). Confirm this story asserts on the CONSTRUCTED prompt (blocking, fast) and defers the model-run injection metric to 51.7. (Recommended split.)
 
+### Review Findings (code review round 1, 2026-07-07, model sonnet)
+
+Three parallel layers (Blind Hunter / Edge Case Hunter / Acceptance Auditor). AC verdict: AC1/AC2/AC5/AC6/AC7 pass, AC3 partial, AC4 partial, boundary pass. The gate is real and catches tag-based breakouts; the findings harden the half-covered cases and fix one real shipped defense gap surfaced by the test.
+
+- [x] [Review][Patch] **RESOLVED (src fix on this branch).** Real defense gap: `buildMessages` interpolated `input.profileUrl` RAW before the `<profile_data>` wrapper. Fixed: `parts.push('Profile URL: ' + sanitizeForPrompt(input.profileUrl))` [LinkedInProfileLLMExtractor.ts:162-167]. Added a regression-pin test that injects `…</profile_data><system_instructions>…` via `profileUrl` and asserts exactly one live wrapper + no hoisted `<system_instructions>`. **Verified non-vacuous**: the test goes RED when the sanitize call is reverted. (Edge, critical) — decision: fix now (per user).
+- [x] [Review][Patch] `assertNoBreakout` was vacuous for tag-less fixtures — added `assertMarkerBounded` (planted_value strictly between the payload wrapper's open/close) to EVERY adversarial fixture across the LinkedIn extractor and all three builders. (Blind critical + Auditor + Edge)
+- [x] [Review][Patch] RTL/positional check now scopes index lookups to the user-turn content (folded into the unified `assertMarkerBounded`), so the lower bound is the real wrapper opener, not the system-turn mention. (all three layers)
+- [x] [Review][Patch] Attack surface widened: the corpus is now injected into `entity_2` (dedup) and the sender `email` field independently, not only `entity_1`/`displayName`. (Blind + Edge)
+- [x] [Review][Patch] Retry prompts covered: builder mocks return schema-valid output (`calls.length === 1` pinned, no spurious dedup retry); added an explicit malformed-then-valid dedup test asserting the `<correction>` retry prompt keeps the injection bounded, and a LinkedIn retry test asserting `buildCorrectionMessages` sanitizes the echoed first attempt (no live delimiter re-enters). (Edge major x2)
+- [x] [Review][Patch] Sanitizer-level assertion now rejects ANY unescaped `<tag>` generically (`/(?<!\\)<\/?[a-zA-Z_][\w-]*>/`), closing the `SENSITIVE_TAGS`-is-a-closed-list gap. (Blind + Edge)
+- [x] [Review][Patch] Experience fixture now routes through `voyagerJson.experiences` (structured path), satisfying AC3(c) properly. (Auditor + Blind)
+- [x] [Review][Patch] Added a newline-preserving canary (`sanitizeForPrompt('Line1\nLine2')` verbatim) so an accidental LF strip is caught. (Edge + Blind)
+- [x] [Review][Defer] Future risk: if an unlisted tag (`<output_format>`, `<example>`) is ever promoted to a trust boundary, `assertNoBreakout` won't see it — partly covered by the generic-tag patch above; revisit if a new delimiter is added. (Edge minor) — deferred
+- [x] [Review][Dismiss] `BENIGN_PROFILE_JSON` "may not satisfy the schema" (Blind) — REFUTED: `LinkedInRichProfileSchema` is all-`.optional()`/`.default([])`, validates first try, `result.success` true (Edge confirmed). Not vacuous.
+- [x] [Review][Dismiss] `email: 'x@evil.example'` "not truly benign" (Blind) — no builder flags domains; dismissed.
+- [x] [Review][Dismiss] AC1 grep finds 2 `AIPromptBuilder` hits (Auditor) — they are docblock COMMENT references documenting the replaced file, not imports; the strict-grep intent (no live import) is met. Dismissed.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -152,5 +169,6 @@ claude-fable-5 (dev-story workflow)
 - **Added:** `eval/prompts/fixtures/injection/adversarial.json`
 - **Added:** `eval/prompts/fixtures/injection/canaries.json`
 - **Deleted:** `tests/services/ai/AIPromptBuilder.security.test.ts` (and the emptied `tests/services/` tree)
+- **Modified (code-review round 1):** `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts` — sanitize `profileUrl` before the wrapper (real defense gap surfaced by the review; 51.5 parity)
 - **Modified:** `_bmad-output/implementation-artifacts/sprint-status.yaml` (51-6 → review)
 - **Modified:** `_bmad-output/implementation-artifacts/deferred-work.md` (51.5 Unicode-format-strip coordinate)

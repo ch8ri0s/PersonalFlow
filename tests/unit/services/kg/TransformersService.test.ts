@@ -425,7 +425,9 @@ describe('TransformersService', () => {
       expect(result.data!.length).toBeGreaterThan(0);
     });
 
-    it('should handle malformed JSON from LLM', async () => {
+    it('returns a typed failure on persistently malformed JSON — never a silent [] (Story 51.3)', async () => {
+      // mockResolvedValue answers BOTH the first attempt and the single
+      // retry with the same malformed output.
       mockTextGenerationPipeline.mockResolvedValue([
         {
           generated_text: [
@@ -437,9 +439,11 @@ describe('TransformersService', () => {
       const result =
         await transformersService.extractEntitiesWithLLM('Some text');
 
-      expect(result.success).toBe(true);
-      // Should return empty array on parse failure
-      expect(result.data).toEqual([]);
+      // Pre-51.3 this was success+[] — indistinguishable from a genuine
+      // zero-entity extraction. Now it is a typed validation failure.
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('entity_extraction_validation_failed');
+      expect(mockTextGenerationPipeline).toHaveBeenCalledTimes(2);
     });
   });
 

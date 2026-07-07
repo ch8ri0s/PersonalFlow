@@ -479,7 +479,7 @@ development_status:
   epic-51: in-progress
   51-1-prompt-eval-harness-baseline-the-current-prompts: done
   51-2-local-chat-and-honest-capability-status: done
-  51-3-validate-and-retry-on-local-llm-outputs: ready-for-dev
+  51-3-validate-and-retry-on-local-llm-outputs: review
   51-4-dedup-prompt-json-contract-with-few-shot-exemplars: ready-for-dev
   51-5-non-destructive-sanitizer-and-untrusted-content-isolation: ready-for-dev
   51-6-live-prompt-injection-test-suite-in-ci: ready-for-dev

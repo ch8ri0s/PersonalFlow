@@ -87,7 +87,16 @@ export class TransformersProvider implements AIProvider {
     );
 
     if (!result.success || !result.data) {
-      // Return empty array on error instead of throwing
+      // Story 51.3 (AC2, OQ3 minimal resolution): the Entity[] signature is
+      // kept (several callers legitimately treat [] as "nothing found"), but
+      // an extraction FAILURE is no longer conflated silently with a genuine
+      // empty result — it is logged at warn with the typed error. Full
+      // propagation of the distinction is deferred (see story record).
+      const logger = (await import('../../utils/logger')).logger;
+      logger.warn(
+        'extractEntities: local extraction FAILED (validation or generation) — returning [] for caller compatibility; this is NOT an empty extraction',
+        { error: result.error }
+      );
       return [];
     }
 

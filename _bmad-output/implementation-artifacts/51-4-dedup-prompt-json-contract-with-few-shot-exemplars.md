@@ -1,6 +1,6 @@
 # Story 51.4: Dedup Prompt JSON Contract with Few-Shot Exemplars
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -133,6 +133,16 @@ NO migrations, NO IPC, NO renderer, NO changes to dedup engines/thresholds.
 2. **`conflicting_fields` semantics.** Is a "conflicting field" one present-but-different across the pair (e.g. two different companies), or any non-matched field? Define it so the few-shot exemplars and the accuracy scorer agree.
 3. **`matched_fields` vocabulary.** The review template uses `["email","phone","name","company","linkedin_url"]`. `linkedin_url` isn't a dedup signal yet (Epic 52). Include it in the allowed vocabulary now (harmless, future-proof) or restrict to today's fields? Recommend allowing it; document.
 
+### Review Findings
+
+- [x] [Review][Patch] `normalizeDedupKeys` now passes arrays through untouched — Zod names the real problem ("expected object, received array") in the retry correction; regression-tested [DuplicationAnalysisService.ts]
+- [x] [Review][Patch] Cloud/Ollama dedup path now maps `conflictingFields` — `DuplicationAnalysis` shape parity between local and registry paths [src/services/kg/intelligence/helpers/LLMExtractionHelpers.ts]
+- [x] [Review][Patch] Provider embedding-fallback on a typed dedup failure pinned by a regression test (`TransformersProvider.dedupFallback.test.ts`: two garbage attempts → `method: 'transformers-embeddings'`)
+- [x] [Review][Patch] Micro cleanups applied: dead `pick` second args removed; ignored `temperature` removed (behavior-identical under greedy — no eval re-run needed); `linkedin_url` docstring clarified (prompt evidence vocabulary vs Epic 52 engine signal)
+- [x] [Review][Patch] Dev Agent Record staleness fixed: AC3 note and Debug Log sanitizer note both updated to the shipped four-exemplar prompt (count 6)
+- [x] [Review][Defer] `extractFirstJsonValue` takes the FIRST balanced object — a model echoing an exemplar before its answer would have the exemplar's verdict parsed as its own (unobserved across 5×12 eval generations); candidate for 51.7's coverage/parse-strategy work — deferred
+- [x] [Review][Defer] Hard non-duplicate fixture coverage stays at 12 — the measured evidence-hallucination failure mode wants more hard-pair fixtures, which is exactly Story 51.7's coverage-expansion mandate (adding them mid-story would re-open the settled AC7 number) — deferred, owned by 51.7
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -153,7 +163,7 @@ Claude Fable 5 (claude-fable-5) — 2026-07-07
 
 - GitNexus impact on `analyzeForDuplication`: LOW, 1 direct caller (the facade delegate) — blast radius exactly as the story promised (one service + one schema; provider/manager are pass-throughs). Epic 52 territory (orchestrator, thresholds, blocking keys) untouched.
 - `dedupAnalysisSchema` consumers verified before extending: `schemas/index.ts` (re-export), `LLMExtractionHelpers.ts` (Ollama/cloud `Output.object()` path — an optional-default field is additive there), and the schema's own test. No breakage.
-- `sanitizeForPrompt` behavior confirmed before writing the AC4 test: XML-ish tags in content are escaped (`<x>` → `\<x\>`), instruction words → `[REMOVED]` — delimiter injection in entity text is neutralized, so the only raw `<entity_1>` occurrences in the built prompt are the prompt's own (rule mention + 2 exemplars + payload = 4, asserted).
+- `sanitizeForPrompt` behavior confirmed before writing the AC4 test: XML-ish tags in content are escaped (`<x>` → `\<x\>`), instruction words → `[REMOVED]` — delimiter injection in entity text is neutralized, so the only raw `<entity_1>` occurrences in the built prompt are the prompt's own (final v4 prompt: rule mention + 4 exemplars + payload = 6, asserted).
 
 ### Completion Notes List
 
@@ -161,7 +171,7 @@ Claude Fable 5 (claude-fable-5) — 2026-07-07
 - **OQ1 resolved (casing)**: schema stays camelCase (it is an LLM-output validator with a downstream `DedupAnalysisOutput` consumer on the Ollama/cloud path, not an IPC payload); `normalizeDedupKeys` maps the model's snake_case onto it at the parse stage and tolerates either casing (regression-tested both ways).
 - **OQ2 resolved (conflicting_fields semantics)**: a field present in BOTH descriptions with DIFFERENT values — encoded in the prompt rule, both exemplars, and the schema docstring.
 - **OQ3 resolved (vocabulary)**: `linkedin_url` included in the allowed field vocabulary per the review template — not a dedup signal until Epic 52, harmless and future-proof.
-- **AC3**: two worked `<example>` blocks (one duplicate with nickname+email match, one non-duplicate with name/company conflicts) showing the exact output shape and field semantics.
+- **AC3**: FOUR balanced, interleaved worked `<example>` blocks in the final prompt (email-match dup, name-conflict non-dup, phone-format dup, surname/company-conflict non-dup) showing the exact output shape and field semantics — exceeds the ≥2 requirement; the count grew from 2 to 4 during the AC7 measurement campaign (see Debug Log).
 - **AC5**: 51.3's `validateAndRetry` reused (no second retry loop); one retry with the concrete Zod/parse error; a second miss is a typed `dedup_validation_failed` ServiceResult failure. Infra failures (generateText failing) also surface typed — strictly stronger than the old `{isDuplicate:false, confidence:0}` fallback; `TransformersProvider.analyzeForDuplication` catches ALL typed failures with its untouched embedding-cosine fallback, so the "genuine infra fallback" safety net the story requires lives at the provider boundary (verified by existing provider behavior + AC6 pass-throughs). Successful retries logged at info (51.3 review pattern).
 - **AC6**: `DuplicationResult` and `DuplicationAnalysis` widened additively (`matchedFields?`/`conflictingFields?`); provider passes them through; `isDuplicate/confidence/reasoning` unchanged for existing consumers.
 - **AC8 / OQ (token cap)**: 50 → 256, documented derivation (worst case: both arrays × 7-item vocabulary + one-sentence reasoning ≈ 150–180 tokens, headroom on top; the old 50 could not fit the contract at all).

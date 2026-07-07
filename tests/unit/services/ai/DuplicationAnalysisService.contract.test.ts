@@ -154,6 +154,21 @@ describe('DuplicationAnalysisService JSON contract (Story 51.4)', () => {
     expect(retryPrompt).toContain('previous response was invalid');
   });
 
+  it('a JSON-array reply is reported as the real shape problem, not a misleading missing-key error', async () => {
+    queueReplies(JSON.stringify([DUP_JSON]), DUP_JSON);
+
+    const result = await service.analyzeForDuplication('a', 'b');
+
+    expect(result.success).toBe(true);
+    expect(mockTextPipeline).toHaveBeenCalledTimes(2);
+    const retryPrompt = mockTextPipeline.mock.calls[1][0][0].content as string;
+    // Arrays pass through normalizeDedupKeys untouched, so Zod names the
+    // actual problem (expected object, received array) — not "isDuplicate
+    // required".
+    expect(retryPrompt.toLowerCase()).toContain('array');
+    expect(retryPrompt).not.toContain('isDuplicate:');
+  });
+
   it('returns a TYPED failure after two malformed attempts — never a silent low-confidence verdict (AC5)', async () => {
     queueReplies('garbage one', 'garbage two');
 

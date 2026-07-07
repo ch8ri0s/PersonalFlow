@@ -20,3 +20,8 @@
 
 - **MED — correction turn re-quotes untrusted model output (51.5 scope)** — `buildCorrectionMessages` places `truncate(firstAttemptRaw, 2000)` in an assistant turn; when the model's first attempt echoed profile text, injection-ish content re-enters the prompt outside the user-content boundary. Story 51.5's sanitizer must treat the correction turn as untrusted-content-carrying (code comment added at the call site).
 - **LOW — retry can't fix output-length-driven failures** — the rich-profile retry re-runs at the same 512-token chat cap; a first attempt that failed because the JSON exceeded the budget fails identically on retry. Consider a raised-cap retry or truncation detection when 51.7's rich-profile fixtures make this measurable.
+
+## Deferred from: code review of 51-4-dedup-prompt-json-contract-with-few-shot-exemplars (2026-07-07)
+
+- **LOW — first-JSON extraction could parse an echoed exemplar as the verdict** — `return_json` extraction takes the FIRST balanced JSON object from the model output; a model that reproduces a few-shot exemplar before its own answer would have the exemplar's verdict accepted as valid. Unobserved across 5×12 eval generations; candidate fix (opt-in "last JSON object" extraction) belongs with 51.7's parse-strategy/coverage work.
+- **MED — hard non-duplicate fixture coverage** — the measured evidence-hallucination failure mode (model inventing matching emails on hard non-dup pairs) wants more hard-pair fixtures than the current 12; expanding mid-51.4 would have re-opened the settled AC7 number. Story 51.7's coverage-expansion mandate owns this — add hard non-dups (same-first-name, Sr./Jr., similar-company pairs) and re-derive the dedup floor there.

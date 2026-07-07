@@ -40,8 +40,9 @@ const DEDUP_MAX_NEW_TOKENS = 256;
 
 /**
  * Field vocabulary shown to the model (Story 51.4 OQ3 resolution):
- * includes `linkedin_url` per the review template — not a dedup signal
- * until Epic 52, but harmless and future-proof in the vocabulary.
+ * includes `linkedin_url` per the review template. The model may cite it as
+ * matched/conflicting EVIDENCE in its output today; it only becomes an
+ * ENGINE-level dedup signal (blocking key / matcher feature) in Epic 52.
  */
 const FIELD_VOCABULARY =
   '"name", "email", "phone", "company", "title", "location", "linkedin_url"';
@@ -61,7 +62,14 @@ interface DuplicationResult {
  * tolerant of either casing (parse-stage helper, OQ1).
  */
 function normalizeDedupKeys(candidate: unknown): unknown {
-  if (candidate === null || typeof candidate !== 'object') {
+  // Arrays pass through untouched so the schema reports "expected object,
+  // received array" — key-picking an array would misdirect the retry
+  // correction toward "isDuplicate: Required" instead of the real problem.
+  if (
+    candidate === null ||
+    typeof candidate !== 'object' ||
+    Array.isArray(candidate)
+  ) {
     return candidate;
   }
   const source = candidate as Record<string, unknown>;
@@ -69,8 +77,8 @@ function normalizeDedupKeys(candidate: unknown): unknown {
     source[snake] !== undefined ? source[snake] : source[camel];
   return {
     isDuplicate: pick('is_duplicate', 'isDuplicate'),
-    confidence: pick('confidence', 'confidence'),
-    reasoning: pick('reasoning', 'reasoning'),
+    confidence: source['confidence'],
+    reasoning: source['reasoning'],
     matchedFields: pick('matched_fields', 'matchedFields'),
     conflictingFields: pick('conflicting_fields', 'conflictingFields'),
   };
@@ -164,9 +172,9 @@ export class DuplicationAnalysisService {
           generate: async (p) => {
             const generated = await this.textGenerationService.generateText(p, {
               max_new_tokens: DEDUP_MAX_NEW_TOKENS,
-              temperature: 0.1,
-              // Greedy decoding: the single is_duplicate token decides the
-              // verdict — sampling jitter was flipping it between runs.
+              // Greedy decoding (temperature is ignored when sampling is
+              // off): the single is_duplicate token decides the verdict —
+              // sampling jitter was flipping it between runs.
               do_sample: false,
               return_json: true,
             });

@@ -1,0 +1,36 @@
+[
+  {
+    "id": "free-single-contact",
+    "text": "I met Sarah Chen from Stripe at the fintech conference yesterday; she just became their head of partnerships.",
+    "expected_entities": [
+      { "type": "Contact", "name": "Sarah Chen" },
+      { "type": "Company", "name": "Stripe" }
+    ]
+  },
+  {
+    "id": "free-two-contacts",
+    "text": "Alice Johnson introduced me to Bob Kowalski, who runs DataViz Labs with her.",
+    "expected_entities": [
+      { "type": "Contact", "name": "Alice Johnson" },
+      { "type": "Contact", "name": "Bob Kowalski" },
+      { "type": "Company", "name": "DataViz Labs" }
+    ]
+  },
+  {
+    "id": "free-meeting-note",
+    "text": "Call with Priya Raghunathan (priya@meridianhealth.io) about the Meridian Health pilot next Tuesday.",
+    "expected_entities": [
+      { "type": "Contact", "name": "Priya Raghunathan" },
+      { "type": "Email", "name": "priya@meridianhealth.io" },
+      { "type": "Company", "name": "Meridian Health" }
+    ]
+  },
+  {
+    "id": "free-cjk",
+    "text": "今日、株式会社サクラの田中太郎さんと東京で会いました。来月のプロジェクトについて話しました。",
+    "expected_entities": [
+      { "type": "Contact", "name": "田中太郎" },
+      { "type": "Company", "name": "株式会社サクラ" }
+    ]
+  }
+]

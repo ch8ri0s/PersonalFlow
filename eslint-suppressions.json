@@ -721,22 +721,12 @@
       "count": 1
     }
   },
-  "src/services/ai/AIProviderManager.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
-    }
-  },
   "src/services/ai/HardwareCompatibilityService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/ai/OllamaProvider.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/services/ai/TransformersProvider.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
@@ -812,11 +802,6 @@
   "src/services/kg/IntelligenceService.types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
-    }
-  },
-  "src/services/kg/IntelligenceServiceFacade.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 14
     }
   },
   "src/services/kg/NoteFileService.ts": {

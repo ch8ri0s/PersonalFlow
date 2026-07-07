@@ -355,13 +355,18 @@ describe('AIProviderManager mode enforcement (Layer 2)', () => {
     });
   });
 
-  describe('TransformersProvider chat honesty (#593)', () => {
-    it('reports canChat()=false while chat() throws (until #565 lands local chat)', async () => {
+  describe('TransformersProvider local chat (Story 51.2 / #565)', () => {
+    it('serves chat via a real implementation and derives serveability from availability', () => {
       const provider = new TransformersProvider({} as IDatabaseAccess);
-      await expect(provider.canChat()).resolves.toBe(false);
-      await expect(
-        provider.chat([{ role: 'user', content: 'hi' }])
-      ).rejects.toThrow('Chat interface not supported');
+      // #565 landed local Gemma chat: chat() is now a real implementation
+      // (behaviour covered by TransformersProvider.chat.test.ts), superseding
+      // the interim "not supported" throw. The provider deliberately does NOT
+      // override canChat(), so AIProviderManager derives chat serveability from
+      // provider availability instead of a hard-coded false.
+      expect(typeof provider.chat).toBe('function');
+      expect(
+        (provider as unknown as { canChat?: () => unknown }).canChat
+      ).toBeUndefined();
     });
   });
 });

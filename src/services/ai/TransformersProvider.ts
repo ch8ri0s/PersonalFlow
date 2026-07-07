@@ -23,7 +23,7 @@ import {
 
 export class TransformersProvider implements AIProvider {
   public readonly name = 'transformers';
-  private transformersService: TransformersService;
+  private readonly transformersService: TransformersService;
   private isInitialized = false;
 
   constructor(db: IDatabaseAccess, config?: ProviderConfig) {
@@ -87,7 +87,16 @@ export class TransformersProvider implements AIProvider {
     );
 
     if (!result.success || !result.data) {
-      // Return empty array on error instead of throwing
+      // Story 51.3 (AC2, OQ3 minimal resolution): the Entity[] signature is
+      // kept (several callers legitimately treat [] as "nothing found"), but
+      // an extraction FAILURE is no longer conflated silently with a genuine
+      // empty result — it is logged at warn with the typed error. Full
+      // propagation of the distinction is deferred (see story record).
+      const logger = (await import('../../utils/logger')).logger;
+      logger.warn(
+        'extractEntities: local extraction FAILED (validation or generation) — returning [] for caller compatibility; this is NOT an empty extraction',
+        { error: result.error }
+      );
       return [];
     }
 
@@ -158,24 +167,37 @@ export class TransformersProvider implements AIProvider {
   }
 
   /**
-   * Chat is NOT servable (#593): chat() below throws unconditionally until
-   * Gemma-backed local chat lands (ticket #565). Reporting false here keeps
-   * the availability signal honest — isAvailable() stays true because
-   * embeddings/extraction/dedup still work. Flip this when #565 implements
-   * chat().
+   * Chat on the bundled local Gemma model (Story 51.2 — the UU-1 fix).
+   *
+   * Delegates to the facade's multi-message `generateChat`, which applies
+   * the model's own chat template (a leading `system` turn is folded into
+   * the first user turn by the template — the text survives verbatim).
+   * Uses a 512-token budget: chat callers (the rich-profile extractor)
+   * emit whole JSON documents that the 200-token generateText default
+   * would truncate into invalid JSON.
+   *
+   * Failures surface as a thrown typed Error — AIProviderManager's strict
+   * no-fallback chain propagates it, and the LinkedIn extractor maps it to
+   * `llm_call_failed`.
+   *
+   * Note: this provider deliberately does NOT override `canChat()` — with a
+   * real `chat()` present, AIProviderManager derives serveability from
+   * provider availability, matching `getCapabilities().chat`. (Supersedes the
+   * interim `canChat() => false` stub from #593, now that #565 chat has landed.)
    */
-  async canChat(): Promise<boolean> {
-    return false;
-  }
-
-  /**
-   * Chat interface is not supported by Transformers.js provider
-   * Use Ollama provider for chat features
-   */
-  async chat(_messages: Message[]): Promise<string> {
-    throw new Error(
-      'Chat interface not supported by Transformers.js provider. Please use Ollama provider for chat features.'
-    );
+  async chat(messages: Message[]): Promise<string> {
+    const result = await this.transformersService.generateChat(messages, {
+      max_new_tokens: 512,
+    });
+    if (!result.success) {
+      throw new Error(
+        result.error || 'Local chat generation failed on the Gemma model'
+      );
+    }
+    if (!result.data) {
+      throw new Error('Gemma pipeline returned an empty chat reply');
+    }
+    return result.data;
   }
 
   /**

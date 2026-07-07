@@ -12,6 +12,7 @@
  */
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import { safeExecute } from '../../../../utils/modernErrorHandling';
+import type { Message } from '../../../ai/types';
 import { extractAssistantReply } from '../../../ai/helpers/TransformersHelpers';
 import { extractFirstJsonValue } from '../helpers/jsonExtractor';
 import type { TextGenerationOptions } from '../TransformersFacade.types';
@@ -26,17 +27,50 @@ export class TextGenerationService {
     prompt: string,
     options: TextGenerationOptions = {}
   ): Promise<ServiceResult<string>> {
+    // Single-message envelope over the shared chat path — behavior-identical
+    // to the original implementation (the JSON hint lands on the same, only,
+    // user turn).
+    return this.runChatGeneration(
+      [{ role: 'user', content: prompt }],
+      options,
+      'generateText'
+    );
+  }
+
+  /**
+   * Multi-message chat generation (Story 51.2, AC1/AC2). Passes the full
+   * role array to the pipeline — the Gemma-3 chat template accepts a leading
+   * `system` message and folds its content into the first user turn (the
+   * text SURVIVES verbatim; verified against the model's tokenizer_config
+   * chat_template), then enforces strict user/assistant alternation. We do
+   * NOT pre-flatten roles here.
+   */
+  async generateChat(
+    messages: Message[],
+    options: TextGenerationOptions = {}
+  ): Promise<ServiceResult<string>> {
+    return this.runChatGeneration(messages, options, 'generateChat');
+  }
+
+  private async runChatGeneration(
+    messages: Message[],
+    options: TextGenerationOptions,
+    operation: 'generateText' | 'generateChat'
+  ): Promise<ServiceResult<string>> {
     return safeExecute(
       async () => {
+        // The HF pipeline's behavior on an empty messages array is
+        // undefined — fail typed before touching the model.
+        if (messages.length === 0) {
+          throw new Error(`${operation} requires at least one message`);
+        }
         const pipeline = await this.pipelineManager.getTextGenerationPipeline();
-        const enhancedPrompt = this.enhancePromptForJSON(
-          prompt,
+        const enhancedMessages = this.enhanceMessagesForJSON(
+          messages,
           options.return_json
         );
 
-        const messages = [{ role: 'user' as const, content: enhancedPrompt }];
-
-        const output = await pipeline(messages, {
+        const output = await pipeline(enhancedMessages, {
           max_new_tokens: options.max_new_tokens || 200,
           temperature: options.temperature || 0.3,
           do_sample: options.do_sample !== false,
@@ -55,16 +89,27 @@ export class TextGenerationService {
       },
       {
         service: SERVICE_NAME,
-        operation: 'generateText',
+        operation,
       }
     );
   }
 
-  private enhancePromptForJSON(prompt: string, returnJson?: boolean): string {
-    if (returnJson) {
-      return `${prompt}\n\nPlease provide your response in valid JSON format.`;
+  /**
+   * Appends the JSON instruction to the LAST message (clone — never mutates
+   * the caller's array). For the single-message generateText path this is
+   * exactly the legacy `enhancePromptForJSON` behavior.
+   */
+  private enhanceMessagesForJSON(
+    messages: Message[],
+    returnJson?: boolean
+  ): Message[] {
+    if (!returnJson || messages.length === 0) {
+      return messages;
     }
-    return prompt;
+    const enhanced = messages.map((m) => ({ ...m }));
+    const last = enhanced[enhanced.length - 1];
+    last.content = `${last.content}\n\nPlease provide your response in valid JSON format.`;
+    return enhanced;
   }
 
   /**

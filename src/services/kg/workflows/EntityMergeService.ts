@@ -19,6 +19,10 @@ import {
 } from '../../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import {
+  tapMergeEntities,
+  tapMergeWithFieldSelections,
+} from './merge/mergeAggregationRuleTap';
 import { writeProvenanceFromMerge } from './merge/mergeProvenanceHelpers';
 import { MergeValidationService } from './merge/MergeValidationService';
 import { MergeSnapshotService } from './merge/MergeSnapshotService';
@@ -47,17 +51,17 @@ export type {
 } from './EntityMergeService.types';
 
 export class EntityMergeService extends BaseService {
-  private entityService: EntityServiceLike;
-  private relationshipService: RelationshipServiceLike;
-  private deduplicationService: DeduplicationServiceLike;
-  private transactionManager: TransactionManager;
-  private mergeHistoryRepo: MergeHistoryRepository;
-  private snapshotRepo: ContactSnapshotRepository;
-  private fieldProvenanceRepo: FieldProvenanceRepository;
-  private validationService: MergeValidationService;
-  private snapshotService: MergeSnapshotService;
-  private historyService: MergeHistoryService;
-  private operationsService: MergeOperationsService;
+  private readonly entityService: EntityServiceLike;
+  private readonly relationshipService: RelationshipServiceLike;
+  private readonly deduplicationService: DeduplicationServiceLike;
+  private readonly transactionManager: TransactionManager;
+  private readonly mergeHistoryRepo: MergeHistoryRepository;
+  private readonly snapshotRepo: ContactSnapshotRepository;
+  private readonly fieldProvenanceRepo: FieldProvenanceRepository;
+  private readonly validationService: MergeValidationService;
+  private readonly snapshotService: MergeSnapshotService;
+  private readonly historyService: MergeHistoryService;
+  private readonly operationsService: MergeOperationsService;
 
   constructor(
     db: IDatabaseAccess,
@@ -149,7 +153,7 @@ export class EntityMergeService extends BaseService {
   async mergeEntities(
     options: EntityMergeOptions
   ): Promise<ServiceResult<EntityMergeResult>> {
-    return safeExecute(
+    const result = await safeExecute(
       async () => {
         return await this.transactionManager.withTransaction(async (_tx) => {
           const {
@@ -268,6 +272,10 @@ export class EntityMergeService extends BaseService {
         operation: 'mergeEntities',
       }
     );
+
+    // Story 52.2 Phase B tap: never mutates `result` (see mergeAggregationRuleTap.ts).
+    if (result.success) tapMergeEntities(this.db, options);
+    return result;
   }
 
   /** Find entities that are candidates for merging */
@@ -499,7 +507,7 @@ export class EntityMergeService extends BaseService {
   async mergeWithFieldSelections(
     request: MergeWithFieldSelectionsRequest
   ): Promise<ServiceResult<MergeWithFieldSelectionsResponse>> {
-    return safeExecute(
+    const result = await safeExecute(
       async () => {
         return await this.transactionManager.withTransaction(async (_tx) => {
           const {
@@ -580,6 +588,11 @@ export class EntityMergeService extends BaseService {
       },
       { service: this.serviceName, operation: 'mergeWithFieldSelections' }
     );
+
+    // Story 52.2 Phase B tap (see mergeAggregationRuleTap.ts).
+    if (result.success) tapMergeWithFieldSelections(this.db, request);
+
+    return result;
   }
 
   private async fetchMergeEntities(

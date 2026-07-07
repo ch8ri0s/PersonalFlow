@@ -18,15 +18,15 @@ export default function dedupAccuracy(output, { vars }) {
     return { pass: false, score: 0, reason: 'Unparseable provider output' };
   }
 
-  // The shipped service degrades a failed generation to
-  // {isDuplicate:false, confidence:0, reasoning:'Analysis failed'} under a
-  // success envelope. That is an infrastructure failure, not a model verdict —
-  // scoring it as a correct "non-duplicate" would inflate the baseline.
-  if (parsed.confidence === 0) {
+  // Story 51.4: generation/validation failures are TYPED (the provider
+  // reports success:false) — score them 0 instead of crediting a default
+  // "non-duplicate". (The pre-51.4 confidence===0 heuristic is gone: the
+  // JSON contract lets a model legitimately emit confidence 0.)
+  if (parsed.success === false) {
     return {
       pass: false,
       score: 0,
-      reason: `Generation failure fallback (confidence=0): ${parsed.reasoning}`,
+      reason: `Typed extraction failure: ${parsed.reasoning || 'no verdict'}`,
     };
   }
 

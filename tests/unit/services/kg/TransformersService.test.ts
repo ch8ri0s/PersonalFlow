@@ -448,6 +448,9 @@ describe('TransformersService', () => {
   });
 
   describe('Deduplication Analysis', () => {
+    // Story 51.4: the model now answers with the JSON contract
+    // {is_duplicate, confidence, matched_fields, conflicting_fields,
+    // reasoning} instead of the retired YES/NO substring vote.
     it('should analyze entities for duplication', async () => {
       const entity1Text = 'John Doe john@example.com Software Engineer';
       const entity2Text = 'J. Doe john@example.com Engineer';
@@ -457,7 +460,13 @@ describe('TransformersService', () => {
           generated_text: [
             {
               role: 'assistant',
-              content: 'YES - definitely the same person. High confidence.',
+              content: JSON.stringify({
+                is_duplicate: true,
+                confidence: 0.95,
+                matched_fields: ['email', 'name'],
+                conflicting_fields: [],
+                reasoning: 'Same email address and matching surname.',
+              }),
             },
           ],
         },
@@ -482,7 +491,16 @@ describe('TransformersService', () => {
       mockTextGenerationPipeline.mockResolvedValue([
         {
           generated_text: [
-            { role: 'assistant', content: 'NO - these are different people.' },
+            {
+              role: 'assistant',
+              content: JSON.stringify({
+                is_duplicate: false,
+                confidence: 0.9,
+                matched_fields: [],
+                conflicting_fields: ['name', 'email'],
+                reasoning: 'Different names and different email addresses.',
+              }),
+            },
           ],
         },
       ]);
@@ -505,7 +523,14 @@ describe('TransformersService', () => {
           generated_text: [
             {
               role: 'assistant',
-              content: 'YES - likely the same person (possible typo).',
+              content: JSON.stringify({
+                is_duplicate: true,
+                confidence: 0.75,
+                matched_fields: ['name'],
+                conflicting_fields: [],
+                reasoning:
+                  'Likely the same person; Jon is a typo or short form.',
+              }),
             },
           ],
         },

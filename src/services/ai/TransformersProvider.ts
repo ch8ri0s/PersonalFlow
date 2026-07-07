@@ -129,6 +129,8 @@ export class TransformersProvider implements AIProvider {
       confidence: result.data.confidence,
       reasoning: result.data.reasoning,
       method: 'transformers-llm',
+      matchedFields: result.data.matchedFields,
+      conflictingFields: result.data.conflictingFields,
     };
   }
 

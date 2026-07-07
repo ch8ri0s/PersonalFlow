@@ -4,10 +4,11 @@
  *
  * Yields synced calendar meetings as `ResolvedTagItem`s for the
  * EmailMetadataTagWorkflow. Unlike the email path, calendar attendees that
- * already match a contact are stored as `participated_in` relations
- * (meeting → contact), so the contacts are ALREADY resolved — we read them
- * directly from the relations rather than re-resolving emails. This needs no
- * OAuth re-fetch: it operates on meetings already in the graph.
+ * already match a contact are stored as `participated_in` relations in the
+ * canonical contact → meeting direction (#589), so the contacts are ALREADY
+ * resolved — we read them directly from the relations rather than
+ * re-resolving emails. This needs no OAuth re-fetch: it operates on meetings
+ * already in the graph.
  */
 
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
@@ -39,14 +40,16 @@ export async function* calendarMeetingTagItems(
     const subject = (meeting.name ?? '').trim();
     if (!subject) continue;
 
+    // Canonical direction is contact → meeting (#589): the meeting sits on
+    // the to side, the participant contact on the from side.
     const rel = await deps.relations.queryRelations({
-      from_entity_id: meeting.id,
+      to_entity_id: meeting.id,
       relation_type: 'participated_in',
       is_current: true,
     });
     const contactIds =
       rel.success && rel.data
-        ? [...new Set(rel.data.map((r) => r.to_entity_id).filter(Boolean))]
+        ? [...new Set(rel.data.map((r) => r.from_entity_id).filter(Boolean))]
         : [];
     if (contactIds.length === 0) continue;
 

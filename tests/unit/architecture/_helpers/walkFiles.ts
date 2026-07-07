@@ -41,3 +41,8 @@ export function walkFiles(
 export function readFileUtf8(path: string): string {
   return fs.readFileSync(path, 'utf-8');
 }
+
+/** Whether a path exists on disk. Bypasses the test-time fs mock. */
+export function fileExists(path: string): boolean {
+  return fs.existsSync(path);
+}

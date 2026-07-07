@@ -8,8 +8,11 @@
  *   1. Load cursor from `CalendarSyncStateStore` (null = first sync).
  *   2. Call `connector.pullEvents(...)`.
  *   3. For each event: upsert a Meeting entity; link matched attendees as
- *      `participated_in` relations; store unmatched/ambiguous attendees on
- *      the Meeting properties. Soft-delete when the event is cancelled.
+ *      `participated_in` relations in the canonical Contact -> Meeting
+ *      direction (contact = from_entity_id, meeting = to_entity_id — the
+ *      direction every cache/rebuild consumer expects, see #589); store
+ *      unmatched/ambiguous attendees on the Meeting properties. Soft-delete
+ *      when the event is cancelled.
  *   4. On success: persist `nextCursor` via the store.
  *   5. On failure: record the error via the store (keeping the prior cursor
  *      intact) and re-throw so the caller can back off.
@@ -195,7 +198,12 @@ export class CalendarSyncService {
     }
 
     // Link matched attendees via participated_in relations, skipping ones
-    // that already exist so re-syncs don't create duplicates.
+    // that already exist so re-syncs don't create duplicates. Canonical
+    // direction is Contact -> Meeting (#589): the contact-list cache rebuild,
+    // trigger 12b (migration 20260609000000), and
+    // EntityCacheService.recalculateActivityFields all expect the contact on
+    // the from side — writing Meeting -> Contact left last_interaction_date
+    // and meeting_count permanently empty.
     for (const link of linkResult.linked) {
       const alreadyLinked = await this.participatedRelationExists(
         meetingId,
@@ -204,8 +212,8 @@ export class CalendarSyncService {
       if (alreadyLinked) continue;
 
       await this.deps.relationshipService.createRelation({
-        from: meetingId,
-        to: link.contactEntityId,
+        from: link.contactEntityId,
+        to: meetingId,
         type: MEETING_ATTENDED_BY_RELATION,
         properties: {
           ...(link.responseStatus
@@ -242,8 +250,9 @@ export class CalendarSyncService {
 
   /**
    * Check whether a `participated_in` relation already exists between a
-   * given Meeting and Contact. Falls back to `queryRelations` because
-   * `relationExists` is optional on the narrow type used by unit tests.
+   * given Contact and Meeting (canonical Contact -> Meeting direction).
+   * Falls back to `queryRelations` because `relationExists` is optional on
+   * the narrow type used by unit tests.
    */
   private async participatedRelationExists(
     meetingId: string,
@@ -265,15 +274,15 @@ export class CalendarSyncService {
     };
     if (typeof (rs as RSWithExists).relationExists === 'function') {
       const probe = await (rs as RSWithExists).relationExists(
-        meetingId,
         contactId,
+        meetingId,
         MEETING_ATTENDED_BY_RELATION
       );
       return probe.success === true && probe.data === true;
     }
     const result = await rs.queryRelations({
-      from_entity_id: meetingId,
-      to_entity_id: contactId,
+      from_entity_id: contactId,
+      to_entity_id: meetingId,
       relation_type: MEETING_ATTENDED_BY_RELATION,
       is_current: true,
     });

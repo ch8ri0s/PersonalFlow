@@ -1,6 +1,6 @@
 # Story 50.1: Canonical LinkedIn URL Normalization
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -54,26 +54,26 @@ so that the same person is never treated as two different contacts.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Create the canonical normalizer** (AC: 1–7, 10)
-  - [ ] 1.1 Create `src/shared/linkedin/normalizeUrl.ts` (EUPL-1.2 header, matching sibling `src/shared/linkedin/*.ts` files). This directory already holds the shared profile-extractor primitives, so URL normalization is a natural neighbor.
-  - [ ] 1.2 Export `LinkedInUrlNormalization` (the AC5 union), `normalizeLinkedInUrl(input: string): LinkedInUrlNormalization`, and `normalizeLinkedInUrlOrNull(input: string): string | null`.
-  - [ ] 1.3 Implementation outline: trim → guard empty (`invalid: 'empty'`) → prepend `https://` if no scheme so `URL` can parse → `try { new URL(...) } catch { return invalid: 'unparseable' }` → assert host ends with `linkedin.com` (after stripping any `<sub>.` prefix) else `invalid: 'not-linkedin'` → collapse duplicate slashes in pathname → split path segments → if first segment is `company`/`school`/`posts`/`feed`/`pulse` return the matching `non-profile` reason → require `/in/<slug>` with non-empty slug else `non-profile: 'other'` → build canonical `` `linkedin.com/in/${slug.toLowerCase()}` `` (no scheme, no trailing slash).
-  - [ ] 1.4 Country/language subdomain stripping: normalize host by taking the last two labels (`linkedin.com`); reject if they aren't exactly `linkedin.com`. This handles `fr.`, `de.`, `m.`, `www.` uniformly without an allow-list.
-  - [ ] 1.5 Do NOT decode or re-encode the slug — lowercase only. Percent-encoded and Unicode slugs must round-trip byte-stable (AC3).
+- [x] **Task 1 — Create the canonical normalizer** (AC: 1–7, 10)
+  - [x] 1.1 Created `src/shared/linkedin/normalizeUrl.ts` (EUPL-1.2 header, matching sibling `profileExtractor.ts`). Note: the story cited `parsing.ts`/`extract.ts`/`selectors.ts` as siblings, but those actually live under `src/shared/linkedin/profileExtractor/`; the dir root holds `profileExtractor.ts` — the new file joins it there.
+  - [x] 1.2 Exported `LinkedInUrlNormalization` (AC5 union), `normalizeLinkedInUrl(input): LinkedInUrlNormalization`, and `normalizeLinkedInUrlOrNull(input): string | null`.
+  - [x] 1.3 Implemented per outline: trim → empty guard → prepend scheme → `new URL` in try/catch (`unparseable`) → host validation → non-profile detection → `/in/<slug>` → canonical `linkedin.com/in/<slug>`.
+  - [x] 1.4 Country/subdomain stripping via "last two host labels must equal `linkedin.com`" (no allow-list) — handles `fr.`/`de.`/`m.`/`www.` uniformly.
+  - [x] 1.5 **Design decision (documented in code):** slug extracted from the RAW input string, not `url.pathname`, because `URL` percent-encodes non-ASCII path chars — which would break AC3's byte-stable guarantee for raw Unicode slugs. `new URL` is still used for host validation (and it defeats `user@evil.com` userinfo spoofing via `url.hostname`). Slug is lowercased only, never decoded/re-encoded.
 
-- [ ] **Task 2 — Reconcile the legacy helper** (AC: 9)
-  - [ ] 2.1 Grep every caller of `normalizeLinkedInUrl` from `src/utils/contactHelpers.ts` (see References). Confirm each caller's expected return contract (all currently expect a `string`).
-  - [ ] 2.2 Re-implement the `contactHelpers.ts` export to delegate: `export function normalizeLinkedInUrl(url: string): string { return normalizeLinkedInUrlOrNull(url) ?? url; }` — importing from `../shared/linkedin/normalizeUrl`. This preserves the "return something string-ish even for garbage" behavior existing callers rely on while upgrading the canonicalization quality for profile URLs. Keep the JSDoc but update it to point at the shared implementation.
-  - [ ] 2.3 If any caller specifically depends on the _old_ buggy behavior (e.g. keeping the `https://` scheme), note it in Completion Notes and adjust — but the expectation is that callers want a normalized identity string, so delegation is safe.
+- [x] **Task 2 — Reconcile the legacy helper** (AC: 9)
+  - [x] 2.1 Audited callers: `contactHelpers.normalizeLinkedInUrl` has **ZERO callers** in `src/` or `tests/` (grep + GitNexus confirm only the definition). Reconciliation is therefore risk-free.
+  - [x] 2.2 Re-pointed the export to delegate: `return normalizeLinkedInUrlOrNull(url) ?? url;` importing from `../shared/linkedin/normalizeUrl`; JSDoc updated to point at the shared implementation.
+  - [x] 2.3 No caller depends on the old scheme-preserving output (there are none). Delegation preserves the "always return a string" contract (raw string returned for non-profile/invalid; `''` for empty).
 
-- [ ] **Task 3 — Unit tests** (AC: 1–9)
-  - [ ] 3.1 Create `tests/unit/shared/linkedin/normalizeUrl.test.ts`. Cover: the 6 AC1 canonical-equivalence variants (assert all `=== 'linkedin.com/in/jane-doe'`); AC2 tracking-param stripping; AC3 hash-suffix preservation + Unicode/percent-encoded slug pass-through; AC4 each non-profile branch (`company`/`school`/`posts`/`feed`) + each `invalid` branch (`empty`/`not-linkedin`/`unparseable`/empty-slug); AC6 idempotency + no-throw on `'   '`, `'::::'`, `undefined as unknown as string`; AC7 whitespace + duplicate-slash collapsing; AC5 wrapper returns `null` for every non-`profile` kind.
-  - [ ] 3.2 Add a regression test asserting the reconciled `contactHelpers.normalizeLinkedInUrl` now canonicalizes `https://www.linkedin.com/in/Jane-Doe/?utm=x` to `linkedin.com/in/jane-doe` (proves AC9 delegation) while still returning the raw string for a non-profile input.
+- [x] **Task 3 — Unit tests** (AC: 1–9)
+  - [x] 3.1 Created `tests/unit/shared/linkedin/normalizeUrl.test.ts` — 43 tests, table-driven via `it.each` (per the Sonar dup-boilerplate lesson): 6 AC1 variants, AC2 tracking/fragment, AC3 hash-suffix + Unicode + percent-encoding, all AC4 non-profile + invalid branches, AC5 union/wrapper, AC6 idempotency + no-throw (incl. `undefined`/`null`/number via `as any`), AC7 whitespace + duplicate slashes.
+  - [x] 3.2 Created `tests/unit/utils/contactHelpers.normalizeLinkedInUrl.test.ts` — 4 tests proving the reconciled helper canonicalizes profile URLs and returns the raw string for non-profile/non-LinkedIn/empty inputs.
 
-- [ ] **Task 4 — Verify gate** (AC: all)
-  - [ ] 4.1 `npm run typecheck && npm run lint` clean.
-  - [ ] 4.2 `npx vitest run tests/unit/shared/linkedin/normalizeUrl.test.ts` green.
-  - [ ] 4.3 Run the existing `contactHelpers` test suite (if present) to confirm no regression from the AC9 reconciliation.
+- [x] **Task 4 — Verify gate** (AC: all)
+  - [x] 4.1 `npm run typecheck` (main + renderer) green; `npm run lint` clean (0 warnings — used a `Map` instead of a `Record` for the non-profile lookup to avoid `security/detect-object-injection` under `--max-warnings=0`).
+  - [x] 4.2 `npx vitest run` on both new files → 47 tests green.
+  - [x] 4.3 Regression sweep on `tests/unit/utils/` + `tests/unit/shared/` → 1016 passed / 1 skipped, zero failures. No existing dedicated `contactHelpers` suite existed; the new one is the regression net for AC9.
 
 ## Dev Notes
 
@@ -146,10 +146,40 @@ NO file should be moved, renamed, or split.
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8 (1M context) — BMAD dev-story workflow
 
 ### Debug Log References
 
+- All 47 new tests green; typecheck (main + renderer) exit 0; full `npm run lint` exit 0 with zero warnings; regression sweep 1016 passed / 1 skipped.
+- Lint initially raised one `security/detect-object-injection` warning on the `Record` dynamic-key lookup — resolved by switching the non-profile-segment table to a `Map` (`.get()` doesn't trip the rule), consistent with the project's Map-vs-Record convention.
+
 ### Completion Notes List
 
+**Key design decision (locked — 50.2's hash depends on byte-exact output):** the slug is extracted from the **raw input string**, not `URL.pathname`. `new URL` percent-encodes non-ASCII path characters, which would turn a raw Unicode slug (`王芳-123`) into `%E7%8E%8B…` and violate AC3's "preserved character-for-character" guarantee. `new URL` is still used for parse-guarding (`unparseable`) and host validation — the latter also defeats userinfo spoofing (`www.linkedin.com@evil.com` → `url.hostname` = `evil.com` → rejected). The slug is lowercased only; percent-encoded slugs round-trip byte-stable (lowercased), and idempotency holds for both raw-Unicode and encoded forms.
+
+**Canonical form:** `linkedin.com/in/<slug>` — no scheme, no `www.`/country subdomain, no trailing/duplicate slashes, no query/fragment, host lowercased, slug lowercased. Host must be exactly `linkedin.com` after subdomain stripping (last-two-labels rule; no allow-list).
+
+**AC9 reconciliation:** `contactHelpers.normalizeLinkedInUrl` had zero callers, so re-pointing it to `normalizeLinkedInUrlOrNull(url) ?? url` is risk-free — profile URLs now canonicalize, everything else returns the raw string (empty → `''`), preserving the legacy `string`→`string` contract. No second divergent normalizer remains in the tree.
+
+**Open Questions resolved:** (1) Country-domain scope — the last-two-labels rule accepts every `<sub>.linkedin.com` and rejects non-`linkedin.com`; no valid profile host is excluded. (2) Caller audit — zero callers, none depend on the old scheme-preserving output. (3) Hash-suffix — preserved as identity (`jane-doe` and `jane-doe-8a2b1c34` stay distinct).
+
+**Scope honored:** pure function only — no dedupe key gen (50.2), no import-path change (50.3), no renderer/extension change (50.4), no DB/IPC. `src/shared/**` is in both `tsconfig.main` and `tsconfig.renderer` includes, so AC10 dual-consume is satisfied by placement.
+
 ### File List
+
+Created:
+
+- `src/shared/linkedin/normalizeUrl.ts` — canonical LinkedIn URL normalizer (discriminated union + `OrNull` wrapper).
+- `tests/unit/shared/linkedin/normalizeUrl.test.ts` — 43 tests (AC1–AC7, table-driven).
+- `tests/unit/utils/contactHelpers.normalizeLinkedInUrl.test.ts` — 4 tests (AC9 delegation regression).
+
+Modified:
+
+- `src/utils/contactHelpers.ts` — re-pointed `normalizeLinkedInUrl` to delegate to the shared normalizer (AC9); added the import. The pre-commit `eslint --fix` hook additionally ratcheted this file's previously-suppressed lint debt (behavior-identical `.replace(/…/g,'')`→`.replaceAll`, `!x || !x.includes`→`!x?.includes`).
+- `eslint-suppressions.json` — pruned now-stale suppression entries: `contactHelpers.ts` (its violations were auto-fixed) plus three entries for files already deleted on `dev` (`promptLoader.ts`, `graphDataFetcher.ts`, `useGraphLayout.ts`) that were blocking the strict pre-commit lint hook.
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                                                                |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 50.1 implemented: added pure canonical `normalizeLinkedInUrl` shared primitive (discriminated union, byte-stable slug, idempotent/total) + `OrNull` wrapper; reconciled the legacy `contactHelpers` helper to delegate. 47 new tests; typecheck + lint clean; 1016-test regression sweep green. |

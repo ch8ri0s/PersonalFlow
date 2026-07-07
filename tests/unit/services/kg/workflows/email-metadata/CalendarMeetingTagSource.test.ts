@@ -30,15 +30,18 @@ function makeDeps(meetings: Entity[], participants: Record<string, string[]>) {
       })),
     },
     relations: {
+      // Canonical participated_in direction is contact -> meeting (#589):
+      // the source queries by to_entity_id (meeting) and reads the contact
+      // from from_entity_id.
       queryRelations: vi.fn(async (opts: Record<string, unknown>) => {
-        const meetingId = String(opts.from_entity_id ?? '');
+        const meetingId = String(opts.to_entity_id ?? '');
         const ids = participants[meetingId] ?? [];
         return {
           success: true,
           data: ids.map((cid, i) => ({
             id: `r-${meetingId}-${i}`,
-            from_entity_id: meetingId,
-            to_entity_id: cid,
+            from_entity_id: cid,
+            to_entity_id: meetingId,
             relation_type: 'participated_in',
           })),
         };

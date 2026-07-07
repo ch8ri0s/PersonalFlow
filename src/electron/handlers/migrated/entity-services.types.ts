@@ -23,6 +23,7 @@
 
 import type { EntityProjectionService } from '../../../services/kg/EntityProjectionService';
 import type { ObservationRepository } from '../../../repositories/ObservationRepository';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 
 export interface EntityHandlerServices {
   /**
@@ -59,4 +60,12 @@ export interface EntityHandlerServices {
    * caller's update still succeeds.
    */
   observationRepository?: ObservationRepository | null;
+  /**
+   * Raw source-record writer used by `kg:entity:update` for Contact
+   * entities — Story 52.1 Phase B: records a `manual` connector row after
+   * a successful manual field edit. Optional/nullable: when unwired, the
+   * handler silently skips the write and logs at warn level — the
+   * caller's update still succeeds.
+   */
+  contactSourceRecordRepository?: ContactSourceRecordRepository | null;
 }

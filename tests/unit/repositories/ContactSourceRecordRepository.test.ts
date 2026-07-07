@@ -1,0 +1,227 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+
+import Database from 'better-sqlite3';
+import {
+  ContactSourceRecordRepository,
+  CrossConnectorWriteError,
+  type ContactSourceRecordInput,
+} from '../../../src/repositories/ContactSourceRecordRepository';
+import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
+
+function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
+  return {
+    db: rawDb,
+    prepare: (sql: string) => rawDb.prepare(sql),
+    all: async (sql, params) =>
+      rawDb.prepare(sql).all(...(params ?? [])) as any[],
+    get: async (sql, params) => rawDb.prepare(sql).get(...(params ?? [])),
+    run: async (sql, params) =>
+      rawDb.prepare(sql).run(...(params ?? [])) as any,
+    exec: (sql: string) => rawDb.exec(sql),
+    withTransaction: (cb) => rawDb.transaction(cb as any)(),
+    beginTransaction: () => rawDb.prepare('BEGIN').run(),
+    commit: () => rawDb.prepare('COMMIT').run(),
+    commitTransaction: () => rawDb.prepare('COMMIT').run(),
+    rollback: () => rawDb.prepare('ROLLBACK').run(),
+    rollbackTransaction: () => rawDb.prepare('ROLLBACK').run(),
+    isConnected: () => true,
+    initialize: async () => {},
+  } as IDatabaseAccess;
+}
+
+function makeInput(
+  overrides: Partial<ContactSourceRecordInput> = {}
+): ContactSourceRecordInput {
+  return {
+    entityId: 'e1',
+    connector: 'linkedin',
+    remoteId: 'li-remote-1',
+    payload: { firstName: 'Jane' },
+    provenance: { fetchedAt: '2026-07-07T00:00:00Z' },
+    observedAt: Date.now(),
+    ...overrides,
+  };
+}
+
+describe('ContactSourceRecordRepository', () => {
+  let rawDb: Database.Database;
+  let repo: ContactSourceRecordRepository;
+
+  beforeEach(() => {
+    rawDb = new Database(':memory:');
+    rawDb.pragma('foreign_keys = ON');
+    rawDb.exec(`
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        is_current INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE TABLE contact_source_records (
+        id           TEXT PRIMARY KEY,
+        entity_id    TEXT NOT NULL,
+        connector    TEXT NOT NULL,
+        remote_id    TEXT,
+        payload      TEXT NOT NULL,
+        provenance   TEXT NOT NULL,
+        observed_at  INTEGER NOT NULL,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL,
+        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+        UNIQUE (connector, remote_id)
+      );
+      CREATE INDEX idx_contact_source_records_entity ON contact_source_records(entity_id);
+      CREATE INDEX idx_contact_source_records_conn_remote ON contact_source_records(connector, remote_id);
+    `);
+    rawDb.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 1)").run();
+    rawDb.prepare("INSERT INTO entities VALUES ('e2', 'Contact', 1)").run();
+    repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
+  });
+
+  afterEach(() => {
+    rawDb.close();
+  });
+
+  describe('upsert', () => {
+    it('inserts a new row for a new (connector, remote_id)', () => {
+      repo.upsert(makeInput(), 'linkedin');
+
+      const rows = rawDb
+        .prepare('SELECT * FROM contact_source_records')
+        .all() as any[];
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        entity_id: 'e1',
+        connector: 'linkedin',
+        remote_id: 'li-remote-1',
+      });
+      expect(JSON.parse(rows[0].payload)).toEqual({ firstName: 'Jane' });
+    });
+
+    it('re-upserting the same (connector, remote_id) updates in place, not a duplicate', () => {
+      const t1 = Date.now();
+      const t2 = t1 + 1000;
+
+      repo.upsert(
+        makeInput({ payload: { firstName: 'Jane' }, observedAt: t1 }),
+        'linkedin'
+      );
+      repo.upsert(
+        makeInput({ payload: { firstName: 'Janet' }, observedAt: t2 }),
+        'linkedin'
+      );
+
+      const rows = rawDb
+        .prepare('SELECT * FROM contact_source_records')
+        .all() as any[];
+      expect(rows).toHaveLength(1);
+      expect(JSON.parse(rows[0].payload)).toEqual({ firstName: 'Janet' });
+      expect(rows[0].observed_at).toBe(t2);
+    });
+
+    it('keeps the original id across re-upsert', () => {
+      repo.upsert(makeInput(), 'linkedin');
+      const first = rawDb
+        .prepare('SELECT id FROM contact_source_records')
+        .get() as { id: string };
+
+      repo.upsert(makeInput({ payload: { firstName: 'Janet' } }), 'linkedin');
+      const second = rawDb
+        .prepare('SELECT id FROM contact_source_records')
+        .get() as { id: string };
+
+      expect(second.id).toBe(first.id);
+    });
+  });
+
+  describe('getByEntity / getByConnectorRemoteId / deleteByEntity', () => {
+    it('getByEntity returns parsed payload/provenance for the requested entity only', () => {
+      repo.upsert(makeInput({ entityId: 'e1' }), 'linkedin');
+      repo.upsert(
+        makeInput({
+          entityId: 'e2',
+          remoteId: 'li-remote-2',
+          payload: { firstName: 'Bob' },
+        }),
+        'linkedin'
+      );
+
+      const rows = repo.getByEntity('e1');
+      expect(rows).toHaveLength(1);
+      expect(rows[0].entityId).toBe('e1');
+      expect(rows[0].payload).toEqual({ firstName: 'Jane' });
+      expect(rows[0].provenance).toEqual({
+        fetchedAt: '2026-07-07T00:00:00Z',
+      });
+    });
+
+    it('getByConnectorRemoteId returns the matching record', () => {
+      repo.upsert(makeInput(), 'linkedin');
+      const record = repo.getByConnectorRemoteId('linkedin', 'li-remote-1');
+      expect(record).not.toBeNull();
+      expect(record?.entityId).toBe('e1');
+    });
+
+    it('getByConnectorRemoteId returns null on miss', () => {
+      expect(repo.getByConnectorRemoteId('linkedin', 'nonexistent')).toBeNull();
+    });
+
+    it('deleteByEntity removes all rows for the given entity', () => {
+      repo.upsert(makeInput({ entityId: 'e1' }), 'linkedin');
+      repo.deleteByEntity('e1');
+      expect(repo.getByEntity('e1')).toHaveLength(0);
+    });
+  });
+
+  describe('cross-connector write guard (AC5)', () => {
+    it('throws CrossConnectorWriteError when connector does not match expectedConnector', () => {
+      expect(() =>
+        repo.upsert(makeInput({ connector: 'linkedin' }), 'gmail')
+      ).toThrow(CrossConnectorWriteError);
+    });
+
+    it('throws CrossConnectorWriteError for an unrecognized connector value', () => {
+      expect(() =>
+        repo.upsert(
+          makeInput({ connector: 'not-a-connector' as any }),
+          'linkedin'
+        )
+      ).toThrow(CrossConnectorWriteError);
+    });
+
+    it('succeeds when connector matches expectedConnector', () => {
+      expect(() =>
+        repo.upsert(makeInput({ connector: 'gmail' }), 'gmail')
+      ).not.toThrow();
+    });
+  });
+
+  describe('non-mutation across connectors (AC3)', () => {
+    it('upserting connector A does not alter an existing row for connector B on the same entity', () => {
+      repo.upsert(
+        makeInput({
+          entityId: 'e1',
+          connector: 'gmail',
+          remoteId: 'gmail-remote-1',
+          payload: { email: 'jane@example.com' },
+        }),
+        'gmail'
+      );
+      const before = repo.getByConnectorRemoteId('gmail', 'gmail-remote-1');
+
+      repo.upsert(
+        makeInput({
+          entityId: 'e1',
+          connector: 'linkedin',
+          remoteId: 'li-remote-1',
+          payload: { firstName: 'Jane' },
+        }),
+        'linkedin'
+      );
+
+      const after = repo.getByConnectorRemoteId('gmail', 'gmail-remote-1');
+      expect(after).toEqual(before);
+    });
+  });
+});

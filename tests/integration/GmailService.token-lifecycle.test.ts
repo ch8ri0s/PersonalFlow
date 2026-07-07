@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GmailService } from '../../src/plugins/gmail/services/GmailService';
 import type { OAuthTokens } from '../../src/plugins/gmail/services/GmailService';
+import { GmailOAuthTokenStore } from '../../src/plugins/gmail/services/oauth/GmailOAuthTokenStore';
 import type { EntityService } from '../../src/services/kg/EntityServiceFacade';
 import type { SettingsService } from '../../src/services/kg/SettingsService';
 import type { SecureStorage } from '../../src/plugins/core/types';
@@ -83,6 +84,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
   withGoogleClientIdEnv();
 
   let gmailService: GmailService;
+  let tokenStore: GmailOAuthTokenStore;
   let mockEntityService: EntityService;
   let mockSettingsService: SettingsService;
   let mockSecureStorage: SecureStorage;
@@ -138,6 +140,12 @@ describe('GmailService - Token Lifecycle Integration', () => {
       mockSettingsService,
       mockSecureStorage
     );
+
+    // Exercise the token store directly — it owns the keychain
+    // serialize/parse/delete behavior that GmailOAuthService delegates to.
+    // Constructed with the same mock keychain so setPassword/getPassword
+    // assertions remain shared with gmailService's internal store.
+    tokenStore = new GmailOAuthTokenStore(mockSecureStorage);
   });
 
   afterEach(() => {
@@ -151,7 +159,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     it('should store tokens as JSON in the OS keychain', async () => {
       const tokens = makeTokens();
 
-      await (gmailService as any).oauth.storeTokens(INTEGRATION_ID, tokens);
+      await tokenStore.store(INTEGRATION_ID, tokens);
 
       expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(1);
       expect(mockSecureStorage.setPassword).toHaveBeenCalledWith(
@@ -173,7 +181,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     it('should store tokens even without refresh_token', async () => {
       const tokens = makeTokens({ refresh_token: undefined });
 
-      await (gmailService as any).oauth.storeTokens(INTEGRATION_ID, tokens);
+      await tokenStore.store(INTEGRATION_ID, tokens);
 
       const storedJson = (mockSecureStorage.setPassword as any).mock
         .calls[0][2];
@@ -186,8 +194,8 @@ describe('GmailService - Token Lifecycle Integration', () => {
       const tokens1 = makeTokens({ access_token: 'first-token' });
       const tokens2 = makeTokens({ access_token: 'second-token' });
 
-      await (gmailService as any).oauth.storeTokens(INTEGRATION_ID, tokens1);
-      await (gmailService as any).oauth.storeTokens(INTEGRATION_ID, tokens2);
+      await tokenStore.store(INTEGRATION_ID, tokens1);
+      await tokenStore.store(INTEGRATION_ID, tokens2);
 
       expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(2);
 
@@ -208,25 +216,21 @@ describe('GmailService - Token Lifecycle Integration', () => {
         JSON.stringify(tokens)
       );
 
-      const retrieved = await (gmailService as any).oauth.getTokensFromKeychain(
-        INTEGRATION_ID
-      );
+      const retrieved = await tokenStore.get(INTEGRATION_ID);
 
       expect(mockSecureStorage.getPassword).toHaveBeenCalledWith(
         KEYCHAIN_SERVICE,
         INTEGRATION_ID
       );
       expect(retrieved).not.toBeNull();
-      expect(retrieved.access_token).toBe(tokens.access_token);
-      expect(retrieved.refresh_token).toBe(tokens.refresh_token);
+      expect(retrieved!.access_token).toBe(tokens.access_token);
+      expect(retrieved!.refresh_token).toBe(tokens.refresh_token);
     });
 
     it('should return null when no tokens exist in keychain', async () => {
       (mockSecureStorage.getPassword as any).mockResolvedValueOnce(null);
 
-      const retrieved = await (gmailService as any).oauth.getTokensFromKeychain(
-        INTEGRATION_ID
-      );
+      const retrieved = await tokenStore.get(INTEGRATION_ID);
 
       expect(retrieved).toBeNull();
     });
@@ -236,9 +240,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         '{bad json{{{not valid'
       );
 
-      const retrieved = await (gmailService as any).oauth.getTokensFromKeychain(
-        INTEGRATION_ID
-      );
+      const retrieved = await tokenStore.get(INTEGRATION_ID);
 
       expect(retrieved).toBeNull();
     });
@@ -246,9 +248,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
     it('should return null for empty string in keychain', async () => {
       (mockSecureStorage.getPassword as any).mockResolvedValueOnce('');
 
-      const retrieved = await (gmailService as any).oauth.getTokensFromKeychain(
-        INTEGRATION_ID
-      );
+      const retrieved = await tokenStore.get(INTEGRATION_ID);
 
       // Empty string is falsy, should be treated as no tokens
       expect(retrieved).toBeNull();
@@ -631,10 +631,7 @@ describe('GmailService - Token Lifecycle Integration', () => {
         expires_at: new Date(Date.now() + 60 * 60 * 1000),
       });
 
-      await (gmailService as any).oauth.storeTokens(
-        INTEGRATION_ID,
-        originalTokens
-      );
+      await tokenStore.store(INTEGRATION_ID, originalTokens);
       expect(mockSecureStorage.setPassword).toHaveBeenCalledTimes(1);
 
       // Step 2: Retrieve tokens from keychain
@@ -642,11 +639,9 @@ describe('GmailService - Token Lifecycle Integration', () => {
         .calls[0][2];
       (mockSecureStorage.getPassword as any).mockResolvedValueOnce(storedJson);
 
-      const retrieved = await (gmailService as any).oauth.getTokensFromKeychain(
-        INTEGRATION_ID
-      );
-      expect(retrieved.access_token).toBe('ya29.original');
-      expect(retrieved.refresh_token).toBe('1//original-refresh');
+      const retrieved = await tokenStore.get(INTEGRATION_ID);
+      expect(retrieved!.access_token).toBe('ya29.original');
+      expect(retrieved!.refresh_token).toBe('1//original-refresh');
 
       // Step 3: Validate — token is still valid
       (mockSecureStorage.getPassword as any).mockResolvedValueOnce(storedJson);

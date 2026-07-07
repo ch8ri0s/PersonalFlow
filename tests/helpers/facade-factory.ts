@@ -12,6 +12,7 @@ import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceServiceFacade } from '../../src/services/kg/IntelligenceServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 
 // Import specialized services for EntityServiceFacade
 import {
@@ -322,6 +323,13 @@ export function createIntelligenceServiceFacade(
 ): IntelligenceServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
+  // EmbeddingService persists embeddings through the canonical repository
+  // layer (no direct-SQL fallback), so the facade now requires a real
+  // EntityRepository wired to the same test database. Construct it from the
+  // shared dbWrapper so entity reads/writes and embedding persistence hit the
+  // same underlying better-sqlite3 handle.
+  const entityRepository = new EntityRepository(dbWrapper);
+
   // Create facade (it will create specialized services internally)
   return new IntelligenceServiceFacade(
     dbWrapper,
@@ -330,7 +338,10 @@ export function createIntelligenceServiceFacade(
     searchService,
     aiProvider,
     htmlParserService,
-    validatorService
+    validatorService,
+    /* suggestionService */ undefined,
+    /* auditLogService */ undefined,
+    entityRepository
   );
 }
 

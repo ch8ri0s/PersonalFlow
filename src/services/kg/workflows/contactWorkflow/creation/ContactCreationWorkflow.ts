@@ -32,6 +32,7 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
+import { reconcileMergeFields } from './reconcileMergeFields';
 
 // Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
 // imported from `../ContactWorkflowFacade.types` (single source of truth
@@ -464,15 +465,44 @@ export class ContactCreationWorkflow {
   ): Promise<ContactCreationResult | null> {
     const mergeSpan = await this.opikStartSpan(traceId, spanName);
 
+    // Story 50.6 (FR-AR8 / UU-3): explicit per-field reconcile replaces the
+    // stale-wins spread `{ ...incoming, ...stored }` (stored won every
+    // populated field, silently dropping the fresher capture value). Fills
+    // apply; conflicts are surfaced (warnings + the matched pair already in
+    // `duplicates_found`) — never dropped, never blindly overwritten.
+    // Flatten `contactData.properties` to top level like createContactEntity.
+    const incoming: Record<string, unknown> = {
+      ...(ctx.contactData.properties ?? {}),
+      ...ctx.contactData,
+    };
+    delete incoming.properties;
+
+    const { fills, conflicts } = reconcileMergeFields(
+      bestMatchProperties,
+      incoming
+    );
+
     const mergeResult = await this.entityService.updateEntity({
       id: bestMatchEntity.id,
-      data: { ...ctx.contactData, ...bestMatchProperties },
+      // Fills only: EntityUpdateService deep-merges into the stored props, so
+      // untouched fields survive and no conflicting field is overwritten.
+      data: { properties: fills },
       userId: ctx.userId,
     });
 
     await this.opikEndSpan(mergeSpan);
 
     if (!mergeResult.data) return null;
+
+    for (const conflict of conflicts) {
+      ctx.result.warnings.push(
+        `Auto-merge conflict on "${conflict.field}": stored "${String(
+          conflict.prior
+        )}" vs incoming "${String(
+          conflict.next
+        )}" — kept stored value, review required`
+      );
+    }
 
     ctx.result.contact = mergeResult.data;
     ctx.result.was_merged = true;

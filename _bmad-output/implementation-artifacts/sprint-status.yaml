@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # dev-story 50.5 (matched captures reconcile via diff/apply engine) → review
+last_updated: 2026-07-07 # dev-story 50.6 (fresher data never loses silently) → review — EPIC 50 COMPLETE
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -472,7 +472,7 @@ development_status:
   50-3-lookup-first-import-url-match-means-update: review
   50-4-update-existing-capture-affordance-in-the-extension: review
   50-5-matched-captures-reconcile-through-the-diff-apply-engine: review
-  50-6-fresher-data-never-loses-silently: ready-for-dev
+  50-6-fresher-data-never-loses-silently: review
   epic-50-retrospective: optional
 
   # Epic 51: Trustworthy Local AI (7 stories)

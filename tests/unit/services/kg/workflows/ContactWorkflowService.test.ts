@@ -982,6 +982,142 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       expect(contactRows.length).toBe(1);
     });
 
+    // Story 50.6 (FR-AR8 / UU-3): fresher data must never lose silently.
+    it('surfaces a conflicting field instead of silently keeping the stale value', async () => {
+      const original = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Paula',
+          last_name: 'Green',
+          emails: [{ address: 'paula@example.com', is_primary: true }],
+          company: 'OldCo',
+        },
+        skip_deduplication: true,
+      });
+      const originalId = original.data!.contact.id;
+
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Paula',
+          last_name: 'Green',
+          emails: [{ address: 'paula@example.com', is_primary: true }],
+          company: 'NewCo', // conflicts with the stored OldCo
+        },
+        auto_deduplicate: true,
+        auto_merge: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.was_merged).toBe(true);
+      expect(result.data!.contact.id).toBe(originalId);
+      // The conflict is SURFACED (never silently dropped) — a warning naming
+      // the field + both values, and the matched pair kept for review.
+      expect(
+        result.data!.warnings.some(
+          (w) =>
+            w.includes('conflict') &&
+            w.includes('company') &&
+            w.includes('NewCo')
+        )
+      ).toBe(true);
+      expect(result.data!.duplicates_found.length).toBeGreaterThan(0);
+      // Not blindly overwritten either — stored value kept pending review.
+      expect(result.data!.contact.properties.company).toBe('OldCo');
+      expect(getEntitiesByType('Contact').length).toBe(1);
+    });
+
+    it('never deletes a stored value because the capture read empty', async () => {
+      const original = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Ivy',
+          last_name: 'Stone',
+          emails: [{ address: 'ivy@example.com', is_primary: true }],
+          company: 'Acme',
+        },
+        skip_deduplication: true,
+      });
+
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Ivy',
+          last_name: 'Stone',
+          emails: [{ address: 'ivy@example.com', is_primary: true }],
+          company: '', // empty capture must not blank the stored value
+        },
+        auto_deduplicate: true,
+        auto_merge: true,
+      });
+
+      expect(result.data!.was_merged).toBe(true);
+      expect(result.data!.contact.properties.company).toBe('Acme');
+      expect(result.data!.warnings.some((w) => w.includes('conflict'))).toBe(
+        false
+      );
+      expect(getEntitiesByType('Contact').length).toBe(1);
+    });
+
+    it('treats trim/case-only differences as equal (no conflict)', async () => {
+      await workflowService.createContact({
+        contact_data: {
+          first_name: 'Otto',
+          last_name: 'Reed',
+          emails: [{ address: 'otto@example.com', is_primary: true }],
+          company: 'Acme',
+        },
+        skip_deduplication: true,
+      });
+
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Otto',
+          last_name: 'Reed',
+          emails: [{ address: 'otto@example.com', is_primary: true }],
+          company: '  acme  ', // same value, different casing/whitespace
+        },
+        auto_deduplicate: true,
+        auto_merge: true,
+      });
+
+      expect(result.data!.was_merged).toBe(true);
+      expect(result.data!.warnings.some((w) => w.includes('conflict'))).toBe(
+        false
+      );
+      expect(result.data!.contact.properties.company).toBe('Acme');
+    });
+
+    it('applies a fill even when another field conflicts', async () => {
+      await workflowService.createContact({
+        contact_data: {
+          first_name: 'Rex',
+          last_name: 'Vale',
+          emails: [{ address: 'rex@example.com', is_primary: true }],
+          job_title: 'Engineer', // populated, will conflict
+        },
+        skip_deduplication: true,
+      });
+
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Rex',
+          last_name: 'Vale',
+          emails: [{ address: 'rex@example.com', is_primary: true }],
+          job_title: 'CTO', // conflict — must NOT apply
+          company: 'TechCorp', // fill — must apply
+        },
+        auto_deduplicate: true,
+        auto_merge: true,
+      });
+
+      expect(result.data!.was_merged).toBe(true);
+      expect(result.data!.contact.properties.company).toBe('TechCorp'); // fill applied
+      expect(result.data!.contact.properties.job_title).toBe('Engineer'); // conflict kept
+      expect(
+        result.data!.warnings.some(
+          (w) => w.includes('conflict') && w.includes('job_title')
+        )
+      ).toBe(true);
+      expect(getEntitiesByType('Contact').length).toBe(1);
+    });
+
     it('should skip deduplication when skip_deduplication is true', async () => {
       // Create original
       await workflowService.createContact({

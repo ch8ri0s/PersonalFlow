@@ -14,7 +14,7 @@
  *    run; with --write-baseline it also (re)writes baselines/baseline.json
  *    — the committed ratchet floor consumed by Story 51.7 (AC4).
  */
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,15 +23,6 @@ import { MODEL_ID, assertModelCached } from './modelCache.mjs';
 
 const evalRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(evalRoot, '../..');
-
-// Restrict the child `git` lookup to fixed, unwriteable system directories so
-// the binary can never be resolved from an attacker-writable PATH entry
-// (Sonar S4036). On Windows git lives outside System32; the caller degrades to
-// 'unknown', which is acceptable for a best-effort commit stamp.
-const SYSTEM_PATH =
-  process.platform === 'win32'
-    ? 'C:\\Windows\\System32'
-    : '/usr/bin:/bin:/usr/sbin:/sbin';
 
 // Not bit-reproducible on a 1B q4 model even at temperature 0.1 (AC8);
 // 51.7's ratchet must treat baseline ± tolerance as "no regression".
@@ -133,16 +124,53 @@ function aggregateMetrics() {
   return { metrics, totalResults: results.length };
 }
 
+/**
+ * Read the current commit SHA straight from the `.git` metadata instead of
+ * shelling out to `git`. Keeps the harness hermetic (no child process, and no
+ * PATH lookup of an external binary — Sonar S4036) and works inside linked
+ * worktrees. Best-effort: any layout it can't resolve degrades to 'unknown'.
+ */
 function resolveGitSha() {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: repoRoot,
-      env: { ...process.env, PATH: SYSTEM_PATH },
-    })
-      .toString()
-      .trim();
+    // repoRoot/.git is a directory in a normal clone, or a "gitdir: <path>"
+    // pointer file inside a linked worktree.
+    const dotGit = path.join(repoRoot, '.git');
+    let gitDir = dotGit;
+    if (fs.statSync(dotGit).isFile()) {
+      const pointer = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+      if (!pointer) return 'unknown';
+      gitDir = path.resolve(repoRoot, pointer[1].trim());
+    }
+
+    // Branch refs live in the shared common dir; a worktree records it in a
+    // `commondir` file (relative to gitDir). Falls back to gitDir itself.
+    let commonDir = gitDir;
+    const commonDirFile = path.join(gitDir, 'commondir');
+    if (fs.existsSync(commonDirFile)) {
+      commonDir = path.resolve(gitDir, fs.readFileSync(commonDirFile, 'utf8').trim());
+    }
+
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    const ref = /^ref:\s*(.+)$/.exec(head);
+    if (!ref) return head; // detached HEAD already holds the SHA
+
+    // Loose ref: per-worktree gitDir first, then the shared common dir.
+    for (const base of [gitDir, commonDir]) {
+      const loose = path.join(base, ref[1]);
+      if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim();
+    }
+    // Packed-refs fallback.
+    const packed = path.join(commonDir, 'packed-refs');
+    if (fs.existsSync(packed)) {
+      for (const line of fs.readFileSync(packed, 'utf8').split('\n')) {
+        if (!line || line.startsWith('#') || line.startsWith('^')) continue;
+        const [sha, name] = line.split(' ');
+        if (name === ref[1]) return sha;
+      }
+    }
+    return 'unknown';
   } catch {
-    // Never lose a completed 3-minute model run to a missing git binary.
+    // Never lose a completed 3-minute model run to unreadable git metadata.
     return 'unknown';
   }
 }

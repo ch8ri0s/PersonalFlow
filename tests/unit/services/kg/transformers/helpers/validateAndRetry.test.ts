@@ -145,4 +145,32 @@ describe('validateAndRetry (Story 51.3)', () => {
       expect(summary).toContain('; ');
     }
   });
+
+  it('summarizeZodIssues labels root-level issues "(root)" — never a bare double-colon', () => {
+    const arraySchema = z.array(z.string());
+    const parsed = arraySchema.safeParse({ not: 'an array' });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      const summary = summarizeZodIssues(parsed.error);
+      expect(summary).toMatch(/^\(root\): /);
+      expect(summary).not.toContain(' : ');
+    }
+  });
+
+  it('treats an empty-string generation as a parse failure (retry trigger), not an infra error', async () => {
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce('')
+      .mockResolvedValueOnce(JSON.stringify({ name: 'd', count: 5 }));
+
+    const result = await validateAndRetry({
+      prompt: 'P',
+      generate,
+      schema,
+      buildRetryPrompt,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
 });

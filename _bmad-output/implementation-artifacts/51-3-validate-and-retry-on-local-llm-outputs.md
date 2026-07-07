@@ -1,6 +1,6 @@
 # Story 51.3: Validate-and-Retry on Local LLM Outputs
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -53,6 +53,16 @@ so that small-model flakiness surfaces as a corrected result or a clear error �
   - [x] 4.3 Unit (entity extraction): malformed-then-valid → entities; malformed-twice → typed failure NOT `[]`; genuine empty extraction (valid empty array) → distinguishable from failure.
   - [x] 4.4 Token-cap regression: a multi-entity fixture that previously truncated now parses fully (drive via a pipeline stub returning a long array; assert the request used the raised `max_new_tokens`).
   - [x] 4.5 Run `npm run eval:prompts`; record extraction-F1 before/after (AC6).
+
+### Review Findings
+
+- [x] [Review][Patch] `AttemptOutcome` converted to a discriminated union — internal `as T` casts removed; a literal `"undefined"` in the combined error is now impossible by construction [src/services/kg/transformers/helpers/validateAndRetry.ts]
+- [x] [Review][Patch] `summarizeZodIssues` labels root-level issues `(root)` — regression-tested (no bare double-colon) [src/services/kg/transformers/helpers/validateAndRetry.ts]
+- [x] [Review][Patch] Successful retries now logged at info in both call sites — retry rate observable for 51.7 [LinkedInProfileLLMExtractor.ts + EntityExtractionService.ts]
+- [x] [Review][Patch] Asymmetry documented in place (entity retry omits `firstAttemptRaw` deliberately — flat array contract, no correction value in quoting garbage); correction turn flagged as untrusted-content-carrying for 51.5's sanitizer scope [EntityExtractionService.ts + LinkedInProfileLLMExtractor.ts]
+- [x] [Review][Patch] Test gaps closed: Zod-path failure asserts `0.name` reaches the retry prompt (AC3); truncated-mid-array-then-complete recovery simulates the 300-cap failure mode (AC4); empty-string generation covered at the helper. Suite 18 → 23 story tests
+- [x] [Review][Defer] Untrusted first-attempt output re-enters the retry as an assistant turn (`truncate(firstAttemptRaw, 2000)`) — if the model echoed profile text, injection-ish content rides outside the user-content boundary; assigned to Story 51.5's sanitizer scope (now flagged in code) — deferred, owned by 51.5
+- [x] [Review][Defer] A retry cannot fix output-length-driven failures (rich-profile retry re-runs at the same 512-token cap) — no mechanism distinguishes truncation-caused from content-caused validation failures; revisit when 51.7's rich-profile fixtures can measure it — deferred
 
 ## Dev Notes
 

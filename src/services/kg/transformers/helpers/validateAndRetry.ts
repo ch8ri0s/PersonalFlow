@@ -43,19 +43,24 @@ export type ValidateAndRetryResult<T> =
   | { ok: true; data: T; retried: boolean }
   | { ok: false; error: string; raw: string; rawFirstAttempt: string };
 
-/** `path: message; path: message` — the NLQueryService error-summary shape. */
+/**
+ * `path: message; path: message` — the NLQueryService error-summary shape.
+ * Root-level issues (empty path, e.g. "expected array, received object")
+ * are labeled `(root)` so the correction prompt always names a fix target
+ * instead of emitting a bare double-colon.
+ */
 export function summarizeZodIssues(error: z.ZodError): string {
   return error.issues
-    .map((i) => `${i.path.join('.')}: ${i.message}`)
+    .map(
+      (i) =>
+        `${i.path.length === 0 ? '(root)' : i.path.join('.')}: ${i.message}`
+    )
     .join('; ');
 }
 
-interface AttemptOutcome<T> {
-  ok: boolean;
-  data?: T;
-  error?: string;
-  raw: string;
-}
+type AttemptOutcome<T> =
+  | { ok: true; data: T; raw: string }
+  | { ok: false; error: string; raw: string };
 
 async function runAttempt<TPrompt, T>(
   params: ValidateAndRetryParams<TPrompt, T>,
@@ -86,17 +91,17 @@ export async function validateAndRetry<TPrompt, T>(
 ): Promise<ValidateAndRetryResult<T>> {
   const first = await runAttempt(params, params.prompt);
   if (first.ok) {
-    return { ok: true, data: first.data as T, retried: false };
+    return { ok: true, data: first.data, retried: false };
   }
 
   const retryPrompt = params.buildRetryPrompt(
     params.prompt,
-    first.error ?? 'unknown validation error',
+    first.error,
     first.raw
   );
   const second = await runAttempt(params, retryPrompt);
   if (second.ok) {
-    return { ok: true, data: second.data as T, retried: true };
+    return { ok: true, data: second.data, retried: true };
   }
 
   return {

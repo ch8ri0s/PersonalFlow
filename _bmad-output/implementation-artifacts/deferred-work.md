@@ -15,3 +15,8 @@
 
 - **MED — `TransformersProvider.isAvailable()` always-true blinds `capabilities` to a broken pipeline** — Story 51.2's "must NOT break" list protects the always-true `isAvailable()`, so `capabilities.chat/generate/embed` report true even when the Gemma pipeline cannot load; failures surface at call time as `llm_call_failed` instead of at the gate as `provider_unavailable`. Candidate: a cheap health probe (pipeline init flag or model-cache presence) feeding `getCapabilities()` — fits Story 51.3 (validate/retry) or a dedicated follow-up.
 - **LOW — non-atomic lazy init in `TransformersPipelineManager.getTextGenerationPipeline()`** — two concurrent first callers both trigger model load (double memory, second write wins). Pre-existing before 51.2; in-app usage is serial and the eval harness runs `-j 1`. Fix shape: memoize the init promise, not the pipeline instance.
+
+## Deferred from: code review of 51-3-validate-and-retry-on-local-llm-outputs (2026-07-07)
+
+- **MED — correction turn re-quotes untrusted model output (51.5 scope)** — `buildCorrectionMessages` places `truncate(firstAttemptRaw, 2000)` in an assistant turn; when the model's first attempt echoed profile text, injection-ish content re-enters the prompt outside the user-content boundary. Story 51.5's sanitizer must treat the correction turn as untrusted-content-carrying (code comment added at the call site).
+- **LOW — retry can't fix output-length-driven failures** — the rich-profile retry re-runs at the same 512-token chat cap; a first attempt that failed because the JSON exceeded the budget fails identically on retry. Consider a raised-cap retry or truncation detection when 51.7's rich-profile fixtures make this measurable.

@@ -141,6 +141,11 @@ Extract entities from the user_content section above. Return only a JSON array.`
             return generated.data;
           },
           schema: ExtractedEntityShapeSchema,
+          // Deliberate asymmetry with the rich-profile retry (review
+          // follow-up): `firstAttemptRaw` is NOT quoted here — the array
+          // contract is flat enough that the `path: message` summary is the
+          // whole signal, and quoting a garbage array would spend tokens
+          // re-showing untrusted output for no correction value.
           buildRetryPrompt: (original, errorSummary) =>
             `${original}\n\n<correction>\nYour previous response was invalid: ${errorSummary}.\nReturn ONLY the corrected JSON array of {"type", "name", "properties"} objects.\n</correction>`,
         });
@@ -151,6 +156,15 @@ Extract entities from the user_content section above. Return only a JSON array.`
           // extraction — not an empty array masquerading as success.
           throw new Error(
             `entity_extraction_validation_failed: ${result.error}`
+          );
+        }
+
+        if (result.retried) {
+          // Retry-rate observability (review follow-up): successful retries
+          // are the key prompt-quality signal for Story 51.7's ratchet.
+          const logger = (await import('../../../../utils/logger')).logger;
+          logger.info(
+            'extractEntitiesWithLLM: recovered after one validate-and-retry'
           );
         }
 

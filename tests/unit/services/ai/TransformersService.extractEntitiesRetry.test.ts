@@ -124,6 +124,32 @@ describe('TransformersService.extractEntitiesWithLLM retry (Story 51.3)', () => 
     expect(opts.max_new_tokens).toBe(768);
   });
 
+  it('a Zod-path failure (valid JSON, wrong shape) puts the path: message pair in the retry prompt (AC3)', async () => {
+    // Valid JSON that fails the array schema per-element: missing name/properties.
+    queueReplies(JSON.stringify([{ type: 'Contact' }]), VALID_ENTITIES);
+
+    const result = await service.extractEntitiesWithLLM('Sarah Chen of Stripe');
+
+    expect(result.success).toBe(true);
+    expect(mockTextPipeline).toHaveBeenCalledTimes(2);
+    const retryPrompt = mockTextPipeline.mock.calls[1][0][0].content as string;
+    expect(retryPrompt).toContain('0.name');
+  });
+
+  it('recovers a truncated-mid-array first reply — the 300-cap failure mode (AC4)', async () => {
+    // Simulates what the old 300-token cap produced on multi-entity inputs:
+    // the JSON array cut off mid-object → parse failure → (pre-51.3) silent [].
+    const truncatedMidArray =
+      '[{"type":"Contact","name":"Sarah Chen","properties":{"first_name":"Sa';
+    queueReplies(truncatedMidArray, VALID_ENTITIES);
+
+    const result = await service.extractEntitiesWithLLM('Sarah Chen of Stripe');
+
+    expect(result.success).toBe(true);
+    expect(result.data).toHaveLength(2);
+    expect(mockTextPipeline).toHaveBeenCalledTimes(2);
+  });
+
   it('drops entities of non-requested types without failing (shipped filter preserved)', async () => {
     queueReplies(
       JSON.stringify([

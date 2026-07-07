@@ -101,6 +101,14 @@ export class LinkedInProfileLLMExtractor {
     }
 
     if (result.ok) {
+      if (result.retried) {
+        // Retry-rate observability (review follow-up): successful retries
+        // are the key prompt-quality signal for Story 51.7's ratchet.
+        const logger = (await import('../../../../utils/logger')).logger;
+        logger.info(
+          '[LinkedInProfileLLMExtractor] rich-profile extraction recovered after one retry'
+        );
+      }
       return { success: true, data: result.data };
     }
 
@@ -188,8 +196,12 @@ function classifyExtractionFailure(raw: string): RichProfileFailure {
  * assistant(previous output) + user(concrete error) pair appended to the
  * ORIGINAL messages — [system, user, assistant, user] keeps the Gemma
  * template's strict user/assistant alternation valid, and the untrusted
- * profile content stays inside the original user turn (51.5's isolation
- * boundaries are untouched).
+ * profile content stays inside the original user turn.
+ *
+ * ⚠️ Story 51.5 scope (review follow-up): `firstAttemptRaw` is MODEL output
+ * and may echo untrusted profile text — this assistant turn must be treated
+ * as untrusted-content-carrying by 51.5's sanitizer/isolation rewrite, not
+ * assumed model-clean.
  */
 function buildCorrectionMessages(
   original: Message[],

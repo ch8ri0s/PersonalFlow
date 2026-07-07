@@ -137,4 +137,10 @@ describe('TransformersService.generateChat (Story 51.2)', () => {
     expect(result.success).toBe(false);
     expect(result.data).toBeUndefined();
   });
+
+  it('rejects an empty messages array with a typed error before touching the pipeline', async () => {
+    const result = await service.generateChat([]);
+    expect(result.success).toBe(false);
+    expect(mockTextPipeline).not.toHaveBeenCalled();
+  });
 });

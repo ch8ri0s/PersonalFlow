@@ -10,3 +10,8 @@
 ## Deferred from: code review of 51-1-prompt-eval-harness-baseline-the-current-prompts (2026-07-06)
 
 - **LOW — eval scorers/runner `.mjs` files outside type-aware ESLint scope** — `tsconfig.eslint.json` gained `eval/**/*.ts` (covers the provider), but the four scorers, `testcases.mjs`, and `run-eval.mjs` are `.mjs` and the flat config lints no `.mjs` anywhere in the repo. Consistent with existing convention; the PR-path smoke test covers scorer behavior. Revisit if a repo-wide `.mjs` lint block is ever added.
+
+## Deferred from: code review of 51-2-local-chat-and-honest-capability-status (2026-07-06)
+
+- **MED — `TransformersProvider.isAvailable()` always-true blinds `capabilities` to a broken pipeline** — Story 51.2's "must NOT break" list protects the always-true `isAvailable()`, so `capabilities.chat/generate/embed` report true even when the Gemma pipeline cannot load; failures surface at call time as `llm_call_failed` instead of at the gate as `provider_unavailable`. Candidate: a cheap health probe (pipeline init flag or model-cache presence) feeding `getCapabilities()` — fits Story 51.3 (validate/retry) or a dedicated follow-up.
+- **LOW — non-atomic lazy init in `TransformersPipelineManager.getTextGenerationPipeline()`** — two concurrent first callers both trigger model load (double memory, second write wins). Pre-existing before 51.2; in-app usage is serial and the eval harness runs `-j 1`. Fix shape: memoize the init promise, not the pipeline instance.

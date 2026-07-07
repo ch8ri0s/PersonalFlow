@@ -69,4 +69,13 @@ describe('TransformersProvider.chat (Story 51.2)', () => {
       provider.chat([{ role: 'user', content: 'hi' }])
     ).rejects.toThrow();
   });
+
+  it('throws a distinct diagnostic when the pipeline succeeds with an empty reply', async () => {
+    mockTextPipeline.mockResolvedValue([
+      { generated_text: [{ role: 'assistant', content: '' }] },
+    ]);
+    await expect(
+      provider.chat([{ role: 'user', content: 'hi' }])
+    ).rejects.toThrow(/empty chat reply/i);
+  });
 });

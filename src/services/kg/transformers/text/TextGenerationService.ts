@@ -55,10 +55,15 @@ export class TextGenerationService {
   private async runChatGeneration(
     messages: Message[],
     options: TextGenerationOptions,
-    operation: string
+    operation: 'generateText' | 'generateChat'
   ): Promise<ServiceResult<string>> {
     return safeExecute(
       async () => {
+        // The HF pipeline's behavior on an empty messages array is
+        // undefined — fail typed before touching the model.
+        if (messages.length === 0) {
+          throw new Error(`${operation} requires at least one message`);
+        }
         const pipeline = await this.pipelineManager.getTextGenerationPipeline();
         const enhancedMessages = this.enhanceMessagesForJSON(
           messages,

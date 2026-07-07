@@ -89,12 +89,8 @@ function getServices(): Promise<EvalServices> {
           max_new_tokens: 512,
         });
         if (!result.success || !result.data) {
-          throw new Error(
-            typeof result.error === 'string'
-              ? result.error
-              : ((result.error as { message?: string } | undefined)?.message ??
-                  'generateChat failed')
-          );
+          // ServiceResult.error is typed string | undefined — no narrowing needed.
+          throw new Error(result.error ?? 'generateChat failed');
         }
         return result.data;
       },

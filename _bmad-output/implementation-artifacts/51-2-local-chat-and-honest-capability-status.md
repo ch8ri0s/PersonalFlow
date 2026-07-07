@@ -1,6 +1,6 @@
 # Story 51.2: Local chat() and Honest Capability Status
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -57,6 +57,15 @@ so that the product's core AI feature functions in its default `local` mode inst
   - [x] 4.2 Unit: `getAIStatus()` reports `capabilities.chat/generate/embed` correctly for transformers (all true when healthy) and for a provider without `chat` (chat false). Assert `available`/`provider`/`degradedFeatures` unchanged.
   - [x] 4.3 Integration: `enrichLinkedInProfile` in `mode='local'`, no Ollama → schema-valid rich profile on a golden LinkedIn-text fixture (reuse 51.1 fixtures). Faithful pipeline stub is acceptable if the real model can't run in the unit harness.
   - [x] 4.4 Run `npm run eval:prompts`; record no-regression in the PR (AC8).
+
+### Review Findings
+
+- [x] [Review][Patch] Empty-messages guard: `generateChat([])` now fails typed before the pipeline call; regression-tested [src/services/kg/transformers/text/TextGenerationService.ts]
+- [x] [Review][Patch] `TransformersProvider.chat()` now throws a distinct "empty chat reply" diagnostic when the pipeline succeeds with no content; regression-tested [src/services/ai/TransformersProvider.ts]
+- [x] [Review][Patch] Dev Agent Record corrected: eval comparison honestly described as "identical scores across an eval-condition change" (shim temp 0.1 → production 0.3; harness now measures production settings, 51.7 re-baselines under them); test count fixed to 15 (+17 was the branch-wide suite delta)
+- [x] [Review][Patch] Micro-hardening applied: `operation` union type in `runChatGeneration`; eval provider's dead object-narrowing on `result.error` simplified
+- [x] [Review][Defer] `TransformersProvider.isAvailable()` is unconditionally true (spec-protected in the "must NOT break" list), so `capabilities` cannot reflect a genuinely broken Gemma pipeline — a real health probe is a future-story concern (fits 51.3's validate/retry or a dedicated health story) — deferred, spec-constrained
+- [x] [Review][Defer] `TransformersPipelineManager.getTextGenerationPipeline()` has a non-atomic lazy init (two concurrent first calls double-load the model) — pre-existing, untouched by this story; app usage is effectively serial and eval runs `-j 1` — deferred, pre-existing
 
 ## Dev Notes
 
@@ -144,8 +153,8 @@ Claude Fable 5 (claude-fable-5) — 2026-07-06
 - **Eval shim retired**: 51.1's eval `chatPort` (documented as "until Story 51.2") now calls the real `generateChat`, so the harness measures the shipped chat path.
 - **Capability granularity (Open Question 2)**: kept the three coarse capabilities mapping to the three real code paths, per the story's own recommendation.
 - Tests: 15 new (generateChat 5, provider chat 2, capabilities 5, local-mode enrichment integration 3); targeted regression `tests/unit/services/ai` + `tests/unit/services/kg/intelligence`: 481/481 green. Typecheck + lint green.
-- **AC8 verified — zero eval regression**: post-change `npm run eval:prompts` reproduced the committed baseline EXACTLY on all four metrics (extraction_f1 0.7333 / dedup_accuracy 0.6667 / classification_accuracy 0.25 / linkedin_text_field_accuracy 0.4583). The identical linkedin score after switching the eval to the real `generateChat` path empirically confirms the Gemma template's system-fold is byte-equivalent to the retired flattening shim.
-- Full regression suite: 15,663/15,815 passed; the 61 failures are the SAME pre-existing dev set verified during 51.1 (identical files + counts: IntelligenceServiceFacade 40, Gmail token-lifecycle 8, suggestion-approval-e2e 5, recursive-cte-benchmark 4, suggestion-approval-relationships 4). Zero new failures; all 17 new tests green.
+- **AC8 verified — zero eval regression**: post-change `npm run eval:prompts` returned scores identical to the committed baseline on all four metrics (extraction_f1 0.7333 / dedup_accuracy 0.6667 / classification_accuracy 0.25 / linkedin_text_field_accuracy 0.4583). NOTE (per code review): the shim retirement also changed the linkedin capability's eval conditions — the old shim pinned `temperature: 0.1`, while the real `generateChat` path runs the production default (0.3) — so this is "identical scores across an eval-condition change", not byte-equivalence. That is the intended direction (the harness now measures production settings); Story 51.7's nightly re-baseline runs under production settings and inherits the correct meaning.
+- Full regression suite: 15,663/15,815 passed; the 61 failures are the SAME pre-existing dev set verified during 51.1 (identical files + counts: IntelligenceServiceFacade 40, Gmail token-lifecycle 8, suggestion-approval-e2e 5, recursive-cte-benchmark 4, suggestion-approval-relationships 4). Zero new failures; all 15 new tests green (the suite grew +17 on this branch including 51.1's smoke additions).
 
 ### File List
 

@@ -175,10 +175,13 @@ export class TransformersProvider implements AIProvider {
     const result = await this.transformersService.generateChat(messages, {
       max_new_tokens: 512,
     });
-    if (!result.success || !result.data) {
+    if (!result.success) {
       throw new Error(
         result.error || 'Local chat generation failed on the Gemma model'
       );
+    }
+    if (!result.data) {
+      throw new Error('Gemma pipeline returned an empty chat reply');
     }
     return result.data;
   }

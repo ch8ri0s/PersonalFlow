@@ -380,7 +380,7 @@ export default [
       'max-lines': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 600, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 40 }],
-      'sonarjs/cognitive-complexity': ['error', 40],
+      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 40)
     },
   },
 
@@ -448,7 +448,7 @@ export default [
     rules: {
       'max-lines-per-function': ['error', { max: 200, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 20 }],
-      'sonarjs/cognitive-complexity': ['error', 20],
+      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 20)
       'no-console': 'off',
     },
   },
@@ -489,7 +489,7 @@ export default [
       'max-lines': ['error', { max: 700, skipComments: true, skipBlankLines: true }],
       'max-lines-per-function': ['error', { max: 650, skipComments: true, skipBlankLines: true }],
       'complexity': ['error', { max: 45 }],
-      'sonarjs/cognitive-complexity': ['error', 35],
+      'sonarjs/cognitive-complexity': ['error', 15], // SonarCloud parity (was 35)
       'max-nested-callbacks': ['error', { max: 4 }],
       'max-depth': ['error', { max: 7 }],
       'react/jsx-max-depth': 'off',

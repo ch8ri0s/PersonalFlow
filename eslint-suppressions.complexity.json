@@ -1,0 +1,17 @@
+{
+  "extensions/linkedin/content/extractor.js": {
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "extensions/linkedin/popup/popup.js": {
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/database/migrations/20260424120000-normalize-phone-entities.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  }
+}

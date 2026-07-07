@@ -5,6 +5,7 @@
  */
 
 import { formatEUPhone } from './euPhoneFormats';
+import { normalizeLinkedInUrlOrNull } from '../shared/linkedin/normalizeUrl';
 
 /**
  * Helper: Extract country code from browser locale
@@ -128,7 +129,7 @@ function tryEUPhoneFormatting(
 function tryFrenchMobileFormatting(
   phone: string
 ): ReturnType<typeof formatPhoneToE164> | null {
-  const digits = String(phone).replace(/\D/g, '');
+  const digits = String(phone).replaceAll(/\D/g, '');
   if (/^0[67]\d{8}$/.test(digits)) {
     const formatted = `+33${digits.slice(1)}`;
     return {
@@ -149,7 +150,7 @@ function fallbackToLegacyFormatting(
   phone: string,
   countryForEU: string
 ): ReturnType<typeof formatPhoneToE164> {
-  let cleaned = phone.replace(/[^\d+]/g, '');
+  let cleaned = phone.replaceAll(/[^\d+]/g, '');
 
   // If already international, accept directly
   const e164Direct = /^\+\d{8,15}$/;
@@ -181,7 +182,7 @@ function addCountryCode(cleaned: string, countryForEU: string): string {
   if (cleaned.startsWith('0')) {
     cleaned = cleaned.substring(1);
   }
-  return `${cc}${cleaned.replace(/\D/g, '')}`;
+  return `${cc}${cleaned.replaceAll(/\D/g, '')}`;
 }
 
 /**
@@ -208,7 +209,7 @@ function validateAndReturnE164(
  * Parse email to extract domain
  */
 export function parseEmailDomain(email: string): string | null {
-  if (!email || !email.includes('@')) return null;
+  if (!email?.includes('@')) return null;
 
   const parts = email.split('@');
   if (parts.length !== 2) return null;
@@ -295,26 +296,17 @@ export function getInitials(firstName: string, lastName: string): string {
 }
 
 /**
- * Normalize LinkedIn URL
+ * Normalize a LinkedIn URL to its canonical identity form.
+ *
+ * Delegates to the shared canonical normalizer (Story 50.1,
+ * `src/shared/linkedin/normalizeUrl.ts`) so this codebase has ONE source of
+ * truth for LinkedIn URL identity. Returns the canonical
+ * `linkedin.com/in/<slug>` for a profile URL, or the raw input unchanged for
+ * anything the canonical normalizer rejects (non-profile / invalid) — preserving
+ * the "always return a string" contract this helper's callers rely on.
  */
 export function normalizeLinkedInUrl(url: string): string {
-  if (!url) return '';
-
-  // Remove trailing slash
-  url = url.replace(/\/$/, '');
-
-  // Add https if missing
-  if (!url.startsWith('http')) {
-    url = `https://${url}`;
-  }
-
-  // Ensure it's using https
-  url = url.replace(/^http:/, 'https:');
-
-  // Remove www if present
-  url = url.replace('www.', '');
-
-  return url;
+  return normalizeLinkedInUrlOrNull(url) ?? url;
 }
 
 /**
@@ -357,8 +349,8 @@ export function areEmailsEqual(email1: string, email2: string): boolean {
 export function arePhonesEqual(phone1: string, phone2: string): boolean {
   if (!phone1 || !phone2) return false;
 
-  const digits1 = phone1.replace(/\D/g, '');
-  const digits2 = phone2.replace(/\D/g, '');
+  const digits1 = phone1.replaceAll(/\D/g, '');
+  const digits2 = phone2.replaceAll(/\D/g, '');
 
   // Check if one has country code and other doesn't
   if (Math.abs(digits1.length - digits2.length) === 1) {

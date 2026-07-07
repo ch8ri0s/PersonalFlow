@@ -127,7 +127,9 @@ export class TransformersProvider implements AIProvider {
     return {
       isDuplicate: result.data.isDuplicate,
       confidence: result.data.confidence,
-      reasoning: result.data.reasoning,
+      // Schema default is '' — strip it so "no reasoning" is `undefined` on
+      // both the local and cloud paths (LLMExtractionHelpers parity).
+      reasoning: result.data.reasoning || undefined,
       method: 'transformers-llm',
       matchedFields: result.data.matchedFields,
       conflictingFields: result.data.conflictingFields,

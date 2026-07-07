@@ -64,6 +64,7 @@ import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHan
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
@@ -105,6 +106,11 @@ function registerCoreHandlers(
   const sharedObservationRepo = services.db
     ? new ObservationRepository(services.db)
     : null;
+  // Story 52.1 Phase B — raw source-record tap for `kg:entity:update`.
+  // Same null-when-db-not-ready pattern as sharedObservationRepo above.
+  const sharedContactSourceRecordRepo = services.db
+    ? new ContactSourceRecordRepository(services.db)
+    : null;
   registerAndLog(
     'Entity handlers',
     factory,
@@ -113,6 +119,7 @@ function registerCoreHandlers(
         kgEntityService: s.kgEntityService,
         entityProjectionService: s.entityProjectionService,
         observationRepository: sharedObservationRepo,
+        contactSourceRecordRepository: sharedContactSourceRecordRepo,
       }),
     services
   );

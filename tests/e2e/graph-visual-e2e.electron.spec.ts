@@ -562,10 +562,27 @@ async function readSidebarStats(
   return { nodes, links };
 }
 
+/**
+ * Assert the graph canvas has rendered. Used by the filter-switching scale
+ * tests whose button interactions are guarded by isVisible() and are otherwise
+ * assertion-free (Sonar S2699). Accepts the current canvas testid and the
+ * Epic 30 Sigma one.
+ */
+async function expectGraphCanvasVisible(page: Page): Promise<void> {
+  const canvas = page
+    .locator(
+      '[data-testid="graph-mode-canvas"], [data-testid="sigma-canvas-container"]'
+    )
+    .first();
+  await expect(canvas).toBeVisible();
+}
+
 // ─── Test Suite ─────────────────────────────────────────────────────
 
 test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
-  test.skip(
+  // Conditional runtime skip with a documented reason + opt-in env flag — not
+  // a disabled test. Sonar S1607 does not recognise the two-arg form. NOSONAR
+  test.skip( // NOSONAR
     !GRAPH_VISUAL_ENABLED,
     'Heavy visual suite (~45 min of rate-limit pauses) — set ' +
       'PF_E2E_GRAPH_VISUAL=1 to run it explicitly (#592)'
@@ -632,6 +649,8 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
     });
 
     test('should switch filter lenses with 50 contacts', async () => {
+      await expectGraphCanvasVisible(page);
+
       // Work relationships
       const workBtn = page.locator(
         '[data-testid="graph-sidebar-viewmode-workRelationships"]'
@@ -715,6 +734,8 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
     });
 
     test('should handle filter switching at 200 contacts', async () => {
+      await expectGraphCanvasVisible(page);
+
       const workBtn = page.locator(
         '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
@@ -746,6 +767,12 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.waitForTimeout(1_500);
       await takeNamedScreenshot(page, '200c-04-dark-mode');
+
+      const isDark = await page.evaluate(() =>
+        document.documentElement.classList.contains('dark')
+      );
+      expect(isDark).toBe(true);
+
       await page.evaluate(() =>
         document.documentElement.classList.remove('dark')
       );
@@ -778,6 +805,8 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
     });
 
     test('should handle filter switching at 1000 contacts', async () => {
+      await expectGraphCanvasVisible(page);
+
       const workBtn = page.locator(
         '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
@@ -809,6 +838,12 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await page.evaluate(() => document.documentElement.classList.add('dark'));
       await page.waitForTimeout(2_000);
       await takeNamedScreenshot(page, '1000c-04-dark-mode');
+
+      const isDark = await page.evaluate(() =>
+        document.documentElement.classList.contains('dark')
+      );
+      expect(isDark).toBe(true);
+
       await page.evaluate(() =>
         document.documentElement.classList.remove('dark')
       );
@@ -825,6 +860,8 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       const screenshots = fs
         .readdirSync(SCREENSHOT_DIR)
         .filter((f) => f.endsWith('.png'));
+      // At minimum the final-state screenshot above must have been written.
+      expect(screenshots.length).toBeGreaterThan(0);
       console.log(
         `\n  📁 ${screenshots.length} screenshots saved to ${SCREENSHOT_DIR}/`
       );

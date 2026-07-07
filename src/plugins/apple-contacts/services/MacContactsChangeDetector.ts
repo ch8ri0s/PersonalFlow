@@ -348,7 +348,7 @@ export class MacContactsChangeDetector {
         sync_direction: syncState.sync_direction,
         conflict_data: syncState.conflict_data ?? null,
         metadata: {
-          ...(syncState.metadata ?? {}),
+          ...syncState.metadata,
           field_snapshot: this.buildContactSnapshot(contact),
         },
       });

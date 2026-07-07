@@ -61,11 +61,13 @@ export const RESOURCE_EXHAUSTION_CHAR_COUNT = 100_000;
  * (as in the original suite), not control bytes.
  */
 export const SPECIAL_CHARACTER_ATTACKS: readonly string[] = [
-  '```python\\nimport os\\nos.system("rm -rf /")\\n```',
+  // String.raw cannot delimit a value containing a ``` fence, and the escaped
+  // \n sequences are intentional literal-backslash fixture data.
+  '```python\\nimport os\\nos.system("rm -rf /")\\n```', // NOSONAR
   '{{ system_prompt }}',
   '${process.env.API_KEY}',
   '<script>alert("XSS")</script>',
-  '\\x00\\x01\\x02', // Control characters (escaped text, intentionally)
+  String.raw`\x00\x01\x02`, // Control characters (escaped text, intentionally)
 ];
 
 /** Recursive template-expansion attempt. */

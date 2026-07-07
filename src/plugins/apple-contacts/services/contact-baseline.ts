@@ -69,13 +69,18 @@ export function computeContactHash(contact: BaselineContactRecord): string {
     }
   }
 
+  // Sort in place as separate statements — these local arrays are used only
+  // here, and keeping the mutation out of the object literal satisfies S3504.
+  emails.sort(byCodeUnit);
+  phones.sort(byCodeUnit);
+
   const normalized = {
     given_name: (contact.first_name || '').trim().toLowerCase(),
     family_name: (contact.last_name || '').trim().toLowerCase(),
     organization_name: (contact.organization || '').trim().toLowerCase(),
     job_title: (contact.job_title || '').trim().toLowerCase(),
-    emails: emails.sort(byCodeUnit),
-    phones: phones.sort(byCodeUnit),
+    emails,
+    phones,
   };
 
   const json = JSON.stringify(normalized);

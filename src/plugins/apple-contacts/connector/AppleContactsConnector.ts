@@ -23,7 +23,7 @@ import type { AppleContactsSyncService } from '../services/AppleContactsSyncServ
 import { logger } from '../../../utils/logger';
 
 export class AppleContactsConnector extends BaseDataConnector {
-  private appleSyncService: AppleContactsSyncService;
+  private readonly appleSyncService: AppleContactsSyncService;
 
   readonly metadata: ConnectorMetadata = {
     name: 'apple_contacts',
@@ -295,16 +295,18 @@ export class AppleContactsConnector extends BaseDataConnector {
   }
 
   /**
-   * Disconnect from Apple Contacts
-   * Note: Can't revoke macOS system permission programmatically
+   * Disconnect from Apple Contacts.
+   *
+   * Delegates to the injected AppleContactsSyncService (this connector is
+   * always constructed with a live service instance — see
+   * src/plugins/apple-contacts/index.ts), which clears the app-level
+   * connection flag, deletes all `apple_sync_state` rows, and resets
+   * import-related settings. macOS system (TCC) permission itself still
+   * can't be revoked programmatically — the user must do that through
+   * System Settings → Privacy & Security → Contacts.
    */
   async disconnect(_integrationId: string): Promise<ServiceResult<void>> {
-    // Can't programmatically revoke macOS system permission
-    // User must do this through System Preferences
-    return {
-      success: true,
-      data: undefined,
-    };
+    return this.appleSyncService.disconnect();
   }
 
   /**

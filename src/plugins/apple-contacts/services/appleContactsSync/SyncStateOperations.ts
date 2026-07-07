@@ -197,6 +197,28 @@ export async function resetAllImports(deps: SyncStateOperationsDeps): Promise<
 }
 
 /**
+ * Delete all `apple_sync_state` rows and reset import-related settings for
+ * app-level disconnect. Unlike resetAllImports(), this does NOT soft-delete
+ * contact entities or orphan companies — disconnect only forgets sync
+ * bookkeeping and import UI state; contacts stay in the Knowledge Graph.
+ */
+export async function clearSyncStateOnDisconnect(
+  deps: SyncStateOperationsDeps
+): Promise<void> {
+  await deps.syncStateRepo.deleteAll();
+
+  if (!deps.settingsService) return;
+  const settingsService = deps.settingsService;
+  const clear = (key: string, value: unknown) =>
+    settingsService.setSetting({ key, value, category: 'integrations' });
+  await Promise.allSettled([
+    clear('macContacts.lastImportAt', null),
+    clear('macContacts.lastImportStats', null),
+    clear('macContacts.importDismissed', false),
+  ]);
+}
+
+/**
  * Delete sync state using repository.
  * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction.
  */

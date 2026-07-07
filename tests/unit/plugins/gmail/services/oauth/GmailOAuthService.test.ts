@@ -317,6 +317,94 @@ describe('GmailOAuthService', () => {
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
+    it('refreshes when expires_at is inside the 5-minute buffer even though it has not passed', async () => {
+      // Regression: getValidAccessToken used to only refresh once ALREADY past
+      // expires_at, so a token with a couple of minutes left was handed to the
+      // API and 401'd mid-request. It must now honour the same 5-min buffer as
+      // isAuthenticated and refresh proactively.
+      const { service, secureStorage } = buildHarness();
+      primeKeychainTokens(
+        secureStorage,
+        makeTokens({
+          access_token: 'about-to-expire',
+          refresh_token: 'rt',
+          expires_at: new Date(Date.now() + 2 * 60 * 1000), // 2 min → inside buffer
+        })
+      );
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          access_token: 'pre-refreshed',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      const result = await service.getValidAccessToken(INTEGRATION_ID);
+
+      expect(result.success).toBe(true);
+      expect(result.data).toBe('pre-refreshed');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes at most once when expires_at is missing (no per-call refresh storm)', async () => {
+      // Regression: with no expires_at but a refresh_token, needsRefresh was
+      // true on EVERY call → one network refresh per API request. The refreshed
+      // token now carries a synthesized expires_at (helper defaults expires_in
+      // to 3600s), so a single refresh is trusted thereafter.
+      const { service, secureStorage } = buildHarness();
+
+      // Stateful keychain: getPassword returns whatever setPassword last wrote,
+      // so the refreshed token actually persists between calls.
+      const store = new Map<string, string>();
+      store.set(
+        `${KEYCHAIN_SERVICE}:${INTEGRATION_ID}`,
+        JSON.stringify(
+          makeTokens({
+            access_token: 'no-expiry',
+            refresh_token: 'rt',
+            expires_at: undefined,
+            expires_in: undefined,
+          })
+        )
+      );
+      (
+        secureStorage.getPassword as ReturnType<typeof vi.fn>
+      ).mockImplementation(
+        async (svc: string, account: string) =>
+          store.get(`${svc}:${account}`) ?? null
+      );
+      (
+        secureStorage.setPassword as ReturnType<typeof vi.fn>
+      ).mockImplementation(
+        async (svc: string, account: string, value: string) => {
+          store.set(`${svc}:${account}`, value);
+        }
+      );
+
+      (global.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          access_token: 'rotated',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      });
+
+      // First call refreshes once (unknown expiry + refresh_token present).
+      const r1 = await service.getValidAccessToken(INTEGRATION_ID);
+      expect(r1.success).toBe(true);
+      expect(r1.data).toBe('rotated');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+
+      // Subsequent calls trust the now-dated token — no further refreshes.
+      const r2 = await service.getValidAccessToken(INTEGRATION_ID);
+      const r3 = await service.getValidAccessToken(INTEGRATION_ID);
+      expect(r2.data).toBe('rotated');
+      expect(r3.data).toBe('rotated');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
     it('does NOT refresh when expires_at is missing and refresh_token is also missing', async () => {
       const { service, secureStorage } = buildHarness();
       primeKeychainTokens(

@@ -124,6 +124,25 @@ function aggregateMetrics() {
   return { metrics, totalResults: results.length };
 }
 
+// Resolve a symbolic ref (e.g. refs/heads/main) to its commit SHA by reading
+// the loose ref file — per-worktree gitDir first, then the shared common dir —
+// with a packed-refs fallback. Returns 'unknown' if the ref cannot be found.
+function readCommitFromRef(gitDir, commonDir, ref) {
+  for (const base of [gitDir, commonDir]) {
+    const loose = path.join(base, ref);
+    if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim();
+  }
+  const packed = path.join(commonDir, 'packed-refs');
+  if (fs.existsSync(packed)) {
+    for (const line of fs.readFileSync(packed, 'utf8').split('\n')) {
+      if (!line || line.startsWith('#') || line.startsWith('^')) continue;
+      const [sha, name] = line.split(' ');
+      if (name === ref) return sha;
+    }
+  }
+  return 'unknown';
+}
+
 /**
  * Read the current commit SHA straight from the `.git` metadata instead of
  * shelling out to `git`. Keeps the harness hermetic (no child process, and no
@@ -137,9 +156,9 @@ function resolveGitSha() {
     const dotGit = path.join(repoRoot, '.git');
     let gitDir = dotGit;
     if (fs.statSync(dotGit).isFile()) {
-      const pointer = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
-      if (!pointer) return 'unknown';
-      gitDir = path.resolve(repoRoot, pointer[1].trim());
+      const pointer = fs.readFileSync(dotGit, 'utf8').trim();
+      if (!pointer.startsWith('gitdir:')) return 'unknown';
+      gitDir = path.resolve(repoRoot, pointer.slice('gitdir:'.length).trim());
     }
 
     // Branch refs live in the shared common dir; a worktree records it in a
@@ -151,24 +170,8 @@ function resolveGitSha() {
     }
 
     const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
-    const ref = /^ref:\s*(.+)$/.exec(head);
-    if (!ref) return head; // detached HEAD already holds the SHA
-
-    // Loose ref: per-worktree gitDir first, then the shared common dir.
-    for (const base of [gitDir, commonDir]) {
-      const loose = path.join(base, ref[1]);
-      if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim();
-    }
-    // Packed-refs fallback.
-    const packed = path.join(commonDir, 'packed-refs');
-    if (fs.existsSync(packed)) {
-      for (const line of fs.readFileSync(packed, 'utf8').split('\n')) {
-        if (!line || line.startsWith('#') || line.startsWith('^')) continue;
-        const [sha, name] = line.split(' ');
-        if (name === ref[1]) return sha;
-      }
-    }
-    return 'unknown';
+    if (!head.startsWith('ref:')) return head; // detached HEAD holds the SHA
+    return readCommitFromRef(gitDir, commonDir, head.slice('ref:'.length).trim());
   } catch {
     // Never lose a completed 3-minute model run to unreadable git metadata.
     return 'unknown';

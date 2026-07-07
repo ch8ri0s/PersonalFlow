@@ -14,10 +14,19 @@ describe('Recursive CTE Performance Benchmark', () => {
       run: vi.fn(),
     };
 
+    const prepare = vi.fn().mockReturnValue(mockPreparedStmt);
+    const transaction = vi.fn().mockImplementation((fn) => fn());
+
     mockDb = {
+      // IDatabaseAccess is a flat interface (prepare/transaction live at the
+      // top level, not nested under `.db`) — RelationshipNetworkService
+      // calls `this.db.prepare(...)` directly. Keep `db.prepare` as an
+      // alias to the same mock so existing call-count assertions still work.
+      prepare,
+      transaction,
       db: {
-        prepare: vi.fn().mockReturnValue(mockPreparedStmt),
-        transaction: vi.fn().mockImplementation((fn) => fn()),
+        prepare,
+        transaction,
       },
       isConnected: vi.fn().mockReturnValue(true),
       initialize: vi.fn().mockResolvedValue(undefined),

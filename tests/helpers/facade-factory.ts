@@ -12,6 +12,7 @@ import { EntityServiceFacade } from '../../src/services/kg/EntityServiceFacade';
 import { RelationshipServiceFacade } from '../../src/services/kg/RelationshipServiceFacade';
 import { SearchServiceFacade } from '../../src/services/kg/SearchServiceFacade';
 import { IntelligenceServiceFacade } from '../../src/services/kg/IntelligenceServiceFacade';
+import { EntityRepository } from '../../src/repositories/EntityRepository';
 
 // Import specialized services for EntityServiceFacade
 import {
@@ -321,6 +322,7 @@ export function createIntelligenceServiceFacade(
   validatorService?: StructuredOutputValidator
 ): IntelligenceServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
+  const entityRepository = new EntityRepository(dbWrapper);
 
   // Create facade (it will create specialized services internally)
   return new IntelligenceServiceFacade(
@@ -330,7 +332,10 @@ export function createIntelligenceServiceFacade(
     searchService,
     aiProvider,
     htmlParserService,
-    validatorService
+    validatorService,
+    /* suggestionService */ undefined,
+    /* auditLogService */ undefined,
+    entityRepository
   );
 }
 

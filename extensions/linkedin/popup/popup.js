@@ -65,23 +65,18 @@ function setConnectionStatus(status, text) {
 async function init() {
   showState('loading');
 
-  // Check connection
   const health = await checkHealth();
+  setConnectionStatus(
+    health.connected ? 'connected' : 'offline',
+    health.connected ? `Connected (${health.port})` : 'Offline'
+  );
 
-  if (health.connected) {
-    setConnectionStatus('connected', `Connected (${health.port})`);
-  } else {
-    setConnectionStatus('offline', 'Offline');
-  }
-
-  // Update queue badge
   const queue = await getQueue();
   if (queue.length > 0) {
     queueBadge.textContent = `${queue.length} queued`;
     queueBadge.hidden = false;
   }
 
-  // Get active tab
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
@@ -92,63 +87,84 @@ async function init() {
     return;
   }
 
-  // Extract data from the page
   try {
     const result = await chrome.runtime.sendMessage({
       type: 'EXTRACT_PROFILE',
       tabId: tab.id,
     });
-
-    if (result.type === 'profile' && result.data) {
-      currentContactData = result.data;
-      populateProfileForm(result.data);
-
-      // Check if this contact already exists — prefer the LinkedIn URL
-      // match (authoritative), falling back to name lookup.
-      let matched = null;
-      if (result.data.linkedin_url) {
-        try {
-          const check = await checkDuplicate(result.data.linkedin_url);
-          if (check.exists && check.contact?.id) {
-            matched = check.contact;
-          }
-        } catch {
-          // Duplicate check failed — fall back to normal create flow
-        }
-      } else if (result.data.first_name && result.data.last_name) {
-        try {
-          const lookup = await lookupContact(
-            result.data.first_name,
-            result.data.last_name
-          );
-          if (lookup.found && lookup.contact?.id) {
-            matched = lookup.contact;
-          }
-        } catch {
-          // Lookup failed — fall back to normal create flow
-        }
-      }
-
-      if (matched) {
-        enterUpdateMode(matched, result.data);
-      }
-
-      showState('profile');
-    } else if (result.type === 'network' && result.data) {
-      networkContacts = result.data;
-      populateNetworkList(result.data);
-      showState('network');
-    } else if (result.type === 'error') {
-      errorMessage.textContent = result.error || 'Failed to extract profile data';
-      showState('error');
-    } else {
-      // type === 'unsupported' — not a profile or network page
-      showState('notLinkedin');
-    }
+    await handleExtractResult(result);
   } catch (err) {
     errorMessage.textContent = err.message || 'Failed to extract data';
     showState('error');
   }
+}
+
+/**
+ * Dispatch the EXTRACT_PROFILE response to the right UI state.
+ */
+async function handleExtractResult(result) {
+  if (result.type === 'profile' && result.data) {
+    await handleProfileResult(result.data);
+  } else if (result.type === 'network' && result.data) {
+    networkContacts = result.data;
+    populateNetworkList(result.data);
+    showState('network');
+  } else if (result.type === 'error') {
+    errorMessage.textContent =
+      result.error || 'Failed to extract profile data';
+    showState('error');
+  } else {
+    // type === 'unsupported' — not a profile or network page
+    showState('notLinkedin');
+  }
+}
+
+/**
+ * Populate the profile form and enter update mode when the captured profile
+ * matches an existing contact.
+ */
+async function handleProfileResult(data) {
+  currentContactData = data;
+  populateProfileForm(data);
+
+  const matched = await resolveMatchedContact(data);
+  if (matched) {
+    enterUpdateMode(matched, data);
+  }
+
+  showState('profile');
+}
+
+/**
+ * Look up an existing contact for the captured profile — by canonical
+ * LinkedIn URL first (authoritative), falling back to name. Returns the
+ * matched contact or null; lookup failures fall through to the create flow.
+ */
+async function resolveMatchedContact(data) {
+  if (data.linkedin_url) {
+    try {
+      const check = await checkDuplicate(data.linkedin_url);
+      if (check.exists && check.contact?.id) {
+        return check.contact;
+      }
+    } catch {
+      // Duplicate check failed — fall back to normal create flow
+    }
+    return null;
+  }
+
+  if (data.first_name && data.last_name) {
+    try {
+      const lookup = await lookupContact(data.first_name, data.last_name);
+      if (lookup.found && lookup.contact?.id) {
+        return lookup.contact;
+      }
+    } catch {
+      // Lookup failed — fall back to normal create flow
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -341,56 +357,15 @@ async function handleSaveContact(e) {
 
   try {
     const contactData = readFormData();
-
-    // Transform email/phone to arrays for backend
-    if (contactData.email) {
-      contactData.emails = [contactData.email];
-      delete contactData.email;
-    }
-    if (contactData.phone) {
-      contactData.phones = [contactData.phone];
-      delete contactData.phone;
-    }
+    normalizeContactMethods(contactData);
 
     if (isUpdate) {
-      const result = await updateContact(existingContactId, contactData);
-      if (result.success) {
-        successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
-        showState('success');
-      } else {
-        errorMessage.textContent = result.error || 'Update failed';
-        showState('error');
-      }
+      await saveExistingContact(contactData);
       return;
     }
 
     const result = await sendContact(contactData, 'check');
-
-    if (result.queued) {
-      successMessage.textContent = `${contactData.first_name} queued — PersonalFLOW launching...`;
-      showState('success');
-    } else if (result.success && result.data.is_new) {
-      successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
-      showState('success');
-    } else if (
-      result.success &&
-      result.data.duplicates_found?.length > 0
-    ) {
-      const dup = result.data.duplicates_found[0];
-      if (dup?.id) {
-        enterUpdateMode(dup, contactData);
-      } else {
-        errorMessage.textContent =
-          'A possible duplicate exists — open PersonalFLOW to review.';
-        showState('error');
-      }
-    } else if (result.success && result.data.was_merged) {
-      successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
-      showState('success');
-    } else {
-      errorMessage.textContent = result.error || 'Save failed';
-      showState('error');
-    }
+    handleCreateResult(result, contactData);
   } catch (err) {
     errorMessage.textContent = err.message || 'Save failed';
     showState('error');
@@ -398,6 +373,68 @@ async function handleSaveContact(e) {
     btn.classList.remove('loading');
     setUpdateMode(!!existingContactId);
   }
+}
+
+/** Move singular email/phone into the backend's array shape. */
+function normalizeContactMethods(contactData) {
+  if (contactData.email) {
+    contactData.emails = [contactData.email];
+    delete contactData.email;
+  }
+  if (contactData.phone) {
+    contactData.phones = [contactData.phone];
+    delete contactData.phone;
+  }
+}
+
+/** PUT an update to the matched contact and show the outcome. */
+async function saveExistingContact(contactData) {
+  const result = await updateContact(existingContactId, contactData);
+  if (result.success) {
+    successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
+    showState('success');
+  } else {
+    errorMessage.textContent = result.error || 'Update failed';
+    showState('error');
+  }
+}
+
+/** Map a create/check response to the right success / update / error state. */
+function handleCreateResult(result, contactData) {
+  const fullName = `${contactData.first_name} ${contactData.last_name}`;
+
+  if (result.queued) {
+    successMessage.textContent = `${contactData.first_name} queued — PersonalFLOW launching...`;
+    showState('success');
+    return;
+  }
+
+  if (result.success && result.data.is_new) {
+    successMessage.textContent = `${fullName} saved!`;
+    showState('success');
+    return;
+  }
+
+  if (result.success && result.data.duplicates_found?.length > 0) {
+    const dup = result.data.duplicates_found[0];
+    if (dup?.id) {
+      enterUpdateMode(dup, contactData);
+    } else {
+      errorMessage.textContent =
+        'A possible duplicate exists — open PersonalFLOW to review.';
+      showState('error');
+    }
+    return;
+  }
+
+  if (result.success && result.data.was_merged) {
+    successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
+    showState('success');
+    return;
+  }
+
+  errorMessage.textContent = result.error || 'Save failed';
+  showState('error');
 }
 
 /**

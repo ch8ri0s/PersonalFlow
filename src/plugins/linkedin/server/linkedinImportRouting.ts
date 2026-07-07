@@ -74,7 +74,12 @@ export interface RouteCaptureDeps {
  * engine's decision (auto-apply vs. queue-to-review) is never
  * clobbered by a second, unconditional write of the same field.
  */
-const ENGINE_MANAGED_FIELDS = ['company', 'job_title', 'location', 'headline'];
+const ENGINE_MANAGED_FIELDS = new Set([
+  'company',
+  'job_title',
+  'location',
+  'headline',
+]);
 
 /** Map a `createContact` ServiceResult to a route outcome. A `null` contact
  * with no error means the workflow's `check_only` short-circuit fired (with
@@ -120,7 +125,7 @@ function buildResidualUpdateData(contact_data: any): Record<string, any> {
   const full = buildUpdateContactData(contact_data);
   const residual: Record<string, any> = {};
   for (const [key, value] of Object.entries(full)) {
-    if (ENGINE_MANAGED_FIELDS.includes(key)) continue;
+    if (ENGINE_MANAGED_FIELDS.has(key)) continue;
     residual[key] = value;
   }
   return residual;

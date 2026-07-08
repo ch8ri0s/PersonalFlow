@@ -14,8 +14,8 @@ import {
   registerGmailScanHandlers,
   createSuggestionsFromScan,
 } from '../../../src/plugins/gmail/handlers/gmailScanSuggestions';
+import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/handler-services.types';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../src/types/serviceManager';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -62,7 +62,7 @@ vi.mock(
 describe('Gmail Scan Handlers - Factory Pattern', () => {
   let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
-  let mockServices: Services;
+  let mockServices: GmailHandlerServices;
   let mockScanService: any;
   let mockSuggestionRepo: any;
 

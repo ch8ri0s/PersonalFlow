@@ -358,6 +358,132 @@ describe('Entity IPC Handlers', () => {
     });
   });
 
+  describe('kg:entity:update Handler — Story 52.1 Phase B source record tap', () => {
+    // The shared `mockServices` doesn't carry a `contactSourceRecordRepository`,
+    // so each test in this block registers a fresh factory wired to a
+    // per-test mock — same pattern as `setupObsHandler` above.
+    const setupSourceRecordHandler = (
+      upsert: ReturnType<typeof vi.fn>,
+      entityType: string = 'Contact'
+    ) => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: entityType,
+          name: 'Jane',
+          properties: { first_name: 'Jane' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlers = new Map<string, any>();
+      const srFactory = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlers.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(srFactory, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        contactSourceRecordRepository: { upsert } as any,
+      });
+      return handlers.get('kg:entity:update');
+    };
+
+    it('writes a manual source record for a Contact update', async () => {
+      const upsert = vi.fn();
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Contact');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsert).toHaveBeenCalledTimes(1);
+      const [record, expectedConnector] = upsert.mock.calls[0];
+      expect(expectedConnector).toBe('manual');
+      expect(record).toMatchObject({
+        entityId: 'entity-123',
+        connector: 'manual',
+        remoteId: 'entity-123',
+        payload: { first_name: 'Jane' },
+      });
+      expect(record.provenance).toMatchObject({
+        source: 'manual',
+        method: 'manual-edit',
+      });
+    });
+
+    it('does not write a source record for a non-Contact entity', async () => {
+      const upsert = vi.fn();
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Company');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Acme' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('does not write a source record when contactSourceRecordRepository is unwired', async () => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: {},
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('source record write failure does NOT roll back the update or break the response', async () => {
+      const upsert = vi.fn().mockImplementation(() => {
+        throw new Error('DB connection lost');
+      });
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Contact');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('kg:entity:delete Handler', () => {
     it('should delete entity successfully', async () => {
       const mockResult = {

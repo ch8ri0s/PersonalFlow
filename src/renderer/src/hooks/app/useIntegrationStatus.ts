@@ -242,9 +242,10 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
   }, []);
 
   // Mac Contacts uses TCC permissions — macOS doesn't let us revoke those
-  // programmatically, so we disconnect at the app level: clear the connection
-  // flag + sync states + import settings. The user can fully revoke via System
-  // Settings → Privacy & Security.
+  // programmatically, so we disconnect at the app level. The service clears
+  // the connection flag, all apple_sync_state rows, and import settings in
+  // one transaction; the user can fully revoke TCC via System Settings →
+  // Privacy & Security.
   const handleAppleContactsDisconnect = useCallback(async (): Promise<{
     success: boolean;
     error?: string;
@@ -258,23 +259,6 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           t('companies.integrationDisconnectionFailed'),
       };
     }
-    const syncStates = await appleSyncClient.getSyncStates();
-    if (syncStates.success && syncStates.data?.length) {
-      for (const state of syncStates.data) {
-        await appleSyncClient.deleteSyncState({ syncStateId: state.id });
-      }
-    }
-    await Promise.all([
-      settingsClient.update({ key: 'macContacts.lastImportAt', value: null }),
-      settingsClient.update({
-        key: 'macContacts.lastImportStats',
-        value: null,
-      }),
-      settingsClient.update({
-        key: 'macContacts.importDismissed',
-        value: false,
-      }),
-    ]);
     return { success: true };
   }, [t]);
 

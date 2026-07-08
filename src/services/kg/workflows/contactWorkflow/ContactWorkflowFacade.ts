@@ -32,16 +32,21 @@ import type {
 import { ContactCreationWorkflow } from './creation/ContactCreationWorkflow';
 import { ContactUpdateWorkflow } from './update/ContactUpdateWorkflow';
 import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
+import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import { buildCreateSourceRecordInput } from './sourceRecordTap';
 
 export class ContactWorkflowFacade extends BaseService {
   private readonly creationWorkflow: ContactCreationWorkflow;
   private readonly updateWorkflow: ContactUpdateWorkflow;
   private readonly noteWorkflow: ContactNoteWorkflow;
   private readonly validationService: ContactWorkflowFacadeServices['validationService'];
+  /** Story 52.1 Phase B: raw source-record tap for create-path writes. */
+  private readonly sourceRecordRepo: ContactSourceRecordRepository;
 
   constructor(services: ContactWorkflowFacadeServices) {
     super('ContactWorkflowService', services.db as any);
     this.validationService = services.validationService;
+    this.sourceRecordRepo = new ContactSourceRecordRepository(services.db);
 
     this.creationWorkflow = new ContactCreationWorkflow({
       entityService: services.entityService,
@@ -89,10 +94,51 @@ export class ContactWorkflowFacade extends BaseService {
   /**
    * Create a contact with advanced workflow capabilities
    */
-  createContact(
+  async createContact(
     options: ContactCreationWorkflowOptions
   ): Promise<ServiceResult<ContactCreationResult>> {
-    return this.creationWorkflow.createContact(options);
+    const result = await this.creationWorkflow.createContact(options);
+
+    // Story 52.1 Phase B: additive side-effect tap into the raw
+    // source-record layer. Never runs for check_only (no entity was
+    // written) and never mutates `result` — a raw-layer hiccup must not
+    // break contact creation (AC6).
+    if (result.success && result.data?.contact?.id && !options.check_only) {
+      this.recordCreateSourceRecord(
+        result.data.contact.id,
+        options.contact_data
+      );
+    }
+
+    return result;
+  }
+
+  /**
+   * Best-effort tap: record the connector's raw payload for a newly
+   * created contact. Swallows all errors — a source-record write failure
+   * must never surface to the caller of `createContact`.
+   */
+  private recordCreateSourceRecord(
+    contactId: string,
+    contactData: ContactCreationWorkflowOptions['contact_data']
+  ): void {
+    try {
+      const built = buildCreateSourceRecordInput(
+        contactId,
+        contactData,
+        Date.now()
+      );
+      if (!built) return;
+      this.sourceRecordRepo.upsert(built.input, built.connector);
+    } catch (error) {
+      logger.warn(
+        'ContactWorkflowFacade.createContact: source record write failed',
+        {
+          contactId,
+          error: (error as Error).message,
+        }
+      );
+    }
   }
 
   /**

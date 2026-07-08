@@ -114,6 +114,7 @@ export async function handleContactImport(
     const result = await createContact({
       contact_data: {
         ...contact_data,
+        source: 'linkedin',
         emails: normalizeEmails(contact_data.emails),
         phones: normalizePhones(contact_data.phones),
       },
@@ -217,6 +218,7 @@ export async function handleBatchImport(
         const result = await createContact({
           contact_data: {
             ...contact,
+            source: 'linkedin',
             emails: normalizeEmails(contact.emails),
             phones: normalizePhones(contact.phones),
           },
@@ -275,7 +277,7 @@ export async function handleDuplicateCheck(
 
   try {
     const result = await searchByLinkedinUrl(linkedinUrl);
-    if (result && result.id) {
+    if (result?.id) {
       return {
         status: 200,
         body: {

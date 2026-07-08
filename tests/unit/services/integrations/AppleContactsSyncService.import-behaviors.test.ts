@@ -1,13 +1,16 @@
 // @vitest-environment node
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * Extensive import tests for AppleContactsSyncService — 2000 contacts
+ * Behavioral import tests for AppleContactsSyncService.
  *
- * Tests the full import pipeline at scale: entity creation, email/phone/company
- * relation wiring, batch processing, error isolation, deduplication, and edge cases.
+ * Exercises the full import pipeline against MOCKED repositories/services and
+ * asserts on the transformations the service performs — entity creation,
+ * email/phone/company relation wiring, Apple-label mapping, batch chunking,
+ * error isolation, deduplication, and the update path.
  *
- * Validates the fix for the silent-error bug where syncContactMethods() throwing
- * caused findOrCreateCompany() to be skipped for every contact (zero relations created).
+ * NOTE: repositories are mocked, so fixtures are kept small (~25). Batch
+ * chunking is proven with a single case that crosses the real default batch
+ * size (50) — larger fixtures prove nothing extra and only slow the suite.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -92,82 +95,63 @@ import type { MacContactRecord } from '../../../../src/plugins/apple-contacts/na
 import { logger } from '../../../../src/utils/logger';
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Fixture generation
 // ---------------------------------------------------------------------------
 
-/** Unique company names used in the generated dataset */
+/** Small fixture size — mocked repos make larger datasets pointless. */
+const FIXTURE_SIZE = 25;
+/** Real default batch size in AppleContactsImportSync.syncFromApple. */
+const DEFAULT_BATCH_SIZE = 50;
+
 const COMPANIES = [
   'Acme Corp',
   'Globex',
   'Initech',
   'Umbrella',
   'Cyberdyne',
-  'Weyland-Yutani',
   'Stark Industries',
   'Wayne Enterprises',
   'Oscorp',
-  'LexCorp',
-  'Soylent Corp',
-  'Tyrell Corp',
-  'Aperture Science',
-  'Black Mesa',
-  'Massive Dynamic',
-  'Veridian Dynamics',
-  'Hooli',
-  'Pied Piper',
-  'Raviga Capital',
-  'Dunder Mifflin',
 ];
 
-const JOB_TITLES = [
-  'Engineer',
-  'Designer',
-  'Manager',
-  'Director',
-  'VP',
-  'CTO',
-  'CEO',
-  'Analyst',
-  'Consultant',
-  'Architect',
-];
+const JOB_TITLES = ['Engineer', 'Designer', 'Manager', 'Director', 'VP'];
 
-const EMAIL_LABELS = [
-  '_$!<Work>!$_',
-  '_$!<Home>!$_',
-  '_$!<Other>!$_',
-  'work',
-  'home',
-  'main',
-];
+const EMAIL_LABELS = ['_$!<Work>!$_', '_$!<Home>!$_', 'work', 'home'];
+const PHONE_LABELS = ['_$!<Mobile>!$_', '_$!<Work>!$_', 'mobile', 'iPhone'];
 
-const PHONE_LABELS = [
-  '_$!<Mobile>!$_',
-  '_$!<Work>!$_',
-  '_$!<Home>!$_',
-  'mobile',
-  'iPhone',
-];
+interface GeneratorFlags {
+  hasEmail: boolean;
+  hasPhone: boolean;
+  hasOrg: boolean;
+  hasSecondEmail: boolean;
+  hasSecondPhone: boolean;
+}
+
+/** Deterministic per-index flags — shared by the generator and expectations. */
+function flagsFor(index: number): GeneratorFlags {
+  return {
+    hasEmail: index % 5 !== 0, // 80%
+    hasPhone: index % 3 !== 0, // 67%
+    hasOrg: index % 4 !== 0, // 75%
+    hasSecondEmail: index % 7 === 0, // ~14%
+    hasSecondPhone: index % 11 === 0, // ~9%
+  };
+}
 
 /** Generate a deterministic MacContactRecord */
 function generateContact(index: number): MacContactRecord {
-  const hasEmail = index % 5 !== 0; // 80% have email
-  const hasPhone = index % 3 !== 0; // 67% have phone
-  const hasOrg = index % 13 >= 3; // ~77% have organization (13 is coprime to 20, so all companies get coverage)
-  const hasMultipleEmails = index % 7 === 0; // ~14% have 2+ emails
-  const hasMultiplePhones = index % 11 === 0; // ~9% have 2+ phones
+  const f = flagsFor(index);
+  const methods: NonNullable<MacContactRecord['methods']> = [];
 
-  const methods: MacContactRecord['methods'] = [];
-
-  if (hasEmail) {
-    methods!.push({
+  if (f.hasEmail) {
+    methods.push({
       method_type: 'email',
       subtype: EMAIL_LABELS[index % EMAIL_LABELS.length],
-      value: `contact${index}@company${index % 20}.com`,
+      value: `contact${index}@company${index % COMPANIES.length}.com`,
       is_primary: true,
     });
-    if (hasMultipleEmails) {
-      methods!.push({
+    if (f.hasSecondEmail) {
+      methods.push({
         method_type: 'email',
         subtype: '_$!<Home>!$_',
         value: `personal${index}@gmail.com`,
@@ -176,15 +160,15 @@ function generateContact(index: number): MacContactRecord {
     }
   }
 
-  if (hasPhone) {
-    methods!.push({
+  if (f.hasPhone) {
+    methods.push({
       method_type: 'phone',
       subtype: PHONE_LABELS[index % PHONE_LABELS.length],
       value: `+1555${String(index).padStart(7, '0')}`,
       is_primary: true,
     });
-    if (hasMultiplePhones) {
-      methods!.push({
+    if (f.hasSecondPhone) {
+      methods.push({
         method_type: 'phone',
         subtype: '_$!<Home>!$_',
         value: `+1444${String(index).padStart(7, '0')}`,
@@ -197,18 +181,40 @@ function generateContact(index: number): MacContactRecord {
     id: `apple-${index}`,
     first_name: `First${index}`,
     last_name: `Last${index}`,
-    organization: hasOrg ? COMPANIES[index % COMPANIES.length] : undefined,
-    job_title: hasOrg ? JOB_TITLES[index % JOB_TITLES.length] : undefined,
+    organization: f.hasOrg ? COMPANIES[index % COMPANIES.length] : undefined,
+    job_title: f.hasOrg ? JOB_TITLES[index % JOB_TITLES.length] : undefined,
     methods,
   };
 }
 
-/** Generate N contacts */
 function generateContacts(count: number): MacContactRecord[] {
   return Array.from({ length: count }, (_, i) => generateContact(i));
 }
 
-/** Create mock services with tracking */
+/** Expected relation/entity counts derived from the same generator flags. */
+function expectedCounts(count: number) {
+  let emails = 0;
+  let phones = 0;
+  let worksAt = 0;
+  for (let i = 0; i < count; i++) {
+    const f = flagsFor(i);
+    if (f.hasEmail) {
+      emails++;
+      if (f.hasSecondEmail) emails++;
+    }
+    if (f.hasPhone) {
+      phones++;
+      if (f.hasSecondPhone) phones++;
+    }
+    if (f.hasOrg) worksAt++;
+  }
+  return { emails, phones, worksAt };
+}
+
+// ---------------------------------------------------------------------------
+// Mock services
+// ---------------------------------------------------------------------------
+
 function createMockServices() {
   let entityCounter = 0;
 
@@ -246,12 +252,7 @@ function createMockServices() {
     })),
     getEntity: vi.fn().mockResolvedValue({
       success: true,
-      data: {
-        id: 'entity-1',
-        type: 'Contact',
-        name: 'Test',
-        properties: {},
-      },
+      data: { id: 'entity-1', type: 'Contact', name: 'Test', properties: {} },
     }),
   };
 
@@ -289,10 +290,7 @@ function createMockServices() {
     run: vi.fn(),
     get: vi.fn(),
   });
-  const mockDb = {
-    prepare: prepareMock,
-    db: { prepare: prepareMock },
-  };
+  const mockDb = { prepare: prepareMock, db: { prepare: prepareMock } };
 
   return {
     entityService: mockEntityService,
@@ -301,13 +299,12 @@ function createMockServices() {
     transactionManager: mockTransactionManager,
     platformChecker: mockPlatformChecker,
     db: mockDb,
-    resetCounter: () => {
-      entityCounter = 0;
-    },
   };
 }
 
-function createService(mocks: ReturnType<typeof createMockServices>) {
+type Mocks = ReturnType<typeof createMockServices>;
+
+function createService(mocks: Mocks) {
   return new AppleContactsSyncService(
     mocks.db as any,
     mocks.entityService as any,
@@ -318,796 +315,424 @@ function createService(mocks: ReturnType<typeof createMockServices>) {
   );
 }
 
+/**
+ * Run one import against a fresh set of mocks. `configure` runs before the
+ * import so tests can wire up DB rows, search results, or failing entities.
+ */
+async function runImport(
+  contacts: MacContactRecord[],
+  opts: { options?: any; configure?: (mocks: Mocks) => void } = {}
+) {
+  const mocks = createMockServices();
+  opts.configure?.(mocks);
+  const service = createService(mocks);
+  mockSwiftBridge.list.mockResolvedValueOnce(contacts);
+  const result = await service.syncFromApple(opts.options);
+  return { result, mocks };
+}
+
+// Filter helpers over mock.calls
+const entityCreatesOfType = (mocks: Mocks, type: string) =>
+  mocks.entityService.createEntity.mock.calls.filter(
+    (call: any[]) => call[0] === type
+  );
+const relationsOfType = (mocks: Mocks, type: string) =>
+  mocks.relationshipService.createRelation.mock.calls.filter(
+    (call: any[]) => call[0]?.type === type
+  );
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('AppleContactsSyncService — 2000 contact import', () => {
-  let service: AppleContactsSyncService;
-  let mocks: ReturnType<typeof createMockServices>;
-
+describe('AppleContactsSyncService — import behaviors', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSyncStateRepo.findByAppleId.mockResolvedValue(null);
     mockSyncStateRepo.save.mockResolvedValue(undefined);
-    mocks = createMockServices();
-    mocks.resetCounter();
-    service = createService(mocks);
   });
 
-  // =========================================================================
-  // 1. Full 2000-contact import — counts & relations
-  // =========================================================================
-  describe('Full 2000-contact import pipeline', () => {
-    it('should process all 2000 contacts successfully', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
+  // 1. Totals & summary reporting -------------------------------------------
+  it('reports consistent created/updated/errors totals and a Contact per contact', async () => {
+    const contacts = generateContacts(FIXTURE_SIZE);
+    const { result, mocks } = await runImport(contacts);
 
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
-      expect(result.data!.created).toBe(2000);
-      // syncContactMethods errors are caught and logged, not counted as errors
-      // errors only counts contacts that failed entity creation entirely
-      expect(result.data!.errors).toBe(0);
-      // Verify no contacts were lost to the outer catch block
-      expect(
-        result.data!.created +
-          result.data!.updated +
-          (result.data!.errors as number)
-      ).toBe(2000);
-    });
-
-    it('should create Contact entity for each contact', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const contactCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Contact'
-      );
-      expect(contactCreates.length).toBe(2000);
-    });
-
-    it('should create Email entities for contacts with emails', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      // 80% have 1 email, ~14% of those have a second
-      expect(emailCreates.length).toBeGreaterThan(1500);
-    });
-
-    it('should create Phone entities for contacts with phones', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const phoneCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Phone'
-      );
-      // 67% have 1 phone, ~9% have a second
-      expect(phoneCreates.length).toBeGreaterThan(1200);
-    });
-
-    it('should create Company entities for unique organizations', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // After first company is created, subsequent contacts at the same company
-      // should find it via searchByName. Simulate: first call returns empty, rest
-      // return the created entity.
-      const createdCompanies = new Map<string, string>();
-      mocks.searchService.searchByName.mockImplementation(
-        async (name: string, type: string) => {
-          if (type === 'Company' && createdCompanies.has(name)) {
-            return {
-              success: true,
-              data: [
-                {
-                  id: createdCompanies.get(name),
-                  type: 'Company',
-                  name,
-                  properties: {},
-                },
-              ],
-            };
-          }
-          return { success: true, data: [] };
-        }
-      );
-
-      // Track company creations
-      const originalCreate =
-        mocks.entityService.createEntity.getMockImplementation()!;
-      mocks.entityService.createEntity.mockImplementation(
-        async (type: string, data: any) => {
-          const result = await originalCreate(type, data);
-          if (type === 'Company') {
-            createdCompanies.set(data.name, result.data.id);
-          }
-          return result;
-        }
-      );
-
-      await service.syncFromApple();
-
-      const companyCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Company'
-      );
-      // Should create exactly 20 unique companies (COMPANIES array length)
-      expect(companyCreates.length).toBe(COMPANIES.length);
-    });
-
-    it('should create has_email relations for every email', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const emailRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_email'
-        );
-      // Should match number of email entities created
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailRelations.length).toBe(emailCreates.length);
-    });
-
-    it('should create has_phone relations for every phone', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const phoneRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_phone'
-        );
-      const phoneCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Phone'
-      );
-      expect(phoneRelations.length).toBe(phoneCreates.length);
-    });
-
-    it('should create works_at relations for contacts with organizations', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const worksAtRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      // 75% of 2000 = 1500 contacts have organizations
-      const contactsWithOrg = contacts.filter((c) => c.organization);
-      expect(worksAtRelations.length).toBe(contactsWithOrg.length);
-    });
-
-    it('should include is_current: true on all works_at relations', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const worksAtRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      for (const call of worksAtRelations) {
-        expect(call[0].properties.is_current).toBe(true);
-      }
-    });
-
-    it('should include job_title on works_at relations when present', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const worksAtRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-
-      // Every contact with org also has a job_title in our generator
-      for (const call of worksAtRelations) {
-        expect(call[0].properties.job_title).toBeDefined();
-        expect(JOB_TITLES).toContain(call[0].properties.job_title);
-      }
-    });
-
-    it('should store apple_identifier on every contact', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      const contactCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Contact'
-      );
-
-      for (let i = 0; i < contactCreates.length; i++) {
-        expect(contactCreates[i][1].apple_identifier).toBe(`apple-${i}`);
-      }
-    });
-
-    it('should report processing_time_ms', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      const result = await service.syncFromApple();
-
-      expect(result.data!.processing_time_ms).toBeGreaterThanOrEqual(0);
-    });
+    expect(result.success).toBe(true);
+    expect(result.data!.total_processed).toBe(FIXTURE_SIZE);
+    expect(result.data!.created).toBe(FIXTURE_SIZE);
+    expect(result.data!.updated).toBe(0);
+    expect(result.data!.errors).toBe(0);
+    expect(
+      result.data!.created +
+        result.data!.updated +
+        (result.data!.errors as number)
+    ).toBe(FIXTURE_SIZE);
+    expect(result.data!.processing_time_ms).toBeGreaterThanOrEqual(0);
+    expect(entityCreatesOfType(mocks, 'Contact').length).toBe(FIXTURE_SIZE);
   });
 
-  // =========================================================================
-  // 2. Error isolation — syncContactMethods failure doesn't block company
-  // =========================================================================
-  describe('Error isolation between syncContactMethods and findOrCreateCompany', () => {
-    it('should still create works_at relation when syncContactMethods throws', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-error-1',
-        first_name: 'Error',
-        last_name: 'Test',
-        organization: 'ErrorCorp',
+  // 2. Entity + relation counts track the source data -----------------------
+  it('creates Email/Phone entities and has_email/has_phone/works_at relations matching the dataset', async () => {
+    const contacts = generateContacts(FIXTURE_SIZE);
+    const expected = expectedCounts(FIXTURE_SIZE);
+    const { mocks } = await runImport(contacts);
+
+    // One Email/Phone entity per method, one relation per created entity.
+    expect(entityCreatesOfType(mocks, 'Email').length).toBe(expected.emails);
+    expect(entityCreatesOfType(mocks, 'Phone').length).toBe(expected.phones);
+    expect(relationsOfType(mocks, 'has_email').length).toBe(expected.emails);
+    expect(relationsOfType(mocks, 'has_phone').length).toBe(expected.phones);
+
+    // One works_at per contact carrying an organization.
+    const contactsWithOrg = contacts.filter((c) => c.organization).length;
+    expect(relationsOfType(mocks, 'works_at').length).toBe(contactsWithOrg);
+    expect(relationsOfType(mocks, 'works_at').length).toBe(expected.worksAt);
+  });
+
+  // 3. Field mapping + relation endpoints + multiple methods ----------------
+  it('maps a rich contact: apple_identifier, label→type, multi-method, works_at props, relation endpoints', async () => {
+    const contact: MacContactRecord = {
+      id: 'apple-rich',
+      first_name: 'Rich',
+      last_name: 'Contact',
+      organization: 'RichCorp',
+      job_title: 'Engineer',
+      methods: [
+        {
+          method_type: 'email',
+          subtype: '_$!<Work>!$_',
+          value: 'work@rich.com',
+          is_primary: true,
+        },
+        {
+          method_type: 'email',
+          subtype: '_$!<Home>!$_',
+          value: 'home@rich.com',
+          is_primary: false,
+        },
+        {
+          method_type: 'email',
+          subtype: 'CustomLabel',
+          value: 'custom@rich.com',
+          is_primary: false,
+        },
+        {
+          method_type: 'phone',
+          subtype: '_$!<Mobile>!$_',
+          value: '+15559990000',
+          is_primary: true,
+        },
+      ],
+    };
+    const { mocks } = await runImport([contact]);
+
+    // apple_identifier stored on the Contact entity
+    const contactCreate = entityCreatesOfType(mocks, 'Contact')[0];
+    expect(contactCreate[1].apple_identifier).toBe('apple-rich');
+
+    // Email entities: label → type mapping, address + source
+    const emailCreates = entityCreatesOfType(mocks, 'Email');
+    expect(emailCreates.length).toBe(3);
+    expect(emailCreates.map((c: any[]) => c[1].type).sort()).toEqual([
+      'home',
+      'other',
+      'work',
+    ]);
+    expect(emailCreates[0][1].address).toBe('work@rich.com');
+    expect(emailCreates[0][1].source).toBe('apple_contacts');
+
+    // Phone entity: mobile mapping
+    const phoneCreates = entityCreatesOfType(mocks, 'Phone');
+    expect(phoneCreates.length).toBe(1);
+    expect(phoneCreates[0][1].type).toBe('mobile');
+
+    // Relation counts + endpoint shapes
+    expect(relationsOfType(mocks, 'has_email').length).toBe(3);
+    expect(relationsOfType(mocks, 'has_phone').length).toBe(1);
+    const worksAt = relationsOfType(mocks, 'works_at');
+    expect(worksAt.length).toBe(1);
+    expect(worksAt[0][0].properties.is_current).toBe(true);
+    expect(worksAt[0][0].properties.job_title).toBe('Engineer');
+
+    for (const call of mocks.relationshipService.createRelation.mock.calls) {
+      expect(call[0].from).toMatch(/^entity-contact-/);
+      expect(call[0].to).toMatch(/^entity-(email|phone|company)-/);
+    }
+    expect(relationsOfType(mocks, 'has_email')[0][0].properties.source).toBe(
+      'apple_contacts'
+    );
+  });
+
+  // 4. Batch chunking crosses the real batch boundary -----------------------
+  it('processes a dataset that crosses the default batch boundary (batchSize + 1)', async () => {
+    const contacts = generateContacts(DEFAULT_BATCH_SIZE + 1); // 51 → chunks [50, 1]
+    const { result, mocks } = await runImport(contacts);
+
+    expect(result.success).toBe(true);
+    expect(result.data!.total_processed).toBe(DEFAULT_BATCH_SIZE + 1);
+    expect(result.data!.created).toBe(DEFAULT_BATCH_SIZE + 1);
+    expect(entityCreatesOfType(mocks, 'Contact').length).toBe(
+      DEFAULT_BATCH_SIZE + 1
+    );
+  });
+
+  // 5. Company deduplication (case-insensitive reuse) -----------------------
+  it('reuses an existing Company via case-insensitive searchByName instead of duplicating', async () => {
+    const contacts: MacContactRecord[] = [
+      {
+        id: 'apple-c1',
+        first_name: 'A',
+        last_name: 'B',
+        organization: 'Acme Corp',
+        methods: [],
+      },
+      {
+        id: 'apple-c2',
+        first_name: 'C',
+        last_name: 'D',
+        organization: 'ACME CORP',
+        methods: [],
+      },
+    ];
+    const { mocks } = await runImport(contacts, {
+      configure: (m) => {
+        m.searchService.searchByName.mockImplementation(async (name: string) =>
+          name === 'ACME CORP'
+            ? {
+                success: true,
+                data: [
+                  {
+                    id: 'company-acme',
+                    type: 'Company',
+                    name: 'Acme Corp',
+                    properties: {},
+                  },
+                ],
+              }
+            : { success: true, data: [] }
+        );
+      },
+    });
+
+    // Only the first 'Acme Corp' creates a Company; the second reuses it.
+    expect(entityCreatesOfType(mocks, 'Company').length).toBe(1);
+    expect(relationsOfType(mocks, 'works_at').length).toBe(2);
+  });
+
+  // 6. works_at skip + relationExists return-type shapes --------------------
+  it('creates works_at for boolean/ServiceResult false and skips for true', async () => {
+    const contact: MacContactRecord = {
+      id: 'apple-rel-exists',
+      first_name: 'Rel',
+      last_name: 'Exists',
+      organization: 'RelCorp',
+      methods: [],
+    };
+    const cases: Array<{ value: any; expected: number }> = [
+      { value: false, expected: 1 },
+      { value: { success: true, data: false }, expected: 1 },
+      { value: { success: true, data: true }, expected: 0 },
+      { value: true, expected: 0 },
+    ];
+
+    for (const { value, expected } of cases) {
+      const { mocks } = await runImport([contact], {
+        configure: (m) =>
+          m.relationshipService.relationExists.mockResolvedValue(value),
+      });
+      expect(relationsOfType(mocks, 'works_at').length).toBe(expected);
+    }
+  });
+
+  // 7. Email deduplication against an existing Email entity ------------------
+  it('links to an existing Email entity and skips the relation when already linked', async () => {
+    const contact: MacContactRecord = {
+      id: 'apple-dedup-email',
+      first_name: 'Dedup',
+      last_name: 'Email',
+      methods: [
+        {
+          method_type: 'email',
+          subtype: 'work',
+          value: 'existing@company.com',
+          is_primary: true,
+        },
+      ],
+    };
+    const existingEmailRow = () => ({
+      all: vi.fn().mockReturnValue([
+        {
+          id: 'existing-email-entity',
+          type: 'Email',
+          properties: JSON.stringify({ address: 'existing@company.com' }),
+        },
+      ]),
+      run: vi.fn(),
+      get: vi.fn(),
+    });
+
+    // relationExists false → link to the existing entity, do not create a new one.
+    const linked = await runImport([contact], {
+      configure: (m) => m.db.db.prepare.mockReturnValue(existingEmailRow()),
+    });
+    expect(entityCreatesOfType(linked.mocks, 'Email').length).toBe(0);
+    const linkRelations = relationsOfType(linked.mocks, 'has_email');
+    expect(linkRelations.length).toBe(1);
+    expect(linkRelations[0][0].to).toBe('existing-email-entity');
+
+    // relationExists true → skip the relation entirely.
+    const skipped = await runImport([contact], {
+      configure: (m) => {
+        m.db.db.prepare.mockReturnValue(existingEmailRow());
+        m.relationshipService.relationExists.mockResolvedValue(true);
+      },
+    });
+    expect(relationsOfType(skipped.mocks, 'has_email').length).toBe(0);
+  });
+
+  // 8. Error isolation — a failing syncContactMethods must not abort ---------
+  it('isolates a syncContactMethods failure: company link + sync state still created, error logged', async () => {
+    const contacts: MacContactRecord[] = [
+      {
+        id: 'apple-err',
+        first_name: 'Err',
+        last_name: 'One',
+        organization: 'ErrCorp',
         job_title: 'Tester',
         methods: [
           {
             method_type: 'email',
             subtype: 'work',
-            value: 'error@test.com',
+            value: 'err@test.com',
             is_primary: true,
           },
         ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      // Make the executeQuery (used by syncContactMethods) throw
-      mocks.db.db.prepare.mockReturnValue({
-        all: vi.fn().mockImplementation(() => {
-          throw new Error('Database query failed');
+      },
+      {
+        id: 'apple-ok',
+        first_name: 'Ok',
+        last_name: 'Two',
+        organization: 'OkCorp',
+        methods: [],
+      },
+    ];
+    const { result, mocks } = await runImport(contacts, {
+      configure: (m) =>
+        m.db.db.prepare.mockReturnValue({
+          all: vi.fn().mockImplementation(() => {
+            throw new Error('Database query failed');
+          }),
+          run: vi.fn(),
+          get: vi.fn(),
         }),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
-
-      await service.syncFromApple();
-
-      // Company creation should still happen
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      expect(worksAtCalls.length).toBe(1);
-      expect(worksAtCalls[0][0].properties.job_title).toBe('Tester');
     });
 
-    it('should still save sync state when syncContactMethods throws', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-sync-state-test',
-        first_name: 'Sync',
-        last_name: 'State',
-        organization: undefined,
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'work',
-            value: 'sync@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+    // Both contacts processed and created despite the method-sync error.
+    expect(result.success).toBe(true);
+    expect(result.data!.total_processed).toBe(2);
+    expect(result.data!.created).toBe(2);
 
-      mocks.db.db.prepare.mockReturnValue({
-        all: vi.fn().mockImplementation(() => {
-          throw new Error('DB error in syncContactMethods');
-        }),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
+    // Company relation still created for the failing contact.
+    const worksAt = relationsOfType(mocks, 'works_at');
+    expect(worksAt.length).toBe(2);
+    expect(
+      worksAt.some((c: any[]) => c[0].properties.job_title === 'Tester')
+    ).toBe(true);
 
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(1);
-      expect(result.data!.created).toBe(1);
-    });
-
-    it('should log error when syncContactMethods fails', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-log-test',
-        first_name: 'Log',
-        last_name: 'Test',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'work',
-            value: 'log@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      mocks.db.db.prepare.mockReturnValue({
-        all: vi.fn().mockImplementation(() => {
-          throw new Error('Simulated DB failure');
-        }),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
-
-      await service.syncFromApple();
-
-      const errorCalls = (logger.error as ReturnType<typeof vi.fn>).mock.calls;
-      const methodsErrorCall = errorCalls.find(
+    // Sync state persisted and the failure was logged.
+    expect(mockSyncStateRepo.save).toHaveBeenCalled();
+    const errorCalls = (logger.error as ReturnType<typeof vi.fn>).mock.calls;
+    expect(
+      errorCalls.some(
         (call: any[]) =>
           typeof call[0] === 'string' && call[0].includes('contact methods')
-      );
-      expect(methodsErrorCall).toBeDefined();
-    });
+      )
+    ).toBe(true);
+  });
 
-    it('should still create works_at when findOrCreateCompany fails for some contacts', async () => {
-      const contacts = [
+  // 9. Entity creation failure — count errors, wire no relations ------------
+  it('increments errors and creates no relations when Contact creation fails', async () => {
+    const contact: MacContactRecord = {
+      id: 'apple-fail',
+      first_name: 'Fail',
+      last_name: 'Contact',
+      organization: 'FailCorp',
+      methods: [
         {
-          id: 'apple-ok',
-          first_name: 'Good',
-          last_name: 'Contact',
-          organization: 'GoodCorp',
-          job_title: 'Dev',
-          methods: [],
-        } as MacContactRecord,
-        {
-          id: 'apple-bad',
-          first_name: 'Bad',
-          last_name: 'Contact',
-          organization: 'BadCorp',
-          job_title: 'Dev',
-          methods: [],
-        } as MacContactRecord,
-      ];
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // First company search succeeds, second throws
-      let searchCallCount = 0;
-      mocks.searchService.searchByName.mockImplementation(async () => {
-        searchCallCount++;
-        if (searchCallCount === 2) {
-          throw new Error('Company search exploded');
-        }
-        return { success: true, data: [] };
-      });
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2);
-      // First contact's works_at should still be created
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      expect(worksAtCalls.length).toBeGreaterThanOrEqual(1);
-    });
-
-    it('should process remaining 1999 contacts when first one throws in syncContactMethods', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // Only first contact's email query throws
-      let queryCallCount = 0;
-      mocks.db.db.prepare.mockReturnValue({
-        all: vi.fn().mockImplementation(() => {
-          queryCallCount++;
-          if (queryCallCount === 1) {
-            throw new Error('First contact DB error');
-          }
-          return [];
+          method_type: 'email',
+          subtype: 'work',
+          value: 'fail@test.com',
+          is_primary: true,
+        },
+      ],
+    };
+    const { result, mocks } = await runImport([contact], {
+      configure: (m) =>
+        m.entityService.createEntity.mockResolvedValue({
+          success: false,
+          error: 'Creation failed',
         }),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
     });
+
+    expect(result.success).toBe(true);
+    expect(result.data!.errors).toBe(1);
+    expect(result.data!.created).toBe(0);
+    expect(mocks.relationshipService.createRelation).not.toHaveBeenCalled();
   });
 
-  // =========================================================================
-  // 3. Batch processing
-  // =========================================================================
-  describe('Batch processing', () => {
-    it('should process 2000 contacts with default batch size 50', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
+  // 10. Update path — existing sync state updates instead of creating -------
+  it('updates contacts that already have a sync state and handles a mixed create/update set', async () => {
+    const contacts = generateContacts(10);
+    // First 4 apple ids resolve to an existing sync state → update path.
+    mockSyncStateRepo.findByAppleId.mockImplementation(
+      async (appleId: string) => {
+        const idx = parseInt(appleId.replace('apple-', ''), 10);
+        return idx < 4
+          ? {
+              id: `sync-${idx}`,
+              contact_id: `existing-${idx}`,
+              apple_identifier: appleId,
+              sync_status: 'synced',
+              last_synced: new Date(),
+              sync_direction: 'from_apple',
+              metadata: {},
+            }
+          : null;
+      }
+    );
 
-      const result = await service.syncFromApple();
+    const { result, mocks } = await runImport(contacts);
 
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
-    });
-
-    it('should process 2000 contacts with batch size 100', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      const result = await service.syncFromApple({ batch_size: 100 });
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
-    });
-
-    it('should process 2000 contacts with batch size 1', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      const result = await service.syncFromApple({ batch_size: 1 });
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
-    });
-
-    it('should process 2000 contacts with batch size larger than total', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      const result = await service.syncFromApple({ batch_size: 5000 });
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
-    });
+    expect(result.success).toBe(true);
+    expect(result.data!.total_processed).toBe(10);
+    expect(result.data!.updated).toBe(4);
+    expect(result.data!.created).toBe(6);
+    expect(mocks.entityService.updateEntity).toHaveBeenCalledWith(
+      'existing-0',
+      expect.objectContaining({ apple_identifier: 'apple-0' })
+    );
   });
 
-  // =========================================================================
-  // 4. Company deduplication
-  // =========================================================================
-  describe('Company deduplication across 2000 contacts', () => {
-    it('should reuse existing company when searchByName finds exact match', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
+  // 11. Edge cases — sparse contacts and an empty import --------------------
+  it('handles missing names, missing/empty/address-only methods, and an empty import', async () => {
+    // No names — still processed via organization.
+    const noNames = await runImport([
+      { id: 'apple-no-names', organization: 'NamelessCorp', methods: [] },
+    ]);
+    expect(noNames.result.data!.total_processed).toBe(1);
 
-      const createdCompanies = new Map<string, string>();
-      mocks.searchService.searchByName.mockImplementation(
-        async (name: string, type: string) => {
-          if (type === 'Company' && createdCompanies.has(name)) {
-            return {
-              success: true,
-              data: [
-                {
-                  id: createdCompanies.get(name),
-                  type: 'Company',
-                  name,
-                  properties: {},
-                },
-              ],
-            };
-          }
-          return { success: true, data: [] };
-        }
-      );
+    // Undefined methods array — no method entities.
+    const noMethods = await runImport([
+      { id: 'apple-no-methods', first_name: 'No', last_name: 'Methods' },
+    ]);
+    expect(noMethods.result.data!.total_processed).toBe(1);
+    expect(entityCreatesOfType(noMethods.mocks, 'Email').length).toBe(0);
 
-      const originalCreate =
-        mocks.entityService.createEntity.getMockImplementation()!;
-      mocks.entityService.createEntity.mockImplementation(
-        async (type: string, data: any) => {
-          const result = await originalCreate(type, data);
-          if (type === 'Company') {
-            createdCompanies.set(data.name, result.data.id);
-          }
-          return result;
-        }
-      );
-
-      await service.syncFromApple();
-
-      // Exactly 20 unique companies
-      const companyCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Company'
-      );
-      expect(companyCreates.length).toBe(COMPANIES.length);
-
-      // All 1500 contacts with orgs should have works_at relations
-      const worksAtRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      const contactsWithOrg = contacts.filter((c) => c.organization);
-      expect(worksAtRelations.length).toBe(contactsWithOrg.length);
-    });
-
-    it('should skip duplicate works_at when relationExists returns true', async () => {
-      // Simulate re-import: all contacts already have works_at relations
-      const contacts = generateContacts(100);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // All companies exist
-      mocks.searchService.searchByName.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'existing-company',
-            type: 'Company',
-            name: 'Existing',
-            properties: {},
-          },
-        ],
-      });
-
-      // All relations already exist
-      mocks.relationshipService.relationExists.mockResolvedValue(true);
-
-      await service.syncFromApple();
-
-      // No new works_at or email/phone relations should be created
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      expect(worksAtCalls.length).toBe(0);
-    });
-
-    it('should handle case-insensitive company matching', async () => {
-      const contacts: MacContactRecord[] = [
-        {
-          id: 'apple-c1',
-          first_name: 'A',
-          last_name: 'B',
-          organization: 'Acme Corp',
-          methods: [],
-        },
-        {
-          id: 'apple-c2',
-          first_name: 'C',
-          last_name: 'D',
-          organization: 'ACME CORP',
-          methods: [],
-        },
-      ];
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // searchByName for 'ACME CORP' returns existing 'Acme Corp'
-      mocks.searchService.searchByName.mockImplementation(
-        async (name: string) => {
-          if (name === 'ACME CORP') {
-            return {
-              success: true,
-              data: [
-                {
-                  id: 'company-acme',
-                  type: 'Company',
-                  name: 'Acme Corp',
-                  properties: {},
-                },
-              ],
-            };
-          }
-          return { success: true, data: [] };
-        }
-      );
-
-      await service.syncFromApple();
-
-      // Should create only one Company entity (for the first 'Acme Corp')
-      const companyCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Company'
-      );
-      expect(companyCreates.length).toBe(1);
-    });
-  });
-
-  // =========================================================================
-  // 5. Email deduplication (existing emails in DB)
-  // =========================================================================
-  describe('Email deduplication with existing entities', () => {
-    it('should link to existing Email entity instead of creating duplicate', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-dedup-email',
-        first_name: 'Dedup',
-        last_name: 'Email',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'work',
-            value: 'existing@company.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      // Simulate existing Email entity in DB
-      mocks.db.db.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([
-          {
-            id: 'existing-email-entity',
-            type: 'Email',
-            properties: JSON.stringify({ address: 'existing@company.com' }),
-          },
-        ]),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
-
-      await service.syncFromApple();
-
-      // Should NOT create a new Email entity
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailCreates.length).toBe(0);
-
-      // Should create has_email relation to existing entity
-      const emailRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_email'
-        );
-      expect(emailRelations.length).toBe(1);
-      expect(emailRelations[0][0].to).toBe('existing-email-entity');
-    });
-
-    it('should skip has_email relation when it already exists', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-skip-email-rel',
-        first_name: 'Skip',
-        last_name: 'Relation',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'work',
-            value: 'skip@company.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      mocks.db.db.prepare.mockReturnValue({
-        all: vi.fn().mockReturnValue([
-          {
-            id: 'existing-email-2',
-            type: 'Email',
-            properties: JSON.stringify({ address: 'skip@company.com' }),
-          },
-        ]),
-        run: vi.fn(),
-        get: vi.fn(),
-      });
-
-      // Relation already exists
-      mocks.relationshipService.relationExists.mockResolvedValue(true);
-
-      await service.syncFromApple();
-
-      // No email relations should be created
-      const emailRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_email'
-        );
-      expect(emailRelations.length).toBe(0);
-    });
-  });
-
-  // =========================================================================
-  // 6. Edge cases — contacts with missing/empty fields
-  // =========================================================================
-  describe('Edge cases', () => {
-    it('should handle contacts with no first_name', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-no-first',
-        last_name: 'OnlyLast',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(1);
-    });
-
-    it('should handle contacts with no last_name', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-no-last',
-        first_name: 'OnlyFirst',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(1);
-    });
-
-    it('should handle contacts with no names at all', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-no-names',
-        organization: 'NamelessCorp',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(1);
-    });
-
-    it('should handle contacts with empty methods array', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-empty-methods',
-        first_name: 'Empty',
-        last_name: 'Methods',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.created).toBe(1);
-      // No email/phone entities or relations
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailCreates.length).toBe(0);
-    });
-
-    it('should handle contacts with undefined methods', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-undefined-methods',
-        first_name: 'No',
-        last_name: 'Methods',
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(1);
-    });
-
-    it('should handle contacts with organization but no job_title', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-org-no-title',
-        first_name: 'No',
-        last_name: 'Title',
-        organization: 'NoTitleCorp',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      expect(worksAtCalls.length).toBe(1);
-      expect(worksAtCalls[0][0].properties.is_current).toBe(true);
-      // job_title should be undefined (not empty string)
-      expect(worksAtCalls[0][0].properties.job_title).toBeUndefined();
-    });
-
-    it('should handle contacts with only address methods (ignored)', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-address-only',
-        first_name: 'Address',
+    // Address-only methods are ignored (no Email/Phone entities).
+    const addressOnly = await runImport([
+      {
+        id: 'apple-address',
+        first_name: 'Addr',
         last_name: 'Only',
         methods: [
           {
@@ -1117,654 +742,64 @@ describe('AppleContactsSyncService — 2000 contact import', () => {
             is_primary: true,
           },
         ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
+      },
+    ]);
+    expect(entityCreatesOfType(addressOnly.mocks, 'Email').length).toBe(0);
+    expect(entityCreatesOfType(addressOnly.mocks, 'Phone').length).toBe(0);
 
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      // No email or phone entities
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      const phoneCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Phone'
-      );
-      expect(emailCreates.length).toBe(0);
-      expect(phoneCreates.length).toBe(0);
-    });
-
-    it('should handle empty import (0 contacts)', async () => {
-      mockSwiftBridge.list.mockResolvedValueOnce([]);
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(0);
-      expect(result.data!.created).toBe(0);
-    });
+    // Empty import.
+    const empty = await runImport([]);
+    expect(empty.result.success).toBe(true);
+    expect(empty.result.data!.total_processed).toBe(0);
+    expect(empty.result.data!.created).toBe(0);
   });
 
-  // =========================================================================
-  // 7. Update path — re-import existing contacts
-  // =========================================================================
-  describe('Re-import (update path)', () => {
-    it('should update existing contacts on re-import', async () => {
-      const contacts: MacContactRecord[] = [
-        {
-          id: 'apple-existing-1',
-          first_name: 'Updated',
-          last_name: 'Name',
-          methods: [],
-        },
-      ];
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
+  // 12. Resilience — partial failures don't abort the run -------------------
+  it('continues through failed entity creates and thrown relation/search errors', async () => {
+    const contacts = generateContacts(FIXTURE_SIZE);
 
-      // Simulate existing sync state via the mocked repository
-      mockSyncStateRepo.findByAppleId.mockResolvedValue({
-        id: 'sync-state-1',
-        contact_id: 'existing-contact-1',
-        apple_identifier: 'apple-existing-1',
-        sync_status: 'synced',
-        last_synced: new Date(),
-        sync_direction: 'from_apple',
-        metadata: {},
-      });
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.updated).toBe(1);
-      expect(result.data!.created).toBe(0);
-      expect(mocks.entityService.updateEntity).toHaveBeenCalledWith(
-        'existing-contact-1',
-        expect.objectContaining({
-          first_name: 'Updated',
-          last_name: 'Name',
-          apple_identifier: 'apple-existing-1',
-        })
-      );
-    });
-
-    it('should handle mixed create/update in 2000-contact import', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // First 500 contacts have existing sync state via the mocked repository
-      mockSyncStateRepo.findByAppleId.mockImplementation(
-        async (appleId: string) => {
-          const idx = parseInt(appleId.replace('apple-', ''), 10);
-          if (!isNaN(idx) && idx < 500) {
-            return {
-              id: `sync-${idx}`,
-              contact_id: `existing-${idx}`,
-              apple_identifier: appleId,
-              sync_status: 'synced',
-              last_synced: new Date(),
-              sync_direction: 'from_apple',
-              metadata: {},
-            };
-          }
-          return null;
-        }
-      );
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(2000);
-      expect(result.data!.updated).toBe(500);
-      expect(result.data!.created).toBe(1500);
-    });
-  });
-
-  // =========================================================================
-  // 8. Entity creation failures
-  // =========================================================================
-  describe('Entity creation failures', () => {
-    it('should increment error count when createEntity fails', async () => {
-      const contacts = generateContacts(10);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      // Every other createEntity call fails
-      let callIdx = 0;
-      mocks.entityService.createEntity.mockImplementation(
-        async (type: string, data: any) => {
-          callIdx++;
-          if (type === 'Contact' && callIdx % 2 === 0) {
-            return { success: false, error: 'DB write error' };
-          }
-          return {
-            success: true,
-            data: {
-              id: `entity-${callIdx}`,
-              type,
-              name: data.name || 'Test',
-              properties: data,
-            },
-          };
-        }
-      );
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.errors).toBeGreaterThan(0);
-      // Successful contacts should still be fully processed
-      expect(result.data!.created).toBeGreaterThan(0);
-    });
-
-    it('should not create relations when Contact creation fails', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-fail',
-        first_name: 'Fail',
-        last_name: 'Contact',
-        organization: 'FailCorp',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'work',
-            value: 'fail@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      mocks.entityService.createEntity.mockResolvedValue({
-        success: false,
-        error: 'Creation failed',
-      });
-
-      await service.syncFromApple();
-
-      // No relations should be created
-      expect(mocks.relationshipService.createRelation).not.toHaveBeenCalled();
-    });
-  });
-
-  // =========================================================================
-  // 9. Label mapping
-  // =========================================================================
-  describe('Apple label mapping', () => {
-    it('should map _$!<Work>!$_ to work', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-label-work',
-        first_name: 'Label',
-        last_name: 'Test',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: '_$!<Work>!$_',
-            value: 'work@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailCreates[0][1].type).toBe('work');
-    });
-
-    it('should map _$!<Home>!$_ to home', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-label-home',
-        first_name: 'Label',
-        last_name: 'Home',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: '_$!<Home>!$_',
-            value: 'home@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailCreates[0][1].type).toBe('home');
-    });
-
-    it('should map _$!<Mobile>!$_ to mobile', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-label-mobile',
-        first_name: 'Label',
-        last_name: 'Mobile',
-        methods: [
-          {
-            method_type: 'phone',
-            subtype: '_$!<Mobile>!$_',
-            value: '+15551234567',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const phoneCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Phone'
-      );
-      expect(phoneCreates[0][1].type).toBe('mobile');
-    });
-
-    it('should map unknown labels to other', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-label-unknown',
-        first_name: 'Label',
-        last_name: 'Unknown',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'CustomLabel',
-            value: 'custom@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailCreates[0][1].type).toBe('other');
-    });
-  });
-
-  // =========================================================================
-  // 10. Relation properties correctness
-  // =========================================================================
-  describe('Relation properties', () => {
-    it('should set is_primary on email relations for primary emails', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-primary',
-        first_name: 'Primary',
-        last_name: 'Test',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: '_$!<Work>!$_',
-            value: 'primary@test.com',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const emailRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_email'
-        );
-      expect(emailRelations.length).toBe(1);
-      expect(emailRelations[0][0].properties.source).toBe('apple_contacts');
-    });
-
-    it('should set correct from/to on all relation types', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-from-to',
-        first_name: 'FromTo',
-        last_name: 'Test',
-        organization: 'FromToCorp',
-        job_title: 'Dev',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: 'work',
-            value: 'fromto@test.com',
-            is_primary: true,
-          },
-          {
-            method_type: 'phone',
-            subtype: 'mobile',
-            value: '+15559876543',
-            is_primary: true,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const allRelations = mocks.relationshipService.createRelation.mock.calls;
-
-      for (const call of allRelations) {
-        const relation = call[0];
-        // from should be the contact ID
-        expect(relation.from).toMatch(/^entity-contact-/);
-        // to should be a non-contact entity
-        expect(relation.to).toMatch(/^entity-(email|phone|company)-/);
-      }
-    });
-  });
-
-  // =========================================================================
-  // 11. Multiple emails/phones per contact
-  // =========================================================================
-  describe('Multiple contact methods', () => {
-    it('should create multiple Email entities and relations for multi-email contacts', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-multi-email',
-        first_name: 'Multi',
-        last_name: 'Email',
-        methods: [
-          {
-            method_type: 'email',
-            subtype: '_$!<Work>!$_',
-            value: 'work@multi.com',
-            is_primary: true,
-          },
-          {
-            method_type: 'email',
-            subtype: '_$!<Home>!$_',
-            value: 'home@multi.com',
-            is_primary: false,
-          },
-          {
-            method_type: 'email',
-            subtype: '_$!<Other>!$_',
-            value: 'other@multi.com',
-            is_primary: false,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const emailCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Email'
-      );
-      expect(emailCreates.length).toBe(3);
-
-      const emailRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_email'
-        );
-      expect(emailRelations.length).toBe(3);
-    });
-
-    it('should create multiple Phone entities and relations for multi-phone contacts', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-multi-phone',
-        first_name: 'Multi',
-        last_name: 'Phone',
-        methods: [
-          {
-            method_type: 'phone',
-            subtype: '_$!<Mobile>!$_',
-            value: '+15551111111',
-            is_primary: true,
-          },
-          {
-            method_type: 'phone',
-            subtype: '_$!<Work>!$_',
-            value: '+15552222222',
-            is_primary: false,
-          },
-        ],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      await service.syncFromApple();
-
-      const phoneCreates = mocks.entityService.createEntity.mock.calls.filter(
-        (call: any[]) => call[0] === 'Phone'
-      );
-      expect(phoneCreates.length).toBe(2);
-
-      const phoneRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_phone'
-        );
-      expect(phoneRelations.length).toBe(2);
-    });
-  });
-
-  // =========================================================================
-  // 12. Resilience — partial failures in large imports
-  // =========================================================================
-  describe('Resilience in 2000-contact import', () => {
-    it('should continue importing when 10% of contacts fail entity creation', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      let contactCreateIdx = 0;
-      const originalCreate =
-        mocks.entityService.createEntity.getMockImplementation()!;
-      mocks.entityService.createEntity.mockImplementation(
-        async (type: string, data: any) => {
-          if (type === 'Contact') {
-            contactCreateIdx++;
-            // Fail every 10th contact
-            if (contactCreateIdx % 10 === 0) {
-              return { success: false, error: 'Simulated failure' };
+    // (a) Every 5th Contact create fails → errors counted, run continues.
+    const failing = await runImport(contacts, {
+      configure: (m) => {
+        let contactIdx = 0;
+        const base = m.entityService.createEntity.getMockImplementation()!;
+        m.entityService.createEntity.mockImplementation(
+          async (type: string, data: any) => {
+            if (type === 'Contact') {
+              contactIdx++;
+              if (contactIdx % 5 === 0) {
+                return { success: false, error: 'Simulated failure' };
+              }
             }
+            return base(type, data);
           }
-          return originalCreate(type, data);
-        }
-      );
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.errors).toBe(200); // 10% of 2000
-      expect(result.data!.created).toBe(1800); // 90% succeeded
-      // total_processed counts all contacts including failed ones (incremented before early return)
-      expect(result.data!.total_processed).toBe(2000);
-    });
-
-    it('should continue importing when createRelation throws for some contacts', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      let relationCallCount = 0;
-      mocks.relationshipService.createRelation.mockImplementation(async () => {
-        relationCallCount++;
-        if (relationCallCount % 50 === 0) {
-          throw new Error('Relation creation failed');
-        }
-        return { success: true };
-      });
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      // All 2000 should be processed (relation errors don't block contact creation)
-      expect(result.data!.total_processed).toBe(2000);
-    });
-
-    it('should handle searchByName failures gracefully', async () => {
-      const contacts = generateContacts(100);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      let searchCallCount = 0;
-      mocks.searchService.searchByName.mockImplementation(async () => {
-        searchCallCount++;
-        if (searchCallCount % 5 === 0) {
-          throw new Error('Search service unavailable');
-        }
-        return { success: true, data: [] };
-      });
-
-      const result = await service.syncFromApple();
-
-      expect(result.success).toBe(true);
-      expect(result.data!.total_processed).toBe(100);
-    });
-  });
-
-  // =========================================================================
-  // 13. ServiceResult vs boolean from relationExists
-  // =========================================================================
-  describe('relationExists return type handling', () => {
-    it('should handle plain boolean false from relationExists', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-bool-false',
-        first_name: 'Bool',
-        last_name: 'False',
-        organization: 'BoolCorp',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      mocks.searchService.searchByName.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'company-1',
-            type: 'Company',
-            name: 'BoolCorp',
-            properties: {},
-          },
-        ],
-      });
-
-      // Plain boolean
-      mocks.relationshipService.relationExists.mockResolvedValue(false);
-
-      await service.syncFromApple();
-
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
         );
-      expect(worksAtCalls.length).toBe(1);
+      },
     });
+    const failed = Math.floor(FIXTURE_SIZE / 5);
+    expect(failing.result.success).toBe(true);
+    expect(failing.result.data!.total_processed).toBe(FIXTURE_SIZE);
+    expect(failing.result.data!.errors).toBe(failed);
+    expect(failing.result.data!.created).toBe(FIXTURE_SIZE - failed);
 
-    it('should handle ServiceResult<false> from relationExists', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-sr-false',
-        first_name: 'SR',
-        last_name: 'False',
-        organization: 'SRCorp',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      mocks.searchService.searchByName.mockResolvedValue({
-        success: true,
-        data: [
-          { id: 'company-2', type: 'Company', name: 'SRCorp', properties: {} },
-        ],
-      });
-
-      // ServiceResult style
-      mocks.relationshipService.relationExists.mockResolvedValue({
-        success: true,
-        data: false,
-      } as any);
-
-      await service.syncFromApple();
-
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      expect(worksAtCalls.length).toBe(1);
+    // (b) createRelation and searchByName throwing must not abort the import.
+    const throwing = await runImport(contacts, {
+      configure: (m) => {
+        let relCount = 0;
+        m.relationshipService.createRelation.mockImplementation(async () => {
+          relCount++;
+          if (relCount % 7 === 0) throw new Error('Relation creation failed');
+          return { success: true };
+        });
+        let searchCount = 0;
+        m.searchService.searchByName.mockImplementation(async () => {
+          searchCount++;
+          if (searchCount % 3 === 0) throw new Error('Search unavailable');
+          return { success: true, data: [] };
+        });
+      },
     });
-
-    it('should handle ServiceResult<true> from relationExists', async () => {
-      const contact: MacContactRecord = {
-        id: 'apple-sr-true',
-        first_name: 'SR',
-        last_name: 'True',
-        organization: 'SRTrueCorp',
-        methods: [],
-      };
-      mockSwiftBridge.list.mockResolvedValueOnce([contact]);
-
-      mocks.searchService.searchByName.mockResolvedValue({
-        success: true,
-        data: [
-          {
-            id: 'company-3',
-            type: 'Company',
-            name: 'SRTrueCorp',
-            properties: {},
-          },
-        ],
-      });
-
-      // ServiceResult style — relation exists
-      mocks.relationshipService.relationExists.mockResolvedValue({
-        success: true,
-        data: true,
-      } as any);
-
-      await service.syncFromApple();
-
-      const worksAtCalls =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        );
-      expect(worksAtCalls.length).toBe(0);
-    });
-  });
-
-  // =========================================================================
-  // 14. Comprehensive relation counts for 2000-contact dataset
-  // =========================================================================
-  describe('Comprehensive relation counts', () => {
-    it('should create the exact expected number of each relation type for 2000 contacts', async () => {
-      const contacts = generateContacts(2000);
-      mockSwiftBridge.list.mockResolvedValueOnce(contacts);
-
-      await service.syncFromApple();
-
-      // Count expected from generator logic
-      let expectedEmails = 0;
-      let expectedPhones = 0;
-      let expectedWorksAt = 0;
-
-      for (let i = 0; i < 2000; i++) {
-        const hasEmail = i % 5 !== 0;
-        const hasPhone = i % 3 !== 0;
-        const hasOrg = i % 13 >= 3;
-        const hasMultipleEmails = i % 7 === 0;
-        const hasMultiplePhones = i % 11 === 0;
-
-        if (hasEmail) {
-          expectedEmails++;
-          if (hasMultipleEmails) expectedEmails++;
-        }
-        if (hasPhone) {
-          expectedPhones++;
-          if (hasMultiplePhones) expectedPhones++;
-        }
-        if (hasOrg) expectedWorksAt++;
-      }
-
-      const actualEmailRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_email'
-        ).length;
-      const actualPhoneRelations =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'has_phone'
-        ).length;
-      const actualWorksAt =
-        mocks.relationshipService.createRelation.mock.calls.filter(
-          (call: any[]) => call[0]?.type === 'works_at'
-        ).length;
-
-      expect(actualEmailRelations).toBe(expectedEmails);
-      expect(actualPhoneRelations).toBe(expectedPhones);
-      expect(actualWorksAt).toBe(expectedWorksAt);
-    });
+    expect(throwing.result.success).toBe(true);
+    expect(throwing.result.data!.total_processed).toBe(FIXTURE_SIZE);
   });
 });

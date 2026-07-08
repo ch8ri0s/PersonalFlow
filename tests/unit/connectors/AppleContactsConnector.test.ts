@@ -14,6 +14,7 @@ const mockAppleSyncService = {
   requestPermission: vi.fn(),
   syncFromApple: vi.fn(),
   getSyncStates: vi.fn(),
+  disconnect: vi.fn(),
 } as unknown as AppleContactsSyncService;
 
 // Save original platform
@@ -411,10 +412,28 @@ describe('AppleContactsConnector', () => {
   });
 
   describe('disconnect', () => {
-    it('should always succeed (cannot revoke system permission)', async () => {
+    it('delegates to the sync service (which clears connection flag + sync state)', async () => {
+      (mockAppleSyncService.disconnect as any).mockResolvedValue({
+        success: true,
+        data: undefined,
+      });
+
       const result = await connector.disconnect('apple-integration');
 
+      expect(mockAppleSyncService.disconnect).toHaveBeenCalledTimes(1);
       expect(result.success).toBe(true);
+    });
+
+    it('propagates failure from the sync service', async () => {
+      (mockAppleSyncService.disconnect as any).mockResolvedValue({
+        success: false,
+        error: 'DB unavailable',
+      });
+
+      const result = await connector.disconnect('apple-integration');
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('DB unavailable');
     });
   });
 

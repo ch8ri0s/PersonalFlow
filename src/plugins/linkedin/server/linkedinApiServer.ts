@@ -154,9 +154,37 @@ export function handleHealthCheck(): { status: string } {
 
 // --- CORS & Auth ---
 
+/**
+ * Optional allowlist of Chrome extension IDs permitted to talk to this server.
+ *
+ * The unpacked dev build of extensions/linkedin has no "key" field in its
+ * manifest, so its extension ID is not stable across machines/reinstalls —
+ * there is nothing fixed to pin against by default. Ops/maintainers can pin
+ * it by setting PF_LINKEDIN_EXTENSION_IDS to a comma-separated list of
+ * extension IDs (e.g. once the extension ships with a stable key, or for a
+ * known-good local install). When unset, any chrome-extension:// origin is
+ * accepted, matching prior behavior.
+ */
+function getAllowedExtensionIds(): string[] {
+  const raw = process.env.PF_LINKEDIN_EXTENSION_IDS;
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+function isAllowedExtensionOrigin(origin: string | undefined): boolean {
+  if (!origin?.startsWith('chrome-extension://')) return false;
+  const allowedIds = getAllowedExtensionIds();
+  if (allowedIds.length === 0) return true;
+  const extensionId = origin.slice('chrome-extension://'.length);
+  return allowedIds.includes(extensionId);
+}
+
 function setCorsHeaders(res: ServerResponse, origin?: string): void {
-  if (origin && origin.startsWith('chrome-extension://')) {
-    res.setHeader('Access-Control-Allow-Origin', origin);
+  if (isAllowedExtensionOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin as string);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-PF-Token');
@@ -249,7 +277,7 @@ function handleUnauthenticatedRoute(
   }
 
   if (req.method === 'GET' && url.pathname === '/api/linkedin/auth') {
-    if (!origin || !origin.startsWith('chrome-extension://')) {
+    if (!isAllowedExtensionOrigin(origin)) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({

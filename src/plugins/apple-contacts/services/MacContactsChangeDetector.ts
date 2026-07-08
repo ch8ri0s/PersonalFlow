@@ -7,89 +7,71 @@
  * @module MacContactsChangeDetector
  */
 
-import { createHash } from 'node:crypto';
 import { randomUUID } from 'node:crypto';
 import { logger } from '../../../utils/logger';
-import type { MacContactRecord } from '../native/MacContactsBridge';
+import * as contactBaseline from './contact-baseline';
+import type {
+  MacContactRecord,
+  MacContactsChanges,
+} from '../native/MacContactsBridge';
 import type {
   ContactSnapshot,
   DetectedChange,
   FieldDiff,
+  SyncState,
 } from '../../../types/sync';
 import type { AppleSyncStateRepository } from '../repositories/AppleSyncStateRepository';
 import type { ChangeQueueRepository } from '../repositories/ChangeQueueRepository';
 
 const BATCH_SIZE = 50;
 
+/**
+ * Settings key holding the store-wide CNChangeHistory token returned by the
+ * Swift helper. The token is global to the Contacts store, so it lives in
+ * settings — NOT in per-contact `apple_sync_state.change_token`, which the
+ * hash fallback uses for per-contact content hashes.
+ */
+export const CHANGE_HISTORY_TOKEN_KEY = 'macContacts.changeHistoryToken';
+
+/**
+ * Minimal structural interface over SettingsService used to persist the
+ * global change-history token (same pattern as AppleContactsAutoSyncScheduler).
+ */
+export interface ChangeTokenStore {
+  getSetting(key: string): Promise<{ success: boolean; data?: unknown }>;
+  setSetting(options: {
+    key: string;
+    value: unknown;
+    category: string;
+  }): Promise<{ success: boolean }>;
+}
+
 export class MacContactsChangeDetector {
   constructor(
-    private bridge: {
-      getChanges: (sinceToken?: string) => Promise<{
-        contacts: MacContactRecord[];
-        deletes: string[];
-        nextToken?: string;
-      }>;
+    private readonly bridge: {
+      getChanges: (sinceToken?: string) => Promise<MacContactsChanges>;
     },
-    private syncStateRepo: AppleSyncStateRepository,
-    private changeQueueRepo: ChangeQueueRepository
+    private readonly syncStateRepo: AppleSyncStateRepository,
+    private readonly changeQueueRepo: ChangeQueueRepository,
+    private readonly tokenStore?: ChangeTokenStore
   ) {}
 
   /**
    * Compute a deterministic SHA-256 hash over normalized, sorted contact fields.
    * Used as fallback when CNChangeHistoryFetchRequest is unavailable.
+   * Delegates to the shared contact-baseline module — the SAME implementation
+   * AppleContactsImportSync uses to write the baseline at import time (#591).
    */
   computeContactHash(contact: MacContactRecord): string {
-    const emails: string[] = [];
-    const phones: string[] = [];
-
-    if (contact.methods) {
-      for (const m of contact.methods) {
-        if (m.method_type === 'email') {
-          emails.push(m.value.trim().toLowerCase());
-        } else if (m.method_type === 'phone') {
-          phones.push(m.value.replace(/\D/g, ''));
-        }
-      }
-    }
-
-    const normalized = {
-      given_name: (contact.first_name || '').trim().toLowerCase(),
-      family_name: (contact.last_name || '').trim().toLowerCase(),
-      organization_name: (contact.organization || '').trim().toLowerCase(),
-      job_title: (contact.job_title || '').trim().toLowerCase(),
-      emails: emails.sort(),
-      phones: phones.sort(),
-    };
-
-    const json = JSON.stringify(normalized);
-    return createHash('sha256').update(json).digest('hex');
+    return contactBaseline.computeContactHash(contact);
   }
 
   /**
    * Build a ContactSnapshot from a MacContactRecord for storage.
+   * Delegates to the shared contact-baseline module (see computeContactHash).
    */
   buildContactSnapshot(contact: MacContactRecord): ContactSnapshot {
-    const emails: string[] = [];
-    const phones: string[] = [];
-
-    if (contact.methods) {
-      for (const m of contact.methods) {
-        if (m.method_type === 'email') {
-          emails.push(m.value);
-        } else if (m.method_type === 'phone') {
-          phones.push(m.value);
-        }
-      }
-    }
-
-    return {
-      given_name: contact.first_name || '',
-      family_name: contact.last_name || '',
-      organization_name: contact.organization || '',
-      job_title: contact.job_title || '',
-      emails,
-      phones,
-    };
+    return contactBaseline.buildContactSnapshot(contact);
   }
 
   /**
@@ -152,26 +134,20 @@ export class MacContactsChangeDetector {
     const changes: DetectedChange[] = [];
 
     try {
-      // Load the most recent change token for incremental sync
-      const syncStates = await this.syncStateRepo.findAll({});
-      const latestToken = syncStates
-        .filter((s) => s.change_token)
-        .sort(
-          (a, b) =>
-            new Date(b.last_synced || 0).getTime() -
-            new Date(a.last_synced || 0).getTime()
-        )[0]?.change_token;
+      // Load the persisted store-wide change-history token for incremental sync.
+      // (Per-contact apple_sync_state.change_token holds content hashes for the
+      // fallback diff path and is NOT the CNChangeHistory token.)
+      const latestToken = await this.loadChangeHistoryToken();
 
-      const bridgeResult = await this.bridge.getChanges(
-        latestToken || undefined
-      );
+      const bridgeResult = await this.bridge.getChanges(latestToken);
 
       // Process changed contacts in batches
       const contacts = bridgeResult.contacts || [];
+      const isFullSync = bridgeResult.fullSync === true;
       for (let i = 0; i < contacts.length; i += BATCH_SIZE) {
         const batch = contacts.slice(i, i + BATCH_SIZE);
         for (const contact of batch) {
-          const change = await this.processChangedContact(contact);
+          const change = await this.processChangedContact(contact, isFullSync);
           if (change) {
             changes.push(change);
           }
@@ -187,9 +163,18 @@ export class MacContactsChangeDetector {
         }
       }
 
+      // Persist the helper's new token so the next run is incremental.
+      // Done after processing: a crash mid-run re-detects with the old token
+      // rather than silently dropping changes.
+      if (bridgeResult.nextToken) {
+        await this.saveChangeHistoryToken(bridgeResult.nextToken);
+      }
+
       logger.info('Change detection complete', {
         total_checked: contacts.length + deletes.length,
         changes_detected: changes.length,
+        full_sync: isFullSync,
+        token_persisted: !!bridgeResult.nextToken,
       });
     } catch (error) {
       logger.error('Change detection failed', {
@@ -201,10 +186,53 @@ export class MacContactsChangeDetector {
   }
 
   /**
+   * Load the persisted store-wide change-history token, if any.
+   */
+  private async loadChangeHistoryToken(): Promise<string | undefined> {
+    if (!this.tokenStore) return undefined;
+    try {
+      const result = await this.tokenStore.getSetting(CHANGE_HISTORY_TOKEN_KEY);
+      return result.success &&
+        typeof result.data === 'string' &&
+        result.data.length > 0
+        ? result.data
+        : undefined;
+    } catch (error) {
+      logger.warn('Failed to load change-history token (will full-sync)', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return undefined;
+    }
+  }
+
+  /**
+   * Persist the store-wide change-history token returned by the helper.
+   * Non-fatal on failure — the next run simply falls back to a full sync.
+   */
+  private async saveChangeHistoryToken(token: string): Promise<void> {
+    if (!this.tokenStore) return;
+    try {
+      await this.tokenStore.setSetting({
+        key: CHANGE_HISTORY_TOKEN_KEY,
+        value: token,
+        category: 'integrations',
+      });
+    } catch (error) {
+      logger.warn('Failed to persist change-history token', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  /**
    * Process a single changed contact from the bridge.
+   *
+   * @param isFullSync true when the bridge performed a full scan (bootstrap or
+   *   expired-token resync) — full-scan contacts are not necessarily changed.
    */
   private async processChangedContact(
-    contact: MacContactRecord
+    contact: MacContactRecord,
+    isFullSync: boolean
   ): Promise<DetectedChange | null> {
     const syncState = await this.syncStateRepo.findByAppleId(contact.id);
     if (!syncState || !syncState.contact_id) {
@@ -222,6 +250,15 @@ export class MacContactsChangeDetector {
       const newHash = this.computeContactHash(contact);
       if (syncState.change_token && syncState.change_token === newHash) {
         return null; // No change
+      }
+
+      if (!syncState.change_token && isFullSync) {
+        // First sight of this contact on a full-sync pass: import writes
+        // neither change_token nor field_snapshot, so without this branch a
+        // bootstrap scan floods the queue with one empty-diff 'new_fields'
+        // entry per imported contact. Seed the baseline silently instead.
+        await this.seedBaseline(syncState, contact, newHash);
+        return null;
       }
 
       // Changed but no snapshot to diff against
@@ -288,6 +325,39 @@ export class MacContactsChangeDetector {
 
     await this.changeQueueRepo.save(change);
     return change;
+  }
+
+  /**
+   * Seed the diff baseline (per-contact hash + field snapshot) for a sync
+   * state that never had one. Rebuilds a clean SyncState object because
+   * repository save() validates strictly (no contact_name / Date created_at).
+   */
+  private async seedBaseline(
+    syncState: SyncState,
+    contact: MacContactRecord,
+    contactHash: string
+  ): Promise<void> {
+    try {
+      await this.syncStateRepo.save({
+        id: syncState.id,
+        contact_id: syncState.contact_id,
+        apple_identifier: syncState.apple_identifier,
+        change_token: contactHash,
+        last_synced: syncState.last_synced ?? new Date(),
+        sync_status: syncState.sync_status,
+        sync_direction: syncState.sync_direction,
+        conflict_data: syncState.conflict_data ?? null,
+        metadata: {
+          ...syncState.metadata,
+          field_snapshot: this.buildContactSnapshot(contact),
+        },
+      });
+    } catch (error) {
+      logger.warn('Failed to seed change-detection baseline', {
+        apple_id: contact.id,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
   }
 
   /**

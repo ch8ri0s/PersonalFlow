@@ -10,6 +10,36 @@ import { schemas, validateUpdateDataByType } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
+import { buildManualSourceRecordInput } from '../../../services/kg/workflows/contactWorkflow/sourceRecordTap';
+
+/**
+ * Best-effort tap: record a `manual` source-record row for a Contact after
+ * a successful `kg:entity:update` (Story 52.1 Phase B). Never throws — a
+ * source-record write failure must never break the update return path
+ * (AC6: zero read regression). Extracted to a module-level function to
+ * keep the `kg:entity:update` handler's cognitive complexity in bounds.
+ */
+function writeManualSourceRecord(
+  services: EntityHandlerServices,
+  entity: { type: string },
+  entityId: string,
+  updateData: unknown
+): void {
+  if (!isContact(entity) || !services.contactSourceRecordRepository) return;
+  try {
+    const sourceRecord = buildManualSourceRecordInput(
+      entityId,
+      updateData,
+      Date.now()
+    );
+    services.contactSourceRecordRepository.upsert(sourceRecord, 'manual');
+  } catch (error) {
+    logger.warn('kg:entity:update: source record write failed', {
+      entityId,
+      error: (error as Error).message,
+    });
+  }
+}
 
 export function registerEntityHandlers(
   factory: IPCHandlerFactory,
@@ -189,6 +219,16 @@ export function registerEntityHandlers(
             });
           }
         }
+        // Story 52.1 Phase B — raw source-record tap. A manual field edit
+        // on a Contact records a `manual` connector row in the raw
+        // source-record layer. Write happens BEFORE the kg:change
+        // broadcast, mirroring the observation write above.
+        writeManualSourceRecord(
+          services,
+          entityResult.data,
+          params.id,
+          params.data
+        );
         // System-wide kg:change emit (Story 44.2 deferred-work P1).
         // entityResult.data.type carries the canonical PascalCase form;
         // the helper lowercases for the renderer cache contract.

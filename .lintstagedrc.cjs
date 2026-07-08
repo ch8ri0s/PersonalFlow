@@ -4,6 +4,13 @@
  * This configuration ensures proper cleanup and prevents index.lock issues
  */
 
+// SonarCloud cognitive-complexity parity for paths the main ESLint config
+// ignores (extension JS + DB migrations). See eslint.complexity.config.mjs.
+const COMPLEXITY_LINT =
+  'eslint --no-config-lookup --config eslint.complexity.config.mjs' +
+  ' --suppressions-location eslint-suppressions.complexity.json' +
+  ' --pass-on-unpruned-suppressions';
+
 module.exports = {
   // TypeScript files - run ESLint and Prettier (exclude apps/ which have their own tooling)
   '*.{ts,tsx}': async (files) => {
@@ -22,10 +29,18 @@ module.exports = {
     return `prettier --write ${filePaths}`;
   },
 
-  // Database migrations - validate structure
+  // Extension JS is ignored by the main ESLint config — enforce SonarCloud's
+  // cognitive-complexity bar here so it is caught at commit, not post-hoc.
+  'extensions/**/*.js': async (files) => `${COMPLEXITY_LINT} ${files.join(' ')}`,
+
+  // Database migrations - validate structure + cognitive-complexity (migrations
+  // are also ignored by the main ESLint config).
   'src/database/migrations/*.ts': async (files) => {
     const filePaths = files.join(' ');
-    return `node scripts/validate-migration.cjs ${filePaths}`;
+    return [
+      `node scripts/validate-migration.cjs ${filePaths}`,
+      `${COMPLEXITY_LINT} ${filePaths}`,
+    ];
   },
 
   // i18n locale files - validate structure

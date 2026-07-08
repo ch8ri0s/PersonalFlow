@@ -92,7 +92,14 @@ function createMockProcess(options: MockProcessOptions = {}) {
             respond({ id: msg.params?.id, first_name: 'Updated' });
           else if (msg.method === 'delete') respond({ success: true });
           else if (msg.method === 'getChanges')
-            respond({ contacts: [], deletes: [], nextToken: 'tok' });
+            // Swift helper ChangeResult shape (main.swift): token/full_sync/changes/contacts
+            respond({
+              token: 'tok',
+              full_sync: false,
+              changes: [],
+              contacts: null,
+              token_size_bytes: 3,
+            });
           else if (msg.method === 'bulkImport')
             respond({ contacts: [], total: 0, hasMore: false });
           else if (msg.method === 'getGroups') respond([]);
@@ -670,17 +677,23 @@ describe('MacContactsBridge', () => {
   // Gap coverage: getChanges()
   // -----------------------------------------------------------------------
   describe('getChanges()', () => {
-    it('should return contacts, deletes, and nextToken', async () => {
-      const mockChanges = {
-        contacts: [{ id: 'c1', first_name: 'New', methods: [] }],
-        deletes: ['deleted-1'],
-        nextToken: 'token-abc',
-      };
+    it('should map the Swift ChangeResult payload to contacts, deletes, and nextToken', async () => {
+      const newContact = { id: 'c1', first_name: 'New', methods: [] };
       mockProcResult = createMockProcess({
         responses: {
           status: () => ({ authorized: true, connected: true }),
           authorize: () => ({ authorized: true, connected: true }),
-          getChanges: () => mockChanges,
+          // Field names pinned to the helper's ChangeResult struct (main.swift)
+          getChanges: () => ({
+            token: 'token-abc',
+            full_sync: false,
+            changes: [
+              { type: 'add', contact_id: 'c1', contact: newContact },
+              { type: 'delete', contact_id: 'deleted-1', contact: null },
+            ],
+            contacts: null,
+            token_size_bytes: 9,
+          }),
         },
       });
 
@@ -688,10 +701,15 @@ describe('MacContactsBridge', () => {
       await bridge.enable();
 
       const result = await bridge.getChanges('prev-token');
-      expect(result).toEqual(mockChanges);
+      expect(result).toEqual({
+        contacts: [newContact],
+        deletes: ['deleted-1'],
+        nextToken: 'token-abc',
+        fullSync: false,
+      });
     });
 
-    it('should pass sinceToken parameter', async () => {
+    it('should pass the change token as params.token (Swift helper contract)', async () => {
       const bridge = MacContactsBridge.getInstance();
       await bridge.enable();
 
@@ -701,7 +719,8 @@ describe('MacContactsBridge', () => {
         (r) => r.method === 'getChanges'
       );
       expect(req).toBeDefined();
-      expect(req!.params.sinceToken).toBe('my-token');
+      expect(req!.params.token).toBe('my-token');
+      expect(req!.params).not.toHaveProperty('sinceToken');
     });
   });
 

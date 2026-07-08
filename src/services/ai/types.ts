@@ -101,6 +101,16 @@ export interface AIProvider {
   chat?(messages: Message[]): Promise<string>;
 
   /**
+   * Optional: Whether chat() can actually be serviced right now (#593).
+   * Distinct from isAvailable(): a provider can be available for
+   * embeddings/extraction while its chat capability is unimplemented or not
+   * ready (e.g. TransformersProvider until #565 lands local Gemma chat).
+   * When absent, callers may treat chat as servable iff `chat` exists and
+   * isAvailable() is true.
+   */
+  canChat?(): Promise<boolean>;
+
+  /**
    * Optional: Check if a specific model is available
    */
   isModelAvailable?(modelName: string): Promise<boolean>;

@@ -183,6 +183,11 @@ export class TransformersProvider implements AIProvider {
    * Failures surface as a thrown typed Error — AIProviderManager's strict
    * no-fallback chain propagates it, and the LinkedIn extractor maps it to
    * `llm_call_failed`.
+   *
+   * Note: this provider deliberately does NOT override `canChat()` — with a
+   * real `chat()` present, AIProviderManager derives serveability from
+   * provider availability, matching `getCapabilities().chat`. (Supersedes the
+   * interim `canChat() => false` stub from #593, now that #565 chat has landed.)
    */
   async chat(messages: Message[]): Promise<string> {
     const result = await this.transformersService.generateChat(messages, {

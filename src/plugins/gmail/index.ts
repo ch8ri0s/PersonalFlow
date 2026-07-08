@@ -246,6 +246,7 @@ export class GmailPlugin
       suggestionRepository: ctx.suggestionRepository,
       activityRegistryService: ctx.activityRegistryService,
       db: ctx.db,
+      secureStorage: ctx.secureStorage,
     };
   }
 }

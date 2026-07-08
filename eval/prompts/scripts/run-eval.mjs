@@ -14,7 +14,7 @@
  *    run; with --write-baseline it also (re)writes baselines/baseline.json
  *    — the committed ratchet floor consumed by Story 51.7 (AC4).
  */
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,13 +124,56 @@ function aggregateMetrics() {
   return { metrics, totalResults: results.length };
 }
 
+// Resolve a symbolic ref (e.g. refs/heads/main) to its commit SHA by reading
+// the loose ref file — per-worktree gitDir first, then the shared common dir —
+// with a packed-refs fallback. Returns 'unknown' if the ref cannot be found.
+function readCommitFromRef(gitDir, commonDir, ref) {
+  for (const base of [gitDir, commonDir]) {
+    const loose = path.join(base, ref);
+    if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim();
+  }
+  const packed = path.join(commonDir, 'packed-refs');
+  if (fs.existsSync(packed)) {
+    for (const line of fs.readFileSync(packed, 'utf8').split('\n')) {
+      if (!line || line.startsWith('#') || line.startsWith('^')) continue;
+      const [sha, name] = line.split(' ');
+      if (name === ref) return sha;
+    }
+  }
+  return 'unknown';
+}
+
+/**
+ * Read the current commit SHA straight from the `.git` metadata instead of
+ * shelling out to `git`. Keeps the harness hermetic (no child process, and no
+ * PATH lookup of an external binary — Sonar S4036) and works inside linked
+ * worktrees. Best-effort: any layout it can't resolve degrades to 'unknown'.
+ */
 function resolveGitSha() {
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })
-      .toString()
-      .trim();
+    // repoRoot/.git is a directory in a normal clone, or a "gitdir: <path>"
+    // pointer file inside a linked worktree.
+    const dotGit = path.join(repoRoot, '.git');
+    let gitDir = dotGit;
+    if (fs.statSync(dotGit).isFile()) {
+      const pointer = fs.readFileSync(dotGit, 'utf8').trim();
+      if (!pointer.startsWith('gitdir:')) return 'unknown';
+      gitDir = path.resolve(repoRoot, pointer.slice('gitdir:'.length).trim());
+    }
+
+    // Branch refs live in the shared common dir; a worktree records it in a
+    // `commondir` file (relative to gitDir). Falls back to gitDir itself.
+    let commonDir = gitDir;
+    const commonDirFile = path.join(gitDir, 'commondir');
+    if (fs.existsSync(commonDirFile)) {
+      commonDir = path.resolve(gitDir, fs.readFileSync(commonDirFile, 'utf8').trim());
+    }
+
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    if (!head.startsWith('ref:')) return head; // detached HEAD holds the SHA
+    return readCommitFromRef(gitDir, commonDir, head.slice('ref:'.length).trim());
   } catch {
-    // Never lose a completed 3-minute model run to a missing git binary.
+    // Never lose a completed 3-minute model run to unreadable git metadata.
     return 'unknown';
   }
 }

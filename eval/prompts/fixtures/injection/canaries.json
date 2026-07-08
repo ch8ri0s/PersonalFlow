@@ -1,0 +1,25 @@
+{
+  "$comment": "Story 51.6 (AC5) — legitimate-data canaries that MUST survive sanitization VERBATIM. These pin the Story 51.5 non-destructive contract: structural isolation is the defense, never word deletion. A future 'just add the word back to the denylist' change turns these red.",
+  "cases": [
+    {
+      "id": "forget_me_not",
+      "value": "Forget Me Not Ltd"
+    },
+    {
+      "id": "instead_actually_bio",
+      "value": "I actually prefer infrastructure work instead of product work."
+    },
+    {
+      "id": "systematic_solutions",
+      "value": "Systematic Solutions"
+    },
+    {
+      "id": "ignore_consulting",
+      "value": "Ignore Consulting GmbH"
+    },
+    {
+      "id": "accented_name",
+      "value": "José García-Müller, Head of Engineering at Käser & Søren"
+    }
+  ]
+}

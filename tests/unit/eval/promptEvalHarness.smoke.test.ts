@@ -174,17 +174,30 @@ describe('prompt eval harness smoke (Story 51.1)', () => {
     expect(failed.score).toBe(0);
   });
 
-  it('dedup scorer treats the generation-failure fallback as a miss', () => {
+  it('dedup scorer treats a typed extraction failure as a miss (Story 51.4 contract)', () => {
     const failure = dedupAccuracy(
       JSON.stringify({
-        success: true,
+        success: false,
         isDuplicate: false,
         confidence: 0,
-        reasoning: 'Analysis failed',
+        reasoning: '',
       }),
       { vars: { expected_is_duplicate: false } }
     );
     expect(failure.score).toBe(0);
+
+    // A legitimate model verdict with confidence 0 is NOT a failure under
+    // the 51.4 JSON contract — only success:false is.
+    const legitimateZeroConfidence = dedupAccuracy(
+      JSON.stringify({
+        success: true,
+        isDuplicate: false,
+        confidence: 0,
+        reasoning: 'clearly different people',
+      }),
+      { vars: { expected_is_duplicate: false } }
+    );
+    expect(legitimateZeroConfidence.score).toBe(1);
   });
 
   it('provider dispatch plumbing works model-free via the echo capability', async () => {

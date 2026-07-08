@@ -23,6 +23,8 @@ export interface DuplicationAnalysis {
   reasoning?: string;
   method?: string;
   matchedFields?: string[];
+  /** Fields present in both entities with DIFFERENT values (Story 51.4). */
+  conflictingFields?: string[];
 }
 
 /**

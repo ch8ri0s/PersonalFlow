@@ -38,6 +38,7 @@ import {
 } from '../../../../../shared/matching/normalize';
 import { normalizeCompanyName } from '../../../../../utils/normalizationUtils';
 import { normalizeLinkedInUrl } from '../../../../../utils/contactHelpers';
+import { cosineSimilarity } from '../../../../ai/helpers/TransformersHelpers';
 
 /**
  * A single contact-like record as seen by the matcher. All fields are
@@ -53,6 +54,13 @@ export interface FsComparisonRecord {
   name?: string | null;
   company?: string | null;
   linkedinUrl?: string | null;
+  /**
+   * Semantic embedding vector (Story 52.4, Phase 1). Already a numeric
+   * vector — callers are responsible for converting a stored BLOB (e.g.
+   * `Entity.embedding: Buffer`) to `Float32Array` before constructing this
+   * record; the matcher never touches raw Buffers.
+   */
+  embedding?: Float32Array | number[] | null;
 }
 
 /** Per-field comparison outcome. */
@@ -190,6 +198,46 @@ export class FellegiSunterMatcher {
   }
 
   /**
+   * Compares two records' embedding vectors (Story 52.4, Phase 1). Unlike
+   * the table-driven scalar fields, this isn't string equality — it's a
+   * cosine similarity against `config.fellegiSunter.embedding.cosineThreshold`
+   * — so it's kept as its own small helper rather than forced into
+   * `FsFieldDefinition`'s `valueOf`/`normalize`/`agrees` shape.
+   *
+   * `'missing'` (weight 0) when either side lacks a usable, equal-length
+   * embedding vector.
+   */
+  private compareEmbeddings(
+    a: FsComparisonRecord,
+    b: FsComparisonRecord
+  ): FsFieldContribution {
+    const weights = this.config.fellegiSunter.embedding;
+    const va = a.embedding;
+    const vb = b.embedding;
+
+    if (!weights || !va || !vb || va.length === 0 || va.length !== vb.length) {
+      return {
+        field: 'embedding',
+        valueA: null,
+        valueB: null,
+        agreement: 'missing',
+        weight: 0,
+      };
+    }
+
+    const cosine = cosineSimilarity(va, vb);
+    const agrees = cosine >= weights.cosineThreshold;
+
+    return {
+      field: 'embedding',
+      valueA: cosine.toFixed(4),
+      valueB: cosine.toFixed(4),
+      agreement: agrees ? 'agree' : 'disagree',
+      weight: agrees ? agreeWeight(weights) : disagreeWeight(weights),
+    };
+  }
+
+  /**
    * Compares every field between two records and sums their weighted
    * contributions.
    *
@@ -250,7 +298,28 @@ export class FellegiSunterMatcher {
       totalScore += weight;
     }
 
+    totalScore += this.maybeAddEmbeddingContribution(a, b, fieldBreakdown);
+
     return { fieldBreakdown, totalScore };
+  }
+
+  /**
+   * Appends the embedding field's contribution to `fieldBreakdown` when
+   * `config.fellegiSunter.embedding.enabled`, returning its weight (0 when
+   * disabled/absent — nothing is appended in that case). Kept as its own
+   * method, rather than an inline branch in `computeFieldBreakdown`, purely
+   * to keep that method's cyclomatic complexity within the project's Sonar
+   * threshold.
+   */
+  private maybeAddEmbeddingContribution(
+    a: FsComparisonRecord,
+    b: FsComparisonRecord,
+    fieldBreakdown: FsFieldContribution[]
+  ): number {
+    if (!this.config.fellegiSunter.embedding?.enabled) return 0;
+    const contribution = this.compareEmbeddings(a, b);
+    fieldBreakdown.push(contribution);
+    return contribution.weight;
   }
 
   /**

@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ComparisonService } from '../../../../../../../src/services/kg/workflows/deduplication/orchestration/ComparisonService';
 import { ContactDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/ContactDeduplicationStrategy';
 import { CompanyDeduplicationStrategy } from '../../../../../../../src/services/kg/workflows/deduplication/CompanyDeduplicationStrategy';
+import { UnifiedDedupMatcher } from '../../../../../../../src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import type { NormalizedEntity } from '../../../../../../../src/services/kg/workflows/deduplication/interfaces';
 import type { Entity } from '../../../../../../../src/types/kg';
 import * as hashUtils from '../../../../../../../src/utils/hashUtils';
@@ -641,6 +642,154 @@ describe('ComparisonService - TDD', () => {
       );
 
       expect(result.success).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // Story 52.4 Phase 2 — UnifiedDedupMatcher routing for Contact pairs
+  // ==========================================================================
+  describe('UnifiedDedupMatcher routing (Story 52.4 Phase 2)', () => {
+    function contactPair(): [NormalizedEntity, NormalizedEntity] {
+      const contact1: NormalizedEntity = {
+        id: 'contact-1',
+        type: 'Contact',
+        normalizedFields: {
+          email: 'john@example.com',
+          firstName: 'john',
+          lastName: 'doe',
+        },
+        blockingKeys: [],
+        originalEntity: createContactEntity('contact-1', {
+          emails: [{ value: 'john@example.com', isPrimary: true }],
+          first_name: 'John',
+          last_name: 'Doe',
+        }),
+      };
+      const contact2: NormalizedEntity = {
+        id: 'contact-2',
+        type: 'Contact',
+        normalizedFields: {
+          email: 'john@example.com',
+          firstName: 'john',
+          lastName: 'doe',
+        },
+        blockingKeys: [],
+        originalEntity: createContactEntity('contact-2', {
+          emails: [{ value: 'john@example.com', isPrimary: true }],
+          first_name: 'John',
+          last_name: 'Doe',
+        }),
+      };
+      return [contact1, contact2];
+    }
+
+    function companyPair(): [NormalizedEntity, NormalizedEntity] {
+      const company1: NormalizedEntity = {
+        id: 'company-1',
+        type: 'Company',
+        normalizedFields: { name: 'acme', domain: 'acme.com' },
+        blockingKeys: [],
+        originalEntity: createCompanyEntity('company-1', {
+          name: 'Acme Inc.',
+          domain: 'acme.com',
+        }),
+      };
+      const company2: NormalizedEntity = {
+        id: 'company-2',
+        type: 'Company',
+        normalizedFields: { name: 'acme', domain: 'acme.com' },
+        blockingKeys: [],
+        originalEntity: createCompanyEntity('company-2', {
+          name: 'Acme Corp.',
+          domain: 'acme.com',
+        }),
+      };
+      return [company1, company2];
+    }
+
+    it('routes Contact pairs through UnifiedDedupMatcher.scoreNormalized (not the contact strategy)', () => {
+      const matcher = new UnifiedDedupMatcher();
+      const routed = new ComparisonService(
+        contactStrategy,
+        companyStrategy,
+        matcher
+      );
+
+      const matcherSpy = vi.spyOn(matcher, 'scoreNormalized');
+      const contactStrategySpy = vi.spyOn(
+        contactStrategy,
+        'calculateSimilarityFromNormalized'
+      );
+
+      const [c1, c2] = contactPair();
+      const result = routed.compareEntities(c1, c2, 'Contact');
+
+      expect(result.success).toBe(true);
+      // The adapter produced the score; the legacy contact strategy did not.
+      expect(matcherSpy).toHaveBeenCalledTimes(1);
+      expect(matcherSpy).toHaveBeenCalledWith(c1, c2);
+      expect(contactStrategySpy).not.toHaveBeenCalled();
+      // Score equals exactly what the adapter returned (identical shape).
+      expect(result.data).toEqual(matcherSpy.mock.results[0].value);
+    });
+
+    it('leaves Company pairs on the company strategy even when a matcher is injected', () => {
+      const matcher = new UnifiedDedupMatcher();
+      const routed = new ComparisonService(
+        contactStrategy,
+        companyStrategy,
+        matcher
+      );
+
+      const matcherSpy = vi.spyOn(matcher, 'scoreNormalized');
+      const companyStrategySpy = vi.spyOn(
+        companyStrategy,
+        'calculateSimilarityFromNormalized'
+      );
+
+      const [co1, co2] = companyPair();
+      const result = routed.compareEntities(co1, co2, 'Company');
+
+      expect(result.success).toBe(true);
+      expect(companyStrategySpy).toHaveBeenCalledTimes(1);
+      expect(matcherSpy).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the contact strategy when NO matcher is injected', () => {
+      // `comparisonService` (from beforeEach) has no matcher.
+      const contactStrategySpy = vi.spyOn(
+        contactStrategy,
+        'calculateSimilarityFromNormalized'
+      );
+
+      const [c1, c2] = contactPair();
+      const result = comparisonService.compareEntities(c1, c2, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(contactStrategySpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes Contact pairs through the matcher in batchCompare too', async () => {
+      const matcher = new UnifiedDedupMatcher();
+      const routed = new ComparisonService(
+        contactStrategy,
+        companyStrategy,
+        matcher
+      );
+
+      const matcherSpy = vi.spyOn(matcher, 'scoreNormalized');
+      const contactStrategySpy = vi.spyOn(
+        contactStrategy,
+        'calculateSimilarityFromNormalized'
+      );
+
+      const pairs = [contactPair(), contactPair()];
+      const result = await routed.batchCompare(pairs, 'Contact');
+
+      expect(result.success).toBe(true);
+      expect(result.data!).toHaveLength(2);
+      expect(matcherSpy).toHaveBeenCalledTimes(2);
+      expect(contactStrategySpy).not.toHaveBeenCalled();
     });
   });
 

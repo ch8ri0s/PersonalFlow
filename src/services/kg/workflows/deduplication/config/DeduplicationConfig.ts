@@ -391,49 +391,6 @@ export interface SimilarityConfig {
 }
 
 /**
- * Vector embedding configuration
- *
- * Controls semantic similarity using embeddings.
- *
- * @see FR-023, FR-027: Vector embeddings with Transformers.js
- */
-export interface EmbeddingConfig {
-  /**
-   * Enable vector embeddings for semantic matching.
-   *
-   * @default true
-   */
-  enabled: boolean;
-
-  /**
-   * Embedding model to use.
-   * all-MiniLM-L6-v2 is recommended for balance of speed and quality.
-   */
-  model: 'all-MiniLM-L6-v2' | 'nomic-embed-text';
-
-  /**
-   * Embedding dimension (must match model output).
-   * all-MiniLM-L6-v2 outputs 384 dimensions.
-   *
-   * @default 384
-   */
-  dimension: number;
-
-  /**
-   * Cosine similarity threshold for vector matches.
-   * Higher values require closer semantic matches.
-   *
-   * @default 0.75
-   */
-  similarityThreshold: number;
-
-  /**
-   * Fields to embed for semantic matching.
-   */
-  embeddedFields: Array<'companyName' | 'jobTitle' | 'notes'>;
-}
-
-/**
  * Clustering configuration for transitive closure
  *
  * @see FR-034: Union-Find clustering
@@ -474,6 +431,36 @@ export interface FsFieldWeights {
   m: number;
   /** P(agree | non-match) */
   u: number;
+}
+
+/**
+ * Fellegi-Sunter embedding-field configuration (Story 52.4, Phase 1).
+ *
+ * Unlike the decoy top-level `embedding` block this replaces, this one is
+ * ACTUALLY executed by `FellegiSunterMatcher.computeFieldBreakdown`: when
+ * `enabled`, both records' `embedding` vectors are compared via cosine
+ * similarity, with `m`/`u` following the same Fellegi-Sunter agreement/
+ * disagreement log-odds contribution as every other field, and
+ * `cosineThreshold` deciding the agree/disagree cutoff.
+ *
+ * @see FellegiSunterMatcher (`deduplication/scoring/FellegiSunterMatcher.ts`)
+ */
+export interface FsEmbeddingField extends FsFieldWeights {
+  /**
+   * Whether embedding-based comparison is executed by the matcher.
+   *
+   * @default true
+   */
+  enabled: boolean;
+
+  /**
+   * Cosine-similarity threshold at/above which two embeddings "agree".
+   * Matches the substrate-spec default used by `duplicateMatchStrategies`'s
+   * `EMBEDDING_SIMILAR_COSINE_THRESHOLD`.
+   *
+   * @default 0.85
+   */
+  cosineThreshold: number;
 }
 
 /**
@@ -521,6 +508,14 @@ export interface FellegiSunterConfig {
     /** Corroborating only. Many unrelated people share an employer. */
     company: FsFieldWeights;
   };
+
+  /**
+   * Optional embedding-based field comparison (Story 52.4, Phase 1).
+   * Undefined/omitted means the matcher skips embedding comparison entirely
+   * (no field is added to the breakdown). `DEFAULT_DEDUP_CONFIG` sets this
+   * to an enabled default so it is exercised out of the box.
+   */
+  embedding?: FsEmbeddingField;
 }
 
 /**
@@ -553,9 +548,6 @@ export interface DeduplicationConfig {
 
   /** Similarity algorithm settings */
   similarity: SimilarityConfig;
-
-  /** Vector embedding settings */
-  embedding: EmbeddingConfig;
 
   /** Clustering configuration */
   clustering: ClusteringConfig;
@@ -668,19 +660,6 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
     phoneticMatchBoost: 0.1,
   },
 
-  embedding: {
-    // Enable semantic matching
-    enabled: true,
-    // Fast and effective model
-    model: 'all-MiniLM-L6-v2',
-    // Model output dimension
-    dimension: 384,
-    // Fairly strict threshold for semantic match
-    similarityThreshold: 0.75,
-    // Fields that benefit from semantic matching
-    embeddedFields: ['companyName', 'jobTitle', 'notes'],
-  },
-
   clustering: {
     // Limit cluster size to prevent UI issues
     maxClusterSize: 10,
@@ -705,6 +684,20 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
       // Corroborating only — many unrelated people share an employer, so
       // both m and u sit closer together and the field stays modest either way.
       company: { m: 0.75, u: 0.05 },
+    },
+    // ACTUALLY executed by FellegiSunterMatcher (unlike the removed
+    // top-level `embedding` decoy) — see FsEmbeddingField doc comment.
+    embedding: {
+      enabled: true,
+      // m=0.9: two embeddings of the same person's contact record agree
+      // (cosine >= threshold) in the vast majority of true matches.
+      m: 0.9,
+      // u=0.05: modestly likely for two unrelated contacts to land above
+      // the cosine threshold by chance (semantic embeddings cluster more
+      // than identity keys), so this field stays corroborating, not decisive.
+      u: 0.05,
+      // Matches EMBEDDING_SIMILAR_COSINE_THRESHOLD in duplicateMatchStrategies.ts.
+      cosineThreshold: 0.85,
     },
   },
 };
@@ -765,14 +758,6 @@ export function validateDeduplicationConfig(
     errors.push('maxConcurrency must be at least 1');
   }
 
-  // Validate embedding dimension matches model
-  if (
-    config.embedding.model === 'all-MiniLM-L6-v2' &&
-    config.embedding.dimension !== 384
-  ) {
-    errors.push('all-MiniLM-L6-v2 requires dimension of 384');
-  }
-
   errors.push(...validateFellegiSunterWeights(config.fellegiSunter));
 
   return errors;
@@ -808,6 +793,43 @@ export function validateFellegiSunterWeights(
     }
   }
 
+  errors.push(...validateFellegiSunterEmbedding(fellegiSunter.embedding));
+
+  return errors;
+}
+
+/**
+ * Validates the optional Fellegi-Sunter embedding field config, when present.
+ * Follows the same m/u rules as `validateFellegiSunterWeights`, plus a
+ * `cosineThreshold` range check.
+ *
+ * @param embedding - Embedding config to validate (may be undefined)
+ * @returns Array of validation errors (empty if valid or absent)
+ */
+export function validateFellegiSunterEmbedding(
+  embedding: FsEmbeddingField | undefined
+): string[] {
+  const errors: string[] = [];
+  if (!embedding) return errors;
+
+  const { m, u, cosineThreshold } = embedding;
+  if (m <= 0 || m >= 1) {
+    errors.push('fellegiSunter.embedding.m must be between 0 and 1');
+  }
+  if (u <= 0 || u >= 1) {
+    errors.push('fellegiSunter.embedding.u must be between 0 and 1');
+  }
+  if (m <= u) {
+    errors.push(
+      'fellegiSunter.embedding.m must be greater than its u (agreement must be more likely under a true match)'
+    );
+  }
+  if (cosineThreshold < 0 || cosineThreshold > 1) {
+    errors.push(
+      'fellegiSunter.embedding.cosineThreshold must be between 0 and 1'
+    );
+  }
+
   return errors;
 }
 
@@ -841,12 +863,15 @@ export function mergeWithDefaults(
     merge: { ...DEFAULT_DEDUP_CONFIG.merge, ...partial.merge },
     blocking: { ...DEFAULT_DEDUP_CONFIG.blocking, ...partial.blocking },
     similarity: { ...DEFAULT_DEDUP_CONFIG.similarity, ...partial.similarity },
-    embedding: { ...DEFAULT_DEDUP_CONFIG.embedding, ...partial.embedding },
     clustering: { ...DEFAULT_DEDUP_CONFIG.clustering, ...partial.clustering },
     fellegiSunter: {
       fields: {
         ...DEFAULT_DEDUP_CONFIG.fellegiSunter.fields,
         ...partial.fellegiSunter?.fields,
+      },
+      embedding: {
+        ...(DEFAULT_DEDUP_CONFIG.fellegiSunter.embedding as FsEmbeddingField),
+        ...partial.fellegiSunter?.embedding,
       },
     },
   };
@@ -865,13 +890,6 @@ export function createFastConfig(): DeduplicationConfig {
       comparisonTimeout: 2000,
       useWorkers: false, // Overhead not worth it for small checks
       maxConcurrency: 2,
-    },
-    embedding: {
-      enabled: false, // Skip expensive embedding calculation
-      model: 'all-MiniLM-L6-v2',
-      dimension: 384,
-      similarityThreshold: 0.75,
-      embeddedFields: [],
     },
     blocking: {
       contactKeys: ['email_domain', 'lastname_initial'],
@@ -899,13 +917,6 @@ export function createThoroughConfig(): DeduplicationConfig {
       comparisonTimeout: 10000,
       useWorkers: true,
       maxConcurrency: 8,
-    },
-    embedding: {
-      enabled: true,
-      model: 'all-MiniLM-L6-v2',
-      dimension: 384,
-      similarityThreshold: 0.65, // Lower threshold to catch more
-      embeddedFields: ['companyName', 'jobTitle', 'notes'],
     },
     blocking: {
       contactKeys: [

@@ -1194,14 +1194,6 @@
       "count": 8
     }
   },
-  "src/services/kg/workflows/DuplicateDetectionService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
-    }
-  },
   "src/services/kg/workflows/TagNormalizationService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
@@ -1236,11 +1228,6 @@
   "src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
-    }
-  },
-  "src/services/kg/workflows/duplicateMatchStrategies.ts": {
-    "unicorn/prefer-string-replace-all": {
-      "count": 2
     }
   },
   "src/services/kg/workflows/duplicateReview/DetectionPipeline.ts": {

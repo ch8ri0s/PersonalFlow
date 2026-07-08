@@ -46,7 +46,9 @@ export class AggregateRecomputeService {
     // Ensure entityId is present even if it has no rules at all — it forms
     // a cluster of just itself.
     const root = uf.find(entityId);
-    const entityIds = Array.from(uf.getSet(root)).sort();
+    const entityIds = Array.from(uf.getSet(root)).sort((a, b) =>
+      a.localeCompare(b)
+    );
 
     const sourceRecords = entityIds.flatMap((id) =>
       this.sourceRecordRepo.getByEntity(id)

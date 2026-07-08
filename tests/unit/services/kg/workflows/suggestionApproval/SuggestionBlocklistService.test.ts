@@ -19,19 +19,18 @@ import { SuggestionBlocklistService } from '../../../../../../src/services/kg/wo
 import { createDatabaseWrapper } from '../../../../../helpers/facade-factory';
 import type { IDatabaseAccess } from '../../../../../../src/types/IDatabaseAccess';
 
-// Mirrors the dismissed_email_blocklist schema after all three migrations
-// (base table + reason column + unique email index).
+// Mirrors the dismissed_email_blocklist schema after all migrations,
+// including the 20260214100000 rewrite (INTEGER autoincrement id, no
+// suggestion_id, created_at not dismissed_at).
 const BLOCKLIST_SCHEMA = `
   CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    dismissed_by TEXT,
-    suggestion_id TEXT,
-    reason TEXT NOT NULL DEFAULT 'user_dismissed'
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL COLLATE NOCASE,
+    reason TEXT,
+    dismissed_by TEXT NOT NULL DEFAULT 'system',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(email)
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_dismissed_email_blocklist_email
-    ON dismissed_email_blocklist(email);
 `;
 
 describe('SuggestionBlocklistService', () => {
@@ -107,15 +106,15 @@ describe('SuggestionBlocklistService', () => {
   // ── getBlockedEmails ─────────────────────────────────────────────────────────
 
   describe('getBlockedEmails', () => {
-    // Insert directly with explicit dismissed_at so DESC ordering is deterministic.
-    function seed(email: string, dismissedAt: string): void {
+    // Insert directly with explicit created_at so DESC ordering is deterministic.
+    function seed(email: string, createdAt: string): void {
       db.prepare(
-        `INSERT INTO dismissed_email_blocklist (id, email, dismissed_at)
-         VALUES (?, ?, ?)`
-      ).run(`id-${email}`, email, dismissedAt);
+        `INSERT INTO dismissed_email_blocklist (email, created_at)
+         VALUES (?, ?)`
+      ).run(email, createdAt);
     }
 
-    it('returns all blocked emails ordered by dismissed_at DESC', async () => {
+    it('returns all blocked emails ordered by created_at DESC', async () => {
       seed('old@example.com', '2026-01-01 00:00:00');
       seed('mid@example.com', '2026-03-01 00:00:00');
       seed('new@example.com', '2026-06-01 00:00:00');

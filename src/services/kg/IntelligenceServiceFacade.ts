@@ -248,13 +248,18 @@ export class IntelligenceServiceFacade extends BaseService {
     const enricher = new LinkedInProfileEnricher({
       chat: (messages) => ai.chat(messages),
       getStatus: async () => {
-        const status = await ai.getAIStatus();
-        // Gate on chat serveability, not the coarse `available` (Story
-        // 51.2, AC6): enrichment IS a chat call, and `available` was the
-        // exact false positive of UU-1 (provider "available" while chat()
-        // threw). The enricher port stays narrow.
+        // Gate on chat serveability via canChat(), not the coarse
+        // `available` (Story 51.2, AC6): enrichment IS a chat call, and
+        // `available` was the exact false positive of UU-1 (provider
+        // "available" while chat() threw). getAIStatus().available
+        // deliberately says nothing about chat (see AIProviderManager.
+        // canChat() docs) — the enricher port stays narrow.
+        const [status, chatServable] = await Promise.all([
+          ai.getAIStatus(),
+          ai.canChat(),
+        ]);
         return {
-          available: status.available && status.capabilities.chat,
+          available: chatServable,
           provider: status.provider,
         };
       },

@@ -34,7 +34,9 @@ import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRe
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
 
 // ---------------------------------------------------------------------------
-// AI Suggestions DDL (from migrations 20260210 + 20260211)
+// AI Suggestions DDL (from migrations 20260210 + 20260211, with
+// dismissed_email_blocklist reflecting the 20260214100000 rewrite —
+// INTEGER autoincrement id, no suggestion_id, created_at not dismissed_at)
 // ---------------------------------------------------------------------------
 
 const AI_SUGGESTIONS_DDL = `
@@ -66,13 +68,12 @@ const AI_SUGGESTIONS_DDL = `
   );
 
   CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    reason TEXT NOT NULL DEFAULT 'user_dismissed',
-    dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    dismissed_by TEXT,
-    suggestion_id TEXT,
-    FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE SET NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL COLLATE NOCASE,
+    reason TEXT,
+    dismissed_by TEXT NOT NULL DEFAULT 'system',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(email)
   );
 
   CREATE INDEX IF NOT EXISTS idx_suggestions_status ON ai_suggestions(status);

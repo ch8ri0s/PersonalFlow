@@ -11,7 +11,6 @@
  * the migration hasn't run); each method logs and degrades gracefully.
  */
 
-import { randomUUID } from 'node:crypto';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import { logger } from '../../../../utils/logger';
 
@@ -25,7 +24,11 @@ export class SuggestionBlocklistService {
     email: string,
     reason?: string,
     userId?: string,
-    suggestionId?: string
+    // Retained for caller compatibility (SuggestionWorkflowService threads
+    // the originating suggestion through here) — the table dropped its
+    // suggestion_id column in migration 20260214100000, so it can no longer
+    // be persisted.
+    _suggestionId?: string
   ): Promise<void> {
     if (!this.db) {
       logger.warn('Cannot add to blocklist: database not available');
@@ -41,15 +44,9 @@ export class SuggestionBlocklistService {
     try {
       await db.run(
         `INSERT OR IGNORE INTO dismissed_email_blocklist
-         (id, email, reason, dismissed_by, suggestion_id)
-         VALUES (?, ?, ?, ?, ?)`,
-        [
-          randomUUID(),
-          normalizedEmail,
-          reason || 'user_dismissed',
-          userId || 'system',
-          suggestionId || null,
-        ]
+         (email, reason, dismissed_by)
+         VALUES (?, ?, ?)`,
+        [normalizedEmail, reason || 'user_dismissed', userId || 'system']
       );
     } catch (error) {
       // Table may not exist yet if migration hasn't run
@@ -98,7 +95,7 @@ export class SuggestionBlocklistService {
       const limit = options?.limit ?? 1000;
       const offset = options?.offset ?? 0;
       const rows = await db.all<{ email: string }>(
-        'SELECT email FROM dismissed_email_blocklist ORDER BY dismissed_at DESC LIMIT ? OFFSET ?',
+        'SELECT email FROM dismissed_email_blocklist ORDER BY created_at DESC LIMIT ? OFFSET ?',
         [limit, offset]
       );
       return rows.map((r) => r.email);

@@ -72,6 +72,7 @@ const NODE_UNIT_DIRS = [
   'mcp',
   'cli',
   'architecture',
+  'eval',
   'legacy',
 ];
 

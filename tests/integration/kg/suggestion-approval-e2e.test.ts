@@ -28,7 +28,9 @@ import { AISuggestionRepository } from '../../../src/repositories/AISuggestionRe
 import { SuggestionApprovalService } from '../../../src/services/kg/workflows/SuggestionApprovalService';
 
 // ---------------------------------------------------------------------------
-// AI Suggestions DDL (matches production schema)
+// AI Suggestions DDL (matches production schema, including the
+// 20260214100000 rewrite of dismissed_email_blocklist — INTEGER
+// autoincrement id, no suggestion_id, created_at not dismissed_at)
 // ---------------------------------------------------------------------------
 
 const AI_SUGGESTIONS_DDL = `
@@ -60,17 +62,13 @@ const AI_SUGGESTIONS_DDL = `
   );
 
   CREATE TABLE IF NOT EXISTS dismissed_email_blocklist (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    reason TEXT NOT NULL DEFAULT 'user_dismissed',
-    dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-    dismissed_by TEXT,
-    suggestion_id TEXT,
-    FOREIGN KEY (suggestion_id) REFERENCES ai_suggestions(id) ON DELETE SET NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL COLLATE NOCASE,
+    reason TEXT,
+    dismissed_by TEXT NOT NULL DEFAULT 'system',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(email)
   );
-
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_dismissed_email_blocklist_email
-    ON dismissed_email_blocklist(email);
 `;
 
 // ---------------------------------------------------------------------------
@@ -577,8 +575,7 @@ describe('Suggestion Approval E2E — Deep Entity & Transaction Verification', (
       expect(blockRow).toBeDefined();
       expect(blockRow.email).toBe('blocked@test.com');
       expect(blockRow.dismissed_by).toBe('blocker-1');
-      expect(blockRow.suggestion_id).toBe(suggestion.id);
-      expect(blockRow.dismissed_at).toBeTruthy();
+      expect(blockRow.created_at).toBeTruthy();
 
       // isEmailBlocked API works case-insensitively
       expect(await service.isEmailBlocked('blocked@test.com')).toBe(true);

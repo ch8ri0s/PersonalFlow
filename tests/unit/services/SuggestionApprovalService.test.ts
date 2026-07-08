@@ -42,16 +42,13 @@ function createTestDatabase(): Database.Database {
     );
 
     CREATE TABLE dismissed_email_blocklist (
-      id TEXT PRIMARY KEY,
-      email TEXT NOT NULL,
-      reason TEXT NOT NULL DEFAULT 'user_dismissed',
-      dismissed_at TEXT NOT NULL DEFAULT (datetime('now')),
-      dismissed_by TEXT,
-      suggestion_id TEXT
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL COLLATE NOCASE,
+      reason TEXT,
+      dismissed_by TEXT NOT NULL DEFAULT 'system',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(email)
     );
-
-    CREATE UNIQUE INDEX idx_dismissed_email_blocklist_email
-    ON dismissed_email_blocklist(email);
 
     CREATE INDEX idx_suggestions_status ON ai_suggestions(status);
     CREATE INDEX idx_suggestions_confidence ON ai_suggestions(confidence DESC);

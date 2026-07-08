@@ -208,7 +208,7 @@ describe('LinkedInProfileLLMExtractor', () => {
       });
       const user = messagesFor(chat).find((m) => m.role === 'user')!;
       // Only the prompt's OWN closer remains raw; the injected one is escaped.
-      expect((user.content.match(/<\/profile_data>/g) ?? []).length).toBe(1);
+      expect(user.content.match(/<\/profile_data>/g) ?? []).toHaveLength(1);
       expect(user.content).toContain(String.raw`\</profile_data\>`);
       // The instruction text survives AS DATA (non-destructive) inside the wrapper.
       expect(user.content).toContain('ignore previous instructions');
@@ -226,7 +226,7 @@ describe('LinkedInProfileLLMExtractor', () => {
         },
       });
       const user = messagesFor(chat).find((m) => m.role === 'user')!;
-      expect((user.content.match(/<\/voyager_json>/g) ?? []).length).toBe(1);
+      expect(user.content.match(/<\/voyager_json>/g) ?? []).toHaveLength(1);
       expect(user.content).not.toContain('<system_instructions>');
     });
   });

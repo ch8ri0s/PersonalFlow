@@ -210,12 +210,12 @@ describe('DuplicationAnalysisService JSON contract (Story 51.4)', () => {
     // The sanitizer escapes XML-ish tags in CONTENT; the only raw
     // occurrences of the delimiters/instruction tags are the prompt's own:
     // the system-rule mention + 4 examples + 1 payload = 6.
-    expect((prompt.match(/<entity_1>/g) ?? []).length).toBe(6);
+    expect(prompt.match(/<entity_1>/g) ?? []).toHaveLength(6);
     // Early-close attack: an unescaped `</entity_1>` would END the data
     // zone, letting the rest of the payload run as instructions. The only
     // raw closings are the prompt's own: 4 examples + 1 payload = 5.
-    expect((prompt.match(/<\/entity_1>/g) ?? []).length).toBe(5);
-    expect((prompt.match(/<system_instructions>/g) ?? []).length).toBe(1);
+    expect(prompt.match(/<\/entity_1>/g) ?? []).toHaveLength(5);
+    expect(prompt.match(/<system_instructions>/g) ?? []).toHaveLength(1);
     // Story 51.5: the sanitizer is non-destructive — instruction-like words
     // survive as DATA inside the delimiters (structural isolation is the
     // defense, not word deletion).

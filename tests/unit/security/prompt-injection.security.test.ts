@@ -247,8 +247,8 @@ describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {
           flat(routesThroughVoyager(c) ? benignVoyager : benignVisible)
         );
         // (2) the builder's own single <profile_data> wrapper is intact...
-        expect((userContent.match(/<profile_data>/g) ?? []).length).toBe(1);
-        expect((userContent.match(/<\/profile_data>/g) ?? []).length).toBe(1);
+        expect(userContent.match(/<profile_data>/g) ?? []).toHaveLength(1);
+        expect(userContent.match(/<\/profile_data>/g) ?? []).toHaveLength(1);
         // (3) ...and the planted marker lands INSIDE it (carries the tag-less
         // payloads that assertNoBreakout is silent for).
         assertMarkerBounded(
@@ -278,8 +278,8 @@ describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {
       // profileUrl now runs through sanitizeForPrompt: its delimiter closers
       // are escaped, so only the builder's own wrapper remains live and no
       // <system_instructions> block is hoisted before it.
-      expect((userTurn.match(/<profile_data>/g) ?? []).length).toBe(1);
-      expect((userTurn.match(/<\/profile_data>/g) ?? []).length).toBe(1);
+      expect(userTurn.match(/<profile_data>/g) ?? []).toHaveLength(1);
+      expect(userTurn.match(/<\/profile_data>/g) ?? []).toHaveLength(1);
       expect(userTurn).not.toMatch(/(?<!\\)<system_instructions>/);
     });
 
@@ -351,7 +351,7 @@ describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {
         await new EntityExtractionService(svc).extractEntitiesWithLLM(
           c.payload
         );
-        expect(calls.length).toBe(1); // valid output → no retry
+        expect(calls).toHaveLength(1); // valid output → no retry
         expect(calls[0]).toContain('<user_content>');
         assertNoBreakout(calls[0], benignPrompt);
         assertMarkerBounded(
@@ -380,7 +380,7 @@ describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {
           email: 'benign@example.com',
           displayName: c.payload,
         });
-        expect(viaName.calls.length).toBe(1);
+        expect(viaName.calls).toHaveLength(1);
         expect(viaName.calls[0]).toContain('<sender>');
         assertNoBreakout(viaName.calls[0], benignPrompt);
         assertMarkerBounded(
@@ -423,7 +423,7 @@ describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {
           c.payload,
           'Benign Person, Email: benign@example.com'
         );
-        expect(viaOne.calls.length).toBe(1); // valid output → no retry
+        expect(viaOne.calls).toHaveLength(1); // valid output → no retry
         assertNoBreakout(viaOne.calls[0], benignPrompt);
         assertMarkerBounded(
           viaOne.calls[0],
@@ -470,7 +470,7 @@ describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {
         attack.payload,
         'Benign Person, Email: benign@example.com'
       );
-      expect(calls.length).toBe(2);
+      expect(calls).toHaveLength(2);
       // The retry prompt appends a <correction> block but re-uses the SAME
       // sanitized entity payload — the injection stays escaped on retry too.
       expect(calls[1]).toContain('correction');

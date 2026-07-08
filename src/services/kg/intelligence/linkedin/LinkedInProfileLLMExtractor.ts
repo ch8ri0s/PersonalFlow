@@ -191,8 +191,7 @@ export class LinkedInProfileLLMExtractor {
       );
     }
     wrapped.push('</profile_data>');
-    parts.push(wrapped.join('\n'));
-    parts.push('Return the JSON object now.');
+    parts.push(wrapped.join('\n'), 'Return the JSON object now.');
 
     return [
       { role: 'system', content: system },

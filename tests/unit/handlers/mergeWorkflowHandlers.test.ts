@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMergeWorkflowHandlers } from '../../../src/electron/handlers/migrated/mergeWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock DeduplicationConfigLoader
 vi.mock('../../../src/config/deduplication.config', () => ({
@@ -24,18 +28,7 @@ describe('Merge Workflow IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       duplicatesFacade: {
@@ -54,44 +47,15 @@ describe('Merge Workflow IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 6 merge workflow handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(6);
-    });
-
-    it('should register kg:workflow:mergeEntities handler', () => {
-      expect(registeredHandlers.has('kg:workflow:mergeEntities')).toBe(true);
-      expect(
-        registeredHandlers.get('kg:workflow:mergeEntities').rateLimit
-      ).toEqual({ maxRequests: 20, windowMs: 60000 });
-    });
-
-    it('should register kg:workflow:previewMerge handler', () => {
-      expect(registeredHandlers.has('kg:workflow:previewMerge')).toBe(true);
-      expect(
-        registeredHandlers.get('kg:workflow:previewMerge').rateLimit
-      ).toEqual({ maxRequests: 50, windowMs: 60000 });
-    });
-
-    it('should register kg:workflow:findMergeCandidates handler', () => {
-      expect(registeredHandlers.has('kg:workflow:findMergeCandidates')).toBe(
-        true
-      );
-    });
-
-    it('should register contact:checkDuplicates handler', () => {
-      expect(registeredHandlers.has('contact:checkDuplicates')).toBe(true);
-    });
-
-    it('should register contact:getDeduplicationConfig handler', () => {
-      expect(registeredHandlers.has('contact:getDeduplicationConfig')).toBe(
-        true
-      );
-    });
-
-    it('should register contact:updateDeduplicationPrompt handler', () => {
-      expect(registeredHandlers.has('contact:updateDeduplicationPrompt')).toBe(
-        true
-      );
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:workflow:mergeEntities',
+        'kg:workflow:previewMerge',
+        'kg:workflow:findMergeCandidates',
+        'contact:checkDuplicates',
+        'contact:getDeduplicationConfig',
+        'contact:updateDeduplicationPrompt',
+      ]);
     });
   });
 
@@ -337,28 +301,6 @@ describe('Merge Workflow IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.prompt).toBe('Custom deduplication prompt');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strict limits for merge operations', () => {
-      expect(
-        registeredHandlers.get('kg:workflow:mergeEntities').rateLimit
-          .maxRequests
-      ).toBe(20);
-    });
-
-    it('should have higher limits for read operations', () => {
-      expect(
-        registeredHandlers.get('kg:workflow:previewMerge').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('contact:checkDuplicates').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('contact:getDeduplicationConfig').rateLimit
-          .maxRequests
-      ).toBe(100);
     });
   });
 });

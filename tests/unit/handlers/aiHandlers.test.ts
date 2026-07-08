@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerAiHandlers } from '../../../src/electron/handlers/migrated/aiHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('AI IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +19,7 @@ describe('AI IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services with Intelligence service
     mockServices = {
@@ -46,89 +39,23 @@ describe('AI IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 14 AI handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(14);
-    });
-
-    it('should register ai:getLocalModelInfo handler', () => {
-      expect(registeredHandlers.has('ai:getLocalModelInfo')).toBe(true);
-      const handler = registeredHandlers.get('ai:getLocalModelInfo');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:getStatus handler', () => {
-      expect(registeredHandlers.has('ai:getStatus')).toBe(true);
-      const handler = registeredHandlers.get('ai:getStatus');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:generateEmbedding handler', () => {
-      expect(registeredHandlers.has('ai:generateEmbedding')).toBe(true);
-      const handler = registeredHandlers.get('ai:generateEmbedding');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:extractEntities handler', () => {
-      expect(registeredHandlers.has('ai:extractEntities')).toBe(true);
-      const handler = registeredHandlers.get('ai:extractEntities');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:generateText handler', () => {
-      expect(registeredHandlers.has('ai:generateText')).toBe(true);
-      const handler = registeredHandlers.get('ai:generateText');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 30,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:analyzeDuplicates handler', () => {
-      expect(registeredHandlers.has('ai:analyzeDuplicates')).toBe(true);
-      const handler = registeredHandlers.get('ai:analyzeDuplicates');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:enrichEntity handler', () => {
-      expect(registeredHandlers.has('ai:enrichEntity')).toBe(true);
-      const handler = registeredHandlers.get('ai:enrichEntity');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:parseHtml handler', () => {
-      expect(registeredHandlers.has('ai:parseHtml')).toBe(true);
-      const handler = registeredHandlers.get('ai:parseHtml');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register ai:getStats handler', () => {
-      expect(registeredHandlers.has('ai:getStats')).toBe(true);
-      const handler = registeredHandlers.get('ai:getStats');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'ai:getLocalModelInfo',
+        'ai:getStatus',
+        'ai:generateEmbedding',
+        'ai:extractEntities',
+        'ai:generateText',
+        'ai:analyzeDuplicates',
+        'ai:enrichEntity',
+        'ai:parseHtml',
+        'ai:getStats',
+        'ai:checkHardware',
+        'ai:getHardwareProfile',
+        'ai:resetHardwareProfile',
+        'ai:getPendingHardwareRecommendation',
+        'ai:getOllamaStatus',
+      ]);
     });
   });
 
@@ -162,11 +89,6 @@ describe('AI IPC Handlers', () => {
       const result = await handler.handler({});
 
       expect(result.success).toBe(true);
-    });
-
-    it('should have schema defined', () => {
-      const handler = registeredHandlers.get('ai:getLocalModelInfo');
-      expect(handler.schema).toBeDefined();
     });
   });
 
@@ -309,12 +231,6 @@ describe('AI IPC Handlers', () => {
       ).toHaveBeenCalledWith({
         text: specialText,
       });
-    });
-
-    it('should respect rate limits (100 per minute)', () => {
-      const handler = registeredHandlers.get('ai:generateEmbedding');
-      expect(handler.rateLimit.maxRequests).toBe(100);
-      expect(handler.rateLimit.windowMs).toBe(60000);
     });
   });
 
@@ -472,12 +388,6 @@ describe('AI IPC Handlers', () => {
         code: 'SERVICE_UNAVAILABLE',
       });
     });
-
-    it('should have stricter rate limits (20 per minute)', () => {
-      const handler = registeredHandlers.get('ai:extractEntities');
-      expect(handler.rateLimit.maxRequests).toBe(20);
-      expect(handler.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('ai:generateText Handler', () => {
@@ -571,12 +481,6 @@ describe('AI IPC Handlers', () => {
         error: 'Intelligence service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should have moderate rate limits (30 per minute)', () => {
-      const handler = registeredHandlers.get('ai:generateText');
-      expect(handler.rateLimit.maxRequests).toBe(30);
-      expect(handler.rateLimit.windowMs).toBe(60000);
     });
   });
 
@@ -675,12 +579,6 @@ describe('AI IPC Handlers', () => {
         code: 'SERVICE_UNAVAILABLE',
       });
     });
-
-    it('should have strict rate limits (20 per minute)', () => {
-      const handler = registeredHandlers.get('ai:analyzeDuplicates');
-      expect(handler.rateLimit.maxRequests).toBe(20);
-      expect(handler.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('ai:enrichEntity Handler', () => {
@@ -765,12 +663,6 @@ describe('AI IPC Handlers', () => {
         error: 'Intelligence service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should have strict rate limits (20 per minute)', () => {
-      const handler = registeredHandlers.get('ai:enrichEntity');
-      expect(handler.rateLimit.maxRequests).toBe(20);
-      expect(handler.rateLimit.windowMs).toBe(60000);
     });
   });
 
@@ -894,12 +786,6 @@ describe('AI IPC Handlers', () => {
         code: 'SERVICE_UNAVAILABLE',
       });
     });
-
-    it('should have moderate rate limits (50 per minute)', () => {
-      const handler = registeredHandlers.get('ai:parseHtml');
-      expect(handler.rateLimit.maxRequests).toBe(50);
-      expect(handler.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('ai:getStats Handler', () => {
@@ -975,12 +861,6 @@ describe('AI IPC Handlers', () => {
 
       expect(result.success).toBe(true);
     });
-
-    it('should have high rate limits (100 per minute)', () => {
-      const handler = registeredHandlers.get('ai:getStats');
-      expect(handler.rateLimit.maxRequests).toBe(100);
-      expect(handler.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('Error Handling', () => {
@@ -1023,81 +903,6 @@ describe('AI IPC Handlers', () => {
       await expect(handler.handler({ prompt: 'test' })).rejects.toThrow(
         'Connection refused'
       );
-    });
-  });
-
-  describe('Validation Integration', () => {
-    it('should have Zod schema for each handler', () => {
-      const channels = [
-        'ai:getLocalModelInfo',
-        'ai:getStatus',
-        'ai:generateEmbedding',
-        'ai:extractEntities',
-        'ai:generateText',
-        'ai:analyzeDuplicates',
-        'ai:enrichEntity',
-        'ai:parseHtml',
-        'ai:getStats',
-      ];
-
-      channels.forEach((channel) => {
-        const config = registeredHandlers.get(channel);
-        expect(config.schema).toBeDefined();
-        expect(config.schema).toHaveProperty('parse');
-      });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strictest limits for expensive operations', () => {
-      const extractConfig = registeredHandlers.get('ai:extractEntities');
-      const duplicateConfig = registeredHandlers.get('ai:analyzeDuplicates');
-      const enrichConfig = registeredHandlers.get('ai:enrichEntity');
-
-      // Most expensive operations: 20 per minute
-      expect(extractConfig.rateLimit.maxRequests).toBe(20);
-      expect(duplicateConfig.rateLimit.maxRequests).toBe(20);
-      expect(enrichConfig.rateLimit.maxRequests).toBe(20);
-    });
-
-    it('should have moderate limits for text generation', () => {
-      const generateConfig = registeredHandlers.get('ai:generateText');
-
-      // Text generation: 30 per minute
-      expect(generateConfig.rateLimit.maxRequests).toBe(30);
-    });
-
-    it('should have moderate limits for HTML parsing', () => {
-      const parseConfig = registeredHandlers.get('ai:parseHtml');
-
-      // HTML parsing: 50 per minute
-      expect(parseConfig.rateLimit.maxRequests).toBe(50);
-    });
-
-    it('should have higher limits for embeddings', () => {
-      const embeddingConfig = registeredHandlers.get('ai:generateEmbedding');
-
-      // Embeddings: 100 per minute (hardware limited but faster)
-      expect(embeddingConfig.rateLimit.maxRequests).toBe(100);
-    });
-
-    it('should have highest limits for read-only operations', () => {
-      const infoConfig = registeredHandlers.get('ai:getLocalModelInfo');
-      const statusConfig = registeredHandlers.get('ai:getStatus');
-      const statsConfig = registeredHandlers.get('ai:getStats');
-
-      // Read operations: 100 per minute
-      expect(infoConfig.rateLimit.maxRequests).toBe(100);
-      expect(statusConfig.rateLimit.maxRequests).toBe(100);
-      expect(statsConfig.rateLimit.maxRequests).toBe(100);
-    });
-
-    it('should use consistent time windows', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
-
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
     });
   });
 

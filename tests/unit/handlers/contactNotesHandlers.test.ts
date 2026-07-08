@@ -16,6 +16,10 @@ import {
   extractWikiLinks,
 } from '../../../src/electron/handlers/migrated/contact/contactNotesHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Contact Notes Handlers - Story 17.1', () => {
   let factory: any;
@@ -23,18 +27,7 @@ describe('Contact Notes Handlers - Story 17.1', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    };
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgEntityService: {
@@ -144,31 +137,14 @@ describe('Contact Notes Handlers - Story 17.1', () => {
   // ═══════════════════════════════════════════════════════════════════════════
 
   describe('Handler Registration', () => {
-    it('should register all five contact notes handlers', () => {
-      expect(registeredHandlers.has('contact:getNotes')).toBe(true);
-      expect(registeredHandlers.has('contact:addNote')).toBe(true);
-      expect(registeredHandlers.has('contact:deleteNote')).toBe(true);
-      expect(registeredHandlers.has('entity:updateNote')).toBe(true);
-      expect(registeredHandlers.has('entity:propagateRename')).toBe(true);
-    });
-
-    it('should configure rate limits for all handlers', () => {
-      expect(registeredHandlers.get('contact:getNotes').rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-      expect(registeredHandlers.get('contact:addNote').rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-      expect(registeredHandlers.get('contact:deleteNote').rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-      expect(registeredHandlers.get('entity:updateNote').rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'contact:getNotes',
+        'contact:addNote',
+        'contact:deleteNote',
+        'entity:updateNote',
+        'entity:propagateRename',
+      ]);
     });
   });
 

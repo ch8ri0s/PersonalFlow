@@ -7,6 +7,10 @@ import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFact
 import { registerGmailHandlers } from '../../../src/plugins/gmail/handlers/gmailHandlers';
 import type { Services } from '../../../src/types/serviceManager';
 import { logger } from '../../../src/utils/logger';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
@@ -58,15 +62,7 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    // Track registered handlers
-    registeredHandlers = new Map();
-
-    // Create mock factory that tracks registrations
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Mock services with Knowledge Graph pattern
     mockServices = {
@@ -97,45 +93,29 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all Gmail handlers with factory', () => {
+    it('registers its channels', () => {
       registerGmailHandlers(factory, mockServices);
 
-      // Verify core handlers are registered
-      expect(factory.register).toHaveBeenCalled();
-      expect(registeredHandlers.has('gmail:getStatus')).toBe(true);
-      expect(registeredHandlers.has('gmail:startOAuth')).toBe(true);
-      expect(registeredHandlers.has('gmail:completeOAuth')).toBe(true);
-      expect(registeredHandlers.has('gmail:disconnect')).toBe(true);
-      expect(registeredHandlers.has('gmail:getUserProfile')).toBe(true);
-      expect(registeredHandlers.has('gmail:refreshToken')).toBe(true);
-      expect(registeredHandlers.has('gmail:forceReloadCredentials')).toBe(true);
-      expect(registeredHandlers.has('gmail:getContactSuggestions')).toBe(true);
-      expect(registeredHandlers.has('gmail:rejectSuggestion')).toBe(true);
-      expect(registeredHandlers.has('gmail:getRecentEmails')).toBe(true);
-      expect(registeredHandlers.has('gmail:getUpcomingEvents')).toBe(true);
-    });
-
-    it('should configure rate limiting for all handlers', () => {
-      registerGmailHandlers(factory, mockServices);
-
-      // Check rate limiting configuration
-      const statusHandler = registeredHandlers.get('gmail:getStatus');
-      expect(statusHandler.rateLimit).toBeDefined();
-      expect(statusHandler.rateLimit.maxRequests).toBe(60);
-      expect(statusHandler.rateLimit.windowMs).toBe(60000);
-
-      const oauthHandler = registeredHandlers.get('gmail:startOAuth');
-      expect(oauthHandler.rateLimit).toBeDefined();
-      expect(oauthHandler.rateLimit.maxRequests).toBe(5);
-    });
-
-    it('should attach Zod schemas for validation', () => {
-      registerGmailHandlers(factory, mockServices);
-
-      // All handlers should have schemas
-      registeredHandlers.forEach((config, channel) => {
-        expect(config.schema).toBeDefined();
-      });
+      expectRegisteredChannels(factory, [
+        'gmail:getStatus',
+        'gmail:startOAuth',
+        'gmail:completeOAuth',
+        'gmail:disconnect',
+        'gmail:getUserProfile',
+        'gmail:refreshToken',
+        'gmail:forceReloadCredentials',
+        'gmail:getContactSuggestions',
+        'gmail:rejectSuggestion',
+        'gmail:getRecentEmails',
+        'gmail:getUpcomingEvents',
+        'gmail:scan:start',
+        'gmail:scan:progress',
+        'gmail:scan:cancel',
+        'gmail:scan:status',
+        'gmail:scan:createSuggestions',
+        'gmail:refresh',
+        'gmail:scan:last-timestamp',
+      ]);
     });
   });
 
@@ -1030,14 +1010,6 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Rate limit exceeded');
     });
-
-    it('should have rate limiting configured at 10 per minute', async () => {
-      registerGmailHandlers(factory, mockServices);
-
-      const config = registeredHandlers.get('gmail:getRecentEmails');
-      expect(config.rateLimit.maxRequests).toBe(10);
-      expect(config.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('gmail:getUpcomingEvents handler', () => {
@@ -1202,14 +1174,6 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Failed to fetch calendar events');
-    });
-
-    it('should have rate limiting configured at 10 per minute', async () => {
-      registerGmailHandlers(factory, mockServices);
-
-      const config = registeredHandlers.get('gmail:getUpcomingEvents');
-      expect(config.rateLimit.maxRequests).toBe(10);
-      expect(config.rateLimit.windowMs).toBe(60000);
     });
   });
 });

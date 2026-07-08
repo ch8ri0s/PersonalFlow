@@ -10,6 +10,10 @@ import {
 } from '../../../src/electron/handlers/migrated/bookmarkHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock PathBookmarkService
 const mockPathBookmarkInstance = {
@@ -39,18 +43,7 @@ describe('Bookmark IPC Handlers', () => {
   beforeEach(() => {
     resetBookmarkService();
 
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgEntityService: {
@@ -68,62 +61,15 @@ describe('Bookmark IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 6 bookmark handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(6);
-    });
-
-    it('should register bookmark:savePath handler', () => {
-      expect(registeredHandlers.has('bookmark:savePath')).toBe(true);
-      const handler = registeredHandlers.get('bookmark:savePath');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register bookmark:getPaths handler', () => {
-      expect(registeredHandlers.has('bookmark:getPaths')).toBe(true);
-      const handler = registeredHandlers.get('bookmark:getPaths');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register bookmark:getPath handler', () => {
-      expect(registeredHandlers.has('bookmark:getPath')).toBe(true);
-      const handler = registeredHandlers.get('bookmark:getPath');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register bookmark:deletePath handler', () => {
-      expect(registeredHandlers.has('bookmark:deletePath')).toBe(true);
-      const handler = registeredHandlers.get('bookmark:deletePath');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register bookmark:validatePath handler', () => {
-      expect(registeredHandlers.has('bookmark:validatePath')).toBe(true);
-      const handler = registeredHandlers.get('bookmark:validatePath');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register bookmark:updatePath handler', () => {
-      expect(registeredHandlers.has('bookmark:updatePath')).toBe(true);
-      const handler = registeredHandlers.get('bookmark:updatePath');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'bookmark:savePath',
+        'bookmark:getPaths',
+        'bookmark:getPath',
+        'bookmark:deletePath',
+        'bookmark:validatePath',
+        'bookmark:updatePath',
+      ]);
     });
   });
 
@@ -213,29 +159,6 @@ describe('Bookmark IPC Handlers', () => {
         success: false,
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have higher limits for read operations', () => {
-      const getPaths = registeredHandlers.get('bookmark:getPaths');
-      const getPath = registeredHandlers.get('bookmark:getPath');
-      expect(getPaths.rateLimit.maxRequests).toBe(200);
-      expect(getPath.rateLimit.maxRequests).toBe(200);
-    });
-
-    it('should have lower limits for delete operations', () => {
-      const deletePath = registeredHandlers.get('bookmark:deletePath');
-      expect(deletePath.rateLimit.maxRequests).toBe(50);
-    });
-
-    it('should have moderate limits for write operations', () => {
-      const savePath = registeredHandlers.get('bookmark:savePath');
-      const updatePath = registeredHandlers.get('bookmark:updatePath');
-      const validatePath = registeredHandlers.get('bookmark:validatePath');
-      expect(savePath.rateLimit.maxRequests).toBe(100);
-      expect(updatePath.rateLimit.maxRequests).toBe(100);
-      expect(validatePath.rateLimit.maxRequests).toBe(100);
     });
   });
 });

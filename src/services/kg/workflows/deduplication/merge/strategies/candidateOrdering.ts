@@ -17,12 +17,17 @@ import type { FieldCandidate } from './FieldStrategy.types';
  * name (`SourceConnector`'s `'apple'`) is translated to `apple_contacts`
  * before a candidate is ever built (see `connectorToSource` in
  * `SurvivorshipService`).
+ *
+ * `'unknown'` (Story 52.7 Phase A) is last on purpose: it is the backfill
+ * migration's "no connector could be inferred" value and must never
+ * outrank a real connector.
  */
 export const DEFAULT_SOURCE_PRIORITY = [
   'manual',
   'apple_contacts',
   'linkedin',
   'gmail',
+  'unknown',
 ];
 
 export function isEmptyValue(value: unknown): boolean {

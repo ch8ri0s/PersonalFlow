@@ -161,6 +161,8 @@ export class ElectronAdapter {
       // Story 10.1 C2 fix.
       kgContactRelationService: workflowResult.kgContactRelationService,
       kgSettingsService: settingsService,
+      // Story 52.7 Phase B: wires DuplicateDetectionService.runHistoricalSweep().
+      historicalDedupSweep: workflowResult.historicalDedupSweep,
       getGmailScanService: () => {
         // Plugin registry resolution is deferred to call time so we always
         // see the current plugin state — Gmail can be enabled/disabled at

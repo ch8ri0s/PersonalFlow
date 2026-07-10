@@ -13,12 +13,13 @@ import {
 } from '../../../../../../../src/services/kg/workflows/deduplication/config';
 
 describe('DeduplicationConfig.survivorship', () => {
-  it('defaults sourcePriority to manual > apple_contacts > linkedin > gmail', () => {
+  it('defaults sourcePriority to manual > apple_contacts > linkedin > gmail > unknown', () => {
     expect(DEFAULT_DEDUP_CONFIG.survivorship?.sourcePriority).toEqual([
       'manual',
       'apple_contacts',
       'linkedin',
       'gmail',
+      'unknown',
     ]);
   });
 

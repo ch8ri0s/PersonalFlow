@@ -116,6 +116,8 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "duplicate:get-group",
   "duplicate:get-groups",
   "duplicate:mark-reviewed",
+  "duplicate:pin-field",
+  "duplicate:unpin-field",
   "entity:propagateRename",
   "entity:updateNote",
   "export:getFields",

@@ -277,7 +277,7 @@ export async function handleDuplicateCheck(
 
   try {
     const result = await searchByLinkedinUrl(linkedinUrl);
-    if (result && result.id) {
+    if (result?.id) {
       return {
         status: 200,
         body: {

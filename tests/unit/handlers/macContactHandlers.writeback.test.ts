@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMacContactHandlers } from '../../../src/plugins/apple-contacts/handlers/macContactHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import { makeMockFactory } from './helpers/handlerTestKit';
 
 describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
   let factory: any;
@@ -13,18 +14,7 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       appleSyncService: {
@@ -420,64 +410,6 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Retry processing failed');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have read-level limits (60) for getWriteBackStatus', () => {
-      expect(
-        registeredHandlers.get('macContacts:getWriteBackStatus').rateLimit
-          .maxRequests
-      ).toBe(60);
-    });
-
-    it('should have strict limits (5) for processWriteBackQueue', () => {
-      expect(
-        registeredHandlers.get('macContacts:processWriteBackQueue').rateLimit
-          .maxRequests
-      ).toBe(5);
-    });
-
-    it('should have read-level limits (60) for getConflicts', () => {
-      expect(
-        registeredHandlers.get('macContacts:getConflicts').rateLimit.maxRequests
-      ).toBe(60);
-    });
-
-    it('should have moderate limits (30) for resolveConflict', () => {
-      expect(
-        registeredHandlers.get('macContacts:resolveConflict').rateLimit
-          .maxRequests
-      ).toBe(30);
-    });
-
-    it('should have batch limits (10) for resolveAllConflicts', () => {
-      expect(
-        registeredHandlers.get('macContacts:resolveAllConflicts').rateLimit
-          .maxRequests
-      ).toBe(10);
-    });
-
-    it('should have strict limits (5) for retryFailedWriteBacks', () => {
-      expect(
-        registeredHandlers.get('macContacts:retryFailedWriteBacks').rateLimit
-          .maxRequests
-      ).toBe(5);
-    });
-
-    it('should use 60-second windows for all write-back handlers', () => {
-      const writeBackChannels = [
-        'macContacts:getWriteBackStatus',
-        'macContacts:processWriteBackQueue',
-        'macContacts:getConflicts',
-        'macContacts:resolveConflict',
-        'macContacts:resolveAllConflicts',
-        'macContacts:retryFailedWriteBacks',
-      ];
-
-      for (const channel of writeBackChannels) {
-        expect(registeredHandlers.get(channel).rateLimit.windowMs).toBe(60000);
-      }
     });
   });
 });

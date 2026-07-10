@@ -23,6 +23,8 @@ import type { ValidationService } from '../../../ValidationService';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
+import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
+import { DEFAULT_DEDUP_CONFIG } from '../../deduplication/config';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import type {
@@ -32,6 +34,7 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
+import { scoreBestMatchCandidate } from './creationTimeDedupRouting';
 
 // Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
 // imported from `../ContactWorkflowFacade.types` (single source of truth
@@ -67,6 +70,7 @@ export class ContactCreationWorkflow {
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
   private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;
+  private readonly unifiedMatcher?: UnifiedDedupMatcher;
 
   constructor(services: ContactCreationWorkflowServices) {
     this.entityService = services.entityService;
@@ -77,6 +81,7 @@ export class ContactCreationWorkflow {
     this.opikService = services.opikService;
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
+    this.unifiedMatcher = services.unifiedMatcher;
   }
 
   /**
@@ -386,9 +391,28 @@ export class ContactCreationWorkflow {
   }
 
   /**
+   * Story 52.4 Phase 3: scores the best raw-similarity candidate through
+   * `UnifiedDedupMatcher` (see `creationTimeDedupRouting.ts`), returning
+   * its band, or `null` when no matcher is wired (caller falls back to
+   * the pre-52.4 unconditional-merge behavior).
+   */
+  private scoreBestMatch(
+    ctx: CreationContext,
+    candidate: Entity
+  ): ReturnType<UnifiedDedupMatcher['scorePair']> | null {
+    return scoreBestMatchCandidate(
+      this.unifiedMatcher,
+      ctx.contactData,
+      candidate
+    );
+  }
+
+  /**
    * Stage 1b: Slower similarity-based duplicate search via
    * `searchService.findDuplicates`. Only runs when the hash lookup
-   * found nothing; the highest-similarity match wins for auto-merge.
+   * found nothing; the highest-similarity match wins for auto-merge
+   * candidacy — the FINAL decision to auto-merge is then routed through
+   * `UnifiedDedupMatcher` (Story 52.4 Phase 3) when wired.
    */
   private async trySimilarityDedup(
     traceId: string | undefined,
@@ -403,10 +427,15 @@ export class ContactCreationWorkflow {
       phones: ctx.contactData.phones,
     };
 
+    // Story 52.4 Phase 3: candidate GENERATION stays a lenient recall
+    // step — the review threshold (not the old hardcoded 0.7) is the
+    // floor for what's worth considering at all. The precise auto-merge
+    // vs. review decision is made below by `UnifiedDedupMatcher`'s band,
+    // not by this raw similarity score.
     const duplicateSearch = await this.searchService.findDuplicates({
       entity_type: 'Contact',
       properties: duplicateSearchData,
-      similarity_threshold: 0.7,
+      similarity_threshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
       max_results: 10,
     });
 
@@ -437,6 +466,19 @@ export class ContactCreationWorkflow {
         (current.similarity || 0) > (best.similarity || 0) ? current : best,
       duplicateSearch.data[0]
     );
+
+    const scored = this.scoreBestMatch(ctx, bestMatch.entity);
+
+    // AC5 / UU-2: when the adapter is wired and doesn't classify this as
+    // an auto-band match (same-source recaptures are downgraded to
+    // `review` by the matcher, regardless of score), never auto-merge —
+    // surface it as a warning instead, same as the `!ctx.autoMerge` path.
+    if (scored && scored.band !== 'auto') {
+      ctx.result.warnings.push(
+        `Found ${duplicateSearch.data.length} potential duplicate(s)`
+      );
+      return null;
+    }
 
     return await this.applyAutoMerge(
       traceId,

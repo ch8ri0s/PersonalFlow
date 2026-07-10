@@ -64,6 +64,7 @@ export class ContactWorkflowFacade extends BaseService {
       opikService: services.opikService,
       dedupeKeyService: services.dedupeKeyService,
       duplicateDetectionService: services.duplicateDetectionService,
+      unifiedMatcher: services.unifiedMatcher,
     });
 
     this.updateWorkflow = new ContactUpdateWorkflow({

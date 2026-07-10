@@ -34,19 +34,26 @@ import {
   DuplicateScanService,
   type DeepScanDeps,
 } from './DuplicateScanService';
+import type { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
 
 export class DuplicateDetectionService extends BaseService {
-  private searchService: any;
-  private scanService: DuplicateScanService;
+  private readonly searchService: any;
+  private readonly scanService: DuplicateScanService;
 
+  /**
+   * Story 52.4 Phase 3: optional `unifiedMatcher` forwarded straight to the
+   * underlying `DuplicateScanService` — see that class's constructor doc
+   * for the fallback behavior when omitted.
+   */
   constructor(
     db: DatabaseService,
     repositoryManager: RepositoryManager,
-    searchService: any
+    searchService: any,
+    unifiedMatcher?: UnifiedDedupMatcher
   ) {
     super('DuplicateDetectionService', db, repositoryManager);
     this.searchService = searchService;
-    this.scanService = new DuplicateScanService(db);
+    this.scanService = new DuplicateScanService(db, unifiedMatcher);
   }
 
   /**
@@ -262,8 +269,8 @@ export class DuplicateDetectionService extends BaseService {
   ): void {
     if (!csvData.phone || !existing.properties?.phone) return;
     if (
-      csvData.phone.replace(/\D/g, '') ===
-      existing.properties.phone.replace(/\D/g, '')
+      csvData.phone.replaceAll(/\D/g, '') ===
+      existing.properties.phone.replaceAll(/\D/g, '')
     ) {
       scores.push({ score: 100, weight: 1 });
     }

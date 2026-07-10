@@ -60,7 +60,9 @@ describe('FellegiSunterMatcher', () => {
       const summed = fieldBreakdown.reduce((sum, f) => sum + f.weight, 0);
 
       expect(summed).toBeCloseTo(totalScore, 10);
-      expect(fieldBreakdown).toHaveLength(5);
+      // 5 scalar fields + embedding (enabled by default, missing here since
+      // neither record supplies an `embedding` vector).
+      expect(fieldBreakdown).toHaveLength(6);
     });
 
     it('classifies agreement with a positive log2(m/u) weight', () => {
@@ -132,6 +134,83 @@ describe('FellegiSunterMatcher', () => {
       const nameField = fieldBreakdown.find((f) => f.field === 'name')!;
 
       expect(nameField.agreement).toBe('agree');
+    });
+
+    describe('embedding field (Story 52.4, Phase 1)', () => {
+      it('agrees when both embeddings are present and cosine >= cosineThreshold', () => {
+        const a = record({ embedding: [1, 0, 0] });
+        const b = record({ embedding: [1, 0, 0] }); // identical -> cosine 1.0
+
+        const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+        const embeddingField = fieldBreakdown.find(
+          (f) => f.field === 'embedding'
+        )!;
+
+        expect(embeddingField.agreement).toBe('agree');
+        expect(embeddingField.weight).toBeGreaterThan(0);
+      });
+
+      it('disagrees when cosine similarity is below cosineThreshold', () => {
+        const a = record({ embedding: [1, 0, 0] });
+        const b = record({ embedding: [0, 1, 0] }); // orthogonal -> cosine 0
+
+        const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+        const embeddingField = fieldBreakdown.find(
+          (f) => f.field === 'embedding'
+        )!;
+
+        expect(embeddingField.agreement).toBe('disagree');
+        expect(embeddingField.weight).toBeLessThan(0);
+      });
+
+      it('is missing (weight 0) when either side lacks an embedding', () => {
+        const a = record({ embedding: [1, 0, 0] });
+        const b = record({ embedding: null });
+
+        const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+        const embeddingField = fieldBreakdown.find(
+          (f) => f.field === 'embedding'
+        )!;
+
+        expect(embeddingField.agreement).toBe('missing');
+        expect(embeddingField.weight).toBe(0);
+      });
+
+      it('is missing when embeddings have mismatched lengths', () => {
+        const a = record({ embedding: [1, 0, 0] });
+        const b = record({ embedding: [1, 0] });
+
+        const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+        const embeddingField = fieldBreakdown.find(
+          (f) => f.field === 'embedding'
+        )!;
+
+        expect(embeddingField.agreement).toBe('missing');
+      });
+
+      it('is entirely skipped (not added to breakdown) when config.fellegiSunter.embedding.enabled is false', () => {
+        const disabledMatcher = new FellegiSunterMatcher({
+          config: {
+            ...DEFAULT_DEDUP_CONFIG,
+            fellegiSunter: {
+              ...DEFAULT_DEDUP_CONFIG.fellegiSunter,
+              embedding: {
+                ...DEFAULT_DEDUP_CONFIG.fellegiSunter.embedding!,
+                enabled: false,
+              },
+            },
+          },
+        });
+        const a = record({ embedding: [1, 0, 0] });
+        const b = record({ embedding: [1, 0, 0] });
+
+        const { fieldBreakdown } = disabledMatcher.computeFieldBreakdown(a, b);
+
+        expect(
+          fieldBreakdown.find((f) => f.field === 'embedding')
+        ).toBeUndefined();
+        expect(fieldBreakdown).toHaveLength(5);
+      });
     });
   });
 
@@ -254,7 +333,7 @@ describe('FellegiSunterMatcher', () => {
       expect(result.band).toBe('no_match');
       expect(result.keepSeparate).toBe(true);
       // Still fills a full breakdown even though the pair is never surfaced.
-      expect(result.fieldBreakdown).toHaveLength(5);
+      expect(result.fieldBreakdown).toHaveLength(6);
     });
 
     it('produces a no_match band for completely dissimilar records', () => {

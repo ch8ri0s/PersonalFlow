@@ -22,11 +22,15 @@ import { TransactionManager } from '../../services/kg/TransactionManager';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
 import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { EntityServiceFacade } from '../../services/kg/EntityServiceFacade';
 import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
+import { UnifiedDedupMatcher } from '../../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
+import { AggregationRuleService } from '../../services/kg/workflows/deduplication/AggregationRuleService';
+import { AggregateRecomputeService } from '../../services/kg/workflows/deduplication/AggregateRecomputeService';
 
 /**
  * Initialize workflow services
@@ -76,8 +80,31 @@ export async function initializeWorkflowServices(
   const snapshotRepo = new ContactSnapshotRepository(db);
   const fieldProvenanceRepo = new FieldProvenanceRepository(db);
 
+  // Story 52.4 Phase 2: build the UnifiedDedupMatcher (Fellegi-Sunter) with
+  // its same-source (ContactSourceRecordRepository) and keep-separate
+  // (AggregationRuleService) inputs, then route the live pipeline's Contact
+  // comparisons through it. Company comparisons stay on their strategy.
+  const aggregationRuleRepo = new AggregationRuleRepository(db);
+  const contactSourceRecordRepo = new ContactSourceRecordRepository(db);
+  const aggregateRecomputeService = new AggregateRecomputeService({
+    ruleRepo: aggregationRuleRepo,
+    sourceRecordRepo: contactSourceRecordRepo,
+  });
+  const aggregationRuleService = new AggregationRuleService({
+    ruleRepo: aggregationRuleRepo,
+    recomputeService: aggregateRecomputeService,
+  });
+  const unifiedDedupMatcher = new UnifiedDedupMatcher({
+    sourceRecordRepo: contactSourceRecordRepo,
+    aggregationRuleService,
+  });
+
   // Initialize deduplication service early so EntityMergeService can use it
-  const deduplicationService = new DeduplicationService(db);
+  const deduplicationService = new DeduplicationService(
+    db,
+    {},
+    unifiedDedupMatcher
+  );
   await deduplicationService.initialize();
   logger.info('DeduplicationService initialized');
 
@@ -113,13 +140,16 @@ export async function initializeWorkflowServices(
     transactionManager,
     contactRelationService: kgContactRelationService,
     opikService,
+    // Story 52.4 Phase 3: route creation-time auto-merge decisions through
+    // the same UnifiedDedupMatcher instance built above.
+    unifiedMatcher: unifiedDedupMatcher,
   });
   await kgContactWorkflowService.initialize();
   logger.info('ContactWorkflowService initialized');
 
-  // Initialize duplicate management
+  // Initialize duplicate management (aggregationRuleRepo built above for the
+  // UnifiedDedupMatcher; reused here for the review service).
   const duplicateGroupRepo = new DuplicateGroupRepository(db);
-  const aggregationRuleRepo = new AggregationRuleRepository(db);
 
   // Initialize ContactHydrationService for batch hydration of contacts with emails/phones
   const contactHydrationService = new ContactHydrationService(db);

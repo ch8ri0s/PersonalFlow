@@ -5,6 +5,7 @@ import type {
   ComparisonResult,
   MatchResult,
 } from './DeduplicationOrchestrator.types';
+import { DEFAULT_DEDUP_CONFIG } from '../config/DeduplicationConfig';
 
 /**
  * MatchingService - Phase 3: Threshold-based Duplicate Identification
@@ -62,10 +63,13 @@ export interface BatchMatchOptions {
 }
 
 /**
- * Default similarity threshold for duplicate identification
- * Score >= 0.8 is considered a duplicate
+ * Default similarity threshold for duplicate identification.
+ *
+ * Story 52.4 Phase 2 (AC2): single source of truth — traces to
+ * `DeduplicationConfig.thresholds.reviewThreshold`, never a hardcoded
+ * literal duplicated here.
  */
-const DEFAULT_THRESHOLD = 0.8;
+const DEFAULT_THRESHOLD = DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold;
 
 export class MatchingService {
   /**

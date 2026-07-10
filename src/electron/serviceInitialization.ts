@@ -38,6 +38,11 @@ import { ValidationService } from '../services/kg/ValidationService';
 import { HTMLParserService } from '../services/kg/HTMLParserService';
 import { StructuredOutputValidator } from '../services/kg/StructuredOutputValidator';
 import { RepositoryManager } from '../repositories/RepositoryManager';
+import { AggregationRuleRepository } from '../repositories/AggregationRuleRepository';
+import { ContactSourceRecordRepository } from '../repositories/ContactSourceRecordRepository';
+import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
+import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
+import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
 
 // Re-export initialization modules
 export { initializeCoreKgServices } from './initialization/core-services';
@@ -141,10 +146,32 @@ export async function initializeCSVImportServices(
     db as any,
     repositoryManager
   );
+
+  // Story 52.4 Phase 3: build the same UnifiedDedupMatcher wiring Phase 2
+  // added for the live pipeline/deduplication service, so the on-demand
+  // scan path (DuplicateDetectionService -> DuplicateScanService) also
+  // routes through the one-engine Fellegi-Sunter matcher with real
+  // same-source/keep-separate resolution.
+  const aggregationRuleRepo = new AggregationRuleRepository(db as any);
+  const contactSourceRecordRepo = new ContactSourceRecordRepository(db as any);
+  const aggregateRecomputeService = new AggregateRecomputeService({
+    ruleRepo: aggregationRuleRepo,
+    sourceRecordRepo: contactSourceRecordRepo,
+  });
+  const aggregationRuleService = new AggregationRuleService({
+    ruleRepo: aggregationRuleRepo,
+    recomputeService: aggregateRecomputeService,
+  });
+  const unifiedDedupMatcher = new UnifiedDedupMatcher({
+    sourceRecordRepo: contactSourceRecordRepo,
+    aggregationRuleService,
+  });
+
   const duplicateDetectionService = new DuplicateDetectionService(
     db as any,
     repositoryManager,
-    kgSearchService
+    kgSearchService,
+    unifiedDedupMatcher
   );
   const bulkImportService = new BulkImportService(
     db as any,

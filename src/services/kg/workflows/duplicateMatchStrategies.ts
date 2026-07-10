@@ -6,6 +6,10 @@ import type { MatchReason, MatchReasonType } from '../../../types/duplicate';
 import { cosineSimilarity } from '../../ai/helpers/TransformersHelpers';
 import { normalizeForMatch } from '../../../shared/matching/normalize';
 import * as fuzz from 'fuzzball';
+import type {
+  FsComparisonRecord,
+  FsFieldContribution,
+} from './deduplication/scoring/FellegiSunterMatcher';
 
 /**
  * Email normalization for duplicate matching.
@@ -98,8 +102,8 @@ export function checkPhoneMatch(
   const phone2 = contact2.properties?.phone;
 
   if (phone1 && phone2) {
-    const normalized1 = phone1.replace(/\D/g, '');
-    const normalized2 = phone2.replace(/\D/g, '');
+    const normalized1 = phone1.replaceAll(/\D/g, '');
+    const normalized2 = phone2.replaceAll(/\D/g, '');
 
     if (normalized1 === normalized2 && normalized1.length >= 10) {
       reasons.push({
@@ -177,4 +181,64 @@ export function calculateMultiStrategyConfidence(
   }
 
   return totalWeight > 0 ? weightedSum / totalWeight : 0;
+}
+
+/**
+ * Story 52.4 Phase 3: maps an `Entity` (as scanned by `DuplicateScanService`)
+ * into the `FsComparisonRecord` shape `UnifiedDedupMatcher.scorePair` needs.
+ * Reuses this file's own `bufferToFloat32` — kept local rather than
+ * exported/shared, same rationale as `UnifiedDedupMatcher`'s own copy (see
+ * that module's doc comment): there is no single shared exported version
+ * across the tree.
+ */
+export function entityToFsRecord(entity: Entity): FsComparisonRecord {
+  const props = entity.properties ?? {};
+  return {
+    entityId: entity.id,
+    email: props.email ?? null,
+    phone: props.phone ?? null,
+    firstName: props.first_name ?? null,
+    lastName: props.last_name ?? null,
+    company: props.company ?? null,
+    linkedinUrl: props.linkedin_url ?? null,
+    embedding: entity.embedding ? bufferToFloat32(entity.embedding) : null,
+  };
+}
+
+/**
+ * Story 52.4 Phase 3: maps a Fellegi-Sunter field breakdown into the legacy
+ * `MatchReason[]` shape scan consumers (`duplicate_suggestions.match_reasons`)
+ * expect, so `DuplicateScanService`'s stored/returned shape is unchanged by
+ * the one-engine swap. Only `agree`d fields become a reason (mirroring the
+ * old per-strategy checks, which only ever pushed a reason on a match).
+ *
+ * `linkedin_url` agreement has no corresponding legacy `MatchReasonType` —
+ * it still contributes to the fused score (and therefore to whether the
+ * pair clears the band/threshold gate at all) but isn't surfaced as its own
+ * reason entry here. Extending `MatchReasonType` to add one is a contract
+ * change out of scope for this refactor.
+ */
+const FIELD_TO_REASON_TYPE: Partial<Record<string, MatchReasonType>> = {
+  email: 'email_exact',
+  phone: 'phone_match',
+  name: 'name_fuzzy',
+  embedding: 'embedding_similar',
+};
+
+export function buildMatchReasonsFromBreakdown(
+  fieldBreakdown: FsFieldContribution[]
+): MatchReason[] {
+  const reasons: MatchReason[] = [];
+  for (const contribution of fieldBreakdown) {
+    if (contribution.agreement !== 'agree') continue;
+    const type = FIELD_TO_REASON_TYPE[contribution.field];
+    if (!type) continue;
+    reasons.push({
+      type,
+      field: contribution.field,
+      similarity: 1.0,
+      details: `${contribution.field} match: ${contribution.valueA} ≈ ${contribution.valueB}`,
+    });
+  }
+  return reasons;
 }

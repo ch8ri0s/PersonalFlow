@@ -249,15 +249,16 @@ export class IntelligenceServiceFacade extends BaseService {
       chat: (messages) => ai.chat(messages),
       getStatus: async () => {
         const status = await ai.getAIStatus();
-        // Gate on chat serveability, not the coarse `available` (Story
-        // 51.2, AC6): enrichment IS a chat call, and `available` was the
-        // exact false positive of UU-1 (provider "available" while chat()
-        // threw). The enricher port stays narrow.
         return {
-          available: status.available && status.capabilities.chat,
+          available: status.available,
           provider: status.provider,
         };
       },
+      // Gate on the honest async probe, not the coarse `available` flag
+      // (Story 51.2, AC6): enrichment IS a chat call, and `available` was
+      // the exact false positive of UU-1 (provider "available" while
+      // chat() threw). The enricher port stays narrow.
+      canChat: () => ai.canChat(),
     });
     return enricher.enrich(input);
   }

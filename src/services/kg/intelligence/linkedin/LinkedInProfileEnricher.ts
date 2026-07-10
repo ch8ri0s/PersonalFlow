@@ -30,6 +30,8 @@ import type { LinkedInRichProfile } from './linkedInProfileSchema';
 export interface AIProviderManagerLike {
   chat(messages: Message[]): Promise<string>;
   getStatus(): Promise<{ available: boolean; provider?: string | null }>;
+  /** Honest chat-capability probe (#593, Story 51.2 AC6) — see AIProviderManager.canChat. */
+  canChat(): Promise<boolean>;
 }
 
 export type EnrichFailure = RichProfileFailure | 'provider_unavailable';
@@ -79,6 +81,27 @@ export class LinkedInProfileEnricher {
         success: false,
         error: 'provider_unavailable',
         detail: 'No AI provider is currently available for extraction.',
+        provider,
+      };
+    }
+
+    let chatServable = false;
+    try {
+      chatServable = await this.ai.canChat();
+    } catch (e) {
+      return {
+        success: false,
+        error: 'provider_unavailable',
+        detail: e instanceof Error ? e.message : String(e),
+        provider,
+      };
+    }
+
+    if (!chatServable) {
+      return {
+        success: false,
+        error: 'provider_unavailable',
+        detail: 'AI provider is available but chat is not currently servable.',
         provider,
       };
     }

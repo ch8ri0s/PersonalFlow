@@ -813,21 +813,22 @@ describe('IntelligenceService', () => {
     // active provider serves embeddings/extraction, even when chat() would
     // throw (TransformersProvider chat is unimplemented until #565; cloud
     // mode may lack a registry/API key). The enrichment gate must ALSO
-    // consult canChat() so it degrades to a typed provider_unavailable
-    // instead of reporting available and then throwing from chat().
-
-    beforeEach(() => {
-      mockAIProvider.getAIStatus = vi.fn().mockResolvedValue({
-        available: true,
-        provider: 'transformers',
-        degradedFeatures: [],
-        lastCheckedAt: null,
-        providerDetails: {},
-      });
+    // consult the per-capability chat flag (getAIStatus().capabilities.chat,
+    // Story 51.2) so it degrades to a typed provider_unavailable instead of
+    // reporting available and then throwing from chat().
+    const statusWithChat = (chat: boolean) => ({
+      available: true,
+      provider: 'transformers',
+      degradedFeatures: [],
+      lastCheckedAt: null,
+      providerDetails: {},
+      capabilities: { chat, generate: true, embed: true },
     });
 
     it('returns provider_unavailable (never calls chat) when chat is not servable despite AI being available', async () => {
-      mockAIProvider.canChat = vi.fn().mockResolvedValue(false);
+      mockAIProvider.getAIStatus = vi
+        .fn()
+        .mockResolvedValue(statusWithChat(false));
 
       const result = await intelligenceService.enrichLinkedInProfile({
         visibleText: 'Grace Hopper — Rear Admiral at US Navy',
@@ -835,12 +836,14 @@ describe('IntelligenceService', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('provider_unavailable');
-      expect(mockAIProvider.canChat).toHaveBeenCalled();
+      expect(mockAIProvider.getAIStatus).toHaveBeenCalled();
       expect(mockAIProvider.chat).not.toHaveBeenCalled();
     });
 
     it('proceeds to chat when the chat capability is servable', async () => {
-      mockAIProvider.canChat = vi.fn().mockResolvedValue(true);
+      mockAIProvider.getAIStatus = vi
+        .fn()
+        .mockResolvedValue(statusWithChat(true));
 
       const result = await intelligenceService.enrichLinkedInProfile({
         visibleText: 'Grace Hopper — Rear Admiral at US Navy',

@@ -75,17 +75,14 @@ export const useMergeReviewState = ({
 
   const isValueStarred = useCallback(
     (field: string, value: unknown): boolean =>
-      Object.prototype.hasOwnProperty.call(starredPicks, field) &&
+      Object.hasOwn(starredPicks, field) &&
       valuesEqual(starredPicks[field], value),
     [starredPicks]
   );
 
   const toggleStar = useCallback((field: string, value: unknown) => {
     setStarredPicks((prev) => {
-      if (
-        Object.prototype.hasOwnProperty.call(prev, field) &&
-        valuesEqual(prev[field], value)
-      ) {
+      if (Object.hasOwn(prev, field) && valuesEqual(prev[field], value)) {
         const { [field]: _removed, ...rest } = prev;
         return rest;
       }

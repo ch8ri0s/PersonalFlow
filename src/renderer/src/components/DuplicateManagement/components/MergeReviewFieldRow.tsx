@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
-import { DiffBadge } from '../DiffHighlighter';
+import { DiffBadge, type DiffType } from '../DiffHighlighter';
 import { FieldValue, formatEmail, formatPhone } from './FieldValue';
 import { MergeReviewStarButton } from './MergeReviewStarButton';
 import { useTranslation } from '../../../hooks';
 import type { FieldComparison } from './FieldComparisonRow';
 
 type AgreementStatus = 'agrees' | 'differs' | 'missing';
+
+const BADGE_TYPE_BY_STATUS: Record<AgreementStatus, DiffType> = {
+  agrees: 'unchanged',
+  differs: 'modified',
+  missing: 'removed',
+};
 
 const isEmptyForDisplay = (value: unknown): boolean =>
   value === null ||
@@ -38,7 +44,7 @@ const formatChipValue = (item: unknown): string => {
     if ('value' in obj) return String(obj.value);
     return JSON.stringify(obj);
   }
-  return String(item);
+  return String(item as string | number | boolean);
 };
 
 /** Stable, content-derived key for an array item — never the array index. */
@@ -47,9 +53,9 @@ const chipKey = (
   side: 'left' | 'right',
   item: unknown
 ): string => {
-  const withId = item as { id?: unknown } | null;
-  if (withId && typeof withId === 'object' && withId.id != null) {
-    return `${field}-${side}-${String(withId.id)}`;
+  const id = (item as { id?: unknown } | null)?.id;
+  if (typeof id === 'string' || typeof id === 'number') {
+    return `${field}-${side}-${id}`;
   }
   return `${field}-${side}-${formatChipValue(item)}`;
 };
@@ -156,12 +162,7 @@ export const MergeReviewFieldRow: React.FC<MergeReviewFieldRowProps> = ({
 }) => {
   const { tDuplicates } = useTranslation();
   const status = getAgreementStatus(comparison);
-  const badgeType =
-    status === 'agrees'
-      ? 'unchanged'
-      : status === 'differs'
-        ? 'modified'
-        : 'removed';
+  const badgeType = BADGE_TYPE_BY_STATUS[status];
 
   return (
     <tr data-testid={`merge-review-field-${comparison.fieldName}`}>

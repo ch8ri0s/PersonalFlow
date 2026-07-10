@@ -323,4 +323,32 @@ export interface DuplicateDirectOperations {
     entityIds: string[];
     entityType: DuplicateEntityType;
   }) => Promise<ServiceResult<WireDuplicateGroup | null>>;
+
+  /**
+   * Pin a specific field value for an entity, overriding the read-time
+   * survivorship engine's ordering for that (entity, field) pair (Story
+   * 52.5's `FieldPinRepository` / `SurvivorshipService` "pin always wins"
+   * rule). For multi-value fields (emails, phones, tags) `value` is the
+   * single winning array item, not the whole array; for single-value
+   * fields it's the scalar winner.
+   *
+   * Channel: duplicate:pin-field
+   *
+   * Called via `duplicatePinClient` (not `duplicateDirectClient`) — see
+   * the comment on that export in ipc/clients.ts for why.
+   */
+  pinField: (params: {
+    entityId: string;
+    field: string;
+    value: unknown;
+  }) => Promise<ServiceResult<{ entityId: string; field: string }>>;
+
+  /**
+   * Remove a pin for (entityId, field), if any. No-op when unset.
+   * Channel: duplicate:unpin-field
+   */
+  unpinField: (params: {
+    entityId: string;
+    field: string;
+  }) => Promise<ServiceResult<{ entityId: string; field: string }>>;
 }

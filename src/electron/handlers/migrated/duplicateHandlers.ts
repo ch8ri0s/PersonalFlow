@@ -3,6 +3,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { DuplicateHandlerServices } from './duplicate-services.types';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
+import { FieldPinRepository } from '../../../repositories/FieldPinRepository';
 import {
   FindAllDuplicatesRequestSchema,
   FindAllDuplicatesResponseSchema,
@@ -14,6 +15,8 @@ import {
   MarkReviewedRequestSchema,
   DismissDuplicateRequestSchema,
   CreateManualGroupRequestSchema,
+  PinFieldRequestSchema,
+  UnpinFieldRequestSchema,
   type FindAllDuplicatesRequest,
   type FindDuplicatesForEntityRequest,
   type GetDuplicateGroupsRequest,
@@ -23,6 +26,8 @@ import {
   type MarkReviewedRequest,
   type DismissDuplicateRequest,
   type CreateManualGroupRequest,
+  type PinFieldRequest,
+  type UnpinFieldRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
 
 export function registerDuplicateHandlers(
@@ -545,6 +550,82 @@ export function registerDuplicateHandlers(
           success: false,
           error:
             error instanceof Error ? error.message : 'Failed to dismiss group',
+        };
+      }
+    },
+  });
+
+  // 9. PIN_FIELD - Pin a field value for survivorship (Story 52.6)
+  factory.register({
+    channel: 'duplicate:pin-field',
+    schema: PinFieldRequestSchema,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params: PinFieldRequest) => {
+      if (!services.db) {
+        logger.error('Database not available for duplicate:pin-field');
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      try {
+        new FieldPinRepository(services.db).pin(
+          params.entity_id,
+          params.field,
+          params.value
+        );
+
+        logger.debug('Pinned field', {
+          entity_id: params.entity_id,
+          field: params.field,
+        });
+
+        return { success: true };
+      } catch (error) {
+        logger.error('Error pinning field:', error as Error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to pin field',
+        };
+      }
+    },
+  });
+
+  // 10. UNPIN_FIELD - Remove a field pin (Story 52.6)
+  factory.register({
+    channel: 'duplicate:unpin-field',
+    schema: UnpinFieldRequestSchema,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params: UnpinFieldRequest) => {
+      if (!services.db) {
+        logger.error('Database not available for duplicate:unpin-field');
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      try {
+        new FieldPinRepository(services.db).unpin(
+          params.entity_id,
+          params.field
+        );
+
+        logger.debug('Unpinned field', {
+          entity_id: params.entity_id,
+          field: params.field,
+        });
+
+        return { success: true };
+      } catch (error) {
+        logger.error('Error unpinning field:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error ? error.message : 'Failed to unpin field',
         };
       }
     },

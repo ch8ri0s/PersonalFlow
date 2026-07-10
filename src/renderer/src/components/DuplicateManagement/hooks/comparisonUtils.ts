@@ -11,8 +11,10 @@ const isEmptyValue = (value: unknown): boolean =>
 /**
  * Value equality that handles array/object property values (emails, phones)
  * — strict equality on references would flag identical arrays as different.
+ * Exported for reuse by MergeReviewPanel's star-pick toggling, which needs
+ * to detect whether a clicked value is already the pinned pick for a field.
  */
-const valuesEqual = (a: unknown, b: unknown): boolean => {
+export const valuesEqual = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
   if (a && b && typeof a === 'object' && typeof b === 'object') {
     return JSON.stringify(a) === JSON.stringify(b);

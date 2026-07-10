@@ -368,7 +368,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
         (result.data!.errors as number)
     ).toBe(FIXTURE_SIZE);
     expect(result.data!.processing_time_ms).toBeGreaterThanOrEqual(0);
-    expect(entityCreatesOfType(mocks, 'Contact').length).toBe(FIXTURE_SIZE);
+    expect(entityCreatesOfType(mocks, 'Contact')).toHaveLength(FIXTURE_SIZE);
   });
 
   // 2. Entity + relation counts track the source data -----------------------
@@ -378,15 +378,15 @@ describe('AppleContactsSyncService — import behaviors', () => {
     const { mocks } = await runImport(contacts);
 
     // One Email/Phone entity per method, one relation per created entity.
-    expect(entityCreatesOfType(mocks, 'Email').length).toBe(expected.emails);
-    expect(entityCreatesOfType(mocks, 'Phone').length).toBe(expected.phones);
-    expect(relationsOfType(mocks, 'has_email').length).toBe(expected.emails);
-    expect(relationsOfType(mocks, 'has_phone').length).toBe(expected.phones);
+    expect(entityCreatesOfType(mocks, 'Email')).toHaveLength(expected.emails);
+    expect(entityCreatesOfType(mocks, 'Phone')).toHaveLength(expected.phones);
+    expect(relationsOfType(mocks, 'has_email')).toHaveLength(expected.emails);
+    expect(relationsOfType(mocks, 'has_phone')).toHaveLength(expected.phones);
 
     // One works_at per contact carrying an organization.
     const contactsWithOrg = contacts.filter((c) => c.organization).length;
-    expect(relationsOfType(mocks, 'works_at').length).toBe(contactsWithOrg);
-    expect(relationsOfType(mocks, 'works_at').length).toBe(expected.worksAt);
+    expect(relationsOfType(mocks, 'works_at')).toHaveLength(contactsWithOrg);
+    expect(relationsOfType(mocks, 'works_at')).toHaveLength(expected.worksAt);
   });
 
   // 3. Field mapping + relation endpoints + multiple methods ----------------
@@ -432,7 +432,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
 
     // Email entities: label → type mapping, address + source
     const emailCreates = entityCreatesOfType(mocks, 'Email');
-    expect(emailCreates.length).toBe(3);
+    expect(emailCreates).toHaveLength(3);
     expect(emailCreates.map((c: any[]) => c[1].type).sort()).toEqual([
       'home',
       'other',
@@ -443,14 +443,14 @@ describe('AppleContactsSyncService — import behaviors', () => {
 
     // Phone entity: mobile mapping
     const phoneCreates = entityCreatesOfType(mocks, 'Phone');
-    expect(phoneCreates.length).toBe(1);
+    expect(phoneCreates).toHaveLength(1);
     expect(phoneCreates[0][1].type).toBe('mobile');
 
     // Relation counts + endpoint shapes
-    expect(relationsOfType(mocks, 'has_email').length).toBe(3);
-    expect(relationsOfType(mocks, 'has_phone').length).toBe(1);
+    expect(relationsOfType(mocks, 'has_email')).toHaveLength(3);
+    expect(relationsOfType(mocks, 'has_phone')).toHaveLength(1);
     const worksAt = relationsOfType(mocks, 'works_at');
-    expect(worksAt.length).toBe(1);
+    expect(worksAt).toHaveLength(1);
     expect(worksAt[0][0].properties.is_current).toBe(true);
     expect(worksAt[0][0].properties.job_title).toBe('Engineer');
 
@@ -471,7 +471,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
     expect(result.success).toBe(true);
     expect(result.data!.total_processed).toBe(DEFAULT_BATCH_SIZE + 1);
     expect(result.data!.created).toBe(DEFAULT_BATCH_SIZE + 1);
-    expect(entityCreatesOfType(mocks, 'Contact').length).toBe(
+    expect(entityCreatesOfType(mocks, 'Contact')).toHaveLength(
       DEFAULT_BATCH_SIZE + 1
     );
   });
@@ -515,8 +515,8 @@ describe('AppleContactsSyncService — import behaviors', () => {
     });
 
     // Only the first 'Acme Corp' creates a Company; the second reuses it.
-    expect(entityCreatesOfType(mocks, 'Company').length).toBe(1);
-    expect(relationsOfType(mocks, 'works_at').length).toBe(2);
+    expect(entityCreatesOfType(mocks, 'Company')).toHaveLength(1);
+    expect(relationsOfType(mocks, 'works_at')).toHaveLength(2);
   });
 
   // 6. works_at skip + relationExists return-type shapes --------------------
@@ -540,7 +540,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
         configure: (m) =>
           m.relationshipService.relationExists.mockResolvedValue(value),
       });
-      expect(relationsOfType(mocks, 'works_at').length).toBe(expected);
+      expect(relationsOfType(mocks, 'works_at')).toHaveLength(expected);
     }
   });
 
@@ -575,9 +575,9 @@ describe('AppleContactsSyncService — import behaviors', () => {
     const linked = await runImport([contact], {
       configure: (m) => m.db.db.prepare.mockReturnValue(existingEmailRow()),
     });
-    expect(entityCreatesOfType(linked.mocks, 'Email').length).toBe(0);
+    expect(entityCreatesOfType(linked.mocks, 'Email')).toHaveLength(0);
     const linkRelations = relationsOfType(linked.mocks, 'has_email');
-    expect(linkRelations.length).toBe(1);
+    expect(linkRelations).toHaveLength(1);
     expect(linkRelations[0][0].to).toBe('existing-email-entity');
 
     // relationExists true → skip the relation entirely.
@@ -587,7 +587,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
         m.relationshipService.relationExists.mockResolvedValue(true);
       },
     });
-    expect(relationsOfType(skipped.mocks, 'has_email').length).toBe(0);
+    expect(relationsOfType(skipped.mocks, 'has_email')).toHaveLength(0);
   });
 
   // 8. Error isolation — a failing syncContactMethods must not abort ---------
@@ -634,7 +634,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
 
     // Company relation still created for the failing contact.
     const worksAt = relationsOfType(mocks, 'works_at');
-    expect(worksAt.length).toBe(2);
+    expect(worksAt).toHaveLength(2);
     expect(
       worksAt.some((c: any[]) => c[0].properties.job_title === 'Tester')
     ).toBe(true);
@@ -726,7 +726,7 @@ describe('AppleContactsSyncService — import behaviors', () => {
       { id: 'apple-no-methods', first_name: 'No', last_name: 'Methods' },
     ]);
     expect(noMethods.result.data!.total_processed).toBe(1);
-    expect(entityCreatesOfType(noMethods.mocks, 'Email').length).toBe(0);
+    expect(entityCreatesOfType(noMethods.mocks, 'Email')).toHaveLength(0);
 
     // Address-only methods are ignored (no Email/Phone entities).
     const addressOnly = await runImport([
@@ -744,8 +744,8 @@ describe('AppleContactsSyncService — import behaviors', () => {
         ],
       },
     ]);
-    expect(entityCreatesOfType(addressOnly.mocks, 'Email').length).toBe(0);
-    expect(entityCreatesOfType(addressOnly.mocks, 'Phone').length).toBe(0);
+    expect(entityCreatesOfType(addressOnly.mocks, 'Email')).toHaveLength(0);
+    expect(entityCreatesOfType(addressOnly.mocks, 'Phone')).toHaveLength(0);
 
     // Empty import.
     const empty = await runImport([]);

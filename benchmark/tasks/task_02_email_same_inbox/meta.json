@@ -1,0 +1,10 @@
+{
+  "id": "task_02_email_same_inbox",
+  "title": "Add EmailNormalizer.isSameInbox()",
+  "difficulty": "easy",
+  "weight": 1,
+  "kind": "feature-add",
+  "editable_files": ["Email.ts"],
+  "test_files": ["Email.test.ts"],
+  "source_of_truth": "src/shared/matching/normalize/Email.ts"
+}

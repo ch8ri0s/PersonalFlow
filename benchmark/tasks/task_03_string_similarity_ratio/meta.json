@@ -1,0 +1,10 @@
+{
+  "id": "task_03_string_similarity_ratio",
+  "title": "Add case-insensitive similarityRatio / isMatch",
+  "difficulty": "easy",
+  "weight": 1,
+  "kind": "feature-add",
+  "editable_files": ["StringSimilarityHelper.ts"],
+  "test_files": ["StringSimilarityHelper.test.ts"],
+  "source_of_truth": "src/services/kg/search/helpers/StringSimilarityHelper.ts"
+}

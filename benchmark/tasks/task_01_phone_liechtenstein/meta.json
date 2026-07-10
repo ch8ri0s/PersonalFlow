@@ -1,0 +1,10 @@
+{
+  "id": "task_01_phone_liechtenstein",
+  "title": "Add Liechtenstein (+423) support to PhoneNormalizer",
+  "difficulty": "easy",
+  "weight": 1,
+  "kind": "gap-fix",
+  "editable_files": ["Phone.ts"],
+  "test_files": ["Phone.test.ts"],
+  "source_of_truth": "src/shared/matching/normalize/Phone.ts"
+}

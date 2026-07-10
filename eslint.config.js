@@ -14,6 +14,11 @@ export default [
     ignores: [
       'apps/**',
       'tests/fixtures/entity-import-guard/**',
+      // Model-benchmark tree: task fixtures (frozen copies of source files +
+      // reference solutions + hidden tests) and standalone harness scripts are
+      // deliberately outside the main TypeScript project and must not be linted
+      // or type-checked as project source.
+      'benchmark/**',
       // Stryker mutation-testing sandbox + reports (full repo copies —
       // ESLint flat config does not read .gitignore)
       '.stryker-tmp/**',

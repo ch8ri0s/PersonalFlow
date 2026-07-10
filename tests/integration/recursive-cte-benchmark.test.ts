@@ -19,6 +19,10 @@ describe('Recursive CTE Performance Benchmark', () => {
         prepare: vi.fn().mockReturnValue(mockPreparedStmt),
         transaction: vi.fn().mockImplementation((fn) => fn()),
       },
+      // IDatabaseAccess.prepare is a top-level method — RelationshipNetworkService
+      // calls this.db.prepare() directly, not this.db.db.prepare(). Delegate to
+      // the nested db.prepare mock so call-count assertions on it still work.
+      prepare: vi.fn((sql: string) => (mockDb as any).db.prepare(sql)),
       isConnected: vi.fn().mockReturnValue(true),
       initialize: vi.fn().mockResolvedValue(undefined),
       close: vi.fn().mockResolvedValue(undefined),

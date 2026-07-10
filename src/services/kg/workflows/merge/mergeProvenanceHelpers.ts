@@ -7,6 +7,10 @@ import {
 } from '../deduplication/merge/GoldenRecordBuilder';
 import type { FieldProvenanceRepository } from '../../../../repositories/FieldProvenanceRepository';
 import { toMergeSource } from '../../../../types/merge-source';
+import { SurvivorshipService } from '../survivorship/SurvivorshipService';
+import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
+import { logger } from '../../../../utils/logger';
 
 const VALID_RECORD_SOURCES = new Set<RecordSource>([
   'manual',
@@ -26,7 +30,7 @@ function entitiesToMergeCandidates(entities: Entity[]): MergeCandidate[] {
   }));
 }
 
-export function writeProvenanceFromMerge(
+function writeProvenanceFromGoldenRecordBuilder(
   repo: FieldProvenanceRepository,
   entityId: string,
   entities: Entity[]
@@ -47,4 +51,75 @@ export function writeProvenanceFromMerge(
       })
     )
   );
+}
+
+export interface WriteProvenanceFromMergeDeps {
+  /**
+   * Story 52.5 Phase B: when provided, and the merged entity has raw
+   * `contact_source_records` rows, the survivorship engine decides
+   * provenance instead of GoldenRecordBuilder. The helper builds its own
+   * `ContactSourceRecordRepository` + `SurvivorshipService` from this
+   * handle so the `EntityMergeService` call site stays a one-liner.
+   */
+  db?: IDatabaseAccess;
+  /** Fallback properties for fields the golden view has no candidates for. */
+  existingProperties?: Record<string, unknown>;
+}
+
+/**
+ * Attempts the Story 52.5 survivorship-decided provenance path when the
+ * merged entity has raw `contact_source_records` rows. Returns `true` when
+ * it wrote provenance (caller should skip the GoldenRecordBuilder path),
+ * `false` when there's nothing to delegate to (no db wired, or no records)
+ * or a lookup itself failed — in every `false` case the caller falls back
+ * to the pre-52.5 GoldenRecordBuilder path so merge golden masters keep
+ * working unchanged.
+ */
+function tryWriteProvenanceFromSurvivorship(
+  repo: FieldProvenanceRepository,
+  entityId: string,
+  deps: WriteProvenanceFromMergeDeps
+): boolean {
+  if (!deps.db) return false;
+  try {
+    const records = new ContactSourceRecordRepository(deps.db).getByEntity(
+      entityId
+    );
+    if (records.length === 0) return false;
+
+    const { provenance } = new SurvivorshipService().computeGoldenView(
+      entityId,
+      records,
+      { existingProperties: deps.existingProperties ?? {} }
+    );
+    repo.upsertBatch(
+      entityId,
+      provenance.map((p) => ({
+        field: p.field,
+        source: p.source,
+        confidence: p.confidence,
+        set_at: p.setAt,
+      }))
+    );
+    return true;
+  } catch (error) {
+    logger.warn(
+      'writeProvenanceFromMerge: survivorship delegation failed, falling back to GoldenRecordBuilder',
+      {
+        entityId,
+        error: error instanceof Error ? error.message : String(error),
+      }
+    );
+    return false;
+  }
+}
+
+export function writeProvenanceFromMerge(
+  repo: FieldProvenanceRepository,
+  entityId: string,
+  entities: Entity[],
+  deps: WriteProvenanceFromMergeDeps = {}
+): void {
+  if (tryWriteProvenanceFromSurvivorship(repo, entityId, deps)) return;
+  writeProvenanceFromGoldenRecordBuilder(repo, entityId, entities);
 }

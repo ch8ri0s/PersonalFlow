@@ -753,11 +753,6 @@
       "count": 4
     }
   },
-  "src/services/kg/EntityProjectionService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 3
-    }
-  },
   "src/services/kg/EntityServiceFacade.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1

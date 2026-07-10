@@ -18,6 +18,7 @@ export {
   type FsFieldWeights,
   type FsEmbeddingField,
   type FellegiSunterConfig,
+  type SurvivorshipConfig,
   type DeduplicationConfig,
   DEFAULT_DEDUP_CONFIG,
   validateWeightsSum,

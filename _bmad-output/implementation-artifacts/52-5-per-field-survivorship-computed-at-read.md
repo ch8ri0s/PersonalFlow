@@ -1,6 +1,6 @@
 # Story 52.5: Per-Field Survivorship Computed at Read
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -128,3 +128,17 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 ### Completion Notes List
 
 ### File List
+
+### Dev Agent Record — COMPLETE (Phase A + Phase B)
+
+**Both phases shipped + verified. (Phase A engine was committed first under a usage limit; Phase B — read-path overlay + provenance unification — completed after the limit reset.)**
+
+- **Phase A done (this commit):** `FieldStrategyRegistry` + `single`/`multi`/`manual` strategies (source_priority `manual>apple_contacts>linkedin>gmail` + `observed_at` recency tiebreak; union demote-not-drop; manual needs-manual), `contact_field_pins` table + `FieldPinRepository` (pin always-wins), `survivorship` config, and the pure `SurvivorshipService.computeGoldenView(entityId, sourceRecords, {existingProperties, pins})` with the **no-source-records fallback** (empty → existingProperties untouched, never blanks a contact). typecheck clean; 52 engine tests green (AC1, AC2, AC6, AC7 at the engine level). Design: `docs/05-implementation/2026-07-09-survivorship-at-read-design.md`.
+- **Phase B remaining (next session):** wire `computeGoldenView` into `EntityProjectionService` read overlay (with fallback); unify provenance (write `entity_field_provenance` in the same op at the create/manual-edit taps — AC4/AC5); delegate merge provenance (`mergeProvenanceHelpers`) to survivorship when source records exist; wire deps in the composition roots; read-path + provenance regression. A partial Phase B was reverted (it left an incomplete `EntityMergeService`/`mergeProvenanceHelpers` edit) to keep this commit clean.
+
+### Phase B — done
+
+- **Read overlay (AC3/AC8):** `EntityProjectionService` overlays `SurvivorshipService.computeGoldenView().values` onto `properties` before `transformEntityToContact` when the contact has source records; **falls back to `properties` unchanged when it has none** (try/catch → unchanged on error). Flat Contact shape identical.
+- **Provenance unified on normal writes (AC4/AC5):** the create-tap (`ContactWorkflowFacade.recordCreateSourceRecord`) and manual-edit tap (`entityHandlers.writeManualSourceRecord`) now also `FieldProvenanceRepository.upsertBatch` the survivorship-decided provenance in the same op — provenance on every write, not just merges. `entity_field_provenance.source` == the displayed value's source (UU-5 fixed).
+- **Merge delegation (AC4):** `writeProvenanceFromMerge` delegates to survivorship when the entity has source records (uses `observed_at`), else keeps the legacy `GoldenRecordBuilder` path (merge golden-masters preserved).
+- Deps wired in the composition roots. **Verified:** typecheck + eslint clean; 83 unit + 84 integration tests green (read overlay, provenance, merge, handlers, contact reads). Follow-up (design doc): retire `GoldenRecordBuilder`/`mergeProperties` fully; materialized-cache if read-time proves slow at scale.

@@ -24,6 +24,8 @@
 import type { EntityProjectionService } from '../../../services/kg/EntityProjectionService';
 import type { ObservationRepository } from '../../../repositories/ObservationRepository';
 import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import type { SurvivorshipService } from '../../../services/kg/workflows/survivorship/SurvivorshipService';
 
 export interface EntityHandlerServices {
   /**
@@ -68,4 +70,19 @@ export interface EntityHandlerServices {
    * caller's update still succeeds.
    */
   contactSourceRecordRepository?: ContactSourceRecordRepository | null;
+  /**
+   * Field-provenance writer used by `kg:entity:update` for Contact
+   * entities — Story 52.5 Phase B: after a successful manual field edit,
+   * records which source decided each field so the displayed value and its
+   * provenance row can never disagree (AC4/AC5). Optional/nullable: when
+   * unwired (or `survivorshipService` is unwired), the handler silently
+   * skips the write and logs at warn level.
+   */
+  fieldProvenanceRepository?: FieldProvenanceRepository | null;
+  /**
+   * Read-time per-field survivorship engine — Story 52.5 Phase B. Paired
+   * with `contactSourceRecordRepository` + `fieldProvenanceRepository` to
+   * compute the golden view for the provenance write above.
+   */
+  survivorshipService?: SurvivorshipService | null;
 }

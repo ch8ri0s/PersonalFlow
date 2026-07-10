@@ -278,6 +278,33 @@ export const duplicateDirectClient =
   );
 
 /**
+ * Duplicate Pin Client (Story 52.6)
+ *
+ * Direct access to `window.kg.duplicate.pinField` / `.unpinField`. This is
+ * a *separate* client from `duplicateDirectClient` above because it needs
+ * the opposite transform setting: `pinField`/`unpinField` accept camelCase
+ * params (`{ entityId, field, value }`) directly on the preload function —
+ * the same "camelCase JS signature, snake_case wire payload built
+ * internally" pattern as `createManualGroup`. Routing this call through
+ * `duplicateConfig` (transformToSnakeCase: true) would rewrite `entityId`
+ * to `entity_id` *before* it ever reaches the preload's own destructuring,
+ * silently dropping the argument — the exact class of bug already on record
+ * for `findAll`'s `entityType`/`similarityThreshold` params on this same
+ * shared client (see the comment above). `value` also travels verbatim:
+ * for multi-value fields it can be a nested object (an email/phone entry)
+ * whose keys must not be rewritten.
+ */
+const duplicatePinConfig: IPCClientConfig = {
+  debug: process.env.NODE_ENV === 'development',
+  transformToSnakeCase: false,
+  transformToCamelCase: false,
+};
+
+export const duplicatePinClient = createDirectIPCClient<
+  Pick<DuplicateDirectOperations, 'pinField' | 'unpinField'>
+>('duplicate', duplicatePinConfig);
+
+/**
  * Merge IPC Client
  *
  * Provides type-safe access to all merge operations.

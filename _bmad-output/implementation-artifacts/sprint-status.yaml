@@ -493,7 +493,7 @@ development_status:
   52-3-explainable-fellegi-sunter-matcher: review
   52-4-one-dedup-engine-one-threshold-source-embeddings-decided: review
   52-5-per-field-survivorship-computed-at-read: review
-  52-6-merge-review-panel-reasons-and-star-picks: ready-for-dev
+  52-6-merge-review-panel-reasons-and-star-picks: review
   52-7-corpus-migration-and-historical-dedup-sweep: ready-for-dev
   epic-52-retrospective: optional
 

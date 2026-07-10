@@ -2280,7 +2280,29 @@
       "allReviewed": "All Duplicates Reviewed",
       "summary": "{{merges}} merges, {{skipped}} skipped",
       "empty": "(empty)",
-      "moreFields": "+{{count}} more"
+      "moreFields": "+{{count}} more",
+      "mergePanel": {
+        "title": "Review Match",
+        "whyFlagged": "Here's why this pair was flagged as a potential duplicate",
+        "tableCaption": "Field-by-field breakdown of why this pair was flagged, with both records' values",
+        "fieldColumn": "Field",
+        "matchColumn": "Match",
+        "agrees": "Agrees",
+        "differs": "Differs",
+        "missing": "Missing",
+        "matchStrength": "{{percent}}% match",
+        "setPrimary": "Mark \"{{value}}\" as primary",
+        "primary": "Primary",
+        "confirm": "Confirm & Merge",
+        "dismiss": "Not a Duplicate",
+        "actionsLabel": "Merge review actions",
+        "insufficientEntities": "This duplicate group does not have enough entities to review.",
+        "errors": {
+          "mergeFailed": "Failed to merge these records",
+          "pinFailed": "The records were merged, but one or more primary picks failed to save",
+          "dismissFailed": "Failed to dismiss this duplicate pair"
+        }
+      }
     },
     "mergeDialog": {
       "title": "Potential Duplicate Contact Detected",

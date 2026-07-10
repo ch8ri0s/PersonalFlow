@@ -6,12 +6,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerDuplicateHandlers } from '../../../src/electron/handlers/migrated/duplicateHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-import type { Services } from '../../../src/types/services';
+// Story 52.6 — swapped from '../../../src/types/services' (aggregate.types,
+// db: DatabaseService) to serviceManager's Services (db: IDatabaseAccess),
+// matching what registerHandlers.ts actually passes and the precedent set
+// by suggestionHandlers.test.ts. DuplicateHandlerServices.db now requires
+// IDatabaseAccess (FieldPinRepository's constructor param), which the
+// aggregate DatabaseService type doesn't structurally satisfy.
+import type { Services } from '../../../src/types/serviceManager';
 
 describe('Duplicate IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockServices: Services;
   let registeredHandlers: Map<string, any>;
+  let mockPreparedStatement: { run: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
@@ -27,6 +34,11 @@ describe('Duplicate IPC Handlers', () => {
       getMetrics: vi.fn(),
       resetMetrics: vi.fn(),
     } as any;
+
+    // Story 52.6 — FieldPinRepository.pin/unpin call `db.prepare(sql).run(...)`
+    // synchronously; a minimal prepare/run stub is enough for the handler
+    // (real repository logic runs, only the SQL execution is faked).
+    mockPreparedStatement = { run: vi.fn() };
 
     // Create mock services
     mockServices = {
@@ -44,6 +56,9 @@ describe('Duplicate IPC Handlers', () => {
       kgEntityService: {
         getEntity: vi.fn(),
       },
+      db: {
+        prepare: vi.fn().mockReturnValue(mockPreparedStatement),
+      },
     } as any;
 
     // Register handlers
@@ -51,95 +66,38 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 9 duplicate handlers', () => {
+    it('should register all 11 duplicate handlers', () => {
       // Story 4.1's run-scan / check-single / get-suggestions handlers
       // were removed (preload never exposed them; underlying service is
       // still consumed in-process by ContactCreationWorkflow + MCP).
-      expect(factory.register).toHaveBeenCalledTimes(9);
+      // Story 52.6 added duplicate:pin-field / duplicate:unpin-field
+      // (9 + 2 = 11).
+      expect(factory.register).toHaveBeenCalledTimes(11);
     });
 
-    it('should register duplicate:find-all handler', () => {
-      expect(registeredHandlers.has('duplicate:find-all')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-all');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:find-for-entity handler', () => {
-      expect(registeredHandlers.has('duplicate:find-for-entity')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-for-entity');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-groups handler', () => {
-      expect(registeredHandlers.has('duplicate:get-groups')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-groups');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-group handler', () => {
-      expect(registeredHandlers.has('duplicate:get-group')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-manual-group handler', () => {
-      expect(registeredHandlers.has('duplicate:create-manual-group')).toBe(
-        true
-      );
-      const handler = registeredHandlers.get('duplicate:create-manual-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 30,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-batch handler', () => {
-      expect(registeredHandlers.has('duplicate:create-batch')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:create-batch');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-batch-queue handler', () => {
-      expect(registeredHandlers.has('duplicate:get-batch-queue')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-batch-queue');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:mark-reviewed handler', () => {
-      expect(registeredHandlers.has('duplicate:mark-reviewed')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:mark-reviewed');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:dismiss handler', () => {
-      expect(registeredHandlers.has('duplicate:dismiss')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:dismiss');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
+    it.each<[string, number]>([
+      ['duplicate:find-all', 20],
+      ['duplicate:find-for-entity', 100],
+      ['duplicate:get-groups', 200],
+      ['duplicate:get-group', 200],
+      ['duplicate:create-manual-group', 30],
+      ['duplicate:create-batch', 10],
+      ['duplicate:get-batch-queue', 200],
+      ['duplicate:mark-reviewed', 100],
+      ['duplicate:dismiss', 100],
+      ['duplicate:pin-field', 200],
+      ['duplicate:unpin-field', 200],
+    ])(
+      'should register %s handler with a %i req/min rate limit',
+      (channel, maxRequests) => {
+        expect(registeredHandlers.has(channel)).toBe(true);
+        const handler = registeredHandlers.get(channel);
+        expect(handler.rateLimit).toEqual({
+          maxRequests,
+          windowMs: 60000,
+        });
+      }
+    );
   });
 
   describe('duplicate:find-all Handler', () => {
@@ -618,6 +576,117 @@ describe('Duplicate IPC Handlers', () => {
       expect(result).toEqual({
         success: false,
         error: 'Dismissal failed',
+      });
+    });
+  });
+
+  describe('duplicate:pin-field Handler', () => {
+    it('should pin a field via FieldPinRepository', async () => {
+      const handler = registeredHandlers.get('duplicate:pin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+        value: 'Acme Corp',
+      });
+
+      expect(result).toEqual({ success: true });
+      expect(mockServices.db!.prepare).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO contact_field_pins')
+      );
+      expect(mockPreparedStatement.run).toHaveBeenCalledWith(
+        'entity-123',
+        'company',
+        JSON.stringify('Acme Corp'),
+        expect.any(Number)
+      );
+    });
+
+    it('should return SERVICE_UNAVAILABLE when db is not ready', async () => {
+      const servicesWithoutDb = { ...mockServices, db: null } as any;
+      registerDuplicateHandlers(factory, servicesWithoutDb);
+
+      const handler = registeredHandlers.get('duplicate:pin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+        value: 'Acme Corp',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Database not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('should return a ServiceResult error when the repository throws', async () => {
+      mockPreparedStatement.run.mockImplementation(() => {
+        throw new Error('DB write failed');
+      });
+
+      const handler = registeredHandlers.get('duplicate:pin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+        value: 'Acme Corp',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'DB write failed',
+      });
+    });
+  });
+
+  describe('duplicate:unpin-field Handler', () => {
+    it('should unpin a field via FieldPinRepository', async () => {
+      const handler = registeredHandlers.get('duplicate:unpin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+      });
+
+      expect(result).toEqual({ success: true });
+      expect(mockServices.db!.prepare).toHaveBeenCalledWith(
+        expect.stringContaining('DELETE FROM contact_field_pins')
+      );
+      expect(mockPreparedStatement.run).toHaveBeenCalledWith(
+        'entity-123',
+        'company'
+      );
+    });
+
+    it('should return SERVICE_UNAVAILABLE when db is not ready', async () => {
+      const servicesWithoutDb = { ...mockServices, db: null } as any;
+      registerDuplicateHandlers(factory, servicesWithoutDb);
+
+      const handler = registeredHandlers.get('duplicate:unpin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'Database not available',
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('should return a ServiceResult error when the repository throws', async () => {
+      mockPreparedStatement.run.mockImplementation(() => {
+        throw new Error('DB write failed');
+      });
+
+      const handler = registeredHandlers.get('duplicate:unpin-field');
+      const result = await handler.handler({
+        entity_id: 'entity-123',
+        field: 'company',
+      });
+
+      expect(result).toEqual({
+        success: false,
+        error: 'DB write failed',
       });
     });
   });

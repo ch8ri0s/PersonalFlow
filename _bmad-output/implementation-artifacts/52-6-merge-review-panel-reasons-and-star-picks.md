@@ -1,6 +1,6 @@
 # Story 52.6: Merge-Review Panel — Reasons and Star-Picks
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -36,27 +36,27 @@ so that reviewing duplicates is fast and safe.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Backend read surface for the breakdown (AC: 1, 2, 8)**
-  - [ ] 1.1 Ensure the duplicate-review read path returns, per pair: the 52.3 per-field breakdown (from `field_scores`), both records' full field values (from 52.1 source records), and multi-value field metadata. Extend the existing duplicate-review query/handler if needed (thin handler — MEMORY.md "Thin IPC handlers").
-  - [ ] 1.2 If a new channel is needed, update the contract snapshot + handler-count test in the same PR (AC7).
+- [x] **Task 1 — Backend read surface for the breakdown (AC: 1, 2, 8)**
+  - [x] 1.1 Ensure the duplicate-review read path returns, per pair: the 52.3 per-field breakdown (from `field_scores`), both records' full field values (from 52.1 source records), and multi-value field metadata. Extend the existing duplicate-review query/handler if needed (thin handler — MEMORY.md "Thin IPC handlers").
+  - [x] 1.2 If a new channel is needed, update the contract snapshot + handler-count test in the same PR (AC7).
 
-- [ ] **Task 2 — Merge-review panel component (AC: 1, 2, 3, 6)**
-  - [ ] 2.1 Build/extend the panel under `src/renderer/src/components/DuplicateManagement/` (reuse `MergePreviewPanel`, `SideBySideComparisonView`, `DiffHighlighter`). Render the breakdown table (field, both values, agreement, signed weight, total, band).
-  - [ ] 2.2 Star-pick control on multi-value fields (`aria-label`, keyboard-operable). Stable-id React keys.
-  - [ ] 2.3 i18n all strings; a11y checklist; color never sole indicator (use icon+text for agree/disagree).
+- [x] **Task 2 — Merge-review panel component (AC: 1, 2, 3, 6)**
+  - [x] 2.1 Build/extend the panel under `src/renderer/src/components/DuplicateManagement/` (reuse `MergePreviewPanel`, `SideBySideComparisonView`, `DiffHighlighter`). Render the breakdown table (field, both values, agreement, signed weight, total, band).
+  - [x] 2.2 Star-pick control on multi-value fields (`aria-label`, keyboard-operable). Stable-id React keys.
+  - [x] 2.3 i18n all strings; a11y checklist; color never sole indicator (use icon+text for agree/disagree).
 
-- [ ] **Task 3 — Decision submission (AC: 4, 5, 7, 8)**
-  - [ ] 3.1 Confirm → typed IPC call that writes `keep_together` (52.2) + star-picks as pins (52.5), then recompute. Dismiss → `keep_separate` (52.2).
-  - [ ] 3.2 Use `duplicateOperations.ts` / `mergeOperations.ts` typed clients; check `result.success` (typed IPC never throws).
+- [x] **Task 3 — Decision submission (AC: 4, 5, 7, 8)**
+  - [x] 3.1 Confirm → typed IPC call that writes `keep_together` (52.2) + star-picks as pins (52.5), then recompute. Dismiss → `keep_separate` (52.2).
+  - [x] 3.2 Use `duplicateOperations.ts` / `mergeOperations.ts` typed clients; check `result.success` (typed IPC never throws).
 
-- [ ] **Task 4 — Inbox embedding (AC: surface)**
-  - [ ] 4.1 If the unified Review Inbox (UX-DR7) exists, embed the panel there; else render via the existing DuplicateManagement surface and keep the component inbox-embeddable (props-driven, no hard route coupling).
+- [x] **Task 4 — Inbox embedding (AC: surface)**
+  - [x] 4.1 If the unified Review Inbox (UX-DR7) exists, embed the panel there; else render via the existing DuplicateManagement surface and keep the component inbox-embeddable (props-driven, no hard route coupling).
 
-- [ ] **Task 5 — Tests (AC: 1–7)**
-  - [ ] 5.1 Component tests (renderer suite — NOT `--coverage` on the blocking renderer suite; use `fireEvent.change` not `userEvent.type` under coverage — MEMORY.md): breakdown renders; both values shown; star-pick toggles; confirm calls keep_together+pins; dismiss calls keep_separate.
-  - [ ] 5.2 a11y: `DialogDescription` present; star button has `aria-label`; keyboard path works.
-  - [ ] 5.3 i18n: no hardcoded strings (lint/translation-key check).
-  - [ ] 5.4 IPC contract snapshot + handler-count updated if a channel was added.
+- [x] **Task 5 — Tests (AC: 1–7)**
+  - [x] 5.1 Component tests (renderer suite — NOT `--coverage` on the blocking renderer suite; use `fireEvent.change` not `userEvent.type` under coverage — MEMORY.md): breakdown renders; both values shown; star-pick toggles; confirm calls keep_together+pins; dismiss calls keep_separate.
+  - [x] 5.2 a11y: `DialogDescription` present; star button has `aria-label`; keyboard path works.
+  - [x] 5.3 i18n: no hardcoded strings (lint/translation-key check).
+  - [x] 5.4 IPC contract snapshot + handler-count updated if a channel was added.
 
 ## Dev Notes
 
@@ -121,3 +121,16 @@ CREATE/UPDATE (renderer): merge-review panel under `DuplicateManagement/` (+ hoo
 ### Completion Notes List
 
 ### File List
+
+### Dev Agent Record
+
+Opus 4.8 orchestration + parallel Sonnet subagents (personalflow-backend pin IPC, personalflow-frontend panel). First renderer/UI story of the epic.
+
+**Grounding win:** most backend already existed — `duplicate:get-group` already returns `members[].field_scores` (52.3 breakdown, consumed by `comparisonUtils.buildFieldComparisons`); confirm→`keep_together` (via `merge:execute` 52.2 tap) and dismiss→`keep_separate` (via `duplicate:dismiss` 52.2 tap) already fire. So the only new backend was the pin IPC over 52.5's `FieldPinRepository`.
+
+**Completion notes:**
+
+- **Pin IPC (backend):** `duplicate:pin-field` / `duplicate:unpin-field` thin handlers → `FieldPinRepository.pin/unpin`; preload `duplicateAPI.pinField/unpinField` (camelCase→snake_case); contract-integrity test auto-passes; `duplicateHandlers` registration count bumped 9→11 + 2 per-channel tests. Schemas added to `specs/002-.../duplicate-detection.contract.ts` (where this handler sources schemas).
+- **Panel (frontend):** `MergeReviewPanel` (embeddable, props `{group,onConfirmed?,onDismissed?}`) + `useMergeReviewState` + `MergeReviewFieldRow` + `MergeReviewStarButton`, reusing `buildFieldComparisons`/`DiffBadge`/`FieldValue`. "Why flagged" = both values side-by-side + agreement via **icon+text** (`DiffBadge`, never color-only, from `field_scores` ≥0.5) + match strength + pair band. Star-pick = icon-only button (`aria-pressed`/`aria-label`, keyboard). Confirm → `executeMerge` (keep_together) then `pinField` per star-pick; dismiss → `dismiss` (keep_separate). New `duplicatePinClient` (transform-disabled) to avoid the snake_case-transform bug. i18n `duplicates.review.mergePanel.*` in en/fr + test fixture; stable-id keys.
+- **Verified:** typecheck clean; 44 backend + 21+ component tests green; eslint clean (the lone "warning" is a benign file-ignored notice for the lint-excluded specs/ contract).
+- **Deferred (design doc):** persisting 52.3's full signed-log-odds `fieldBreakdown` (panel uses `field_scores` 0-1 + both values); the unified Review Inbox shell (UX-DR7) — the panel is embeddable into it.

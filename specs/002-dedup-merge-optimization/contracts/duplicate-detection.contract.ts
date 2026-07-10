@@ -291,6 +291,42 @@ export const CreateManualGroupResponseSchema = z.object({
   error: z.string().optional(),
 });
 
+/**
+ * duplicate:pin-field
+ *
+ * Story 52.6 — pin a field's current value for (entity_id, field) so the
+ * survivorship engine's "pin always wins" rule treats it as authoritative.
+ * Thin passthrough to FieldPinRepository.pin().
+ */
+export const PinFieldRequestSchema = z.object({
+  entity_id: z.string(),
+  field: z.string(),
+  value: z.unknown(),
+});
+
+export const PinFieldResponseSchema = z.object({
+  success: z.boolean(),
+  error: z.string().optional(),
+  code: z.string().optional(),
+});
+
+/**
+ * duplicate:unpin-field
+ *
+ * Story 52.6 — remove a previously pinned (entity_id, field). Thin
+ * passthrough to FieldPinRepository.unpin().
+ */
+export const UnpinFieldRequestSchema = z.object({
+  entity_id: z.string(),
+  field: z.string(),
+});
+
+export const UnpinFieldResponseSchema = z.object({
+  success: z.boolean(),
+  error: z.string().optional(),
+  code: z.string().optional(),
+});
+
 // ============================================================================
 // TypeScript Types (inferred from Zod schemas)
 // ============================================================================
@@ -353,6 +389,12 @@ export type CreateManualGroupResponse = z.infer<
   typeof CreateManualGroupResponseSchema
 >;
 
+export type PinFieldRequest = z.infer<typeof PinFieldRequestSchema>;
+export type PinFieldResponse = z.infer<typeof PinFieldResponseSchema>;
+
+export type UnpinFieldRequest = z.infer<typeof UnpinFieldRequestSchema>;
+export type UnpinFieldResponse = z.infer<typeof UnpinFieldResponseSchema>;
+
 // ============================================================================
 // IPC Channel Names
 // ============================================================================
@@ -367,4 +409,6 @@ export const DUPLICATE_CHANNELS = {
   MARK_REVIEWED: 'duplicate:mark-reviewed',
   DISMISS: 'duplicate:dismiss',
   CREATE_MANUAL_GROUP: 'duplicate:create-manual-group',
+  PIN_FIELD: 'duplicate:pin-field',
+  UNPIN_FIELD: 'duplicate:unpin-field',
 } as const;

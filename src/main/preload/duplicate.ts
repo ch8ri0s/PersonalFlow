@@ -72,4 +72,15 @@ export const duplicateAPI = {
     }),
   dismiss: (groupId: string) =>
     ipcRenderer.invoke('duplicate:dismiss', { group_id: groupId }),
+  pinField: (params: { entityId: string; field: string; value: unknown }) =>
+    ipcRenderer.invoke('duplicate:pin-field', {
+      entity_id: params.entityId,
+      field: params.field,
+      value: params.value,
+    }),
+  unpinField: (params: { entityId: string; field: string }) =>
+    ipcRenderer.invoke('duplicate:unpin-field', {
+      entity_id: params.entityId,
+      field: params.field,
+    }),
 };

@@ -2275,7 +2275,29 @@
       "allReviewed": "Tous les doublons examinés",
       "summary": "{{merges}} fusions, {{skipped}} passés",
       "empty": "(vide)",
-      "moreFields": "+{{count}} de plus"
+      "moreFields": "+{{count}} de plus",
+      "mergePanel": {
+        "title": "Vérifier la correspondance",
+        "whyFlagged": "Voici pourquoi cette paire a été signalée comme doublon potentiel",
+        "tableCaption": "Comparaison champ par champ expliquant pourquoi cette paire a été signalée, avec les valeurs des deux fiches",
+        "fieldColumn": "Champ",
+        "matchColumn": "Correspondance",
+        "agrees": "Concorde",
+        "differs": "Diffère",
+        "missing": "Manquant",
+        "matchStrength": "{{percent}}% de correspondance",
+        "setPrimary": "Marquer « {{value}} » comme principal",
+        "primary": "Principal",
+        "confirm": "Confirmer et fusionner",
+        "dismiss": "Pas un doublon",
+        "actionsLabel": "Actions de vérification de fusion",
+        "insufficientEntities": "Ce groupe de doublons ne contient pas assez d'entités à examiner.",
+        "errors": {
+          "mergeFailed": "Échec de la fusion de ces fiches",
+          "pinFailed": "Les fiches ont été fusionnées, mais l'enregistrement d'une ou plusieurs valeurs principales a échoué",
+          "dismissFailed": "Échec du rejet de cette paire de doublons"
+        }
+      }
     },
     "mergeDialog": {
       "title": "Doublon de contact potentiel détecté",

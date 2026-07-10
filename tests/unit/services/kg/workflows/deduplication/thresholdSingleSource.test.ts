@@ -127,11 +127,11 @@ describe('Dedup threshold single source of truth (Story 52.4 AC2)', () => {
 
     const asDup = await service.findAllDuplicates([a, b], 'Contact');
     expect(asDup.success).toBe(true);
-    expect(asDup.data.clusters.length).toBe(1);
+    expect(asDup.data.clusters).toHaveLength(1);
     expect(asDup.data.clusters[0].size).toBe(2);
 
     const notDup = await service.findAllDuplicates([a, b], 'Contact', 0.99);
     expect(notDup.success).toBe(true);
-    expect(notDup.data.clusters.length).toBe(0);
+    expect(notDup.data.clusters).toHaveLength(0);
   });
 });

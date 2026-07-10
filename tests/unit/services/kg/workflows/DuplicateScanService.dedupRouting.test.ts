@@ -154,7 +154,7 @@ describe('DuplicateScanService - UnifiedDedupMatcher routing (Story 52.4 Phase 3
     const result = await service.runFullScan({});
 
     expect(result.success).toBe(true);
-    expect(result.data!.suggestions.length).toBe(1);
+    expect(result.data!.suggestions).toHaveLength(1);
     expect(result.data!.suggestions[0].confidence).toBeCloseTo(0.68, 2);
   });
 
@@ -189,6 +189,6 @@ describe('DuplicateScanService - UnifiedDedupMatcher routing (Story 52.4 Phase 3
     const result = await service.runFullScan({ similarity_threshold: 0.9 });
 
     expect(result.success).toBe(true);
-    expect(result.data!.suggestions.length).toBe(0);
+    expect(result.data!.suggestions).toHaveLength(0);
   });
 });

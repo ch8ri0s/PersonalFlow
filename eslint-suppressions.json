@@ -1197,16 +1197,6 @@
       "count": 2
     }
   },
-  "src/services/kg/workflows/DuplicateReviewService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
-    }
-  },
-  "src/services/kg/workflows/EntityMergeService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 11
-    }
-  },
   "src/services/kg/workflows/TagNormalizationService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
@@ -1236,11 +1226,6 @@
   "src/services/kg/workflows/deduplication/DedupeKeyService.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
-    }
-  },
-  "src/services/kg/workflows/deduplication/orchestration/ClusteringService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
     }
   },
   "src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.ts": {

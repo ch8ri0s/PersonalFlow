@@ -38,6 +38,7 @@ import type {
   DuplicateGroup,
   DuplicateGroupFilter,
 } from '../../../repositories/DuplicateGroupRepository';
+import { AggregationRuleRepository } from '../../../repositories/AggregationRuleRepository';
 import { logger } from '../../../utils/logger';
 import { DetectionPipeline } from './duplicateReview/DetectionPipeline';
 import { DuplicateGroupBuilder } from './duplicateReview/DuplicateGroupBuilder';
@@ -63,17 +64,19 @@ export type {
  * Orchestrates duplicate detection and batch review workflow
  */
 export class DuplicateReviewService extends BaseService {
-  private duplicateGroupRepo: DuplicateGroupRepository;
-  private entityService: EntityServiceFacade;
-  private groupBuilder: DuplicateGroupBuilder;
-  private memberHydrator: MemberHydrator;
-  private detectionPipeline: DetectionPipeline;
+  private readonly duplicateGroupRepo: DuplicateGroupRepository;
+  private readonly entityService: EntityServiceFacade;
+  private readonly groupBuilder: DuplicateGroupBuilder;
+  private readonly memberHydrator: MemberHydrator;
+  private readonly detectionPipeline: DetectionPipeline;
+  private readonly aggregationRuleRepo?: AggregationRuleRepository;
 
   constructor(
     duplicateGroupRepo: DuplicateGroupRepository,
     deduplicationService: DeduplicationService,
     entityService: EntityServiceFacade,
-    contactHydrationService: ContactHydrationService
+    contactHydrationService: ContactHydrationService,
+    aggregationRuleRepo?: AggregationRuleRepository
   ) {
     super('DuplicateReviewService');
     this.duplicateGroupRepo = duplicateGroupRepo;
@@ -89,6 +92,7 @@ export class DuplicateReviewService extends BaseService {
       contactHydrationService,
       this.groupBuilder
     );
+    this.aggregationRuleRepo = aggregationRuleRepo;
   }
 
   /**
@@ -395,6 +399,12 @@ export class DuplicateReviewService extends BaseService {
         review_decision: 'not_duplicate',
         review_notes: reason || null,
       });
+
+      // Story 52.2 Phase B: additive side-effect tap into the
+      // aggregation-rules store. Fully self-contained (never throws) — a
+      // rule-write failure must never break dismiss (dual-path bridge).
+      await this.recordKeepSeparateForGroup(group_id, dismissed_by);
+
       return { success: true, data: updated };
     } catch (error) {
       logger.error('Failed to dismiss group:', error as Error);
@@ -404,6 +414,52 @@ export class DuplicateReviewService extends BaseService {
           error instanceof Error ? error.message : 'Failed to dismiss group',
         data: undefined,
       };
+    }
+  }
+
+  /**
+   * Best-effort tap: record `keep_separate` aggregation rules for every
+   * unordered pair of the dismissed group's member entities. Swallows all
+   * errors — a rule-write failure must never surface to the caller of
+   * `dismissGroup`. No-op when the repo wasn't injected (legacy 4-arg
+   * construction).
+   */
+  private async recordKeepSeparateForGroup(
+    group_id: string,
+    dismissed_by: string
+  ): Promise<void> {
+    if (!this.aggregationRuleRepo) return;
+    try {
+      const members = await this.duplicateGroupRepo.getMembers(group_id);
+      this.writeKeepSeparatePairs(
+        members.map((member) => member.entity_id),
+        dismissed_by
+      );
+    } catch (error) {
+      logger.warn('DuplicateReviewService: keep_separate rule write failed', {
+        group_id,
+        error: (error as Error).message,
+      });
+    }
+  }
+
+  /** Write a `keep_separate` rule for every unordered pair in `entityIds`. */
+  private writeKeepSeparatePairs(
+    entityIds: string[],
+    dismissed_by: string
+  ): void {
+    const repo = this.aggregationRuleRepo;
+    if (!repo) return;
+    for (let i = 0; i < entityIds.length; i++) {
+      for (let j = i + 1; j < entityIds.length; j++) {
+        repo.upsert({
+          recordA: entityIds[i],
+          recordB: entityIds[j],
+          rule: 'keep_separate',
+          source: 'dismiss',
+          createdBy: dismissed_by,
+        });
+      }
     }
   }
 

@@ -263,11 +263,6 @@
       "count": 1
     }
   },
-  "src/plugins/linkedin/server/linkedinApiHandlers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
   "src/renderer/services/FrontendLogger.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1

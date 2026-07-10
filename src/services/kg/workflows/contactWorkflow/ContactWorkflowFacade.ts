@@ -104,7 +104,10 @@ export class ContactWorkflowFacade extends BaseService {
     // written) and never mutates `result` — a raw-layer hiccup must not
     // break contact creation (AC6).
     if (result.success && result.data?.contact?.id && !options.check_only) {
-      this.recordCreateSourceRecord(result.data.contact.id, options.contact_data);
+      this.recordCreateSourceRecord(
+        result.data.contact.id,
+        options.contact_data
+      );
     }
 
     return result;

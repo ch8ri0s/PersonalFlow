@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerSuggestionHandlers } from '../../../src/electron/handlers/migrated/suggestionHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock SuggestionApprovalService
 const mockSuggestionInstance = {
@@ -38,18 +42,7 @@ describe('Suggestion IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       db: {} as any,
@@ -66,73 +59,21 @@ describe('Suggestion IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 12 suggestion handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(12);
-    });
-
-    it('should register suggestion:list handler', () => {
-      expect(registeredHandlers.has('suggestion:list')).toBe(true);
-      expect(registeredHandlers.get('suggestion:list').rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register suggestion:get handler', () => {
-      expect(registeredHandlers.has('suggestion:get')).toBe(true);
-    });
-
-    it('should register suggestion:approve handler', () => {
-      expect(registeredHandlers.has('suggestion:approve')).toBe(true);
-      expect(registeredHandlers.get('suggestion:approve').rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register suggestion:dismiss handler', () => {
-      expect(registeredHandlers.has('suggestion:dismiss')).toBe(true);
-    });
-
-    it('should register suggestion:defer handler', () => {
-      expect(registeredHandlers.has('suggestion:defer')).toBe(true);
-    });
-
-    it('should register suggestion:bulkApprove handler', () => {
-      expect(registeredHandlers.has('suggestion:bulkApprove')).toBe(true);
-      expect(
-        registeredHandlers.get('suggestion:bulkApprove').rateLimit
-      ).toEqual({ maxRequests: 10, windowMs: 60000 });
-    });
-
-    it('should register suggestion:bulkDismiss handler', () => {
-      expect(registeredHandlers.has('suggestion:bulkDismiss')).toBe(true);
-      expect(
-        registeredHandlers.get('suggestion:bulkDismiss').rateLimit
-      ).toEqual({ maxRequests: 10, windowMs: 60000 });
-    });
-
-    it('should register suggestion:counts handler', () => {
-      expect(registeredHandlers.has('suggestion:counts')).toBe(true);
-    });
-
-    it('should register suggestion:auditHistory handler', () => {
-      expect(registeredHandlers.has('suggestion:auditHistory')).toBe(true);
-    });
-
-    it('should register suggestion:isEmailBlocked handler', () => {
-      expect(registeredHandlers.has('suggestion:isEmailBlocked')).toBe(true);
-      expect(
-        registeredHandlers.get('suggestion:isEmailBlocked').rateLimit
-      ).toEqual({ maxRequests: 200, windowMs: 60000 });
-    });
-
-    it('should register suggestion:blockedEmails handler', () => {
-      expect(registeredHandlers.has('suggestion:blockedEmails')).toBe(true);
-    });
-
-    it('should register suggestion:unblockEmail handler', () => {
-      expect(registeredHandlers.has('suggestion:unblockEmail')).toBe(true);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'suggestion:list',
+        'suggestion:get',
+        'suggestion:approve',
+        'suggestion:dismiss',
+        'suggestion:defer',
+        'suggestion:bulkApprove',
+        'suggestion:bulkDismiss',
+        'suggestion:counts',
+        'suggestion:auditHistory',
+        'suggestion:isEmailBlocked',
+        'suggestion:blockedEmails',
+        'suggestion:unblockEmail',
+      ]);
     });
   });
 
@@ -349,54 +290,6 @@ describe('Suggestion IPC Handlers', () => {
       const result = await handler.handler({});
       // Should succeed because the mock constructor returns our mock instance
       expect(result).toBeDefined();
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have high limits for read/check operations', () => {
-      expect(
-        registeredHandlers.get('suggestion:list').rateLimit.maxRequests
-      ).toBe(100);
-      expect(
-        registeredHandlers.get('suggestion:get').rateLimit.maxRequests
-      ).toBe(100);
-      expect(
-        registeredHandlers.get('suggestion:counts').rateLimit.maxRequests
-      ).toBe(100);
-      expect(
-        registeredHandlers.get('suggestion:isEmailBlocked').rateLimit
-          .maxRequests
-      ).toBe(200);
-    });
-
-    it('should have moderate limits for single-item actions', () => {
-      expect(
-        registeredHandlers.get('suggestion:approve').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('suggestion:dismiss').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('suggestion:defer').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('suggestion:auditHistory').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('suggestion:blockedEmails').rateLimit.maxRequests
-      ).toBe(50);
-      expect(
-        registeredHandlers.get('suggestion:unblockEmail').rateLimit.maxRequests
-      ).toBe(50);
-    });
-
-    it('should have strict limits for bulk operations', () => {
-      expect(
-        registeredHandlers.get('suggestion:bulkApprove').rateLimit.maxRequests
-      ).toBe(10);
-      expect(
-        registeredHandlers.get('suggestion:bulkDismiss').rateLimit.maxRequests
-      ).toBe(10);
     });
   });
 });

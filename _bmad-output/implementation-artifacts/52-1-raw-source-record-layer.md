@@ -150,6 +150,7 @@ Opus 4.8 (orchestration/design/verification) + Sonnet subagents (implementation:
 ### File List
 
 **Created:**
+
 - `docs/05-implementation/2026-07-07-source-record-layer-design.md`
 - `src/database/migrations/20260707000000-add-contact-source-records.ts`
 - `src/repositories/ContactSourceRecordRepository.ts`
@@ -160,6 +161,7 @@ Opus 4.8 (orchestration/design/verification) + Sonnet subagents (implementation:
 - `tests/integration/ContactWorkflowService.source-record-tap.test.ts`
 
 **Modified:**
+
 - `src/types/merge-source.ts` — added `SourceConnector`, `isSourceConnector`, `ContactSourceRecordRow`
 - `src/services/kg/workflows/contactWorkflow/ContactWorkflowFacade.ts` — construct repo from `db`; non-fatal create-path tap
 - `src/plugins/linkedin/server/linkedinApiHandlers.ts` — assert `source:'linkedin'` on import + batch-import

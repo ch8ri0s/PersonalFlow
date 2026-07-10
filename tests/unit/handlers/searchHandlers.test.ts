@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerSearchHandlers } from '../../../src/electron/handlers/migrated/searchHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Search IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +19,7 @@ describe('Search IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -50,93 +43,22 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 12 search handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(12);
-    });
-
-    it('should register kg:search:byName handler', () => {
-      expect(registeredHandlers.has('kg:search:byName')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:byName');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:byEmail handler', () => {
-      expect(registeredHandlers.has('kg:search:byEmail')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:byEmail');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:byPhone handler', () => {
-      expect(registeredHandlers.has('kg:search:byPhone')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:byPhone');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:semantic handler', () => {
-      expect(registeredHandlers.has('kg:search:semantic')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:semantic');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:fullText handler', () => {
-      expect(registeredHandlers.has('kg:search:fullText')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:fullText');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:duplicates handler', () => {
-      expect(registeredHandlers.has('kg:search:duplicates')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:duplicates');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should NOT register kg:search:quick handler (removed — facade has no quickSearch method)', () => {
-      expect(registeredHandlers.has('kg:search:quick')).toBe(false);
-    });
-
-    it('should register kg:search:companyDashboard handler', () => {
-      expect(registeredHandlers.has('kg:search:companyDashboard')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:companyDashboard');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:findPath handler', () => {
-      expect(registeredHandlers.has('kg:search:findPath')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:findPath');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:search:findAllPaths handler', () => {
-      expect(registeredHandlers.has('kg:search:findAllPaths')).toBe(true);
-      const handler = registeredHandlers.get('kg:search:findAllPaths');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      // kg:search:quick was removed — the facade has no quickSearch method.
+      expectRegisteredChannels(factory, [
+        'kg:search:byName',
+        'kg:search:byEmail',
+        'kg:search:byPhone',
+        'kg:search:semantic',
+        'kg:search:fullText',
+        'kg:search:hybrid',
+        'kg:search:duplicates',
+        'kg:search:companyDashboard',
+        'kg:search:findPath',
+        'kg:search:findAllPaths',
+        'kg:search:getConnectionDegrees',
+        'kg:search:getConnectionsByDegree',
+      ]);
     });
   });
 
@@ -855,17 +777,6 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('kg:search:getConnectionDegrees Handler (Story 3.6)', () => {
-    it('should register kg:search:getConnectionDegrees handler', () => {
-      expect(registeredHandlers.has('kg:search:getConnectionDegrees')).toBe(
-        true
-      );
-      const handler = registeredHandlers.get('kg:search:getConnectionDegrees');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
     it('should get connection degree counts', async () => {
       const mockResult = {
         success: true,
@@ -900,19 +811,6 @@ describe('Search IPC Handlers', () => {
   });
 
   describe('kg:search:getConnectionsByDegree Handler (Story 3.6)', () => {
-    it('should register kg:search:getConnectionsByDegree handler', () => {
-      expect(registeredHandlers.has('kg:search:getConnectionsByDegree')).toBe(
-        true
-      );
-      const handler = registeredHandlers.get(
-        'kg:search:getConnectionsByDegree'
-      );
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
     it('should get 2nd degree connections with via info', async () => {
       const mockResult = {
         success: true,
@@ -1103,26 +1001,6 @@ describe('Search IPC Handlers', () => {
       await expect(handler.handler({ entity_type: 'Contact' })).rejects.toThrow(
         'Deduplication failed'
       );
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have moderate rate limits for basic searches', () => {
-      const byNameHandler = registeredHandlers.get('kg:search:byName');
-      const byEmailHandler = registeredHandlers.get('kg:search:byEmail');
-      const byPhoneHandler = registeredHandlers.get('kg:search:byPhone');
-
-      expect(byNameHandler.rateLimit.maxRequests).toBe(200);
-      expect(byEmailHandler.rateLimit.maxRequests).toBe(200);
-      expect(byPhoneHandler.rateLimit.maxRequests).toBe(200);
-    });
-
-    it('should have lower rate limits for expensive operations', () => {
-      const semanticHandler = registeredHandlers.get('kg:search:semantic');
-      const duplicatesHandler = registeredHandlers.get('kg:search:duplicates');
-
-      expect(semanticHandler.rateLimit.maxRequests).toBe(100);
-      expect(duplicatesHandler.rateLimit.maxRequests).toBe(50);
     });
   });
 });

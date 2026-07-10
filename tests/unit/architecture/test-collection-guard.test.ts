@@ -72,8 +72,8 @@ const NODE_UNIT_DIRS = [
   'mcp',
   'cli',
   'architecture',
-  'eval',
   'legacy',
+  'eval',
 ];
 
 /** happy-dom project: tests/unit/<dir>/**\/*.{test,spec}.{js,ts,jsx,tsx} */

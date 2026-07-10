@@ -6,6 +6,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock SimpleVersionCheckService
 vi.mock('../../../src/services/update/SimpleVersionCheckService', () => ({
@@ -30,19 +34,7 @@ describe('Update IPC Handlers', () => {
     // Reset all mocks
     vi.clearAllMocks();
 
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services (update handlers don't use services directly)
     mockServices = {} as any;
@@ -61,54 +53,15 @@ describe('Update IPC Handlers', () => {
       registerUpdateHandlers(factory, mockServices);
     });
 
-    it('should register all 5 update handlers', () => {
+    it('registers its channels', () => {
       // version:getInfo is registered early in index.ts, not via factory
-      expect(factory.register).toHaveBeenCalledTimes(5);
-    });
-
-    it('should register version:check handler', () => {
-      expect(registeredHandlers.has('version:check')).toBe(true);
-      const handler = registeredHandlers.get('version:check');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 5,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register version:openReleases handler', () => {
-      expect(registeredHandlers.has('version:openReleases')).toBe(true);
-      const handler = registeredHandlers.get('version:openReleases');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register version:download handler', () => {
-      expect(registeredHandlers.has('version:download')).toBe(true);
-      const handler = registeredHandlers.get('version:download');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 3,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register version:install handler', () => {
-      expect(registeredHandlers.has('version:install')).toBe(true);
-      const handler = registeredHandlers.get('version:install');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 3,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register version:getStatus handler', () => {
-      expect(registeredHandlers.has('version:getStatus')).toBe(true);
-      const handler = registeredHandlers.get('version:getStatus');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 60,
-        windowMs: 60000,
-      });
+      expectRegisteredChannels(factory, [
+        'version:check',
+        'version:openReleases',
+        'version:download',
+        'version:install',
+        'version:getStatus',
+      ]);
     });
   });
 

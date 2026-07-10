@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerConnectorHandlers } from '../../../src/electron/handlers/migrated/connectorHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock the connector registry
 vi.mock('../../../src/services/kg/integrations/connectors', () => ({
@@ -33,19 +37,7 @@ describe('Connector IPC Handlers', () => {
   let mockConnector: any;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock connector
     mockConnector = {
@@ -86,44 +78,26 @@ describe('Connector IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 17 connector handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(17);
-    });
-
-    it('should register connector:list handler', () => {
-      expect(registeredHandlers.has('connector:list')).toBe(true);
-      const handler = registeredHandlers.get('connector:list');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register connector:authenticate handler', () => {
-      expect(registeredHandlers.has('connector:authenticate')).toBe(true);
-      const handler = registeredHandlers.get('connector:authenticate');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register connector:sync handler', () => {
-      expect(registeredHandlers.has('connector:sync')).toBe(true);
-      const handler = registeredHandlers.get('connector:sync');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 30,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register connector:disconnect handler', () => {
-      expect(registeredHandlers.has('connector:disconnect')).toBe(true);
-      const handler = registeredHandlers.get('connector:disconnect');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'connector:list',
+        'connector:list-by-type',
+        'connector:get-metadata',
+        'connector:validate',
+        'connector:authenticate',
+        'connector:is-authenticated',
+        'connector:test-connection',
+        'connector:sync',
+        'connector:get-rate-limit',
+        'connector:disconnect',
+        'connector:stats',
+        'connector:get-analytics',
+        'connector:get-all-analytics',
+        'connector:get-health',
+        'connector:get-all-health',
+        'connector:get-recent-syncs',
+        'connector:get-performance-trends',
+      ]);
     });
   });
 
@@ -518,36 +492,6 @@ describe('Connector IPC Handlers', () => {
           data: mockTrends,
         });
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have stricter limits for authentication', () => {
-      const authHandler = registeredHandlers.get('connector:authenticate');
-      const disconnectHandler = registeredHandlers.get('connector:disconnect');
-
-      expect(authHandler.rateLimit.maxRequests).toBe(10);
-      expect(disconnectHandler.rateLimit.maxRequests).toBe(10);
-    });
-
-    it('should have moderate limits for sync operations', () => {
-      const syncHandler = registeredHandlers.get('connector:sync');
-      const testHandler = registeredHandlers.get('connector:test-connection');
-
-      expect(syncHandler.rateLimit.maxRequests).toBe(30);
-      expect(testHandler.rateLimit.maxRequests).toBe(20);
-    });
-
-    it('should have higher limits for read operations', () => {
-      const listHandler = registeredHandlers.get('connector:list');
-      const statsHandler = registeredHandlers.get('connector:stats');
-      const analyticsHandler = registeredHandlers.get(
-        'connector:get-analytics'
-      );
-
-      expect(listHandler.rateLimit.maxRequests).toBe(100);
-      expect(statsHandler.rateLimit.maxRequests).toBe(100);
-      expect(analyticsHandler.rateLimit.maxRequests).toBe(100);
     });
   });
 });

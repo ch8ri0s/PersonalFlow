@@ -15,6 +15,11 @@ import {
   createSuggestionsFromScan,
 } from '../../../src/plugins/gmail/handlers/gmailScanSuggestions';
 import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/handler-services.types';
+import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
@@ -55,6 +60,7 @@ vi.mock(
 );
 
 describe('Gmail Scan Handlers - Factory Pattern', () => {
+  let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
   let mockServices: GmailHandlerServices;
   let mockScanService: any;
@@ -63,13 +69,7 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    registeredHandlers = new Map();
-
-    const factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockScanService = {
       startScan: vi.fn().mockResolvedValue({
@@ -136,13 +136,15 @@ describe('Gmail Scan Handlers - Factory Pattern', () => {
 
   describe('handler registration', () => {
     it('registers all expected channels', () => {
-      expect(registeredHandlers.has('gmail:scan:start')).toBe(true);
-      expect(registeredHandlers.has('gmail:scan:progress')).toBe(true);
-      expect(registeredHandlers.has('gmail:scan:cancel')).toBe(true);
-      expect(registeredHandlers.has('gmail:scan:status')).toBe(true);
-      expect(registeredHandlers.has('gmail:scan:createSuggestions')).toBe(true);
-      expect(registeredHandlers.has('gmail:refresh')).toBe(true);
-      expect(registeredHandlers.has('gmail:scan:last-timestamp')).toBe(true);
+      expectRegisteredChannels(factory, [
+        'gmail:scan:start',
+        'gmail:scan:progress',
+        'gmail:scan:cancel',
+        'gmail:scan:status',
+        'gmail:scan:createSuggestions',
+        'gmail:refresh',
+        'gmail:scan:last-timestamp',
+      ]);
     });
   });
 

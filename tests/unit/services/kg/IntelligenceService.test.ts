@@ -811,12 +811,13 @@ describe('IntelligenceService', () => {
   describe('enrichLinkedInProfile chat gate (#593)', () => {
     // Regression for issue #593: getAIStatus().available is true whenever the
     // active provider serves embeddings/extraction, even when chat() would
-    // throw (TransformersProvider chat is unimplemented until #565; cloud
-    // mode may lack a registry/API key). The enrichment gate must ALSO
-    // consult the per-capability chat flag (getAIStatus().capabilities.chat,
-    // Story 51.2) so it degrades to a typed provider_unavailable instead of
-    // reporting available and then throwing from chat().
-    const statusWithChat = (chat: boolean) => ({
+    // throw (cloud mode may lack a registry/API key). The enrichment gate
+    // must ALSO consult the per-capability chat signal so it degrades to a
+    // typed provider_unavailable instead of reporting available and then
+    // throwing from chat(). Since Story 51.2 (AC6) the gate reads
+    // getAIStatus().capabilities.chat rather than the canChat() probe.
+
+    const aiStatusWithChat = (chat: boolean) => ({
       available: true,
       provider: 'transformers',
       degradedFeatures: [],
@@ -828,7 +829,7 @@ describe('IntelligenceService', () => {
     it('returns provider_unavailable (never calls chat) when chat is not servable despite AI being available', async () => {
       mockAIProvider.getAIStatus = vi
         .fn()
-        .mockResolvedValue(statusWithChat(false));
+        .mockResolvedValue(aiStatusWithChat(false));
 
       const result = await intelligenceService.enrichLinkedInProfile({
         visibleText: 'Grace Hopper — Rear Admiral at US Navy',
@@ -843,7 +844,7 @@ describe('IntelligenceService', () => {
     it('proceeds to chat when the chat capability is servable', async () => {
       mockAIProvider.getAIStatus = vi
         .fn()
-        .mockResolvedValue(statusWithChat(true));
+        .mockResolvedValue(aiStatusWithChat(true));
 
       const result = await intelligenceService.enrichLinkedInProfile({
         visibleText: 'Grace Hopper — Rear Admiral at US Navy',

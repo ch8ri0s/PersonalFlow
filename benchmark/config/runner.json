@@ -1,0 +1,14 @@
+{
+  "$comment": "Execution settings for the benchmark harness. See benchmark/README.md.",
+  "runs_per_pair": 3,
+  "task_timeout_ms": 600000,
+  "test_timeout_ms": 300000,
+  "max_output_tokens": 32000,
+  "retry": {
+    "max_attempts": 4,
+    "base_delay_ms": 2000,
+    "max_delay_ms": 60000
+  },
+  "concurrency": 2,
+  "temperature": "provider-default"
+}

@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-07 # 51-6 live prompt-injection test suite → review (dev-story)
+last_updated: 2026-07-10 # epic 58 code review complete — 58-1 + 58-2 done (patches on fix/epic-58-review-findings)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -540,9 +540,9 @@ development_status:
   epic-57-retrospective: optional
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
-  epic-58: in-progress
-  58-1-remove-the-artifacts-that-lie: review
-  58-2-trust-map-and-root-sweep: review
+  epic-58: done
+  58-1-remove-the-artifacts-that-lie: done
+  58-2-trust-map-and-root-sweep: done
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)

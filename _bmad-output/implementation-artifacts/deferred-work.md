@@ -42,3 +42,8 @@
 - **LOW — `matchedFields`/`conflictingFields` accept out-of-vocabulary strings** — hallucinated names (`mobile_phone`, `work_email`) pass `z.array(z.string())` and would silently miss Epic 52 consumers keyed on the canonical field vocabulary. Epic 52 scope.
 - **LOW — contradictory dual-casing resolved silently** — a response carrying both `is_duplicate: true` and `isDuplicate: false` picks snake_case with no log; a warn-log would make the discard observable. Hypothetical model behavior.
 - **LOW — retry JSON hint appended after `</correction>`** — `return_json: true` re-applies the generic "respond in valid JSON" hint after the correction block's close, diluting the contract-specific instruction; prompt-structure change requires an eval re-run (51.7).
+
+## Deferred from: code review of 58-2-trust-map-and-root-sweep (2026-07-10)
+
+- **LOW — root prose debris survives the sweep** — `PERFORMANCE_OPTIMIZATION_PLAN.md` and `NATIVE_MODULES_QUICK_START.md` remain at the repo root with no HISTORICAL stamp; the former opens with the same stale 4-minute-startup narrative the stamped `PERFORMANCE_ANALYSIS.md` was quarantined for. Same class as Epic 58's targets, outside the story's literal file list — stamp or relocate in a follow-up sweep.
+- **LOW — trust map hardcodes dedup thresholds it points at** — the CLAUDE.md bullet states `0.93` / `0.65` inline; `DeduplicationConfig.ts` notes `noMatch: 0.65` is only "typically equal to reviewThreshold". If either value changes, the trust map silently lies. Rewording to a value-free pointer needs a spec-intent decision (the values were mandated by the 58.2 spec).

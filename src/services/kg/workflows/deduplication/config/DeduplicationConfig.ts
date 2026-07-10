@@ -519,6 +519,33 @@ export interface FellegiSunterConfig {
 }
 
 /**
+ * Per-field survivorship configuration (Story 52.5, Phase A).
+ *
+ * Drives the read-time survivorship engine's `FieldStrategyRegistry`:
+ * `sourcePriority` is the config-owned order used by `single`/`manual`
+ * strategies to pick a winner (and by `multi` to order, not drop, its
+ * union), keyed by connector-shaped source names (Story 52.5) rather than
+ * `MergeConfig.sourcePriority`'s `RecordSource` values. `fieldStrategies` is
+ * an optional per-field override of the registry's default field→strategy
+ * map, so reclassifying a field is a config change, not a code change.
+ */
+export interface SurvivorshipConfig {
+  /**
+   * Source priority order for the survivorship engine's `single`/`manual`
+   * strategies. Earlier sources take precedence over later ones. Values
+   * are `MergeSource`-shaped (e.g. `'apple_contacts'`, not `'apple'`).
+   *
+   * @default ['manual', 'apple_contacts', 'linkedin', 'gmail']
+   */
+  sourcePriority: string[];
+
+  /**
+   * Optional per-field strategy override, keyed by field name.
+   */
+  fieldStrategies?: Record<string, 'single' | 'multi' | 'manual'>;
+}
+
+/**
  * Complete deduplication configuration
  *
  * This is the master configuration object containing all deduplication settings.
@@ -554,6 +581,9 @@ export interface DeduplicationConfig {
 
   /** Fellegi-Sunter record-linkage per-field agreement weights */
   fellegiSunter: FellegiSunterConfig;
+
+  /** Per-field survivorship engine configuration (Story 52.5, Phase A) */
+  survivorship?: SurvivorshipConfig;
 }
 
 /**
@@ -700,6 +730,15 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
       cosineThreshold: 0.85,
     },
   },
+
+  survivorship: {
+    // Manual entry and Apple Contacts are user-curated; LinkedIn/Gmail are
+    // scraped/derived — mirrors merge.sourcePriority's rationale but keyed
+    // by MergeSource-shaped names (Story 52.5) rather than RecordSource.
+    // 'apple_contacts', not 'apple': FieldCandidate.source is always the
+    // post-`connectorToSource` MergeSource value.
+    sourcePriority: ['manual', 'apple_contacts', 'linkedin', 'gmail'],
+  },
 };
 
 /**
@@ -759,6 +798,11 @@ export function validateDeduplicationConfig(
   }
 
   errors.push(...validateFellegiSunterWeights(config.fellegiSunter));
+
+  // Validate survivorship config, when present
+  if (config.survivorship?.sourcePriority.length === 0) {
+    errors.push('survivorship.sourcePriority must not be empty');
+  }
 
   return errors;
 }
@@ -873,6 +917,21 @@ export function mergeWithDefaults(
         ...(DEFAULT_DEDUP_CONFIG.fellegiSunter.embedding as FsEmbeddingField),
         ...partial.fellegiSunter?.embedding,
       },
+    },
+    survivorship: {
+      sourcePriority:
+        partial.survivorship?.sourcePriority ??
+        (DEFAULT_DEDUP_CONFIG.survivorship as SurvivorshipConfig)
+          .sourcePriority,
+      ...((DEFAULT_DEDUP_CONFIG.survivorship?.fieldStrategies ??
+      partial.survivorship?.fieldStrategies)
+        ? {
+            fieldStrategies: {
+              ...DEFAULT_DEDUP_CONFIG.survivorship?.fieldStrategies,
+              ...partial.survivorship?.fieldStrategies,
+            },
+          }
+        : {}),
     },
   };
 }

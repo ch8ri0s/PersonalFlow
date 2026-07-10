@@ -128,3 +128,10 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 ### Completion Notes List
 
 ### File List
+
+### Dev Agent Record — PARTIAL (Phase A only)
+
+**Status: Phase A (survivorship engine) shipped + verified; Phase B (read-path + provenance wiring) NOT done — blocked by a weekly usage limit mid-implementation.**
+
+- **Phase A done (this commit):** `FieldStrategyRegistry` + `single`/`multi`/`manual` strategies (source_priority `manual>apple_contacts>linkedin>gmail` + `observed_at` recency tiebreak; union demote-not-drop; manual needs-manual), `contact_field_pins` table + `FieldPinRepository` (pin always-wins), `survivorship` config, and the pure `SurvivorshipService.computeGoldenView(entityId, sourceRecords, {existingProperties, pins})` with the **no-source-records fallback** (empty → existingProperties untouched, never blanks a contact). typecheck clean; 52 engine tests green (AC1, AC2, AC6, AC7 at the engine level). Design: `docs/05-implementation/2026-07-09-survivorship-at-read-design.md`.
+- **Phase B remaining (next session):** wire `computeGoldenView` into `EntityProjectionService` read overlay (with fallback); unify provenance (write `entity_field_provenance` in the same op at the create/manual-edit taps — AC4/AC5); delegate merge provenance (`mergeProvenanceHelpers`) to survivorship when source records exist; wire deps in the composition roots; read-path + provenance regression. A partial Phase B was reverted (it left an incomplete `EntityMergeService`/`mergeProvenanceHelpers` edit) to keep this commit clean.

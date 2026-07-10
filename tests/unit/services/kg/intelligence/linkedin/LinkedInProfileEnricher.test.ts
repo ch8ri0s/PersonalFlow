@@ -23,16 +23,23 @@ function fakeManager(opts: {
   provider?: string | null;
   chatResponse?: string;
   statusThrows?: boolean;
+  canChat?: boolean;
+  canChatThrows?: boolean;
 }): AIProviderManagerLike & {
   chat: ReturnType<typeof vi.fn>;
   getStatus: ReturnType<typeof vi.fn>;
+  canChat: ReturnType<typeof vi.fn>;
 } {
   const chat = vi.fn(async () => opts.chatResponse ?? RICH_JSON);
   const getStatus = vi.fn(async () => {
     if (opts.statusThrows) throw new Error('status probe failed');
     return { available: opts.available, provider: opts.provider ?? 'ollama' };
   });
-  return { chat, getStatus };
+  const canChat = vi.fn(async () => {
+    if (opts.canChatThrows) throw new Error('canChat probe failed');
+    return opts.canChat ?? true;
+  });
+  return { chat, getStatus, canChat };
 }
 
 describe('LinkedInProfileEnricher', () => {
@@ -68,6 +75,25 @@ describe('LinkedInProfileEnricher', () => {
     expect(res.data?.first_name).toBe('Grace');
     expect(res.data?.skills).toContain('COBOL');
     expect(ai.chat).toHaveBeenCalledOnce();
+  });
+
+  it('returns provider_unavailable (and never calls the model) when chat is not servable', async () => {
+    const ai = fakeManager({ available: true, canChat: false });
+    const enricher = new LinkedInProfileEnricher(ai);
+    const res = await enricher.enrich({ visibleText: 'x' });
+    expect(res.success).toBe(false);
+    expect(res.error).toBe('provider_unavailable');
+    expect(ai.chat).not.toHaveBeenCalled();
+  });
+
+  it('returns provider_unavailable when the canChat probe throws', async () => {
+    const ai = fakeManager({ available: true, canChatThrows: true });
+    const enricher = new LinkedInProfileEnricher(ai);
+    const res = await enricher.enrich({ visibleText: 'x' });
+    expect(res.success).toBe(false);
+    expect(res.error).toBe('provider_unavailable');
+    expect(res.detail).toContain('canChat probe failed');
+    expect(ai.chat).not.toHaveBeenCalled();
   });
 
   it('surfaces the extractor failure code when the model returns no JSON', async () => {

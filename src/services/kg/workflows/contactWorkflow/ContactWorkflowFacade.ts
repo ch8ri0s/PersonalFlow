@@ -34,6 +34,8 @@ import { ContactUpdateWorkflow } from './update/ContactUpdateWorkflow';
 import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
 import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
 import { buildCreateSourceRecordInput } from './sourceRecordTap';
+import { BlockingKeyRepository } from '../../../../repositories/BlockingKeyRepository';
+import { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
 
 export class ContactWorkflowFacade extends BaseService {
   private readonly creationWorkflow: ContactCreationWorkflow;
@@ -42,11 +44,16 @@ export class ContactWorkflowFacade extends BaseService {
   private readonly validationService: ContactWorkflowFacadeServices['validationService'];
   /** Story 52.1 Phase B: raw source-record tap for create-path writes. */
   private readonly sourceRecordRepo: ContactSourceRecordRepository;
+  /** Story 52.3 Phase B: indexed blocking-key population tap for create-path writes. */
+  private readonly blockingKeyService: BlockingKeyService;
 
   constructor(services: ContactWorkflowFacadeServices) {
     super('ContactWorkflowService', services.db as any);
     this.validationService = services.validationService;
     this.sourceRecordRepo = new ContactSourceRecordRepository(services.db);
+    this.blockingKeyService = new BlockingKeyService({
+      repo: new BlockingKeyRepository(services.db),
+    });
 
     this.creationWorkflow = new ContactCreationWorkflow({
       entityService: services.entityService,
@@ -104,7 +111,11 @@ export class ContactWorkflowFacade extends BaseService {
     // written) and never mutates `result` — a raw-layer hiccup must not
     // break contact creation (AC6).
     if (result.success && result.data?.contact?.id && !options.check_only) {
-      this.recordCreateSourceRecord(result.data.contact.id, options.contact_data);
+      this.recordCreateSourceRecord(
+        result.data.contact.id,
+        options.contact_data
+      );
+      this.recordBlockingKeys(result.data.contact.id, options.contact_data);
     }
 
     return result;
@@ -130,6 +141,29 @@ export class ContactWorkflowFacade extends BaseService {
     } catch (error) {
       logger.warn(
         'ContactWorkflowFacade.createContact: source record write failed',
+        {
+          contactId,
+          error: (error as Error).message,
+        }
+      );
+    }
+  }
+
+  /**
+   * Best-effort tap: populate indexed blocking keys for a newly created
+   * contact so dedup candidate generation can find it via `idx_cbk_*`
+   * lookups. Swallows all errors — a blocking-key write failure must never
+   * surface to the caller of `createContact`.
+   */
+  private recordBlockingKeys(
+    contactId: string,
+    contactData: ContactCreationWorkflowOptions['contact_data']
+  ): void {
+    try {
+      this.blockingKeyService.upsertForEntity(contactId, contactData);
+    } catch (error) {
+      logger.warn(
+        'ContactWorkflowFacade.createContact: blocking-key write failed',
         {
           contactId,
           error: (error as Error).message,

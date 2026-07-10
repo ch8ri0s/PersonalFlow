@@ -1,0 +1,283 @@
+/**
+ * FellegiSunterMatcher Unit Tests (Story 52.3, Phase A)
+ *
+ * Verifies the explainable Fellegi-Sunter matcher: per-field weighted
+ * agreement/disagreement/missing scoring, logistic normalization, and
+ * band classification (auto/review/no_match) with the same-source and
+ * keep-separate hard rules.
+ *
+ * @see docs/05-implementation/2026-07-08-fellegi-sunter-matcher-design.md
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  FellegiSunterMatcher,
+  type FsComparisonRecord,
+} from '../../../../../../../src/services/kg/workflows/deduplication/scoring/FellegiSunterMatcher';
+import { DEFAULT_DEDUP_CONFIG } from '../../../../../../../src/services/kg/workflows/deduplication/config';
+
+function record(
+  overrides: Partial<FsComparisonRecord> = {}
+): FsComparisonRecord {
+  return {
+    entityId: overrides.entityId ?? 'entity-a',
+    email: null,
+    phone: null,
+    firstName: null,
+    lastName: null,
+    name: null,
+    company: null,
+    linkedinUrl: null,
+    ...overrides,
+  };
+}
+
+describe('FellegiSunterMatcher', () => {
+  const matcher = new FellegiSunterMatcher();
+
+  describe('computeFieldBreakdown', () => {
+    it('sums field weights to totalScore', () => {
+      const a = record({
+        entityId: 'a',
+        email: 'jane.doe@example.com',
+        phone: '+41791234567',
+        name: 'Jane Doe',
+        company: 'Acme Inc.',
+        linkedinUrl: 'https://linkedin.com/in/janedoe',
+      });
+      const b = record({
+        entityId: 'b',
+        email: 'jane.doe@example.com',
+        phone: '+41791234567',
+        name: 'Jane Doe',
+        company: 'Acme Inc.',
+        linkedinUrl: 'https://linkedin.com/in/janedoe',
+      });
+
+      const { fieldBreakdown, totalScore } = matcher.computeFieldBreakdown(
+        a,
+        b
+      );
+      const summed = fieldBreakdown.reduce((sum, f) => sum + f.weight, 0);
+
+      expect(summed).toBeCloseTo(totalScore, 10);
+      expect(fieldBreakdown).toHaveLength(5);
+    });
+
+    it('classifies agreement with a positive log2(m/u) weight', () => {
+      const a = record({ email: 'match@example.com' });
+      const b = record({ email: 'match@example.com' });
+
+      const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+      const emailField = fieldBreakdown.find((f) => f.field === 'email')!;
+
+      expect(emailField.agreement).toBe('agree');
+      const { m, u } = DEFAULT_DEDUP_CONFIG.fellegiSunter.fields.email;
+      expect(emailField.weight).toBeCloseTo(Math.log2(m / u), 10);
+      expect(emailField.weight).toBeGreaterThan(0);
+    });
+
+    it('classifies disagreement with a negative log2((1-m)/(1-u)) weight', () => {
+      const a = record({ email: 'one@example.com' });
+      const b = record({ email: 'two@example.com' });
+
+      const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+      const emailField = fieldBreakdown.find((f) => f.field === 'email')!;
+
+      expect(emailField.agreement).toBe('disagree');
+      const { m, u } = DEFAULT_DEDUP_CONFIG.fellegiSunter.fields.email;
+      expect(emailField.weight).toBeCloseTo(Math.log2((1 - m) / (1 - u)), 10);
+      expect(emailField.weight).toBeLessThan(0);
+    });
+
+    it('classifies a field as missing (weight 0) when either side is null/empty', () => {
+      const a = record({ email: 'present@example.com' });
+      const bNull = record({ email: null });
+      const bEmpty = record({ email: '   ' });
+
+      for (const b of [bNull, bEmpty]) {
+        const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+        const emailField = fieldBreakdown.find((f) => f.field === 'email')!;
+        expect(emailField.agreement).toBe('missing');
+        expect(emailField.weight).toBe(0);
+      }
+    });
+
+    it('uses DoubleMetaphone primary-code agreement for phonetically-similar names', () => {
+      const a = record({ name: 'Catherine' });
+      const b = record({ name: 'Katharine' });
+
+      const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+      const nameField = fieldBreakdown.find((f) => f.field === 'name')!;
+
+      expect(nameField.agreement).toBe('agree');
+      expect(nameField.weight).toBeGreaterThan(0);
+    });
+
+    it('disagrees on phonetically-dissimilar names', () => {
+      const a = record({ name: 'Robert Anderson' });
+      const b = record({ name: 'Emily Fitzgerald' });
+
+      const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+      const nameField = fieldBreakdown.find((f) => f.field === 'name')!;
+
+      expect(nameField.agreement).toBe('disagree');
+      expect(nameField.weight).toBeLessThan(0);
+    });
+
+    it('builds the name field from firstName/lastName when name is absent', () => {
+      const a = record({ firstName: 'John', lastName: 'Smith' });
+      const b = record({ name: 'John Smith' });
+
+      const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+      const nameField = fieldBreakdown.find((f) => f.field === 'name')!;
+
+      expect(nameField.agreement).toBe('agree');
+    });
+  });
+
+  describe('normalizeScore', () => {
+    it('maps a total score of 0 to a normalized score of 0.5', () => {
+      expect(matcher.normalizeScore(0)).toBeCloseTo(0.5, 10);
+    });
+
+    it('maps a large positive score close to 1', () => {
+      expect(matcher.normalizeScore(20)).toBeGreaterThan(0.999);
+    });
+
+    it('maps a large negative score close to 0', () => {
+      expect(matcher.normalizeScore(-20)).toBeLessThan(0.001);
+    });
+  });
+
+  describe('classify', () => {
+    const { autoMerge, reviewThreshold } = DEFAULT_DEDUP_CONFIG.thresholds;
+
+    it('classifies exactly at autoMerge threshold as auto (not sameSource)', () => {
+      expect(
+        matcher.classify(autoMerge, { sameSource: false, keepSeparate: false })
+      ).toBe('auto');
+    });
+
+    it('classifies exactly at reviewThreshold as review', () => {
+      expect(
+        matcher.classify(reviewThreshold, {
+          sameSource: false,
+          keepSeparate: false,
+        })
+      ).toBe('review');
+    });
+
+    it('classifies just below reviewThreshold as no_match', () => {
+      expect(
+        matcher.classify(reviewThreshold - 0.0001, {
+          sameSource: false,
+          keepSeparate: false,
+        })
+      ).toBe('no_match');
+    });
+
+    it('never auto-merges a same-source pair, even at/above autoMerge score', () => {
+      expect(
+        matcher.classify(autoMerge, { sameSource: true, keepSeparate: false })
+      ).toBe('review');
+      expect(
+        matcher.classify(0.999, { sameSource: true, keepSeparate: false })
+      ).toBe('review');
+    });
+
+    it('forces no_match when keepSeparate is true, regardless of score', () => {
+      expect(
+        matcher.classify(0.999, { sameSource: false, keepSeparate: true })
+      ).toBe('no_match');
+    });
+  });
+
+  describe('match', () => {
+    it('produces an auto band for identical identity-key records', () => {
+      const a = record({
+        email: 'identical@example.com',
+        phone: '+41791234567',
+        linkedinUrl: 'https://linkedin.com/in/identical',
+        name: 'Identical Person',
+        company: 'Acme Inc.',
+      });
+      const b = record({ ...a, entityId: 'b' });
+
+      const result = matcher.match(a, b, {
+        sameSource: false,
+        keepSeparate: false,
+      });
+
+      expect(result.normalizedScore).toBeGreaterThanOrEqual(
+        DEFAULT_DEDUP_CONFIG.thresholds.autoMerge
+      );
+      expect(result.band).toBe('auto');
+    });
+
+    it('downgrades a same-source high-score match to review, not auto', () => {
+      const a = record({
+        email: 'identical@example.com',
+        phone: '+41791234567',
+        linkedinUrl: 'https://linkedin.com/in/identical',
+        name: 'Identical Person',
+        company: 'Acme Inc.',
+      });
+      const b = record({ ...a, entityId: 'b' });
+
+      const result = matcher.match(a, b, {
+        sameSource: true,
+        keepSeparate: false,
+      });
+
+      expect(result.normalizedScore).toBeGreaterThanOrEqual(
+        DEFAULT_DEDUP_CONFIG.thresholds.autoMerge
+      );
+      expect(result.band).toBe('review');
+      expect(result.sameSource).toBe(true);
+    });
+
+    it('forces no_match and flags keepSeparate for a hard-negative pair', () => {
+      const a = record({
+        email: 'identical@example.com',
+        phone: '+41791234567',
+        linkedinUrl: 'https://linkedin.com/in/identical',
+        name: 'Identical Person',
+        company: 'Acme Inc.',
+      });
+      const b = record({ ...a, entityId: 'b' });
+
+      const result = matcher.match(a, b, {
+        sameSource: false,
+        keepSeparate: true,
+      });
+
+      expect(result.band).toBe('no_match');
+      expect(result.keepSeparate).toBe(true);
+      // Still fills a full breakdown even though the pair is never surfaced.
+      expect(result.fieldBreakdown).toHaveLength(5);
+    });
+
+    it('produces a no_match band for completely dissimilar records', () => {
+      const a = record({
+        email: 'aaa@example.com',
+        phone: '+41791111111',
+        name: 'Alice Anderson',
+        company: 'Alpha Corp',
+      });
+      const b = record({
+        entityId: 'b',
+        email: 'zzz@other.com',
+        phone: '+41792222222',
+        name: 'Zoe Zimmerman',
+        company: 'Zeta LLC',
+      });
+
+      const result = matcher.match(a, b, {
+        sameSource: false,
+        keepSeparate: false,
+      });
+
+      expect(result.band).toBe('no_match');
+    });
+  });
+});

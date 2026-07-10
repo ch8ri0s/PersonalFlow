@@ -65,6 +65,7 @@ import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
 import { LinkedInTabBrowserService } from '../services/linkedinTabBrowserService';
 import { ObservationRepository } from '../../repositories/ObservationRepository';
@@ -111,6 +112,16 @@ function registerCoreHandlers(
   const sharedContactSourceRecordRepo = services.db
     ? new ContactSourceRecordRepository(services.db)
     : null;
+  // Story 52.5 Phase B — provenance-on-write tap for `kg:entity:update`.
+  // fieldProvenanceRepo needs `db`; survivorshipService is stateless and
+  // can always be constructed, but there's nothing for it to do without
+  // the other two so it's gated the same way for consistency.
+  const sharedFieldProvenanceRepo = services.db
+    ? new FieldProvenanceRepository(services.db)
+    : null;
+  const sharedSurvivorshipService = services.db
+    ? new SurvivorshipService()
+    : null;
   registerAndLog(
     'Entity handlers',
     factory,
@@ -120,6 +131,8 @@ function registerCoreHandlers(
         entityProjectionService: s.entityProjectionService,
         observationRepository: sharedObservationRepo,
         contactSourceRecordRepository: sharedContactSourceRecordRepo,
+        fieldProvenanceRepository: sharedFieldProvenanceRepo,
+        survivorshipService: sharedSurvivorshipService,
       }),
     services
   );

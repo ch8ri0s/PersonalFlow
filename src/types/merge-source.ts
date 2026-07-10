@@ -8,7 +8,8 @@ export type MergeSource =
   | 'manual'
   | 'import'
   | 'api'
-  | 'sync';
+  | 'sync'
+  | 'unknown';
 
 const VALID_MERGE_SOURCES = new Set<string>([
   'apple_contacts',
@@ -19,6 +20,7 @@ const VALID_MERGE_SOURCES = new Set<string>([
   'import',
   'api',
   'sync',
+  'unknown',
 ]);
 
 export function toMergeSource(source: string | undefined): MergeSource {
@@ -40,14 +42,31 @@ export interface FieldProvenanceRow {
  * Connectors permitted to write a `contact_source_records` row (Story 52.1).
  * A narrower set than `MergeSource`: only connectors that can produce a raw
  * per-contact source record, not every merge provenance origin.
+ *
+ * `'unknown'` (Story 52.7 Phase A) is the explicit "no real connector could
+ * be inferred" value written by the one-time backfill migration — it is
+ * never guessed at from ambiguous data, only used when every other signal
+ * (`apple_sync_state`, `properties.source`/`source`, LinkedIn diff
+ * observations) came up empty. It intentionally sits last in every
+ * `sourcePriority`/`DEFAULT_SOURCE_PRIORITY` default: unknown must never
+ * outrank a real connector, and two `unknown` candidates compare as
+ * same-source (no priority difference), so a pair of backfilled records
+ * never auto-merges purely on priority — recency/completeness tie-breaks
+ * still apply, same as any other same-source pair.
  */
-export type SourceConnector = 'linkedin' | 'gmail' | 'apple' | 'manual';
+export type SourceConnector =
+  | 'linkedin'
+  | 'gmail'
+  | 'apple'
+  | 'manual'
+  | 'unknown';
 
 const VALID_SOURCE_CONNECTORS = new Set<string>([
   'linkedin',
   'gmail',
   'apple',
   'manual',
+  'unknown',
 ]);
 
 export function isSourceConnector(v: string): v is SourceConnector {

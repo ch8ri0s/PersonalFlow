@@ -736,8 +736,10 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
     // scraped/derived — mirrors merge.sourcePriority's rationale but keyed
     // by MergeSource-shaped names (Story 52.5) rather than RecordSource.
     // 'apple_contacts', not 'apple': FieldCandidate.source is always the
-    // post-`connectorToSource` MergeSource value.
-    sourcePriority: ['manual', 'apple_contacts', 'linkedin', 'gmail'],
+    // post-`connectorToSource` MergeSource value. 'unknown' (Story 52.7
+    // Phase A) is last: the backfill migration's "no connector could be
+    // inferred" value must never outrank a real connector.
+    sourcePriority: ['manual', 'apple_contacts', 'linkedin', 'gmail', 'unknown'],
   },
 };
 

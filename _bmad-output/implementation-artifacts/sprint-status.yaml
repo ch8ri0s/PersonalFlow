@@ -494,7 +494,7 @@ development_status:
   52-4-one-dedup-engine-one-threshold-source-embeddings-decided: review
   52-5-per-field-survivorship-computed-at-read: review
   52-6-merge-review-panel-reasons-and-star-picks: review
-  52-7-corpus-migration-and-historical-dedup-sweep: ready-for-dev
+  52-7-corpus-migration-and-historical-dedup-sweep: review
   epic-52-retrospective: optional
 
   # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (6 stories)

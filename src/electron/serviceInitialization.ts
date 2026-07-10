@@ -43,6 +43,7 @@ import { ContactSourceRecordRepository } from '../repositories/ContactSourceReco
 import { UnifiedDedupMatcher } from '../services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher';
 import { AggregationRuleService } from '../services/kg/workflows/deduplication/AggregationRuleService';
 import { AggregateRecomputeService } from '../services/kg/workflows/deduplication/AggregateRecomputeService';
+import type { HistoricalDedupSweep } from '../services/kg/workflows/deduplication/HistoricalDedupSweep';
 
 // Re-export initialization modules
 export { initializeCoreKgServices } from './initialization/core-services';
@@ -121,6 +122,14 @@ export async function initializeCSVImportServices(
      * deep-scan prelude" and proceeds normally.
      */
     getGmailScanService?: () => unknown | null;
+    /**
+     * Story 52.7 Phase B: the corpus-migration sweep, built in the workflow
+     * init phase (it needs `EntityMergeService`, which lives there — this
+     * phase only builds a second, `DuplicateScanService`-scoped
+     * `UnifiedDedupMatcher`). Wired onto `DuplicateDetectionService` via
+     * `setHistoricalDedupSweep` so `runHistoricalSweep()` is reachable.
+     */
+    historicalDedupSweep?: HistoricalDedupSweep;
   }
 ): Promise<{
   csvParserService: CSVParserService;
@@ -138,6 +147,7 @@ export async function initializeCSVImportServices(
     kgContactRelationService,
     kgSettingsService,
     getGmailScanService,
+    historicalDedupSweep,
   } = dependencies;
 
   // All 4 CSV import services are independent - initialize in parallel
@@ -193,6 +203,12 @@ export async function initializeCSVImportServices(
       entityService: kgEntityService as any,
       getGmailScanService: getGmailScanService as any,
     });
+  }
+
+  // Story 52.7 Phase B: wire the corpus-migration sweep, if the caller
+  // built one (see `initializeWorkflowServices`).
+  if (historicalDedupSweep) {
+    duplicateDetectionService.setHistoricalDedupSweep(historicalDedupSweep);
   }
 
   await Promise.all([

@@ -1,0 +1,11 @@
+{
+  "id": "task_07_golden_record",
+  "title": "Implement the golden-record builder",
+  "difficulty": "hard",
+  "weight": 3,
+  "kind": "feature-create",
+  "editable_files": ["goldenRecord.ts"],
+  "readonly_context": ["mergeTypes.ts"],
+  "test_files": ["goldenRecord.test.ts"],
+  "source_of_truth": "src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts"
+}

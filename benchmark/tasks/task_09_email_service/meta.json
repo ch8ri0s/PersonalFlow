@@ -1,0 +1,11 @@
+{
+  "id": "task_09_email_service",
+  "title": "Implement ContactEmailService (ServiceResult + soft-delete)",
+  "difficulty": "hard",
+  "weight": 3,
+  "kind": "feature-create",
+  "editable_files": ["emailService.ts"],
+  "readonly_context": ["serviceResult.ts", "emailRepository.ts"],
+  "test_files": ["emailService.test.ts"],
+  "source_of_truth": "src/utils/ServiceResultBuilder.ts + src/repositories/BaseRepository.ts"
+}

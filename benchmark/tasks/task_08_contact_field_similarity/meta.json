@@ -1,0 +1,11 @@
+{
+  "id": "task_08_contact_field_similarity",
+  "title": "Implement the weighted contact similarity scorer",
+  "difficulty": "hard",
+  "weight": 3,
+  "kind": "feature-create",
+  "editable_files": ["contactSimilarity.ts"],
+  "readonly_context": ["helpers.ts"],
+  "test_files": ["contactSimilarity.test.ts"],
+  "source_of_truth": "src/services/kg/workflows/deduplication/ContactDeduplicationStrategy.ts"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "task_10_ipc_create_handler",
+  "title": "Implement the createContact IPC handler with kg:change",
+  "difficulty": "hard",
+  "weight": 3,
+  "kind": "feature-create",
+  "editable_files": ["createContactHandler.ts"],
+  "readonly_context": ["handlerTypes.ts"],
+  "test_files": ["createContactHandler.test.ts"],
+  "source_of_truth": "src/electron/handlers/migrated/contact/contactCRUDHandlers.ts"
+}

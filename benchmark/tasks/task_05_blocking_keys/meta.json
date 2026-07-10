@@ -1,0 +1,10 @@
+{
+  "id": "task_05_blocking_keys",
+  "title": "Add a name_prefix contact blocking key",
+  "difficulty": "medium",
+  "weight": 2,
+  "kind": "feature-add",
+  "editable_files": ["blockingKeys.ts"],
+  "test_files": ["blockingKeys.test.ts"],
+  "source_of_truth": "src/utils/helpers/blockingKeys.ts"
+}

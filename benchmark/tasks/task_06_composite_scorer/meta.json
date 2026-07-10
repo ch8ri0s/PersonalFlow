@@ -1,0 +1,11 @@
+{
+  "id": "task_06_composite_scorer",
+  "title": "Implement the composite contact-match scorer",
+  "difficulty": "hard",
+  "weight": 3,
+  "kind": "feature-create",
+  "editable_files": ["contactMatchScore.ts"],
+  "readonly_context": ["dedupConfig.ts"],
+  "test_files": ["contactMatchScore.test.ts"],
+  "source_of_truth": "src/services/kg/workflows/deduplication/config/DeduplicationConfig.ts"
+}

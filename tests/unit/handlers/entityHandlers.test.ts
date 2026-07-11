@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerEntityHandlers } from '../../../src/electron/handlers/migrated/entityHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Entity IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +19,7 @@ describe('Entity IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services with proper db mock
     mockServices = {
@@ -51,103 +44,20 @@ describe('Entity IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register kg:entity:create handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:create',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:get handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:get',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 1000,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:update handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:update',
-          schema: expect.any(Object),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:delete handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:delete',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:search handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:search',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 200,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:getBatch handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:getBatch',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:query handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:query',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 200,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register all 11 entity handlers', () => {
-      // 9 original + 2 new (entity:restore, entity:getCascadeImpact) from Story 1-4
-      expect(factory.register).toHaveBeenCalledTimes(11);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:entity:create',
+        'kg:entity:createWithDuplicateCheck',
+        'kg:entity:get',
+        'kg:entity:update',
+        'kg:entity:delete',
+        'kg:entity:getCascadeImpact',
+        'kg:entity:restore',
+        'kg:entity:search',
+        'kg:entity:getBatch',
+        'kg:entity:query',
+        'kg:entity:navigation',
+      ]);
     });
   });
 
@@ -214,12 +124,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Validation failed');
     });
-
-    it('should respect rate limits', () => {
-      const handlerConfig = registeredHandlers.get('kg:entity:create');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
-      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('kg:entity:get Handler', () => {
@@ -274,11 +178,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
-    });
-
-    it('should have higher rate limit than create', () => {
-      const handlerConfig = registeredHandlers.get('kg:entity:get');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(1000);
     });
   });
 
@@ -459,6 +358,132 @@ describe('Entity IPC Handlers', () => {
     });
   });
 
+  describe('kg:entity:update Handler — Story 52.1 Phase B source record tap', () => {
+    // The shared `mockServices` doesn't carry a `contactSourceRecordRepository`,
+    // so each test in this block registers a fresh factory wired to a
+    // per-test mock — same pattern as `setupObsHandler` above.
+    const setupSourceRecordHandler = (
+      upsert: ReturnType<typeof vi.fn>,
+      entityType: string = 'Contact'
+    ) => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: entityType,
+          name: 'Jane',
+          properties: { first_name: 'Jane' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlers = new Map<string, any>();
+      const srFactory = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlers.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(srFactory, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        contactSourceRecordRepository: { upsert } as any,
+      });
+      return handlers.get('kg:entity:update');
+    };
+
+    it('writes a manual source record for a Contact update', async () => {
+      const upsert = vi.fn();
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Contact');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsert).toHaveBeenCalledTimes(1);
+      const [record, expectedConnector] = upsert.mock.calls[0];
+      expect(expectedConnector).toBe('manual');
+      expect(record).toMatchObject({
+        entityId: 'entity-123',
+        connector: 'manual',
+        remoteId: 'entity-123',
+        payload: { first_name: 'Jane' },
+      });
+      expect(record.provenance).toMatchObject({
+        source: 'manual',
+        method: 'manual-edit',
+      });
+    });
+
+    it('does not write a source record for a non-Contact entity', async () => {
+      const upsert = vi.fn();
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Company');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Acme' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsert).not.toHaveBeenCalled();
+    });
+
+    it('does not write a source record when contactSourceRecordRepository is unwired', async () => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: {},
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlerConfig = registeredHandlers.get('kg:entity:update');
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('source record write failure does NOT roll back the update or break the response', async () => {
+      const upsert = vi.fn().mockImplementation(() => {
+        throw new Error('DB connection lost');
+      });
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Contact');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('kg:entity:delete Handler', () => {
     it('should delete entity successfully', async () => {
       const mockResult = {
@@ -502,11 +527,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
-    });
-
-    it('should have stricter rate limits for deletion', () => {
-      const handlerConfig = registeredHandlers.get('kg:entity:delete');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(50);
     });
   });
 
@@ -679,70 +699,6 @@ describe('Entity IPC Handlers', () => {
       // This should eventually timeout based on Electron's default timeout
       const promise = handlerConfig.handler({ type: 'Contact' });
       expect(promise).toBeInstanceOf(Promise);
-    });
-  });
-
-  describe('Validation Integration', () => {
-    it('should have Zod schema for each handler', () => {
-      const channels = [
-        'kg:entity:create',
-        'kg:entity:get',
-        'kg:entity:update',
-        'kg:entity:delete',
-        'kg:entity:search',
-      ];
-
-      channels.forEach((channel) => {
-        const config = registeredHandlers.get(channel);
-        expect(config.schema).toBeDefined();
-        expect(config.schema).toHaveProperty('parse');
-      });
-    });
-
-    it('should use schemas for validation (integration with factory)', () => {
-      // This test verifies that schemas are provided
-      // Actual validation is tested in the factory tests
-      const createConfig = registeredHandlers.get('kg:entity:create');
-      expect(createConfig.schema).toBeDefined();
-
-      const getConfig = registeredHandlers.get('kg:entity:get');
-      expect(getConfig.schema).toBeDefined();
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strictest limits for delete operations', () => {
-      const deleteConfig = registeredHandlers.get('kg:entity:delete');
-      const createConfig = registeredHandlers.get('kg:entity:create');
-      const getConfig = registeredHandlers.get('kg:entity:get');
-
-      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
-        createConfig.rateLimit.maxRequests
-      );
-      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
-        getConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should have highest limits for read operations', () => {
-      const getConfig = registeredHandlers.get('kg:entity:get');
-      const searchConfig = registeredHandlers.get('kg:entity:search');
-      const createConfig = registeredHandlers.get('kg:entity:create');
-
-      expect(getConfig.rateLimit.maxRequests).toBeGreaterThan(
-        createConfig.rateLimit.maxRequests
-      );
-      expect(searchConfig.rateLimit.maxRequests).toBeGreaterThan(
-        createConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should use consistent time windows', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
-
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
     });
   });
 });

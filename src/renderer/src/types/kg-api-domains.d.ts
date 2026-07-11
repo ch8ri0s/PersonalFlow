@@ -61,6 +61,8 @@ export interface AIStatus {
   degradedFeatures: string[];
   lastCheckedAt: string | null;
   providerDetails: Record<string, AIProviderDetails>;
+  /** Per-capability serveability (additive, Story 51.2). Optional so older payloads keep validating. */
+  capabilities?: { chat: boolean; generate: boolean; embed: boolean };
 }
 
 // Intelligence operations

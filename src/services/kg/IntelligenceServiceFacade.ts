@@ -64,24 +64,24 @@ import type { IEntityRepository } from '../../repositories/interfaces/IEntityRep
  * Facade for IntelligenceService that delegates to specialized services
  */
 export class IntelligenceServiceFacade extends BaseService {
-  private embeddingService: EmbeddingService;
-  private entityExtractionService: EntityExtractionService;
-  private relationshipInferenceService: RelationshipInferenceService;
-  private duplicationIntelligenceService: DuplicationIntelligenceService;
-  private insightsService: InsightsService;
+  private readonly embeddingService: EmbeddingService;
+  private readonly entityExtractionService: EntityExtractionService;
+  private readonly relationshipInferenceService: RelationshipInferenceService;
+  private readonly duplicationIntelligenceService: DuplicationIntelligenceService;
+  private readonly insightsService: InsightsService;
 
   // eslint-disable-next-line max-params
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private relationshipService: any, // Will be injected
-    private searchService: any, // Will be injected
-    private aiProvider?: AIProviderManager, // AI provider abstraction
-    private htmlParserService?: HTMLParserService, // Optional HTML parser service
-    private validatorService?: StructuredOutputValidator, // Optional validator service
-    private suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
-    private auditLogService?: AuditLogService,
-    private entityRepository?: IEntityRepository,
+    private readonly entityService: any, // Will be injected
+    private readonly relationshipService: any, // Will be injected
+    private readonly searchService: any, // Will be injected
+    private readonly aiProvider?: AIProviderManager, // AI provider abstraction
+    private readonly htmlParserService?: HTMLParserService, // Optional HTML parser service
+    private readonly validatorService?: StructuredOutputValidator, // Optional validator service
+    private readonly suggestionService?: SuggestionApprovalService, // Optional suggestion service for human-in-the-loop
+    private readonly auditLogService?: AuditLogService,
+    private readonly entityRepository?: IEntityRepository,
     llmDeps?: {
       llmRegistry?: LLMProviderRegistry;
       settingsService?: SettingsService;
@@ -249,7 +249,14 @@ export class IntelligenceServiceFacade extends BaseService {
       chat: (messages) => ai.chat(messages),
       getStatus: async () => {
         const status = await ai.getAIStatus();
-        return { available: status.available, provider: status.provider };
+        // Gate on chat serveability, not the coarse `available` (Story
+        // 51.2, AC6): enrichment IS a chat call, and `available` was the
+        // exact false positive of UU-1 (provider "available" while chat()
+        // threw). The enricher port stays narrow.
+        return {
+          available: status.available && status.capabilities.chat,
+          provider: status.provider,
+        };
       },
     });
     return enricher.enrich(input);
@@ -619,6 +626,7 @@ export class IntelligenceServiceFacade extends BaseService {
           ],
           lastCheckedAt: null,
           providerDetails: {},
+          capabilities: { chat: false, generate: false, embed: false },
         },
       };
     }

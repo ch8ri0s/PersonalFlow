@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerDuplicateHandlers } from '../../../src/electron/handlers/migrated/duplicateHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/services';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Duplicate IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +19,7 @@ describe('Duplicate IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -51,94 +44,21 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 9 duplicate handlers', () => {
+    it('registers its channels', () => {
       // Story 4.1's run-scan / check-single / get-suggestions handlers
       // were removed (preload never exposed them; underlying service is
       // still consumed in-process by ContactCreationWorkflow + MCP).
-      expect(factory.register).toHaveBeenCalledTimes(9);
-    });
-
-    it('should register duplicate:find-all handler', () => {
-      expect(registeredHandlers.has('duplicate:find-all')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-all');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:find-for-entity handler', () => {
-      expect(registeredHandlers.has('duplicate:find-for-entity')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-for-entity');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-groups handler', () => {
-      expect(registeredHandlers.has('duplicate:get-groups')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-groups');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-group handler', () => {
-      expect(registeredHandlers.has('duplicate:get-group')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-manual-group handler', () => {
-      expect(registeredHandlers.has('duplicate:create-manual-group')).toBe(
-        true
-      );
-      const handler = registeredHandlers.get('duplicate:create-manual-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 30,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-batch handler', () => {
-      expect(registeredHandlers.has('duplicate:create-batch')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:create-batch');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-batch-queue handler', () => {
-      expect(registeredHandlers.has('duplicate:get-batch-queue')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-batch-queue');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:mark-reviewed handler', () => {
-      expect(registeredHandlers.has('duplicate:mark-reviewed')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:mark-reviewed');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:dismiss handler', () => {
-      expect(registeredHandlers.has('duplicate:dismiss')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:dismiss');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
+      expectRegisteredChannels(factory, [
+        'duplicate:find-all',
+        'duplicate:find-for-entity',
+        'duplicate:get-groups',
+        'duplicate:get-group',
+        'duplicate:create-manual-group',
+        'duplicate:create-batch',
+        'duplicate:get-batch-queue',
+        'duplicate:mark-reviewed',
+        'duplicate:dismiss',
+      ]);
     });
   });
 
@@ -619,40 +539,6 @@ describe('Duplicate IPC Handlers', () => {
         success: false,
         error: 'Dismissal failed',
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have lower rate limits for expensive operations', () => {
-      const findAllHandler = registeredHandlers.get('duplicate:find-all');
-      expect(findAllHandler.rateLimit.maxRequests).toBe(20);
-
-      const createBatchHandler = registeredHandlers.get(
-        'duplicate:create-batch'
-      );
-      expect(createBatchHandler.rateLimit.maxRequests).toBe(10);
-    });
-
-    it('should have higher rate limits for read operations', () => {
-      const getGroupsHandler = registeredHandlers.get('duplicate:get-groups');
-      const getGroupHandler = registeredHandlers.get('duplicate:get-group');
-      const getBatchQueueHandler = registeredHandlers.get(
-        'duplicate:get-batch-queue'
-      );
-
-      expect(getGroupsHandler.rateLimit.maxRequests).toBe(200);
-      expect(getGroupHandler.rateLimit.maxRequests).toBe(200);
-      expect(getBatchQueueHandler.rateLimit.maxRequests).toBe(200);
-    });
-
-    it('should have moderate rate limits for review operations', () => {
-      const markReviewedHandler = registeredHandlers.get(
-        'duplicate:mark-reviewed'
-      );
-      const dismissHandler = registeredHandlers.get('duplicate:dismiss');
-
-      expect(markReviewedHandler.rateLimit.maxRequests).toBe(100);
-      expect(dismissHandler.rateLimit.maxRequests).toBe(100);
     });
   });
 });

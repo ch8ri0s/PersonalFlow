@@ -1,6 +1,6 @@
 # Story 58.2: Trust Map + Root Sweep
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -105,6 +105,18 @@ Sourced from Epic 58 → Story 58.2 (`_bmad-output/planning-artifacts/epics.md`)
   - [x] 7.3 Re-run Task 1 greps — deleted paths return zero hits; relocated teasers resolve to `assets/`.
   - [x] 7.4 `git status` sanity: only intended deletions/moves/edits staged.
   - [x] 7.5 Populate Completion Notes: files deleted vs relocated, `.gitignore` patterns added, grep results, any image kept-because-referenced.
+
+### Review Findings
+
+_Adversarial code review 2026-07-10 (Blind Hunter + Edge Case Hunter + Acceptance Auditor, Sonnet, on PR #585 merge `134898fc` + `ec623e04`). 1 decision, 4 patches, 2 defers, 15 dismissed. All patches applied on `fix/epic-58-review-findings`._
+
+- [x] [Review][Decision→Patch] AC5 "guard against one-off root scripts" was a comment-only convention note — resolved per Olivier: added root-anchored `/test-*.js` + `/emergency-patch.js` patterns (root-anchoring defuses the over-match concern from Open Question #3). [.gitignore]
+- [x] [Review][Patch] Trust map named dead path `src/electron/ai-worker/index.ts` as a live LLM-prompt location — path did not exist even at PR #585 merge time (removed earlier in dead-code audit `b6c58361`); AC6 hard fail, completion-note claim "all seven paths confirmed present" was false. Fixed: bullet now lists `src/services/kg/intelligence/nl-query-prompts.ts` as the third live prompt host and notes `ai-worker/` is gone. Mirror fixed in `_bmad-output/project-context.md:39`. [CLAUDE.md:59]
+- [x] [Review][Patch] Trust map claim "`GoldenRecordBuilder.ts` only writes provenance rows" was factually wrong — the class is a pure computation (zero DB access, verified at merge commit and current); provenance rows are written by `mergeProvenanceHelpers.ts`. Reworded bullet + project-context.md mirror. [CLAUDE.md:61]
+- [x] [Review][Patch] PR #585's `.gitignore` hunk collaterally removed `.serena/` and `.gbrain-source` — `.serena/` exists on disk and was exposed. Restored both lines. [.gitignore:280]
+- [x] [Review][Patch] `*.lint.json` was not root-anchored — globally ignored matching files in any subdirectory (verified via `git check-ignore src/x.lint.json`). Changed to `/*.lint.json`. Verified zero newly-ignored tracked files vs pristine dev. [.gitignore:286]
+- [x] [Review][Defer] `PERFORMANCE_OPTIMIZATION_PLAN.md` + `NATIVE_MODULES_QUICK_START.md` remain at root unstamped/unswept [repo root] — deferred, pre-existing, outside spec scope
+- [x] [Review][Defer] Trust map hardcodes dedup thresholds (`0.93`/`0.65`) that `DeduplicationConfig.ts` says only coincidentally align with `noMatch` [CLAUDE.md:60] — deferred, spec-mandated wording
 
 ## Dev Notes
 
@@ -214,7 +226,7 @@ claude-opus-4-8[1m] (dev-story workflow)
 
 Task 1 deadness gate (all clean before deletion):
 
-- `eslint.config.mjs` → **zero** references (grep across `*.json/js/ts/mjs/yml/yaml`, excl. node_modules/_bmad-output). `package.json` `"lint": "eslint ."` resolves the live `eslint.config.js` (flat-config precedence; also proven by the green lint below). The only mention of `emergency-patch.js` was inside `eslint.config.mjs`'s own ignore list (dies with the orphan). Live `eslint.config.js` references none of the swept files.
+- `eslint.config.mjs` → **zero** references (grep across `*.json/js/ts/mjs/yml/yaml`, excl. node_modules/\_bmad-output). `package.json` `"lint": "eslint ."` resolves the live `eslint.config.js` (flat-config precedence; also proven by the green lint below). The only mention of `emergency-patch.js` was inside `eslint.config.mjs`'s own ignore list (dies with the orphan). Live `eslint.config.js` references none of the swept files.
 - One-off scripts (`emergency-patch`, `test-embedding-integration/storage`, `test-simple-bug`, `test-sql-bug`) → only self-references inside the files themselves + docs/ (excluded). Zero npm-script/import consumers.
 - `lint-unused-vars.json` / `test-results/` → **zero** in `package.json`, `.github/`, `scripts/`, `*.config.*`.
 - Image refs → the ONLY live consumer is `announcement_copy.md` (teasers). No referencing doc for the storybook shots or `command-palette-screenshot.png`.
@@ -255,6 +267,6 @@ Deleted:
 
 ## Change Log
 
-| Date       | Change                                                                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date       | Change                                                                                                                                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-07-06 | Story 58.2 implemented: added CLAUDE.md Source-of-Truth Map + de-rotted counts; swept multi-MB root debris; relocated 6 marketing teasers to `assets/`; extended `.gitignore`. Zero runtime change; typecheck/lint green; AC8 grep zero. Status → review. |

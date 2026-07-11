@@ -36,9 +36,9 @@ _Critical rules and patterns AI agents must follow when implementing code in Per
 ### Source-of-Truth Map (read before anything else)
 
 - **Schema truth = `src/database/migrations/`** (42+ files). NEVER read root `knowledge-graph-schema.sql` — it describes a schema that never ran (wrong table names, columns, type enum). _(Removed by Epic 58.)_
-- **Live LLM prompts are inline strings** in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, `src/electron/ai-worker/index.ts`. `src/prompts/*.yaml` + `PromptLoader` are dead code (zero importers) — editing them changes nothing.
+- **Live LLM prompts are inline strings** in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, `src/services/kg/intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are DEAD/removed (Story 58.1); `src/electron/ai-worker/` no longer exists.
 - **Dedup thresholds**: `config/DeduplicationConfig.ts` is canonical (auto 0.93 / review 0.65); the 0.8 service default and 0.7 creation-time values are known legacy divergence _(unified by Story 52.4)_.
-- **Merge semantics**: `MergeOperationsService.mergeProperties` decides stored **values**; `GoldenRecordBuilder` only writes provenance rows — they can disagree _(unified by Story 52.5)_.
+- **Merge semantics**: `MergeOperationsService.mergeProperties` decides stored **values**; `GoldenRecordBuilder` is a pure computation whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored _(unified by Story 52.5)_.
 - Root `TECHNICAL_DEBT_ANALYSIS.md` / `TEST_DEBT_ANALYSIS.md` / `PERFORMANCE_ANALYSIS.md` are **HISTORICAL (2025-11)** — do not cite as current.
 - Active program: **Epics 50–59** in `_bmad-output/planning-artifacts/epics.md` (execution order 58 → 50 ∥ 51 → 52 → 53 → 54; checkpoints R1–R4; issues #563–#576). Historical registry: `_bmad-output/planning-artifacts/epics/index.md` (Epics 1–49).
 

@@ -15,6 +15,7 @@
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import type { AISuggestionRepository } from '../../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../../services/kg/orchestration/ActivityRegistryService';
+import type { SecureStorage } from '../../core/types';
 
 /**
  * Each `any | null` field below preserves the legacy `Services` shape so this
@@ -41,4 +42,6 @@ export interface GmailHandlerServices {
   activityRegistryService: ActivityRegistryService | null;
   /** Raw DB access — used by skip-cache and scan suggestion lookups. */
   db: IDatabaseAccess | null;
+  /** Secure storage for OAuth tokens and sensitive credentials. */
+  secureStorage: SecureStorage;
 }

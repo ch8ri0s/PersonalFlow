@@ -5,6 +5,7 @@
  * Designed for on-device inference with gemma-3-1b-it-ONNX model via @huggingface/transformers.
  * These prompts are optimized for the model's instruction-following capabilities.
  */
+import { truncateAtBoundary } from '../../transformers/helpers/truncationLimits';
 
 /**
  * Main extraction prompt template
@@ -66,12 +67,13 @@ function getPromptTemplate(context?: string): string {
 }
 
 /**
- * Truncate text to fit within model context window
- * Gemma 3 1B IT has 32K token context; 8000 chars reserves space for prompt overhead
+ * Truncate text to fit the prompt budget (Story 51.5, AC6 — unified with
+ * `transformers/helpers/truncationLimits`). Gemma-3-1B-IT's context is 32K
+ * TOKENS (~128K chars); the 8000-char cap here is a latency/prompt-overhead
+ * budget, not the context ceiling. Boundary-aware: never slices mid-word.
  */
 function truncateText(text: string, maxLength = 8000): string {
-  if (text.length <= maxLength) return text;
-  return text.substring(0, maxLength) + '...';
+  return truncateAtBoundary(text, maxLength);
 }
 
 /**

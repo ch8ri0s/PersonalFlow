@@ -16,6 +16,10 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { registerBulkImportHandlers } from '../../../src/electron/handlers/migrated/bulkImportHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock dependencies
 vi.mock('../../../src/electron/validation/schemas', () => ({
@@ -135,18 +139,7 @@ Alice,Williams,alice@example.com,,Widget Co`;
     vi.clearAllMocks();
 
     // Track registered handlers via factory mock
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create comprehensive mock services
     mockServices = {
@@ -196,34 +189,21 @@ Alice,Williams,alice@example.com,,Widget Co`;
   // ============================================================================
 
   describe('Handler Registration', () => {
-    it('should register all bulk import handlers', () => {
-      expect(factory.register).toHaveBeenCalled();
-
-      // Verify all expected handlers are registered
-      expect(registeredHandlers.has('bulk-import:upload-csv')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-preview')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:auto-detect-mappings')).toBe(
-        true
-      );
-      expect(registeredHandlers.has('bulk-import:configure-mapping')).toBe(
-        true
-      );
-      expect(registeredHandlers.has('bulk-import:validate')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:generate-error-report')).toBe(
-        true
-      );
-      expect(registeredHandlers.has('bulk-import:execute')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-progress')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-history')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:get-session')).toBe(true);
-      expect(registeredHandlers.has('bulk-import:detect-duplicates')).toBe(
-        true
-      );
-    });
-
-    it('should register exactly 12 handlers', () => {
-      // 11 original + bulk-import:cancel-import (Story 10.1 W3)
-      expect(factory.register).toHaveBeenCalledTimes(12);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'bulk-import:upload-csv',
+        'bulk-import:get-preview',
+        'bulk-import:auto-detect-mappings',
+        'bulk-import:configure-mapping',
+        'bulk-import:validate',
+        'bulk-import:generate-error-report',
+        'bulk-import:execute',
+        'bulk-import:get-progress',
+        'bulk-import:get-history',
+        'bulk-import:get-session',
+        'bulk-import:detect-duplicates',
+        'bulk-import:cancel-import',
+      ]);
     });
   });
 

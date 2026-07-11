@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMergeWorkflowHandlers } from '../../../src/electron/handlers/migrated/mergeWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import { makeMockFactory } from './helpers/handlerTestKit';
 
 // Mock electron minimal API
 vi.mock('electron', () => ({
@@ -19,18 +20,7 @@ describe('IPC | contact:checkDuplicates edge cases', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgSearchService: {
@@ -73,7 +63,9 @@ describe('IPC | contact:checkDuplicates edge cases', () => {
       ],
     };
 
-    mockServices.kgSearchService!.findDuplicates = vi.fn().mockResolvedValue(mockSearchResult);
+    mockServices.kgSearchService!.findDuplicates = vi
+      .fn()
+      .mockResolvedValue(mockSearchResult);
 
     const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
     const result = await handlerConfig.handler({
@@ -96,13 +88,15 @@ describe('IPC | contact:checkDuplicates edge cases', () => {
             name: 'Jane Doe',
             properties: { first_name: 'Jane', last_name: 'Doe' },
           },
-          similarity: 0.50,
+          similarity: 0.5,
           highlights: [],
         },
       ],
     };
 
-    mockServices.kgSearchService!.findDuplicates = vi.fn().mockResolvedValue(mockSearchResult);
+    mockServices.kgSearchService!.findDuplicates = vi
+      .fn()
+      .mockResolvedValue(mockSearchResult);
 
     const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
     const result = await handlerConfig.handler({
@@ -140,7 +134,9 @@ describe('IPC | contact:checkDuplicates edge cases', () => {
       ],
     };
 
-    mockServices.kgSearchService!.findDuplicates = vi.fn().mockResolvedValue(mockSearchResult);
+    mockServices.kgSearchService!.findDuplicates = vi
+      .fn()
+      .mockResolvedValue(mockSearchResult);
 
     const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
     const result = await handlerConfig.handler({

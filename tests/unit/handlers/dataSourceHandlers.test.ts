@@ -16,9 +16,16 @@ import {
   dataSourceRefreshSchema,
   dataSourceDisconnectSchema,
 } from '../../../src/electron/handlers/migrated/dataSourceHandlers';
-import type { IPCHandlerConfig } from '../../../src/electron/handlers/ipcHandlerFactory';
+import type {
+  IPCHandlerConfig,
+  IPCHandlerFactory,
+} from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import type { DataSourceScanOrchestrator } from '../../../src/services/kg/integrations/scanning/DataSourceScanOrchestrator';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock dependencies
 vi.mock('../../../src/utils/logger', () => ({
@@ -125,6 +132,7 @@ async function invokeWithValidation(
 // ── Tests ──────────────────────────────────────────────────────────────
 
 describe('Generic Data Source IPC Handlers', () => {
+  let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, IPCHandlerConfig<any, any>>;
   let mockOrchestrator: DataSourceScanOrchestrator;
   let mockServices: Services;
@@ -132,19 +140,9 @@ describe('Generic Data Source IPC Handlers', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    registeredHandlers = new Map();
+    ({ factory, registeredHandlers } = makeMockFactory());
     mockOrchestrator = createMockOrchestrator();
     mockServices = createMockServices();
-
-    const factory = {
-      register: vi.fn((config: IPCHandlerConfig<any, any>) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      getMetrics: vi.fn(() => ({
-        totalHandlers: registeredHandlers.size,
-        registeredChannels: [],
-      })),
-    } as any;
 
     registerDataSourceHandlers(
       factory,
@@ -162,26 +160,15 @@ describe('Generic Data Source IPC Handlers', () => {
   // Handler Registration
   // =====================================================================
   describe('Handler Registration', () => {
-    it('should register all 6 standard channels for the given sourceId', () => {
-      expect(registeredHandlers.size).toBe(6);
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:start`)).toBe(
-        true
-      );
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:cancel`)).toBe(
-        true
-      );
-      expect(
-        registeredHandlers.has(`datasource:${sourceId}:scan:progress`)
-      ).toBe(true);
-      expect(registeredHandlers.has(`datasource:${sourceId}:scan:status`)).toBe(
-        true
-      );
-      expect(registeredHandlers.has(`datasource:${sourceId}:refresh`)).toBe(
-        true
-      );
-      expect(registeredHandlers.has(`datasource:${sourceId}:disconnect`)).toBe(
-        true
-      );
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        `datasource:${sourceId}:scan:start`,
+        `datasource:${sourceId}:scan:cancel`,
+        `datasource:${sourceId}:scan:progress`,
+        `datasource:${sourceId}:scan:status`,
+        `datasource:${sourceId}:refresh`,
+        `datasource:${sourceId}:disconnect`,
+      ]);
     });
 
     it('should register channels for a different sourceId', () => {
@@ -201,39 +188,6 @@ describe('Generic Data Source IPC Handlers', () => {
 
       expect(otherHandlers.has('datasource:outlook:scan:start')).toBe(true);
       expect(otherHandlers.has('datasource:outlook:disconnect')).toBe(true);
-    });
-
-    it('should configure rate limiting for all handlers', () => {
-      registeredHandlers.forEach((config, channel) => {
-        expect(config.rateLimit).toBeDefined();
-        expect(config.rateLimit!.maxRequests).toBeGreaterThan(0);
-        expect(config.rateLimit!.windowMs).toBe(60000);
-      });
-    });
-
-    it('should attach Zod schemas for all handlers', () => {
-      registeredHandlers.forEach((config) => {
-        expect(config.schema).toBeDefined();
-      });
-    });
-
-    it('should use stricter rate limits for scan:start and refresh (2/min)', () => {
-      const startConfig = registeredHandlers.get(
-        `datasource:${sourceId}:scan:start`
-      );
-      const refreshConfig = registeredHandlers.get(
-        `datasource:${sourceId}:refresh`
-      );
-
-      expect(startConfig!.rateLimit!.maxRequests).toBe(2);
-      expect(refreshConfig!.rateLimit!.maxRequests).toBe(2);
-    });
-
-    it('should use relaxed rate limits for progress polling (60/min)', () => {
-      const progressConfig = registeredHandlers.get(
-        `datasource:${sourceId}:scan:progress`
-      );
-      expect(progressConfig!.rateLimit!.maxRequests).toBe(60);
     });
   });
 

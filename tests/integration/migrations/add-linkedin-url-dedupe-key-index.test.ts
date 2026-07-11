@@ -10,7 +10,7 @@ import Database from 'better-sqlite3';
 import {
   up,
   down,
-} from '../../../src/database/migrations/20260706000000-add-linkedin-url-dedupe-key-index';
+} from '../../../src/database/migrations/20260709000000-add-linkedin-url-dedupe-key-index';
 
 const INDEX_NAME = 'idx_entities_dedupe_linkedin_url_key';
 
@@ -30,6 +30,7 @@ describe('add-linkedin-url-dedupe-key-index migration', () => {
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
+        is_current INTEGER DEFAULT 1,
         properties JSON
       );
     `);
@@ -53,5 +54,13 @@ describe('add-linkedin-url-dedupe-key-index migration', () => {
     await up(db);
     await expect(up(db)).resolves.not.toThrow();
     expect(indexExists(db)).toBe(true);
+  });
+
+  it('scopes the partial index to current Contacts (is_current = 1)', async () => {
+    await up(db);
+    const row = db
+      .prepare(`SELECT sql FROM sqlite_master WHERE type='index' AND name=?`)
+      .get(INDEX_NAME) as { sql: string };
+    expect(row.sql).toMatch(/is_current\s*=\s*1/);
   });
 });

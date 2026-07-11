@@ -2,6 +2,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerMergeWorkflowHandlers } from '../../../src/electron/handlers/migrated/mergeWorkflowHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock electron minimal API
 vi.mock('electron', () => ({
@@ -19,18 +23,7 @@ describe('IPC | contact:checkDuplicates handler', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgSearchService: {
@@ -41,10 +34,15 @@ describe('IPC | contact:checkDuplicates handler', () => {
     registerMergeWorkflowHandlers(factory, mockServices);
   });
 
-  it('should register contact:checkDuplicates handler', () => {
-    const handlerConfig = registeredHandlers.get('contact:checkDuplicates');
-    expect(handlerConfig).toBeDefined();
-    expect(handlerConfig.channel).toBe('contact:checkDuplicates');
+  it('registers its channels', () => {
+    expectRegisteredChannels(factory, [
+      'kg:workflow:mergeEntities',
+      'kg:workflow:previewMerge',
+      'kg:workflow:findMergeCandidates',
+      'contact:checkDuplicates',
+      'contact:getDeduplicationConfig',
+      'contact:updateDeduplicationPrompt',
+    ]);
   });
 
   it('should detect duplicates and return transformed results', async () => {

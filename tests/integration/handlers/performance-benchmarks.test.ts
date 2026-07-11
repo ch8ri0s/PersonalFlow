@@ -340,7 +340,12 @@ class BenchmarkService {
   }
 }
 
-describe('Performance Benchmark Tests', () => {
+// These benchmarks compare two in-file handler simulators purely on wall-clock
+// time and heapUsed. Both signals are non-deterministic on loaded machines
+// (setTimeout jitter, GC timing) and exercise no real product code, so they
+// must not gate the default `test:integration` run. They stay available for a
+// dedicated perf job via RUN_PERF=1.
+describe.skipIf(!process.env.RUN_PERF)('Performance Benchmark Tests', () => {
   let profiler: PerformanceProfiler;
   let service: BenchmarkService;
   let legacyHandler: LegacyHandlerSimulator;

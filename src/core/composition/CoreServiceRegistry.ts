@@ -48,6 +48,7 @@ import { DeduplicationService } from '../../services/kg/workflows/deduplication/
 
 // Repositories
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
+import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -346,6 +347,7 @@ export class CoreServiceRegistry {
     await contactWorkflowService.initialize();
 
     const duplicateGroupRepo = new DuplicateGroupRepository(db);
+    const aggregationRuleRepo = new AggregationRuleRepository(db);
 
     const contactHydrationService = new ContactHydrationService(db);
     await contactHydrationService.initialize();
@@ -354,7 +356,8 @@ export class CoreServiceRegistry {
       duplicateGroupRepo,
       deduplicationService,
       entityService as unknown as EntityServiceFacade,
-      contactHydrationService
+      contactHydrationService,
+      aggregationRuleRepo
     );
     await duplicateReviewService.initialize();
 

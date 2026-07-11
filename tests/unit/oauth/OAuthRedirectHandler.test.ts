@@ -652,10 +652,23 @@ describe('OAuthRedirectHandler', () => {
     });
 
     it('should handle port allocation failure', async () => {
-      // Try to use a privileged port
-      await expect(
-        handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })
-      ).rejects.toThrow();
+      // Occupy a port first so the handler's bind attempt hits EADDRINUSE.
+      // (Binding a privileged port like 80 only fails for non-root users,
+      // which doesn't hold in CI/root-run environments — EADDRINUSE fails
+      // regardless of privilege level.)
+      const blocker = http.createServer();
+      await new Promise<void>((resolve) => {
+        blocker.listen(0, '127.0.0.1', () => resolve());
+      });
+      const blockedPort = (blocker.address() as { port: number }).port;
+
+      try {
+        await expect(
+          handler.startLoopbackServer({ port: blockedPort, host: '127.0.0.1' })
+        ).rejects.toThrow();
+      } finally {
+        await new Promise<void>((resolve) => blocker.close(() => resolve()));
+      }
     });
 
     it('should validate redirect URI format', () => {

@@ -126,6 +126,18 @@ describe('FellegiSunterMatcher', () => {
       expect(nameField.weight).toBeLessThan(0);
     });
 
+    it('does not agree on two different non-Latin names that both yield an empty phonetic code (52.3 review)', () => {
+      // DoubleMetaphone can't encode these; both codes are '' — they must not
+      // be scored as a name match just because '' === ''.
+      const a = record({ name: '田中太郎' });
+      const b = record({ name: '山本花子' });
+
+      const { fieldBreakdown } = matcher.computeFieldBreakdown(a, b);
+      const nameField = fieldBreakdown.find((f) => f.field === 'name')!;
+
+      expect(nameField.agreement).not.toBe('agree');
+    });
+
     it('builds the name field from firstName/lastName when name is absent', () => {
       const a = record({ firstName: 'John', lastName: 'Smith' });
       const b = record({ name: 'John Smith' });

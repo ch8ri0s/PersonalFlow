@@ -28,6 +28,7 @@
 import natural from 'natural';
 import {
   DEFAULT_DEDUP_CONFIG,
+  validateFellegiSunterWeights,
   type DeduplicationConfig,
   type FsFieldWeights,
 } from '../config/DeduplicationConfig';
@@ -148,6 +149,15 @@ export class FellegiSunterMatcher {
 
   constructor(options: { config?: DeduplicationConfig } = {}) {
     this.config = options.config ?? DEFAULT_DEDUP_CONFIG;
+    // Fail fast on an invalid weight config (m/u out of (0,1) or m<=u) so a
+    // bad injected config surfaces here instead of silently poisoning scores
+    // with NaN/±Infinity inside the log2 math. (Story 52.3 review)
+    const weightErrors = validateFellegiSunterWeights(this.config.fellegiSunter);
+    if (weightErrors.length > 0) {
+      throw new Error(
+        `Invalid Fellegi-Sunter weight config: ${weightErrors.join('; ')}`
+      );
+    }
     this.fieldDefinitions = [
       {
         key: 'email',
@@ -173,8 +183,16 @@ export class FellegiSunterMatcher {
         normalize: (raw) => this.nameNormalizer.normalize(raw),
         // Name agreement uses DoubleMetaphone PRIMARY-code equality, not exact
         // string equality — "Catherine" and "Katharine" must agree
-        // phonetically even though their normalized strings differ.
-        agrees: (a, b) => this.phoneticCode(a) === this.phoneticCode(b),
+        // phonetically even though their normalized strings differ. An empty
+        // phonetic code (e.g. a non-Latin CJK/Cyrillic/Arabic name that
+        // DoubleMetaphone can't encode) must NOT agree with another empty code
+        // — otherwise unrelated non-Latin-named people would score as a name
+        // match. (Story 52.3 review)
+        agrees: (a, b) => {
+          const codeA = this.phoneticCode(a);
+          const codeB = this.phoneticCode(b);
+          return codeA !== '' && codeB !== '' && codeA === codeB;
+        },
       },
       {
         key: 'company',

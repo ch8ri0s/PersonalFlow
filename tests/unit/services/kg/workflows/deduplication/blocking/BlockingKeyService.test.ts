@@ -69,6 +69,22 @@ describe('BlockingKeyService', () => {
       expect(keys.nameDm).toBe(expectedPrimary);
     });
 
+    it('falls back to first/last when name is an empty string (52.3 review)', () => {
+      const service = new BlockingKeyService({ repo: makeMockRepo() });
+      const keys = service.computeKeys({
+        name: '',
+        first_name: 'Robert',
+        last_name: 'Anderson',
+      });
+
+      const nameNormalizer = new NameNormalizer();
+      const normalizedName = nameNormalizer.normalize('Robert Anderson');
+      const [expectedPrimary] = new DoubleMetaphone().process(normalizedName);
+
+      expect(keys.nameDm).toBe(expectedPrimary);
+      expect(keys.nameDm).not.toBeNull();
+    });
+
     it('normalizes company via normalizeCompanyName', () => {
       const service = new BlockingKeyService({ repo: makeMockRepo() });
       const keys = service.computeKeys({ company: 'Acme Corp.' });

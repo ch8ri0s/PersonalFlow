@@ -83,8 +83,12 @@ export class BlockingKeyService {
   }
 
   private computeNameKey(input: BlockingKeyComputeInput): string | null {
+    // Truthy (not `??`) fallback: an empty-string `name` must still fall back
+    // to first/last, otherwise a record with `name: ''` and populated
+    // first/last yields a null key and drops out of name-based candidate
+    // generation. Matches FellegiSunterMatcher.fullNameOf. (Story 52.3 review)
     const fullName =
-      input.name ?? `${input.first_name ?? ''} ${input.last_name ?? ''}`;
+      input.name || `${input.first_name ?? ''} ${input.last_name ?? ''}`;
     const normalizedName = this.nameNormalizer.normalize(fullName);
     if (!normalizedName) return null;
 

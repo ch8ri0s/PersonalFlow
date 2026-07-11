@@ -110,6 +110,23 @@ CREATE/UPDATE (renderer): merge-review panel under `DuplicateManagement/` (+ hoo
 2. **Star-pick → pin vs `isPrimary`.** Does a star-pick write a 52.5 field `pin`, or set `isPrimary` on the multi-value item, or both? Recommend: pin (always-wins) is the durable choice; `isPrimary` is display order. Align with 52.5's pin store.
 3. **Does confirm need an N-way path** (a group > 2), or is 52.6 strictly pairwise (matching the 52.2 pairwise-rule model)? Epic text is pairwise; confirm whether the existing `NWayMergeView` is in scope or out.
 
+### Review Findings
+
+_Code review 2026-07-10 (adversarial, Sonnet 5). Star-pick no-op + dead-code confirmed by multiple lenses + source._
+
+**patch**
+- [ ] [Review][Patch] Star-picks never drive the merge — `useMergeReviewState.ts:130` builds selections via `buildInitialFieldSelections(left,right)` (`comparisonUtils.ts:37`, picks the whole non-empty side, no reference to `starredPicks`); the pin fires *after* `executeMerge` and is then dropped for any entity with zero source records (per 52.5). So starring a value shows a success toast and changes nothing the user sees. The panel's core promise is a no-op. **VERIFIED.** (Critical)
+- [ ] [Review][Patch] Star-pick on a multi-value field pins a single item as the whole field value — with 52.5's `MultiValueStrategy` the read-back becomes a malformed nested array (`[item,[...],[...]]`), corrupting `emails`/`phones`/`tags`. Pin the unioned array with the starred item promoted, or store per-item. (Critical, once pins are reachable)
+- [ ] [Review][Patch] `MergeReviewPanel` is not mounted anywhere — no caller in `DuplicateListView`/`BatchReviewQueue`/`ManualMergeDialog` or any route (only barrel re-export). Task 4 "surface" marked done; the story's user-facing payoff is unreachable dead code. Wire it into the duplicate-review surface. (High)
+- [ ] [Review][Patch] Pin failure after a successful merge → `executeMerge` succeeds but `onConfirmed?.()` is skipped on `pinFailed`, leaving the group visible; re-clicking Confirm re-merges an already-consumed/soft-deleted entity id with no guard. Call `onConfirmed` on merge success + guard re-merge. (High)
+- [ ] [Review][Patch] Groups with >2 members silently truncated to `entities[0]`/`[1]` (`useMergeReviewState.ts:58-62`) — `NWayMergeView` ships, so 3+-member groups are reachable; the user confirms a merge that ignored the extra members. Guard the member count. (High)
+- [ ] [Review][Patch] Star state is side-blind — `isValueStarred(field,item)`/`toggleStar` key by field+value only, so an identical value on both sides shows "Primary" on both and toggles together (common, since shared values are why the pair is flagged). Include `side`/identity. (Medium)
+- [ ] [Review][Patch] `pinField`/`unpinField` IPC client declares `ServiceResult<{entityId,field}>` but the handler returns only `{success}` — a caller reading `result.data.entityId` gets `undefined`; the test mock fabricates the payload. Align the type. (Low)
+
+**defer / dismiss**
+- [x] [Review][Defer] AC1 "signed weight" is collapsed to a binary agree/disagree in `field_scores` (renders as fake 100%/0% per field); full FS `fieldBreakdown` persistence deferred per design doc.
+- [x] [Review][Defer] AC7 IPC contract-integrity snapshot wasn't updated in the 52.6 commit (the two new channels only land in the 52.7 snapshot) — net epic is green; noted as commit-hygiene, not a shipped defect.
+
 ## Dev Agent Record
 
 ### Agent Model Used

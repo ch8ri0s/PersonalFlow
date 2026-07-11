@@ -117,6 +117,27 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 2. **Where do `pin`s live?** A `field_pins` table, or a strategy override in the survivorship config, or reuse `entity_field_provenance` with a `manual`/pinned marker? Recommend an explicit pin store so 52.6 star-picks map cleanly to pins.
 3. **Cache or pure read-time?** Is a materialized golden view (invalidated on change) needed for list/graph performance at 5k contacts, or is read-time computation fast enough? Measure; the cache must never be authoritative (AC3).
 
+### Review Findings
+
+_Code review 2026-07-10 (adversarial, Sonnet 5). Three Criticals; pin-drop confirmed by all three lenses + source._
+
+**decision-needed**
+- [ ] [Review][Decision] Merge never re-parents `contact_source_records` → stale-data resurrection. `EntityMergeService` has zero references to the table (verified) — a merged-away duplicate's raw records are orphaned; the read overlay/merge-provenance fetch only `getByEntity(primaryId)`. If the primary has a stale record for a field the merge correctly filled from the duplicate, survivorship-at-read overwrites the correct value on every read. Fix approach is a design choice: re-parent duplicate rows on merge, or make survivorship cluster-aware via `recomputeAggregate`. **VERIFIED.** (Critical)
+- [ ] [Review][Decision] AC3 "survivorship spans grouped people" is unimplemented — every call site fetches only the single entity's rows; `recomputeAggregate` is never called from survivorship code, contradicting the design doc §4. Same underlying decision as above. (High)
+
+**patch**
+- [ ] [Review][Patch] Pin silently ignored when the contact has zero source records — `SurvivorshipService.ts:109-111` returns before `opts.pins` is read (line 113+). The exact un-backfilled population 52.6 star-picks target loses "pin always wins" (AC7). Also `collectFields` (:136) never unions pin-only field keys, a second pin-drop path even with source records. Move pin handling ahead of the empty-records return + include pin keys. **VERIFIED.** (Critical — latent until pins reachable via 52.6)
+- [ ] [Review][Patch] Write-time provenance taps never pass pins — `entityHandlers.ts:33`, `ContactWorkflowFacade.ts:178`, `mergeProvenanceHelpers.ts:90` call `computeGoldenView` with no `pins` (none even hold a `FieldPinRepository`). Only the read overlay passes them, so a later edit rewrites provenance to the un-pinned winner → displayed value and provenance disagree (re-opens UU-5, the bug AC4 exists to close). **VERIFIED.** (Critical — latent until pins reachable)
+- [ ] [Review][Patch] Higher-priority empty/null value beats a lower-priority real value — `buildCandidates` only skips `undefined`; `''`/`null` from a higher-priority source outranks a populated lower-priority value. Design doc promises "winner = first non-empty"; implement the empty-skip. (High)
+- [ ] [Review][Patch] LinkedIn re-capture of an existing contact writes no provenance — `ContactWorkflowFacade.updateContact` → `ContactUpdateWorkflow` never touches the source-record/provenance/survivorship path (AC5 lists "a LinkedIn capture"). (High)
+- [ ] [Review][Patch] `sourcePriority` not validated against `MergeSource`; the three new strategy tests use invalid `source: 'apple'` (valid is `'apple_contacts'`) — a real `TS2322` that `npm run typecheck` (main+renderer only, not test tsconfig) never catches. Fix tests + add value validation. **VERIFIED.** (Medium)
+- [ ] [Review][Patch] `MultiValueStrategy.merge` ignores the `.pinned` flag (Single/ManualResolve special-case it) — a pinned array field only "wins" because pins tag `manual`, which breaks if `sourcePriority` is reordered (AC6 allows it). (Medium)
+- [ ] [Review][Patch] `FieldPinRepository.pin()` throws on `value === undefined` (better-sqlite3 rejects `undefined` bind) instead of unpin/no-op. (Medium)
+
+**defer**
+- [x] [Review][Defer] N+1 read cost — `getByEntity` (+ pin fetch) per contact in `projectContacts`/`projectMixed` batches, no batch-fetch/memoization; CLAUDE.md flags N+1. Design doc lists it as an open perf question. (Medium, perf)
+- [x] [Review][Defer] `SurvivorshipConfig.fieldStrategies` per-field override is dead — `buildDefaultRegistry` never reads it, so AC6 field-reclassification-by-config is unwired.
+
 ## Dev Agent Record
 
 ### Agent Model Used

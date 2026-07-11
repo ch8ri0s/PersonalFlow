@@ -85,36 +85,49 @@ describe('AggregationRuleRepository', () => {
       });
     });
 
-    it('toggling the rule for the same pair updates in place, not a duplicate row', () => {
-      repo.upsert(makeInput({ rule: 'keep_together' }));
+    it('upgrading keep_separate to keep_together updates in place, not a duplicate row', () => {
+      repo.upsert(makeInput({ rule: 'keep_separate', source: 'dismiss' }));
       const first = rawDb
         .prepare('SELECT * FROM aggregation_rules')
         .get() as any;
 
+      repo.upsert(makeInput({ rule: 'keep_together', source: 'manual_merge' }));
+
+      const rows = rawDb
+        .prepare('SELECT * FROM aggregation_rules')
+        .all() as any[];
+      expect(rows).toHaveLength(1);
+      expect(rows[0].rule).toBe('keep_together');
+      expect(rows[0].source).toBe('manual_merge');
+      // created_at is preserved from the original insert, not overwritten
+      expect(rows[0].created_at).toBe(first.created_at);
+      expect(rows[0].id).toBe(first.id);
+    });
+
+    it('keep_separate never overwrites an existing keep_together (D4 precedence, 52.2 review)', () => {
+      repo.upsert(makeInput({ rule: 'keep_together', source: 'manual_merge' }));
+      // A stale dismiss must not silently undo the merge decision.
       repo.upsert(makeInput({ rule: 'keep_separate', source: 'dismiss' }));
 
       const rows = rawDb
         .prepare('SELECT * FROM aggregation_rules')
         .all() as any[];
       expect(rows).toHaveLength(1);
-      expect(rows[0].rule).toBe('keep_separate');
-      expect(rows[0].source).toBe('dismiss');
-      // created_at is preserved from the original insert, not overwritten
-      expect(rows[0].created_at).toBe(first.created_at);
-      expect(rows[0].id).toBe(first.id);
+      expect(rows[0].rule).toBe('keep_together');
+      expect(rows[0].source).toBe('manual_merge');
     });
 
     it('normalizes pair order: (a,b) and (b,a) resolve to the same row', () => {
-      repo.upsert(makeInput({ recordA: 'x', recordB: 'y' }));
       repo.upsert(
-        makeInput({ recordA: 'y', recordB: 'x', rule: 'keep_separate' })
+        makeInput({ recordA: 'x', recordB: 'y', rule: 'keep_separate' })
       );
+      repo.upsert(makeInput({ recordA: 'y', recordB: 'x' }));
 
       const rows = rawDb
         .prepare('SELECT * FROM aggregation_rules')
         .all() as any[];
       expect(rows).toHaveLength(1);
-      expect(rows[0].rule).toBe('keep_separate');
+      expect(rows[0].rule).toBe('keep_together');
     });
   });
 

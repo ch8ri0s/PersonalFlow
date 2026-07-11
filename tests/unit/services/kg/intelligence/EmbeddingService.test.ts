@@ -169,6 +169,34 @@ describe('EmbeddingService', () => {
       expect(row.embedding_status).toBe('ready');
     });
 
+    it('round-trips the 384-dim vector values through the BLOB intact', async () => {
+      seed('rt-1', 'Contact', null);
+      // Distinct positive and negative float32 values so a byte-offset,
+      // endianness, or truncation bug corrupts at least one component.
+      const original = Float32Array.from(
+        { length: 384 },
+        (_, i) => (i - 192) / 384
+      );
+
+      const result = await service.storeEmbedding('rt-1', original);
+      expect(result.success).toBe(true);
+
+      const row = db
+        .prepare('SELECT embedding FROM entities WHERE id = ?')
+        .get('rt-1') as { embedding: Buffer };
+
+      const decoded = new Float32Array(
+        row.embedding.buffer,
+        row.embedding.byteOffset,
+        row.embedding.byteLength / Float32Array.BYTES_PER_ELEMENT
+      );
+
+      // The BLOB only checked `instanceof Buffer` before; decode and assert
+      // the dimension AND every value survives (all-zeros vectors hide this).
+      expect(decoded).toHaveLength(384);
+      expect(Array.from(decoded)).toEqual(Array.from(original));
+    });
+
     it('should reflect a stored embedding in coverage withEmbeddings', async () => {
       seed('cov-1', 'Contact', null);
       seed('cov-2', 'Contact', null);

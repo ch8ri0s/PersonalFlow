@@ -62,7 +62,8 @@ describe('DuplicateGroupRepository', () => {
         field_scores TEXT,
         is_representative INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        FOREIGN KEY (duplicate_group_id) REFERENCES duplicate_groups(id) ON DELETE CASCADE
+        FOREIGN KEY (duplicate_group_id) REFERENCES duplicate_groups(id) ON DELETE CASCADE,
+        UNIQUE(duplicate_group_id, entity_id)
       );
 
       CREATE INDEX IF NOT EXISTS idx_duplicate_groups_status ON duplicate_groups(status);
@@ -537,6 +538,17 @@ describe('DuplicateGroupRepository', () => {
 
       expect(member.field_scores).toEqual({});
       expect(member.is_representative).toBe(false);
+    });
+
+    it('rejects adding the same entity to a group twice (UNIQUE constraint)', async () => {
+      // The production migration declares UNIQUE(duplicate_group_id, entity_id);
+      // addMember is a plain INSERT with no ON CONFLICT, so a second add must
+      // reject rather than silently double-count the entity in the group.
+      await repository.addMember('dup_members_1', 'entity_003', {}, false);
+
+      await expect(
+        repository.addMember('dup_members_1', 'entity_003', {}, false)
+      ).rejects.toThrow();
     });
   });
 

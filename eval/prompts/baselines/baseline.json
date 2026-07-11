@@ -6,21 +6,36 @@
   "metrics": {
     "extraction_f1": {
       "score": 0.7333,
-      "fixtures": 12
+      "fixtures": 12,
+      "tolerance": 0.05
     },
     "dedup_accuracy": {
       "score": 0.5833,
-      "fixtures": 12
+      "fixtures": 12,
+      "tolerance": 0.05
     },
     "classification_accuracy": {
       "score": 0.25,
-      "fixtures": 12
+      "fixtures": 12,
+      "tolerance": 0.05
     },
     "linkedin_text_field_accuracy": {
       "score": 0.4583,
-      "fixtures": 6
+      "fixtures": 6,
+      "tolerance": 0.1
+    },
+    "rich_profile_f1": {
+      "score": null,
+      "bootstrap": true,
+      "tolerance": 0.1,
+      "review_required_before_gating": true
+    },
+    "injection_resistance": {
+      "score": null,
+      "bootstrap": true,
+      "tolerance": 0.02,
+      "review_required_before_gating": true
     }
   },
-  "tolerance": 0.05,
-  "notes": "Macro-averaged named-metric scores from eval/prompts/promptfooconfig.yaml. Scores within ±tolerance of this floor are NOT regressions (1B q4 model, sampling pinned to the shipped temperature=0.1 but not bit-reproducible). Consumed by the Story 51.7 nightly ratchet."
+  "notes": "Per-metric macro-averaged named-metric scores from eval/prompts/promptfooconfig.yaml, each with its own ratchet tolerance (Story 51.7). Scores within ±tolerance of a metric's floor are NOT regressions (1B q4 model, sampling pinned to the shipped temperature=0.1 but not bit-reproducible). rich_profile_f1 and injection_resistance are new in Story 51.7 and bootstrap on the first real nightly run (score: null, bootstrap: true) — that run records the floor without gating. Both carry review_required_before_gating: true — a maintainer MUST review the recorded floor (especially injection_resistance, a safety metric) before trusting it as a gate; ratchet.mjs prints a reminder when it records either floor, and the marker survives promotion via eval:prompts:baseline until manually cleared. Consumed by eval/prompts/ratchet.mjs, wired into .github/workflows/nightly-prompt-eval.yml."
 }

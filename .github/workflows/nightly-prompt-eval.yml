@@ -1,0 +1,90 @@
+name: Nightly Prompt Eval
+
+# Story 51.7 (AC4/AC5): the prompt-quality ratchet is model-in-the-loop and
+# slow (~3 min over ~57 fixtures) — same isolation rationale as the other
+# nightly-only jobs (full-tests/performance/mutation in nightly-tests.yml).
+# It runs ONLY on schedule/workflow_dispatch, NEVER on the PR path — the fast,
+# model-free scorer/config smoke test stays in the blocking suite, and
+# optimized-unified-ci-cd.yml is untouched by this file.
+
+on:
+  schedule:
+    - cron: '0 3 * * 1-5' # weekday 3am UTC
+  workflow_dispatch: {}
+
+concurrency:
+  group: nightly-prompt-eval
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.x'
+
+jobs:
+  prompt-eval:
+    name: Ratcheted Prompt Eval (gemma-3-1b-it-ONNX q4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # Hermetic model cache (AC5, Design Notes OQ2): keyed on the model id +
+      # dtype and the downloader script's contents, so a script change (e.g.
+      # a different revision/dtype) invalidates the cache instead of silently
+      # reusing stale weights. On a cache HIT the harness never touches the
+      # network (env.allowRemoteModels stays false); on a MISS the next step
+      # seeds it via the documented one-time `npm run download-gemma`.
+      - name: Restore Gemma model cache
+        id: model-cache
+        uses: actions/cache@v4
+        with:
+          path: models/
+          key: gemma-3-1b-it-ONNX-q4-${{ hashFiles('scripts/download-gemma-model.cjs') }}
+
+      - run: npm ci --prefer-offline --ignore-scripts
+      # `--ignore-scripts` blocks electron's own postinstall (binary
+      # download); re-run only the project's own postinstall + native
+      # rebuild, matching nightly-tests.yml.
+      - run: npm run postinstall
+      - run: npm run rebuild:node
+
+      # A run cancelled mid-download (concurrency.cancel-in-progress above)
+      # can persist a PARTIAL models/ dir that actions/cache still saves —
+      # the next run then restores it as a cache HIT and trusts it, skipping
+      # the seed step and failing the eval on a missing/truncated model.
+      # Reuse the harness's own completeness check (modelCache.mjs,
+      # `assertModelCached` — the same preflight run-eval.mjs runs) rather
+      # than relying solely on `cache-hit == 'false'`.
+      - name: Verify model cache completeness
+        id: model-cache-check
+        run: |
+          if node --input-type=module -e "
+            import { assertModelCached } from './eval/prompts/scripts/modelCache.mjs';
+            import path from 'node:path';
+            assertModelCached(path.resolve('models'));
+          "; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Seed model cache (cache miss OR incomplete cache)
+        if: steps.model-cache.outputs.cache-hit != 'true' || steps.model-cache-check.outputs.complete != 'true'
+        run: npm run download-gemma
+
+      - name: Run prompt eval harness
+        run: npm run eval:prompts
+
+      - name: Ratchet against the committed baseline
+        run: npm run eval:ratchet
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prompt-eval-report
+          path: eval/prompts/out/
+          retention-days: 14

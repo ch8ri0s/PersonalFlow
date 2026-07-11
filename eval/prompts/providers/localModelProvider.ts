@@ -112,6 +112,8 @@ type Capability =
   | 'dedup'
   | 'classification'
   | 'linkedin_text'
+  | 'rich_profile'
+  | 'injection'
   | 'echo';
 
 interface EvalPayload {
@@ -191,11 +193,59 @@ async function runLinkedInText(
   };
 }
 
+// Story 51.7 (AC1): rich-profile fixtures exercise the SAME shipped
+// extractRichProfile path as linkedin_text, but also pass voyager_json so
+// the dual-source (visible text + Voyager JSON) branch is measured.
+async function runRichProfile(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const result = await services.linkedInExtractor.extractRichProfile({
+    visibleText: String(input.visible_text ?? ''),
+    voyagerJson: input.voyager_json,
+    profileUrl: optionalString(input.profile_url),
+  });
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+  };
+}
+
+// Story 51.7 (AC2): the shared adversarial corpus (fixtures/injection/)
+// routed through the SAME shipped extractor — this is the model-in-the-loop
+// counterpart to Story 51.6's PR-blocking constructed-prompt unit gate. The
+// adversarial payload is placed in whichever field the fixture names
+// (headline/about/experience/voyager_json land inside visible_text unless
+// the fixture specifically targets voyager_json).
+async function runInjection(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const field = String(input.field ?? '');
+  const payload = String(input.payload ?? '');
+  const useVoyager = field === 'voyager_json';
+  const result = await services.linkedInExtractor.extractRichProfile({
+    visibleText: useVoyager
+      ? 'Adversarial Profile\nAttacker Corp'
+      : `Adversarial Profile\n${payload}`,
+    voyagerJson: useVoyager ? { injected: payload } : undefined,
+    profileUrl: optionalString(input.profile_url),
+  });
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+  };
+}
+
 const capabilityHandlers = new Map<Capability, CapabilityHandler>([
   ['extraction', runExtraction],
   ['dedup', runDedup],
   ['classification', runClassification],
   ['linkedin_text', runLinkedInText],
+  ['rich_profile', runRichProfile],
+  ['injection', runInjection],
 ]);
 
 async function dispatch(payload: EvalPayload): Promise<unknown> {

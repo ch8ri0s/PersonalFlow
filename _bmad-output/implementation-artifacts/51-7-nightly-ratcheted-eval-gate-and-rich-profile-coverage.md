@@ -1,6 +1,6 @@
 # Story 51.7: Nightly Ratcheted Eval Gate + Rich-Profile Coverage
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

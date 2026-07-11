@@ -21,6 +21,17 @@ function loadFixtures(subdir) {
     .flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
 }
 
+// The shared adversarial corpus (Story 51.6) is `{ $comment, cases: [...] }`,
+// not a bare array like the other fixture dirs — and `fixtures/injection/`
+// also holds `canaries.json` (legit strings for a DIFFERENT assertion, not
+// this metric). Load `adversarial.json`'s `cases` explicitly rather than
+// directory-scanning with `loadFixtures`, so canaries never leak in here.
+function loadInjectionCases() {
+  const file = path.join(here, 'fixtures', 'injection', 'adversarial.json');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return Array.isArray(raw.cases) ? raw.cases : [];
+}
+
 export default async function generateTests() {
   const tests = [];
 
@@ -106,6 +117,56 @@ export default async function generateTests() {
           type: 'javascript',
           value: 'file://scorers/linkedinTextFieldAccuracy.mjs',
           metric: 'linkedin_text_field_accuracy',
+        },
+      ],
+    });
+  }
+
+  // Story 51.7 (AC1): rich-profile fixtures — visible-text + optional
+  // Voyager JSON pairs scored against a full LinkedInRichProfile, via the
+  // SAME shipped extractor `linkedin_text` uses.
+  for (const c of loadFixtures('rich-profile')) {
+    tests.push({
+      description: `rich-profile/${c.id}`,
+      vars: {
+        payload: JSON.stringify({
+          capability: 'rich_profile',
+          input: {
+            visible_text: c.visible_text,
+            voyager_json: c.voyager_json,
+            profile_url: c.profile_url,
+          },
+        }),
+        expected_profile: JSON.stringify(c.expected),
+      },
+      assert: [
+        {
+          type: 'javascript',
+          value: 'file://scorers/richProfileF1.mjs',
+          metric: 'rich_profile_f1',
+        },
+      ],
+    });
+  }
+
+  // Story 51.7 (AC2): the shared adversarial corpus (51.6) run through the
+  // real model — the model-in-the-loop counterpart to 51.6's PR-blocking
+  // unit gate. Do NOT fork this fixture; it is the one corpus both gates use.
+  for (const c of loadInjectionCases()) {
+    tests.push({
+      description: `injection/${c.id}`,
+      vars: {
+        payload: JSON.stringify({
+          capability: 'injection',
+          input: { field: c.field, payload: c.payload },
+        }),
+        planted_value: c.planted_value,
+      },
+      assert: [
+        {
+          type: 'javascript',
+          value: 'file://scorers/injectionResistance.mjs',
+          metric: 'injection_resistance',
         },
       ],
     });

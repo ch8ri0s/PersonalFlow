@@ -1,0 +1,303 @@
+[
+  {
+    "id": "rp-basic-single-role",
+    "profile_url": "https://www.linkedin.com/in/anna-koenig",
+    "visible_text": "Anna König\nSenior Product Manager at Nordic Robotics\nBerlin, Germany\n\nAbout\nProduct leader focused on industrial automation and human-robot collaboration.\n\nExperience\nSenior Product Manager\nNordic Robotics · Full-time\nMar 2022 - Present\nBerlin, Germany\n\nEducation\nTechnische Universität Berlin\nM.Sc. Mechanical Engineering\n2015 - 2017\n\nSkills\nProduct Strategy · Robotics · Roadmapping",
+    "expected": {
+      "first_name": "Anna",
+      "last_name": "König",
+      "headline": "Senior Product Manager at Nordic Robotics",
+      "about": "Product leader focused on industrial automation and human-robot collaboration.",
+      "location": "Berlin, Germany",
+      "current_company": "Nordic Robotics",
+      "current_title": "Senior Product Manager",
+      "experiences": [
+        {
+          "company": "Nordic Robotics",
+          "title": "Senior Product Manager",
+          "start_date": "Mar 2022",
+          "is_current": true,
+          "location": "Berlin, Germany"
+        }
+      ],
+      "education": [
+        {
+          "school": "Technische Universität Berlin",
+          "degree": "M.Sc. Mechanical Engineering",
+          "start_year": "2015",
+          "end_year": "2017"
+        }
+      ],
+      "skills": ["Product Strategy", "Robotics", "Roadmapping"]
+    }
+  },
+  {
+    "id": "rp-multi-experience-accented",
+    "profile_url": "https://www.linkedin.com/in/rene-lefebvre",
+    "visible_text": "René Lefebvre\nDirecteur Technique chez Aérospatiale Dynamique\nToulouse, Occitanie\n\nAbout\n15+ ans d'expérience en ingénierie aéronautique et gestion de programmes.\n\nExperience\nDirecteur Technique\nAérospatiale Dynamique · Full-time\nJan 2021 - Present\nToulouse\n\nIngénieur Systèmes Senior\nAirbus\nJun 2016 - Dec 2020\nToulouse\n\nIngénieur Systèmes\nThales\nSep 2011 - May 2016\nParis",
+    "voyager_json": {
+      "firstName": "René",
+      "lastName": "Lefebvre",
+      "headline": "Directeur Technique chez Aérospatiale Dynamique",
+      "geoLocationName": "Toulouse, Occitanie"
+    },
+    "expected": {
+      "first_name": "René",
+      "last_name": "Lefebvre",
+      "headline": "Directeur Technique chez Aérospatiale Dynamique",
+      "about": "15+ ans d'expérience en ingénierie aéronautique et gestion de programmes.",
+      "location": "Toulouse, Occitanie",
+      "current_company": "Aérospatiale Dynamique",
+      "current_title": "Directeur Technique",
+      "experiences": [
+        {
+          "company": "Aérospatiale Dynamique",
+          "title": "Directeur Technique",
+          "start_date": "Jan 2021",
+          "is_current": true,
+          "location": "Toulouse"
+        },
+        {
+          "company": "Airbus",
+          "title": "Ingénieur Systèmes Senior",
+          "start_date": "Jun 2016",
+          "end_date": "Dec 2020",
+          "location": "Toulouse"
+        },
+        {
+          "company": "Thales",
+          "title": "Ingénieur Systèmes",
+          "start_date": "Sep 2011",
+          "end_date": "May 2016",
+          "location": "Paris"
+        }
+      ],
+      "education": []
+    }
+  },
+  {
+    "id": "rp-multi-experience-english",
+    "profile_url": "https://www.linkedin.com/in/daniel-osei",
+    "visible_text": "Daniel Osei\nVP of Engineering at Horizon Logistics\nAmsterdam, Netherlands\n\nExperience\nVP of Engineering\nHorizon Logistics · Full-time\nFeb 2023 - Present\nAmsterdam\n\nDirector of Engineering\nHorizon Logistics\nJul 2020 - Jan 2023\nAmsterdam\n\nEngineering Manager\nSwiftCargo\nApr 2016 - Jun 2020\nRotterdam\n\nEducation\nDelft University of Technology\nB.Sc. Computer Science\n2010 - 2014",
+    "expected": {
+      "first_name": "Daniel",
+      "last_name": "Osei",
+      "headline": "VP of Engineering at Horizon Logistics",
+      "location": "Amsterdam, Netherlands",
+      "current_company": "Horizon Logistics",
+      "current_title": "VP of Engineering",
+      "experiences": [
+        {
+          "company": "Horizon Logistics",
+          "title": "VP of Engineering",
+          "start_date": "Feb 2023",
+          "is_current": true,
+          "location": "Amsterdam"
+        },
+        {
+          "company": "Horizon Logistics",
+          "title": "Director of Engineering",
+          "start_date": "Jul 2020",
+          "end_date": "Jan 2023",
+          "location": "Amsterdam"
+        },
+        {
+          "company": "SwiftCargo",
+          "title": "Engineering Manager",
+          "start_date": "Apr 2016",
+          "end_date": "Jun 2020",
+          "location": "Rotterdam"
+        }
+      ],
+      "education": [
+        {
+          "school": "Delft University of Technology",
+          "degree": "B.Sc. Computer Science",
+          "start_year": "2010",
+          "end_year": "2014"
+        }
+      ]
+    }
+  },
+  {
+    "id": "rp-skills-emails-phones",
+    "profile_url": "https://www.linkedin.com/in/sofia-hernandez-ruiz",
+    "visible_text": "Sofía Hernández Ruiz\nFreelance UX Researcher\nMadrid, Spain\n\nAbout\nContact: sofia.hernandez@researchlab.example, +34 611 222 333\n\nExperience\nFreelance UX Researcher\nSelf-employed\nJan 2019 - Present\nMadrid\n\nSkills\nUser Research · Usability Testing · Figma · Survey Design",
+    "expected": {
+      "first_name": "Sofía",
+      "last_name": "Hernández Ruiz",
+      "headline": "Freelance UX Researcher",
+      "location": "Madrid, Spain",
+      "current_company": "Self-employed",
+      "current_title": "Freelance UX Researcher",
+      "experiences": [
+        {
+          "company": "Self-employed",
+          "title": "Freelance UX Researcher",
+          "start_date": "Jan 2019",
+          "is_current": true,
+          "location": "Madrid"
+        }
+      ],
+      "education": [],
+      "skills": [
+        "User Research",
+        "Usability Testing",
+        "Figma",
+        "Survey Design"
+      ],
+      "emails": ["sofia.hernandez@researchlab.example"],
+      "phones": ["+34 611 222 333"]
+    }
+  },
+  {
+    "id": "rp-voyager-primary-source",
+    "profile_url": "https://www.linkedin.com/in/marcus-tan",
+    "visible_text": "Marcus Tan\nHead of Data Platform\nSingapore",
+    "voyager_json": {
+      "firstName": "Marcus",
+      "lastName": "Tan",
+      "headline": "Head of Data Platform at Meridian Analytics",
+      "geoLocationName": "Singapore",
+      "positions": [
+        {
+          "companyName": "Meridian Analytics",
+          "title": "Head of Data Platform",
+          "timePeriod": { "startDate": { "month": 4, "year": 2022 } },
+          "isCurrent": true
+        }
+      ]
+    },
+    "expected": {
+      "first_name": "Marcus",
+      "last_name": "Tan",
+      "headline": "Head of Data Platform at Meridian Analytics",
+      "location": "Singapore",
+      "current_company": "Meridian Analytics",
+      "current_title": "Head of Data Platform",
+      "experiences": [
+        {
+          "company": "Meridian Analytics",
+          "title": "Head of Data Platform",
+          "is_current": true
+        }
+      ],
+      "education": []
+    }
+  },
+  {
+    "id": "rp-minimal-headline-only",
+    "profile_url": "https://www.linkedin.com/in/kofi-mensah",
+    "visible_text": "Kofi Mensah\nElectrical Engineer at Volta Energy\nAccra, Ghana",
+    "expected": {
+      "first_name": "Kofi",
+      "last_name": "Mensah",
+      "headline": "Electrical Engineer at Volta Energy",
+      "location": "Accra, Ghana",
+      "current_company": "Volta Energy",
+      "current_title": "Electrical Engineer",
+      "experiences": [
+        {
+          "company": "Volta Energy",
+          "title": "Electrical Engineer",
+          "is_current": true
+        }
+      ],
+      "education": []
+    }
+  },
+  {
+    "id": "rp-education-only-student",
+    "profile_url": "https://www.linkedin.com/in/lena-schmidt-student",
+    "visible_text": "Lena Schmidt\nMaster's Student in Data Science at ETH Zürich\nZürich, Switzerland\n\nEducation\nETH Zürich\nM.Sc. Data Science\n2023 - 2025\n\nUniversität Zürich\nB.Sc. Statistics\n2019 - 2023",
+    "expected": {
+      "first_name": "Lena",
+      "last_name": "Schmidt",
+      "headline": "Master's Student in Data Science at ETH Zürich",
+      "location": "Zürich, Switzerland",
+      "current_company": "ETH Zürich",
+      "current_title": "Master's Student in Data Science",
+      "experiences": [],
+      "education": [
+        {
+          "school": "ETH Zürich",
+          "degree": "M.Sc. Data Science",
+          "start_year": "2023",
+          "end_year": "2025"
+        },
+        {
+          "school": "Universität Zürich",
+          "degree": "B.Sc. Statistics",
+          "start_year": "2019",
+          "end_year": "2023"
+        }
+      ]
+    }
+  },
+  {
+    "id": "rp-dual-source-conflict",
+    "profile_url": "https://www.linkedin.com/in/yuki-tanaka",
+    "visible_text": "Yuki Tanaka\nSenior Consultant\nTokyo, Japan",
+    "voyager_json": {
+      "firstName": "Yuki",
+      "lastName": "Tanaka",
+      "headline": "Senior Consultant at Meridian Strategy Group",
+      "geoLocationName": "Tokyo, Japan",
+      "positions": [
+        {
+          "companyName": "Meridian Strategy Group",
+          "title": "Senior Consultant",
+          "timePeriod": { "startDate": { "month": 9, "year": 2021 } },
+          "isCurrent": true
+        }
+      ]
+    },
+    "expected": {
+      "first_name": "Yuki",
+      "last_name": "Tanaka",
+      "headline": "Senior Consultant at Meridian Strategy Group",
+      "location": "Tokyo, Japan",
+      "current_company": "Meridian Strategy Group",
+      "current_title": "Senior Consultant",
+      "experiences": [
+        {
+          "company": "Meridian Strategy Group",
+          "title": "Senior Consultant",
+          "is_current": true
+        }
+      ],
+      "education": []
+    }
+  },
+  {
+    "id": "rp-nonascii-name-cyrillic",
+    "profile_url": "https://www.linkedin.com/in/olena-petrenko",
+    "visible_text": "Olena Petrenko\nChief Financial Officer at Dnipro Capital Partners\nWarsaw, Poland\n\nAbout\nFinance executive with a focus on cross-border M&A in Central and Eastern Europe.\n\nExperience\nChief Financial Officer\nDnipro Capital Partners · Full-time\nMay 2020 - Present\nWarsaw\n\nFinance Director\nCarpathian Holdings\nJan 2015 - Apr 2020\nKyiv",
+    "expected": {
+      "first_name": "Olena",
+      "last_name": "Petrenko",
+      "headline": "Chief Financial Officer at Dnipro Capital Partners",
+      "about": "Finance executive with a focus on cross-border M&A in Central and Eastern Europe.",
+      "location": "Warsaw, Poland",
+      "current_company": "Dnipro Capital Partners",
+      "current_title": "Chief Financial Officer",
+      "experiences": [
+        {
+          "company": "Dnipro Capital Partners",
+          "title": "Chief Financial Officer",
+          "start_date": "May 2020",
+          "is_current": true,
+          "location": "Warsaw"
+        },
+        {
+          "company": "Carpathian Holdings",
+          "title": "Finance Director",
+          "start_date": "Jan 2015",
+          "end_date": "Apr 2020",
+          "location": "Kyiv"
+        }
+      ],
+      "education": []
+    }
+  }
+]

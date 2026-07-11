@@ -376,6 +376,15 @@ export class DuplicateReviewService extends BaseService {
         review_decision: decision,
         review_notes: review_notes || null,
       });
+
+      // A 'not_duplicate' decision is a definitive "these are separate people",
+      // so record keep_separate — otherwise the historical sweep (which only
+      // skips *pending* groups) re-queues the pair on its next run. 'skip' is a
+      // deliberate defer, so it is left to reappear. (Story 52.7 review)
+      if (decision === 'not_duplicate') {
+        await this.recordKeepSeparateForGroup(group_id, reviewed_by);
+      }
+
       return { success: true, data: updated };
     } catch (error) {
       logger.error('Failed to mark group as reviewed:', error as Error);

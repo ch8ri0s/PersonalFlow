@@ -17,13 +17,13 @@
  *    inferable connector) high-score pair -> REVIEW, never auto-merged
  *    (Phase A's "unknown never outranks/auto-merges with itself" guarantee)
  *
- * Corpus size: 206 contacts (200 unique filler contacts spread across
+ * Corpus size: 5006 contacts (5000 unique filler contacts spread across
  * linkedin/gmail/apple_contacts/manual/unset-source, + 3 planted duplicate
- * pairs = 6 contacts). Large enough to prove losslessness/idempotency at
- * more than trivial scale while keeping CI runtime sane; the filler
- * contacts are each fully unique on every blocking-key field (email/phone)
- * so blocking never accidentally pairs them, keeping the sweep's actual
- * work O(planted pairs) rather than O(n^2).
+ * pairs = 6 contacts) — the AC5 5k-fixture gate (Story 52.7 review). The
+ * filler contacts are each fully unique on every blocking-key field
+ * (email/phone) so blocking never accidentally pairs them, keeping the
+ * sweep's actual work O(planted pairs) rather than O(n^2) while still
+ * exercising the migration/backfill/scan over a realistic corpus size.
  */
 import { vi, describe, it, expect, beforeAll, afterAll } from 'vitest';
 vi.unmock('better-sqlite3');
@@ -70,7 +70,7 @@ import {
   down as downBackfill,
 } from '../../../src/database/migrations/20260711000000-backfill-source-records';
 
-const FILLER_COUNT = 200;
+const FILLER_COUNT = 5000;
 
 interface PlantedPair {
   aId: string;
@@ -131,10 +131,20 @@ const SAME_SOURCE_UNKNOWN: PlantedPair = {
   },
 };
 
-const PLANTED_PAIRS = [SAME_SOURCE_LINKEDIN, DISJOINT_SOURCE, SAME_SOURCE_UNKNOWN];
+const PLANTED_PAIRS = [
+  SAME_SOURCE_LINKEDIN,
+  DISJOINT_SOURCE,
+  SAME_SOURCE_UNKNOWN,
+];
 
 /** Cycles through the four real connectors, plus "unset" (-> 'unknown'). */
-const FILLER_SOURCES = ['linkedin', 'gmail', 'apple_contacts', 'manual', undefined];
+const FILLER_SOURCES = [
+  'linkedin',
+  'gmail',
+  'apple_contacts',
+  'manual',
+  undefined,
+];
 
 describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () => {
   let dbService: DatabaseService;
@@ -187,7 +197,9 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
       sourceRecordRepo: contactSourceRecordRepo,
       aggregationRuleService,
     });
-    const blockingKeyService = new BlockingKeyService({ repo: blockingKeyRepo });
+    const blockingKeyService = new BlockingKeyService({
+      repo: blockingKeyRepo,
+    });
 
     const deduplicationService = new DeduplicationService(
       dbWrapper,
@@ -323,7 +335,15 @@ describe('Corpus migration + historical dedup sweep (Story 52.7, AC5 gate)', () 
     const result = await historicalDedupSweep.run({ batchSize: 1000 });
 
     // --- Decision-logic assertions --------------------------------------
-    expect(result.scanned).toBe(before.current);
+    // scanned counts each still-current contact fetched. A loser auto-merged
+    // mid-sweep that lands in a later (not-yet-fetched) batch is soft-deleted
+    // before its page loads, so scanned can be up to `autoMerged` short of the
+    // pre-sweep total — both outcomes are correct (depends on UUID ordering vs
+    // batch boundaries at the 5k fixture size).
+    expect(result.scanned).toBeGreaterThanOrEqual(
+      before.current - result.autoMerged
+    );
+    expect(result.scanned).toBeLessThanOrEqual(before.current);
     expect(result.autoMerged).toBe(1); // only DISJOINT_SOURCE
     expect(result.queued).toBeGreaterThanOrEqual(2); // both same-source pairs
 

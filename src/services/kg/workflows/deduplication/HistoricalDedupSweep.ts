@@ -58,6 +58,9 @@ import type {
 } from './blocking/BlockingKeyService';
 
 const DEFAULT_BATCH_SIZE = 500;
+/** Matches DeduplicationConfig.thresholds' maxClusterSize (10) — the per-person
+ * fan-out cap for the review queue. (Story 52.7 review, Task 3.2) */
+const DEFAULT_MAX_CANDIDATES_PER_CONTACT = 10;
 
 export interface HistoricalDedupSweepDeps {
   db: IDatabaseAccess;
@@ -80,6 +83,13 @@ export interface HistoricalDedupSweepDeps {
 export interface HistoricalDedupSweepOptions {
   batchSize?: number;
   autoMerge?: boolean;
+  /**
+   * Max candidate pairs processed per contact — bounds fan-out when a common
+   * blocking key (e.g. a shared surname metaphone) would otherwise enqueue an
+   * unbounded number of low-quality review groups. Defaults to the config's
+   * maxClusterSize. (Story 52.7 review, Task 3.2)
+   */
+  maxCandidatesPerContact?: number;
 }
 
 export interface HistoricalDedupSweepResult {
@@ -87,6 +97,8 @@ export interface HistoricalDedupSweepResult {
   queued: number;
   autoMerged: number;
   skippedKeepSeparate: number;
+  /** Candidates dropped because a contact exceeded maxCandidatesPerContact. */
+  truncatedCandidates: number;
 }
 
 interface ContactRow {
@@ -132,8 +144,10 @@ function extractContactFields(
   return {
     email: extractEmail(props),
     phone: extractPhone(props),
-    first_name: typeof props.first_name === 'string' ? props.first_name : undefined,
-    last_name: typeof props.last_name === 'string' ? props.last_name : undefined,
+    first_name:
+      typeof props.first_name === 'string' ? props.first_name : undefined,
+    last_name:
+      typeof props.last_name === 'string' ? props.last_name : undefined,
     company: typeof props.company === 'string' ? props.company : undefined,
     linkedin_url: extractLinkedInUrl(props),
   };
@@ -168,6 +182,8 @@ export class HistoricalDedupSweep {
   ): Promise<HistoricalDedupSweepResult> {
     const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
     const autoMerge = options.autoMerge !== false;
+    const maxCandidates =
+      options.maxCandidatesPerContact ?? DEFAULT_MAX_CANDIDATES_PER_CONTACT;
 
     await this.backfillBlockingKeys(batchSize);
 
@@ -176,6 +192,7 @@ export class HistoricalDedupSweep {
       queued: 0,
       autoMerged: 0,
       skippedKeepSeparate: 0,
+      truncatedCandidates: 0,
     };
     // Entities soft-deleted by an auto-merge earlier in THIS run — the
     // outer `is_current = 1` fetch already excludes them from later pages,
@@ -192,7 +209,7 @@ export class HistoricalDedupSweep {
       for (const row of batch) {
         result.scanned++;
         if (removed.has(row.id)) continue;
-        await this.sweepContact(row, autoMerge, removed, result);
+        await this.sweepContact(row, autoMerge, maxCandidates, removed, result);
       }
     }
 
@@ -223,8 +240,22 @@ export class HistoricalDedupSweep {
       if (rows.length === 0) return;
 
       for (const row of rows) {
-        const fields = extractContactFields(parseProperties(row.properties));
-        this.deps.blockingKeyService.upsertForEntity(row.id, fields);
+        // Per-row isolation: one malformed/racing row (e.g. a concurrent
+        // blocking-key write for the same entity) must never abort the whole
+        // sweep. The NOT EXISTS guard means a skipped row is retried next run.
+        // (Story 52.7 review)
+        try {
+          const fields = extractContactFields(parseProperties(row.properties));
+          this.deps.blockingKeyService.upsertForEntity(row.id, fields);
+        } catch (error) {
+          logger.error(
+            'HistoricalDedupSweep: blocking-key backfill failed for entity',
+            {
+              entityId: row.id,
+              error: error instanceof Error ? error.message : String(error),
+            }
+          );
+        }
       }
       afterId = rows[rows.length - 1].id;
     }
@@ -254,6 +285,7 @@ export class HistoricalDedupSweep {
   private async sweepContact(
     a: ContactRow,
     autoMerge: boolean,
+    maxCandidates: number,
     removed: Set<string>,
     result: HistoricalDedupSweepResult
   ): Promise<void> {
@@ -263,12 +295,30 @@ export class HistoricalDedupSweep {
       fields
     );
 
-    for (const candidateId of candidateIds) {
-      // Each unordered pair is scored exactly once: only when the
-      // candidate's id sorts after A's (A is always visited first in
-      // ascending-id order, so the reverse pairing was already handled —
-      // or will be — from the candidate's own perspective as "A").
-      if (candidateId <= a.id || removed.has(candidateId)) continue;
+    // Each unordered pair is scored exactly once: only when the candidate's id
+    // sorts after A's (A is always visited first in ascending-id order, so the
+    // reverse pairing was already handled — or will be — from the candidate's
+    // own perspective as "A").
+    const eligible = candidateIds.filter(
+      (candidateId) => candidateId > a.id && !removed.has(candidateId)
+    );
+
+    // Cap fan-out per contact (Task 3.2). A common blocking key must not
+    // enqueue an unbounded number of low-quality groups. Record the drop
+    // rather than truncating silently.
+    let toProcess = eligible;
+    if (eligible.length > maxCandidates) {
+      result.truncatedCandidates += eligible.length - maxCandidates;
+      logger.warn('HistoricalDedupSweep: candidate fan-out capped', {
+        entityId: a.id,
+        candidates: eligible.length,
+        cap: maxCandidates,
+      });
+      toProcess = eligible.slice(0, maxCandidates);
+    }
+
+    for (const candidateId of toProcess) {
+      if (removed.has(candidateId)) continue;
       await this.processPair(a, candidateId, autoMerge, removed, result);
     }
   }
@@ -292,7 +342,26 @@ export class HistoricalDedupSweep {
         return;
       }
 
-      if (autoMerge && scored.band === 'auto' && !scored.sameSource) {
+      // Fail safe on same-source: when this sweep is source-aware (a
+      // sourceRecordRepo is injected), `!scored.sameSource` is also true when
+      // the source simply can't be determined — e.g. the sweep ran before the
+      // source-record backfill. Auto-merging then would defeat AC3's
+      // "same-source never auto-joins" rule, so require BOTH sides to have a
+      // resolvable source before auto-merging; otherwise queue for review.
+      // When no sourceRecordRepo is injected, defer entirely to the matcher's
+      // own same-source resolution. (Story 52.7 review)
+      const sourceAware = this.deps.sourceRecordRepo !== undefined;
+      const sourceSafetyOk =
+        !sourceAware ||
+        (this.resolveSource(a.id) !== undefined &&
+          this.resolveSource(b.id) !== undefined);
+
+      if (
+        autoMerge &&
+        scored.band === 'auto' &&
+        !scored.sameSource &&
+        sourceSafetyOk
+      ) {
         const merged = await this.attemptAutoMerge(a.id, b.id);
         if (merged) {
           removed.add(b.id);
@@ -384,10 +453,11 @@ export class HistoricalDedupSweep {
     scored: UnifiedMatchResult,
     result: HistoricalDedupSweepResult
   ): Promise<void> {
-    const existing = await this.deps.duplicateGroupRepo.findPendingGroupByEntityIds(
-      [aId, bId],
-      'Contact'
-    );
+    const existing =
+      await this.deps.duplicateGroupRepo.findPendingGroupByEntityIds(
+        [aId, bId],
+        'Contact'
+      );
     if (existing) return; // already queued — idempotent re-run
 
     const group = await this.deps.duplicateGroupRepo.create({

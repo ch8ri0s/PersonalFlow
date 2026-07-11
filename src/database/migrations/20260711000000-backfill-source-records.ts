@@ -83,6 +83,42 @@ function safeParseProperties(raw: string | null): Record<string, unknown> {
   }
 }
 
+/**
+ * Infers the source connector for a contact, in priority order:
+ * apple_sync_state → properties.source → a LinkedIn diff observation →
+ * `unknown`. Extracted from `up()` to keep its cognitive complexity in bounds.
+ */
+function inferBackfillConnector(
+  appleRow: AppleSyncRow | undefined,
+  propertySource: string | undefined,
+  linkedinObsRow: LinkedInObservationRow | undefined
+): { connector: SourceConnector; inferredFrom: string } {
+  if (appleRow) {
+    return { connector: 'apple', inferredFrom: 'apple_sync_state' };
+  }
+  const mapped = mapPropertySourceToConnector(propertySource);
+  if (mapped) {
+    return { connector: mapped, inferredFrom: 'properties.source' };
+  }
+  if (linkedinObsRow) {
+    return { connector: 'linkedin', inferredFrom: 'linkedin_diff_observation' };
+  }
+  return { connector: 'unknown', inferredFrom: 'none' };
+}
+
+/** The `remote_id` to key the backfilled record on — the connector's external
+ * id when available, else the entity id (never null). */
+function resolveBackfillRemoteId(
+  connector: SourceConnector,
+  appleRow: AppleSyncRow | undefined,
+  linkedinUrl: string | null,
+  contactId: string
+): string {
+  if (connector === 'apple' && appleRow) return appleRow.apple_identifier;
+  if (connector === 'linkedin' && linkedinUrl) return linkedinUrl;
+  return contactId;
+}
+
 export async function up(db: Database.Database): Promise<void> {
   console.log(
     'Backfilling contact_source_records for pre-existing contacts...'
@@ -141,10 +177,20 @@ export async function up(db: Database.Database): Promise<void> {
     return row.s === null ? null : row.s * 1000;
   };
 
+  // ON CONFLICT DO NOTHING: two distinct contacts can legitimately share a
+  // linkedin_url / apple_identifier (that's exactly the historical-duplicate
+  // case this migration precedes a sweep to clean up). Without this, the
+  // second row violates UNIQUE(connector, remote_id) and — because Umzug wraps
+  // up() in one transaction — rolls back the ENTIRE backfill on every launch.
+  // remote_id is always non-null here (falls back to contact.id), so the
+  // conflict target never mis-fires on NULL. The skipped contact keeps its
+  // entity; the sweep merges the pair and the survivor keeps the record.
+  // (Story 52.7 review)
   const insertStmt = db.prepare(`
     INSERT INTO contact_source_records
       (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(connector, remote_id) DO NOTHING
   `);
 
   const nowMs = Date.now();
@@ -166,32 +212,18 @@ export async function up(db: Database.Database): Promise<void> {
       | LinkedInObservationRow
       | undefined;
 
-    let connector: SourceConnector;
-    let inferredFrom: string;
+    const { connector, inferredFrom } = inferBackfillConnector(
+      appleRow,
+      propertySource,
+      linkedinObsRow
+    );
 
-    if (appleRow) {
-      connector = 'apple';
-      inferredFrom = 'apple_sync_state';
-    } else {
-      const mapped = mapPropertySourceToConnector(propertySource);
-      if (mapped) {
-        connector = mapped;
-        inferredFrom = 'properties.source';
-      } else if (linkedinObsRow) {
-        connector = 'linkedin';
-        inferredFrom = 'linkedin_diff_observation';
-      } else {
-        connector = 'unknown';
-        inferredFrom = 'none';
-      }
-    }
-
-    const remoteId =
-      connector === 'apple' && appleRow
-        ? appleRow.apple_identifier
-        : connector === 'linkedin' && linkedinUrl
-          ? linkedinUrl
-          : contact.id;
+    const remoteId = resolveBackfillRemoteId(
+      connector,
+      appleRow,
+      linkedinUrl,
+      contact.id
+    );
 
     const observedAt =
       toEpochMs(appleRow?.last_synced) ??
@@ -206,7 +238,7 @@ export async function up(db: Database.Database): Promise<void> {
       observed_at: observedAt,
     });
 
-    insertStmt.run(
+    const info = insertStmt.run(
       randomUUID(),
       contact.id,
       connector,
@@ -217,7 +249,9 @@ export async function up(db: Database.Database): Promise<void> {
       nowMs,
       nowMs
     );
-    backfilled++;
+    // Count only rows that actually inserted — a shared (connector, remote_id)
+    // is skipped by ON CONFLICT DO NOTHING (changes === 0).
+    backfilled += info.changes;
   }
 
   console.log(

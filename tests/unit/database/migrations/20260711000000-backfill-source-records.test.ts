@@ -79,7 +79,9 @@ function insertLinkedInDiffObservation(
   db: DatabaseInstance,
   entityId: string,
   observedAt: string,
-  observationType: 'linkedin_diff_checked' | 'linkedin_diff_applied' = 'linkedin_diff_checked'
+  observationType:
+    | 'linkedin_diff_checked'
+    | 'linkedin_diff_applied' = 'linkedin_diff_checked'
 ): void {
   db.prepare(
     `
@@ -92,12 +94,14 @@ function insertLinkedInDiffObservation(
 function getSourceRecord(
   db: DatabaseInstance,
   entityId: string
-): {
-  connector: string;
-  remote_id: string | null;
-  observed_at: number;
-  provenance: string;
-} | undefined {
+):
+  | {
+      connector: string;
+      remote_id: string | null;
+      observed_at: number;
+      provenance: string;
+    }
+  | undefined {
   return db
     .prepare(
       `SELECT connector, remote_id, observed_at, provenance FROM contact_source_records WHERE entity_id = ?`
@@ -195,9 +199,7 @@ describe('Migration: 20260711000000-backfill-source-records', () => {
 
         await up(db);
 
-        expect(getSourceRecord(db, 'c-column-source')?.connector).toBe(
-          'gmail'
-        );
+        expect(getSourceRecord(db, 'c-column-source')?.connector).toBe('gmail');
       } finally {
         db.close();
       }
@@ -248,6 +250,42 @@ describe('Migration: 20260711000000-backfill-source-records', () => {
 
         expect(getSourceRecord(db, 'c-csv')?.connector).toBe('unknown');
         expect(getSourceRecord(db, 'c-import')?.connector).toBe('unknown');
+      } finally {
+        db.close();
+      }
+    });
+  });
+
+  describe('up() UNIQUE(connector, remote_id) collision (52.7 review)', () => {
+    it('does not crash when two contacts share a linkedin_url — inserts one row via ON CONFLICT', async () => {
+      const db = await createTestDatabase();
+      try {
+        insertContact(db, {
+          id: 'c-dup-1',
+          properties: {
+            source: 'linkedin',
+            linkedin_url: 'https://linkedin.com/in/shared',
+          },
+        });
+        insertContact(db, {
+          id: 'c-dup-2',
+          properties: {
+            source: 'linkedin',
+            linkedin_url: 'https://linkedin.com/in/shared',
+          },
+        });
+
+        // Must not throw (previously the second row violated the UNIQUE
+        // constraint and rolled back the whole migration).
+        await expect(up(db)).resolves.not.toThrow();
+
+        const rows = db
+          .prepare(
+            `SELECT entity_id FROM contact_source_records
+             WHERE connector = 'linkedin' AND remote_id = 'https://linkedin.com/in/shared'`
+          )
+          .all() as { entity_id: string }[];
+        expect(rows).toHaveLength(1);
       } finally {
         db.close();
       }

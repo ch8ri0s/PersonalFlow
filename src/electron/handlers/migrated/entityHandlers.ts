@@ -30,10 +30,14 @@ function writeFieldProvenance(
   try {
     const records =
       services.contactSourceRecordRepository?.getByEntity(entityId) ?? [];
+    // Include pins so a pinned field's provenance names the pinned source, not
+    // the un-pinned winner the read overlay would override (Story 52.5 review,
+    // AC4).
+    const pins = services.fieldPinRepository?.getByEntity(entityId) ?? [];
     const { provenance } = services.survivorshipService.computeGoldenView(
       entityId,
       records,
-      { existingProperties }
+      { existingProperties, pins }
     );
     services.fieldProvenanceRepository.upsertBatch(
       entityId,

@@ -47,6 +47,13 @@ function compareCandidates(
   b: FieldCandidate,
   sourcePriority: string[]
 ): number {
+  // A pinned candidate (an explicit user choice) always sorts first,
+  // regardless of source priority — so "pin always wins" holds even for
+  // multi-value fields and for any reordered sourcePriority. (Story 52.5/52.6
+  // review)
+  const pinnedDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+  if (pinnedDiff !== 0) return pinnedDiff;
+
   const priorityDiff =
     priorityIndex(sourcePriority, a.source) -
     priorityIndex(sourcePriority, b.source);

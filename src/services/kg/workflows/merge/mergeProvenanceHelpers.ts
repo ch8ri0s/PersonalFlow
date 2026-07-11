@@ -9,6 +9,7 @@ import type { FieldProvenanceRepository } from '../../../../repositories/FieldPr
 import { toMergeSource } from '../../../../types/merge-source';
 import { SurvivorshipService } from '../survivorship/SurvivorshipService';
 import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
 import { logger } from '../../../../utils/logger';
 
@@ -85,12 +86,16 @@ function tryWriteProvenanceFromSurvivorship(
     const records = new ContactSourceRecordRepository(deps.db).getByEntity(
       entityId
     );
-    if (records.length === 0) return false;
+    // Include pins so provenance names the same source the read overlay
+    // displays — otherwise a pinned field's provenance would name the
+    // un-pinned winner (Story 52.5 review, AC4).
+    const pins = new FieldPinRepository(deps.db).getByEntity(entityId);
+    if (records.length === 0 && pins.length === 0) return false;
 
     const { provenance } = new SurvivorshipService().computeGoldenView(
       entityId,
       records,
-      { existingProperties: deps.existingProperties ?? {} }
+      { existingProperties: deps.existingProperties ?? {}, pins }
     );
     repo.upsertBatch(
       entityId,

@@ -32,6 +32,13 @@ export class FieldPinRepository {
    * same pair in place, refreshing `pinned_at`.
    */
   pin(entityId: string, field: string, value: unknown): void {
+    // Pinning `undefined` means "no explicit choice" — clear any existing pin
+    // rather than throwing on an undefined SQL bind (JSON.stringify(undefined)
+    // is undefined, which better-sqlite3 rejects). (Story 52.5 review)
+    if (value === undefined) {
+      this.unpin(entityId, field);
+      return;
+    }
     const stmt = this.db.prepare(`
       INSERT INTO contact_field_pins (entity_id, field, value, pinned_at)
       VALUES (?, ?, ?, ?)

@@ -68,6 +68,63 @@ describe('SurvivorshipService', () => {
       );
     });
 
+    it('a pin still wins when the contact has ZERO source records (52.5 review)', () => {
+      const service = new SurvivorshipService();
+
+      const result = service.computeGoldenView('e1', [], {
+        existingProperties: { company: 'Old Co', first_name: 'Jane' },
+        pins: [pin('company', 'Pinned Co', 1)],
+      });
+
+      // Pinned field wins; non-pinned existing field is preserved untouched.
+      expect(result.values.company).toBe('Pinned Co');
+      expect(result.values.first_name).toBe('Jane');
+    });
+
+    it('a pin on a field absent from source records and existingProperties still applies (52.5 review)', () => {
+      const service = new SurvivorshipService();
+      const records = [
+        sourceRecord({
+          connector: 'linkedin',
+          payload: { first_name: 'Jane' },
+          observedAt: 1000,
+        }),
+      ];
+
+      const result = service.computeGoldenView('e1', records, {
+        existingProperties: {},
+        pins: [pin('job_title', 'CTO', 1)],
+      });
+
+      expect(result.values.job_title).toBe('CTO');
+    });
+  });
+
+  describe('first non-empty (52.5 review)', () => {
+    it('a higher-priority source with an empty value does not beat a lower-priority real value', () => {
+      const service = new SurvivorshipService();
+      const records = [
+        // manual is highest priority but its title is empty
+        sourceRecord({
+          connector: 'manual',
+          payload: { title: '' },
+          observedAt: 5000,
+        }),
+        // linkedin is lower priority but has a real value
+        sourceRecord({
+          connector: 'linkedin',
+          payload: { title: 'Engineer' },
+          observedAt: 1000,
+        }),
+      ];
+
+      const result = service.computeGoldenView('e1', records, {
+        existingProperties: {},
+      });
+
+      expect(result.values.title).toBe('Engineer');
+    });
+
     it('manual source beats linkedin and gmail for a single-value field', () => {
       const service = new SurvivorshipService();
       const records = [

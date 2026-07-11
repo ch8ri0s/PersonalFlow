@@ -64,6 +64,7 @@ import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHan
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
+import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
@@ -122,6 +123,11 @@ function registerCoreHandlers(
   const sharedSurvivorshipService = services.db
     ? new SurvivorshipService()
     : null;
+  // Story 52.5 review — pins feed the provenance-on-write golden view so a
+  // pinned field's provenance matches what the read overlay displays (AC4).
+  const sharedFieldPinRepo = services.db
+    ? new FieldPinRepository(services.db)
+    : null;
   registerAndLog(
     'Entity handlers',
     factory,
@@ -133,6 +139,7 @@ function registerCoreHandlers(
         contactSourceRecordRepository: sharedContactSourceRecordRepo,
         fieldProvenanceRepository: sharedFieldProvenanceRepo,
         survivorshipService: sharedSurvivorshipService,
+        fieldPinRepository: sharedFieldPinRepo,
       }),
     services
   );

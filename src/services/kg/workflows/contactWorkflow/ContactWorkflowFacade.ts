@@ -33,6 +33,7 @@ import { ContactCreationWorkflow } from './creation/ContactCreationWorkflow';
 import { ContactUpdateWorkflow } from './update/ContactUpdateWorkflow';
 import { ContactNoteWorkflow } from './note/ContactNoteWorkflow';
 import { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import { FieldPinRepository } from '../../../../repositories/FieldPinRepository';
 import { buildCreateSourceRecordInput } from './sourceRecordTap';
 import { BlockingKeyRepository } from '../../../../repositories/BlockingKeyRepository';
 import { BlockingKeyService } from '../deduplication/blocking/BlockingKeyService';
@@ -50,6 +51,7 @@ export class ContactWorkflowFacade extends BaseService {
   private readonly blockingKeyService: BlockingKeyService;
   /** Story 52.5 Phase B: provenance-on-write tap for create-path writes. */
   private readonly fieldProvenanceRepo: FieldProvenanceRepository;
+  private readonly fieldPinRepo: FieldPinRepository;
   private readonly survivorshipService: SurvivorshipService;
 
   constructor(services: ContactWorkflowFacadeServices) {
@@ -60,6 +62,7 @@ export class ContactWorkflowFacade extends BaseService {
       repo: new BlockingKeyRepository(services.db),
     });
     this.fieldProvenanceRepo = new FieldProvenanceRepository(services.db);
+    this.fieldPinRepo = new FieldPinRepository(services.db);
     this.survivorshipService = new SurvivorshipService();
 
     this.creationWorkflow = new ContactCreationWorkflow({
@@ -175,10 +178,16 @@ export class ContactWorkflowFacade extends BaseService {
   ): void {
     try {
       const records = this.sourceRecordRepo.getByEntity(contactId);
+      // Include pins so a pinned field's provenance names the pinned source,
+      // not the un-pinned winner (Story 52.5 review, AC4).
+      const pins = this.fieldPinRepo.getByEntity(contactId);
       const { provenance } = this.survivorshipService.computeGoldenView(
         contactId,
         records,
-        { existingProperties: contactData as Record<string, unknown> }
+        {
+          existingProperties: contactData as Record<string, unknown>,
+          pins,
+        }
       );
       this.fieldProvenanceRepo.upsertBatch(
         contactId,
@@ -226,11 +235,26 @@ export class ContactWorkflowFacade extends BaseService {
   /**
    * Update contact with emails, phones, and video accounts atomically
    */
-  updateContact(
+  async updateContact(
     contactId: string,
     options: ContactUpdateOptions
   ): Promise<ServiceResult<ContactUpdateResult>> {
-    return this.updateWorkflow.updateContact(contactId, options);
+    const result = await this.updateWorkflow.updateContact(contactId, options);
+
+    // Story 52.5 review: a re-capture of an existing contact (e.g. a LinkedIn
+    // re-capture) routes through updateContact, not createContact, and
+    // previously wrote no source record or provenance. Record the connector's
+    // raw payload + provenance here too. Reuses the create tap (an upsert, so
+    // idempotent). No-ops when the update carries no connector-mapped source;
+    // never throws (the tap swallows its own errors).
+    if (result.success && options.contact_data) {
+      this.recordCreateSourceRecord(
+        contactId,
+        options.contact_data as ContactCreationWorkflowOptions['contact_data']
+      );
+    }
+
+    return result;
   }
 
   /**

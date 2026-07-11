@@ -79,6 +79,20 @@ const ENTITY_FIELD_PROVENANCE_DDL = `
   CREATE INDEX IF NOT EXISTS idx_efp_entity_id ON entity_field_provenance(entity_id);
 `;
 
+// Migration 20260710000000-add-contact-field-pins DDL, inlined for the same
+// reason as above. The provenance-on-write tap reads pins (52.5 review), so
+// the table must exist even though these tests don't pin anything.
+const CONTACT_FIELD_PINS_DDL = `
+  CREATE TABLE IF NOT EXISTS contact_field_pins (
+    entity_id  TEXT    NOT NULL,
+    field      TEXT    NOT NULL,
+    value      TEXT,
+    pinned_at  INTEGER NOT NULL,
+    PRIMARY KEY (entity_id, field),
+    FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+  );
+`;
+
 describe('ContactWorkflowService - Source Record Tap (Story 52.1 Phase B)', () => {
   let db: Database.Database;
   let dbService: DatabaseService;
@@ -90,6 +104,7 @@ describe('ContactWorkflowService - Source Record Tap (Story 52.1 Phase B)', () =
     db.exec(KG_SCHEMA);
     db.exec(CONTACT_SOURCE_RECORDS_DDL);
     db.exec(ENTITY_FIELD_PROVENANCE_DDL);
+    db.exec(CONTACT_FIELD_PINS_DDL);
 
     dbService = createTransactionEnabledDatabaseWrapper(db) as DatabaseService;
 
@@ -275,6 +290,7 @@ describe('ContactWorkflowService - Provenance-on-write tap (Story 52.5 Phase B)'
     db.exec(KG_SCHEMA);
     db.exec(CONTACT_SOURCE_RECORDS_DDL);
     db.exec(ENTITY_FIELD_PROVENANCE_DDL);
+    db.exec(CONTACT_FIELD_PINS_DDL);
 
     dbService = createTransactionEnabledDatabaseWrapper(db) as DatabaseService;
 

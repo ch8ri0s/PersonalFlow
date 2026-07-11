@@ -28,6 +28,7 @@ import {
   ManualResolveStrategy,
   MultiValueStrategy,
   SingleValueStrategy,
+  isEmptyValue,
   type FieldCandidate,
 } from '../deduplication/merge/strategies';
 
@@ -106,14 +107,23 @@ export class SurvivorshipService {
     sourceRecords: ContactSourceRecord[],
     opts: ComputeGoldenViewOptions
   ): GoldenViewResult {
-    if (sourceRecords.length === 0) {
+    const pins = opts.pins ?? [];
+
+    // Critical fallback: with NO source records AND NO pins, existing
+    // properties are returned untouched. A pin must still win even when the
+    // contact has no source records yet (the un-backfilled population), so we
+    // only short-circuit when there is genuinely nothing to apply.
+    // (Story 52.5 review)
+    if (sourceRecords.length === 0 && pins.length === 0) {
       return { values: { ...opts.existingProperties }, provenance: [] };
     }
 
-    const pinsByField = new Map(
-      (opts.pins ?? []).map((pin) => [pin.field, pin])
+    const pinsByField = new Map(pins.map((pin) => [pin.field, pin]));
+    const fields = this.collectFields(
+      sourceRecords,
+      opts.existingProperties,
+      pinsByField
     );
-    const fields = this.collectFields(sourceRecords, opts.existingProperties);
 
     const values: Record<string, unknown> = {};
     const provenance: SurvivorshipProvenanceRow[] = [];
@@ -135,7 +145,8 @@ export class SurvivorshipService {
 
   private collectFields(
     sourceRecords: ContactSourceRecord[],
-    existingProperties: Record<string, unknown>
+    existingProperties: Record<string, unknown>,
+    pinsByField: Map<string, FieldPin>
   ): string[] {
     const fields = new Set<string>(Object.keys(existingProperties));
     for (const record of sourceRecords) {
@@ -145,6 +156,12 @@ export class SurvivorshipService {
           fields.add(key);
         }
       }
+    }
+    // Include pinned fields even when no source record and no existing property
+    // has them, otherwise a pin on such a field is silently dropped.
+    // (Story 52.5 review)
+    for (const field of pinsByField.keys()) {
+      fields.add(field);
     }
     return Array.from(fields);
   }
@@ -159,7 +176,11 @@ export class SurvivorshipService {
     for (const record of sourceRecords) {
       const payload = record.payload as Record<string, unknown> | null;
       const value = payload?.[field];
-      if (value === undefined) continue;
+      // Skip empty values entirely (not just undefined) so a higher-priority
+      // source's blank never outranks a lower-priority source's real value —
+      // the winner is the first NON-empty by priority/recency. (Story 52.5
+      // review)
+      if (isEmptyValue(value)) continue;
       candidates.push({
         value,
         source: connectorToSource(record.connector),

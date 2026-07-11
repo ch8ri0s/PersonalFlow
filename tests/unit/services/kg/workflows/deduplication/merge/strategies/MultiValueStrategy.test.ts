@@ -15,7 +15,7 @@ function candidate(overrides: Partial<FieldCandidate> = {}): FieldCandidate {
 describe('MultiValueStrategy', () => {
   const strategy = new MultiValueStrategy([
     'manual',
-    'apple',
+    'apple_contacts',
     'linkedin',
     'gmail',
   ]);

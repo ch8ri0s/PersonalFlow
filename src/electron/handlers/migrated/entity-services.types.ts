@@ -25,6 +25,7 @@ import type { EntityProjectionService } from '../../../services/kg/EntityProject
 import type { ObservationRepository } from '../../../repositories/ObservationRepository';
 import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import type { FieldProvenanceRepository } from '../../../repositories/FieldProvenanceRepository';
+import type { FieldPinRepository } from '../../../repositories/FieldPinRepository';
 import type { SurvivorshipService } from '../../../services/kg/workflows/survivorship/SurvivorshipService';
 
 export interface EntityHandlerServices {
@@ -85,4 +86,12 @@ export interface EntityHandlerServices {
    * compute the golden view for the provenance write above.
    */
   survivorshipService?: SurvivorshipService | null;
+  /**
+   * Per-field pin store — Story 52.5 review. When wired, the manual-edit
+   * provenance tap includes pins in the golden view so a pinned field's
+   * provenance names the pinned source (matching the read overlay), never
+   * the un-pinned winner (AC4). Optional/nullable: when unwired, pins are
+   * simply absent from the provenance computation.
+   */
+  fieldPinRepository?: FieldPinRepository | null;
 }

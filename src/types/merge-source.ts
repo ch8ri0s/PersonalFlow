@@ -30,6 +30,12 @@ export function toMergeSource(source: string | undefined): MergeSource {
   return 'manual';
 }
 
+/** True when `source` is a valid `MergeSource` (not e.g. the connector-shaped
+ * `'apple'`, which is `'apple_contacts'` as a MergeSource). */
+export function isMergeSource(source: string): source is MergeSource {
+  return VALID_MERGE_SOURCES.has(source);
+}
+
 export interface FieldProvenanceRow {
   entity_id: string;
   field: string;

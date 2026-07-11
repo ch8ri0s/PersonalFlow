@@ -15,7 +15,7 @@ function candidate(overrides: Partial<FieldCandidate> = {}): FieldCandidate {
 describe('SingleValueStrategy', () => {
   const strategy = new SingleValueStrategy([
     'manual',
-    'apple',
+    'apple_contacts',
     'linkedin',
     'gmail',
   ]);
@@ -48,7 +48,7 @@ describe('SingleValueStrategy', () => {
   it('applies source-priority order: manual > apple > linkedin > gmail', () => {
     const gmail = candidate({ source: 'gmail', observedAt: 5000 });
     const linkedin = candidate({ source: 'linkedin', observedAt: 1 });
-    const apple = candidate({ source: 'apple', observedAt: 1 });
+    const apple = candidate({ source: 'apple_contacts', observedAt: 1 });
     const manual = candidate({ source: 'manual', observedAt: 1 });
 
     const outcome = strategy.merge([gmail, linkedin, apple, manual]);

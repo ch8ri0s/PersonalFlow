@@ -10,6 +10,8 @@
  * @see FR-039: System MUST NOT have magic numbers in code
  */
 
+import { isMergeSource } from '../../../../../types/merge-source';
+
 /**
  * Match classification thresholds
  *
@@ -739,7 +741,13 @@ export const DEFAULT_DEDUP_CONFIG: DeduplicationConfig = {
     // post-`connectorToSource` MergeSource value. 'unknown' (Story 52.7
     // Phase A) is last: the backfill migration's "no connector could be
     // inferred" value must never outrank a real connector.
-    sourcePriority: ['manual', 'apple_contacts', 'linkedin', 'gmail', 'unknown'],
+    sourcePriority: [
+      'manual',
+      'apple_contacts',
+      'linkedin',
+      'gmail',
+      'unknown',
+    ],
   },
 };
 
@@ -802,8 +810,21 @@ export function validateDeduplicationConfig(
   errors.push(...validateFellegiSunterWeights(config.fellegiSunter));
 
   // Validate survivorship config, when present
-  if (config.survivorship?.sourcePriority.length === 0) {
-    errors.push('survivorship.sourcePriority must not be empty');
+  if (config.survivorship) {
+    const { sourcePriority } = config.survivorship;
+    if (sourcePriority.length === 0) {
+      errors.push('survivorship.sourcePriority must not be empty');
+    }
+    // Every entry must be a real MergeSource — a typo (e.g. 'apple' instead of
+    // 'apple_contacts') otherwise silently sorts that source last. (Story 52.5
+    // review)
+    for (const source of sourcePriority) {
+      if (!isMergeSource(source)) {
+        errors.push(
+          `survivorship.sourcePriority contains an invalid MergeSource: '${source}'`
+        );
+      }
+    }
   }
 
   return errors;

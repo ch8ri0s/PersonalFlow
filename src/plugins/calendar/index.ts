@@ -19,7 +19,12 @@
 
 import { logger } from '../../utils/logger';
 import type { Plugin, PluginContext } from '../core/types';
-import type { ServiceResult } from '../../utils/ServiceResultBuilder';
+import {
+  OAuthTokenProvider,
+  OAuthTokenStore,
+  GOOGLE_OAUTH_KEYCHAIN_SERVICE,
+  GOOGLE_OAUTH_PROFILE,
+} from '../oauth-core';
 
 import { CalendarSyncService } from '../calendar-core/CalendarSyncService';
 import { SqliteCalendarSyncStateStore } from '../calendar-core/SqliteCalendarSyncStateStore';
@@ -30,26 +35,6 @@ import {
 } from './services/CalendarAutoSyncScheduler';
 import { registerCalendarHandlers } from './handlers/calendarHandlers';
 import type { CalendarHandlerServices } from './handlers/handler-services.types';
-
-/**
- * Stored Google OAuth tokens (mirrors the shape the GmailOAuthService writes
- * to the `personalflow-gmail-oauth` keychain blob).
- */
-interface StoredGoogleTokens {
-  access_token: string;
-  refresh_token?: string;
-  expires_at?: string;
-  [k: string]: unknown;
-}
-
-/**
- * The narrow adapter the GoogleCalendarConnector expects.
- *
- * Exposed for the CalendarPlugin only — not part of the public plugin API.
- */
-interface GoogleTokenAdapter {
-  getValidAccessToken(integration_id: string): Promise<ServiceResult<string>>;
-}
 
 export class CalendarPlugin implements Plugin {
   readonly name = 'calendar';
@@ -82,8 +67,12 @@ export class CalendarPlugin implements Plugin {
     logger.info('Calendar plugin loading...');
 
     try {
-      // 1. Token adapter — reads the shared Gmail OAuth blob from keychain.
-      const tokenAdapter = this.buildTokenAdapter(ctx);
+      // 1. Token provider — shared oauth-core kit reading the Google grant
+      //    blob (the same `personalflow-gmail-oauth` keychain entry the Gmail
+      //    plugin writes). Unlike the old hand-rolled adapter it deduplicates
+      //    concurrent refreshes (single-flight), so a calendar sync and a Gmail
+      //    scan hitting an expired token at once cannot race the keychain write.
+      const tokenProvider = this.buildTokenProvider(ctx);
 
       // 2. Cursor persistence backed by the calendar_sync_state table.
       //    The store takes the raw better-sqlite3 handle for synchronous
@@ -94,7 +83,7 @@ export class CalendarPlugin implements Plugin {
 
       // 3. Provider implementation — Google in v1. Reuses Gmail tokens.
       this._connector = new GoogleCalendarConnector({
-        oauthService: tokenAdapter,
+        oauthService: tokenProvider,
         entityService: ctx.entityService,
       });
 
@@ -306,105 +295,32 @@ export class CalendarPlugin implements Plugin {
   }
 
   /**
-   * GoogleTokenAdapter — reads tokens stored by GmailOAuthService and
-   * refreshes them on demand using the Google OAuth2 token endpoint.
+   * Build the Google access-token provider from the shared oauth-core kit.
    *
-   * This is a thin shim: it deliberately does NOT attempt to share state
-   * with GmailOAuthService's in-memory caches. Each calendar call is one
-   * round-trip to the keychain, which is fast enough for the 15-minute
-   * poll cadence.
+   * Reads/writes the same `personalflow-gmail-oauth` keychain blob the Gmail
+   * plugin owns (Calendar v1 reuses the Google grant), refreshes on demand via
+   * the Google token endpoint, and — crucially — deduplicates concurrent
+   * refreshes for the same account (single-flight). The connector consumes it
+   * through the `getValidAccessToken` seam, so swapping providers later means
+   * swapping this construction, not the connector.
    */
-  private buildTokenAdapter(ctx: PluginContext): GoogleTokenAdapter {
-    const KEYCHAIN_SERVICE = 'personalflow-gmail-oauth';
-    return {
-      async getValidAccessToken(
-        integration_id: string
-      ): Promise<ServiceResult<string>> {
-        try {
-          const raw = await ctx.secureStorage.getPassword(
-            KEYCHAIN_SERVICE,
-            integration_id
-          );
-          if (!raw) {
-            return {
-              success: false,
-              error: 'No Google credentials found. Connect Gmail first.',
-            };
-          }
-          const tokens = JSON.parse(raw) as StoredGoogleTokens;
-          if (!tokens.access_token) {
-            return { success: false, error: 'Invalid stored credentials.' };
-          }
-          // Still valid (or no expiry stamp) — return as-is.
-          if (!tokens.expires_at || new Date() < new Date(tokens.expires_at)) {
-            return { success: true, data: tokens.access_token };
-          }
-          // Expired — must refresh.
-          if (!tokens.refresh_token) {
-            return {
-              success: false,
-              error: 'Access token expired. Reconnect Gmail.',
-            };
-          }
-          const clientId = await ctx.secureConfig.getOAuthCredential(
-            'google',
-            'client_id'
-          );
-          const clientSecret = await ctx.secureConfig.getOAuthCredential(
-            'google',
-            'client_secret'
-          );
-          if (!clientId || !clientSecret) {
-            return {
-              success: false,
-              error: 'Google OAuth credentials not configured.',
-            };
-          }
-          const params = new URLSearchParams({
-            grant_type: 'refresh_token',
-            refresh_token: tokens.refresh_token,
-            client_id: clientId,
-            client_secret: clientSecret,
-          });
-          const resp = await fetch('https://oauth2.googleapis.com/token', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: params.toString(),
-          });
-          if (!resp.ok) {
-            return {
-              success: false,
-              error: `Token refresh failed: ${resp.status}`,
-            };
-          }
-          const refreshed = (await resp.json()) as {
-            access_token: string;
-            expires_in?: number;
-          };
-          const newTokens: StoredGoogleTokens = {
-            ...tokens,
-            access_token: refreshed.access_token,
-            expires_at: refreshed.expires_in
-              ? new Date(
-                  Date.now() + refreshed.expires_in * 1000 - 60_000
-                ).toISOString()
-              : undefined,
-          };
-          await ctx.secureStorage.setPassword(
-            KEYCHAIN_SERVICE,
-            integration_id,
-            JSON.stringify(newTokens)
-          );
-          return { success: true, data: refreshed.access_token };
-        } catch (e) {
-          return {
-            success: false,
-            error: e instanceof Error ? e.message : 'Token error',
-          };
-        }
-      },
-    };
+  private buildTokenProvider(ctx: PluginContext): OAuthTokenProvider {
+    return new OAuthTokenProvider({
+      tokenStore: new OAuthTokenStore(
+        ctx.secureStorage,
+        GOOGLE_OAUTH_KEYCHAIN_SERVICE
+      ),
+      profile: GOOGLE_OAUTH_PROFILE,
+      getClientCredentials: async () => ({
+        client_id: await ctx.secureConfig.getOAuthCredential(
+          'google',
+          'client_id'
+        ),
+        client_secret: await ctx.secureConfig.getOAuthCredential(
+          'google',
+          'client_secret'
+        ),
+      }),
+    });
   }
 }

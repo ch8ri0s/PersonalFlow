@@ -8,6 +8,13 @@
  * from `GmailService.ts` for backward compatibility.
  */
 
+/**
+ * Canonical OAuth token shape now lives in `oauth-core` and is re-exported
+ * here so every existing importer of `OAuthTokens` from this module keeps
+ * resolving after the shared-kit extraction.
+ */
+export type { OAuthTokens } from '../../../oauth-core/types';
+
 export interface OAuthConfig {
   provider: 'gmail';
   client_id: string;
@@ -22,15 +29,6 @@ export interface OAuthConfig {
   scopes: string[];
   auth_url: string;
   token_url: string;
-}
-
-export interface OAuthTokens {
-  access_token: string;
-  refresh_token?: string;
-  token_type: string;
-  expires_in?: number;
-  expires_at?: Date;
-  scope?: string;
 }
 
 /**

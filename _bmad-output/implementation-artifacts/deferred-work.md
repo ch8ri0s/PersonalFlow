@@ -47,3 +47,12 @@
 
 - **LOW — root prose debris survives the sweep** — `PERFORMANCE_OPTIMIZATION_PLAN.md` and `NATIVE_MODULES_QUICK_START.md` remain at the repo root with no HISTORICAL stamp; the former opens with the same stale 4-minute-startup narrative the stamped `PERFORMANCE_ANALYSIS.md` was quarantined for. Same class as Epic 58's targets, outside the story's literal file list — stamp or relocate in a follow-up sweep.
 - **LOW — trust map hardcodes dedup thresholds it points at** — the CLAUDE.md bullet states `0.93` / `0.65` inline; `DeduplicationConfig.ts` notes `noMatch: 0.65` is only "typically equal to reviewThreshold". If either value changes, the trust map silently lies. Rewording to a value-free pointer needs a spec-intent decision (the values were mandated by the 58.2 spec).
+
+## Deferred from: code review of 50-2-linkedin-url-as-dedupe-hash-and-blocking-key (2026-07-11)
+
+- source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
+  summary: normalizeLinkedInUrl lowercases slugs without decoding percent-encodings, so differently-cased percent-encoded slugs of the same profile hash differently.
+  evidence: rawSlug.toLowerCase() in src/shared/linkedin/normalizeUrl.ts operates on the raw byte string; %C3%96 vs %c3%96 survive as distinct canonical forms. Shipped 50.1 code, not this story's diff.
+- source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
+  summary: No end-to-end test proves ContactCreationWorkflow carries linkedin_url from ctx.contactData into the stored linkedin_url_key.
+  evidence: Only DedupeKeyService.generateKeys is unit-tested; the creation-workflow wiring (ContactCreationWorkflow.ts:510) is untested — the "partial-pick forwarding drops fields" failure class makes this gap real.

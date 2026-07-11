@@ -212,6 +212,32 @@ Modified:
 
 ### Change Log
 
-| Date       | Change                                                                                                                                                                                                                                        |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-07-06 | Story 50.2 implemented: `linkedin_url_key` dedupe hash (canonical-URL SHA-256, URL-first match precedence) + `linkedin_url_norm` blocking key + index & idempotent backfill migrations. typecheck + lint green; dedup/migration suites green. |
+| Date       | Change                                                                                                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 50.2 implemented: `linkedin_url_key` dedupe hash (canonical-URL SHA-256, URL-first match precedence) + `linkedin_url_norm` blocking key + index & idempotent backfill migrations. typecheck + lint green; dedup/migration suites green.       |
+| 2026-07-11 | Rescue run (bmad-dev-auto): PR #595 had phantom-merged into already-merged base — content never reached dev. Merged origin/dev (fd7228be), migrations re-timestamped 20260709\*, all 10 ACs re-verified, adversarial review → 5 patches (a79d3429). |
+
+## Review Triage Log
+
+### 2026-07-11 — Review pass (bmad-dev-auto rescue run)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 5: (high 0, medium 1, low 4)
+- defer: 2: (high 0, medium 0, low 2)
+- reject: 9
+- addressed_findings:
+  - `[medium]` `[patch]` ContactUpdateWorkflow never regenerated dedupe keys on linkedin_url edit — trigger extended (emails/phones/linkedin_url), unit test added
+  - `[low]` `[patch]` queryByScalarKey jsonPath narrowed to literal-union type (SQL-fragility removed by construction)
+  - `[low]` `[patch]` partial index WHERE now includes is_current = 1 (query has the literal predicate; index stays usable)
+  - `[low]` `[patch]` backfill guards array-typed dedupe_keys before spread (+ test)
+  - `[low]` `[patch]` tautological updated_at idempotency assertion replaced with UPDATE-execution count
+
+## Auto Run Result
+
+Status: done (implemented + reviewed; awaiting human PR review)
+
+- **Summary:** Rescued the stranded 50.2 implementation. Merged origin/dev in (one date-line conflict), verified all ACs post-merge, applied 5 review patches.
+- **Verification:** npm run typecheck PASS; npm run lint PASS (--max-warnings=0); 585/585 dedup-domain tests post-merge; 12/12 affected tests post-patch.
+- **Residual risks:** pre-existing dev-side lint-staged --fix crash (custom rule, ipcHandlerFactory.ts) — unrelated; IDE-only BetterSqlite3-vs-MultipleCiphers type reports not reproduced by npm run typecheck.
+- **Follow-up review recommended:** false (patches localized and individually tested; PR review is the next gate)

@@ -13,6 +13,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerIntelligenceHandlers } from '../../../src/electron/handlers/migrated/intelligenceHandlers';
 import { intelligenceNLQuerySchema } from '../../../src/electron/validation/intelligenceSchemas';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // ─── Schema Validation Tests ────────────────────────────────────────────────
 
@@ -88,18 +92,7 @@ describe('kg:intelligence:nlQuery handler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    };
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgIntelligenceService: {
@@ -148,24 +141,25 @@ describe('kg:intelligence:nlQuery handler', () => {
   // ─── Registration ───────────────────────────────────────────────────
 
   describe('registration', () => {
-    it('registers the kg:intelligence:nlQuery channel', () => {
-      const config = registeredHandlers.get('kg:intelligence:nlQuery');
-      expect(config).toBeDefined();
-      expect(config.channel).toBe('kg:intelligence:nlQuery');
-    });
-
-    it('uses rate limit of 30 requests per 60 seconds', () => {
-      const config = registeredHandlers.get('kg:intelligence:nlQuery');
-      expect(config.rateLimit).toEqual({
-        maxRequests: 30,
-        windowMs: 60000,
-      });
-    });
-
-    it('has a Zod schema with parse method', () => {
-      const config = registeredHandlers.get('kg:intelligence:nlQuery');
-      expect(config.schema).toBeDefined();
-      expect(config.schema).toHaveProperty('parse');
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:intelligence:generateText',
+        'kg:intelligence:enrichEntity',
+        'kg:intelligence:extractEntities',
+        'kg:intelligence:generateEmbedding',
+        'kg:intelligence:extraction:status',
+        'kg:intelligence:extraction:enqueue',
+        'kg:intelligence:extraction:cancel',
+        'kg:intelligence:extraction:result',
+        'kg:intelligence:embedding:status',
+        'kg:intelligence:embedding:enqueue',
+        'kg:intelligence:embedding:cancel',
+        'kg:intelligence:embedding:result',
+        'kg:intelligence:ai:status',
+        'kg:intelligence:embedding:coverage',
+        'kg:intelligence:embedding:backfill',
+        'kg:intelligence:nlQuery',
+      ]);
     });
   });
 

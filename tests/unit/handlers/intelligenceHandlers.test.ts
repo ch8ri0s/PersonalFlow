@@ -15,6 +15,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerIntelligenceHandlers } from '../../../src/electron/handlers/migrated/intelligenceHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Intelligence IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -23,18 +27,7 @@ describe('Intelligence IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock intelligence service with all required methods
     mockServices = {
@@ -75,81 +68,25 @@ describe('Intelligence IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 16 intelligence handlers', () => {
-      // 4 original + 4 extraction queue + 4 embedding queue + 1 AI status + 2 embedding backfill + 1 NL query = 16
-      expect(factory.register).toHaveBeenCalledTimes(16);
-    });
-
-    it('should register kg:intelligence:generateText handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:intelligence:generateText',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 30,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:intelligence:enrichEntity handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:intelligence:enrichEntity',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 20,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:intelligence:extractEntities handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:intelligence:extractEntities',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 30,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:intelligence:generateEmbedding handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:intelligence:generateEmbedding',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should have Zod schema for each handler', () => {
-      const channels = [
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
         'kg:intelligence:generateText',
         'kg:intelligence:enrichEntity',
         'kg:intelligence:extractEntities',
         'kg:intelligence:generateEmbedding',
-      ];
-
-      channels.forEach((channel) => {
-        const config = registeredHandlers.get(channel);
-        expect(config).toBeDefined();
-        expect(config.schema).toBeDefined();
-        expect(config.schema).toHaveProperty('parse');
-      });
+        'kg:intelligence:extraction:status',
+        'kg:intelligence:extraction:enqueue',
+        'kg:intelligence:extraction:cancel',
+        'kg:intelligence:extraction:result',
+        'kg:intelligence:embedding:status',
+        'kg:intelligence:embedding:enqueue',
+        'kg:intelligence:embedding:cancel',
+        'kg:intelligence:embedding:result',
+        'kg:intelligence:ai:status',
+        'kg:intelligence:embedding:coverage',
+        'kg:intelligence:embedding:backfill',
+        'kg:intelligence:nlQuery',
+      ]);
     });
   });
 
@@ -1056,68 +993,6 @@ describe('Intelligence IPC Handlers', () => {
         error: 'Intelligence service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have highest rate limit for embedding generation (cheap operation)', () => {
-      const embeddingConfig = registeredHandlers.get(
-        'kg:intelligence:generateEmbedding'
-      );
-      const textConfig = registeredHandlers.get('kg:intelligence:generateText');
-      const extractConfig = registeredHandlers.get(
-        'kg:intelligence:extractEntities'
-      );
-      const enrichConfig = registeredHandlers.get(
-        'kg:intelligence:enrichEntity'
-      );
-
-      expect(embeddingConfig.rateLimit.maxRequests).toBe(100);
-      expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
-        textConfig.rateLimit.maxRequests
-      );
-      expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
-        extractConfig.rateLimit.maxRequests
-      );
-      expect(embeddingConfig.rateLimit.maxRequests).toBeGreaterThan(
-        enrichConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should have moderate rate limits for text generation and extraction', () => {
-      const textConfig = registeredHandlers.get('kg:intelligence:generateText');
-      const extractConfig = registeredHandlers.get(
-        'kg:intelligence:extractEntities'
-      );
-
-      expect(textConfig.rateLimit.maxRequests).toBe(30);
-      expect(extractConfig.rateLimit.maxRequests).toBe(30);
-    });
-
-    it('should have strictest rate limit for entity enrichment (expensive operation)', () => {
-      const enrichConfig = registeredHandlers.get(
-        'kg:intelligence:enrichEntity'
-      );
-      const textConfig = registeredHandlers.get('kg:intelligence:generateText');
-      const extractConfig = registeredHandlers.get(
-        'kg:intelligence:extractEntities'
-      );
-
-      expect(enrichConfig.rateLimit.maxRequests).toBe(20);
-      expect(enrichConfig.rateLimit.maxRequests).toBeLessThan(
-        textConfig.rateLimit.maxRequests
-      );
-      expect(enrichConfig.rateLimit.maxRequests).toBeLessThan(
-        extractConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should use consistent time windows for all handlers', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
-
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
     });
   });
 

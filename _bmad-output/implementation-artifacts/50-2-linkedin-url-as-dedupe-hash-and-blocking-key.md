@@ -58,10 +58,10 @@ so that re-captured profiles match their existing contact deterministically.
   - [x] 4.2 Forwarded `linkedin_url` in `ContactDeduplicationStrategy`'s synthetic object at BOTH `generateBlockingKeys` call sites (the `buildNormalizedEntity` path AND the public `getBlockingKeys` — the spec named only one). Also added `linkedin_url_key` to the strategy's OWN inline `generateDedupeKeys` (required once the field became mandatory on `DedupeKeySet`; keeps both key-gen paths in agreement).
 
 - [x] **Task 5 — Index migration** (AC: 5)
-  - [x] 5.1 `20260706000000-add-linkedin-url-dedupe-key-index.ts` — partial index mirroring `idx_entities_dedupe_primary_key`. Round-trip (up creates / down drops / up idempotent) covered by an integration test.
+  - [x] 5.1 `20260709000000-add-linkedin-url-dedupe-key-index.ts` — partial index mirroring `idx_entities_dedupe_primary_key`. Round-trip (up creates / down drops / up idempotent) covered by an integration test.
 
 - [x] **Task 6 — Backfill migration** (AC: 6, 7)
-  - [x] 6.1 `20260706000100-backfill-linkedin-url-dedupe-keys.ts` (later timestamp). Self-contained (migrations can't import project modules — dev loader has no bundler), so normalize + hash are inlined; a migration test cross-checks the output against the SHARED functions to guard drift. Merges `linkedin_url_key` into `properties.dedupe_keys`, preserving all existing keys.
+  - [x] 6.1 `20260709000100-backfill-linkedin-url-dedupe-keys.ts` (later timestamp). Self-contained (migrations can't import project modules — dev loader has no bundler), so normalize + hash are inlined; a migration test cross-checks the output against the SHARED functions to guard drift. Merges `linkedin_url_key` into `properties.dedupe_keys`, preserving all existing keys.
   - [x] 6.2 **Open Question 2 resolved:** skip contacts whose canonical key is empty (no/non-profile URL) — no empty key written (cheaper, cleanly idempotent). email/phone/primary/generated_at preserved exactly.
   - [x] 6.3 Idempotent (writes only when the value changes), batch of 100 via stable LIMIT/OFFSET, logs processed/updated/skipped.
   - [x] 6.4 No matching sweep, no merges — key population only.
@@ -192,8 +192,8 @@ claude-opus-4-8 (1M context) — BMAD dev-story workflow
 
 Created:
 
-- `src/database/migrations/20260706000000-add-linkedin-url-dedupe-key-index.ts` — partial index on `linkedin_url_key`.
-- `src/database/migrations/20260706000100-backfill-linkedin-url-dedupe-keys.ts` — idempotent, batched, self-contained backfill.
+- `src/database/migrations/20260709000000-add-linkedin-url-dedupe-key-index.ts` — partial index on `linkedin_url_key`.
+- `src/database/migrations/20260709000100-backfill-linkedin-url-dedupe-keys.ts` — idempotent, batched, self-contained backfill.
 - `tests/unit/utils/helpers/blockingKeys.linkedin.test.ts`
 - `tests/unit/services/kg/schemas/DedupeKeySchemas.linkedin.test.ts`
 - `tests/integration/migrations/backfill-linkedin-url-dedupe-keys.test.ts`

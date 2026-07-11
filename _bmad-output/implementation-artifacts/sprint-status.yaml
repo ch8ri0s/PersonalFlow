@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # dev-story 50.2 (linkedin_url dedupe hash + blocking key) → review
+last_updated: 2026-07-11 # 50.2 rescue: merged dev (epic-52 rework) into linkedin_url dedupe-hash branch → review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -477,19 +477,19 @@ development_status:
 
   # Epic 51: Trustworthy Local AI (7 stories)
   epic-51: in-progress
-  51-1-prompt-eval-harness-baseline-the-current-prompts: ready-for-dev
-  51-2-local-chat-and-honest-capability-status: ready-for-dev
-  51-3-validate-and-retry-on-local-llm-outputs: ready-for-dev
-  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: ready-for-dev
-  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: ready-for-dev
-  51-6-live-prompt-injection-test-suite-in-ci: ready-for-dev
+  51-1-prompt-eval-harness-baseline-the-current-prompts: done
+  51-2-local-chat-and-honest-capability-status: done
+  51-3-validate-and-retry-on-local-llm-outputs: done
+  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: done
+  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: review
+  51-6-live-prompt-injection-test-suite-in-ci: review
   51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: ready-for-dev
   epic-51-retrospective: optional
 
   # Epic 52: One Person, Many Sources — Non-Destructive Identity (7 stories)
   epic-52: in-progress
-  52-1-raw-source-record-layer: ready-for-dev
-  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: ready-for-dev
+  52-1-raw-source-record-layer: review
+  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: review
   52-3-explainable-fellegi-sunter-matcher: ready-for-dev
   52-4-one-dedup-engine-one-threshold-source-embeddings-decided: ready-for-dev
   52-5-per-field-survivorship-computed-at-read: ready-for-dev
@@ -540,9 +540,9 @@ development_status:
   epic-57-retrospective: optional
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
-  epic-58: in-progress
-  58-1-remove-the-artifacts-that-lie: review
-  58-2-trust-map-and-root-sweep: review
+  epic-58: done
+  58-1-remove-the-artifacts-that-lie: done
+  58-2-trust-map-and-root-sweep: done
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)

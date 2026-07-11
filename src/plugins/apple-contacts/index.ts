@@ -104,7 +104,10 @@ export class AppleContactsPlugin implements Plugin {
     const changeDetector = new MacContactsChangeDetector(
       bridge,
       appleSyncStateRepo,
-      changeQueueRepo
+      changeQueueRepo,
+      // Persists the store-wide CNChangeHistory token between runs so
+      // detection stays incremental (issue #591).
+      ctx.settingsService
     );
     this._macContactsChangeService = new MacContactsChangeService({
       changeDetector,

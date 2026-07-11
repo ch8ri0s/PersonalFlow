@@ -56,9 +56,9 @@ Functions with >4 parameters must use an options object (ESLint `max-params` rul
 When code and prose disagree, trust the code path named here — not a count, a snapshot, or an older doc. Enumerate directories; never trust a hardcoded file count.
 
 - **Schema** → `src/database/migrations/` is canonical (enumerate the directory — don't trust a count). The root `knowledge-graph-schema.sql` is **DEAD/removed** (it described a schema that never ran — wrong table names, columns, and type enum); never read it.
-- **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/electron/ai-worker/index.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system.
+- **Live LLM prompts** → inline strings in `src/services/kg/transformers/extraction/*`, `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `src/services/kg/intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are **DEAD/removed** — there is no YAML-driven prompt system, and `src/electron/ai-worker/` no longer exists.
 - **Dedup thresholds** → `src/services/kg/workflows/deduplication/config/DeduplicationConfig.ts` is canonical (auto-merge `0.93` / review `0.65`); any other value in the tree is a legacy default.
-- **Merge semantics** → `src/services/kg/workflows/merge/MergeOperationsService.ts` decides the stored VALUES; `src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts` only writes provenance rows — the two can disagree, and the MergeOperationsService result wins for stored values.
+- **Merge semantics** → `src/services/kg/workflows/merge/MergeOperationsService.ts` decides the stored VALUES; `src/services/kg/workflows/deduplication/merge/GoldenRecordBuilder.ts` is a pure computation (no DB access) whose output `mergeProvenanceHelpers.ts` persists as provenance rows — provenance can describe a different value than what was stored, and the MergeOperationsService result wins for stored values.
 - **Root `*_ANALYSIS.md`** (`TECHNICAL_DEBT_ANALYSIS.md`, `TEST_DEBT_ANALYSIS.md`, `PERFORMANCE_ANALYSIS.md`) → **HISTORICAL (2025-11)**; do not cite as current.
 
 ## Architecture

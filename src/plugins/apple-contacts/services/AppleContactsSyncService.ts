@@ -51,12 +51,12 @@ export type {
 import type { AppleContact } from '../types/AppleContactsSyncService.types';
 
 export class AppleContactsSyncService extends BaseServiceDB {
-  private entityService: EntityService;
-  private relationshipService: RelationshipService;
-  private searchService: SearchService;
-  private transactionManager: TransactionManager;
-  private platformChecker: IPlatformChecker;
-  private syncStateRepo: AppleSyncStateRepository;
+  private readonly entityService: EntityService;
+  private readonly relationshipService: RelationshipService;
+  private readonly searchService: SearchService;
+  private readonly transactionManager: TransactionManager;
+  private readonly platformChecker: IPlatformChecker;
+  private readonly syncStateRepo: AppleSyncStateRepository;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
@@ -243,11 +243,17 @@ export class AppleContactsSyncService extends BaseServiceDB {
    *
    * macOS TCC permission cannot be revoked programmatically (the user must do
    * that in System Settings → Privacy & Security → Contacts). What we *can*
-   * do is clear our app-level connection flag so getStatus() reports
-   * `connected: false` until the user explicitly reconnects.
+   * do is clear our app-level connection flag, delete all `apple_sync_state`
+   * rows, and reset import-related settings (`macContacts.lastImportAt`,
+   * `macContacts.lastImportStats`, `macContacts.importDismissed`) so
+   * getStatus() reports `connected: false` and the UI shows a clean slate
+   * until the user explicitly reconnects and re-imports. Contact entities
+   * are intentionally NOT soft-deleted — that destructive path is
+   * resetAllImports(), not disconnect().
    */
   async disconnect(): Promise<ServiceResult<void>> {
     try {
+      await syncState.clearSyncStateOnDisconnect(this.syncStateDeps);
       await status.clearConnectionFlag(this.statusDeps);
       this.invalidateStatusCache();
       // Drop the warm-up promise so a future reconnect starts fresh.

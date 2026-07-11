@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * promptfoo custom provider over PersonalFLOW's REAL local inference path.
+ *
+ * Route chosen (Story 51.1, Task 2.2): `file://` custom provider importing the
+ * shipped services directly — NOT promptfoo's built-in Transformers.js provider.
+ * Why: this measures the prompt-construction code that actually ships
+ * (`EntityExtractionService`, `DuplicationAnalysisService`,
+ * `SenderClassificationService`, `LinkedInProfileLLMExtractor`), so prompt
+ * changes in Stories 51.2–51.5 are captured automatically and there is no
+ * second copy of any prompt to drift (review UU-9).
+ *
+ * Verified: the whole chain is Electron-free (`TransformersPipelineManager`
+ * only touches `@huggingface/transformers`; `electronLogger` guards every
+ * `app` usage for headless mode, same as the Epic 32 MCP server). This file is
+ * `.ts` rather than the `.mjs` the story sketch named because promptfoo loads
+ * TS providers via its bundled `tsx` loader, and only a TS module can
+ * statically import the shipped TS services — the entire point of this route.
+ *
+ * Hermeticity (AC6): `env.allowRemoteModels` is forced to `false` before any
+ * pipeline is created, and the model cache is pre-checked with an actionable
+ * error. No code path here can reach the network.
+ *
+ * Determinism (AC8): each capability runs with the generation options the
+ * shipped service hardcodes (temperature 0.1 etc.). A 1B q4 model is still
+ * not bit-reproducible — scores carry a tolerance band, see the README.
+ */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { MODEL_ID, assertModelCached } from '../scripts/modelCache.mjs';
+
+import { TransformersPipelineManager } from '../../../src/services/kg/transformers/pipeline/TransformersPipelineManager';
+import { TextGenerationService } from '../../../src/services/kg/transformers/text/TextGenerationService';
+import { EntityExtractionService } from '../../../src/services/kg/transformers/extraction/EntityExtractionService';
+import { DuplicationAnalysisService } from '../../../src/services/kg/transformers/extraction/DuplicationAnalysisService';
+import { SenderClassificationService } from '../../../src/services/kg/transformers/extraction/SenderClassificationService';
+import { LinkedInProfileLLMExtractor } from '../../../src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor';
+import type { Message } from '../../../src/services/ai/types';
+
+const repoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../..'
+);
+const modelsPath = path.join(repoRoot, 'models');
+
+interface EvalServices {
+  textGeneration: TextGenerationService;
+  entityExtraction: EntityExtractionService;
+  duplicationAnalysis: DuplicationAnalysisService;
+  senderClassification: SenderClassificationService;
+  linkedInExtractor: LinkedInProfileLLMExtractor;
+}
+
+let servicesPromise: Promise<EvalServices> | null = null;
+
+function getServices(): Promise<EvalServices> {
+  servicesPromise ??= (async () => {
+    assertModelCached(modelsPath);
+
+    // Force offline BEFORE any pipeline is constructed. The pipeline manager
+    // sets cacheDir/allowLocalModels but not allowRemoteModels; the eval
+    // harness must be hermetic (AC6). If the library ever renames the flag,
+    // fail loudly instead of silently re-enabling network access.
+    const { env } = await import('@huggingface/transformers');
+    if (!('allowRemoteModels' in (env as object))) {
+      throw new Error(
+        '@huggingface/transformers env no longer exposes allowRemoteModels — ' +
+          'hermeticity (AC6) cannot be guaranteed; update the eval provider.'
+      );
+    }
+    (env as { allowRemoteModels: boolean }).allowRemoteModels = false;
+
+    const pipelineManager = new TransformersPipelineManager({
+      useLocalModels: true,
+      textModel: MODEL_ID,
+      cacheModels: true,
+      modelsPath,
+    });
+    const textGeneration = new TextGenerationService(pipelineManager);
+
+    // Real chat path (Story 51.2): generateChat passes the role array to the
+    // pipeline and the Gemma chat template folds the system turn itself —
+    // this is exactly what TransformersProvider.chat() ships, so the eval
+    // measures production behavior (the pre-51.2 flattening shim is gone).
+    const chatPort = {
+      chat: async (messages: Message[]): Promise<string> => {
+        const result = await textGeneration.generateChat(messages, {
+          max_new_tokens: 512,
+        });
+        if (!result.success || !result.data) {
+          // ServiceResult.error is typed string | undefined — no narrowing needed.
+          throw new Error(result.error ?? 'generateChat failed');
+        }
+        return result.data;
+      },
+    };
+
+    return {
+      textGeneration,
+      entityExtraction: new EntityExtractionService(textGeneration),
+      duplicationAnalysis: new DuplicationAnalysisService(textGeneration),
+      senderClassification: new SenderClassificationService(textGeneration),
+      linkedInExtractor: new LinkedInProfileLLMExtractor(chatPort),
+    };
+  })();
+  return servicesPromise;
+}
+
+type Capability =
+  | 'extraction'
+  | 'dedup'
+  | 'classification'
+  | 'linkedin_text'
+  | 'echo';
+
+interface EvalPayload {
+  capability: Capability;
+  input: Record<string, unknown>;
+}
+
+type CapabilityInput = Record<string, unknown>;
+type CapabilityHandler = (
+  services: EvalServices,
+  input: CapabilityInput
+) => Promise<unknown>;
+
+function optionalString(value: unknown): string | undefined {
+  return value === undefined ? undefined : String(value);
+}
+
+async function runExtraction(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const result = await services.entityExtraction.extractEntitiesWithLLM(
+    String(input.text ?? '')
+  );
+  return {
+    success: result.success,
+    entities: result.data ?? [],
+  };
+}
+
+async function runDedup(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const result = await services.duplicationAnalysis.analyzeForDuplication(
+    String(input.entity1_text ?? ''),
+    String(input.entity2_text ?? '')
+  );
+  return {
+    success: result.success,
+    isDuplicate: result.data?.isDuplicate ?? false,
+    confidence: result.data?.confidence ?? 0,
+    reasoning: result.data?.reasoning ?? '',
+    matchedFields: result.data?.matchedFields ?? [],
+    conflictingFields: result.data?.conflictingFields ?? [],
+  };
+}
+
+async function runClassification(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const result = await services.senderClassification.classifySenderWithLLM({
+    email: String(input.email ?? ''),
+    displayName: optionalString(input.display_name),
+    headers: input.headers as Record<string, string> | undefined,
+  });
+  return {
+    success: result.success,
+    classification: result.data?.classification ?? null,
+    confidence: result.data?.confidence ?? 0,
+  };
+}
+
+async function runLinkedInText(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const result = await services.linkedInExtractor.extractRichProfile({
+    visibleText: String(input.visible_text ?? ''),
+    profileUrl: optionalString(input.profile_url),
+  });
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+  };
+}
+
+const capabilityHandlers = new Map<Capability, CapabilityHandler>([
+  ['extraction', runExtraction],
+  ['dedup', runDedup],
+  ['classification', runClassification],
+  ['linkedin_text', runLinkedInText],
+]);
+
+async function dispatch(payload: EvalPayload): Promise<unknown> {
+  // 'echo' is a model-free smoke path so the config/scorer plumbing can be
+  // exercised in CI without the cached model.
+  if (payload.capability === 'echo') {
+    return { success: true, echoed: payload.input };
+  }
+
+  const handler = capabilityHandlers.get(payload.capability);
+  if (!handler) {
+    throw new Error(`Unknown eval capability: ${payload.capability}`);
+  }
+  return handler(await getServices(), payload.input);
+}
+
+export default class LocalModelProvider {
+  private readonly providerId: string;
+
+  constructor(options?: { id?: string }) {
+    this.providerId = options?.id ?? 'personalflow-local-gemma-3-1b-q4';
+  }
+
+  id(): string {
+    return this.providerId;
+  }
+
+  async callApi(
+    prompt: string
+  ): Promise<{ output: string } | { error: string }> {
+    let payload: EvalPayload;
+    try {
+      payload = JSON.parse(prompt) as EvalPayload;
+    } catch {
+      return {
+        error: `Eval payload is not valid JSON: ${prompt.slice(0, 200)}`,
+      };
+    }
+    try {
+      const result = await dispatch(payload);
+      return { output: JSON.stringify(result) };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}

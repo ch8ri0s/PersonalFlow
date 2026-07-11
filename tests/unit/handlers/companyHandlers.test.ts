@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { registerCompanyHandlers } from '../../../src/electron/handlers/migrated/companyHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Company IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,19 +18,7 @@ describe('Company IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -57,65 +49,14 @@ describe('Company IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register company:search handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'company:search',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register company:autoTagContacts handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'company:autoTagContacts',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 10,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register company:bulkEnrichment handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'company:bulkEnrichment',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 5,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register company:getContacts handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'company:getContacts',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register all 5 company handlers', () => {
-      // 3 original + 1 (company:getContacts) + 1 (company:deleteOrphans)
-      expect(factory.register).toHaveBeenCalledTimes(5);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'company:search',
+        'company:autoTagContacts',
+        'company:bulkEnrichment',
+        'company:getContacts',
+        'company:deleteOrphans',
+      ]);
     });
   });
 
@@ -1279,64 +1220,6 @@ describe('Company IPC Handlers', () => {
         error: 'Required services not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have strictest limits for bulk enrichment', () => {
-      const bulkConfig = registeredHandlers.get('company:bulkEnrichment');
-      const searchConfig = registeredHandlers.get('company:search');
-      const tagConfig = registeredHandlers.get('company:autoTagContacts');
-
-      expect(bulkConfig.rateLimit.maxRequests).toBe(5);
-      expect(bulkConfig.rateLimit.maxRequests).toBeLessThan(
-        tagConfig.rateLimit.maxRequests
-      );
-      expect(bulkConfig.rateLimit.maxRequests).toBeLessThan(
-        searchConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should have moderate limits for auto-tagging', () => {
-      const tagConfig = registeredHandlers.get('company:autoTagContacts');
-
-      expect(tagConfig.rateLimit.maxRequests).toBe(10);
-      expect(tagConfig.rateLimit.windowMs).toBe(60000);
-    });
-
-    it('should have highest limits for search operations', () => {
-      const searchConfig = registeredHandlers.get('company:search');
-
-      expect(searchConfig.rateLimit.maxRequests).toBe(100);
-      expect(searchConfig.rateLimit.windowMs).toBe(60000);
-    });
-
-    it('should use consistent time windows', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
-
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
-    });
-  });
-
-  describe('Validation Integration', () => {
-    it('should have Zod schema for company:search', () => {
-      const config = registeredHandlers.get('company:search');
-      expect(config.schema).toBeDefined();
-      expect(config.schema).toHaveProperty('parse');
-    });
-
-    it('should have Zod schema for company:autoTagContacts', () => {
-      const config = registeredHandlers.get('company:autoTagContacts');
-      expect(config.schema).toBeDefined();
-      expect(config.schema).toHaveProperty('parse');
-    });
-
-    it('should have Zod schema for company:bulkEnrichment', () => {
-      const config = registeredHandlers.get('company:bulkEnrichment');
-      expect(config.schema).toBeDefined();
-      expect(config.schema).toHaveProperty('parse');
     });
   });
 

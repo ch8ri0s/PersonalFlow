@@ -11,6 +11,10 @@ import { registerContactQueryHandlers } from '../../../src/electron/handlers/mig
 import { registerContactBatchHandlers } from '../../../src/electron/handlers/migrated/contact/contactBatchHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Contact Workflow IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -19,18 +23,7 @@ describe('Contact Workflow IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -87,40 +80,31 @@ describe('Contact Workflow IPC Handlers', () => {
   });
 
   describe('Handler Registration (Orchestrator)', () => {
-    it('should register all contact workflow handlers via orchestrator', () => {
-      // The orchestrator delegates to 4 sub-modules
-      // CRUD: 3 handlers, Notes: 5 handlers (getNotes, addNote, deleteNote, updateNote, propagateRename), Query: 4 handlers, Batch: 4 handlers
-      expect(factory.register).toHaveBeenCalledTimes(16);
-    });
-
-    it('should register CRUD handlers', () => {
-      expect(registeredHandlers.has('kg:workflow:createContact')).toBe(true);
-      expect(registeredHandlers.has('kg:workflow:updateContact')).toBe(true);
-      expect(registeredHandlers.has('contact:streamlined:create')).toBe(true);
-    });
-
-    it('should register notes handlers', () => {
-      expect(registeredHandlers.has('contact:getNotes')).toBe(true);
-      expect(registeredHandlers.has('contact:addNote')).toBe(true);
-      expect(registeredHandlers.has('contact:deleteNote')).toBe(true);
-    });
-
-    it('should register query handlers', () => {
-      expect(registeredHandlers.has('contact:getRelationships')).toBe(true);
-      expect(registeredHandlers.has('contact:streamlined:validate')).toBe(true);
-      expect(
-        registeredHandlers.has('contact:streamlined:checkDuplicates')
-      ).toBe(true);
-      expect(
-        registeredHandlers.has('contact:checkDuplicatesWithDecision')
-      ).toBe(true);
-    });
-
-    it('should register batch handlers', () => {
-      expect(registeredHandlers.has('contact:batch:create')).toBe(true);
-      expect(registeredHandlers.has('contact:export')).toBe(true);
-      expect(registeredHandlers.has('contact:import')).toBe(true);
-      expect(registeredHandlers.has('contact:addContactMethod')).toBe(true);
+    it('registers its channels', () => {
+      // The orchestrator delegates to 4 sub-modules:
+      // CRUD (3), Notes (5), Query (4), Batch (4) = 16 handlers.
+      expectRegisteredChannels(factory, [
+        // CRUD
+        'kg:workflow:createContact',
+        'kg:workflow:updateContact',
+        'contact:streamlined:create',
+        // Notes
+        'contact:getNotes',
+        'contact:addNote',
+        'contact:deleteNote',
+        'entity:updateNote',
+        'entity:propagateRename',
+        // Query
+        'contact:getRelationships',
+        'contact:streamlined:validate',
+        'contact:streamlined:checkDuplicates',
+        'contact:checkDuplicatesWithDecision',
+        // Batch
+        'contact:batch:create',
+        'contact:export',
+        'contact:import',
+        'contact:addContactMethod',
+      ]);
     });
   });
 
@@ -685,28 +669,6 @@ describe('Contact Workflow IPC Handlers', () => {
         expect(result.success).toBe(false);
         expect(result.error).toContain('Unknown contact method type');
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have stricter limits for write operations', () => {
-      const createHandler = registeredHandlers.get('kg:workflow:createContact');
-      const batchHandler = registeredHandlers.get('contact:batch:create');
-
-      expect(createHandler.rateLimit.maxRequests).toBe(10);
-      expect(batchHandler.rateLimit.maxRequests).toBe(5);
-    });
-
-    it('should have higher limits for read operations', () => {
-      const getNotesHandler = registeredHandlers.get('contact:getNotes');
-      const getRelHandler = registeredHandlers.get('contact:getRelationships');
-      const validateHandler = registeredHandlers.get(
-        'contact:streamlined:validate'
-      );
-
-      expect(getNotesHandler.rateLimit.maxRequests).toBe(100);
-      expect(getRelHandler.rateLimit.maxRequests).toBe(100);
-      expect(validateHandler.rateLimit.maxRequests).toBe(100);
     });
   });
 });

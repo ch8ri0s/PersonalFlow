@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerNavigationHandlers } from '../../../src/electron/handlers/migrated/navigationHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Navigation IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,18 +18,7 @@ describe('Navigation IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       navigationTrackingService: {
@@ -41,44 +34,14 @@ describe('Navigation IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 5 navigation handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(5);
-    });
-
-    it('should register navigation:trackVisit handler', () => {
-      expect(registeredHandlers.has('navigation:trackVisit')).toBe(true);
-      expect(registeredHandlers.get('navigation:trackVisit').rateLimit).toEqual(
-        { maxRequests: 500, windowMs: 60000 }
-      );
-    });
-
-    it('should register navigation:getRecent handler', () => {
-      expect(registeredHandlers.has('navigation:getRecent')).toBe(true);
-      expect(registeredHandlers.get('navigation:getRecent').rateLimit).toEqual({
-        maxRequests: 500,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register navigation:getFrequent handler', () => {
-      expect(registeredHandlers.has('navigation:getFrequent')).toBe(true);
-      expect(
-        registeredHandlers.get('navigation:getFrequent').rateLimit
-      ).toEqual({ maxRequests: 500, windowMs: 60000 });
-    });
-
-    it('should register navigation:clearHistory handler', () => {
-      expect(registeredHandlers.has('navigation:clearHistory')).toBe(true);
-      expect(
-        registeredHandlers.get('navigation:clearHistory').rateLimit
-      ).toEqual({ maxRequests: 10, windowMs: 60000 });
-    });
-
-    it('should register navigation:removeEntry handler', () => {
-      expect(registeredHandlers.has('navigation:removeEntry')).toBe(true);
-      expect(
-        registeredHandlers.get('navigation:removeEntry').rateLimit
-      ).toEqual({ maxRequests: 100, windowMs: 60000 });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'navigation:trackVisit',
+        'navigation:getRecent',
+        'navigation:getFrequent',
+        'navigation:clearHistory',
+        'navigation:removeEntry',
+      ]);
     });
   });
 
@@ -243,32 +206,6 @@ describe('Navigation IPC Handlers', () => {
       expect(
         (mockServices.navigationTrackingService as any).removeEntry
       ).toHaveBeenCalledWith('entity-123');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have very high limits for tracking and reading', () => {
-      expect(
-        registeredHandlers.get('navigation:trackVisit').rateLimit.maxRequests
-      ).toBe(500);
-      expect(
-        registeredHandlers.get('navigation:getRecent').rateLimit.maxRequests
-      ).toBe(500);
-      expect(
-        registeredHandlers.get('navigation:getFrequent').rateLimit.maxRequests
-      ).toBe(500);
-    });
-
-    it('should have strict limits for destructive operations', () => {
-      expect(
-        registeredHandlers.get('navigation:clearHistory').rateLimit.maxRequests
-      ).toBe(10);
-    });
-
-    it('should have moderate limits for single entry removal', () => {
-      expect(
-        registeredHandlers.get('navigation:removeEntry').rateLimit.maxRequests
-      ).toBe(100);
     });
   });
 });

@@ -48,8 +48,23 @@
       "count": 1
     }
   },
+  "src/electron/handlers/migrated/contact/contactDetailHandlers.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/electron/handlers/migrated/contact/contactNotesHandlers.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
   "src/electron/handlers/migrated/emailTagWorkflowHandlers.ts": {
     "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    }
+  },
+  "src/electron/handlers/migrated/mergeFieldSelectionHandlers.ts": {
+    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -107,11 +122,6 @@
   "src/plugins/apple-contacts/agent/AppleContactsSyncAgent.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 6
-    }
-  },
-  "src/plugins/apple-contacts/connector/AppleContactsConnector.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
     }
   },
   "src/plugins/apple-contacts/native/AppleScriptTemplates.ts": {
@@ -182,11 +192,6 @@
       "count": 2
     }
   },
-  "src/plugins/apple-contacts/services/AppleContactsSyncService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 6
-    }
-  },
   "src/plugins/apple-contacts/services/ConflictDetectionService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 3
@@ -195,12 +200,6 @@
   "src/plugins/apple-contacts/services/MacContactsChangeDetector.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 3
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
     }
   },
   "src/plugins/apple-contacts/services/MacContactsChangeService.ts": {
@@ -231,11 +230,6 @@
       "count": 1
     }
   },
-  "src/plugins/gmail/handlers/gmailHandlers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 3
-    }
-  },
   "src/plugins/gmail/scanning/GmailScanAdapter.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 3
@@ -264,24 +258,9 @@
       "count": 1
     }
   },
-  "src/plugins/gmail/services/oauth/GmailOAuthService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 4
-    }
-  },
   "src/plugins/linkedin/LinkedInConnector.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
-    }
-  },
-  "src/plugins/linkedin/server/linkedinApiHandlers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
-  "src/plugins/linkedin/server/linkedinApiServer.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
     }
   },
   "src/renderer/services/FrontendLogger.ts": {
@@ -362,6 +341,11 @@
       "count": 2
     }
   },
+  "src/renderer/src/components/ContactIntelligence/ContactEnhancementPanel.tsx": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/ContactIntelligence/GmailSuggestionsPanel.tsx": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
@@ -374,6 +358,11 @@
   },
   "src/renderer/src/components/ContactIntelligence/components/GmailPanelAlerts.tsx": {
     "@typescript-eslint/no-redundant-type-constituents": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/ContactIntelligence/hooks/useBulkAdd.ts": {
+    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -415,12 +404,20 @@
       "count": 1
     }
   },
+  "src/renderer/src/components/Drawer/ContextualDrawer.tsx": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/DuplicateManagement/DuplicateWarningModal.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
   "src/renderer/src/components/DuplicateManagement/components/FieldComparisonRow.tsx": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    },
     "unicorn/prefer-string-raw": {
       "count": 2
     },
@@ -438,9 +435,19 @@
       "count": 2
     }
   },
+  "src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
   "src/renderer/src/components/RelationshipGraph/types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 3
+    }
+  },
+  "src/renderer/src/components/ServiceStatusDebug.tsx": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
     }
   },
   "src/renderer/src/components/onboarding/ContextualTip.tsx": {
@@ -451,10 +458,23 @@
   "src/renderer/src/components/settings/panels/AISettingsPanel.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/components/settings/panels/HardwareProfileCard.tsx": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
     }
   },
   "src/renderer/src/components/shared/ConnectionPath.tsx": {
     "unicorn/prefer-string-replace-all": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/hooks/activity/useActivityCenter.ts": {
+    "sonarjs/cognitive-complexity": {
       "count": 2
     }
   },
@@ -463,11 +483,46 @@
       "count": 3
     }
   },
+  "src/renderer/src/hooks/app/useIntegrationStatus.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/app/useSettings.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
   "src/renderer/src/hooks/app/useToast.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
     },
     "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useContactDetail.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useContactForm.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
+  "src/renderer/src/hooks/domain/useExpandCollapseGraph.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 2
+    }
+  },
+  "src/renderer/src/hooks/domain/useStreamlinedWorkflow.ts": {
+    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -503,6 +558,9 @@
   },
   "src/renderer/src/pages/contacts/index.tsx": {
     "@typescript-eslint/prefer-optional-chain": {
+      "count": 1
+    },
+    "sonarjs/cognitive-complexity": {
       "count": 1
     }
   },
@@ -600,6 +658,11 @@
       "count": 3
     }
   },
+  "src/scripts/test-caching-performance.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
+    }
+  },
   "src/services/LoggingServiceMixin.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
@@ -628,22 +691,12 @@
       "count": 1
     }
   },
-  "src/services/ai/AIProviderManager.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
-    }
-  },
   "src/services/ai/HardwareCompatibilityService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
   "src/services/ai/OllamaProvider.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/services/ai/TransformersProvider.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
@@ -719,11 +772,6 @@
   "src/services/kg/IntelligenceService.types.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
-    }
-  },
-  "src/services/kg/IntelligenceServiceFacade.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 14
     }
   },
   "src/services/kg/NoteFileService.ts": {
@@ -1149,16 +1197,6 @@
       "count": 2
     }
   },
-  "src/services/kg/workflows/DuplicateReviewService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 5
-    }
-  },
-  "src/services/kg/workflows/EntityMergeService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 11
-    }
-  },
   "src/services/kg/workflows/TagNormalizationService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
@@ -1185,9 +1223,9 @@
       "count": 1
     }
   },
-  "src/services/kg/workflows/deduplication/orchestration/ClusteringService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
+  "src/services/kg/workflows/deduplication/orchestration/DeduplicationOrchestrator.ts": {
+    "sonarjs/cognitive-complexity": {
+      "count": 1
     }
   },
   "src/services/kg/workflows/duplicateMatchStrategies.ts": {

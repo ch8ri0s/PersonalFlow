@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Fast, network-free smoke check for the prompt eval harness (Story 51.1).
+ *
+ * Sanctioned by the story's testing standards: verifies the fixture set,
+ * test-case generation, and scorers WITHOUT touching the model. The real
+ * model-backed harness runs via `npm run eval:prompts` (nightly-only from
+ * Story 51.7) and never on this blocking path.
+ */
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import LocalModelProvider from '../../../eval/prompts/providers/localModelProvider';
+import generateTests from '../../../eval/prompts/testcases.mjs';
+import extractionF1 from '../../../eval/prompts/scorers/extractionF1.mjs';
+import dedupAccuracy from '../../../eval/prompts/scorers/dedupAccuracy.mjs';
+import classificationAccuracy from '../../../eval/prompts/scorers/classificationAccuracy.mjs';
+import linkedinTextFieldAccuracy from '../../../eval/prompts/scorers/linkedinTextFieldAccuracy.mjs';
+
+const evalRoot = path.resolve(__dirname, '../../../eval/prompts');
+
+interface GeneratedTest {
+  description: string;
+  vars: Record<string, unknown>;
+  assert: Array<{ type: string; value: string; metric: string }>;
+}
+
+async function loadTests(): Promise<GeneratedTest[]> {
+  return (await generateTests()) as GeneratedTest[];
+}
+
+describe('prompt eval harness smoke (Story 51.1)', () => {
+  it('generates 30–50 test cases covering all four capabilities (AC2)', async () => {
+    const tests = await loadTests();
+
+    expect(tests.length).toBeGreaterThanOrEqual(30);
+    expect(tests.length).toBeLessThanOrEqual(50);
+
+    const count = (prefix: string) =>
+      tests.filter((t) => t.description.startsWith(prefix)).length;
+    expect(count('extraction/')).toBeGreaterThanOrEqual(10);
+    expect(count('dedup/')).toBeGreaterThanOrEqual(10);
+    expect(count('classification/')).toBeGreaterThanOrEqual(10);
+    expect(count('linkedin-text/')).toBeGreaterThanOrEqual(4);
+  });
+
+  it('carries the three AC3 metrics on the right capabilities', async () => {
+    const tests = await loadTests();
+    const metricFor = (prefix: string) =>
+      tests.find((t) => t.description.startsWith(prefix))?.assert[0]?.metric;
+
+    expect(metricFor('extraction/')).toBe('extraction_f1');
+    expect(metricFor('dedup/')).toBe('dedup_accuracy');
+    expect(metricFor('classification/')).toBe('classification_accuracy');
+    expect(metricFor('linkedin-text/')).toBe('linkedin_text_field_accuracy');
+  });
+
+  it('includes at least 3 accented/non-English extraction fixtures (AC2)', async () => {
+    const tests = await loadTests();
+    const nonAscii = /[\u0080-\uFFFF]/;
+    const accented = tests.filter(
+      (t) =>
+        t.description.startsWith('extraction/') &&
+        nonAscii.test(String(t.vars.payload))
+    );
+    expect(accented.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('config wires the file:// provider and the test generator (AC1)', () => {
+    const config = fs.readFileSync(
+      path.join(evalRoot, 'promptfooconfig.yaml'),
+      'utf8'
+    );
+    expect(config).toContain('file://providers/localModelProvider.ts');
+    expect(config).toContain('file://testcases.mjs');
+    expect(config).toContain('maxConcurrency: 1');
+  });
+
+  it('extraction scorer computes per-type-normalized F1', () => {
+    const vars = {
+      expected_entities: JSON.stringify([
+        { type: 'Contact', name: 'Marie Dubois-Lefèvre' },
+        { type: 'Email', name: 'Marie.Dubois-Lefevre@Polytechnique.fr' },
+      ]),
+    };
+    const perfect = extractionF1(
+      JSON.stringify({
+        success: true,
+        entities: [
+          { type: 'Contact', name: 'marie dubois-lefèvre' },
+          { type: 'Email', name: 'marie.dubois-lefevre@polytechnique.fr' },
+        ],
+      }),
+      { vars }
+    );
+    expect(perfect.score).toBe(1);
+
+    // Diacritics are preserved: the unaccented variant must NOT match.
+    const unaccented = extractionF1(
+      JSON.stringify({
+        success: true,
+        entities: [{ type: 'Contact', name: 'Marie Dubois-Lefevre' }],
+      }),
+      { vars }
+    );
+    expect(unaccented.score).toBe(0);
+
+    const empty = extractionF1(
+      JSON.stringify({ success: true, entities: [] }),
+      { vars: { expected_entities: '[]' } }
+    );
+    expect(empty.score).toBe(1);
+  });
+
+  it('dedup and classification scorers score binary agreement', () => {
+    expect(
+      dedupAccuracy(
+        JSON.stringify({ success: true, isDuplicate: true, confidence: 0.75 }),
+        { vars: { expected_is_duplicate: true } }
+      ).score
+    ).toBe(1);
+    expect(
+      dedupAccuracy(
+        JSON.stringify({ success: true, isDuplicate: false, confidence: 0.5 }),
+        { vars: { expected_is_duplicate: true } }
+      ).score
+    ).toBe(0);
+
+    expect(
+      classificationAccuracy(
+        JSON.stringify({
+          success: true,
+          classification: 'mailing_list',
+          confidence: 0.9,
+        }),
+        { vars: { expected_classification: 'mailing_list' } }
+      ).score
+    ).toBe(1);
+    expect(
+      classificationAccuracy(JSON.stringify({ success: false }), {
+        vars: { expected_classification: 'mailing_list' },
+      }).score
+    ).toBe(0);
+  });
+
+  it('linkedin scorer scores expected-field fraction', () => {
+    const vars = {
+      expected_profile: JSON.stringify({
+        first_name: 'Sarah',
+        last_name: 'Chen',
+        current_company: 'Stripe',
+        current_title: 'Head of Partnerships',
+      }),
+    };
+    const half = linkedinTextFieldAccuracy(
+      JSON.stringify({
+        success: true,
+        profile: {
+          first_name: 'Sarah',
+          last_name: 'Chen',
+          current_company: 'Acme',
+          current_title: 'Partner',
+        },
+      }),
+      { vars }
+    );
+    expect(half.score).toBe(0.5);
+
+    const failed = linkedinTextFieldAccuracy(
+      JSON.stringify({ success: false, error: 'llm_call_failed' }),
+      { vars }
+    );
+    expect(failed.score).toBe(0);
+  });
+
+  it('dedup scorer treats a typed extraction failure as a miss (Story 51.4 contract)', () => {
+    const failure = dedupAccuracy(
+      JSON.stringify({
+        success: false,
+        isDuplicate: false,
+        confidence: 0,
+        reasoning: '',
+      }),
+      { vars: { expected_is_duplicate: false } }
+    );
+    expect(failure.score).toBe(0);
+
+    // A legitimate model verdict with confidence 0 is NOT a failure under
+    // the 51.4 JSON contract — only success:false is.
+    const legitimateZeroConfidence = dedupAccuracy(
+      JSON.stringify({
+        success: true,
+        isDuplicate: false,
+        confidence: 0,
+        reasoning: 'clearly different people',
+      }),
+      { vars: { expected_is_duplicate: false } }
+    );
+    expect(legitimateZeroConfidence.score).toBe(1);
+  });
+
+  it('provider dispatch plumbing works model-free via the echo capability', async () => {
+    const provider = new LocalModelProvider();
+    expect(provider.id()).toBe('personalflow-local-gemma-3-1b-q4');
+
+    const ok = await provider.callApi(
+      JSON.stringify({ capability: 'echo', input: { ping: 'pong' } })
+    );
+    expect(ok).toHaveProperty('output');
+    expect(JSON.parse((ok as { output: string }).output)).toEqual({
+      success: true,
+      echoed: { ping: 'pong' },
+    });
+
+    const notJson = await provider.callApi('not json');
+    expect(notJson).toHaveProperty('error');
+
+    const unknownCapability = await provider.callApi(
+      JSON.stringify({ capability: 'nope', input: {} })
+    );
+    expect(unknownCapability).toHaveProperty('error');
+    expect((unknownCapability as { error: string }).error).toContain(
+      'Unknown eval capability'
+    );
+  });
+});

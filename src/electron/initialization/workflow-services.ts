@@ -21,6 +21,7 @@ import { DeduplicationService } from '../../services/kg/workflows/deduplication/
 import { TransactionManager } from '../../services/kg/TransactionManager';
 import { ValidationService } from '../../services/kg/ValidationService';
 import { DuplicateGroupRepository } from '../../repositories/DuplicateGroupRepository';
+import { AggregationRuleRepository } from '../../repositories/AggregationRuleRepository';
 import { MergeHistoryRepository } from '../../repositories/MergeHistoryRepository';
 import { ContactSnapshotRepository } from '../../repositories/ContactSnapshotRepository';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
@@ -118,6 +119,7 @@ export async function initializeWorkflowServices(
 
   // Initialize duplicate management
   const duplicateGroupRepo = new DuplicateGroupRepository(db);
+  const aggregationRuleRepo = new AggregationRuleRepository(db);
 
   // Initialize ContactHydrationService for batch hydration of contacts with emails/phones
   const contactHydrationService = new ContactHydrationService(db);
@@ -128,7 +130,8 @@ export async function initializeWorkflowServices(
     duplicateGroupRepo,
     deduplicationService,
     kgEntityService as any as EntityServiceFacade,
-    contactHydrationService
+    contactHydrationService,
+    aggregationRuleRepo
   );
   await kgDuplicateReviewService.initialize();
   logger.info('DuplicateReviewService initialized');

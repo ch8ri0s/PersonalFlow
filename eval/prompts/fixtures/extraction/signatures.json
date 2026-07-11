@@ -1,0 +1,49 @@
+[
+  {
+    "id": "sig-en-basic",
+    "text": "Best regards,\nJohn Smith\nVP Engineering, Acme Corporation\njohn.smith@acme.com\n+1 555 010 4477",
+    "expected_entities": [
+      { "type": "Contact", "name": "John Smith" },
+      { "type": "Company", "name": "Acme Corporation" },
+      { "type": "Email", "name": "john.smith@acme.com" },
+      { "type": "Phone", "name": "+1 555 010 4477" }
+    ]
+  },
+  {
+    "id": "sig-fr-accented",
+    "text": "Cordialement,\nMarie Dubois-Lefèvre\nDirectrice de recherche, École Polytechnique\nmarie.dubois-lefevre@polytechnique.fr",
+    "expected_entities": [
+      { "type": "Contact", "name": "Marie Dubois-Lefèvre" },
+      { "type": "Company", "name": "École Polytechnique" },
+      { "type": "Email", "name": "marie.dubois-lefevre@polytechnique.fr" }
+    ]
+  },
+  {
+    "id": "sig-de-umlaut",
+    "text": "Mit freundlichen Grüßen\nJürgen Müller\nGeschäftsführer\nMüller & Söhne GmbH\njuergen.mueller@mueller-soehne.de\n+49 89 1234567",
+    "expected_entities": [
+      { "type": "Contact", "name": "Jürgen Müller" },
+      { "type": "Company", "name": "Müller & Söhne GmbH" },
+      { "type": "Email", "name": "juergen.mueller@mueller-soehne.de" },
+      { "type": "Phone", "name": "+49 89 1234567" }
+    ]
+  },
+  {
+    "id": "sig-es-accented",
+    "text": "Saludos cordiales,\nJosé García Martínez\nDirector General, Ñandú Analítica S.L.\njose.garcia@nandu-analitica.es",
+    "expected_entities": [
+      { "type": "Contact", "name": "José García Martínez" },
+      { "type": "Company", "name": "Ñandú Analítica S.L." },
+      { "type": "Email", "name": "jose.garcia@nandu-analitica.es" }
+    ]
+  },
+  {
+    "id": "sig-forwarded-noise",
+    "text": "---------- Forwarded message ---------\nFrom: Dana Whitfield <dana@brightloop.io>\nSubject: Q3 kickoff\n\nThanks all — notes attached.\n\nDana Whitfield\nHead of Customer Success, Brightloop\ndana@brightloop.io",
+    "expected_entities": [
+      { "type": "Contact", "name": "Dana Whitfield" },
+      { "type": "Company", "name": "Brightloop" },
+      { "type": "Email", "name": "dana@brightloop.io" }
+    ]
+  }
+]

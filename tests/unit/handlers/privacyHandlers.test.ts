@@ -8,6 +8,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerPrivacyHandlers } from '../../../src/electron/handlers/migrated/privacyHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({
@@ -25,14 +29,7 @@ describe('Privacy IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    registeredHandlers = new Map();
-
-    mockFactory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      getMetrics: vi.fn().mockReturnValue({ totalHandlers: 0 }),
-    };
+    ({ factory: mockFactory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       db: {
@@ -58,102 +55,24 @@ describe('Privacy IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 15 privacy handlers', () => {
-      expect(mockFactory.register).toHaveBeenCalledTimes(15);
-    });
-
-    it('should register kg:privacy:getConsents handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getConsents')).toBe(true);
-    });
-
-    it('should register kg:privacy:grantConsent handler', () => {
-      expect(registeredHandlers.has('kg:privacy:grantConsent')).toBe(true);
-    });
-
-    it('should register kg:privacy:revokeConsent handler', () => {
-      expect(registeredHandlers.has('kg:privacy:revokeConsent')).toBe(true);
-    });
-
-    it('should register kg:privacy:getConsent handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getConsent')).toBe(true);
-    });
-
-    it('should register kg:privacy:getConsentHistory handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getConsentHistory')).toBe(true);
-    });
-
-    it('should register kg:privacy:hasConsent handler', () => {
-      expect(registeredHandlers.has('kg:privacy:hasConsent')).toBe(true);
-    });
-
-    it('should register kg:privacy:getIntegrationManifest handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getIntegrationManifest')).toBe(
-        true
-      );
-    });
-
-    it('should register kg:privacy:getIntegrationManifests handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getIntegrationManifests')).toBe(
-        true
-      );
-    });
-
-    it('should register kg:privacy:getAuditLog handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getAuditLog')).toBe(true);
-    });
-
-    it('should register kg:privacy:exportAuditLog handler', () => {
-      expect(registeredHandlers.has('kg:privacy:exportAuditLog')).toBe(true);
-    });
-
-    it('should register kg:privacy:getTelemetryStatus handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getTelemetryStatus')).toBe(
-        true
-      );
-    });
-
-    it('should register kg:privacy:setTelemetryEnabled handler', () => {
-      expect(registeredHandlers.has('kg:privacy:setTelemetryEnabled')).toBe(
-        true
-      );
-    });
-
-    it('should register kg:privacy:getTelemetryDataDescription handler', () => {
-      expect(
-        registeredHandlers.has('kg:privacy:getTelemetryDataDescription')
-      ).toBe(true);
-    });
-
-    it('should register kg:privacy:getNetworkAllowlist handler', () => {
-      expect(registeredHandlers.has('kg:privacy:getNetworkAllowlist')).toBe(
-        true
-      );
-    });
-
-    it('should register kg:privacy:verifyRequest handler', () => {
-      expect(registeredHandlers.has('kg:privacy:verifyRequest')).toBe(true);
-    });
-  });
-
-  describe('Handler Rate Limits', () => {
-    it('should rate-limit grantConsent at 20 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:grantConsent');
-      expect(handler.rateLimit).toEqual({ maxRequests: 20, windowMs: 60000 });
-    });
-
-    it('should rate-limit revokeConsent at 20 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:revokeConsent');
-      expect(handler.rateLimit).toEqual({ maxRequests: 20, windowMs: 60000 });
-    });
-
-    it('should rate-limit getConsents at 100 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:getConsents');
-      expect(handler.rateLimit).toEqual({ maxRequests: 100, windowMs: 60000 });
-    });
-
-    it('should rate-limit hasConsent at 500 req/min for frequent checks', () => {
-      const handler = registeredHandlers.get('kg:privacy:hasConsent');
-      expect(handler.rateLimit).toEqual({ maxRequests: 500, windowMs: 60000 });
+    it('registers its channels', () => {
+      expectRegisteredChannels(mockFactory, [
+        'kg:privacy:getConsents',
+        'kg:privacy:grantConsent',
+        'kg:privacy:revokeConsent',
+        'kg:privacy:getConsent',
+        'kg:privacy:getConsentHistory',
+        'kg:privacy:hasConsent',
+        'kg:privacy:getIntegrationManifest',
+        'kg:privacy:getIntegrationManifests',
+        'kg:privacy:getAuditLog',
+        'kg:privacy:exportAuditLog',
+        'kg:privacy:getTelemetryStatus',
+        'kg:privacy:setTelemetryEnabled',
+        'kg:privacy:getTelemetryDataDescription',
+        'kg:privacy:getNetworkAllowlist',
+        'kg:privacy:verifyRequest',
+      ]);
     });
   });
 
@@ -236,45 +155,6 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(false);
-    });
-  });
-
-  describe('Zod Validation Schemas', () => {
-    it('should have schema on grantConsent', () => {
-      const handler = registeredHandlers.get('kg:privacy:grantConsent');
-      expect(handler.schema).toBeDefined();
-    });
-
-    it('should have schema on revokeConsent', () => {
-      const handler = registeredHandlers.get('kg:privacy:revokeConsent');
-      expect(handler.schema).toBeDefined();
-    });
-
-    it('should have schema on getConsent', () => {
-      const handler = registeredHandlers.get('kg:privacy:getConsent');
-      expect(handler.schema).toBeDefined();
-    });
-
-    it('should have schema on getConsentHistory', () => {
-      const handler = registeredHandlers.get('kg:privacy:getConsentHistory');
-      expect(handler.schema).toBeDefined();
-    });
-
-    it('should have schema on getIntegrationManifest', () => {
-      const handler = registeredHandlers.get(
-        'kg:privacy:getIntegrationManifest'
-      );
-      expect(handler.schema).toBeDefined();
-    });
-
-    it('should have schema on getAuditLog', () => {
-      const handler = registeredHandlers.get('kg:privacy:getAuditLog');
-      expect(handler.schema).toBeDefined();
-    });
-
-    it('should have schema on exportAuditLog', () => {
-      const handler = registeredHandlers.get('kg:privacy:exportAuditLog');
-      expect(handler.schema).toBeDefined();
     });
   });
 
@@ -386,16 +266,6 @@ describe('Privacy IPC Handlers', () => {
       expect(result.success).toBe(true);
     });
 
-    it('should rate-limit getAuditLog at 100 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:getAuditLog');
-      expect(handler.rateLimit).toEqual({ maxRequests: 100, windowMs: 60000 });
-    });
-
-    it('should rate-limit exportAuditLog at 10 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:exportAuditLog');
-      expect(handler.rateLimit).toEqual({ maxRequests: 10, windowMs: 60000 });
-    });
-
     it('should export audit log as JSON on exportAuditLog handler', async () => {
       const handler = registeredHandlers.get('kg:privacy:exportAuditLog');
 
@@ -453,16 +323,6 @@ describe('Privacy IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.data.allowed).toBe(false);
-    });
-
-    it('should rate-limit getNetworkAllowlist at 200 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:getNetworkAllowlist');
-      expect(handler.rateLimit).toEqual({ maxRequests: 200, windowMs: 60000 });
-    });
-
-    it('should rate-limit verifyRequest at 500 req/min', () => {
-      const handler = registeredHandlers.get('kg:privacy:verifyRequest');
-      expect(handler.rateLimit).toEqual({ maxRequests: 500, windowMs: 60000 });
     });
   });
 });

@@ -12,7 +12,7 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
-import { up } from '../../../src/database/migrations/20260706000100-backfill-linkedin-url-dedupe-keys';
+import { up } from '../../../src/database/migrations/20260709000100-backfill-linkedin-url-dedupe-keys';
 import { normalizeLinkedInUrlOrNull } from '../../../src/shared/linkedin/normalizeUrl';
 import { generateDedupeKey } from '../../../src/utils/hashUtils';
 

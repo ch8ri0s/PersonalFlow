@@ -14,6 +14,7 @@ import {
   createSuggestionsFromScan,
 } from './gmailScanSuggestions';
 import { registerGmailDataHandlers } from './gmailDataHandlers';
+import { GmailOAuthTokenStore } from '../services/oauth/GmailOAuthTokenStore';
 
 /**
  * Return the first Gmail Integration entity, or null if none exists.
@@ -188,7 +189,7 @@ export function registerGmailHandlers(
     handler: async () => {
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.startOAuthFlow) {
+      if (!gmailService?.startOAuthFlow) {
         return {
           success: false,
           error: 'Gmail service not available',
@@ -231,7 +232,7 @@ export function registerGmailHandlers(
     handler: async (params) => {
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.handleCallback) {
+      if (!gmailService?.handleCallback) {
         return {
           success: false,
           error: 'Gmail service not available',
@@ -384,6 +385,20 @@ export function registerGmailHandlers(
         }
       }
 
+      // Delete OAuth tokens from secure storage (best-effort, don't block disconnect)
+      try {
+        const tokenStore = new GmailOAuthTokenStore(services.secureStorage);
+        await tokenStore.delete(integration.id);
+      } catch (error) {
+        logger.warn(
+          'Failed to delete OAuth tokens during fallback disconnect:',
+          {
+            error: error instanceof Error ? error.message : String(error),
+            integration_id: integration.id,
+          }
+        );
+      }
+
       await services.kgEntityService?.updateEntity(integration.id, {
         status: 'disconnected',
         disconnected_at: new Date(),
@@ -441,7 +456,7 @@ export function registerGmailHandlers(
     handler: async () => {
       const gmailService = services.gmailService;
 
-      if (!gmailService || !gmailService.refreshTokens) {
+      if (!gmailService?.refreshTokens) {
         return {
           success: false,
           error: 'Gmail service not available',

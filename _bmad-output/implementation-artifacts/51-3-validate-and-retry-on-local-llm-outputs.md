@@ -1,6 +1,6 @@
 # Story 51.3: Validate-and-Retry on Local LLM Outputs
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -32,27 +32,37 @@ so that small-model flakiness surfaces as a corrected result or a clear error �
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Extract a reusable validate-and-retry helper** (AC: 1, 3)
-  - [ ] 1.1 Study the reference loop: `src/services/kg/intelligence/NLQueryService.ts:122-179` (`generateQueryPlan` first-attempt → `extractValidationError` → retry with `buildRetryPrompt`). This is the ONLY self-correcting loop in the repo — replicate its shape, don't reinvent.
-  - [ ] 1.2 Create a small generic helper (e.g. `src/services/kg/transformers/helpers/validateAndRetry.ts`) parameterized by: a `generate(prompt)` fn, a Zod schema, and a `buildRetryPrompt(originalPrompt, zodErrorSummary)` fn. It runs generate → safeParse → on failure, one retry with the error summary → returns `{ ok, data } | { ok:false, error, raw }`. Keep it pure/testable (no DB, no native).
-  - [ ] 1.3 Zod-error summarization mirrors `extractValidationError` (`:167-179`): `issues.map(i => \`${i.path.join('.')}: ${i.message}\`).join('; ')`.
+- [x] **Task 1 — Extract a reusable validate-and-retry helper** (AC: 1, 3)
+  - [x] 1.1 Study the reference loop: `src/services/kg/intelligence/NLQueryService.ts:122-179` (`generateQueryPlan` first-attempt → `extractValidationError` → retry with `buildRetryPrompt`). This is the ONLY self-correcting loop in the repo — replicate its shape, don't reinvent.
+  - [x] 1.2 Create a small generic helper (e.g. `src/services/kg/transformers/helpers/validateAndRetry.ts`) parameterized by: a `generate(prompt)` fn, a Zod schema, and a `buildRetryPrompt(originalPrompt, zodErrorSummary)` fn. It runs generate → safeParse → on failure, one retry with the error summary → returns `{ ok, data } | { ok:false, error, raw }`. Keep it pure/testable (no DB, no native).
+  - [x] 1.3 Zod-error summarization mirrors `extractValidationError` (`:167-179`): `issues.map(i => \`${i.path.join('.')}: ${i.message}\`).join('; ')`.
 
-- [ ] **Task 2 — Apply to rich-profile extraction** (AC: 1, 2, 3, 7)
-  - [ ] 2.1 In `LinkedInProfileLLMExtractor.extractRichProfile` (`:65-116`), between the first `safeParse` (`:105`) and the `schema_validation_failed` return (`:106-113`), run one retry: re-call `chatPort.chat` with the messages augmented by the Zod error (append an assistant-corrective user turn or a rewritten user message carrying the error). Only if the retry ALSO fails do we return `schema_validation_failed` (now with both raw outputs retained for debugging).
-  - [ ] 2.2 Reuse `buildMessages` for the first attempt; for the retry, add a focused correction message that names the failing keys. Keep the untrusted-content isolation intact (51.5 hardens it further — don't undo it here).
+- [x] **Task 2 — Apply to rich-profile extraction** (AC: 1, 2, 3, 7)
+  - [x] 2.1 In `LinkedInProfileLLMExtractor.extractRichProfile` (`:65-116`), between the first `safeParse` (`:105`) and the `schema_validation_failed` return (`:106-113`), run one retry: re-call `chatPort.chat` with the messages augmented by the Zod error (append an assistant-corrective user turn or a rewritten user message carrying the error). Only if the retry ALSO fails do we return `schema_validation_failed` (now with both raw outputs retained for debugging).
+  - [x] 2.2 Reuse `buildMessages` for the first attempt; for the retry, add a focused correction message that names the failing keys. Keep the untrusted-content isolation intact (51.5 hardens it further — don't undo it here).
 
-- [ ] **Task 3 — Apply to entity extraction + raise token cap** (AC: 1, 2, 4, 5)
-  - [ ] 3.1 In `EntityExtractionService.extractEntitiesWithLLM` (`:50-128`), validate the parsed array against the entity-extraction schema (`EntityExtractionResultSchema` / `EntitySchema` from `src/services/kg/validators/StructuredOutputSchemas.ts`) instead of the ad-hoc `.filter()` shape check (`:100-110`). On schema failure, run one retry with the Zod error.
-  - [ ] 3.2 Change the silent `[]` returns (`:111-118` catch, and the shape-mismatch `[]`) so a validation failure after retry returns a TYPED failure the caller distinguishes from a real empty extraction (AC2). Update `TransformersProvider.extractEntities` (`:80-98`) and its callers to propagate the distinction (a genuine empty result vs. a validation failure) — at minimum log the difference and do not conflate them.
-  - [ ] 3.3 Raise `max_new_tokens` from 300 (`:87`) to a documented larger value (e.g. sized to the max fixture entity count × per-entity token estimate). Verify a multi-entity golden fixture no longer truncates mid-array.
-  - [ ] 3.4 Keep `safeExecute` for infra errors, but ensure validation-failure-after-retry is a typed outcome, not swallowed to `[]` (AC5).
+- [x] **Task 3 — Apply to entity extraction + raise token cap** (AC: 1, 2, 4, 5)
+  - [x] 3.1 In `EntityExtractionService.extractEntitiesWithLLM` (`:50-128`), validate the parsed array against the entity-extraction schema (`EntityExtractionResultSchema` / `EntitySchema` from `src/services/kg/validators/StructuredOutputSchemas.ts`) instead of the ad-hoc `.filter()` shape check (`:100-110`). On schema failure, run one retry with the Zod error. _(Two-tier semantics — see Dev Agent Record OQ1 resolution.)_
+  - [x] 3.2 Change the silent `[]` returns (`:111-118` catch, and the shape-mismatch `[]`) so a validation failure after retry returns a TYPED failure the caller distinguishes from a real empty extraction (AC2). Update `TransformersProvider.extractEntities` (`:80-98`) and its callers to propagate the distinction (a genuine empty result vs. a validation failure) — at minimum log the difference and do not conflate them.
+  - [x] 3.3 Raise `max_new_tokens` from 300 (`:87`) to a documented larger value (e.g. sized to the max fixture entity count × per-entity token estimate). Verify a multi-entity golden fixture no longer truncates mid-array.
+  - [x] 3.4 Keep `safeExecute` for infra errors, but ensure validation-failure-after-retry is a typed outcome, not swallowed to `[]` (AC5).
 
-- [ ] **Task 4 — Tests** (AC: 1, 2, 3, 4, 6, 7)
-  - [ ] 4.1 Unit (helper): first attempt valid → returns data, no retry. First invalid + retry valid → returns retried data, `generate` called twice. Both invalid → typed error with both raws. Assert the retry prompt CONTAINS the Zod error summary.
-  - [ ] 4.2 Unit (rich profile): mock `chatPort.chat` to return malformed-then-valid JSON → success after one retry; malformed-twice → `schema_validation_failed` with `raw`. Assert exactly ONE retry (chat called twice max).
-  - [ ] 4.3 Unit (entity extraction): malformed-then-valid → entities; malformed-twice → typed failure NOT `[]`; genuine empty extraction (valid empty array) → distinguishable from failure.
-  - [ ] 4.4 Token-cap regression: a multi-entity fixture that previously truncated now parses fully (drive via a pipeline stub returning a long array; assert the request used the raised `max_new_tokens`).
-  - [ ] 4.5 Run `npm run eval:prompts`; record extraction-F1 before/after (AC6).
+- [x] **Task 4 — Tests** (AC: 1, 2, 3, 4, 6, 7)
+  - [x] 4.1 Unit (helper): first attempt valid → returns data, no retry. First invalid + retry valid → returns retried data, `generate` called twice. Both invalid → typed error with both raws. Assert the retry prompt CONTAINS the Zod error summary.
+  - [x] 4.2 Unit (rich profile): mock `chatPort.chat` to return malformed-then-valid JSON → success after one retry; malformed-twice → `schema_validation_failed` with `raw`. Assert exactly ONE retry (chat called twice max).
+  - [x] 4.3 Unit (entity extraction): malformed-then-valid → entities; malformed-twice → typed failure NOT `[]`; genuine empty extraction (valid empty array) → distinguishable from failure.
+  - [x] 4.4 Token-cap regression: a multi-entity fixture that previously truncated now parses fully (drive via a pipeline stub returning a long array; assert the request used the raised `max_new_tokens`).
+  - [x] 4.5 Run `npm run eval:prompts`; record extraction-F1 before/after (AC6).
+
+### Review Findings
+
+- [x] [Review][Patch] `AttemptOutcome` converted to a discriminated union — internal `as T` casts removed; a literal `"undefined"` in the combined error is now impossible by construction [src/services/kg/transformers/helpers/validateAndRetry.ts]
+- [x] [Review][Patch] `summarizeZodIssues` labels root-level issues `(root)` — regression-tested (no bare double-colon) [src/services/kg/transformers/helpers/validateAndRetry.ts]
+- [x] [Review][Patch] Successful retries now logged at info in both call sites — retry rate observable for 51.7 [LinkedInProfileLLMExtractor.ts + EntityExtractionService.ts]
+- [x] [Review][Patch] Asymmetry documented in place (entity retry omits `firstAttemptRaw` deliberately — flat array contract, no correction value in quoting garbage); correction turn flagged as untrusted-content-carrying for 51.5's sanitizer scope [EntityExtractionService.ts + LinkedInProfileLLMExtractor.ts]
+- [x] [Review][Patch] Test gaps closed: Zod-path failure asserts `0.name` reaches the retry prompt (AC3); truncated-mid-array-then-complete recovery simulates the 300-cap failure mode (AC4); empty-string generation covered at the helper. Suite 18 → 23 story tests
+- [x] [Review][Defer] Untrusted first-attempt output re-enters the retry as an assistant turn (`truncate(firstAttemptRaw, 2000)`) — if the model echoed profile text, injection-ish content rides outside the user-content boundary; assigned to Story 51.5's sanitizer scope (now flagged in code) — deferred, owned by 51.5
+- [x] [Review][Defer] A retry cannot fix output-length-driven failures (rich-profile retry re-runs at the same 512-token cap) — no mechanism distinguishes truncation-caused from content-caused validation failures; revisit when 51.7's rich-profile fixtures can measure it — deferred
 
 ## Dev Notes
 
@@ -135,10 +145,43 @@ NO migrations, NO IPC, NO renderer.
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Fable 5 (claude-fable-5) — 2026-07-07
 
 ### Debug Log References
 
+- Blast-radius sweep before coding: caller chain is `TransformersProvider.extractEntities` → `AIProviderManager.extractEntities` → intelligence `EntityExtractionService.extractLLMEntities` (treats `[]` as "skip LLM entities", merges HTML + regex paths) → facade → IPC. With the OQ3 minimal resolution, an extraction failure degrades to regex-only extraction exactly as today — but visibly (warn log), never conflated.
+- Exactly ONE legacy test asserted the silent-`[]` bug (`TransformersService.test.ts` "should handle malformed JSON from LLM" — `success:true, data:[]`); rewritten to assert the new typed failure + retry count. No other test depended on the old semantics (verified by running the full intelligence + kg suites).
+- Zod detail: acceptance schema uses `.catchall(z.unknown())` so extra model-emitted keys (`confidence`, `source`) survive validation — plain `z.object` would silently strip them and change the data `convertToEntityFormat` sees.
+
 ### Completion Notes List
 
+- **Helper (Task 1)**: `validateAndRetry<TPrompt, T>` in `src/services/kg/transformers/helpers/validateAndRetry.ts` — pure, dependency-free, generic over the prompt type so one loop serves string prompts (entity extraction) and `Message[]` (rich profile). Control-flow transplant of `NLQueryService.generateQueryPlan`; `summarizeZodIssues` mirrors `extractValidationError` (`path: message; …`). Infra throws from `generate` propagate WITHOUT retry (AC5) — the retry corrects malformed output, it never masks pipeline failures. `buildRetryPrompt` receives a third arg (`firstAttemptRaw`) beyond the story sketch so the rich-profile correction can quote the model's previous output.
+- **Rich profile (Task 2, AC7)**: retry correction rides as `assistant(previous raw, truncated 2000)` + `user(concrete error)` turns appended to the ORIGINAL messages — `[system, user, assistant, user]` keeps Gemma's strict alternation valid and leaves the untrusted-content isolation untouched for 51.5. Failure codes (`no_json_in_response` / `invalid_json` / `schema_validation_failed`) preserved by re-classifying the final raw; `RichProfileResult` gains additive `rawFirstAttempt` so BOTH raws are retained (2.1). Retry fires on all three parse/validation stages (documented) — a no-JSON first reply is as retryable as a schema miss.
+- **Entity extraction (Task 3) — OQ1 resolved with two-tier semantics**: the retry/acceptance gate is a structural array schema (`{type, name, properties}` + catchall — the shipped ad-hoc filter's shape, now as Zod so failures produce concrete retry signals); the strict per-type `EntitySchema` runs per element for VISIBILITY ONLY (schema-degraded count logged at warn, elements kept). Rationale: `EntitySchema`'s union covers 6 of 10 allowed types and its `.strict()` property lists would drop entities the shipped filter accepts — regressing recall and violating AC6's no-regression bound. Documented in the schema's docstring.
+- **OQ2 resolved — token cap 300 → 768**: derived from the largest golden fixtures (4 entities × ≈150 tokens/entity at Gemma verbosity ≈ 600) + ~25% headroom; docstring carries the derivation. Regression-tested (pipeline stub asserts the cap).
+- **OQ3 resolved minimally**: `extractEntitiesWithLLM` now returns a typed `ServiceResult` failure (`entity_extraction_validation_failed: …`) after a failed retry — never `success + []`. `TransformersProvider.extractEntities` keeps its `Entity[]` signature (several callers legitimately treat `[]` as "nothing found") but logs the failure at warn, explicitly NOT conflated with a genuine empty. Full propagation of a typed result through `AIProviderManager` → intelligence layer is deferred (signature ripple across every caller; the story allows "at minimum log the difference").
+- **AC5**: generation-infra failures inside extraction now also surface as typed failures (generate throws → `safeExecute` → `success:false`) instead of the old `success + []`.
+- Out of scope honored: `SenderClassificationService` untouched (bounded enum, has its own fallback); `sanitizeForPrompt` call sites untouched (51.5); `<system_instructions>`/`<user_content>` boundary structure preserved verbatim.
+- Tests: 7 (helper) + 5 (rich-profile retry) + 6 (entity extraction retry/cap) new; 1 legacy test rewritten (it asserted the bug). Suites: linkedin intelligence 27/27, ai+kg extraction suites 376/376. Typecheck + lint green.
+- **AC6 verified — eval delta vs the committed baseline**: extraction_f1 0.7333 → 0.7333 (held), dedup_accuracy 0.6667 → 0.6667, classification_accuracy 0.25 → 0.25, linkedin_text_field_accuracy 0.4583 → **0.625 (+0.167)** — the rich-profile retry recovered fixtures that previously failed first-attempt validation. No metric regressed. Honest note: extraction F1 did not improve — the golden fixtures' remaining misses are prompt-quality (wrong/missed entities), not 300-token truncation; that gap belongs to 51.4's few-shot work and 51.7's coverage expansion.
+
 ### File List
+
+New:
+
+- `src/services/kg/transformers/helpers/validateAndRetry.ts`
+- `tests/unit/services/kg/transformers/helpers/validateAndRetry.test.ts`
+- `tests/unit/services/ai/TransformersService.extractEntitiesRetry.test.ts`
+
+Modified:
+
+- `src/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.ts` (retry via helper; `rawFirstAttempt`; parse/classify/correction helpers)
+- `src/services/kg/transformers/extraction/EntityExtractionService.ts` (schema gate + retry + typed failure; token cap 768 with derivation; EntitySchema visibility logging)
+- `src/services/ai/TransformersProvider.ts` (extractEntities logs failure-vs-empty distinction)
+- `tests/unit/services/kg/intelligence/linkedin/LinkedInProfileLLMExtractor.test.ts` (5 retry tests)
+- `tests/unit/services/kg/TransformersService.test.ts` (legacy silent-[] test rewritten to assert typed failure)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (story status)
+
+## Change Log
+
+- 2026-07-07 — Story 51.3 implemented: single validate-and-retry with injected Zod/parse errors on both local extraction paths (generic `validateAndRetry` helper transplanted from NLQueryService); silent-`[]` replaced by typed failures; extraction `max_new_tokens` 300 → 768 (documented derivation). AC6 eval delta recorded below.

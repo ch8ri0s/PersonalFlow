@@ -1,5 +1,5 @@
 // tests/unit/electron/linkedinApiServer.test.ts
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const mockCreateContact = vi.fn();
 const mockSearchByLinkedinUrl = vi.fn();
@@ -550,6 +550,115 @@ describe('linkedinApiServer', () => {
         updateContact: mockUpdateContact,
       });
       expect(res.getStatusCode()).toBe(403);
+    });
+
+    describe('extension origin pinning (PF_LINKEDIN_EXTENSION_IDS)', () => {
+      const ORIGINAL_ENV = process.env.PF_LINKEDIN_EXTENSION_IDS;
+
+      afterEach(() => {
+        if (ORIGINAL_ENV === undefined) {
+          delete process.env.PF_LINKEDIN_EXTENSION_IDS;
+        } else {
+          process.env.PF_LINKEDIN_EXTENSION_IDS = ORIGINAL_ENV;
+        }
+      });
+
+      it('accepts any chrome-extension:// origin when unset (default behavior)', () => {
+        delete process.env.PF_LINKEDIN_EXTENSION_IDS;
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/auth',
+          'chrome-extension://someRandomUnpackedId'
+        );
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/auth');
+
+        routeLinkedinApi(req as any, res as any, url, {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+        });
+        expect(res.getStatusCode()).toBe(200);
+      });
+
+      it('accepts /api/linkedin/auth from an allowlisted extension id', () => {
+        process.env.PF_LINKEDIN_EXTENSION_IDS = 'abc123,def456';
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/auth',
+          'chrome-extension://abc123'
+        );
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/auth');
+
+        routeLinkedinApi(req as any, res as any, url, {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+        });
+        expect(res.getStatusCode()).toBe(200);
+      });
+
+      it('rejects /api/linkedin/auth from a non-allowlisted extension id', () => {
+        process.env.PF_LINKEDIN_EXTENSION_IDS = 'abc123,def456';
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/auth',
+          'chrome-extension://someOtherId'
+        );
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/auth');
+
+        routeLinkedinApi(req as any, res as any, url, {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+        });
+        expect(res.getStatusCode()).toBe(403);
+      });
+
+      it('does not echo CORS origin for a non-allowlisted extension id', () => {
+        process.env.PF_LINKEDIN_EXTENSION_IDS = 'abc123';
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/health',
+          'chrome-extension://someOtherId'
+        );
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/health');
+
+        routeLinkedinApi(req as any, res as any, url, {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+        });
+        expect(res.getHeaders()['Access-Control-Allow-Origin']).toBeUndefined();
+      });
+
+      it('echoes CORS origin for an allowlisted extension id', () => {
+        process.env.PF_LINKEDIN_EXTENSION_IDS = 'abc123';
+        const req = createMockIncoming(
+          'GET',
+          '/api/linkedin/health',
+          'chrome-extension://abc123'
+        );
+        const res = createMockRes();
+        const url = new URL('http://localhost:8080/api/linkedin/health');
+
+        routeLinkedinApi(req as any, res as any, url, {
+          createContact: mockCreateContact,
+          searchByLinkedinUrl: mockSearchByLinkedinUrl,
+          searchByName: mockSearchByName,
+          updateContact: mockUpdateContact,
+        });
+        expect(res.getHeaders()['Access-Control-Allow-Origin']).toBe(
+          'chrome-extension://abc123'
+        );
+      });
     });
   });
 

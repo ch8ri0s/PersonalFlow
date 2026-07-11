@@ -30,6 +30,7 @@ describe('add-linkedin-url-dedupe-key-index migration', () => {
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
+        is_current INTEGER DEFAULT 1,
         properties JSON
       );
     `);
@@ -53,5 +54,13 @@ describe('add-linkedin-url-dedupe-key-index migration', () => {
     await up(db);
     await expect(up(db)).resolves.not.toThrow();
     expect(indexExists(db)).toBe(true);
+  });
+
+  it('scopes the partial index to current Contacts (is_current = 1)', async () => {
+    await up(db);
+    const row = db
+      .prepare(`SELECT sql FROM sqlite_master WHERE type='index' AND name=?`)
+      .get(INDEX_NAME) as { sql: string };
+    expect(row.sql).toMatch(/is_current\s*=\s*1/);
   });
 });

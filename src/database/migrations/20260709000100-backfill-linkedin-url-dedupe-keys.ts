@@ -103,8 +103,13 @@ function backfillRow(
   const key = canonical ? generateDedupeKey(canonical) : '';
   if (!key) return 'skipped'; // non-profile / invalid URL — never write an empty key
 
+  // A JSON array is `typeof === 'object'` too; spreading one would corrupt
+  // dedupe_keys with numeric keys, so treat array (or any non-plain-object)
+  // dedupe_keys as empty before merging.
   const existing =
-    props.dedupe_keys && typeof props.dedupe_keys === 'object'
+    props.dedupe_keys &&
+    typeof props.dedupe_keys === 'object' &&
+    !Array.isArray(props.dedupe_keys)
       ? (props.dedupe_keys as Record<string, unknown>)
       : {};
   if (existing.linkedin_url_key === key) return 'skipped'; // already current — idempotent

@@ -126,7 +126,7 @@ describe('backfill-linkedin-url-dedupe-keys migration', () => {
     ).toBeUndefined();
   });
 
-  it('is idempotent — a second run makes no change', () => {
+  it('is idempotent — a second run writes no rows for already-keyed contacts', () => {
     seedContact(db, 'c-idem', {
       linkedin_url: 'linkedin.com/in/jane-doe',
       dedupe_keys: { ...EXISTING_KEYS },
@@ -134,20 +134,52 @@ describe('backfill-linkedin-url-dedupe-keys migration', () => {
 
     up(db);
     const after1 = readProps(db, 'c-idem');
-    const updatedAt1 = db
-      .prepare(`SELECT updated_at FROM entities WHERE id = 'c-idem'`)
-      .get() as { updated_at: string };
+
+    // Spy on the actual UPDATE execution: an idempotent second run must issue
+    // zero UPDATE statements (the migration doesn't touch updated_at, so a
+    // timestamp comparison would be vacuous).
+    let updateRuns = 0;
+    const realPrepare = db.prepare.bind(db);
+    const prepareSpy = vi.spyOn(db, 'prepare').mockImplementation(((
+      sql: string
+    ) => {
+      const stmt = realPrepare(sql);
+      if (/^\s*UPDATE\s+entities/i.test(sql)) {
+        const realRun = stmt.run.bind(stmt);
+        stmt.run = ((...args: unknown[]) => {
+          updateRuns++;
+          return realRun(...(args as Parameters<typeof realRun>));
+        }) as typeof stmt.run;
+      }
+      return stmt;
+    }) as typeof db.prepare);
 
     up(db);
-    const after2 = readProps(db, 'c-idem');
+    prepareSpy.mockRestore();
 
+    const after2 = readProps(db, 'c-idem');
     expect(after2.dedupe_keys.linkedin_url_key).toBe(
       after1.dedupe_keys.linkedin_url_key
     );
-    // Second run must not touch the row (idempotent no-op).
-    const updatedAt2 = db
-      .prepare(`SELECT updated_at FROM entities WHERE id = 'c-idem'`)
-      .get() as { updated_at: string };
-    expect(updatedAt2.updated_at).toBe(updatedAt1.updated_at);
+    expect(updateRuns).toBe(0);
+  });
+
+  it('treats array-typed dedupe_keys as empty (no numeric-key corruption)', () => {
+    const rawUrl = 'linkedin.com/in/jane-doe';
+    // A malformed contact whose dedupe_keys is a JSON array, not an object.
+    seedContact(db, 'c-array', {
+      linkedin_url: rawUrl,
+      dedupe_keys: ['garbage', 'values'] as unknown as Record<string, unknown>,
+    });
+
+    up(db);
+
+    const props = readProps(db, 'c-array');
+    const expectedKey = generateDedupeKey(normalizeLinkedInUrlOrNull(rawUrl)!);
+    // dedupe_keys is rebuilt as a plain object holding only the URL key —
+    // no numeric "0"/"1" keys leaked in from spreading the array.
+    expect(Array.isArray(props.dedupe_keys)).toBe(false);
+    expect(props.dedupe_keys).toEqual({ linkedin_url_key: expectedKey });
+    expect(props.dedupe_keys['0']).toBeUndefined();
   });
 });

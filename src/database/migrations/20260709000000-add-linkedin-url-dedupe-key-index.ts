@@ -15,11 +15,13 @@ import type Database from 'better-sqlite3-multiple-ciphers';
 export async function up(db: Database.Database): Promise<void> {
   console.log('Creating LinkedIn URL dedupe key index...');
 
-  // Only indexes Contact entities with a non-null URL key to minimize size.
+  // Only indexes current Contact entities with a non-null URL key to minimize
+  // size. `is_current = 1` mirrors the literal in the DedupeKeyService lookup
+  // (queryByScalarKey), so the partial index stays usable for that query.
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_entities_dedupe_linkedin_url_key
     ON entities((json_extract(properties, '$.dedupe_keys.linkedin_url_key')))
-    WHERE type = 'Contact' AND json_extract(properties, '$.dedupe_keys.linkedin_url_key') IS NOT NULL;
+    WHERE type = 'Contact' AND is_current = 1 AND json_extract(properties, '$.dedupe_keys.linkedin_url_key') IS NOT NULL;
   `);
 
   console.log('✓ idx_entities_dedupe_linkedin_url_key index created');

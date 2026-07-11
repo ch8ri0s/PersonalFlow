@@ -54,12 +54,14 @@ const chipKey = (
   return `${field}-${side}-${formatChipValue(item)}`;
 };
 
+type Side = 'left' | 'right';
+
 interface ValueChipListProps {
   field: string;
-  side: 'left' | 'right';
+  side: Side;
   values: unknown[];
-  isValueStarred: (field: string, value: unknown) => boolean;
-  onToggleStar: (field: string, value: unknown) => void;
+  isValueStarred: (field: string, side: Side, value: unknown) => boolean;
+  onToggleStar: (field: string, side: Side, value: unknown) => void;
 }
 
 const ValueChipList: React.FC<ValueChipListProps> = ({
@@ -77,7 +79,7 @@ const ValueChipList: React.FC<ValueChipListProps> = ({
       data-testid={`merge-review-chips-${field}-${side}`}
     >
       {values.map((item) => {
-        const starred = isValueStarred(field, item);
+        const starred = isValueStarred(field, side, item);
         const label = formatChipValue(item);
         return (
           <li
@@ -89,7 +91,7 @@ const ValueChipList: React.FC<ValueChipListProps> = ({
               ariaLabel={tDuplicates('review.mergePanel.setPrimary', {
                 value: label,
               })}
-              onToggle={() => onToggleStar(field, item)}
+              onToggle={() => onToggleStar(field, side, item)}
               testId={`merge-review-star-${chipKey(field, side, item)}`}
             />
             <span className="text-sm">{label}</span>
@@ -107,11 +109,11 @@ const ValueChipList: React.FC<ValueChipListProps> = ({
 
 interface MergeReviewValueCellProps {
   field: string;
-  side: 'left' | 'right';
+  side: Side;
   value: unknown;
   isDifferent: boolean;
-  isValueStarred: (field: string, value: unknown) => boolean;
-  onToggleStar: (field: string, value: unknown) => void;
+  isValueStarred: (field: string, side: Side, value: unknown) => boolean;
+  onToggleStar: (field: string, side: Side, value: unknown) => void;
 }
 
 const MergeReviewValueCell: React.FC<MergeReviewValueCellProps> = ({
@@ -138,8 +140,8 @@ const MergeReviewValueCell: React.FC<MergeReviewValueCellProps> = ({
 
 interface MergeReviewFieldRowProps {
   comparison: FieldComparison;
-  isValueStarred: (field: string, value: unknown) => boolean;
-  onToggleStar: (field: string, value: unknown) => void;
+  isValueStarred: (field: string, side: Side, value: unknown) => boolean;
+  onToggleStar: (field: string, side: Side, value: unknown) => void;
 }
 
 /**

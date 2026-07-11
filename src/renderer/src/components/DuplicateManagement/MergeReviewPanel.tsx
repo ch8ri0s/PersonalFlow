@@ -42,6 +42,7 @@ export const MergeReviewPanel: React.FC<MergeReviewPanelProps> = ({
     toggleStar,
     isSubmitting,
     error,
+    unsupportedGroupSize,
     handleConfirm,
     handleDismiss,
   } = useMergeReviewState({ group, onConfirmed, onDismissed });
@@ -131,6 +132,16 @@ export const MergeReviewPanel: React.FC<MergeReviewPanelProps> = ({
         </table>
       </div>
 
+      {unsupportedGroupSize && (
+        <div
+          role="alert"
+          data-testid="merge-review-unsupported-group"
+          className="rounded-md border border-warning-200 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-800 dark:bg-warning-900/20 dark:text-warning-300"
+        >
+          {tDuplicates('review.mergePanel.unsupportedGroupSize')}
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -161,11 +172,11 @@ export const MergeReviewPanel: React.FC<MergeReviewPanelProps> = ({
         <button
           type="button"
           onClick={handleConfirm}
-          disabled={isSubmitting}
+          disabled={isSubmitting || unsupportedGroupSize}
           className="inline-flex items-center gap-2 rounded-md bg-primary px-6 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
           data-testid="merge-review-confirm-button"
           aria-busy={isSubmitting}
-          aria-disabled={isSubmitting}
+          aria-disabled={isSubmitting || unsupportedGroupSize}
         >
           <FaCheck className="h-4 w-4" aria-hidden="true" />
           {isSubmitting

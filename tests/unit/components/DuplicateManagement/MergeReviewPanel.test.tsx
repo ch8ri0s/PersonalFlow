@@ -210,6 +210,43 @@ describe('MergeReviewPanel', () => {
       fireEvent.keyDown(star, { key: ' ' });
       expect(star).toHaveAttribute('aria-pressed', 'false');
     });
+
+    it('star state is side-aware: starring one side does not mark an identical value on the other side (52.6 review)', () => {
+      const sharedEmail = {
+        address: 'same@example.com',
+        type: 'work',
+        is_primary: true,
+      };
+      renderPanel({
+        group: createMockGroup({
+          members: [
+            {
+              entity_id: 'entity-1',
+              field_scores: {},
+              entity: createMockEntity('entity-1', { emails: [sharedEmail] }),
+            },
+            {
+              entity_id: 'entity-2',
+              field_scores: {},
+              entity: createMockEntity('entity-2', { emails: [sharedEmail] }),
+            },
+          ],
+        } as Partial<DuplicateGroup>),
+      });
+
+      const leftStar = screen.getByTestId(
+        'merge-review-star-emails-left-same@example.com (work, primary)'
+      );
+      const rightStar = screen.getByTestId(
+        'merge-review-star-emails-right-same@example.com (work, primary)'
+      );
+
+      fireEvent.click(leftStar);
+
+      expect(leftStar).toHaveAttribute('aria-pressed', 'true');
+      // The identical value on the right must NOT show as starred.
+      expect(rightStar).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   describe('Confirm (AC4)', () => {
@@ -229,15 +266,20 @@ describe('MergeReviewPanel', () => {
           expect.objectContaining({
             primaryEntityId: 'entity-1',
             duplicateEntityIds: ['entity-2'],
+            // Star-pick drives the merge selection: the starred left value
+            // makes the emails field resolve to the left entity (52.6 review).
+            fieldSelections: expect.objectContaining({ emails: 'entity-1' }),
           })
         );
       });
 
       await waitFor(() => {
+        // The pin is the whole array with the starred item promoted, not the
+        // bare item (52.6 review — avoids corrupting the multi-value field).
         expect(mockDuplicatePinApi.pinField).toHaveBeenCalledWith({
           entityId: 'entity-1',
           field: 'emails',
-          value: leftEmail,
+          value: [leftEmail],
         });
       });
 

@@ -11,9 +11,18 @@ import { logger } from '../../../utils/logger';
 import type { FieldComparison } from '../components';
 import {
   buildFieldComparisons,
-  buildInitialFieldSelections,
+  buildFieldSelectionsWithStars,
+  computePinValue,
   valuesEqual,
 } from './comparisonUtils';
+
+type Side = 'left' | 'right';
+
+/** A single starred pick per field: which side, and the value chosen. */
+interface StarPick {
+  side: Side;
+  value: unknown;
+}
 
 interface UseMergeReviewStateProps {
   group: DuplicateGroup;
@@ -25,10 +34,14 @@ interface UseMergeReviewStateReturn {
   leftEntity: Entity | undefined;
   rightEntity: Entity | undefined;
   fieldComparisons: FieldComparison[];
-  isValueStarred: (field: string, value: unknown) => boolean;
-  toggleStar: (field: string, value: unknown) => void;
+  /** Whether this exact (field, side, value) is the current star-pick. */
+  isValueStarred: (field: string, side: Side, value: unknown) => boolean;
+  toggleStar: (field: string, side: Side, value: unknown) => void;
   isSubmitting: boolean;
   error: string | null;
+  /** True when the group has more than two members — a 2-way panel can't
+   * safely represent it, so confirm is blocked. (Story 52.6 review) */
+  unsupportedGroupSize: boolean;
   handleConfirm: () => Promise<void>;
   handleDismiss: () => Promise<void>;
 }
@@ -69,41 +82,58 @@ export const useMergeReviewState = ({
     [leftEntity, rightEntity, group.members]
   );
 
-  const [starredPicks, setStarredPicks] = useState<Record<string, unknown>>({});
+  const [starredPicks, setStarredPicks] = useState<Record<string, StarPick>>(
+    {}
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [merged, setMerged] = useState(false);
+
+  // A 2-way panel can only faithfully represent a pair; a group with 3+
+  // members would silently drop everyone past the first two. (52.6 review)
+  const unsupportedGroupSize = entities.length > 2;
 
   const isValueStarred = useCallback(
-    (field: string, value: unknown): boolean =>
-      Object.prototype.hasOwnProperty.call(starredPicks, field) &&
-      valuesEqual(starredPicks[field], value),
+    (field: string, side: Side, value: unknown): boolean => {
+      const pick = starredPicks[field];
+      return pick?.side === side && valuesEqual(pick.value, value);
+    },
     [starredPicks]
   );
 
-  const toggleStar = useCallback((field: string, value: unknown) => {
-    setStarredPicks((prev) => {
-      if (
-        Object.prototype.hasOwnProperty.call(prev, field) &&
-        valuesEqual(prev[field], value)
-      ) {
-        const { [field]: _removed, ...rest } = prev;
-        return rest;
-      }
-      return { ...prev, [field]: value };
-    });
-  }, []);
+  const toggleStar = useCallback(
+    (field: string, side: Side, value: unknown) => {
+      setStarredPicks((prev) => {
+        const pick = prev[field];
+        if (pick?.side === side && valuesEqual(pick.value, value)) {
+          const { [field]: _removed, ...rest } = prev;
+          return rest;
+        }
+        return { ...prev, [field]: { side, value } };
+      });
+    },
+    []
+  );
 
   const pinStarredPicks = useCallback(
     async (entityId: string): Promise<boolean> => {
-      const entries = Object.entries(starredPicks);
+      if (!leftEntity || !rightEntity) return true;
       let allSucceeded = true;
 
-      for (const [field, value] of entries) {
-        // Sequential by design: pins must land before onConfirmed fires.
+      for (const [field, pick] of Object.entries(starredPicks)) {
+        // Pin a VALID value: for a multi-value field the whole array with the
+        // starred item promoted, not the bare item (which would corrupt the
+        // field into a mixed shape at read). (52.6 review)
+        const pinValue = computePinValue(
+          leftEntity,
+          rightEntity,
+          field,
+          pick.value
+        );
         const result = await duplicatePinClient.pinField({
           entityId,
           field,
-          value,
+          value: pinValue,
         });
         if (!result.success) {
           allSucceeded = false;
@@ -117,19 +147,28 @@ export const useMergeReviewState = ({
 
       return allSucceeded;
     },
-    [starredPicks]
+    [leftEntity, rightEntity, starredPicks]
   );
 
   const handleConfirm = useCallback(async () => {
-    if (!leftEntity || !rightEntity) return;
+    if (!leftEntity || !rightEntity || unsupportedGroupSize) return;
+    // Guard re-entry: if a prior attempt already merged the pair, don't merge
+    // an already-consumed id again — just resolve the group. (52.6 review)
+    if (merged) {
+      onConfirmed?.();
+      return;
+    }
 
     setIsSubmitting(true);
     setError(null);
 
     try {
-      const fieldSelections = buildInitialFieldSelections(
+      const fieldSelections = buildFieldSelectionsWithStars(
         leftEntity,
-        rightEntity
+        rightEntity,
+        Object.fromEntries(
+          Object.entries(starredPicks).map(([f, p]) => [f, p.value])
+        )
       );
       const result = await executeMerge({
         primaryEntityId: leftEntity.id,
@@ -143,10 +182,16 @@ export const useMergeReviewState = ({
         return;
       }
 
+      // The merge succeeded and is irreversible-ish beyond the undo window —
+      // record it so a retry never re-merges the consumed id.
+      setMerged(true);
+
+      // Pins are best-effort: a pin failure must NOT strand the (already
+      // merged) group as unresolved, so we still fire onConfirmed. Surface a
+      // non-blocking warning. (52.6 review)
       const pinsSucceeded = await pinStarredPicks(leftEntity.id);
       if (!pinsSucceeded) {
-        setError('pinFailed');
-        return;
+        setError('pinPartial');
       }
 
       onConfirmed?.();
@@ -158,7 +203,16 @@ export const useMergeReviewState = ({
     } finally {
       setIsSubmitting(false);
     }
-  }, [leftEntity, rightEntity, executeMerge, pinStarredPicks, onConfirmed]);
+  }, [
+    leftEntity,
+    rightEntity,
+    unsupportedGroupSize,
+    merged,
+    executeMerge,
+    pinStarredPicks,
+    starredPicks,
+    onConfirmed,
+  ]);
 
   const handleDismiss = useCallback(async () => {
     setIsSubmitting(true);
@@ -189,6 +243,7 @@ export const useMergeReviewState = ({
     toggleStar,
     isSubmitting,
     error,
+    unsupportedGroupSize,
     handleConfirm,
     handleDismiss,
   };

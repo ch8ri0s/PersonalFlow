@@ -341,7 +341,7 @@ export interface DuplicateDirectOperations {
     entityId: string;
     field: string;
     value: unknown;
-  }) => Promise<ServiceResult<{ entityId: string; field: string }>>;
+  }) => Promise<ServiceResult<void>>;
 
   /**
    * Remove a pin for (entityId, field), if any. No-op when unset.
@@ -350,5 +350,5 @@ export interface DuplicateDirectOperations {
   unpinField: (params: {
     entityId: string;
     field: string;
-  }) => Promise<ServiceResult<{ entityId: string; field: string }>>;
+  }) => Promise<ServiceResult<void>>;
 }

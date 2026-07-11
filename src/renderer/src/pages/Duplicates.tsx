@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import {
   DuplicateListView,
   SideBySideComparisonView,
+  MergeReviewPanel,
   MergeHistoryView,
   UndoConfirmationDialog,
   NWayMergeView,
@@ -288,6 +289,24 @@ const Duplicates: React.FC = () => {
         className="p-6 max-w-7xl mx-auto"
         data-testid="duplicates-page-container"
       >
+        {/* Story 52.6: the explainable "why flagged" + star-pick review panel.
+            Mounted above the classic side-by-side view so it is reachable
+            (previously it was unreferenced). Self-contained: its own confirm
+            merges + pins and its own dismiss writes keep_separate, so on
+            success we just clear the selection and refresh the list. */}
+        <div className="mb-6">
+          <MergeReviewPanel
+            group={selectedGroup}
+            onConfirmed={() => {
+              setSelectedGroup(null);
+              setRefreshKey((prev) => prev + 1);
+            }}
+            onDismissed={() => {
+              setSelectedGroup(null);
+              setRefreshKey((prev) => prev + 1);
+            }}
+          />
+        </div>
         <SideBySideComparisonView
           group={selectedGroup}
           onBack={handleBack}

@@ -2292,9 +2292,11 @@
         "dismiss": "Pas un doublon",
         "actionsLabel": "Actions de vérification de fusion",
         "insufficientEntities": "Ce groupe de doublons ne contient pas assez d'entités à examiner.",
+        "unsupportedGroupSize": "Ce groupe contient plus de deux fiches. La fusion est désactivée ici — résolvez-le depuis la vue complète des doublons pour ne perdre aucune fiche.",
         "errors": {
           "mergeFailed": "Échec de la fusion de ces fiches",
           "pinFailed": "Les fiches ont été fusionnées, mais l'enregistrement d'une ou plusieurs valeurs principales a échoué",
+          "pinPartial": "Les fiches ont été fusionnées, mais une ou plusieurs valeurs principales n'ont pas pu être enregistrées",
           "dismissFailed": "Échec du rejet de cette paire de doublons"
         }
       }

@@ -311,10 +311,14 @@ i18n.use(initReactI18next).init({
               actionsLabel: 'Merge review actions',
               insufficientEntities:
                 'This duplicate group does not have enough entities to review.',
+              unsupportedGroupSize:
+                'This group has more than two records. Merge is disabled here — resolve it from the full duplicate view so no records are dropped.',
               errors: {
                 mergeFailed: 'Failed to merge these records',
                 pinFailed:
                   'The records were merged, but one or more primary picks failed to save',
+                pinPartial:
+                  'The records were merged, but one or more primary picks could not be saved',
                 dismissFailed: 'Failed to dismiss this duplicate pair',
               },
             },

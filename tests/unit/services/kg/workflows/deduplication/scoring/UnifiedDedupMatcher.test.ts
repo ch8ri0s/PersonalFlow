@@ -148,6 +148,26 @@ describe('UnifiedDedupMatcher', () => {
       expect(result.band).toBe('review');
     });
 
+    it('sameSource ignores casing/whitespace in explicit source strings (52.4 review)', () => {
+      const matcher = new UnifiedDedupMatcher();
+      const a = record({
+        email: 'identical@example.com',
+        phone: '+41791234567',
+        linkedinUrl: 'https://linkedin.com/in/identical',
+        name: 'Identical Person',
+        company: 'Acme Inc.',
+      });
+      const b = record({ ...a, entityId: 'b' });
+
+      const result = matcher.scorePair(a, b, {
+        aSource: 'LinkedIn',
+        bSource: 'linkedin ',
+      });
+
+      expect(result.sameSource).toBe(true);
+      expect(result.band).toBe('review');
+    });
+
     it('sameSource resolves via ContactSourceRecordRepository when ids are given', () => {
       const sourceRecordRepo = fakeSourceRecordRepo({
         a: ['linkedin'],

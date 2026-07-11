@@ -204,7 +204,10 @@ describe('Duplicate IPC Handlers', () => {
         mockServices.duplicatesFacade!.review.detectDuplicates
       ).toHaveBeenCalledWith({
         entity_type: 'Contact',
-        threshold: 0.85,
+        // No literal default — an omitted threshold flows through as undefined
+        // so DeduplicationConfig is the single source of truth (Story 52.4
+        // review; was a divergent 0.85 forced here).
+        threshold: undefined,
         // Hardcoded by the handler — DuplicateReviewService runs the
         // rules-based pipeline regardless. detection_method was removed
         // from the IPC schema (vector lives on duplicate:run-scan).

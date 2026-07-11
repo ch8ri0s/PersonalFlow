@@ -170,6 +170,8 @@ export function calculateMultiStrategyConfidence(
     phone_match: 0.9,
     name_fuzzy: 0.7,
     embedding_similar: 0.8,
+    linkedin_url_match: 0.95,
+    company_match: 0.5,
   };
 
   let totalWeight = 0,
@@ -212,17 +214,18 @@ export function entityToFsRecord(entity: Entity): FsComparisonRecord {
  * the one-engine swap. Only `agree`d fields become a reason (mirroring the
  * old per-strategy checks, which only ever pushed a reason on a match).
  *
- * `linkedin_url` agreement has no corresponding legacy `MatchReasonType` —
- * it still contributes to the fused score (and therefore to whether the
- * pair clears the band/threshold gate at all) but isn't surfaced as its own
- * reason entry here. Extending `MatchReasonType` to add one is a contract
- * change out of scope for this refactor.
+ * Story 52.4 review: `linkedin_url` and `company` agreements now map to their
+ * own reason types so a pair whose only agreement is one of these is surfaced
+ * as a suggestion (previously it scored a match but was dropped by the
+ * "at least one reason" gate in DuplicateScanService).
  */
 const FIELD_TO_REASON_TYPE: Partial<Record<string, MatchReasonType>> = {
   email: 'email_exact',
   phone: 'phone_match',
   name: 'name_fuzzy',
   embedding: 'embedding_similar',
+  linkedin_url: 'linkedin_url_match',
+  company: 'company_match',
 };
 
 export function buildMatchReasonsFromBreakdown(

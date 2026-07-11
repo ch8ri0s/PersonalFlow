@@ -194,7 +194,12 @@ export class DuplicateScanService extends DatabaseServiceBase {
   private scoreContactPair(
     contact1: Entity,
     contact2: Entity
-  ): { confidence: number; matchReasons: MatchReason[]; band: FsBand } {
+  ): {
+    confidence: number;
+    matchReasons: MatchReason[];
+    band: FsBand;
+    keepSeparate: boolean;
+  } {
     const record1 = entityToFsRecord(contact1);
     const record2 = entityToFsRecord(contact2);
     const source1 =
@@ -213,6 +218,7 @@ export class DuplicateScanService extends DatabaseServiceBase {
       confidence: scored.overall,
       matchReasons: buildMatchReasonsFromBreakdown(scored.fieldBreakdown),
       band: scored.band,
+      keepSeparate: scored.keepSeparate,
     };
   }
 
@@ -234,19 +240,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
         if (processedPairs.has(pairKey)) continue;
         processedPairs.add(pairKey);
 
-        const { confidence, matchReasons, band } = this.scoreContactPair(
-          contact1,
-          contact2
-        );
+        const { confidence, matchReasons, keepSeparate } =
+          this.scoreContactPair(contact1, contact2);
 
-        // `band === 'no_match'` respects both the review-threshold floor
-        // and any `keepSeparate` aggregation rule (which forces
-        // 'no_match' regardless of raw score) — never surface those pairs
-        // even if a caller passed a lower `similarity_threshold`. An empty
-        // `matchReasons` means no field the legacy shape can explain
-        // agreed (e.g. only `linkedin_url` did) — skip, matching the old
-        // "at least one strategy matched" invariant.
-        if (band === 'no_match') continue;
+        // A `keepSeparate` aggregation rule is a hard negative — always skip.
+        // Otherwise the caller's `similarity_threshold` is the surfacing floor
+        // (not the fixed review band), so a caller who lowers it genuinely
+        // sees more candidates. (Story 52.4 review)
+        if (keepSeparate) continue;
         if (confidence < similarityThreshold) continue;
         if (matchReasons.length === 0) continue;
 
@@ -546,12 +547,14 @@ export class DuplicateScanService extends DatabaseServiceBase {
 
     for (const other of otherContacts) {
       const parsedOther = this.parseEntityProperties(other);
-      const { confidence, matchReasons, band } = this.scoreContactPair(
+      const { confidence, matchReasons, keepSeparate } = this.scoreContactPair(
         parsedContact,
         parsedOther
       );
 
-      if (band === 'no_match') continue;
+      // keepSeparate is a hard negative; otherwise the caller's threshold is
+      // the surfacing floor (see processBlockPairs). (Story 52.4 review)
+      if (keepSeparate) continue;
       if (confidence < similarityThreshold) continue;
       if (matchReasons.length === 0) continue;
 

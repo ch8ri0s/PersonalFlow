@@ -57,7 +57,7 @@ so that behavior is predictable and tunable in one place.
   - [x] 5.1 Review-flow regression: groups still build, `field_scores` still populated.
   - [x] 5.2 Creation-time test: re-capturing an existing contact routes per unified rules (no duplicate-factory, no same-source auto-join).
   - [x] 5.3 Threshold single-source test.
-  - [x] 5.4 Stryker dedup domain: no regression below 49.84% / `break=45`.
+  - [ ] 5.4 Stryker dedup domain: no regression below 49.84% / `break=45`. (Deferred/not run — rides with the composite-scorer retirement; corrected from [x] in 52.4 review.)
 
 ## Dev Notes
 

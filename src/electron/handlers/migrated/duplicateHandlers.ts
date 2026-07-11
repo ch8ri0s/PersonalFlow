@@ -62,7 +62,10 @@ export function registerDuplicateHandlers(
         const result = await services.duplicatesFacade?.review.detectDuplicates(
           {
             entity_type: entityType,
-            threshold: params.options?.threshold ?? 0.85,
+            // No literal default — when the caller omits a threshold it flows
+            // through as undefined so DeduplicationConfig is the single source
+            // of truth (Story 52.4 review; was a divergent 0.85).
+            threshold: params.options?.threshold,
             // detection_method is hardcoded — DuplicateReviewService runs the
             // rules-based pipeline regardless. The value only tags the row.
             // Vector detection is on a separate IPC (duplicate:run-scan).
@@ -148,7 +151,9 @@ export function registerDuplicateHandlers(
         const detectResult =
           await services.duplicatesFacade?.review.detectDuplicates({
             entity_type: entityResult.data.type,
-            threshold: params.options?.threshold ?? 0.8,
+            // No literal default — see find-all handler above (Story 52.4
+            // review; was a divergent 0.8).
+            threshold: params.options?.threshold,
             detection_method: 'fuzzy',
             create_groups: false, // Don't create groups, just detect
           });

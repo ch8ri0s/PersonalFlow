@@ -214,7 +214,13 @@ export class UnifiedDedupMatcher {
    */
   private resolveSameSource(ids: ScorePairIds): boolean {
     if (ids.aSource !== undefined && ids.bSource !== undefined) {
-      return ids.aSource === ids.bSource;
+      // Normalize casing/whitespace before comparing — every other field is
+      // normalized, so 'LinkedIn' vs 'linkedin' (or a trailing space from an
+      // import) must not read as different sources and defeat the
+      // same-source-never-auto-joins guard. (Story 52.4 review)
+      return (
+        ids.aSource.trim().toLowerCase() === ids.bSource.trim().toLowerCase()
+      );
     }
 
     if (this.sourceRecordRepo && ids.aId && ids.bId) {

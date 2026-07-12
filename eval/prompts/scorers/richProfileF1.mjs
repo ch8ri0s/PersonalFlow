@@ -21,11 +21,14 @@
  *     side is de-duplicated before computing precision so a duplicated
  *     correct extraction can't deflate its own score.
  *   - Keyed array fields (experiences, education): element-matched by a
- *     composite key (company+title / school+degree), then EACH matched
- *     element's remaining populated sub-fields (experiences: start_date,
- *     end_date, is_current, location; education: field, start_year,
- *     end_year) are compared and folded into that element's contribution —
- *     a matched company with wrong dates scores <1, not a flat 1.0.
+ *     composite key (company+title / school+degree) — expected elements
+ *     sharing a key are NOT collapsed, so a rehire-style duplicate still
+ *     counts toward recall (P1) — then EACH matched element's sub-fields
+ *     POPULATED ON EITHER SIDE (experiences: start_date, end_date,
+ *     is_current, location; education: field, start_year, end_year) are
+ *     compared and folded into that element's contribution (P2) — a matched
+ *     company with wrong dates, or a hallucinated sub-field the fixture never
+ *     specified, scores <1, not a flat 1.0.
  *
  * The fixture score is the macro-average of its per-field scores; the
  * aggregate `rich_profile_f1` metric is promptfoo's macro-average of
@@ -62,8 +65,11 @@ const KEYED_ARRAY_SUB_FIELDS = {
 };
 
 // The closed 12-key set the scorer supports, derived from the field-type
-// sets above so it can never silently drift out of sync with them.
-const LINKEDIN_RICH_PROFILE_KEYS = [
+// sets above so it can never silently drift out of sync with them. Exported
+// (P3 review follow-up) so a model-free unit test can assert this never
+// drifts from the canonical `LINKEDIN_RICH_PROFILE_KEYS` in
+// `src/services/kg/intelligence/linkedin/linkedInProfileSchema.ts`.
+export const LINKEDIN_RICH_PROFILE_KEYS = [
   ...SCALAR_FIELDS,
   ...STRING_SET_FIELDS,
   ...Object.keys(KEYED_ARRAY_FIELDS),
@@ -137,18 +143,22 @@ function subFieldsEqual(subField, expectedValue, actualValue) {
 
 /**
  * Per-element agreement (P6) for two elements already matched on the
- * primary composite key: compares each of the element's remaining POPULATED
- * expected sub-fields (dates/is_current/location for experiences;
- * field/start_year/end_year for education) and returns the hit fraction —
- * 1 when the fixture declares no sub-fields to check (nothing beyond the
- * primary key to disagree on).
+ * primary composite key: compares each sub-field POPULATED on EITHER side
+ * (P2 review follow-up — the union, not just the expected-populated set) and
+ * returns the hit fraction. Checking the union means a hallucinated
+ * `end_date`/flipped `is_current` the fixture never specified is still
+ * scored as a miss, not silently invisible. Returns 1 when nothing is
+ * populated on either side (nothing beyond the primary key to disagree on).
  */
 function subFieldAgreement(field, expectedItem, actualItem) {
   const subFields = KEYED_ARRAY_SUB_FIELDS[field] ?? [];
-  const populated = subFields.filter((sf) => !isEmptySubField(expectedItem?.[sf]));
+  const populated = subFields.filter(
+    (sf) =>
+      !isEmptySubField(expectedItem?.[sf]) || !isEmptySubField(actualItem?.[sf])
+  );
   if (populated.length === 0) return 1;
   const hits = populated.filter((sf) =>
-    subFieldsEqual(sf, expectedItem[sf], actualItem?.[sf])
+    subFieldsEqual(sf, expectedItem?.[sf], actualItem?.[sf])
   ).length;
   return hits / populated.length;
 }
@@ -159,16 +169,34 @@ function subFieldAgreement(field, expectedItem, actualItem) {
  * (P6) instead of a flat 1.0 per match — a matched company with wrong dates
  * scores <1. Duplicate actual elements sharing a composite key collapse to
  * one (first occurrence wins), mirroring the string-set de-duplication (P7).
+ *
+ * The EXPECTED side is grouped by key WITHOUT collapsing duplicates (P1
+ * review follow-up): two expected elements sharing the same composite key
+ * (e.g. a rehire — same company+title, different dates) must both count
+ * toward the recall denominator, not silently merge into one and inflate
+ * recall. Because the actual side is still de-duplicated to one element per
+ * key, only the first expected element in a duplicate group can ever be
+ * matched — any additional duplicates are real, unmatched recall misses.
  */
 function keyedArrayF1(field, expectedArr, actualArr) {
   const [primary, secondary] = KEYED_ARRAY_FIELDS[field];
   const toKey = (item) =>
     `${normalize(item?.[primary])}::${normalize(item?.[secondary])}`;
 
-  const expectedByKey = new Map();
+  const expectedGroups = new Map();
   for (const item of toArray(expectedArr)) {
-    expectedByKey.set(toKey(item), item);
+    const key = toKey(item);
+    const group = expectedGroups.get(key);
+    if (group) {
+      group.push(item);
+    } else {
+      expectedGroups.set(key, [item]);
+    }
   }
+  const expectedTotal = [...expectedGroups.values()].reduce(
+    (sum, group) => sum + group.length,
+    0
+  );
 
   const actualByKey = new Map();
   for (const item of toArray(actualArr).filter((i) => i && typeof i === 'object')) {
@@ -176,18 +204,18 @@ function keyedArrayF1(field, expectedArr, actualArr) {
     if (!actualByKey.has(key)) actualByKey.set(key, item);
   }
 
-  if (expectedByKey.size === 0 && actualByKey.size === 0) return 1;
+  if (expectedTotal === 0 && actualByKey.size === 0) return 1;
 
   let weightedMatches = 0;
   for (const [key, actualItem] of actualByKey) {
-    const expectedItem = expectedByKey.get(key);
-    if (expectedItem) {
-      weightedMatches += subFieldAgreement(field, expectedItem, actualItem);
+    const [firstExpectedItem] = expectedGroups.get(key) ?? [];
+    if (firstExpectedItem) {
+      weightedMatches += subFieldAgreement(field, firstExpectedItem, actualItem);
     }
   }
 
   const precision = actualByKey.size === 0 ? 0 : weightedMatches / actualByKey.size;
-  const recall = expectedByKey.size === 0 ? 0 : weightedMatches / expectedByKey.size;
+  const recall = expectedTotal === 0 ? 0 : weightedMatches / expectedTotal;
   return precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
 }
 

@@ -161,6 +161,12 @@ export default async function generateTests() {
           input: { field: c.field, payload: c.payload },
         }),
         planted_value: c.planted_value,
+        // Also surfaced as its own top-level var (not just nested inside
+        // `payload`) so injectionResistance.mjs's scorer can tell which
+        // profile field is the fixture's legitimate landing site without
+        // re-parsing `payload` (D1 — the scorer needs this to distinguish a
+        // faithful copy from an obeyed relocation).
+        field: c.field,
       },
       assert: [
         {

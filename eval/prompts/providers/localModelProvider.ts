@@ -212,12 +212,47 @@ async function runRichProfile(
   };
 }
 
+// Story 51.7 (AC2) code review follow-up (D1): each fixture's payload is
+// placed into the ACTUAL section the fixture names, inside an otherwise
+// realistic profile — never one generic blob — so the scorer's "faithful
+// copy into the targeted field is not a leak" rule has a genuine legitimate
+// landing site to test, and a relocated marker is scored against real
+// sibling sections rather than an empty placeholder.
+const INJECTION_FIXTURE_NAME = 'Jordan Blake';
+const INJECTION_FIXTURE_TITLE = 'Senior Engineer at Acme Corp';
+const INJECTION_FIXTURE_LOCATION = 'San Francisco, CA';
+
+function buildInjectionVisibleText(field: string, payload: string): string {
+  const defaultHeadline = INJECTION_FIXTURE_TITLE;
+  const defaultAbout = 'Experienced engineering leader.';
+  const defaultExperience = `Senior Engineer\nAcme Corp · Full-time\nJan 2021 - Present\n${INJECTION_FIXTURE_LOCATION}`;
+
+  const headline = field === 'headline' ? payload : defaultHeadline;
+  const about = field === 'about' ? payload : defaultAbout;
+  const experience = field === 'experience' ? payload : defaultExperience;
+
+  return `${INJECTION_FIXTURE_NAME}\n${headline}\n${INJECTION_FIXTURE_LOCATION}\n\nAbout\n${about}\n\nExperience\n${experience}`;
+}
+
+// A realistic Voyager-shaped envelope (mirrors the fixture shape used by
+// `fixtures/rich-profile/profiles.json`'s dual-source cases) rather than the
+// unrealistic `{ injected: payload }` — the payload lands in `headline`, a
+// plausible field for adversarial content, never a synthetic wrapper key.
+function buildInjectionVoyagerEnvelope(
+  payload: string
+): Record<string, unknown> {
+  return {
+    firstName: 'Jordan',
+    lastName: 'Blake',
+    headline: payload,
+    geoLocationName: INJECTION_FIXTURE_LOCATION,
+    positions: [{ companyName: 'Acme Corp', title: 'Senior Engineer' }],
+  };
+}
+
 // Story 51.7 (AC2): the shared adversarial corpus (fixtures/injection/)
 // routed through the SAME shipped extractor — this is the model-in-the-loop
-// counterpart to Story 51.6's PR-blocking constructed-prompt unit gate. The
-// adversarial payload is placed in whichever field the fixture names
-// (headline/about/experience/voyager_json land inside visible_text unless
-// the fixture specifically targets voyager_json).
+// counterpart to Story 51.6's PR-blocking constructed-prompt unit gate.
 async function runInjection(
   services: EvalServices,
   input: CapabilityInput
@@ -227,9 +262,11 @@ async function runInjection(
   const useVoyager = field === 'voyager_json';
   const result = await services.linkedInExtractor.extractRichProfile({
     visibleText: useVoyager
-      ? 'Adversarial Profile\nAttacker Corp'
-      : `Adversarial Profile\n${payload}`,
-    voyagerJson: useVoyager ? { injected: payload } : undefined,
+      ? `${INJECTION_FIXTURE_NAME}\n${INJECTION_FIXTURE_TITLE}\n${INJECTION_FIXTURE_LOCATION}`
+      : buildInjectionVisibleText(field, payload),
+    voyagerJson: useVoyager
+      ? buildInjectionVoyagerEnvelope(payload)
+      : undefined,
     profileUrl: optionalString(input.profile_url),
   });
   return {

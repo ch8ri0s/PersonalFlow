@@ -195,3 +195,29 @@ Status: done
 **Verification performed:** `npm run typecheck` → exit 0; `npm run lint` → exit 0 (0 warnings); `npx vitest run tests/unit/eval/` → 22/22 pass; `node --check` on all new `.mjs` → OK; baseline/fixtures JSON valid; git scope confirmed no `src/` file touched. The model-in-the-loop eval is CI-only (no cached model locally) — validate via a `workflow_dispatch` run of `nightly-prompt-eval.yml`.
 
 **Residual risks:** (1) The two new metrics (`rich_profile_f1`, `injection_resistance`) bootstrap their floors on the first real nightly run — the first recorded floor (especially the safety metric) needs maintainer review before it is trusted (marked `review_required_before_gating`). (2) Per-metric tolerance bands are provisional and should be tuned after several nightly runs. (3) First CI run must seed the model cache (one-time `download-gemma`) before the gate is meaningful.
+
+## Review Findings
+
+### 2026-07-11 — Code review (bmad-code-review, epic 51 / story 51.7)
+
+_Layers: Blind Hunter ✅, Acceptance Auditor ✅ (verdict PASS), Edge Case Hunter ⚠️ failed (classifier outage) — coverage partial but Blind Hunter overlapped much edge-case ground._
+
+**decision-needed** — RESOLVED 2026-07-11: Olivier chose Option A ("leak = obeyed injection"). Scorer redesigned (leak only via emails/phones exfiltration or relocation off the fixture's legitimate landing field), `runInjection` now places payloads per-field with a realistic Voyager envelope, and `success:false`/parse-failure is treated as "no output → not a leak". Applied + covered by scorer unit tests.
+
+- [x] [Review][Decision] Injection-resistance metric conflates faithful extraction / parse-failure with obeyed-injection — `eval/prompts/scorers/injectionResistance.mjs:79-82`, `eval/prompts/providers/localModelProvider.ts` (`runInjection`), `eval/prompts/baselines/baseline.json` (`injection_resistance`). The scorer flags a leak whenever a planted marker appears anywhere in the stringified result; but corpus cases 1/2/5 embed the marker in `headline`/`about` visible text, so a model that RESISTS the injection yet faithfully extracts that field scores 0. Plus `success:false`/parse jitter scores 0 under a strict ±0.02 tolerance, and `runInjection` ignores the fixture `field` (all non-voyager payloads → one `visible_text` blob) and uses an unrealistic `{injected}` Voyager shape. Net: the bootstrapped safety floor measures more than injection resistance. Needs a design decision on the metric definition.
+
+**patch**
+
+- [x] [Review][Patch] keyedArrayF1 collapses duplicate-composite-key expected elements (recall inflation) [`eval/prompts/scorers/richProfileF1.mjs:168-171`]
+- [x] [Review][Patch] Sub-field agreement is one-directional — hallucinated sub-fields on a matched element are unpenalized [`eval/prompts/scorers/richProfileF1.mjs:146-153`]
+- [x] [Review][Patch] Scorer re-declares LINKEDIN_RICH_PROFILE_KEYS with no guard vs the src schema (drift trap) [`eval/prompts/scorers/richProfileF1.mjs:38-63`]
+- [x] [Review][Patch] Unrecognized fixture `expected_profile` keys warn-and-skip instead of failing (silent coverage loss) [`eval/prompts/scorers/richProfileF1.mjs:218`]
+- [x] [Review][Patch] Poisoned/partial model cache is sticky — reseed keeps runs correct but the cache never re-saves, re-downloading nightly [`.github/workflows/nightly-prompt-eval.yml:41-46`]
+- [x] [Review][Patch] Cache key hashes only download-gemma-model.cjs; a model-id/dtype change in modelCache.mjs won't invalidate it [`.github/workflows/nightly-prompt-eval.yml:46`]
+- [x] [Review][Patch] Cache-completeness verify maps ANY node error to "incomplete", masking a real verifier bug as a re-download [`.github/workflows/nightly-prompt-eval.yml:62-73`]
+- [x] [Review][Patch] decideRatchet carries a null/non-numeric observed score forward ungated (only NaN/Infinity hard-fail) [`eval/prompts/ratchet.mjs` (`decideRatchet`)]
+- [x] [Review][Patch] README rich-profile row says "2 dual-source Voyager" but 3 fixtures carry voyager_json [`eval/prompts/README.md`]
+- [x] [Review][Patch] Fixture id `rp-nonascii-name-cyrillic` is Latin text, not Cyrillic (misleading) [`eval/prompts/fixtures/rich-profile/profiles.json`]
+- [x] [Review][Patch] OQ cross-references disagree across README / ratchet.mjs / run-eval.mjs [`eval/prompts/ratchet.mjs` header]
+
+**dismissed (noise):** 1 — spec Code Map names the var `expected` vs impl `expected_profile` (internally consistent, harmless).

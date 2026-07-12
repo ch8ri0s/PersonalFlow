@@ -211,6 +211,55 @@ describe('decideRatchet (Story 51.7)', () => {
     });
   });
 
+  it('fails a gating metric that ran but produced no valid numeric score, instead of silently carrying the floor forward (P11)', () => {
+    const latest = {
+      metrics: { extraction_f1: { score: null, fixtures: 12 } },
+    };
+    const baseline = {
+      metrics: { extraction_f1: { score: 0.7333, tolerance: 0.05 } },
+    };
+
+    const decision = decideRatchet(latest, baseline);
+
+    expect(decision.failed).toHaveLength(1);
+    expect(decision.failed[0]).toMatchObject({
+      metric: 'extraction_f1',
+      observed: null,
+      baseline: 0.7333,
+      tolerance: 0.05,
+      fixtures: 12,
+      reason: 'metric ran but produced no valid numeric score',
+    });
+    expect(decision.improved).toHaveLength(0);
+    expect(decision.withinTolerance).toHaveLength(0);
+    expect(decision.bootstrapped).toHaveLength(0);
+    expect(decision.shouldAdvance).toBe(false);
+    // The floor is never overwritten with a bad observation.
+    expect(decision.candidateMetrics.extraction_f1).toEqual(
+      baseline.metrics.extraction_f1
+    );
+  });
+
+  it('carries a bootstrap metric forward untouched when it ran but produced no valid numeric score (not yet gated)', () => {
+    const latest = {
+      metrics: { rich_profile_f1: { score: null, fixtures: 9 } },
+    };
+    const baseline = {
+      metrics: {
+        rich_profile_f1: { score: null, bootstrap: true, tolerance: 0.1 },
+      },
+    };
+
+    const decision = decideRatchet(latest, baseline);
+
+    expect(decision.failed).toHaveLength(0);
+    expect(decision.bootstrapped).toHaveLength(0);
+    expect(decision.candidateMetrics.rich_profile_f1).toEqual(
+      baseline.metrics.rich_profile_f1
+    );
+    expect(decision.shouldAdvance).toBe(false);
+  });
+
   it('carries a review_required_before_gating marker forward when a safety-sensitive metric bootstraps', () => {
     const latest = {
       metrics: { injection_resistance: { score: 0.9, fixtures: 6 } },

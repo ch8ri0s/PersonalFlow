@@ -9,14 +9,21 @@
  *
  *   - `bootstrap: true` or `score === null` -> record the observed value as
  *     the new floor; this run is NOT gated on that metric (Design Notes
- *     OQ3/OQ4 — rich_profile_f1 and injection_resistance start this way).
- *     A `review_required_before_gating: true` marker carries forward and is
- *     surfaced loudly until a maintainer clears it.
+ *     OQ3 — the per-metric tolerance table explicitly calls out
+ *     rich_profile_f1 and injection_resistance as the two metrics that start
+ *     this way). A `review_required_before_gating: true` marker carries
+ *     forward and is surfaced loudly until a maintainer clears it.
  *   - a metric the run emits with NO baseline entry at all is treated the
  *     same way — never silently ungated — and flagged even more loudly as a
  *     brand-new, unreviewed candidate floor.
  *   - a non-finite observed score (`NaN`/`Infinity`) always FAILS — it never
  *     falls through to "within tolerance".
+ *   - a GATING (non-bootstrap) metric that ran this run (its key is present
+ *     in `latest.metrics`) but produced no valid numeric score at all (e.g.
+ *     `score: null`, a missing `score` field) also FAILS — it never silently
+ *     carries the floor forward as if nothing had been observed. Only a
+ *     metric key ABSENT from `latest.metrics` entirely (truly nothing
+ *     observed this run, e.g. a partial/filtered run) carries forward.
  *   - `observed < score - tolerance`         -> FAIL (regression).
  *   - `observed > score + tolerance`         -> IMPROVED (candidate advance).
  *   - otherwise                              -> within tolerance, no-op.
@@ -78,6 +85,15 @@ export function decideRatchet(latest, baseline) {
 
   for (const name of metricNames) {
     const baselineEntry = baselineMetrics[name];
+    // Distinguish "this metric's key is entirely absent from latest.metrics"
+    // (truly nothing observed this run) from "the key is present but its
+    // score isn't a valid number" (P11 — the metric ran but produced no
+    // usable score, e.g. `{ score: null }`) — the two must not be treated
+    // the same for a gating metric.
+    const hasObservedEntry = Object.prototype.hasOwnProperty.call(
+      latestMetrics,
+      name
+    );
     const observedEntry = latestMetrics[name];
     const observed =
       typeof observedEntry?.score === 'number' ? observedEntry.score : undefined;
@@ -114,14 +130,36 @@ export function decideRatchet(latest, baseline) {
       continue;
     }
 
+    const isBootstrap = baselineEntry?.bootstrap === true || baselineEntry?.score === null;
+
     if (observed === undefined) {
+      if (hasObservedEntry && !isBootstrap) {
+        // P11: the metric's key IS present in latest.metrics — it ran this
+        // run — but produced no valid numeric score (e.g. `score: null`, or
+        // a missing `score` field). For a GATING (non-bootstrap) metric this
+        // must never silently carry the floor forward as if nothing had
+        // been observed — that would let a broken/empty scorer run pass the
+        // gate untouched. Treat it as a hard failure, same as the
+        // NaN/Infinity guard above.
+        failed.push({
+          metric: name,
+          observed: observedEntry?.score ?? null,
+          baseline: baselineEntry.score,
+          tolerance: baselineEntry.tolerance ?? 0,
+          delta: null,
+          fixtures: observedEntry?.fixtures,
+          reason: 'metric ran but produced no valid numeric score',
+        });
+        candidateMetrics[name] = baselineEntry;
+        continue;
+      }
       // Nothing observed this run for this metric — carry the floor forward
-      // untouched (e.g. a partial/filtered run). Never gate on missing data.
+      // untouched (e.g. a partial/filtered run, or a still-bootstrapping
+      // metric with an invalid score). Never gate on missing data.
       candidateMetrics[name] = baselineEntry;
       continue;
     }
 
-    const isBootstrap = baselineEntry?.bootstrap === true || baselineEntry?.score === null;
     if (isBootstrap) {
       const reviewRequired = baselineEntry?.review_required_before_gating === true;
       bootstrapped.push(

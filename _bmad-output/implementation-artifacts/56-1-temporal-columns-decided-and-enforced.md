@@ -225,3 +225,30 @@ Modified:
 - `src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts` (`r.valid_from` → `NULL as valid_from`)
 - `src/services/kg/search/SearchQueryBuilder.ts` (dead history query ORDER BY → `created_at`; drop `valid_from` order-field)
 - `_bmad-output/implementation-artifacts/sprint-status.yaml` (status → review)
+
+## Review Triage Log
+
+### 2026-07-12 — Review pass (bmad-dev-auto, Blind Hunter + Edge Case Hunter on feature/56-1-temporal-columns)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 5: (high 0, medium 2, low 3)
+- defer: 2: (high 0, medium 1, low 1)
+- reject: 8
+- addressed_findings:
+  - `[medium]` `[patch]` LinkedIn capture paths now seed properties.start_date (YYYY-MM-DD) — without it every captured works_at row had a NULL works_at_start_date VIRTUAL column, blinding 56.2 queries to the app's own primary write path
+  - `[medium]` `[patch]` employment tiebreak re-keyed to properties ($.start_date → $.valid_from → created_at); was reading the dropped relations.valid_from column (comparator no-op)
+  - `[low]` `[patch]` type surface: internal mappers (CTE, rowToRelation, batchGet) stop emitting valid_from; outer types @deprecated with drop-migration pointer
+  - `[low]` `[patch]` guardrail builds schema from the FULL migration chain (was hand-picked 7, missing deleted_at migration) + word-boundary writer regex
+  - `[low]` `[patch]` migration crash-rerun guard on CREATE INDEX; STORED→VIRTUAL comment/test-name fixes; AC5 EXPLAIN window narrowed for planner robustness
+  - Deferred: free-form LLM date formats ('Jan 2021') break lexicographic range semantics — normalization contract assigned to 56.2/56.3; EXPLAIN-plan test remains environment-sensitive by nature (mitigated via selectivity)
+  - Rejected incl.: "partial index can't serve historical queries" (conflates soft-ENDED employment — is_current=0, deleted_at NULL, still indexed — with soft-DELETED rows)
+
+## Auto Run Result
+
+Status: done (implemented + reviewed; PR open for human review)
+
+- **Summary:** Schema honesty + employment indexing foundation. Empirical audit CORRECTED the spec/arch-review: entities.valid_to is LIVE (restore-match key) — only the two valid_from columns were dead and dropped. ADR-015; reversible migration 20260712000000 (VIRTUAL generated works_at date columns + partial index); no-dead-columns guardrail; capture paths now write date-shaped start_date.
+- **Verification:** typecheck PASS; lint PASS (touched files); guardrail+migration 10/10, migrations guard 95/95, employment/relationship 95/95, post-patch suites 186/186 aggregate. AC4 row-count + AC5 index-usage (EXPLAIN) tests green.
+- **Residual risks:** pre-existing full-lint blocker on dev base (mergeAggregationRuleTap.ts:58, Story 52.2 debt) may redden the PR Quality gate — flagged, out of scope; date-format normalization deferred to 56.2/56.3.
+- **Follow-up review recommended:** false

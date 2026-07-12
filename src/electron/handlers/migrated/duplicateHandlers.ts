@@ -17,6 +17,7 @@ import {
   CreateManualGroupRequestSchema,
   PinFieldRequestSchema,
   UnpinFieldRequestSchema,
+  RunHistoricalSweepRequestSchema,
   type FindAllDuplicatesRequest,
   type FindDuplicatesForEntityRequest,
   type GetDuplicateGroupsRequest,
@@ -631,6 +632,45 @@ export function registerDuplicateHandlers(
           success: false,
           error:
             error instanceof Error ? error.message : 'Failed to unpin field',
+        };
+      }
+    },
+  });
+
+  // 11. RUN_HISTORICAL_SWEEP - user-invoked corpus sweep (Story 52.7 review)
+  factory.register({
+    channel: 'duplicate:run-historical-sweep',
+    schema: RunHistoricalSweepRequestSchema,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async (params: { auto_merge?: boolean }) => {
+      if (!services.duplicatesFacade) {
+        logger.error('DuplicatesFacade not initialized (detect namespace)');
+        return {
+          success: false,
+          error: 'Duplicate detection service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      try {
+        const result =
+          await services.duplicatesFacade.detect.runHistoricalSweep(
+            params.auto_merge === undefined
+              ? undefined
+              : { autoMerge: params.auto_merge }
+          );
+        logger.info('Historical dedup sweep completed', {
+          success: result.success,
+        });
+        return result;
+      } catch (error) {
+        logger.error('Error running historical dedup sweep:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to run historical sweep',
         };
       }
     },

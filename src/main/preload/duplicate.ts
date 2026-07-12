@@ -83,4 +83,9 @@ export const duplicateAPI = {
       entity_id: params.entityId,
       field: params.field,
     }),
+  // Story 52.7 — user-invoked historical dedup sweep over the existing corpus.
+  runHistoricalSweep: (params?: { autoMerge?: boolean }) =>
+    ipcRenderer.invoke('duplicate:run-historical-sweep', {
+      auto_merge: params?.autoMerge,
+    }),
 };

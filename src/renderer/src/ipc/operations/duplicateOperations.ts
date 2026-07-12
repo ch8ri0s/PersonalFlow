@@ -351,4 +351,19 @@ export interface DuplicateDirectOperations {
     entityId: string;
     field: string;
   }) => Promise<ServiceResult<void>>;
+
+  /**
+   * Run the historical dedup sweep over the existing corpus (Story 52.7).
+   * Idempotent and safe to re-run. `autoMerge` defaults to true.
+   * Channel: duplicate:run-historical-sweep
+   */
+  runHistoricalSweep: (params?: { autoMerge?: boolean }) => Promise<
+    ServiceResult<{
+      scanned: number;
+      queued: number;
+      autoMerged: number;
+      skippedKeepSeparate: number;
+      truncatedCandidates: number;
+    }>
+  >;
 }

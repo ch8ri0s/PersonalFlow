@@ -327,6 +327,33 @@ export const UnpinFieldResponseSchema = z.object({
   code: z.string().optional(),
 });
 
+/**
+ * duplicate:run-historical-sweep
+ *
+ * Story 52.7 — user-invoked trigger for the historical dedup sweep over the
+ * existing corpus (`DuplicateDetectionService.runHistoricalSweep`). Idempotent
+ * and safe to re-run. `auto_merge` defaults to true; pass false to queue every
+ * pair for review instead of auto-merging the safe band.
+ */
+export const RunHistoricalSweepRequestSchema = z.object({
+  auto_merge: z.boolean().optional(),
+});
+
+export const RunHistoricalSweepResponseSchema = z.object({
+  success: z.boolean(),
+  data: z
+    .object({
+      scanned: z.number(),
+      queued: z.number(),
+      autoMerged: z.number(),
+      skippedKeepSeparate: z.number(),
+      truncatedCandidates: z.number(),
+    })
+    .optional(),
+  error: z.string().optional(),
+  code: z.string().optional(),
+});
+
 // ============================================================================
 // TypeScript Types (inferred from Zod schemas)
 // ============================================================================
@@ -395,6 +422,13 @@ export type PinFieldResponse = z.infer<typeof PinFieldResponseSchema>;
 export type UnpinFieldRequest = z.infer<typeof UnpinFieldRequestSchema>;
 export type UnpinFieldResponse = z.infer<typeof UnpinFieldResponseSchema>;
 
+export type RunHistoricalSweepRequest = z.infer<
+  typeof RunHistoricalSweepRequestSchema
+>;
+export type RunHistoricalSweepResponse = z.infer<
+  typeof RunHistoricalSweepResponseSchema
+>;
+
 // ============================================================================
 // IPC Channel Names
 // ============================================================================
@@ -411,4 +445,5 @@ export const DUPLICATE_CHANNELS = {
   CREATE_MANUAL_GROUP: 'duplicate:create-manual-group',
   PIN_FIELD: 'duplicate:pin-field',
   UNPIN_FIELD: 'duplicate:unpin-field',
+  RUN_HISTORICAL_SWEEP: 'duplicate:run-historical-sweep',
 } as const;

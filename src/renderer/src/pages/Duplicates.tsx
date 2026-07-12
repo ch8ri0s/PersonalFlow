@@ -21,6 +21,7 @@ import {
   useTranslation,
 } from '../hooks';
 import { logger } from '../utils/logger';
+import { duplicateDirectClient } from '../ipc/clients';
 import { useMergeNotifications } from '../components/DuplicateManagement/useMergeNotifications';
 import { useMergeUndo } from '../hooks/mergeOperations/useMergeUndo';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui';
@@ -149,6 +150,40 @@ const Duplicates: React.FC = () => {
       notifications.showDismissError();
     }
   }, [selectedGroup, dismiss, notifications]);
+
+  // Story 52.7: user-invoked historical dedup sweep over the existing corpus.
+  const [isSweeping, setIsSweeping] = useState(false);
+  const handleRunSweep = useCallback(async () => {
+    setIsSweeping(true);
+    const loadingId = notifications.showMergeLoading(
+      tDuplicates('historicalSweep.running')
+    );
+    try {
+      const result = await duplicateDirectClient.runHistoricalSweep();
+      notifications.dismissNotification(loadingId as string);
+      if (result.success && result.data) {
+        notifications.showMergeInfo(
+          tDuplicates('historicalSweep.complete'),
+          tDuplicates('historicalSweep.summary', {
+            autoMerged: result.data.autoMerged,
+            queued: result.data.queued,
+            scanned: result.data.scanned,
+          })
+        );
+        setRefreshKey((prev) => prev + 1);
+      } else {
+        notifications.showMergeWarning(tDuplicates('historicalSweep.failed'));
+      }
+    } catch (err) {
+      notifications.dismissNotification(loadingId as string);
+      logger.error('Historical sweep failed:', {
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
+      notifications.showMergeWarning(tDuplicates('historicalSweep.failed'));
+    } finally {
+      setIsSweeping(false);
+    }
+  }, [notifications, tDuplicates]);
 
   const handleMerge = useCallback(
     async (
@@ -350,6 +385,23 @@ const Duplicates: React.FC = () => {
         </TabsList>
 
         <TabsContent value="duplicates" data-testid="duplicates-tab-content">
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border p-3">
+            <p className="text-sm text-muted-foreground">
+              {tDuplicates('historicalSweep.description')}
+            </p>
+            <button
+              type="button"
+              onClick={handleRunSweep}
+              disabled={isSweeping}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md border bg-background px-4 py-2 text-sm font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+              data-testid="run-historical-sweep-button"
+              aria-busy={isSweeping}
+            >
+              {isSweeping
+                ? tDuplicates('historicalSweep.running')
+                : tDuplicates('historicalSweep.run')}
+            </button>
+          </div>
           <DuplicateListView
             key={refreshKey}
             onSelectGroup={handleSelectGroup}

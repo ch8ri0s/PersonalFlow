@@ -233,6 +233,17 @@ i18n.use(initReactI18next).init({
           addCompany: 'Add Company',
         },
         duplicates: {
+          historicalSweep: {
+            description:
+              'Scan your whole existing contact list for duplicates created before deduplication was enabled.',
+            run: 'Scan existing contacts',
+            running: 'Scanning…',
+            complete: 'Historical scan complete',
+            summary:
+              'Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.',
+            failed:
+              'The historical scan could not be completed. Please try again.',
+          },
           warning: {
             title: 'Potential Duplicates Found',
             overallConfidence: 'Overall confidence: {{percent}}%',

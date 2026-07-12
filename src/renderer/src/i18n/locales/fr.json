@@ -2056,6 +2056,14 @@
     "entityAPrimary": "Entité A (Principal)",
     "entityB": "Entité B",
     "undoReason": "Entrez une raison pour annuler cette fusion...",
+    "historicalSweep": {
+      "description": "Analysez toute votre liste de contacts existante à la recherche de doublons créés avant l'activation de la déduplication.",
+      "run": "Analyser les contacts existants",
+      "running": "Analyse en cours…",
+      "complete": "Analyse historique terminée",
+      "summary": "{{scanned}} contacts analysés — {{autoMerged}} fusionnés automatiquement, {{queued}} en attente de révision.",
+      "failed": "L'analyse historique n'a pas pu être terminée. Veuillez réessayer."
+    },
     "tabs": {
       "duplicates": "Doublons",
       "mergeHistory": "Historique des Fusions"

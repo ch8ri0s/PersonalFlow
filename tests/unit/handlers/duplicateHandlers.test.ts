@@ -52,6 +52,9 @@ describe('Duplicate IPC Handlers', () => {
           dismissGroup: vi.fn(),
           createManualGroup: vi.fn(),
         },
+        detect: {
+          runHistoricalSweep: vi.fn(),
+        },
       },
       kgEntityService: {
         getEntity: vi.fn(),
@@ -66,13 +69,22 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 11 duplicate handlers', () => {
+    it('should register all 12 duplicate handlers', () => {
       // Story 4.1's run-scan / check-single / get-suggestions handlers
       // were removed (preload never exposed them; underlying service is
       // still consumed in-process by ContactCreationWorkflow + MCP).
       // Story 52.6 added duplicate:pin-field / duplicate:unpin-field
-      // (9 + 2 = 11).
-      expect(factory.register).toHaveBeenCalledTimes(11);
+      // (9 + 2 = 11). Story 52.7 review added
+      // duplicate:run-historical-sweep (12).
+      expect(factory.register).toHaveBeenCalledTimes(12);
+    });
+
+    it('should register duplicate:run-historical-sweep handler', () => {
+      expect(registeredHandlers.has('duplicate:run-historical-sweep')).toBe(
+        true
+      );
+      const handler = registeredHandlers.get('duplicate:run-historical-sweep');
+      expect(handler.rateLimit).toEqual({ maxRequests: 5, windowMs: 60000 });
     });
 
     it('should register duplicate:find-all handler', () => {
@@ -657,6 +669,46 @@ describe('Duplicate IPC Handlers', () => {
         success: false,
         error: 'Dismissal failed',
       });
+    });
+  });
+
+  describe('duplicate:run-historical-sweep Handler', () => {
+    it('delegates to detect.runHistoricalSweep and returns its result', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          scanned: 10,
+          queued: 2,
+          autoMerged: 1,
+          skippedKeepSeparate: 0,
+          truncatedCandidates: 0,
+        },
+      };
+      mockServices.duplicatesFacade!.detect.runHistoricalSweep = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('duplicate:run-historical-sweep');
+      const result = await handler.handler({}, null, { userId: 'user-123' });
+
+      expect(result).toEqual(mockResult);
+      // No auto_merge passed → undefined options (service default applies).
+      expect(
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep
+      ).toHaveBeenCalledWith(undefined);
+    });
+
+    it('forwards auto_merge=false as { autoMerge: false }', async () => {
+      mockServices.duplicatesFacade!.detect.runHistoricalSweep = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
+      const handler = registeredHandlers.get('duplicate:run-historical-sweep');
+      await handler.handler({ auto_merge: false }, null, { userId: 'u' });
+
+      expect(
+        mockServices.duplicatesFacade!.detect.runHistoricalSweep
+      ).toHaveBeenCalledWith({ autoMerge: false });
     });
   });
 

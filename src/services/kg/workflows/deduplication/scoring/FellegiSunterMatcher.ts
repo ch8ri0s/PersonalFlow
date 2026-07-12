@@ -110,6 +110,14 @@ interface FsFieldDefinition {
   agrees: (normalizedA: string, normalizedB: string) => boolean;
 }
 
+/**
+ * Fields treated as decisive IDENTITY keys by the auto-band evidence gate
+ * (Story 52.3 review). Agreement on any of these is strong enough to auto-
+ * merge on its own; `name`/`company`/`embedding` are merely corroborating and
+ * need a second agreeing field to reach `auto`.
+ */
+const IDENTITY_KEY_FIELDS = new Set(['email', 'phone', 'linkedin_url']);
+
 /** Full name off a record: prefers `name`, else joins `firstName`/`lastName`. */
 function fullNameOf(record: FsComparisonRecord): string | null | undefined {
   if (record.name) return record.name;
@@ -152,7 +160,9 @@ export class FellegiSunterMatcher {
     // Fail fast on an invalid weight config (m/u out of (0,1) or m<=u) so a
     // bad injected config surfaces here instead of silently poisoning scores
     // with NaN/±Infinity inside the log2 math. (Story 52.3 review)
-    const weightErrors = validateFellegiSunterWeights(this.config.fellegiSunter);
+    const weightErrors = validateFellegiSunterWeights(
+      this.config.fellegiSunter
+    );
     if (weightErrors.length > 0) {
       throw new Error(
         `Invalid Fellegi-Sunter weight config: ${weightErrors.join('; ')}`
@@ -368,6 +378,39 @@ export class FellegiSunterMatcher {
   }
 
   /**
+   * Evidence gate on the `auto` band (Story 52.3 review decisions a + "yes").
+   * The logistic score lets a single field clear the auto threshold on its
+   * own (`m/(m+u)`), which would auto-merge two people who merely share a
+   * company or a phonetic name. So the auto band additionally requires that
+   * the agreement is *decisive*:
+   *  - a strong IDENTITY-KEY agreement (email / phone / linkedin_url), OR
+   *  - at least two agreeing fields (corroboration).
+   * And an actively DISAGREEING identity key (e.g. a conflicting phone) caps
+   * the band at `review` — a real "these might be different people" signal
+   * must never be silently outweighed. Only the `auto` band is gated;
+   * `review`/`no_match` pass through unchanged.
+   */
+  private applyEvidenceGate(
+    band: FsBand,
+    fieldBreakdown: FsFieldContribution[]
+  ): FsBand {
+    if (band !== 'auto') return band;
+
+    const agreed = fieldBreakdown.filter((f) => f.agreement === 'agree');
+    const identityDisagrees = fieldBreakdown.some(
+      (f) => f.agreement === 'disagree' && IDENTITY_KEY_FIELDS.has(f.field)
+    );
+    if (identityDisagrees) return 'review';
+
+    const hasIdentityAgreement = agreed.some((f) =>
+      IDENTITY_KEY_FIELDS.has(f.field)
+    );
+    if (!hasIdentityAgreement && agreed.length < 2) return 'review';
+
+    return 'auto';
+  }
+
+  /**
    * Matches two records end-to-end: field breakdown, total score,
    * normalized score, and band.
    */
@@ -378,7 +421,10 @@ export class FellegiSunterMatcher {
   ): FsMatchResult {
     const { fieldBreakdown, totalScore } = this.computeFieldBreakdown(a, b);
     const normalizedScore = this.normalizeScore(totalScore);
-    const band = this.classify(normalizedScore, opts);
+    const band = this.applyEvidenceGate(
+      this.classify(normalizedScore, opts),
+      fieldBreakdown
+    );
 
     return {
       totalScore,

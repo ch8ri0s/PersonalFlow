@@ -305,6 +305,53 @@ describe('FellegiSunterMatcher', () => {
       expect(result.band).toBe('auto');
     });
 
+    describe('auto-band evidence gate (Story 52.3 review)', () => {
+      const opts = { sameSource: false, keepSeparate: false };
+
+      it('does NOT auto-merge on a company match alone — downgrades to review', () => {
+        const a = record({ company: 'Acme Inc.' });
+        const b = record({ company: 'Acme Inc.', entityId: 'b' });
+        const result = matcher.match(a, b, opts);
+        // Raw score still clears the auto threshold, but the gate holds it back.
+        expect(result.normalizedScore).toBeGreaterThanOrEqual(
+          DEFAULT_DEDUP_CONFIG.thresholds.autoMerge
+        );
+        expect(result.band).toBe('review');
+      });
+
+      it('does NOT auto-merge on a name match alone — downgrades to review', () => {
+        const a = record({ name: 'Jane Smith' });
+        const b = record({ name: 'Jane Smith', entityId: 'b' });
+        expect(matcher.match(a, b, opts).band).toBe('review');
+      });
+
+      it('still auto-merges on an identity-key (email) match alone', () => {
+        const a = record({ email: 'jane@example.com' });
+        const b = record({ email: 'jane@example.com', entityId: 'b' });
+        expect(matcher.match(a, b, opts).band).toBe('auto');
+      });
+
+      it('auto-merges on two corroborating fields (name + company)', () => {
+        const a = record({ name: 'Jane Smith', company: 'Acme Inc.' });
+        const b = record({
+          name: 'Jane Smith',
+          company: 'Acme Inc.',
+          entityId: 'b',
+        });
+        expect(matcher.match(a, b, opts).band).toBe('auto');
+      });
+
+      it('caps at review when an identity key actively disagrees (email agrees, phone conflicts)', () => {
+        const a = record({ email: 'jane@example.com', phone: '+41791234567' });
+        const b = record({
+          email: 'jane@example.com',
+          phone: '+41799999999',
+          entityId: 'b',
+        });
+        expect(matcher.match(a, b, opts).band).toBe('review');
+      });
+    });
+
     it('downgrades a same-source high-score match to review, not auto', () => {
       const a = record({
         email: 'identical@example.com',

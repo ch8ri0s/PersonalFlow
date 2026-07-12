@@ -418,8 +418,12 @@ export class HistoricalDedupSweep {
     if (!this.deps.sourceRecordRepo) return undefined;
     const records = this.deps.sourceRecordRepo.getByEntity(entityId);
     if (records.length === 0) return undefined;
-    return records.reduce((latest, current) =>
-      current.observedAt >= latest.observedAt ? current : latest
+    // Seed with the first record (guaranteed present above) so reduce never
+    // relies on the no-initial-value form.
+    return records.reduce(
+      (latest, current) =>
+        current.observedAt >= latest.observedAt ? current : latest,
+      records[0]
     ).connector;
   }
 

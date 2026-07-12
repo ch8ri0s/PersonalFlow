@@ -64,6 +64,18 @@ export type FieldConflictApplier = (
   payload: Record<string, unknown>
 ) => Promise<{ success: boolean; error?: string }>;
 
+/**
+ * Story 50.6 patch — broadcast a `kg:change` event after a
+ * `linkedin_field_conflict` approval mutates the graph (works_at rotation
+ * / contact-scalar update). Kept as a minimal callback (rather than
+ * importing the main-process `broadcastKgChange`) so this shared
+ * workflow-dependencies file stays free of an electron/main-process
+ * coupling — the handler wires it to `broadcastKgChange`. `undefined` when
+ * unwired (tests / non-electron callers) → the broadcast is skipped, never
+ * a hard failure.
+ */
+export type FieldConflictBroadcaster = (entityId: string) => void;
+
 export interface SuggestionApprovalDependencies {
   entityService: {
     createEntity(
@@ -92,4 +104,11 @@ export interface SuggestionApprovalDependencies {
    * suggestion is approved without this dependency present.
    */
   fieldConflictApplier?: FieldConflictApplier;
+  /**
+   * Story 50.6 patch — invoked with the contact's `entity_id` after a
+   * successful `linkedin_field_conflict` approval so the renderer refreshes
+   * (project rule: every graph mutation broadcasts `kg:change`). Not called
+   * on failure. `undefined` when unwired.
+   */
+  fieldConflictBroadcaster?: FieldConflictBroadcaster;
 }

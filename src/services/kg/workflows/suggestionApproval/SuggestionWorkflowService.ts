@@ -28,6 +28,7 @@ import type {
   ApprovalResult,
   BulkOperationResult,
   FieldConflictApplier,
+  FieldConflictBroadcaster,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
 import {
@@ -79,6 +80,7 @@ export class SuggestionWorkflowService {
   private readonly entityService: SuggestionApprovalDependencies['entityService'];
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
   private readonly fieldConflictApplier?: FieldConflictApplier;
+  private readonly fieldConflictBroadcaster?: FieldConflictBroadcaster;
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,
@@ -89,6 +91,7 @@ export class SuggestionWorkflowService {
     this.entityService = dependencies.entityService;
     this.relationshipService = dependencies.relationshipService;
     this.fieldConflictApplier = dependencies.fieldConflictApplier;
+    this.fieldConflictBroadcaster = dependencies.fieldConflictBroadcaster;
   }
 
   /**
@@ -437,6 +440,16 @@ export class SuggestionWorkflowService {
     );
     if (!approvedSuggestion) {
       throw new Error('Failed to update suggestion status');
+    }
+
+    // Project rule: every graph mutation broadcasts kg:change. The apply
+    // above rotated works_at / updated a contact scalar — tell the renderer
+    // to refresh. Fired only after the approval fully succeeded (never on
+    // the applier-failure or status-flip-failure throws above); broadcast is
+    // skipped when unwired (tests / non-electron callers).
+    const entityId = (suggestion.payload as { entity_id?: unknown }).entity_id;
+    if (this.fieldConflictBroadcaster && typeof entityId === 'string') {
+      this.fieldConflictBroadcaster(entityId);
     }
 
     // No extra 'entity_created' audit row — nothing is created (both the

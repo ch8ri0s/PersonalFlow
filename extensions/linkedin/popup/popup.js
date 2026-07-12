@@ -92,6 +92,13 @@ async function init() {
       type: 'EXTRACT_PROFILE',
       tabId: tab.id,
     });
+    // The service worker returns undefined if it has no listener / the
+    // message port closed (e.g. not a LinkedIn context). Guard so we show
+    // the notLinkedin state instead of throwing on `result.type`.
+    if (!result) {
+      showState('notLinkedin');
+      return;
+    }
     await handleExtractResult(result);
   } catch (err) {
     errorMessage.textContent = err.message || 'Failed to extract data';
@@ -351,6 +358,8 @@ function renderUpdatePreview(captured, stored) {
 async function handleSaveContact(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-save');
+  // Double-click / double-submit guard: ignore while a save is in flight.
+  if (btn.classList.contains('loading')) return;
   const isUpdate = !!existingContactId;
   btn.classList.add('loading');
   btn.textContent = isUpdate ? 'Updating...' : 'Saving...';
@@ -392,6 +401,10 @@ async function saveExistingContact(contactData) {
   const result = await updateContact(existingContactId, contactData);
   if (result.success) {
     successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
+    // Clear the match so the finally-block `setUpdateMode(!!existingContactId)`
+    // in handleSaveContact doesn't re-arm update mode over the success screen.
+    existingContactId = null;
+    matchedContact = null;
     showState('success');
   } else {
     errorMessage.textContent = result.error || 'Update failed';
@@ -409,13 +422,13 @@ function handleCreateResult(result, contactData) {
     return;
   }
 
-  if (result.success && result.data.is_new) {
+  if (result.success && result.data?.is_new) {
     successMessage.textContent = `${fullName} saved!`;
     showState('success');
     return;
   }
 
-  if (result.success && result.data.duplicates_found?.length > 0) {
+  if (result.success && result.data?.duplicates_found?.length > 0) {
     const dup = result.data.duplicates_found[0];
     if (dup?.id) {
       enterUpdateMode(dup, contactData);
@@ -427,7 +440,7 @@ function handleCreateResult(result, contactData) {
     return;
   }
 
-  if (result.success && result.data.was_merged) {
+  if (result.success && result.data?.was_merged) {
     successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
     showState('success');
     return;

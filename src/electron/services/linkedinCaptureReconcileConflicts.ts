@@ -92,6 +92,11 @@ async function isConflictAlreadyQueued(
     status: ['pending', 'deferred'],
     suggestionType: 'contact',
     sourceContext: SUGGESTION_SOURCE_CONTEXT,
+    // Scope the scan to THIS contact (pushed into SQL via json_extract) so
+    // the target's conflict is still found beyond the LIMIT when other
+    // contacts have many queued suggestions — otherwise it scrolls off the
+    // capped page and gets re-queued on every capture retry.
+    entityId: contactId,
     limit: IDEMPOTENCY_SCAN_LIMIT,
   });
   return existing.some((suggestion) =>

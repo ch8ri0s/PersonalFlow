@@ -153,6 +153,8 @@ export interface CaptureReconcileSummary {
   conflictFields: string[];
   /** Count of NEW Review Inbox suggestions created (excludes already-queued matches). */
   queuedConflicts: number;
+  /** Fields applied successfully whose post-commit provenance observation write failed (empty on the happy path). */
+  provenanceIncompleteFields: string[];
 }
 
 /**

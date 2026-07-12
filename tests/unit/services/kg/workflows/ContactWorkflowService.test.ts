@@ -1118,6 +1118,86 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       expect(getEntitiesByType('Contact').length).toBe(1);
     });
 
+    // Story 50.6 patch: the reconciler input is restricted to an allowlist
+    // of scalar profile fields — control-plane keys (tags, notes, title,
+    // email, custom keys) must never become a fill.
+    it('does not turn a control-plane key (tags) into a fill', async () => {
+      const original = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Tara',
+          last_name: 'Nash',
+          emails: [{ address: 'tara@example.com', is_primary: true }],
+          // No company stored — so `company` is a legitimate fill below.
+        },
+        skip_deduplication: true,
+      });
+      const originalId = original.data!.contact.id;
+
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Tara',
+          last_name: 'Nash',
+          emails: [{ address: 'tara@example.com', is_primary: true }],
+          company: 'FillCo', // allowlisted scalar — should fill
+          tags: ['imported'], // control-plane — must NOT arrive as a merge fill
+        },
+        auto_deduplicate: true,
+        auto_merge: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.was_merged).toBe(true);
+      expect(result.data!.contact.id).toBe(originalId);
+      // The allowlisted scalar filled…
+      expect(result.data!.contact.properties.company).toBe('FillCo');
+      // …but `tags` was never routed through the reconciler as a fill (the
+      // merge payload is scalar-fills-only; the array keeps its own
+      // add-semantics and is not written by applyAutoMerge).
+      expect(result.data!.contact.properties.tags).toBeUndefined();
+      expect(getEntitiesByType('Contact').length).toBe(1);
+    });
+
+    // Story 50.6 patch: when there is nothing to fill (only control-plane
+    // keys differ), the merge still succeeds (was_merged=true, same id) and
+    // no stored scalar changes — the updateEntity call is skipped entirely.
+    it('merges without applying anything when only control-plane keys differ', async () => {
+      const original = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Uma',
+          last_name: 'Frost',
+          emails: [{ address: 'uma@example.com', is_primary: true }],
+          company: 'Acme',
+          job_title: 'Engineer',
+        },
+        skip_deduplication: true,
+      });
+      const originalId = original.data!.contact.id;
+
+      const result = await workflowService.createContact({
+        contact_data: {
+          first_name: 'Uma',
+          last_name: 'Frost',
+          emails: [{ address: 'uma@example.com', is_primary: true }],
+          // Same allowlisted scalars → no fills; only a control-plane change.
+          company: 'Acme',
+          job_title: 'Engineer',
+          notes: 'a fresh note', // control-plane — not a fill, not a conflict
+        },
+        auto_deduplicate: true,
+        auto_merge: true,
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.data!.was_merged).toBe(true);
+      expect(result.data!.contact.id).toBe(originalId);
+      expect(result.data!.contact.properties.company).toBe('Acme');
+      expect(result.data!.contact.properties.job_title).toBe('Engineer');
+      expect(result.data!.warnings.some((w) => w.includes('conflict'))).toBe(
+        false
+      );
+      expect(getEntitiesByType('Contact').length).toBe(1);
+    });
+
     it('should skip deduplication when skip_deduplication is true', async () => {
       // Create original
       await workflowService.createContact({

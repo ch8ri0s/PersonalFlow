@@ -15,6 +15,7 @@ import { type SuggestionQueryOptions } from '../../../repositories/AISuggestionR
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
+import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
@@ -39,6 +40,15 @@ function getSuggestionService(
           relationService: services.kgRelationshipService,
           observationRepository: new ObservationRepository(db),
           transactionManager: new TransactionManager(db),
+        }),
+      // Story 50.6 patch: a confirmed field-conflict rotates works_at /
+      // updates a contact scalar — broadcast kg:change so the renderer
+      // refreshes, mirroring buildCaptureReconciler's post-apply broadcast.
+      fieldConflictBroadcaster: (entityId) =>
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId,
         }),
     });
   }

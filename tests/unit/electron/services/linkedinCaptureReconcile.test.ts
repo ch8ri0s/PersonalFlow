@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   reconcileCapture,
   applyConfirmedConflict,
+  classifyDiffEntries,
   type CaptureContactData,
   type ReconcileCaptureDeps,
 } from '../../../../src/electron/services/linkedinCaptureReconcile';
@@ -550,6 +551,78 @@ describe('reconcileCapture — conflict idempotency', () => {
     expect(mock.suggestionCreate).not.toHaveBeenCalled();
   });
 
+  it('scopes the idempotency scan to the target contact via entityId (patch)', async () => {
+    // Patch: the scan is scoped to ONE contact in the SQL layer (entityId
+    // filter) rather than post-filtering a capped page — so the target's
+    // conflict is still found even when other contacts have >LIMIT queued
+    // suggestions. We assert the query carries entityId (not a mock-echo):
+    // the repo mock returns [] so a re-queue WOULD happen if the scope were
+    // wrong, but the scoped query is what prevents the scroll-off in prod.
+    const mock = makeMockDeps({
+      currentEmployment: {
+        relationId: 'rel-1',
+        companyId: 'company-initech',
+        companyName: 'Initech',
+        jobTitle: 'Engineer',
+      },
+    });
+    const capture = makeCapture({ company: 'Acme Corp' });
+
+    await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(mock.suggestionFindWithOptions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entityId: 'contact-123',
+        suggestionType: 'contact',
+        sourceContext: 'linkedin_capture',
+        status: ['pending', 'deferred'],
+      })
+    );
+  });
+
+  it('still detects the target contact conflict when the pending set is the target only', async () => {
+    // Even at scale (other contacts flooding the table), the scoped query
+    // returns ONLY the target's rows — mocked here as the matching pending
+    // suggestion — so the conflict is recognized and NOT re-queued.
+    const mock = makeMockDeps({
+      currentEmployment: {
+        relationId: 'rel-1',
+        companyId: 'company-initech',
+        companyName: 'Initech',
+        jobTitle: 'Engineer',
+      },
+    });
+    mock.suggestionFindWithOptions.mockResolvedValue([
+      {
+        id: 'sug-target',
+        suggestionType: 'contact',
+        status: 'pending',
+        confidence: 1,
+        payload: {
+          kind: 'linkedin_field_conflict',
+          entity_id: 'contact-123',
+          field: 'company',
+          prior_value: 'Initech',
+          new_value: 'Acme Corp',
+          source: 'linkedin_capture_2026-01-01T00:00:00.000Z',
+          timestamp: '2026-01-01T00:00:00.000Z',
+        },
+        sourceContext: 'linkedin_capture',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    const capture = makeCapture({ company: 'Acme Corp' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.queuedConflicts).toBe(0);
+    }
+    expect(mock.suggestionCreate).not.toHaveBeenCalled();
+  });
+
   it('queues again when the new_value differs from the pending suggestion', async () => {
     const mock = makeMockDeps({
       currentEmployment: {
@@ -642,5 +715,107 @@ describe('applyConfirmedConflict', () => {
     }
     expect(mock.createRelation).not.toHaveBeenCalled();
     expect(mock.endRelation).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// 9. Soft-deleted / missing contact guard (patch 7)
+// ─────────────────────────────────────────────────────────────────────
+
+describe('reconcileCapture — missing/soft-deleted contact', () => {
+  it('bails with LINKEDIN_CAPTURE_ENTITY_NOT_FOUND when getEntity has no data', async () => {
+    const mock = makeMockDeps();
+    // getEntity succeeds but returns null data (deleted/missing) for the
+    // contact — treating that as `{}` empty scalars would convert conflicts
+    // into blind fills on a deleted contact.
+    mock.getEntity.mockResolvedValue({ success: true, data: null });
+    const capture = makeCapture({ location: 'Paris, France' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error).toBe('LINKEDIN_CAPTURE_ENTITY_NOT_FOUND');
+    }
+    expect(mock.updateEntity).not.toHaveBeenCalled();
+    expect(mock.createRelation).not.toHaveBeenCalled();
+    expect(mock.suggestionCreate).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// 10. Stored-side whitespace symmetry (patch 8)
+// ─────────────────────────────────────────────────────────────────────
+
+describe('reconcileCapture — stored-side whitespace is normalized', () => {
+  it('stored "Acme " vs captured "Acme" is not a conflict (location scalar)', async () => {
+    // A stored value equal-but-for-trailing-whitespace must not surface as
+    // a conflict. computeProfileDiff trims both sides, so no diff entry is
+    // produced at all → no fill, no conflict, no queued suggestion.
+    const mock = makeMockDeps({ contactProps: { location: 'Paris ' } });
+    const capture = makeCapture({ location: 'Paris' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.conflictFields).not.toContain('location');
+      expect(result.data.appliedFields).not.toContain('location');
+      expect(result.data.queuedConflicts).toBe(0);
+    }
+    expect(mock.updateEntity).not.toHaveBeenCalled();
+    expect(mock.suggestionCreate).not.toHaveBeenCalled();
+  });
+
+  it('classifyDiffEntries treats a whitespace-only stored value as a fill', () => {
+    // Direct unit check on the exported classifier: a diff entry whose
+    // stored side is whitespace-only normalizes to null → fill, never a
+    // conflict (defensive belt to the upstream trim).
+    const { fills, conflicts } = classifyDiffEntries([
+      { field: 'location', stored: '   ', linkedin: 'Paris' },
+      { field: 'company', stored: 'Initech', linkedin: 'Acme' },
+    ]);
+    expect(fills.map((f) => f.field)).toEqual(['location']);
+    expect(conflicts.map((c) => c.field)).toEqual(['company']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// 11. Post-commit provenance flush (patch 2)
+// ─────────────────────────────────────────────────────────────────────
+
+describe('reconcileCapture — Branch A provenance flush after commit', () => {
+  it('reports provenanceIncompleteFields (and keeps the apply) when an observation write throws', async () => {
+    const mock = makeMockDeps({ currentEmployment: null });
+    // The Branch-A relation write succeeds inside the transaction, but the
+    // post-commit provenance observation write throws. The apply must stand;
+    // the field is surfaced rather than silently lost or rolled back.
+    mock.observationCreate.mockImplementation(() => {
+      throw new Error('disk I/O error');
+    });
+    const capture = makeCapture({ company: 'Acme Corp' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.appliedFields).toContain('company');
+      expect(result.data.provenanceIncompleteFields).toContain('company');
+    }
+    // The relation apply committed — the failing observation did NOT roll it back.
+    expect(mock.createRelation).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logger.error)).toHaveBeenCalled();
+  });
+
+  it('has an empty provenanceIncompleteFields on the happy path', async () => {
+    const mock = makeMockDeps({ currentEmployment: null });
+    const capture = makeCapture({ company: 'Acme Corp' });
+
+    const result = await reconcileCapture('contact-123', capture, mock.deps);
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.provenanceIncompleteFields).toEqual([]);
+    }
   });
 });

@@ -64,4 +64,30 @@ describe('popup markup (Story 50.4 — update existing capture affordance)', () 
       expect(occurrences).toBe(1);
     });
   });
+
+  describe('popup.js — robustness guards (Epic 50 patch)', () => {
+    it('guards handleSaveContact against a double-submit while loading', () => {
+      expect(popupJs).toContain(
+        "if (btn.classList.contains('loading')) return;"
+      );
+    });
+
+    it('null-guards result.data in the create-result handler', () => {
+      expect(popupJs).toContain('result.data?.is_new');
+      expect(popupJs).toContain('result.data?.duplicates_found');
+      expect(popupJs).toContain('result.data?.was_merged');
+    });
+
+    it('guards an undefined sendMessage response (shows notLinkedin, no TypeError)', () => {
+      expect(popupJs).toContain('if (!result) {');
+    });
+
+    it('clears existingContactId after a successful update so update mode is not re-armed', () => {
+      // The update success branch must null the match before the finally
+      // block runs setUpdateMode(!!existingContactId) on the success screen.
+      const fnStart = popupJs.indexOf('async function saveExistingContact');
+      const updateSuccessBlock = popupJs.slice(fnStart, fnStart + 700);
+      expect(updateSuccessBlock).toContain('existingContactId = null;');
+    });
+  });
 });

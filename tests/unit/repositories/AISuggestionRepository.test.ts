@@ -240,6 +240,39 @@ describe('AISuggestionRepository', () => {
       expect(page1).toHaveLength(2);
       expect(page2).toHaveLength(1);
     });
+
+    it('filters by entityId via json_extract on the payload (patch)', async () => {
+      // Flood the table with suggestions for OTHER contacts, then queue one
+      // for the target. With an entityId filter pushed into SQL, the target's
+      // conflict is still found under a small LIMIT — it never scrolls off a
+      // capped page the way an unscoped scan + JS post-filter would.
+      for (let i = 0; i < 250; i++) {
+        await repo.create({
+          suggestionType: 'contact',
+          payload: { entity_id: `other-${i}`, field: 'company' },
+          confidence: 1,
+          sourceContext: 'linkedin_capture',
+        });
+      }
+      await repo.create({
+        suggestionType: 'contact',
+        payload: { entity_id: 'target-123', field: 'company' },
+        confidence: 1,
+        sourceContext: 'linkedin_capture',
+      });
+
+      const results = await repo.findWithOptions({
+        suggestionType: 'contact',
+        sourceContext: 'linkedin_capture',
+        entityId: 'target-123',
+        limit: 10,
+      });
+
+      expect(results).toHaveLength(1);
+      expect((results[0].payload as { entity_id?: string }).entity_id).toBe(
+        'target-123'
+      );
+    });
   });
 
   describe('approve', () => {

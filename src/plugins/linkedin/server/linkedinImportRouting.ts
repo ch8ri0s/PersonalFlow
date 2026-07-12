@@ -58,7 +58,7 @@ export type RouteOutcome =
  */
 export type ReconcileCaptureFn = (
   contactId: string,
-  captureData: any
+  captureData: Record<string, unknown>
 ) => Promise<{ success: boolean; data?: unknown; error?: string }>;
 
 export interface RouteCaptureDeps {

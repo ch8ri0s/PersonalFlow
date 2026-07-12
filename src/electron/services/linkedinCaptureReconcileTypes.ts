@@ -56,6 +56,15 @@ export interface ReconcileCaptureResult {
   conflictFields: string[];
   /** Count of NEW Review Inbox suggestions created (excludes already-queued matches). */
   queuedConflicts: number;
+  /**
+   * Story 50.6 patch — Branch-A provenance observations are written AFTER
+   * the apply transaction commits (so a provenance-write failure never rolls
+   * back an already-valid data apply). If any of those post-commit writes
+   * throws, the field name lands here so the caller can surface that the
+   * apply succeeded but its audit observation is missing. Empty on the happy
+   * path.
+   */
+  provenanceIncompleteFields: string[];
 }
 
 /**

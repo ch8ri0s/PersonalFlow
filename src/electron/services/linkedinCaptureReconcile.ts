@@ -43,6 +43,7 @@ import { readStoredContactScalars } from './linkedinTabDiffContactScalars';
 import {
   findOrCreateCompany,
   emitFieldAppliedObservations,
+  type EmitFieldObservationParams,
 } from './linkedinTabDiffRelationApply';
 import type { LinkedInProfileFieldRead } from './linkedinTabBrowserService';
 import { queueConflicts } from './linkedinCaptureReconcileConflicts';
@@ -99,7 +100,14 @@ export function classifyDiffEntries(diff: LinkedInDiffEntry[]): {
   const fills: LinkedInDiffEntry[] = [];
   const conflicts: LinkedInDiffEntry[] = [];
   for (const entry of diff) {
-    (entry.stored === null ? fills : conflicts).push(entry);
+    // Normalize the stored side with the SAME helper the LinkedIn side is
+    // run through upstream (`pushRelationFieldDiff` → `trimToNull`). A
+    // stored value that is only whitespace (or empty after trim) is a fill,
+    // not a conflict — this keeps the fill/conflict split from ever
+    // classifying a whitespace-only stored value as an already-populated
+    // field the capture must not overwrite.
+    const normalizedStored = trimToNull(entry.stored);
+    (normalizedStored === null ? fills : conflicts).push(entry);
   }
   return { fills, conflicts };
 }
@@ -112,6 +120,21 @@ function findFill(
 }
 
 /**
+ * Provenance observation params collected DURING the transaction but
+ * emitted AFTER it commits — see `reconcileCapture`. Deferring the write
+ * keeps a provenance-write failure from rolling back an already-valid
+ * data apply (the works_at relation), while still surfacing the miss via
+ * `ReconcileCaptureResult.provenanceIncompleteFields`.
+ */
+type DeferredObservation = EmitFieldObservationParams;
+
+interface BranchAOutcome {
+  appliedFields: string[];
+  /** Branch-A provenance writes, flushed after commit. */
+  deferredObservations: DeferredObservation[];
+}
+
+/**
  * Branch A — the contact has no active employment and the capture
  * fills a company: create the FIRST `works_at` relation (optionally
  * seeded with the capture's job_title) rather than routing through
@@ -119,7 +142,9 @@ function findFill(
  * `CurrentEmployment` to rotate FROM.
  *
  * Throws on any sub-step failure so the caller's transaction rolls
- * back cleanly — see `reconcileCapture`.
+ * back cleanly — see `reconcileCapture`. Provenance observations are
+ * NOT written here; their params are returned so `reconcileCapture` can
+ * flush them after the transaction commits.
  */
 async function createInitialEmployment(args: {
   contactId: string;
@@ -128,7 +153,7 @@ async function createInitialEmployment(args: {
   now: string;
   source: string;
   deps: ReconcileCaptureDeps;
-}): Promise<string[]> {
+}): Promise<BranchAOutcome> {
   const { contactId, companyName, jobTitle, now, source, deps } = args;
 
   const companyResult = await findOrCreateCompany(
@@ -154,22 +179,25 @@ async function createInitialEmployment(args: {
     );
   }
 
+  const relationId = relationResult.data.id;
   const appliedFields = ['company'];
-  emitFieldAppliedObservations({
-    contactId,
-    relationId: relationResult.data.id,
-    field: 'company',
-    prior: null,
-    next: companyName,
-    source,
-    observationRepository: deps.observationRepository,
-  });
+  const deferredObservations: DeferredObservation[] = [
+    {
+      contactId,
+      relationId,
+      field: 'company',
+      prior: null,
+      next: companyName,
+      source,
+      observationRepository: deps.observationRepository,
+    },
+  ];
 
   if (jobTitle) {
     appliedFields.push('job_title');
-    emitFieldAppliedObservations({
+    deferredObservations.push({
       contactId,
-      relationId: relationResult.data.id,
+      relationId,
       field: 'job_title',
       prior: null,
       next: jobTitle,
@@ -178,7 +206,7 @@ async function createInitialEmployment(args: {
     });
   }
 
-  return appliedFields;
+  return { appliedFields, deferredObservations };
 }
 
 /** Branch A, extended with the (employment-independent) location fill. */
@@ -190,10 +218,10 @@ async function applyBranchA(args: {
   now: string;
   source: string;
   deps: ReconcileCaptureDeps;
-}): Promise<string[]> {
+}): Promise<BranchAOutcome> {
   const { contactId, companyFill, titleFill, locationFill, now, source, deps } =
     args;
-  const appliedFields = await createInitialEmployment({
+  const outcome = await createInitialEmployment({
     contactId,
     companyName: companyFill,
     jobTitle: titleFill,
@@ -202,6 +230,9 @@ async function applyBranchA(args: {
     deps,
   });
   if (locationFill) {
+    // location routes through the pre-existing runApplyDiff engine, which
+    // emits its own observation inside the transaction (embedded-tab copy —
+    // out of scope for the post-commit deferral).
     const locationResult = await runApplyDiff(
       { contactId, applyLocation: locationFill, sourceLabel: source },
       deps
@@ -209,9 +240,9 @@ async function applyBranchA(args: {
     if (!locationResult.success) {
       throw new Error(locationResult.error);
     }
-    appliedFields.push('location');
+    outcome.appliedFields.push('location');
   }
-  return appliedFields;
+  return outcome;
 }
 
 /**
@@ -230,7 +261,7 @@ async function applyBranchB(args: {
   companyFill: string | undefined;
   source: string;
   deps: ReconcileCaptureDeps;
-}): Promise<string[]> {
+}): Promise<BranchAOutcome> {
   const {
     contactId,
     hasCurrentEmployment,
@@ -265,7 +296,10 @@ async function applyBranchB(args: {
   const appliedFields: string[] = [];
   if (applyJobTitle) appliedFields.push('job_title');
   if (locationFill) appliedFields.push('location');
-  return appliedFields;
+  // Branch B routes every field through runApplyDiff, which emits its own
+  // observations inside the transaction (embedded-tab copy — out of scope
+  // for the post-commit deferral). No deferred observations to flush.
+  return { appliedFields, deferredObservations: [] };
 }
 
 /**
@@ -290,6 +324,14 @@ export async function reconcileCapture(
     }),
     deps.entityService.getEntity(contactId),
   ]);
+
+  // A successful get with NO data means the contact is missing or
+  // soft-deleted. Treating that as `{}` empty stored scalars would turn
+  // every conflict into a blind fill on a deleted contact — bail instead.
+  if (contactEntityResult.success && !contactEntityResult.data) {
+    return { success: false, error: 'LINKEDIN_CAPTURE_ENTITY_NOT_FOUND' };
+  }
+
   const storedContact = contactEntityResult.success
     ? readStoredContactScalars(
         (contactEntityResult.data?.properties ?? {}) as Record<string, unknown>
@@ -307,7 +349,7 @@ export async function reconcileCapture(
 
   return deps.transactionManager
     .withTransaction(async () => {
-      const appliedFields =
+      const outcome =
         current === null && companyFill
           ? await applyBranchA({
               contactId,
@@ -337,21 +379,68 @@ export async function reconcileCapture(
         suggestionQueue: deps.suggestionQueue,
       });
 
-      const result: ReconcileCaptureResult = {
-        appliedFields,
+      // Return the deferred observations alongside the result so they can
+      // be flushed AFTER the transaction commits (see `flushDeferred...`).
+      return {
+        outcome,
         conflictFields: conflicts.map((entry) => entry.field),
         queuedConflicts,
       };
-      return result;
     })
-    .then((data) => ({ success: true, data }))
+    .then(({ outcome, conflictFields, queuedConflicts }) => {
+      // Post-commit provenance flush (AC4). The data apply already
+      // committed — a failing observation write here must NOT undo it, so
+      // we log loudly and surface the affected fields rather than throw.
+      const provenanceIncompleteFields = flushDeferredObservations(
+        contactId,
+        outcome.deferredObservations
+      );
+      const result: ReconcileCaptureResult = {
+        appliedFields: outcome.appliedFields,
+        conflictFields,
+        queuedConflicts,
+        provenanceIncompleteFields,
+      };
+      return { success: true as const, data: result };
+    })
     .catch((error: unknown) => {
       logger.error('reconcileCapture: transaction failed', {
         error: (error as Error).message,
       });
       return {
-        success: false,
+        success: false as const,
         error: 'LINKEDIN_CAPTURE_RECONCILE_FAILED',
       };
     });
+}
+
+/**
+ * Write the Branch-A provenance observations collected during the (now
+ * committed) transaction. Each write is isolated: a throw is logged loudly
+ * (contact id + field) and the field is reported back so the caller can
+ * surface an applied-but-unlogged field, but it never rolls back the
+ * already-committed data apply. Returns the list of fields whose
+ * observation write failed (empty on the happy path).
+ */
+function flushDeferredObservations(
+  contactId: string,
+  observations: DeferredObservation[]
+): string[] {
+  const provenanceIncompleteFields: string[] = [];
+  for (const params of observations) {
+    try {
+      emitFieldAppliedObservations(params);
+    } catch (error) {
+      provenanceIncompleteFields.push(params.field);
+      logger.error(
+        'reconcileCapture: applied field committed but provenance observation write failed',
+        {
+          contactId,
+          field: params.field,
+          error: (error as Error).message,
+        }
+      );
+    }
+  }
+  return provenanceIncompleteFields;
 }

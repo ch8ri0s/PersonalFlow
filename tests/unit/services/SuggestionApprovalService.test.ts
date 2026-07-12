@@ -857,6 +857,58 @@ describe('SuggestionApprovalService', () => {
       expect(stillPending.data?.status).toBe('pending');
     });
 
+    it('broadcasts kg:change once with the entity_id after a successful approval (patch)', async () => {
+      const fieldConflictApplier = vi.fn().mockResolvedValue({ success: true });
+      const fieldConflictBroadcaster = vi.fn();
+      const svcWithBroadcaster = new SuggestionApprovalService(
+        createMockDatabaseService(db),
+        {
+          entityService: mockEntityService,
+          relationshipService: mockRelationshipService,
+          fieldConflictApplier,
+          fieldConflictBroadcaster,
+        }
+      );
+
+      const created = await createFieldConflictSuggestion(svcWithBroadcaster);
+      const result = await svcWithBroadcaster.approveSuggestion(
+        created.data!.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(true);
+      expect(fieldConflictBroadcaster).toHaveBeenCalledTimes(1);
+      expect(fieldConflictBroadcaster).toHaveBeenCalledWith(
+        'contact-existing-1'
+      );
+    });
+
+    it('does NOT broadcast when the applier reports failure (patch)', async () => {
+      const fieldConflictApplier = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'LINKEDIN_TAB_APPLY_DIFF_FAILED',
+      });
+      const fieldConflictBroadcaster = vi.fn();
+      const svcWithBroadcaster = new SuggestionApprovalService(
+        createMockDatabaseService(db),
+        {
+          entityService: mockEntityService,
+          relationshipService: mockRelationshipService,
+          fieldConflictApplier,
+          fieldConflictBroadcaster,
+        }
+      );
+
+      const created = await createFieldConflictSuggestion(svcWithBroadcaster);
+      const result = await svcWithBroadcaster.approveSuggestion(
+        created.data!.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      expect(fieldConflictBroadcaster).not.toHaveBeenCalled();
+    });
+
     it('leaves ordinary contact-suggestion approval untouched (no kind field)', async () => {
       // Regression guard: the interception must key on
       // `payload.kind === 'linkedin_field_conflict'`, not merely

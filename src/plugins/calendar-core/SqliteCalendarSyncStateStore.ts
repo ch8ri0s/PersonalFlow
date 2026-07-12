@@ -59,6 +59,23 @@ export class SqliteCalendarSyncStateStore implements CalendarSyncStateStore {
     }
   }
 
+  /**
+   * Most recent successful sync timestamp across all of an account's
+   * calendars (ISO-8601 UTC string, or null if never synced). Read-only helper
+   * outside the {@link CalendarSyncStateStore} write contract — the coordinator
+   * surfaces it as `lastSyncAt` in calendar status.
+   */
+  async getLastSyncAt(accountId: string): Promise<string | null> {
+    const row = this.db
+      .prepare(
+        `SELECT MAX(last_sync_at) AS last_sync_at
+           FROM calendar_sync_state
+           WHERE account_id = ? AND last_sync_at IS NOT NULL`
+      )
+      .get(accountId) as { last_sync_at: string | null } | undefined;
+    return row?.last_sync_at ?? null;
+  }
+
   async saveCursor(
     accountId: string,
     calendarExternalId: string,

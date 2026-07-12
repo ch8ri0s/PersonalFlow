@@ -103,6 +103,27 @@ describe('CalendarSyncCoordinator', () => {
     expect(google.testConnection).not.toHaveBeenCalled();
   });
 
+  it('getConnectionStatus surfaces lastSyncAt from the provided resolver', async () => {
+    const registry = new ConnectorRegistry();
+    registry.register(fakeConnector('google', [PRIMARY]));
+    const resolver = new CalendarAccountResolver({
+      entityService: entityServiceReturning({
+        gmail: [{ id: 'acct-google' }],
+      }) as never,
+      providers: () => registry.providers(),
+    });
+    const coordinator = new CalendarSyncCoordinator({
+      registry,
+      resolver,
+      getSyncService: () => fakeSyncService(),
+      getLastSyncAt: async () => '2026-06-15T09:00:00Z',
+    });
+
+    const status = await coordinator.getConnectionStatus();
+    expect(status.connected).toBe(true);
+    expect(status.lastSyncAt).toBe('2026-06-15T09:00:00Z');
+  });
+
   it('getConnectionStatus reports disconnected when no account exists', async () => {
     const { coordinator } = buildCoordinator({
       connectors: [fakeConnector('google', [])],

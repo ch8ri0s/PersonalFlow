@@ -92,6 +92,7 @@ export function registerCalendarHandlers(
       connected: true,
       calendarSyncEnabled: false,
       integration_id: probe.account.accountId,
+      lastSyncAt: probe.lastSyncAt,
     };
   };
 

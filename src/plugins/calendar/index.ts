@@ -32,7 +32,6 @@ import {
 
 import { CalendarSyncService } from '../calendar-core/CalendarSyncService';
 import { SqliteCalendarSyncStateStore } from '../calendar-core/SqliteCalendarSyncStateStore';
-import type { CalendarSyncStateStore } from '../calendar-core/calendarSyncStateStore';
 import { ConnectorRegistry } from '../calendar-core/ConnectorRegistry';
 import { CalendarAccountResolver } from '../calendar-core/CalendarAccountResolver';
 import { CalendarSyncCoordinator } from '../calendar-core/CalendarSyncCoordinator';
@@ -56,7 +55,7 @@ export class CalendarPlugin implements Plugin {
   private _registry: ConnectorRegistry | null = null;
   private _resolver: CalendarAccountResolver | null = null;
   private _coordinator: CalendarSyncCoordinator | null = null;
-  private _stateStore: CalendarSyncStateStore | null = null;
+  private _stateStore: SqliteCalendarSyncStateStore | null = null;
   private readonly _syncServices = new Map<
     CalendarProviderId,
     CalendarSyncService
@@ -122,6 +121,8 @@ export class CalendarPlugin implements Plugin {
         registry: this._registry,
         resolver: this._resolver,
         getSyncService: (provider) => this.getSyncService(provider),
+        getLastSyncAt: (accountId) =>
+          this._stateStore?.getLastSyncAt(accountId) ?? Promise.resolve(null),
       });
       // Eagerly build Google's sync service so the `syncService` getter (used
       // by tests + introspection) is populated for v1's single provider.

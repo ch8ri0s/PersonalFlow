@@ -38,6 +38,8 @@ export interface CalendarSyncTotals {
 export interface CalendarConnectionProbe {
   connected: boolean;
   account: CalendarAccount | null;
+  /** Most recent successful sync (ISO-8601), when known. */
+  lastSyncAt?: string;
   /** Only set by {@link testPrimaryConnection} (network probe), not getStatus. */
   ok?: boolean;
   message?: string;
@@ -51,6 +53,12 @@ export interface CalendarSyncCoordinatorDeps {
    * connector. Returns null when the provider has no connector/sync service.
    */
   getSyncService: (provider: CalendarProviderId) => CalendarSyncService | null;
+  /**
+   * Most recent successful sync timestamp for an account (ISO-8601), surfaced
+   * as `lastSyncAt` in status. Optional — omitted in tests/fakes that don't
+   * need it.
+   */
+  getLastSyncAt?: (accountId: string) => Promise<string | null>;
 }
 
 function emptyTotals(): CalendarSyncTotals {
@@ -174,7 +182,10 @@ export class CalendarSyncCoordinator {
    */
   async getConnectionStatus(): Promise<CalendarConnectionProbe> {
     const account = await this.getPrimaryAccount();
-    return { connected: account !== null, account };
+    if (!account) return { connected: false, account: null };
+    const lastSyncAt =
+      (await this.deps.getLastSyncAt?.(account.accountId)) ?? undefined;
+    return { connected: true, account, lastSyncAt };
   }
 
   /**

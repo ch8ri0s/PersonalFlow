@@ -807,11 +807,6 @@
       "count": 5
     }
   },
-  "src/services/kg/SecureConfigService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
-    }
-  },
   "src/services/kg/StructuredOutputValidator.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1

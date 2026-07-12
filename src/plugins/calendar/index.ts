@@ -26,6 +26,8 @@ import {
   OAuthTokenStore,
   GOOGLE_OAUTH_KEYCHAIN_SERVICE,
   GOOGLE_OAUTH_PROFILE,
+  MICROSOFT_OAUTH_KEYCHAIN_SERVICE,
+  MICROSOFT_OAUTH_PROFILE,
 } from '../oauth-core';
 
 import { CalendarSyncService } from '../calendar-core/CalendarSyncService';
@@ -36,6 +38,7 @@ import { CalendarAccountResolver } from '../calendar-core/CalendarAccountResolve
 import { CalendarSyncCoordinator } from '../calendar-core/CalendarSyncCoordinator';
 import type { CalendarProviderId } from '../calendar-core/types';
 import { GoogleCalendarConnector } from './connectors/GoogleCalendarConnector';
+import { MicrosoftCalendarConnector } from './connectors/MicrosoftCalendarConnector';
 import {
   CalendarAutoSyncScheduler,
   type SyncTrigger,
@@ -100,6 +103,11 @@ export class CalendarPlugin implements Plugin {
         oauthService: tokenProvider,
       });
       this._registry.register(this._connector);
+
+      // Microsoft (Outlook/Graph) — registered only when Microsoft OAuth
+      // credentials are configured, so it never advertises a calendar the user
+      // has no way to connect. Same ICalendarConnector seam as Google.
+      await this.maybeRegisterMicrosoft(ctx);
 
       // 4. Account resolver — connected accounts across registered providers.
       this._resolver = new CalendarAccountResolver({
@@ -285,6 +293,43 @@ export class CalendarPlugin implements Plugin {
         return accounts.length > 0;
       },
     };
+  }
+
+  /**
+   * Register the Microsoft (Outlook/Graph) connector, but only when Microsoft
+   * OAuth credentials are configured. Absent creds, the provider stays
+   * unregistered — the resolver never queries `outlook` entities and the app
+   * advertises no Microsoft calendar the user cannot connect. Reuses the exact
+   * same oauth-core kit as Google with the Microsoft profile + keychain blob.
+   */
+  private async maybeRegisterMicrosoft(ctx: PluginContext): Promise<void> {
+    const clientId = await ctx.secureConfig.getOAuthCredential(
+      'microsoft',
+      'client_id'
+    );
+    if (!clientId) return;
+
+    const tokenProvider = new OAuthTokenProvider({
+      tokenStore: new OAuthTokenStore(
+        ctx.secureStorage,
+        MICROSOFT_OAUTH_KEYCHAIN_SERVICE
+      ),
+      profile: MICROSOFT_OAUTH_PROFILE,
+      getClientCredentials: async () => ({
+        client_id: await ctx.secureConfig.getOAuthCredential(
+          'microsoft',
+          'client_id'
+        ),
+        client_secret: await ctx.secureConfig.getOAuthCredential(
+          'microsoft',
+          'client_secret'
+        ),
+      }),
+    });
+    this._registry?.register(
+      new MicrosoftCalendarConnector({ oauthService: tokenProvider })
+    );
+    logger.info('Calendar plugin: Microsoft connector registered');
   }
 
   /**

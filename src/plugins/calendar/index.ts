@@ -2,19 +2,21 @@
 /**
  * Calendar Plugin — Plugin implementation.
  *
- * Loads:
+ * Wires the provider-agnostic calendar stack:
  *   - SqliteCalendarSyncStateStore (cursor persistence)
- *   - GoogleCalendarConnector (provider implementation — reuses Gmail OAuth)
- *   - CalendarSyncService (provider-agnostic orchestrator)
+ *   - GoogleCalendarConnector (Google provider — reuses the Gmail grant)
+ *   - ConnectorRegistry (provider → connector; Microsoft/CalDAV register here too)
+ *   - CalendarAccountResolver (connected accounts across registered providers)
+ *   - CalendarSyncService (one per provider, bound to that provider's connector)
+ *   - CalendarSyncCoordinator (multi-provider dispatch the handlers/scheduler use)
  *   - CalendarAutoSyncScheduler (15-minute poll)
  *   - 6 IPC handlers (calendar:getStatus / connect / disconnect / syncNow /
  *     listCalendars / refresh) registered via the factory pattern
  *
  * Calendar v1 shares the Gmail Google OAuth grant — there is no separate
- * "connect calendar" flow. The GoogleTokenAdapter built in `onLoad` reads
- * the same `personalflow-gmail-oauth` keychain blob the GmailOAuthService
- * writes, and falls back to the standard refresh-token exchange when the
- * stored access token is expired.
+ * "connect calendar" flow. The Google token provider (oauth-core) reads the
+ * same `personalflow-gmail-oauth` keychain blob the Gmail plugin writes and
+ * refreshes on demand with single-flight dedup.
  */
 
 import { logger } from '../../utils/logger';
@@ -28,6 +30,11 @@ import {
 
 import { CalendarSyncService } from '../calendar-core/CalendarSyncService';
 import { SqliteCalendarSyncStateStore } from '../calendar-core/SqliteCalendarSyncStateStore';
+import type { CalendarSyncStateStore } from '../calendar-core/calendarSyncStateStore';
+import { ConnectorRegistry } from '../calendar-core/ConnectorRegistry';
+import { CalendarAccountResolver } from '../calendar-core/CalendarAccountResolver';
+import { CalendarSyncCoordinator } from '../calendar-core/CalendarSyncCoordinator';
+import type { CalendarProviderId } from '../calendar-core/types';
 import { GoogleCalendarConnector } from './connectors/GoogleCalendarConnector';
 import {
   CalendarAutoSyncScheduler,
@@ -43,6 +50,14 @@ export class CalendarPlugin implements Plugin {
   private _syncService: CalendarSyncService | null = null;
   private _connector: GoogleCalendarConnector | null = null;
   private _scheduler: CalendarAutoSyncScheduler | null = null;
+  private _registry: ConnectorRegistry | null = null;
+  private _resolver: CalendarAccountResolver | null = null;
+  private _coordinator: CalendarSyncCoordinator | null = null;
+  private _stateStore: CalendarSyncStateStore | null = null;
+  private readonly _syncServices = new Map<
+    CalendarProviderId,
+    CalendarSyncService
+  >();
   private registeredChannels: string[] = [];
 
   /** Exposed for tests + composition root introspection. Null when unloaded. */
@@ -69,34 +84,42 @@ export class CalendarPlugin implements Plugin {
     try {
       // 1. Token provider — shared oauth-core kit reading the Google grant
       //    blob (the same `personalflow-gmail-oauth` keychain entry the Gmail
-      //    plugin writes). Unlike the old hand-rolled adapter it deduplicates
-      //    concurrent refreshes (single-flight), so a calendar sync and a Gmail
-      //    scan hitting an expired token at once cannot race the keychain write.
+      //    plugin writes). Single-flight refresh, so a calendar sync and a
+      //    Gmail scan hitting an expired token at once cannot race the write.
       const tokenProvider = this.buildTokenProvider(ctx);
 
-      // 2. Cursor persistence backed by the calendar_sync_state table.
-      //    The store takes the raw better-sqlite3 handle for synchronous
-      //    prepare()/run() calls; pull it from IDatabaseAccess.db. Both
-      //    handles (better-sqlite3 vs better-sqlite3-multiple-ciphers) are
-      //    structurally identical, so TypeScript accepts the direct pass.
-      const stateStore = new SqliteCalendarSyncStateStore(ctx.db.db);
+      // 2. Cursor persistence backed by the calendar_sync_state table. Both
+      //    better-sqlite3 handle variants are structurally identical, so the
+      //    raw handle from IDatabaseAccess.db passes without a cast.
+      this._stateStore = new SqliteCalendarSyncStateStore(ctx.db.db);
 
-      // 3. Provider implementation — Google in v1. Reuses Gmail tokens.
+      // 3. Provider registry — Google in v1. The connector honours whatever
+      //    accountId it is handed; account discovery is the resolver's job.
+      this._registry = new ConnectorRegistry();
       this._connector = new GoogleCalendarConnector({
         oauthService: tokenProvider,
+      });
+      this._registry.register(this._connector);
+
+      // 4. Account resolver — connected accounts across registered providers.
+      this._resolver = new CalendarAccountResolver({
         entityService: ctx.entityService,
+        providers: () => this._registry?.providers() ?? [],
       });
 
-      // 4. Sync orchestrator — provider-agnostic.
-      this._syncService = new CalendarSyncService({
-        entityService: ctx.entityService,
-        relationshipService: ctx.relationshipService,
-        searchService: ctx.searchService,
-        syncStateStore: stateStore,
-        connector: this._connector,
+      // 5. Sync coordinator — the multi-provider dispatch the handlers and
+      //    scheduler talk to. Each provider gets a CalendarSyncService bound
+      //    to its connector, built lazily and cached.
+      this._coordinator = new CalendarSyncCoordinator({
+        registry: this._registry,
+        resolver: this._resolver,
+        getSyncService: (provider) => this.getSyncService(provider),
       });
+      // Eagerly build Google's sync service so the `syncService` getter (used
+      // by tests + introspection) is populated for v1's single provider.
+      this._syncService = this.getSyncService('google');
 
-      // 5. Periodic auto-sync (15-minute default poll).
+      // 6. Periodic auto-sync (15-minute default poll).
       const syncTrigger = this.buildSyncTrigger(ctx);
       this._scheduler = new CalendarAutoSyncScheduler({
         syncTrigger,
@@ -104,8 +127,8 @@ export class CalendarPlugin implements Plugin {
       });
       await this._scheduler.start();
 
-      // 6. IPC handlers — capture only the channels actually registered.
-      const services = this.buildServicesAdapter(ctx);
+      // 7. IPC handlers — capture only the channels actually registered.
+      const services = this.buildServicesAdapter();
       const beforeChannels = new Set<string>(
         ctx.ipcFactory.getMetrics().registeredChannels as string[]
       );
@@ -140,11 +163,7 @@ export class CalendarPlugin implements Plugin {
         cleanupError,
       });
     } finally {
-      this._syncService = null;
-      this._connector = null;
-      this._scheduler = null;
-      this.registeredChannels = [];
-      this.context = null;
+      this.resetState();
     }
   }
 
@@ -161,43 +180,34 @@ export class CalendarPlugin implements Plugin {
       }
     }
 
-    this._syncService = null;
-    this._connector = null;
-    this._scheduler = null;
-    this.registeredChannels = [];
-    this.context = null;
+    this.resetState();
 
     logger.info('Calendar plugin unloaded');
   }
 
+  private resetState(): void {
+    this._syncService = null;
+    this._connector = null;
+    this._scheduler = null;
+    this._registry = null;
+    this._resolver = null;
+    this._coordinator = null;
+    this._stateStore = null;
+    this._syncServices.clear();
+    this.registeredChannels = [];
+    this.context = null;
+  }
+
   async healthCheck(): Promise<{ ok: boolean; message?: string }> {
-    if (!this._connector) {
-      return { ok: false, message: 'Calendar connector not initialized' };
-    }
-    if (!this.context) {
-      return { ok: false, message: 'Calendar plugin context missing' };
+    if (!this._coordinator) {
+      return { ok: false, message: 'Calendar coordinator not initialized' };
     }
     try {
-      const lookup = await this.context.entityService.queryEntities(
-        {
-          type: 'Integration',
-          is_current: true,
-          properties: { provider: 'gmail' },
-        },
-        { limit: 1 }
-      );
-      if (!lookup.success || !lookup.data?.entities?.length) {
-        return {
-          ok: true,
-          message: 'Calendar not connected (not an error)',
-        };
+      const probe = await this._coordinator.testPrimaryConnection();
+      if (!probe.connected) {
+        return { ok: true, message: 'Calendar not connected (not an error)' };
       }
-      const accountId = lookup.data.entities[0].id;
-      const probe = await this._connector.testConnection(accountId);
-      return {
-        ok: probe.ok,
-        message: probe.message,
-      };
+      return { ok: probe.ok ?? false, message: probe.message };
     } catch (error) {
       return {
         ok: false,
@@ -210,86 +220,69 @@ export class CalendarPlugin implements Plugin {
   }
 
   /**
-   * Build the narrow {@link CalendarHandlerServices} object the handler
-   * factories accept. If you add a field here, also update
-   * `CalendarHandlerServices` in `./handlers/handler-services.types.ts`.
+   * Build (or reuse) the sync orchestrator bound to a provider's connector.
+   * One CalendarSyncService per provider, sharing the KG service deps + the
+   * cursor store. Returns null when the provider has no connector yet.
    */
-  private buildServicesAdapter(ctx: PluginContext): CalendarHandlerServices {
+  private getSyncService(
+    provider: CalendarProviderId
+  ): CalendarSyncService | null {
+    const existing = this._syncServices.get(provider);
+    if (existing) return existing;
+    const connector = this._registry?.get(provider);
+    if (!connector || !this.context || !this._stateStore) return null;
+    const service = new CalendarSyncService({
+      entityService: this.context.entityService,
+      relationshipService: this.context.relationshipService,
+      searchService: this.context.searchService,
+      syncStateStore: this._stateStore,
+      connector,
+    });
+    this._syncServices.set(provider, service);
+    return service;
+  }
+
+  /**
+   * Build the narrow {@link CalendarHandlerServices} the handler factories
+   * accept. If you add a field here, also update `CalendarHandlerServices` in
+   * `./handlers/handler-services.types.ts`.
+   */
+  private buildServicesAdapter(): CalendarHandlerServices {
     return {
-      syncService: this._syncService,
-      connector: this._connector,
+      coordinator: this._coordinator,
       scheduler: this._scheduler,
-      entityService: ctx.entityService,
     };
   }
 
   /**
-   * Build the auto-sync trigger — finds the Gmail integration entity each
-   * tick (so revoking Gmail propagates without restart) and syncs the
-   * primary calendar (or the only calendar) for that account.
+   * Build the auto-sync trigger. Delegates to the coordinator so a revoked
+   * account propagates without restart and every connected account (any
+   * provider) is synced each tick.
    */
   private buildSyncTrigger(ctx: PluginContext): SyncTrigger {
-    const findAccountId = async (): Promise<string | null> => {
-      const r = await ctx.entityService.queryEntities(
-        {
-          type: 'Integration',
-          is_current: true,
-          properties: { provider: 'gmail' },
-        },
-        { limit: 1 }
-      );
-      if (!r.success || !r.data?.entities?.length) return null;
-      return r.data.entities[0].id;
-    };
-    const connectorRef = (): GoogleCalendarConnector | null => this._connector;
-    const syncRef = (): CalendarSyncService | null => this._syncService;
     return {
       syncAll: async () => {
-        const accountId = await findAccountId();
-        const connector = connectorRef();
-        const syncService = syncRef();
-        if (!accountId || !connector || !syncService) {
-          return { synced: 0, errors: accountId ? 1 : 0 };
-        }
-        let synced = 0;
-        let errors = 0;
-        let calendars;
-        try {
-          calendars = await connector.listCalendars(accountId);
-        } catch {
-          return { synced: 0, errors: 1 };
-        }
-        const targets =
-          calendars.length === 1
-            ? calendars
-            : calendars.filter((c) => c.isPrimary);
-        for (const cal of targets) {
-          try {
-            const outcome = await syncService.syncCalendar({
-              accountId,
-              calendarExternalId: cal.externalId,
-            });
-            synced += outcome.synced;
-          } catch {
-            errors += 1;
-          }
-        }
+        const coordinator = this._coordinator;
+        if (!coordinator) return { synced: 0, errors: 0 };
+        const totals = await coordinator.syncAllConnected();
         // Invalidate the renderer's contact cache so meeting_count and
         // last_interaction_date update in live list views without a manual
         // refresh. One broadcast per sync pass is sufficient — the renderer
         // clears the entire 'contact' type-level cache on any kg:change.
-        if (synced > 0) {
+        if (totals.synced > 0) {
           await ctx.electron.sendToRenderer('kg:change', {
             entityType: 'contact',
             operation: 'updated',
             entityId: 'calendar-sync',
           });
         }
-        return { synced, errors };
+        return { synced: totals.synced, errors: totals.errors };
       },
       isConnected: async () => {
-        const accountId = await findAccountId();
-        return accountId !== null;
+        const coordinator = this._coordinator;
+        if (!coordinator) return false;
+        const accounts = await coordinator.listAccounts();
+        return accounts.length > 0;
       },
     };
   }
@@ -299,10 +292,9 @@ export class CalendarPlugin implements Plugin {
    *
    * Reads/writes the same `personalflow-gmail-oauth` keychain blob the Gmail
    * plugin owns (Calendar v1 reuses the Google grant), refreshes on demand via
-   * the Google token endpoint, and — crucially — deduplicates concurrent
-   * refreshes for the same account (single-flight). The connector consumes it
-   * through the `getValidAccessToken` seam, so swapping providers later means
-   * swapping this construction, not the connector.
+   * the Google token endpoint, and deduplicates concurrent refreshes for the
+   * same account (single-flight). Swapping providers later means swapping this
+   * construction, not the connector.
    */
   private buildTokenProvider(ctx: PluginContext): OAuthTokenProvider {
     return new OAuthTokenProvider({

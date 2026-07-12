@@ -3,28 +3,21 @@
  * Calendar IPC Handlers — factory-pattern registration.
  *
  * Six channels. All return `{ success: boolean; data: ... }` and follow the
- * Gmail handler error-result pattern: a missing service returns
- * `{ success: true, data: { connected: false, reason: 'Service not available' } }`
- * rather than throwing, so the renderer can branch on status without
- * race-prone exception handling.
+ * Gmail handler error-result pattern: a missing coordinator returns
+ * `{ success: true, data: { connected: false, reason: ... } }` rather than
+ * throwing, so the renderer can branch on status without race-prone exception
+ * handling.
  *
- * The Google integration entity (created during Gmail OAuth) is the single
- * source of truth — calendar v1 reuses the Gmail grant, so there is no
- * separate "calendar connect" OAuth flow.
+ * Handlers are thin: every provider/account decision lives in the
+ * {@link CalendarSyncCoordinator}. `getStatus`/`connect`/`listCalendars` act on
+ * the primary connected account (v1 has one Google account); `syncNow` syncs
+ * every connected account across all registered providers.
  */
 
 import type { IPCHandlerFactory } from '../../../electron/handlers/ipcHandlerFactory';
-import type {
-  CalendarEntityServiceLike,
-  CalendarHandlerServices,
-} from './handler-services.types';
+import type { CalendarHandlerServices } from './handler-services.types';
 import { schemas } from '../../../electron/validation/schemas';
-import { logger } from '../../../utils/logger';
-import type {
-  CalendarList,
-  ICalendarConnector,
-} from '../../calendar-core/types';
-import type { SyncOutcome } from '../../calendar-core/CalendarSyncService';
+import type { CalendarList } from '../../calendar-core/types';
 
 // ---------------------------------------------------------------------------
 // Response shapes (kept local — these are IPC payloads, not domain types)
@@ -65,51 +58,6 @@ interface CalendarListData {
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-interface IntegrationLookup {
-  id: string;
-  properties?: Record<string, unknown>;
-}
-
-/**
- * Return the Gmail Integration entity, or null if the integration entity is
- * absent or the EntityService dependency is unwired.
- *
- * Calendar shares the Gmail integration (single Google grant covers both
- * scopes), so the row keyed by `provider: 'gmail'` is the source of truth
- * for "is the user connected to Google?".
- */
-async function getGmailIntegration(
-  entityService: CalendarEntityServiceLike | null
-): Promise<IntegrationLookup | null> {
-  if (!entityService) return null;
-  const result = await entityService.queryEntities(
-    {
-      type: 'Integration',
-      is_current: true,
-      properties: { provider: 'gmail' },
-    },
-    { limit: 1 }
-  );
-  if (!result?.success || !result.data?.entities?.length) return null;
-  return result.data.entities[0];
-}
-
-/**
- * Pick the calendars to sync: prefer the provider-flagged primary; fall
- * back to the only entry when the account exposes a single calendar.
- * Returns an empty array when neither rule matches (caller logs).
- */
-function selectSyncTargets(calendars: CalendarList[]): CalendarList[] {
-  if (calendars.length === 0) return [];
-  if (calendars.length === 1) return calendars;
-  const primary = calendars.filter((c) => c.isPrimary);
-  return primary.length > 0 ? primary : [];
-}
-
-// ---------------------------------------------------------------------------
 // Registration
 // ---------------------------------------------------------------------------
 
@@ -118,6 +66,34 @@ export function registerCalendarHandlers(
   services: CalendarHandlerServices
 ): string[] {
   const channels: string[] = [];
+
+  /**
+   * getStatus/refresh share this shape. A cheap KG lookup (no network probe) —
+   * "is there a connected account?". `connected` and `lastSyncAt` are the only
+   * fields the renderer reads; the rest are retained for wire-compat.
+   */
+  const buildStatus = async (): Promise<CalendarStatusData> => {
+    if (!services.coordinator) {
+      return {
+        connected: false,
+        calendarSyncEnabled: false,
+        reason: 'Calendar service not available',
+      };
+    }
+    const probe = await services.coordinator.getConnectionStatus();
+    if (!probe.connected || !probe.account) {
+      return {
+        connected: false,
+        calendarSyncEnabled: false,
+        reason: 'No connected calendar account',
+      };
+    }
+    return {
+      connected: true,
+      calendarSyncEnabled: false,
+      integration_id: probe.account.accountId,
+    };
+  };
 
   // -----------------------------------------------------------------------
   // calendar:getStatus
@@ -129,41 +105,12 @@ export function registerCalendarHandlers(
     handler: async (): Promise<{
       success: boolean;
       data: CalendarStatusData;
-    }> => {
-      const integration = await getGmailIntegration(services.entityService);
-      if (!integration || !services.connector) {
-        return {
-          success: true,
-          data: {
-            connected: false,
-            calendarSyncEnabled: false,
-            reason: integration
-              ? 'Calendar connector not available'
-              : 'No integration configured',
-          },
-        };
-      }
-      const props = integration.properties ?? {};
-      const calendarCountRaw = props.calendar_count;
-      const lastSyncAtRaw = props.calendar_last_sync_at;
-      return {
-        success: true,
-        data: {
-          connected: true,
-          calendarSyncEnabled: props.calendar_sync_enabled === true,
-          integration_id: integration.id,
-          lastSyncAt:
-            typeof lastSyncAtRaw === 'string' ? lastSyncAtRaw : undefined,
-          calendarCount:
-            typeof calendarCountRaw === 'number' ? calendarCountRaw : undefined,
-        },
-      };
-    },
+    }> => ({ success: true, data: await buildStatus() }),
   });
   channels.push('calendar:getStatus');
 
   // -----------------------------------------------------------------------
-  // calendar:connect — no new OAuth flow; reuses Gmail tokens.
+  // calendar:connect — no new OAuth flow in v1; reuses the Google grant.
   // -----------------------------------------------------------------------
   factory.register({
     channel: 'calendar:connect',
@@ -173,11 +120,11 @@ export function registerCalendarHandlers(
       data?: CalendarConnectData;
       error?: string;
     }> => {
-      if (!services.connector) {
-        return { success: false, error: 'Calendar connector not available' };
+      if (!services.coordinator) {
+        return { success: false, error: 'Calendar service not available' };
       }
-      const integration = await getGmailIntegration(services.entityService);
-      if (!integration) {
+      const account = await services.coordinator.getPrimaryAccount();
+      if (!account) {
         return {
           success: false,
           error: 'Connect Gmail first — calendar reuses the Google grant.',
@@ -185,7 +132,7 @@ export function registerCalendarHandlers(
       }
       return {
         success: true,
-        data: { connected: true, integration_id: integration.id },
+        data: { connected: true, integration_id: account.accountId },
       };
     },
   });
@@ -208,7 +155,7 @@ export function registerCalendarHandlers(
   channels.push('calendar:disconnect');
 
   // -----------------------------------------------------------------------
-  // calendar:syncNow — list calendars, sync primary (or the single entry).
+  // calendar:syncNow — sync every connected account across all providers.
   // -----------------------------------------------------------------------
   factory.register({
     channel: 'calendar:syncNow',
@@ -219,56 +166,17 @@ export function registerCalendarHandlers(
       data?: CalendarSyncSummary;
       error?: string;
     }> => {
-      const { syncService, connector } = services;
-      if (!syncService || !connector) {
-        return {
-          success: false,
-          error: 'Calendar services not initialized',
-        };
+      if (!services.coordinator) {
+        return { success: false, error: 'Calendar service not available' };
       }
-      const integration = await getGmailIntegration(services.entityService);
-      if (!integration) {
-        return { success: false, error: 'No Google integration configured' };
-      }
-      const calendars = await safeListCalendars(connector, integration.id);
-      const targets = selectSyncTargets(calendars);
-      const summary: CalendarSyncSummary = {
-        synced: 0,
-        created: 0,
-        updated: 0,
-        cancelled: 0,
-        attendeesLinked: 0,
-        isFullResync: false,
-        calendarCount: targets.length,
-        errors: 0,
-      };
-      for (const cal of targets) {
-        try {
-          const outcome: SyncOutcome = await syncService.syncCalendar({
-            accountId: integration.id,
-            calendarExternalId: cal.externalId,
-          });
-          summary.synced += outcome.synced;
-          summary.created += outcome.created;
-          summary.updated += outcome.updated;
-          summary.cancelled += outcome.cancelled;
-          summary.attendeesLinked += outcome.attendeesLinked;
-          summary.isFullResync = summary.isFullResync || outcome.isFullResync;
-        } catch (error) {
-          summary.errors += 1;
-          logger.error('calendar:syncNow — calendar sync failed', {
-            calendarExternalId: cal.externalId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-      return { success: true, data: summary };
+      const totals = await services.coordinator.syncAllConnected();
+      return { success: true, data: totals };
     },
   });
   channels.push('calendar:syncNow');
 
   // -----------------------------------------------------------------------
-  // calendar:listCalendars
+  // calendar:listCalendars — calendars of the primary connected account.
   // -----------------------------------------------------------------------
   factory.register({
     channel: 'calendar:listCalendars',
@@ -279,25 +187,22 @@ export function registerCalendarHandlers(
       data?: CalendarListData;
       error?: string;
     }> => {
-      if (!services.connector) {
-        return { success: false, error: 'Calendar connector not available' };
+      if (!services.coordinator) {
+        return { success: false, error: 'Calendar service not available' };
       }
-      const integration = await getGmailIntegration(services.entityService);
-      if (!integration) {
-        return { success: false, error: 'No Google integration configured' };
+      const account = await services.coordinator.getPrimaryAccount();
+      if (!account) {
+        return { success: false, error: 'No connected calendar account' };
       }
-      const calendars = await safeListCalendars(
-        services.connector,
-        integration.id
-      );
+      const calendars = await services.coordinator.listCalendars(account);
       return { success: true, data: { calendars } };
     },
   });
   channels.push('calendar:listCalendars');
 
   // -----------------------------------------------------------------------
-  // calendar:refresh — same shape as getStatus, distinct channel so the UI
-  // can wire a manual refresh button without colliding on rate limits.
+  // calendar:refresh — same shape as getStatus, distinct channel so the UI can
+  // wire a manual refresh button without colliding on rate limits.
   // -----------------------------------------------------------------------
   factory.register({
     channel: 'calendar:refresh',
@@ -306,57 +211,9 @@ export function registerCalendarHandlers(
     handler: async (): Promise<{
       success: boolean;
       data: CalendarStatusData;
-    }> => {
-      const integration = await getGmailIntegration(services.entityService);
-      if (!integration || !services.connector) {
-        return {
-          success: true,
-          data: {
-            connected: false,
-            calendarSyncEnabled: false,
-            reason: integration
-              ? 'Calendar connector not available'
-              : 'No integration configured',
-          },
-        };
-      }
-      const props = integration.properties ?? {};
-      const calendarCountRaw = props.calendar_count;
-      const lastSyncAtRaw = props.calendar_last_sync_at;
-      return {
-        success: true,
-        data: {
-          connected: true,
-          calendarSyncEnabled: props.calendar_sync_enabled === true,
-          integration_id: integration.id,
-          lastSyncAt:
-            typeof lastSyncAtRaw === 'string' ? lastSyncAtRaw : undefined,
-          calendarCount:
-            typeof calendarCountRaw === 'number' ? calendarCountRaw : undefined,
-        },
-      };
-    },
+    }> => ({ success: true, data: await buildStatus() }),
   });
   channels.push('calendar:refresh');
 
   return channels;
-}
-
-/**
- * listCalendars wrapper that logs but never throws — the renderer prefers an
- * empty list with a separate error count to an exception that aborts the
- * whole status check.
- */
-async function safeListCalendars(
-  connector: ICalendarConnector,
-  accountId: string
-): Promise<CalendarList[]> {
-  try {
-    return await connector.listCalendars(accountId);
-  } catch (error) {
-    logger.warn('CalendarHandlers: listCalendars failed', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return [];
-  }
 }

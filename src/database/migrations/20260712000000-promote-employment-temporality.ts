@@ -28,7 +28,7 @@
  *
  * @see docs/architecture-decisions/ADR-015-employment-temporality-and-dead-columns.md
  * @see 20251108000000-optimize-relationship-indexes.ts (idx_relations_employment_current precedent)
- * @see 20251026000000-add-advanced-performance-indexes.ts (STORED generated column precedent)
+ * @see 20251026000000-add-advanced-performance-indexes.ts (VIRTUAL generated column precedent)
  */
 
 import type Database from 'better-sqlite3-multiple-ciphers';
@@ -77,7 +77,7 @@ export async function up(db: Database.Database): Promise<void> {
     console.log('  ✓ dropped dead column relations.valid_from');
   }
 
-  // --- Part 2: indexed employment temporality (STORED generated columns) ----
+  // --- Part 2: indexed employment temporality (VIRTUAL generated columns) ---
 
   // Derived, read-only projections of the canonical `properties` JSON. No
   // write-path change and no backfill: generated columns populate themselves
@@ -108,16 +108,29 @@ export async function up(db: Database.Database): Promise<void> {
   // Partial range index scoped to active employment, mirroring the
   // idx_relations_employment_current precedent. This is what Story 56.2's
   // asOf(date) range predicate hits instead of a json_extract full-table scan.
-  db.exec(`
-    CREATE INDEX IF NOT EXISTS ${EMPLOYMENT_DATES_INDEX}
-    ON relations(works_at_start_date, works_at_end_date)
-    WHERE relation_type = 'works_at' AND deleted_at IS NULL
-  `);
-  console.log(`  ✓ created ${EMPLOYMENT_DATES_INDEX}`);
+  //
+  // Guard on BOTH generated columns existing: on a crash-rerun where the first
+  // ADD COLUMN committed but the second failed, an unguarded CREATE INDEX would
+  // reference a missing column and throw. Each ADD COLUMN above is likewise
+  // individually guarded, so re-running only creates the index once both are in.
+  const hasStart = columnExists(db, 'relations', 'works_at_start_date');
+  const hasEnd = columnExists(db, 'relations', 'works_at_end_date');
+  if (hasStart && hasEnd) {
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS ${EMPLOYMENT_DATES_INDEX}
+      ON relations(works_at_start_date, works_at_end_date)
+      WHERE relation_type = 'works_at' AND deleted_at IS NULL
+    `);
+    console.log(`  ✓ created ${EMPLOYMENT_DATES_INDEX}`);
 
-  // Refresh query-planner statistics so the new index is chosen (mirrors
-  // 20251108000000-optimize-relationship-indexes.ts).
-  db.exec('ANALYZE relations');
+    // Refresh query-planner statistics so the new index is chosen (mirrors
+    // 20251108000000-optimize-relationship-indexes.ts).
+    db.exec('ANALYZE relations');
+  } else {
+    console.log(
+      `  ⚠ skipped ${EMPLOYMENT_DATES_INDEX} — generated columns not both present (crash-rerun); re-run once both ADD COLUMNs succeed`
+    );
+  }
 
   console.log('✓ Employment temporality promoted; dead columns dropped');
 }

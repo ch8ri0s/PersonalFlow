@@ -54,7 +54,8 @@ export function rowToRelation(row: any): any {
     strength: properties.strength,
     confidence: row.confidence,
     source: row.source,
-    valid_from: row.valid_from ? new Date(row.valid_from) : undefined,
+    // valid_from column dropped by migration 20260712000000 (Story 56.1) —
+    // the CTE no longer projects it. valid_to is the live supersede timestamp.
     valid_to: row.valid_to ? new Date(row.valid_to) : undefined,
     is_current: sqliteToBool(row.is_current),
     created_at: row.created_at ? new Date(row.created_at) : undefined,

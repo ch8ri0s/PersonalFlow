@@ -244,6 +244,11 @@ describe('reconcileCapture — company fill (Branch A)', () => {
         properties: expect.objectContaining({ is_current: true }),
       })
     );
+    // Story 56.1: capture-created works_at must seed `start_date` (feeds the
+    // works_at_start_date VIRTUAL column) as a DATE-shaped YYYY-MM-DD value.
+    const branchAProps = mock.createRelation.mock.calls[0][0]
+      .properties as Record<string, unknown>;
+    expect(branchAProps.start_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(mock.endRelation).not.toHaveBeenCalled();
 
     const observationArgs = mock.observationCreate.mock.calls.map((c) => c[0]);
@@ -694,6 +699,11 @@ describe('applyConfirmedConflict', () => {
     expect(mock.createRelation.mock.calls[0][0]).toEqual(
       expect.objectContaining({ to: 'company-acme', type: 'works_at' })
     );
+    // Story 56.1: the rotated works_at must seed a DATE-shaped `start_date`
+    // (feeds works_at_start_date VIRTUAL column) alongside legacy valid_from.
+    const rotatedProps = mock.createRelation.mock.calls[0][0]
+      .properties as Record<string, unknown>;
+    expect(rotatedProps.start_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const observationArgs = mock.observationCreate.mock.calls.map((c) => c[0]);
     const companyObservation = observationArgs.find(
       (o) => o.properties?.field === 'company'

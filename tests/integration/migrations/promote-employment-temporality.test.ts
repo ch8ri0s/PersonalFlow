@@ -4,7 +4,7 @@
  * (ADR-015). Verifies:
  *  - dead columns (entities.valid_from, relations.valid_from) are dropped
  *  - LIVE columns (entities.valid_to, relations.valid_to/is_current) survive
- *  - STORED generated works_at_* columns derive from properties JSON (fresh + seeded)
+ *  - VIRTUAL generated works_at_* columns derive from properties JSON (fresh + seeded)
  *  - the partial range index is used by the asOf-style predicate (AC5 — the
  *    load-bearing test Story 56.2 depends on), NOT a json_extract scan
  *  - down() restores the prior schema
@@ -96,7 +96,7 @@ describe('promote-employment-temporality migration', () => {
     expect(indexExists(db, 'idx_entities_temporal')).toBe(false);
   });
 
-  it('adds STORED generated works_at_* columns + the partial range index', async () => {
+  it('adds VIRTUAL generated works_at_* columns + the partial range index', async () => {
     await promote.up(db);
     expect(columns(db, 'relations')).toContain('works_at_start_date');
     expect(columns(db, 'relations')).toContain('works_at_end_date');
@@ -162,7 +162,9 @@ describe('promote-employment-temporality migration', () => {
 
     // A point-in-time / bounded-window query (the shape Story 56.2's asOf(date)
     // range scan takes) must hit the new index on works_at_start_date rather
-    // than scan every row and json_extract per row.
+    // than scan every row and json_extract per row. Window is ~1 year of the 40
+    // seeded (≈5 of 200 rows) so the range is selective enough that the planner
+    // robustly prefers the index seek over a full scan, not a borderline call.
     const plan = db
       .prepare(
         `EXPLAIN QUERY PLAN
@@ -172,7 +174,7 @@ describe('promote-employment-temporality migration', () => {
            AND works_at_start_date >= ?
            AND works_at_start_date <= ?`
       )
-      .all('2035-01-01', '2038-12-31') as Array<{ detail: string }>;
+      .all('2035-01-01', '2035-12-31') as Array<{ detail: string }>;
 
     const detail = plan.map((p) => p.detail).join(' | ');
     // Must use the new partial index on the generated column...

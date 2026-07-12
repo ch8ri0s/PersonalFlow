@@ -53,6 +53,18 @@ function equalsCI(a: string | null, b: string | null): boolean {
   return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 }
 
+/**
+ * Narrow a full ISO timestamp (`2026-07-12T09:30:00.000Z`) to a DATE-shaped
+ * `YYYY-MM-DD` string. `works_at`'s `properties.start_date` feeds the
+ * `works_at_start_date` VIRTUAL column and its lexicographic range index
+ * (Story 56.1 / ADR-015 / migration 20260712000000), which compares dates as
+ * strings — so the stored value MUST be date-only, never a full timestamp.
+ * Exported so the capture-reconcile engine derives the SAME shape.
+ */
+export function toDateOnly(isoTimestamp: string): string {
+  return isoTimestamp.slice(0, 10);
+}
+
 interface RotateCompanyArgs {
   deps: ApplyDiffDeps;
   contactId: string;
@@ -100,6 +112,9 @@ async function rotateCompanyRelation(
     type: 'works_at',
     properties: {
       is_current: true,
+      // `start_date` (DATE-shaped) feeds the works_at_start_date VIRTUAL
+      // column / range index (Story 56.1); `valid_from` kept for back-compat.
+      start_date: toDateOnly(now),
       valid_from: now,
       job_title: applyJobTitle ?? current.jobTitle ?? undefined,
     },

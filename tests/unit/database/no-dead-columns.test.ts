@@ -24,27 +24,43 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 import Database from 'better-sqlite3';
 import type BetterSqlite3 from 'better-sqlite3';
 
-// Static imports of the migrations that shape the current entities/relations
-// column set (ordered by timestamp — the order Umzug applies in prod).
-import * as mCore from '../../../src/database/migrations/20251001000000-create-kg-core-tables';
-import * as mIsCurrent from '../../../src/database/migrations/20251004000000-add-missing-is-current-column';
-import * as mEmbeddingStatus from '../../../src/database/migrations/20251104000000-add-embedding-status';
-import * as mAdvancedIndexes from '../../../src/database/migrations/20251026000000-add-advanced-performance-indexes';
-import * as mDropEncrypted from '../../../src/database/migrations/20260503000000-drop-encrypted-properties';
-import * as mEmbeddingMeta from '../../../src/database/migrations/20260508120000-add-embedding-metadata-columns';
-import * as mPromoteTemporality from '../../../src/database/migrations/20260712000000-promote-employment-temporality';
-
 type Migration = { up: (db: BetterSqlite3.Database) => Promise<void> | void };
 
-const SCHEMA_MIGRATIONS: Migration[] = [
-  mCore,
-  mIsCurrent,
-  mEmbeddingStatus,
-  mAdvancedIndexes,
-  mDropEncrypted,
-  mEmbeddingMeta,
-  mPromoteTemporality,
-];
+/**
+ * Build the migration chain from the FULL directory (Story 56.1 guardrail
+ * hardening) instead of a hand-picked subset — a hand-picked list silently
+ * drops migrations that add columns (the exact gap the old list had), so the
+ * in-memory schema would miss real prod columns and the guardrail would never
+ * see them. `import.meta.glob({ eager: true })` enumerates every migration
+ * module at build time; we sort by filename (== the timestamp order Umzug
+ * applies in prod) and run each `up()`.
+ */
+const MIGRATION_MODULES = import.meta.glob<Migration>(
+  '../../../src/database/migrations/*.ts',
+  { eager: true }
+);
+
+/**
+ * Migrations that CANNOT run against a bare in-memory `better-sqlite3` (no
+ * loaded extensions, no Electron ABI). Each is excluded WITH a reason; they do
+ * not add columns to `entities`/`relations`, so excluding them does not weaken
+ * the "no dead column" guarantee. Keyed by filename fragment (unique per file).
+ */
+const HARNESS_INCOMPATIBLE: Record<string, string> = {
+  '20260520000000-create-vec-entities-table':
+    'requires the sqlite-vec (vec0) loadable extension, absent from bare better-sqlite3; creates a satellite vec table, not entities/relations columns',
+};
+
+const CHAIN: Array<{ name: string; up: Migration['up'] }> = Object.entries(
+  MIGRATION_MODULES
+)
+  .map(([path, mod]) => ({ name: path.split('/').pop() ?? path, mod }))
+  .sort((a, b) => a.name.localeCompare(b.name))
+  .filter(
+    ({ name }) =>
+      !Object.keys(HARNESS_INCOMPATIBLE).some((frag) => name.includes(frag))
+  )
+  .map(({ name, mod }) => ({ name, up: mod.up }));
 
 /**
  * Allow-list: columns that legitimately have no `INSERT`/`SET` writer in `src/`.
@@ -86,8 +102,17 @@ describe('AC7 guardrail: no dead columns on entities/relations', () => {
 
   beforeAll(async () => {
     db = new Database(':memory:');
-    for (const migration of SCHEMA_MIGRATIONS) {
-      await migration.up(db);
+    for (const migration of CHAIN) {
+      try {
+        await migration.up(db);
+      } catch (error) {
+        throw new Error(
+          `Migration ${migration.name} failed in the in-memory harness. If it ` +
+            `is harness-incompatible (loadable extension, Electron ABI) add it ` +
+            `to HARNESS_INCOMPATIBLE with a reason; otherwise it is a real ` +
+            `migration break. Cause: ${(error as Error).message}`
+        );
+      }
     }
 
     // Build the WRITER corpus from actual SQL write statements only — NOT the
@@ -125,9 +150,13 @@ describe('AC7 guardrail: no dead columns on entities/relations', () => {
    * enough to catch a column NOTHING references.
    */
   function hasWriter(column: string): boolean {
+    // Anchor the column name with word boundaries (\b) on BOTH sides so a short
+    // name like `name`/`type` can't match as a substring of a longer identifier
+    // (`first_name`, `entity_type`). Match either a `SET <col> =` assignment or
+    // the column appearing in an INSERT column list (delimited by `(`/`,`/ws).
     const patterns = [
-      new RegExp(`\\b${column}\\s*=`),
-      new RegExp(`[(,\\s]${column}\\s*[,)\\n]`),
+      new RegExp(`\\b${column}\\b\\s*=`),
+      new RegExp(`[(,\\s]\\b${column}\\b\\s*[,)\\n]`),
     ];
     return patterns.some((p) => p.test(srcCorpus));
   }

@@ -18,7 +18,9 @@ module.exports = {
     const filePaths = files.join(' ');
     const commands = [`prettier --write ${filePaths}`];
     if (lintFiles.length > 0) {
-      commands.unshift(`eslint --fix --max-warnings 0 --no-warn-ignored ${lintFiles.join(' ')}`);
+      commands.unshift(
+        `eslint --fix --max-warnings 0 --no-warn-ignored --pass-on-unpruned-suppressions ${lintFiles.join(' ')}`
+      );
     }
     return commands;
   },

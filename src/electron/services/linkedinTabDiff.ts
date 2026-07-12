@@ -106,7 +106,7 @@ function pushRelationFieldDiff(
   }
 }
 
-function trimToNull(value: string | null | undefined): string | null {
+export function trimToNull(value: string | null | undefined): string | null {
   if (typeof value !== 'string') return null;
   const t = value.trim();
   return t.length === 0 ? null : t;
@@ -152,6 +152,16 @@ export interface ApplyDiffParams {
   applyHeadline?: string;
   /** Story 44.4 — when provided, write `location` on the contact entity. */
   applyLocation?: string;
+  /**
+   * Story 50.5 — override the `source` label written on every
+   * observation this apply produces. Defaults to the embedded-tab
+   * label (`linkedin_diff_<iso>`) when omitted, so existing callers
+   * (Story 44.3/44.4's `kg:linkedin-tab:apply-diff` handler) are
+   * unaffected. The capture-reconcile engine passes
+   * `linkedin_capture_<iso>` (auto-fill) or
+   * `linkedin_capture_review_<iso>` (confirmed Review Inbox conflict).
+   */
+  sourceLabel?: string;
 }
 
 export interface ApplyDiffResult {
@@ -230,13 +240,13 @@ function isNoChangesRequest(d: ApplyDeltas): boolean {
   return !d.company && !d.jobTitle && !d.headline && !d.location;
 }
 
-async function runApplyDiff(
+export async function runApplyDiff(
   params: ApplyDiffParams,
   deps: ApplyDiffDeps
 ): Promise<ServiceResult<ApplyDiffResult>> {
   const deltas = normalizeParams(params);
   const now = new Date().toISOString();
-  const source = `linkedin_diff_${now}`;
+  const source = params.sourceLabel ?? `linkedin_diff_${now}`;
 
   if (isNoChangesRequest(deltas)) {
     recordNoChangesObservation(deps, params.contactId, now, source);

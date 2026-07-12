@@ -51,8 +51,9 @@
     <div id="state-profile" class="state" hidden>
       <div id="existing-contact-banner" class="existing-banner" hidden>
         <span class="existing-banner-icon">&#128100;</span>
-        <span class="existing-banner-text">This contact already exists — saving will update their info.</span>
+        <span id="existing-banner-text" class="existing-banner-text">This contact is already in PersonalFLOW — saving will update them.</span>
       </div>
+      <ul id="update-preview" class="update-preview" hidden></ul>
       <form id="contact-form">
         <div class="form-row">
           <div class="form-group">
@@ -117,18 +118,6 @@
       <div class="state-icon">&#9989;</div>
       <p id="success-message" class="state-message">Contact saved!</p>
       <button id="btn-done" class="btn btn-secondary">Done</button>
-    </div>
-
-    <!-- Duplicate State -->
-    <div id="state-duplicate" class="state" hidden>
-      <div class="state-icon">&#9888;&#65039;</div>
-      <p class="state-message">Possible duplicate found:</p>
-      <div id="duplicate-info" class="duplicate-card"></div>
-      <div class="btn-group">
-        <button id="btn-merge" class="btn btn-secondary">Merge</button>
-        <button id="btn-save-anyway" class="btn btn-secondary">Save Anyway</button>
-        <button id="btn-skip" class="btn btn-ghost">Skip</button>
-      </div>
     </div>
 
     <!-- Footer -->

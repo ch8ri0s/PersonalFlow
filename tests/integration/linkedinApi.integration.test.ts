@@ -25,6 +25,11 @@ describe('LinkedIn API Integration', () => {
 
   const mockSearchByLinkedinUrl = async (_url: string) => null;
 
+  const mockUpdateContact = async (contactId: string, options: any) => ({
+    success: true,
+    data: { contact: { id: contactId, properties: options.contact_data } },
+  });
+
   describe('single contact import', () => {
     it('creates a contact with all LinkedIn fields', async () => {
       const body = {
@@ -47,7 +52,8 @@ describe('LinkedIn API Integration', () => {
       const result = await handleContactImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(result.body.success).toBe(true);
@@ -61,7 +67,8 @@ describe('LinkedIn API Integration', () => {
       const result = await handleContactImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(400);
     });
@@ -82,7 +89,12 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'check',
       };
 
-      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
+      await handleContactImport(
+        body,
+        capturingCreate,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
 
       expect(capturedOptions.contact_data.emails).toEqual([
         { address: 'test@example.com', is_primary: false },
@@ -106,7 +118,12 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'check',
       };
 
-      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
+      await handleContactImport(
+        body,
+        capturingCreate,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
 
       expect(capturedOptions.contact_data.phones).toEqual([
         { number: '+1-555-0100', is_primary: false },
@@ -125,7 +142,12 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'check',
       };
 
-      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
+      await handleContactImport(
+        body,
+        capturingCreate,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
 
       expect(capturedOptions.auto_deduplicate).toBe(true);
       expect(capturedOptions.skip_deduplication).toBe(false);
@@ -143,7 +165,12 @@ describe('LinkedIn API Integration', () => {
         duplicate_handling: 'create_anyway',
       };
 
-      await handleContactImport(body, capturingCreate, mockSearchByLinkedinUrl);
+      await handleContactImport(
+        body,
+        capturingCreate,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
 
       expect(capturedOptions.auto_deduplicate).toBe(false);
       expect(capturedOptions.skip_deduplication).toBe(true);
@@ -171,7 +198,8 @@ describe('LinkedIn API Integration', () => {
       const result = await handleBatchImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(result.body.data.imported).toBe(2);
@@ -186,7 +214,8 @@ describe('LinkedIn API Integration', () => {
       const result = await handleBatchImport(
         body,
         mockCreateContact,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(400);
     });
@@ -213,7 +242,8 @@ describe('LinkedIn API Integration', () => {
       const result = await handleBatchImport(
         body,
         mixedCreate,
-        mockSearchByLinkedinUrl
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
       );
       expect(result.status).toBe(200);
       expect(result.body.data.imported).toBe(2);

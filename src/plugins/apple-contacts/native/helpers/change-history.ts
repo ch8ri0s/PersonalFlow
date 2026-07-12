@@ -77,12 +77,15 @@ export async function fetchChangesWithFallback(options: {
     try {
       return await fetch(undefined);
     } catch (fallbackError) {
-      logger.error('MacContactsBridge getChanges: full resync fallback failed', {
-        error:
-          fallbackError instanceof Error
-            ? fallbackError.message
-            : String(fallbackError),
-      });
+      logger.error(
+        'MacContactsBridge getChanges: full resync fallback failed',
+        {
+          error:
+            fallbackError instanceof Error
+              ? fallbackError.message
+              : String(fallbackError),
+        }
+      );
       return emptyChanges();
     }
   }

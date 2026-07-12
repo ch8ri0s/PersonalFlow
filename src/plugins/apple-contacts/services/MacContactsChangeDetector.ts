@@ -235,7 +235,7 @@ export class MacContactsChangeDetector {
     isFullSync: boolean
   ): Promise<DetectedChange | null> {
     const syncState = await this.syncStateRepo.findByAppleId(contact.id);
-    if (!syncState || !syncState.contact_id) {
+    if (!syncState?.contact_id) {
       logger.debug('No sync state for contact, skipping', {
         apple_id: contact.id,
       });
@@ -302,7 +302,7 @@ export class MacContactsChangeDetector {
     appleId: string
   ): Promise<DetectedChange | null> {
     const syncState = await this.syncStateRepo.findByAppleId(appleId);
-    if (!syncState || !syncState.contact_id) {
+    if (!syncState?.contact_id) {
       return null;
     }
 

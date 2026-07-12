@@ -142,6 +142,40 @@ export interface SecureConfigAccess {
   ): Promise<string | undefined>;
 }
 
+/**
+ * Story 50.5 — outcome of routing a matched LinkedIn capture through the
+ * shared diff/apply reconciliation engine.
+ */
+export interface CaptureReconcileSummary {
+  /** Fields auto-applied through the diff/apply engine this call. */
+  appliedFields: string[];
+  /** Fields that disagreed with an already-stored value and were queued to the Review Inbox instead. */
+  conflictFields: string[];
+  /** Count of NEW Review Inbox suggestions created (excludes already-queued matches). */
+  queuedConflicts: number;
+  /** Fields applied successfully whose post-commit provenance observation write failed (empty on the happy path). */
+  provenanceIncompleteFields: string[];
+}
+
+/**
+ * Story 50.5 — reconciles a matched LinkedIn capture's company/job_title/
+ * location against the contact's stored values via the diff/apply engine.
+ * Plugins access this ONLY through `PluginContext.captureReconciler` — the
+ * concrete engine lives in `src/electron/services/linkedinCaptureReconcile.ts`
+ * and is off-limits to direct plugin imports (see the plugin boundary
+ * ESLint rule).
+ */
+export interface CaptureReconciliationAccess {
+  reconcileCapture(
+    contactId: string,
+    capture: Record<string, unknown>
+  ): Promise<{
+    success: boolean;
+    data?: CaptureReconcileSummary;
+    error?: string;
+  }>;
+}
+
 // ---------------------------------------------------------------------------
 // PluginContext — the unified host-injected dependency bag
 // ---------------------------------------------------------------------------
@@ -197,6 +231,13 @@ export interface PluginContext {
   readonly electron: ElectronAccess;
   /** Secure config — read-only access to encrypted OAuth credentials. */
   readonly secureConfig: SecureConfigAccess;
+  /**
+   * Story 50.5 — LinkedIn capture reconciliation through the diff/apply
+   * engine. `null` when the host hasn't wired it yet (boot-time gating,
+   * mirroring `db` / `auditLogService`'s existing pattern) — callers must
+   * fall back gracefully rather than throw.
+   */
+  readonly captureReconciler: CaptureReconciliationAccess | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -222,7 +222,9 @@ describe('AIProviderManager mode enforcement (Layer 2)', () => {
       const registry = makeRegistry({
         selectModel: vi
           .fn()
-          .mockResolvedValue(null) as unknown as LLMRegistryChatPort['selectModel'],
+          .mockResolvedValue(
+            null
+          ) as unknown as LLMRegistryChatPort['selectModel'],
       });
       mgr.setLLMRegistry(registry);
 

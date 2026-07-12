@@ -169,6 +169,7 @@ export default defineConfig({
             'tests/unit/mcp/**/*.{test,spec}.{js,ts}',
             'tests/unit/cli/**/*.{test,spec}.{js,ts}',
             'tests/unit/architecture/**/*.{test,spec}.{js,ts}',
+            'tests/unit/extension/**/*.{test,spec}.{js,ts}',
             'tests/unit/eval/**/*.{test,spec}.{js,ts}',
             'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',

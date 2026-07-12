@@ -52,6 +52,30 @@ export interface SuggestionCounts {
  */
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 
+/**
+ * Story 50.5 — approve-side counterpart of a queued
+ * `linkedin_field_conflict` suggestion (see
+ * `linkedinCaptureReconcileConflicts.ts`'s `applyConfirmedConflict`).
+ * Kept as a loosely-typed payload/result pair here (rather than importing
+ * the concrete LinkedIn types) so this shared workflow-dependencies file
+ * doesn't couple to a single plugin's engine.
+ */
+export type FieldConflictApplier = (
+  payload: Record<string, unknown>
+) => Promise<{ success: boolean; error?: string }>;
+
+/**
+ * Story 50.6 patch — broadcast a `kg:change` event after a
+ * `linkedin_field_conflict` approval mutates the graph (works_at rotation
+ * / contact-scalar update). Kept as a minimal callback (rather than
+ * importing the main-process `broadcastKgChange`) so this shared
+ * workflow-dependencies file stays free of an electron/main-process
+ * coupling — the handler wires it to `broadcastKgChange`. `undefined` when
+ * unwired (tests / non-electron callers) → the broadcast is skipped, never
+ * a hard failure.
+ */
+export type FieldConflictBroadcaster = (entityId: string) => void;
+
 export interface SuggestionApprovalDependencies {
   entityService: {
     createEntity(
@@ -70,4 +94,21 @@ export interface SuggestionApprovalDependencies {
       userId?: string;
     }): Promise<ServiceResult<Relation>>;
   };
+  /**
+   * Story 50.5 — applies a confirmed `linkedin_field_conflict`
+   * suggestion's value through the diff/apply engine instead of the
+   * generic create-entity approval path. `undefined` when the caller
+   * hasn't wired it (e.g. tests exercising unrelated suggestion types) —
+   * `SuggestionWorkflowService.executeApproval` throws (leaving the
+   * suggestion `pending`, data-safe) if a `linkedin_field_conflict`
+   * suggestion is approved without this dependency present.
+   */
+  fieldConflictApplier?: FieldConflictApplier;
+  /**
+   * Story 50.6 patch — invoked with the contact's `entity_id` after a
+   * successful `linkedin_field_conflict` approval so the renderer refreshes
+   * (project rule: every graph mutation broadcasts `kg:change`). Not called
+   * on failure. `undefined` when unwired.
+   */
+  fieldConflictBroadcaster?: FieldConflictBroadcaster;
 }

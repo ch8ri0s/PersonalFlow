@@ -32,6 +32,26 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
+import { reconcileMergeFields } from './reconcileMergeFields';
+
+/**
+ * Story 50.6 — the scalar profile fields the auto-merge reconciler is
+ * allowed to fill. This is the same set `reconcileMergeFields` was
+ * designed for (spec Open Question 2). Control-plane / relationship /
+ * array fields (`email(s)`, `phone(s)`, `notes`, `tags`, `title`,
+ * `company_id`, `video_accounts`, and any custom keys) are deliberately
+ * EXCLUDED so a stale-wins fix can never write an unintended fill for a
+ * field it was never meant to touch.
+ */
+const RECONCILE_SCALAR_FIELDS = [
+  'first_name',
+  'last_name',
+  'job_title',
+  'company',
+  'headline',
+  'location',
+  'linkedin_url',
+] as const;
 
 // Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
 // imported from `../ContactWorkflowFacade.types` (single source of truth
@@ -464,15 +484,67 @@ export class ContactCreationWorkflow {
   ): Promise<ContactCreationResult | null> {
     const mergeSpan = await this.opikStartSpan(traceId, spanName);
 
-    const mergeResult = await this.entityService.updateEntity({
-      id: bestMatchEntity.id,
-      data: { ...ctx.contactData, ...bestMatchProperties },
-      userId: ctx.userId,
-    });
+    // Story 50.6 (FR-AR8 / UU-3): explicit per-field reconcile replaces the
+    // stale-wins spread `{ ...incoming, ...stored }` (stored won every
+    // populated field, silently dropping the fresher capture value). Fills
+    // apply; conflicts are surfaced (warnings + the matched pair already in
+    // `duplicates_found`) — never dropped, never blindly overwritten.
+    // Flatten `contactData.properties` to top level like createContactEntity,
+    // guarding the spread against a non-object `properties` value.
+    const nestedProps =
+      ctx.contactData.properties &&
+      typeof ctx.contactData.properties === 'object'
+        ? (ctx.contactData.properties as Record<string, unknown>)
+        : {};
+    const flattened: Record<string, unknown> = {
+      ...nestedProps,
+      ...ctx.contactData,
+    };
+    delete flattened.properties;
+
+    // Restrict the reconciler input to the 50.6 scalar profile allowlist —
+    // the exact set reconcileMergeFields was designed for. Control-plane /
+    // relationship / array fields (email(s), phone(s), notes, tags, title,
+    // company_id, video_accounts, and any custom keys) are NOT passed in, so
+    // reconcileMergeFields can never write an unintended fill for them.
+    const incoming: Record<string, unknown> = {};
+    for (const key of RECONCILE_SCALAR_FIELDS) {
+      if (key in flattened) incoming[key] = flattened[key];
+    }
+
+    const { fills, conflicts } = reconcileMergeFields(
+      bestMatchProperties,
+      incoming
+    );
+
+    // Skip the update entirely when there is nothing to fill — an empty
+    // `properties` write is a pointless mutation (and would broadcast a
+    // no-op change downstream).
+    const mergeResult =
+      Object.keys(fills).length > 0
+        ? await this.entityService.updateEntity({
+            id: bestMatchEntity.id,
+            // Fills only: EntityUpdateService deep-merges into the stored
+            // props, so untouched fields survive and no conflicting field is
+            // overwritten.
+            data: { properties: fills },
+            userId: ctx.userId,
+          })
+        : { data: bestMatchEntity };
 
     await this.opikEndSpan(mergeSpan);
 
     if (!mergeResult.data) return null;
+
+    for (const conflict of conflicts) {
+      ctx.result.warnings.push(
+        `Auto-merge conflict on "${conflict.field}": stored "${String(
+          conflict.prior
+        )}" vs incoming "${String(
+          conflict.next
+        )}" — kept stored value, review required`
+      );
+    }
 
     ctx.result.contact = mergeResult.data;
     ctx.result.was_merged = true;

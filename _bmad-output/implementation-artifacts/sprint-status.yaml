@@ -517,7 +517,7 @@ development_status:
 
   # Epic 55: Freshness Cockpit (6 stories)
   epic-55: in-progress
-  55-1-last-verified-at-a-real-verification-timestamp: ready-for-dev
+  55-1-last-verified-at-a-real-verification-timestamp: review
   55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: ready-for-dev
   55-3-staleness-everywhere-it-matters: ready-for-dev
   55-4-interaction-timestamps-from-gmail-and-calendar: ready-for-dev

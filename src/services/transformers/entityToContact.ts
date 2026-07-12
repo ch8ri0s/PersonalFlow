@@ -74,6 +74,8 @@ interface Contact {
   userId?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Story 55.1: last real verification event; null = never verified. */
+  lastVerifiedAt?: string | null;
   emails?: ContactEmail[];
   phones?: ContactPhone[];
 }
@@ -160,6 +162,10 @@ export async function transformEntityToContact(
     userId: properties.user_id || null,
     createdAt: entity.created_at || new Date().toISOString(),
     updatedAt: entity.updated_at || new Date().toISOString(),
+    // Story 55.1: verification timestamp (audit column, not a property).
+    // null = never verified — the whole point is that it stays independent
+    // of updatedAt.
+    lastVerifiedAt: entity.last_verified_at ?? null,
   };
 
   // Transform emails from snake_case to camelCase

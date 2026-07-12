@@ -110,6 +110,7 @@ interface MockDeps {
   updateEntity: ReturnType<typeof vi.fn>;
   getEntity: ReturnType<typeof vi.fn>;
   observationCreate: ReturnType<typeof vi.fn>;
+  markVerified: ReturnType<typeof vi.fn>;
 }
 
 function makeMockDeps(contactProps: Record<string, unknown> = {}): MockDeps {
@@ -136,11 +137,16 @@ function makeMockDeps(contactProps: Record<string, unknown> = {}): MockDeps {
       is_current: 1,
     },
   });
+  const markVerified = vi.fn().mockResolvedValue({
+    success: true,
+    data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
+  });
   const entityService: EntityWriteServiceLike = {
     getEntity,
     createEntity: vi.fn(),
     queryEntities: vi.fn(),
     updateEntity,
+    markVerified,
   };
   const relationService: RelationshipServiceLike = {
     getContactRelations: vi.fn(),
@@ -167,6 +173,7 @@ function makeMockDeps(contactProps: Record<string, unknown> = {}): MockDeps {
     updateEntity,
     getEntity,
     observationCreate,
+    markVerified,
   };
 }
 
@@ -277,6 +284,62 @@ describe('applyProfileDiff — Story 44.4 contact-scalar branches', () => {
     expect(mock.observationCreate).toHaveBeenCalledTimes(1);
     const [observationArg] = mock.observationCreate.mock.calls[0];
     expect(observationArg.observation_type).toBe('linkedin_diff_checked');
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────
+// Story 55.1 — last_verified_at stamp (both check and apply paths)
+// ─────────────────────────────────────────────────────────────────────
+
+describe('applyProfileDiff — Story 55.1 last_verified_at stamp', () => {
+  let mock: MockDeps;
+
+  beforeEach(() => {
+    mock = makeMockDeps({ headline: 'Old headline', location: 'Old city' });
+  });
+
+  it('stamps last_verified_at on the no-change "checked" path', async () => {
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    // A profile checked with no changes still counts as verified.
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+    expect(mock.markVerified).toHaveBeenCalledWith(
+      'contact-123',
+      expect.any(String)
+    );
+  });
+
+  it('stamps last_verified_at on an applied contact-scalar change', async () => {
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyHeadline: 'New headline' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(true);
+    expect(mock.markVerified).toHaveBeenCalledTimes(1);
+    expect(mock.markVerified).toHaveBeenCalledWith(
+      'contact-123',
+      expect.any(String)
+    );
+  });
+
+  it('does NOT stamp when the apply fails before completion (contact not found)', async () => {
+    mock.getEntity.mockResolvedValueOnce({
+      success: false,
+      error: 'not found',
+    });
+
+    const result = await applyProfileDiff(
+      { contactId: 'contact-123', applyHeadline: 'New headline' },
+      mock.deps
+    );
+
+    expect(result.success).toBe(false);
+    expect(mock.markVerified).not.toHaveBeenCalled();
   });
 });
 

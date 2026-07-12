@@ -170,6 +170,10 @@ export interface Contact extends TrackedEntity {
   lastContacted?: string | null;
   lastContactedAt?: string | null;
 
+  // Freshness (Story 55.1): last real verification event; null = never verified.
+  // Distinct from updatedAt ("last touched") on TrackedEntity.
+  lastVerifiedAt?: string | null;
+
   // Last interaction (Story 3-4)
   lastInteraction?: {
     date: string | null;

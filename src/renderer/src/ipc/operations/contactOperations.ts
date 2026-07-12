@@ -601,6 +601,14 @@ export interface ContactEntityOperations {
   }) => Promise<ServiceResult<Contact>>;
 
   /**
+   * Story 55.1: mark a contact verified — stamps last_verified_at without
+   * changing any field. Uses: window.kg.entity.markVerified
+   */
+  markVerified: (params: {
+    id: string;
+  }) => Promise<ServiceResult<{ lastVerifiedAt: string }>>;
+
+  /**
    * Delete a contact entity
    * Uses: window.kg.entity.delete
    */

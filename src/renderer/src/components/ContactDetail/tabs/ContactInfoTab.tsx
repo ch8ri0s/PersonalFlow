@@ -13,7 +13,7 @@
  * Note: Employment history has been moved to the Company tab (007-employment-notes-refactor)
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, FileText, Briefcase } from 'lucide-react';
 import { ContactMethodsList } from '../../ContactMethods';
@@ -22,6 +22,9 @@ import { EntityInfoField } from '../../shared/EntityInfoField';
 import { EntityInfoSection } from '../../shared/EntityInfoSection';
 import { EntityMetadataCard } from '../../shared/EntityMetadataCard';
 import { useContactInlineEdit } from '../../../hooks/contacts/useContactInlineEdit';
+import { useToast } from '../../../hooks/app/useToast';
+import { contactEntityClient } from '../../../ipc/clients';
+import { logger } from '../../../utils/logger';
 import type { Contact } from '../../../types/domain/contact';
 
 interface ContactInfoTabProps {
@@ -44,12 +47,43 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
   onTagsChange,
 }) => {
   const { t } = useTranslation();
+  const toast = useToast();
+  const [isVerifying, setIsVerifying] = useState(false);
 
   // Initialize inline edit hook for field updates
   const { updateField } = useContactInlineEdit({
     contact,
     setContact,
   });
+
+  // Story 55.1: explicit "mark verified" — stamps last_verified_at without
+  // changing any field. Updates local state so the UI reflects the new
+  // freshness immediately; the backend also broadcasts kg:change for other
+  // open views.
+  const handleMarkVerified = useCallback(async () => {
+    setIsVerifying(true);
+    try {
+      const result = await contactEntityClient.markVerified({ id: contactId });
+      if (result.success && result.data) {
+        const { lastVerifiedAt } = result.data;
+        setContact((prev) => (prev ? { ...prev, lastVerifiedAt } : prev));
+        toast.success(
+          t('contacts.markVerifiedSuccess', 'Contact marked as verified')
+        );
+      } else {
+        toast.error(
+          t('contacts.markVerifiedError', 'Could not mark contact verified')
+        );
+      }
+    } catch (error) {
+      logger.error('Failed to mark contact verified', error as Error);
+      toast.error(
+        t('contacts.markVerifiedError', 'Could not mark contact verified')
+      );
+    } finally {
+      setIsVerifying(false);
+    }
+  }, [contactId, setContact, toast, t]);
 
   const handleTagsChange = useCallback(
     (newTags: string[]) => {
@@ -136,6 +170,9 @@ export const ContactInfoTab: React.FC<ContactInfoTabProps> = ({
       <EntityMetadataCard
         createdAt={contact.createdAt}
         updatedAt={contact.updatedAt}
+        lastVerifiedAt={contact.lastVerifiedAt}
+        onMarkVerified={handleMarkVerified}
+        isVerifying={isVerifying}
         data-testid="contact-metadata-card"
       />
     </div>

@@ -87,6 +87,42 @@ describe('transformEntityToContact', () => {
       expect(contact).not.toHaveProperty('last_contacted');
     });
 
+    it('maps last_verified_at (audit column) to lastVerifiedAt (Story 55.1 AC7)', async () => {
+      const entity: Entity = {
+        id: 'contact-lv',
+        type: 'Contact',
+        name: 'Verified Vera',
+        properties: { first_name: 'Vera', last_name: 'Verified' },
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-06-01T00:00:00Z',
+        last_verified_at: '2024-05-15T09:00:00Z',
+        is_current: 1,
+        confidence: 1.0,
+      };
+
+      const contact = await transformEntityToContact(entity, createMockDb());
+
+      expect(contact.lastVerifiedAt).toBe('2024-05-15T09:00:00Z');
+      expect(contact).not.toHaveProperty('last_verified_at');
+    });
+
+    it('surfaces lastVerifiedAt as null when never verified (Story 55.1)', async () => {
+      const entity: Entity = {
+        id: 'contact-nv',
+        type: 'Contact',
+        name: 'Never Verified',
+        properties: { first_name: 'Nora' },
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-06-01T00:00:00Z',
+        is_current: 1,
+        confidence: 1.0,
+      };
+
+      const contact = await transformEntityToContact(entity, createMockDb());
+
+      expect(contact.lastVerifiedAt).toBeNull();
+    });
+
     it('should handle missing properties gracefully', async () => {
       const entity: Entity = {
         id: 'contact-456',

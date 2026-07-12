@@ -69,6 +69,14 @@ export interface Entity {
   deleted_at: string | null;
   created_by?: string;
   updated_by?: string;
+  /**
+   * Story 55.1: timestamp of the last real verification event (LinkedIn
+   * embedded-tab check/apply, capture apply, explicit "mark verified").
+   * Moves independently of `updated_at` — a generic edit MUST NOT touch it.
+   * Deliberately NOT part of `EntityUpdateData`: the only writer is the
+   * dedicated `markVerified` path, never the generic update allowlist.
+   */
+  last_verified_at?: string;
 }
 
 export interface EntityCreateData {

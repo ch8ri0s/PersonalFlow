@@ -15,16 +15,20 @@ export class RelationDatabaseHelper {
     relation: Relation,
     properties: Record<string, any>
   ): void {
+    // `valid_from` is intentionally NOT written: it was always bound to `null`
+    // (never a real value) and Story 56.1 / ADR-015 dropped the dead column.
+    // `valid_to` is a live tombstone column (set by endRelation/deleteRelation),
+    // so a new relation starts with `valid_to = null` (still current).
     const stmt = prepare(`
       INSERT INTO relations (
         id, from_entity_id, to_entity_id, relation_type, properties,
         confidence, source,
-        is_current, valid_from, valid_to,
+        is_current, valid_to,
         created_at, updated_at, created_by
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?,
-        ?, ?, ?,
+        ?, ?,
         ?, ?, ?
       )
     `);
@@ -38,7 +42,6 @@ export class RelationDatabaseHelper {
       relation.confidence,
       relation.source,
       1,
-      null,
       null,
       relation.created_at?.toISOString() || new Date().toISOString(),
       relation.updated_at?.toISOString() || new Date().toISOString(),

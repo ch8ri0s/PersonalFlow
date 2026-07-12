@@ -1,6 +1,6 @@
 # Story 56.1: Temporal Columns Decided and Enforced
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -171,10 +171,57 @@ Files to UPDATE (only if real columns chosen — Task 4):
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Opus 4.8 (1M context) — BMAD dev-auto.
 
 ### Debug Log References
 
+- Empirical audit CORRECTED the story/review premise: `entities.valid_to` is NOT
+  dead in this codebase — it is written by `EntityLifecycleService.softDelete`
+  (`:74`), `EntityBatchService` (`:380`/`:393`), and matched in
+  `restore` (`WHERE ... valid_to = ?`, `:218`). Only `entities.valid_from` and
+  `relations.valid_from` are genuinely dead. Kept `valid_to` (both tables) and
+  `relations.is_current`.
+- SQLite probe (bundled `better-sqlite3-multiple-ciphers`, v3.51.3): `ALTER TABLE
+... ADD COLUMN ... STORED` is REJECTED ("cannot add a STORED column"). Switched
+  the generated columns to `VIRTUAL` (the repo's existing precedent —
+  `entities.email_extracted`), which is addable via ALTER and indexable. Verified
+  `EXPLAIN QUERY PLAN` uses the new index on a selective range.
+- Dropping `relations.valid_from` required removing it from the live INSERT column
+  list (`RelationDatabaseHelper.insertRelationToDatabase`) and the `r.valid_from`
+  read in `NetworkCTEQueryBuilder.getRelationFields` (→ `NULL as valid_from`), plus
+  the dead `buildEntityHistoryQuery` ORDER BY (→ `created_at`) and its order-field
+  allow-list entry in `SearchQueryBuilder`.
+
 ### Completion Notes List
 
+- ADR-015 authored in `docs/architecture-decisions/` (the actual ADR dir; spec
+  guessed `docs/adr/`). Next number is 015 (latest committed is ADR-014).
+- Decision: DROP `entities.valid_from` + `relations.valid_from`; KEEP all
+  `valid_to`/`is_current`; add VIRTUAL generated `works_at_start_date`/
+  `works_at_end_date` + partial range index `idx_relations_employment_dates`;
+  `properties` JSON stays canonical. `relations.valid_from` resolved as DROP.
+- Generated columns need NO backfill and NO write-path change (Task 4 skipped) —
+  they derive from `properties` JSON. AC4 row-count assertion + AC5 EXPLAIN QUERY
+  PLAN test both pass.
+- Guardrail = architecture test (AC7 preferred Option a):
+  `tests/unit/database/no-dead-columns.test.ts`.
+- Gates: typecheck PASS; lint PASS for all touched files (pre-existing unrelated
+  lint error in `mergeAggregationRuleTap.ts` from Story 52.2 base — NOT touched);
+  migration up/down + backfill + EXPLAIN + guardrail + employment/relationship
+  regression suites all green.
+
 ### File List
+
+Created:
+
+- `docs/architecture-decisions/ADR-015-employment-temporality-and-dead-columns.md`
+- `src/database/migrations/20260712000000-promote-employment-temporality.ts`
+- `tests/integration/migrations/promote-employment-temporality.test.ts`
+- `tests/unit/database/no-dead-columns.test.ts`
+
+Modified:
+
+- `src/services/kg/relationship/helpers/RelationDatabaseHelper.ts` (drop `valid_from` from INSERT)
+- `src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts` (`r.valid_from` → `NULL as valid_from`)
+- `src/services/kg/search/SearchQueryBuilder.ts` (dead history query ORDER BY → `created_at`; drop `valid_from` order-field)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (status → review)

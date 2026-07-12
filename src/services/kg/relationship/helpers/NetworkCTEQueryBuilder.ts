@@ -129,7 +129,7 @@ function getRelationFields(): string {
           r.properties as props,
           r.confidence as confidence,
           r.source as source,
-          r.valid_from as valid_from,
+          NULL as valid_from,
           r.valid_to as valid_to,
           r.is_current as is_current,
           r.created_at as created_at,

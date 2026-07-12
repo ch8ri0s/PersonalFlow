@@ -216,3 +216,23 @@ Modified:
 
 - [x] [Review][Defer] Rollback proven only by a pass-through mock [tests/unit/electron/services/linkedinCaptureReconcile.test.ts] — deferred, test-strengthening: the atomicity design is correct (one `withTransaction` wraps fills + conflict-queue), but the unit rollback test uses `withTransaction: async (fn) => fn()`, so it proves error propagation, not real DB rollback. An integration test with a real `TransactionManager` would prove atomicity end-to-end.
 - [x] [Review][Defer] Residual update runs in a separate transaction [src/plugins/linkedin/server/linkedinImportRouting.ts] — deferred, by-design (AC8 scopes the reconcile only): after `reconcileCapture` commits, the residual `updateContact` (emails/phones) is a separate transaction; a failure there leaves engine-managed fields applied but email/phone additions missing. Worth documenting the partial-failure behavior.
+
+## Review Triage Log
+
+### 2026-07-12 — Review pass (bmad-dev-auto stack rescue, shared across 50.4/50.5/50.6)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 9: (high 0, medium 4, low 5)
+- defer: 5: (high 0, medium 1, low 4)
+- reject: 13
+- addressed_findings:
+  - `[medium]` `[patch]` conflict idempotency scan now entity-scoped in SQL (was 200-cap cross-contact scan → re-queue risk)
+  - `[medium]` `[patch]` provenance observations flushed+awaited after commit; failures loud + surfaced via provenanceIncompleteFields (was fire-and-forget inside tx)
+  - `[medium]` `[patch]` applyAutoMerge reconciler input allowlisted to scalar profile fields (control-plane keys leaked as fills); empty-fills skip updateEntity; non-object properties spread guarded
+  - `[medium]` `[patch]` approveFieldConflict now broadcasts kg:change (project rule: every graph mutation broadcasts)
+  - `[low]` `[patch]` popup: double-submit guard, result.data null guards, sendMessage-undefined guard, stale update-mode cleared after success
+  - `[low]` `[patch]` ReconcileCaptureFn captureData typed (was any)
+  - `[low]` `[patch]` reconcileCapture null-entity guard (soft-deleted contact no longer converts conflicts to blind fills)
+  - `[low]` `[patch]` classifyDiffEntries stored-side trim (defensive; upstream already trims both sides)
+  - Deferred: reads-outside-tx TOCTOU window (rare, single-writer desktop); real-chain integration test for approveFieldConflict nested tx; popup URL-edit vs dedup-key product question; third copy of stored-scalar read logic; /check network-error UX (silent create-mode degrade)

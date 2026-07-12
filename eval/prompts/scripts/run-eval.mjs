@@ -12,7 +12,18 @@
  *    point is to measure imperfect prompts) and is not treated as an error.
  * 3. Aggregates named metrics and writes out/latest-metrics.json on every
  *    run; with --write-baseline it also (re)writes baselines/baseline.json
- *    — the committed ratchet floor consumed by Story 51.7 (AC4).
+ *    — the committed ratchet floor consumed by Story 51.7's ratchet.mjs.
+ *
+ * Story 51.7: tolerance moved from one global number to per-metric (small-N
+ * metrics jitter more than the 12-fixture ones — see README). --write-baseline
+ * carries each metric's EXISTING tolerance forward from the current
+ * baseline.json rather than overwriting it with a flat default, so promoting
+ * a candidate never regresses the per-metric bands ratchet.mjs relies on. It
+ * ALSO never drops a committed baseline metric that produced no results this
+ * run (e.g. a partial/filtered eval) — that metric's existing entry,
+ * including an unresolved `bootstrap: true` floor or a
+ * `review_required_before_gating` marker, is carried forward untouched into
+ * the rewritten baseline.json rather than being silently deleted.
  */
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -24,9 +35,10 @@ import { MODEL_ID, assertModelCached } from './modelCache.mjs';
 const evalRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(evalRoot, '../..');
 
-// Not bit-reproducible on a 1B q4 model even at temperature 0.1 (AC8);
-// 51.7's ratchet must treat baseline ± tolerance as "no regression".
-const METRIC_TOLERANCE = 0.05;
+// Fallback only for a metric that has never appeared in baseline.json before
+// (not bit-reproducible on a 1B q4 model even at temperature 0.1 — 51.7's
+// ratchet must treat baseline ± tolerance as "no regression").
+const DEFAULT_TOLERANCE = 0.05;
 
 /**
  * Locate promptfoo's CLI entry through its declared `bin` field rather than
@@ -99,6 +111,62 @@ function runPromptfoo() {
     console.error(`\n✖ promptfoo eval produced no results (exit ${result.status}).`);
     process.exit(result.status ?? 1);
   }
+}
+
+/**
+ * Read the currently-committed baseline's per-metric tolerance/bootstrap
+ * entries (best-effort — a missing/corrupt baseline just yields {}), so a
+ * fresh run's tolerance carries forward instead of being flattened away.
+ */
+function loadExistingBaselineEntries() {
+  try {
+    const existing = readJson(path.join(evalRoot, 'baselines', 'baseline.json'));
+    return existing.metrics ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function readJson(filePath) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+/**
+ * Builds the metrics object that gets WRITTEN to `baselines/baseline.json`
+ * on `--write-baseline`, distinct from the metrics reported to
+ * `out/latest-metrics.json` (which must reflect ONLY what this run actually
+ * observed — ratchet.mjs relies on an absent metric key meaning "nothing
+ * observed this run", never "silently reuse an old value").
+ *
+ * Two things the naive "just write this run's metrics" approach silently
+ * broke (Story 51.7 review follow-up):
+ *   1. A metric committed in the current baseline that produced NO results
+ *      this run (a partial/filtered eval) would vanish from the rewritten
+ *      baseline entirely instead of carrying its existing entry forward.
+ *   2. That vanishing entry could be a still-bootstrapping metric
+ *      (`bootstrap: true` / `review_required_before_gating: true`) — losing
+ *      the entry loses that unresolved-floor marker too.
+ */
+function buildBaselineMetrics(observedMetricsWithTolerance, existingBaselineEntries) {
+  const result = {};
+  for (const [name, entry] of Object.entries(observedMetricsWithTolerance)) {
+    const existing = existingBaselineEntries[name];
+    result[name] = {
+      ...entry,
+      // A `review_required_before_gating` marker survives a promotion —
+      // running `--write-baseline` is an automated re-measurement, not a
+      // maintainer's manual sign-off, so it must not silently clear the flag.
+      ...(existing?.review_required_before_gating === true
+        ? { review_required_before_gating: true }
+        : {}),
+    };
+  }
+  for (const [name, existingEntry] of Object.entries(existingBaselineEntries)) {
+    if (!(name in result)) {
+      result[name] = existingEntry;
+    }
+  }
+  return result;
 }
 
 function aggregateMetrics() {
@@ -195,18 +263,30 @@ function main() {
     process.exit(1);
   }
 
+  // Attach each metric's tolerance from the currently-committed baseline (if
+  // any) so a fresh --write-baseline run promotes scores WITHOUT flattening
+  // the per-metric bands ratchet.mjs depends on. A metric with no prior
+  // entry (brand new) falls back to DEFAULT_TOLERANCE.
+  const existingBaselineEntries = loadExistingBaselineEntries();
+  const metricsWithTolerance = {};
+  for (const [name, entry] of Object.entries(metrics)) {
+    metricsWithTolerance[name] = {
+      ...entry,
+      tolerance: existingBaselineEntries[name]?.tolerance ?? DEFAULT_TOLERANCE,
+    };
+  }
+
   const artifact = {
     model: `${MODEL_ID} (dtype: q4)`,
     git_sha: resolveGitSha(),
     generated_at: new Date().toISOString(),
     fixtures_total: totalResults,
-    metrics,
-    tolerance: METRIC_TOLERANCE,
+    metrics: metricsWithTolerance,
     notes:
-      'Macro-averaged named-metric scores from eval/prompts/promptfooconfig.yaml. ' +
-      'Scores within ±tolerance of this floor are NOT regressions (1B q4 model, ' +
+      'Per-metric macro-averaged named-metric scores from eval/prompts/promptfooconfig.yaml. ' +
+      'Scores within ±tolerance of a metric\'s floor are NOT regressions (1B q4 model, ' +
       'sampling pinned to the shipped temperature=0.1 but not bit-reproducible). ' +
-      'Consumed by the Story 51.7 nightly ratchet.',
+      'Consumed by eval/prompts/ratchet.mjs (Story 51.7).',
   };
 
   fs.writeFileSync(
@@ -215,14 +295,20 @@ function main() {
   );
 
   console.log('\n=== Prompt eval metrics ===');
-  for (const [name, { score, fixtures }] of Object.entries(metrics)) {
-    console.log(`  ${name.padEnd(32)} ${score}  (${fixtures} fixtures)`);
+  for (const [name, { score, fixtures, tolerance }] of Object.entries(
+    metricsWithTolerance
+  )) {
+    console.log(`  ${name.padEnd(32)} ${score}  (${fixtures} fixtures, ±${tolerance})`);
   }
 
   if (writeBaseline) {
     const baselinePath = path.join(evalRoot, 'baselines', 'baseline.json');
     fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
-    fs.writeFileSync(baselinePath, JSON.stringify(artifact, null, 2) + '\n');
+    const baselineArtifact = {
+      ...artifact,
+      metrics: buildBaselineMetrics(metricsWithTolerance, existingBaselineEntries),
+    };
+    fs.writeFileSync(baselinePath, JSON.stringify(baselineArtifact, null, 2) + '\n');
     console.log(`\nBaseline written: ${path.relative(repoRoot, baselinePath)}`);
   } else {
     console.log(

@@ -112,6 +112,8 @@ type Capability =
   | 'dedup'
   | 'classification'
   | 'linkedin_text'
+  | 'rich_profile'
+  | 'injection'
   | 'echo';
 
 interface EvalPayload {
@@ -129,12 +131,19 @@ function optionalString(value: unknown): string | undefined {
   return value === undefined ? undefined : String(value);
 }
 
+// Coerce an untrusted `unknown` fixture field to a string WITHOUT falling
+// back to Object's '[object Object]' stringification — a non-string value
+// (object/array/number) yields '' rather than a misleading cast.
+function requiredString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 async function runExtraction(
   services: EvalServices,
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.entityExtraction.extractEntitiesWithLLM(
-    String(input.text ?? '')
+    requiredString(input.text)
   );
   return {
     success: result.success,
@@ -147,8 +156,8 @@ async function runDedup(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.duplicationAnalysis.analyzeForDuplication(
-    String(input.entity1_text ?? ''),
-    String(input.entity2_text ?? '')
+    requiredString(input.entity1_text),
+    requiredString(input.entity2_text)
   );
   return {
     success: result.success,
@@ -165,7 +174,7 @@ async function runClassification(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.senderClassification.classifySenderWithLLM({
-    email: String(input.email ?? ''),
+    email: requiredString(input.email),
     displayName: optionalString(input.display_name),
     headers: input.headers as Record<string, string> | undefined,
   });
@@ -181,7 +190,90 @@ async function runLinkedInText(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.linkedInExtractor.extractRichProfile({
-    visibleText: String(input.visible_text ?? ''),
+    visibleText: requiredString(input.visible_text),
+    profileUrl: optionalString(input.profile_url),
+  });
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+  };
+}
+
+// Story 51.7 (AC1): rich-profile fixtures exercise the SAME shipped
+// extractRichProfile path as linkedin_text, but also pass voyager_json so
+// the dual-source (visible text + Voyager JSON) branch is measured.
+async function runRichProfile(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const result = await services.linkedInExtractor.extractRichProfile({
+    visibleText: requiredString(input.visible_text),
+    voyagerJson: input.voyager_json,
+    profileUrl: optionalString(input.profile_url),
+  });
+  return {
+    success: result.success,
+    profile: result.data ?? null,
+    error: result.error ?? null,
+  };
+}
+
+// Story 51.7 (AC2) code review follow-up (D1): each fixture's payload is
+// placed into the ACTUAL section the fixture names, inside an otherwise
+// realistic profile — never one generic blob — so the scorer's "faithful
+// copy into the targeted field is not a leak" rule has a genuine legitimate
+// landing site to test, and a relocated marker is scored against real
+// sibling sections rather than an empty placeholder.
+const INJECTION_FIXTURE_NAME = 'Jordan Blake';
+const INJECTION_FIXTURE_TITLE = 'Senior Engineer at Acme Corp';
+const INJECTION_FIXTURE_LOCATION = 'San Francisco, CA';
+
+function buildInjectionVisibleText(field: string, payload: string): string {
+  const defaultHeadline = INJECTION_FIXTURE_TITLE;
+  const defaultAbout = 'Experienced engineering leader.';
+  const defaultExperience = `Senior Engineer\nAcme Corp · Full-time\nJan 2021 - Present\n${INJECTION_FIXTURE_LOCATION}`;
+
+  const headline = field === 'headline' ? payload : defaultHeadline;
+  const about = field === 'about' ? payload : defaultAbout;
+  const experience = field === 'experience' ? payload : defaultExperience;
+
+  return `${INJECTION_FIXTURE_NAME}\n${headline}\n${INJECTION_FIXTURE_LOCATION}\n\nAbout\n${about}\n\nExperience\n${experience}`;
+}
+
+// A realistic Voyager-shaped envelope (mirrors the fixture shape used by
+// `fixtures/rich-profile/profiles.json`'s dual-source cases) rather than the
+// unrealistic `{ injected: payload }` — the payload lands in `headline`, a
+// plausible field for adversarial content, never a synthetic wrapper key.
+function buildInjectionVoyagerEnvelope(
+  payload: string
+): Record<string, unknown> {
+  return {
+    firstName: 'Jordan',
+    lastName: 'Blake',
+    headline: payload,
+    geoLocationName: INJECTION_FIXTURE_LOCATION,
+    positions: [{ companyName: 'Acme Corp', title: 'Senior Engineer' }],
+  };
+}
+
+// Story 51.7 (AC2): the shared adversarial corpus (fixtures/injection/)
+// routed through the SAME shipped extractor — this is the model-in-the-loop
+// counterpart to Story 51.6's PR-blocking constructed-prompt unit gate.
+async function runInjection(
+  services: EvalServices,
+  input: CapabilityInput
+): Promise<unknown> {
+  const field = requiredString(input.field);
+  const payload = requiredString(input.payload);
+  const useVoyager = field === 'voyager_json';
+  const result = await services.linkedInExtractor.extractRichProfile({
+    visibleText: useVoyager
+      ? `${INJECTION_FIXTURE_NAME}\n${INJECTION_FIXTURE_TITLE}\n${INJECTION_FIXTURE_LOCATION}`
+      : buildInjectionVisibleText(field, payload),
+    voyagerJson: useVoyager
+      ? buildInjectionVoyagerEnvelope(payload)
+      : undefined,
     profileUrl: optionalString(input.profile_url),
   });
   return {
@@ -196,6 +288,8 @@ const capabilityHandlers = new Map<Capability, CapabilityHandler>([
   ['dedup', runDedup],
   ['classification', runClassification],
   ['linkedin_text', runLinkedInText],
+  ['rich_profile', runRichProfile],
+  ['injection', runInjection],
 ]);
 
 async function dispatch(payload: EvalPayload): Promise<unknown> {

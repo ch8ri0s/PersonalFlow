@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-12 # epic-50 stack-tip rescue: 50.2+50.3 (dev-reconciled) merged under 50.4–50.6 → all review
+last_updated: 2026-07-12 # epic 51 code review complete — 51.7 findings resolved (1 decision + 11 patches), story done
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -483,7 +483,7 @@ development_status:
   51-4-dedup-prompt-json-contract-with-few-shot-exemplars: done
   51-5-non-destructive-sanitizer-and-untrusted-content-isolation: review
   51-6-live-prompt-injection-test-suite-in-ci: review
-  51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: ready-for-dev
+  51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: done
   epic-51-retrospective: optional
 
   # Epic 52: One Person, Many Sources — Non-Destructive Identity (7 stories)

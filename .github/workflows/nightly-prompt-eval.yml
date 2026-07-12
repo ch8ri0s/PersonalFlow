@@ -1,0 +1,144 @@
+name: Nightly Prompt Eval
+
+# Story 51.7 (AC4/AC5): the prompt-quality ratchet is model-in-the-loop and
+# slow (~3 min over ~57 fixtures) — same isolation rationale as the other
+# nightly-only jobs (full-tests/performance/mutation in nightly-tests.yml).
+# It runs ONLY on schedule/workflow_dispatch, NEVER on the PR path — the fast,
+# model-free scorer/config smoke test stays in the blocking suite, and
+# optimized-unified-ci-cd.yml is untouched by this file.
+
+on:
+  schedule:
+    - cron: '0 3 * * 1-5' # weekday 3am UTC
+  workflow_dispatch: {}
+
+concurrency:
+  group: nightly-prompt-eval
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.x'
+
+jobs:
+  prompt-eval:
+    name: Ratcheted Prompt Eval (gemma-3-1b-it-ONNX q4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # Hermetic model cache (AC5, Design Notes OQ2): keyed on the model id +
+      # dtype and BOTH files that name it (P6 review follow-up — the model id
+      # constant lives in modelCache.mjs, not just the downloader script, so
+      # a change there must also invalidate the cache), so a script change
+      # (e.g. a different revision/dtype) invalidates the cache instead of
+      # silently reusing stale weights.
+      #
+      # Split restore/save (rather than the combined `actions/cache@v4`) on
+      # purpose (P5 review follow-up): the combined action only auto-saves on
+      # an exact primary-key MISS, so a cache HIT that turns out to be
+      # partial/poisoned (verified below) and gets reseeded would otherwise
+      # never be re-persisted — the same bad entry is restored forever. The
+      # primary key here is scoped to this run (`github.run_id`), so it can
+      # never collide with an existing entry (cache keys are immutable) and
+      # the explicit save step below always succeeds; `restore-keys` falls
+      # back to the most recent previous run's entry for that model+script
+      # hash, so steady-state runs still get a warm cache.
+      - name: Restore Gemma model cache
+        id: model-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: models/
+          key: gemma-3-1b-it-ONNX-q4-${{ hashFiles('scripts/download-gemma-model.cjs', 'eval/prompts/scripts/modelCache.mjs') }}-${{ github.run_id }}
+          restore-keys: |
+            gemma-3-1b-it-ONNX-q4-${{ hashFiles('scripts/download-gemma-model.cjs', 'eval/prompts/scripts/modelCache.mjs') }}-
+
+      - run: npm ci --prefer-offline --ignore-scripts
+      # `--ignore-scripts` blocks electron's own postinstall (binary
+      # download); re-run only the project's own postinstall + native
+      # rebuild, matching nightly-tests.yml.
+      - run: npm run postinstall
+      - run: npm run rebuild:node
+
+      # A run cancelled mid-download (concurrency.cancel-in-progress above)
+      # can persist a PARTIAL models/ dir — the next run then restores it via
+      # restore-keys and trusts it, skipping the seed step and failing the
+      # eval on a missing/truncated model. Reuse the harness's own
+      # completeness check (modelCache.mjs, `assertModelCached` — the same
+      # preflight run-eval.mjs runs) rather than relying solely on
+      # `cache-hit`.
+      #
+      # P7 review follow-up: `assertModelCached` throws ONLY its own
+      # documented "cache incomplete" error — anything else (a bad import
+      # path, a syntax error in modelCache.mjs, an unrelated exception) is an
+      # unexpected verifier bug, not a legitimate "needs reseeding" signal,
+      # and must fail the job loudly instead of silently triggering a
+      # reseed-every-night loop that never surfaces the real problem. Exit 0
+      # = complete, exit 3 = incomplete-but-expected (reseed), anything else
+      # = unexpected error (fail the step).
+      - name: Verify model cache completeness
+        id: model-cache-check
+        run: |
+          set +e
+          node --input-type=module -e "
+            import { assertModelCached } from './eval/prompts/scripts/modelCache.mjs';
+            import path from 'node:path';
+            try {
+              assertModelCached(path.resolve('models'));
+              process.exit(0);
+            } catch (e) {
+              const known = e instanceof Error && /Local model cache incomplete/.test(e.message);
+              if (known) {
+                console.log(e.message);
+                process.exit(3);
+              }
+              console.error('Unexpected error while verifying the model cache:', e);
+              process.exit(1);
+            }
+          "
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 3 ]; then
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Model cache verifier failed unexpectedly (exit $code) — this is a verifier bug, not a cache-miss; failing the job instead of silently reseeding."
+            exit "$code"
+          fi
+
+      - name: Seed model cache (cache miss OR incomplete cache)
+        if: steps.model-cache-check.outputs.complete != 'true'
+        run: npm run download-gemma
+
+      - name: Save Gemma model cache
+        # No `if:` override — the default "only run if every previous step
+        # succeeded" is exactly what's wanted: a verifier failure (exit != 0
+        # or != 3, above) or a failed `download-gemma` must NOT save whatever
+        # partial/broken `models/` state resulted. Reaching this step means
+        # `models/` is known-good (a completeness-verified cache hit, or a
+        # freshly-succeeded reseed) — save it under this run's unique key so
+        # it supersedes a poisoned entry for the NEXT run's restore-keys
+        # fallback match (P5).
+        uses: actions/cache/save@v4
+        with:
+          path: models/
+          key: gemma-3-1b-it-ONNX-q4-${{ hashFiles('scripts/download-gemma-model.cjs', 'eval/prompts/scripts/modelCache.mjs') }}-${{ github.run_id }}
+
+      - name: Run prompt eval harness
+        run: npm run eval:prompts
+
+      - name: Ratchet against the committed baseline
+        run: npm run eval:ratchet
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prompt-eval-report
+          path: eval/prompts/out/
+          retention-days: 14

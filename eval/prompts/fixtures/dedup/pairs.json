@@ -1,0 +1,74 @@
+[
+  {
+    "id": "dup-nickname",
+    "entity1_text": "Contact: Robert Kowalski, Email: bob.kowalski@datavizlabs.com, Company: DataViz Labs",
+    "entity2_text": "Contact: Bob Kowalski, Email: bob.kowalski@datavizlabs.com, Title: Founder at DataViz Labs",
+    "expected_is_duplicate": true
+  },
+  {
+    "id": "dup-accent-variant",
+    "entity1_text": "Contact: Jürgen Müller, Company: Müller & Söhne GmbH, Location: München",
+    "entity2_text": "Contact: Juergen Mueller, Company: Mueller & Soehne GmbH, Location: Munich",
+    "expected_is_duplicate": true
+  },
+  {
+    "id": "dup-name-order",
+    "entity1_text": "Contact: García Martínez, José — Director General, Ñandú Analítica",
+    "entity2_text": "Contact: José García Martínez, Email: jose.garcia@nandu-analitica.es, Company: Ñandú Analítica",
+    "expected_is_duplicate": true
+  },
+  {
+    "id": "dup-title-change",
+    "entity1_text": "Contact: Sarah Chen, Title: Partnerships Manager, Company: Stripe",
+    "entity2_text": "Contact: Sarah Chen, Title: Head of Partnerships, Company: Stripe",
+    "expected_is_duplicate": true
+  },
+  {
+    "id": "dup-abbreviated-name",
+    "entity1_text": "Contact: M. Dubois-Lefèvre, Email: marie.dubois-lefevre@polytechnique.fr",
+    "entity2_text": "Contact: Marie Dubois-Lefèvre, Title: Directrice de recherche, École Polytechnique",
+    "expected_is_duplicate": true
+  },
+  {
+    "id": "dup-phone-format",
+    "entity1_text": "Contact: John Smith, Phone: +1 (555) 010-4477, Company: Acme Corporation",
+    "entity2_text": "Contact: John Smith, Phone: 15550104477, Email: john.smith@acme.com",
+    "expected_is_duplicate": true
+  },
+  {
+    "id": "nondup-same-company",
+    "entity1_text": "Contact: Anna Keller, Title: CFO, Company: Lonza",
+    "entity2_text": "Contact: Peter Keller, Title: CTO, Company: Lonza",
+    "expected_is_duplicate": false
+  },
+  {
+    "id": "nondup-same-name-diff-company",
+    "entity1_text": "Contact: John Smith, Email: john.smith@acme.com, Company: Acme Corporation",
+    "entity2_text": "Contact: John Smith, Email: jsmith@globex.com, Company: Globex Industries",
+    "expected_is_duplicate": false
+  },
+  {
+    "id": "nondup-similar-companies",
+    "entity1_text": "Company: Meridian Health, Industry: Healthcare, Location: Boston",
+    "entity2_text": "Company: Meridian Wealth, Industry: Financial Services, Location: Boston",
+    "expected_is_duplicate": false
+  },
+  {
+    "id": "nondup-senior-junior",
+    "entity1_text": "Contact: Carlos Rivera Sr., Title: Owner, Company: Rivera Construction",
+    "entity2_text": "Contact: Carlos Rivera Jr., Title: Apprentice, Company: Rivera Construction",
+    "expected_is_duplicate": false
+  },
+  {
+    "id": "nondup-same-first-name",
+    "entity1_text": "Contact: Priya Raghunathan, Email: priya@meridianhealth.io",
+    "entity2_text": "Contact: Priya Sharma, Email: priya.sharma@apexbio.com",
+    "expected_is_duplicate": false
+  },
+  {
+    "id": "nondup-person-vs-company",
+    "entity1_text": "Contact: Dana Whitfield, Title: Head of Customer Success at Brightloop",
+    "entity2_text": "Company: Brightloop, Industry: SaaS, Location: Austin",
+    "expected_is_duplicate": false
+  }
+]

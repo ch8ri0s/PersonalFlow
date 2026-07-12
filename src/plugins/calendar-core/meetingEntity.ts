@@ -78,6 +78,12 @@ export interface MeetingProperties {
  * `relation_type` written when a Meeting is linked to a matched Person/Contact.
  * Reuses the existing `participated_in` value in `RelationType` (see
  * `src/services/kg/RelationshipService.types.ts:24`).
+ *
+ * Canonical direction is Contact -> Meeting (contact = from_entity_id,
+ * meeting = to_entity_id). All contact-list cache consumers — the rebuild in
+ * ContactListService, trigger 12b in migration 20260609000000, and
+ * EntityCacheService.recalculateActivityFields — expect the contact on the
+ * from side (#589).
  */
 export const MEETING_ATTENDED_BY_RELATION = 'participated_in' as const;
 

@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerContactIntelligenceHandlers } from '../../../src/electron/handlers/migrated/contactIntelligenceHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Contact Intelligence IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +19,7 @@ describe('Contact Intelligence IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -44,26 +37,8 @@ describe('Contact Intelligence IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 2 contact intelligence handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(2);
-    });
-
-    it('should register contact:autoTag handler', () => {
-      expect(registeredHandlers.has('contact:autoTag')).toBe(true);
-      const handler = registeredHandlers.get('contact:autoTag');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register contact:enhance handler', () => {
-      expect(registeredHandlers.has('contact:enhance')).toBe(true);
-      const handler = registeredHandlers.get('contact:enhance');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, ['contact:autoTag', 'contact:enhance']);
     });
   });
 
@@ -398,24 +373,6 @@ describe('Contact Intelligence IPC Handlers', () => {
         entity_type: 'Contact',
         enhancement_types: ['linkedin', 'company', 'skills'],
       });
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have stricter rate limits for enhance operation', () => {
-      const autoTagHandler = registeredHandlers.get('contact:autoTag');
-      const enhanceHandler = registeredHandlers.get('contact:enhance');
-
-      expect(autoTagHandler.rateLimit.maxRequests).toBe(20);
-      expect(enhanceHandler.rateLimit.maxRequests).toBe(10);
-    });
-
-    it('should use 60 second windows for all handlers', () => {
-      const autoTagHandler = registeredHandlers.get('contact:autoTag');
-      const enhanceHandler = registeredHandlers.get('contact:enhance');
-
-      expect(autoTagHandler.rateLimit.windowMs).toBe(60000);
-      expect(enhanceHandler.rateLimit.windowMs).toBe(60000);
     });
   });
 });

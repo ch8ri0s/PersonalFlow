@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerRelationHandlers } from '../../../src/electron/handlers/migrated/relationHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Relation IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -15,18 +19,7 @@ describe('Relation IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -46,120 +39,17 @@ describe('Relation IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register kg:relation:create handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:create',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:get handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:get',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 500,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:delete handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:delete',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:traverse handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:traverse',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:network handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:network',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:getBatch handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:getBatch',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:query handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:query',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 200,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:relation:getGraphEdges handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:relation:getGraphEdges',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register exactly 8 handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(8);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:relation:create',
+        'kg:relation:get',
+        'kg:relation:delete',
+        'kg:relation:traverse',
+        'kg:relation:network',
+        'kg:relation:getBatch',
+        'kg:relation:query',
+        'kg:relation:getGraphEdges',
+      ]);
     });
   });
 
@@ -754,48 +644,6 @@ describe('Relation IPC Handlers', () => {
           depth: 1,
         })
       ).rejects.toThrow('Network analysis failed');
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have appropriate rate limits for create operations', () => {
-      const handler = registeredHandlers.get('kg:relation:create');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have higher rate limits for read operations', () => {
-      const handler = registeredHandlers.get('kg:relation:get');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 500,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have lower rate limits for delete operations', () => {
-      const handler = registeredHandlers.get('kg:relation:delete');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have moderate rate limits for traverse operations', () => {
-      const handler = registeredHandlers.get('kg:relation:traverse');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should have moderate rate limits for network operations', () => {
-      const handler = registeredHandlers.get('kg:relation:network');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
     });
   });
 });

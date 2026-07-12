@@ -27,6 +27,7 @@ import { logger } from '../../../utils/logger';
 import * as contactMethodSync from './AppleContactsContactMethodSync';
 import * as formatConversion from './AppleContactsFormatConversion';
 import * as companyHandler from './AppleContactsCompanyHandler';
+import { buildAppleContactBaseline } from './contact-baseline';
 
 /** Dependencies required by import/sync operations */
 export interface ImportSyncDeps {
@@ -164,7 +165,7 @@ async function resolveContactId(
   existingState: SyncState | null,
   result: SyncResult
 ): Promise<string | null> {
-  if (existingState && existingState.contact_id) {
+  if (existingState?.contact_id) {
     // AC #5: Sync state exists — update directly, skip dedup
     const updateResult = await deps.entityService.updateEntity(
       existingState.contact_id,
@@ -293,15 +294,20 @@ async function processImportContact(
       }
     }
 
-    // Save sync state
+    // Save sync state with the change-detection baseline (per-contact content
+    // hash in change_token + field_snapshot in metadata) so the detector can
+    // diff this contact immediately — without it, every fresh import depends
+    // on the detector's next full-sync self-heal pass (#591 root fix).
+    const baseline = buildAppleContactBaseline(appleContact);
     const syncState: SyncState = {
       id: existingState?.id || deps.generateId(),
       contact_id: contactId,
       apple_identifier: appleContact.identifier,
+      change_token: baseline.change_token,
       last_synced: new Date(),
       sync_status: 'synced',
       sync_direction: 'from_apple',
-      metadata: {},
+      metadata: { field_snapshot: baseline.field_snapshot },
     };
     await deps.saveSyncState(syncState);
 
@@ -459,14 +465,18 @@ export async function syncToApple(
 
     logger.info('Syncing contact to Apple', { contactId, appleContact });
 
+    // Baseline from the contact content we push to Apple, so the detector
+    // does not re-detect our own state as an Apple-side change (#591).
+    const baseline = buildAppleContactBaseline(appleContact);
     const syncState: SyncState = {
       id: deps.generateId(),
       contact_id: contactId,
       apple_identifier: appleContact.identifier,
+      change_token: baseline.change_token,
       last_synced: new Date(),
       sync_status: 'synced',
       sync_direction: 'to_apple',
-      metadata: {},
+      metadata: { field_snapshot: baseline.field_snapshot },
     };
 
     await deps.saveSyncState(syncState);
@@ -491,7 +501,7 @@ export async function mapAppleContact(
 
       let contact: Entity;
 
-      if (existingState && existingState.contact_id) {
+      if (existingState?.contact_id) {
         const updateResult = await deps.entityService.updateEntity(
           existingState.contact_id,
           {
@@ -549,14 +559,17 @@ export async function mapAppleContact(
         appleContact
       );
 
+      // Same baseline as processImportContact — see comment there (#591).
+      const baseline = buildAppleContactBaseline(appleContact);
       const syncState: SyncState = {
         id: existingState?.id || deps.generateId(),
         contact_id: contact.id,
         apple_identifier: appleContact.identifier,
+        change_token: baseline.change_token,
         last_synced: new Date(),
         sync_status: 'synced',
         sync_direction: 'from_apple',
-        metadata: {},
+        metadata: { field_snapshot: baseline.field_snapshot },
       };
 
       await deps.saveSyncState(syncState);

@@ -35,6 +35,15 @@ import type {
   FindMatchesInput,
 } from './interfaces';
 
+/**
+ * The only two JSON paths ever interpolated into `queryByScalarKey`'s SQL.
+ * Typing the parameter as this union makes any other string a compile error,
+ * so an arbitrary path can never reach the query.
+ */
+type DedupeScalarKeyPath =
+  | '$.dedupe_keys.primary_key'
+  | '$.dedupe_keys.linkedin_url_key';
+
 const MATCH_CONFIDENCE = { EXACT: 1.0, PARTIAL: 0.8, NONE: 0 };
 const DEFAULT_MATCH_LIMIT = 100;
 const DEFAULT_MIGRATION_BATCH_SIZE = 100;
@@ -166,7 +175,7 @@ export class DedupeKeyService extends DatabaseService {
    * hardcoded constant (primary_key / linkedin_url_key) — never user input.
    */
   private queryByScalarKey(
-    jsonPath: string,
+    jsonPath: DedupeScalarKeyPath,
     key: string,
     excludeEntityId?: string,
     limit = DEFAULT_MATCH_LIMIT

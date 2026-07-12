@@ -221,6 +221,9 @@ export async function analyzeDuplicationViaLLM(
     confidence: output.confidence,
     reasoning: output.reasoning || undefined,
     matchedFields: output.matchedFields,
+    // Story 51.4 review follow-up: keep the cloud/Ollama path's
+    // DuplicationAnalysis shape in parity with the local path.
+    conflictingFields: output.conflictingFields,
     method: 'llm-registry',
   };
 }

@@ -58,10 +58,10 @@ so that re-captured profiles match their existing contact deterministically.
   - [x] 4.2 Forwarded `linkedin_url` in `ContactDeduplicationStrategy`'s synthetic object at BOTH `generateBlockingKeys` call sites (the `buildNormalizedEntity` path AND the public `getBlockingKeys` — the spec named only one). Also added `linkedin_url_key` to the strategy's OWN inline `generateDedupeKeys` (required once the field became mandatory on `DedupeKeySet`; keeps both key-gen paths in agreement).
 
 - [x] **Task 5 — Index migration** (AC: 5)
-  - [x] 5.1 `20260706000000-add-linkedin-url-dedupe-key-index.ts` — partial index mirroring `idx_entities_dedupe_primary_key`. Round-trip (up creates / down drops / up idempotent) covered by an integration test.
+  - [x] 5.1 `20260709000000-add-linkedin-url-dedupe-key-index.ts` — partial index mirroring `idx_entities_dedupe_primary_key`. Round-trip (up creates / down drops / up idempotent) covered by an integration test.
 
 - [x] **Task 6 — Backfill migration** (AC: 6, 7)
-  - [x] 6.1 `20260706000100-backfill-linkedin-url-dedupe-keys.ts` (later timestamp). Self-contained (migrations can't import project modules — dev loader has no bundler), so normalize + hash are inlined; a migration test cross-checks the output against the SHARED functions to guard drift. Merges `linkedin_url_key` into `properties.dedupe_keys`, preserving all existing keys.
+  - [x] 6.1 `20260709000100-backfill-linkedin-url-dedupe-keys.ts` (later timestamp). Self-contained (migrations can't import project modules — dev loader has no bundler), so normalize + hash are inlined; a migration test cross-checks the output against the SHARED functions to guard drift. Merges `linkedin_url_key` into `properties.dedupe_keys`, preserving all existing keys.
   - [x] 6.2 **Open Question 2 resolved:** skip contacts whose canonical key is empty (no/non-profile URL) — no empty key written (cheaper, cleanly idempotent). email/phone/primary/generated_at preserved exactly.
   - [x] 6.3 Idempotent (writes only when the value changes), batch of 100 via stable LIMIT/OFFSET, logs processed/updated/skipped.
   - [x] 6.4 No matching sweep, no merges — key population only.
@@ -192,8 +192,8 @@ claude-opus-4-8 (1M context) — BMAD dev-story workflow
 
 Created:
 
-- `src/database/migrations/20260706000000-add-linkedin-url-dedupe-key-index.ts` — partial index on `linkedin_url_key`.
-- `src/database/migrations/20260706000100-backfill-linkedin-url-dedupe-keys.ts` — idempotent, batched, self-contained backfill.
+- `src/database/migrations/20260709000000-add-linkedin-url-dedupe-key-index.ts` — partial index on `linkedin_url_key`.
+- `src/database/migrations/20260709000100-backfill-linkedin-url-dedupe-keys.ts` — idempotent, batched, self-contained backfill.
 - `tests/unit/utils/helpers/blockingKeys.linkedin.test.ts`
 - `tests/unit/services/kg/schemas/DedupeKeySchemas.linkedin.test.ts`
 - `tests/integration/migrations/backfill-linkedin-url-dedupe-keys.test.ts`
@@ -212,10 +212,32 @@ Modified:
 
 ### Change Log
 
-| Date       | Change                                                                                                                                                                                                                                        |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-07-06 | Story 50.2 implemented: `linkedin_url_key` dedupe hash (canonical-URL SHA-256, URL-first match precedence) + `linkedin_url_norm` blocking key + index & idempotent backfill migrations. typecheck + lint green; dedup/migration suites green. |
+| Date       | Change                                                                                                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 50.2 implemented: `linkedin_url_key` dedupe hash (canonical-URL SHA-256, URL-first match precedence) + `linkedin_url_norm` blocking key + index & idempotent backfill migrations. typecheck + lint green; dedup/migration suites green.       |
+| 2026-07-11 | Rescue run (bmad-dev-auto): PR #595 had phantom-merged into already-merged base — content never reached dev. Merged origin/dev (fd7228be), migrations re-timestamped 20260709\*, all 10 ACs re-verified, adversarial review → 5 patches (a79d3429). |
 
-### Review Findings (code review 2026-07-07 — haiku)
+## Review Triage Log
 
-- [x] [Review][Defer] `queryByScalarKey` interpolates the JSON path into SQL [src/services/kg/workflows/deduplication/DedupeKeyService.ts:381] — deferred, hardening: `jsonPath` is template-interpolated into the WHERE clause. Safe today (only two hardcoded literals are ever passed, and the value is parameterized) and consistent with the pre-existing `queryByArrayKey`, but an allowlist/enum of the two known paths would harden it against future misuse.
+### 2026-07-11 — Review pass (bmad-dev-auto rescue run)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 5: (high 0, medium 1, low 4)
+- defer: 2: (high 0, medium 0, low 2)
+- reject: 9
+- addressed_findings:
+  - `[medium]` `[patch]` ContactUpdateWorkflow never regenerated dedupe keys on linkedin_url edit — trigger extended (emails/phones/linkedin_url), unit test added
+  - `[low]` `[patch]` queryByScalarKey jsonPath narrowed to literal-union type (SQL-fragility removed by construction)
+  - `[low]` `[patch]` partial index WHERE now includes is_current = 1 (query has the literal predicate; index stays usable)
+  - `[low]` `[patch]` backfill guards array-typed dedupe_keys before spread (+ test)
+  - `[low]` `[patch]` tautological updated_at idempotency assertion replaced with UPDATE-execution count
+
+## Auto Run Result
+
+Status: done (implemented + reviewed; awaiting human PR review)
+
+- **Summary:** Rescued the stranded 50.2 implementation. Merged origin/dev in (one date-line conflict), verified all ACs post-merge, applied 5 review patches.
+- **Verification:** npm run typecheck PASS; npm run lint PASS (--max-warnings=0); 585/585 dedup-domain tests post-merge; 12/12 affected tests post-patch.
+- **Residual risks:** pre-existing dev-side lint-staged --fix crash (custom rule, ipcHandlerFactory.ts) — unrelated; IDE-only BetterSqlite3-vs-MultipleCiphers type reports not reproduced by npm run typecheck.
+- **Follow-up review recommended:** false (patches localized and individually tested; PR review is the next gate)

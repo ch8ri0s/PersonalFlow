@@ -7,6 +7,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerAnalyticsHandlers } from '../../../src/electron/handlers/migrated/analyticsHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock logger
 vi.mock('../../../src/utils/logger', () => ({
@@ -35,6 +40,7 @@ vi.mock('../../../src/electron/handlers/migrated/privacyHandlers', () => ({
 }));
 
 describe('Analytics IPC Handlers (Story 28.3)', () => {
+  let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
   let mockServices: Services;
   let mockPostHogService: any;
@@ -42,12 +48,7 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    registeredHandlers = new Map();
-    const factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockPostHogService = {
       start: vi.fn().mockResolvedValue({ success: true, data: true }),
@@ -72,20 +73,14 @@ describe('Analytics IPC Handlers (Story 28.3)', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register exactly 4 handlers', () => {
-      expect(registeredHandlers.size).toBe(4);
-    });
-
-    it('should register getStatus, page, track, flush', () => {
-      expect(registeredHandlers.has('analytics:getStatus')).toBe(true);
-      expect(registeredHandlers.has('analytics:page')).toBe(true);
-      expect(registeredHandlers.has('analytics:track')).toBe(true);
-      expect(registeredHandlers.has('analytics:flush')).toBe(true);
-    });
-
-    it('should NOT register requestConsent or setConsent (removed)', () => {
-      expect(registeredHandlers.has('analytics:requestConsent')).toBe(false);
-      expect(registeredHandlers.has('analytics:setConsent')).toBe(false);
+    it('registers its channels', () => {
+      // Exact set also proves requestConsent/setConsent are NOT registered.
+      expectRegisteredChannels(factory, [
+        'analytics:getStatus',
+        'analytics:page',
+        'analytics:track',
+        'analytics:flush',
+      ]);
     });
   });
 

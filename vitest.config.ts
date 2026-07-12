@@ -55,6 +55,9 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'text-summary', 'html', 'lcov'],
       reportsDirectory: './coverage',
+      // Write the report even when tests fail — otherwise any failing test
+      // silently produces NO coverage output (vitest default is false).
+      reportOnFailure: true,
       include: ['src/**/*.{js,jsx,ts,tsx}'],
       exclude: [
         'src/**/*.d.ts',
@@ -164,6 +167,7 @@ export default defineConfig({
             'tests/unit/cli/**/*.{test,spec}.{js,ts}',
             'tests/unit/architecture/**/*.{test,spec}.{js,ts}',
             'tests/unit/extension/**/*.{test,spec}.{js,ts}',
+            'tests/unit/eval/**/*.{test,spec}.{js,ts}',
             'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',
             'tests/unit/emailParser.test.ts',

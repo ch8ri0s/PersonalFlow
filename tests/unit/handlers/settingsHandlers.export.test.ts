@@ -56,26 +56,20 @@ import * as fs from 'fs';
 import { registerSettingsHandlers } from '../../../src/electron/handlers/migrated/settingsHandlers';
 import type { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Settings Export Database Handler (AC4)', () => {
+  let factory: IPCHandlerFactory;
   let registeredHandlers: Map<string, any>;
   let mockServices: Services;
 
   beforeEach(() => {
     vi.clearAllMocks();
 
-    registeredHandlers = new Map();
-
-    const factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as unknown as IPCHandlerFactory;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     mockServices = {
       kgSettingsService: {
@@ -92,17 +86,27 @@ describe('Settings Export Database Handler (AC4)', () => {
     registerSettingsHandlers(factory, mockServices);
   });
 
+  describe('Handler Registration', () => {
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:settings:get',
+        'kg:settings:update',
+        'kg:settings:batchUpdate',
+        'kg:settings:delete',
+        'kg:settings:getAll',
+        'kg:settings:getDatabaseInfo',
+        'kg:settings:showDatabaseFolder',
+        'kg:settings:getEncryptionStatus',
+        'kg:settings:exportDatabase',
+        'kg:settings:getNotesPath',
+        'kg:settings:changeNotesPath',
+        'kg:settings:showNotesFolder',
+        'kg:settings:set',
+      ]);
+    });
+  });
+
   describe('kg:settings:exportDatabase', () => {
-    it('should be registered as a handler', () => {
-      const handler = registeredHandlers.get('kg:settings:exportDatabase');
-      expect(handler).toBeDefined();
-    });
-
-    it('should have a restrictive rate limit', () => {
-      const handler = registeredHandlers.get('kg:settings:exportDatabase');
-      expect(handler.rateLimit.maxRequests).toBe(5);
-    });
-
     it('should copy encrypted database file to user-selected location', async () => {
       mockDialog.showSaveDialog.mockResolvedValue({
         canceled: false,

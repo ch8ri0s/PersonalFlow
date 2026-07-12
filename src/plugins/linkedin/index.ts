@@ -11,7 +11,10 @@ import { logger } from '../../utils/logger';
 import type { Plugin, PluginContext } from '../core/types';
 import { LinkedInService } from './services/LinkedInService';
 import { LinkedInConnector } from './LinkedInConnector';
-import { routeLinkedinApi } from './server/linkedinApiServer';
+import {
+  routeLinkedinApi,
+  resetLinkedinApiToken,
+} from './server/linkedinApiServer';
 import { registerLinkedInHandlers } from './handlers/linkedinHandlers';
 import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
 import { generateDedupeKey } from '../../utils/hashUtils';
@@ -121,6 +124,11 @@ export class LinkedInPlugin implements Plugin {
     if (this.context) {
       // Unregister HTTP routes
       this.context.httpServer.unregisterRoutes(LINKEDIN_HTTP_PREFIX);
+
+      // Invalidate the session auth token so a disabled-then-re-enabled
+      // plugin (or a stale extension holding an old token) can't keep
+      // talking to the server with credentials minted before unload.
+      resetLinkedinApiToken();
 
       // Unregister all IPC channels registered by this plugin
       for (const channel of this.registeredChannels) {

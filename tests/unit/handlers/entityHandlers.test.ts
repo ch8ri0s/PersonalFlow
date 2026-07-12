@@ -466,7 +466,8 @@ describe('Entity IPC Handlers', () => {
     // per-test mock — same pattern as `setupObsHandler` above.
     const setupSourceRecordHandler = (
       upsert: ReturnType<typeof vi.fn>,
-      entityType: string = 'Contact'
+      entityType: string = 'Contact',
+      existingManualPayload?: Record<string, unknown>
     ) => {
       const mockUpdate = {
         success: true,
@@ -497,7 +498,16 @@ describe('Entity IPC Handlers', () => {
       registerEntityHandlers(srFactory, {
         kgEntityService: mockServices.kgEntityService,
         entityProjectionService: null,
-        contactSourceRecordRepository: { upsert } as any,
+        contactSourceRecordRepository: {
+          upsert,
+          getByConnectorRemoteId: vi
+            .fn()
+            .mockReturnValue(
+              existingManualPayload
+                ? { payload: existingManualPayload }
+                : undefined
+            ),
+        } as any,
       });
       return handlers.get('kg:entity:update');
     };
@@ -524,6 +534,27 @@ describe('Entity IPC Handlers', () => {
       expect(record.provenance).toMatchObject({
         source: 'manual',
         method: 'manual-edit',
+      });
+    });
+
+    it('accumulates: a later single-field edit merges onto the existing manual payload (52.1 review)', async () => {
+      const upsert = vi.fn();
+      // A prior manual edit already recorded { company: 'Acme' }.
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Contact', {
+        company: 'Acme',
+      });
+
+      await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(upsert).toHaveBeenCalledTimes(1);
+      const [record] = upsert.mock.calls[0];
+      // Both the earlier and the new field survive in the manual payload.
+      expect(record.payload).toEqual({
+        company: 'Acme',
+        first_name: 'Jane',
       });
     });
 
@@ -629,6 +660,7 @@ describe('Entity IPC Handlers', () => {
         contactSourceRecordRepository: {
           upsert: options.upsert ?? vi.fn(),
           getByEntity: options.getByEntity ?? vi.fn().mockReturnValue([]),
+          getByConnectorRemoteId: vi.fn().mockReturnValue(undefined),
         } as any,
         fieldProvenanceRepository: {
           upsertBatch: options.upsertBatch ?? vi.fn(),

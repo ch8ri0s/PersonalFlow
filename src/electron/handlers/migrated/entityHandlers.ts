@@ -74,10 +74,31 @@ function writeManualSourceRecord(
   updateData: unknown
 ): void {
   if (!isContact(entity) || !services.contactSourceRecordRepository) return;
+  let mergedPayload: Record<string, unknown>;
   try {
+    // Accumulate rather than replace: a single-field manual edit must not wipe
+    // fields the user set in an earlier edit. Shallow-merge the patch onto the
+    // existing manual payload (an explicit null in the patch still clears a
+    // field). The manual record is 52.5 survivorship's source of truth for the
+    // `manual` tier, so it must hold every manually-set value. (52.1 review)
+    const existing =
+      services.contactSourceRecordRepository.getByConnectorRemoteId(
+        'manual',
+        entityId
+      );
+    const existingPayload =
+      existing?.payload && typeof existing.payload === 'object'
+        ? (existing.payload as Record<string, unknown>)
+        : {};
+    const patch =
+      updateData && typeof updateData === 'object'
+        ? (updateData as Record<string, unknown>)
+        : {};
+    mergedPayload = { ...existingPayload, ...patch };
+
     const sourceRecord = buildManualSourceRecordInput(
       entityId,
-      updateData,
+      mergedPayload,
       Date.now()
     );
     services.contactSourceRecordRepository.upsert(sourceRecord, 'manual');
@@ -88,11 +109,7 @@ function writeManualSourceRecord(
     });
     return;
   }
-  writeFieldProvenance(
-    services,
-    entityId,
-    (updateData as Record<string, unknown>) ?? {}
-  );
+  writeFieldProvenance(services, entityId, mergedPayload);
 }
 
 export function registerEntityHandlers(

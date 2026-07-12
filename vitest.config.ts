@@ -68,6 +68,9 @@ export default defineConfig({
         'src/**/*.{test,spec}.{js,jsx,ts,tsx}',
         'src/**/index.{js,ts,tsx}',
         'src/renderer/src/main.tsx',
+        // DB migrations -- integration-covered (tests/integration/migrations/),
+        // never loaded in unit runs where better-sqlite3 is globally mocked
+        'src/database/migrations/**',
         // Sigma.js / WebGL canvas renderers -- e2e/visual-covered, not unit-testable
         'src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx',
         'src/renderer/src/components/RelationshipGraph/SigmaEventHandlers.tsx',

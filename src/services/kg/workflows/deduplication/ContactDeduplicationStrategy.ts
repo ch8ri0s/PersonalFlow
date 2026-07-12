@@ -40,7 +40,9 @@ import { generateBlockingKeys } from '../../../../utils/helpers/blockingKeys';
 import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,
+  generateDedupeKey,
 } from '../../../../utils/hashUtils';
+import { normalizeLinkedInUrlOrNull } from '../../../../shared/linkedin/normalizeUrl';
 import {
   EmailNormalizer,
   NameNormalizer,
@@ -58,7 +60,7 @@ import * as fuzz from 'fuzzball';
 function doubleMetaphone(str: string): [string, string] {
   if (!str) return ['', ''];
 
-  const input = str.toUpperCase().replace(/[^A-Z]/g, '');
+  const input = str.toUpperCase().replaceAll(/[^A-Z]/g, '');
   if (!input) return ['', ''];
 
   let primary = '';
@@ -398,6 +400,7 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
           email: emailAddress,
           phone: phoneNumber,
           last_name: properties.last_name,
+          linkedin_url: properties.linkedin_url,
         },
       },
       'Contact'
@@ -449,10 +452,17 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
     const normalizedEmails = this.emailNormalizer.normalizeAllUnique(allEmails);
     const normalizedPhones = this.phoneNormalizer.normalizeAllUnique(allPhones);
 
+    // Story 50.2: hash the canonical LinkedIn URL (same computation as
+    // DedupeKeyService so both key-generation paths agree).
+    const canonicalUrl = properties.linkedin_url
+      ? normalizeLinkedInUrlOrNull(String(properties.linkedin_url))
+      : null;
+
     return {
       primary_key: generatePrimaryDedupeKey(normalizedEmail, normalizedPhone),
       email_keys: generateDedupeKeys(normalizedEmails),
       phone_keys: generateDedupeKeys(normalizedPhones),
+      linkedin_url_key: canonicalUrl ? generateDedupeKey(canonicalUrl) : '',
       generated_at: new Date().toISOString(),
     };
   }
@@ -812,6 +822,7 @@ export class ContactDeduplicationStrategy implements DeduplicationStrategy<Entit
           email: emailAddress,
           phone: phoneNumber,
           last_name: properties.last_name,
+          linkedin_url: properties.linkedin_url,
         },
       },
       'Contact'

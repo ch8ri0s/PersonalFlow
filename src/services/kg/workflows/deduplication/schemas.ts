@@ -39,6 +39,9 @@ export const DedupeKeySetSchema = z
     /** Hash of each phone number */
     phone_keys: z.array(DedupeKeySchema),
 
+    /** Hash of the canonical LinkedIn URL ('' when no profile URL) */
+    linkedin_url_key: z.union([DedupeKeySchema, z.literal('')]),
+
     /** ISO8601 timestamp of key generation */
     generated_at: z.string().datetime(),
   })
@@ -69,7 +72,9 @@ export const DedupeMatchResultSchema = z
     confidence: z.number().min(0).max(1),
 
     /** Which key type matched */
-    matchedKeyType: z.enum(['primary', 'email', 'phone']).nullable(),
+    matchedKeyType: z
+      .enum(['linkedin_url', 'primary', 'email', 'phone'])
+      .nullable(),
   })
   .strict();
 
@@ -89,6 +94,9 @@ export const GenerateKeysInputSchema = z
 
     /** All phone numbers (normalized) */
     allPhones: z.array(z.string()).optional(),
+
+    /** Raw LinkedIn URL (canonicalized + hashed into linkedin_url_key) */
+    linkedinUrl: z.string().optional(),
   })
   .strict();
 

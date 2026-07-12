@@ -35,6 +35,10 @@ import type {
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
 import { scoreBestMatchCandidate } from './creationTimeDedupRouting';
+import {
+  reconcileMergeFields,
+  buildReconcileIncoming,
+} from './reconcileMergeFields';
 
 // Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
 // imported from `../ContactWorkflowFacade.types` (single source of truth
@@ -391,23 +395,6 @@ export class ContactCreationWorkflow {
   }
 
   /**
-   * Story 52.4 Phase 3: scores the best raw-similarity candidate through
-   * `UnifiedDedupMatcher` (see `creationTimeDedupRouting.ts`), returning
-   * its band, or `null` when no matcher is wired (caller falls back to
-   * the pre-52.4 unconditional-merge behavior).
-   */
-  private scoreBestMatch(
-    ctx: CreationContext,
-    candidate: Entity
-  ): ReturnType<UnifiedDedupMatcher['scorePair']> | null {
-    return scoreBestMatchCandidate(
-      this.unifiedMatcher,
-      ctx.contactData,
-      candidate
-    );
-  }
-
-  /**
    * Stage 1b: Slower similarity-based duplicate search via
    * `searchService.findDuplicates`. Only runs when the hash lookup
    * found nothing; the highest-similarity match wins for auto-merge
@@ -467,7 +454,14 @@ export class ContactCreationWorkflow {
       duplicateSearch.data[0]
     );
 
-    const scored = this.scoreBestMatch(ctx, bestMatch.entity);
+    // Story 52.4 Phase 3: route the final auto-merge decision through
+    // UnifiedDedupMatcher's band (null when no matcher is wired → pre-52.4
+    // unconditional-merge fallback).
+    const scored = scoreBestMatchCandidate(
+      this.unifiedMatcher,
+      ctx.contactData,
+      bestMatch.entity
+    );
 
     // AC5 / UU-2: when the adapter is wired and doesn't classify this as
     // an auto-band match (same-source recaptures are downgraded to
@@ -506,15 +500,46 @@ export class ContactCreationWorkflow {
   ): Promise<ContactCreationResult | null> {
     const mergeSpan = await this.opikStartSpan(traceId, spanName);
 
-    const mergeResult = await this.entityService.updateEntity({
-      id: bestMatchEntity.id,
-      data: { ...ctx.contactData, ...bestMatchProperties },
-      userId: ctx.userId,
-    });
+    // Story 50.6 (FR-AR8 / UU-3): explicit per-field reconcile replaces the
+    // stale-wins spread `{ ...incoming, ...stored }` (stored won every
+    // populated field, silently dropping the fresher capture value). Fills
+    // apply; conflicts are surfaced (warnings + the matched pair already in
+    // `duplicates_found`) — never dropped, never blindly overwritten.
+    // `buildReconcileIncoming` flattens contactData and restricts it to the
+    // 50.6 scalar allowlist so no control-plane/array field is ever filled.
+    const { fills, conflicts } = reconcileMergeFields(
+      bestMatchProperties,
+      buildReconcileIncoming(ctx.contactData)
+    );
+
+    // Skip the update entirely when there is nothing to fill — an empty
+    // `properties` write is a pointless mutation (and would broadcast a
+    // no-op change downstream).
+    const mergeResult =
+      Object.keys(fills).length > 0
+        ? await this.entityService.updateEntity({
+            id: bestMatchEntity.id,
+            // Fills only: EntityUpdateService deep-merges into the stored
+            // props, so untouched fields survive and no conflicting field is
+            // overwritten.
+            data: { properties: fills },
+            userId: ctx.userId,
+          })
+        : { data: bestMatchEntity };
 
     await this.opikEndSpan(mergeSpan);
 
     if (!mergeResult.data) return null;
+
+    for (const conflict of conflicts) {
+      ctx.result.warnings.push(
+        `Auto-merge conflict on "${conflict.field}": stored "${String(
+          conflict.prior
+        )}" vs incoming "${String(
+          conflict.next
+        )}" — kept stored value, review required`
+      );
+    }
 
     ctx.result.contact = mergeResult.data;
     ctx.result.was_merged = true;

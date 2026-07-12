@@ -105,7 +105,8 @@ function makeDeps(overrides: Partial<importSync.ImportSyncDeps> = {}) {
     } as any,
     executeQuery: vi.fn().mockReturnValue([]),
     isMacOS: () => true,
-    generateId: () => `00000000-0000-4000-8000-${String(++idCounter).padStart(12, '0')}`,
+    generateId: () =>
+      `00000000-0000-4000-8000-${String(++idCounter).padStart(12, '0')}`,
     macRecordToAppleContact: (record) =>
       formatConversion.macRecordToAppleContact(record),
     getSyncStateByAppleId: vi.fn().mockResolvedValue(null),
@@ -192,8 +193,12 @@ describe('AppleContactsImportSync — baseline written at import time (#591 root
       getContactMethods: vi.fn().mockResolvedValue({
         success: true,
         data: {
-          emails: [{ properties: { address: 'grace@example.com', type: 'work' } }],
-          phones: [{ properties: { number: '+1 555 010 1906', type: 'mobile' } }],
+          emails: [
+            { properties: { address: 'grace@example.com', type: 'work' } },
+          ],
+          phones: [
+            { properties: { number: '+1 555 010 1906', type: 'mobile' } },
+          ],
         },
       }),
     });

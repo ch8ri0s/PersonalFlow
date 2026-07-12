@@ -76,7 +76,7 @@ export class MacContactsBridge {
 
   private enabled = false;
   private helper?: ChildProcessWithoutNullStreams;
-  private pending = new Map<
+  private readonly pending = new Map<
     string,
     { resolve: (v: any) => void; reject: (e: any) => void }
   >();

@@ -34,6 +34,13 @@ export const dedupAnalysisSchema = z.object({
     .optional()
     .default([])
     .describe('List of fields that matched between the two entities'),
+  conflictingFields: z
+    .array(z.string())
+    .optional()
+    .default([])
+    .describe(
+      'Fields present in BOTH entities but with different values (Story 51.4)'
+    ),
 });
 
 export type DedupAnalysisOutput = z.infer<typeof dedupAnalysisSchema>;

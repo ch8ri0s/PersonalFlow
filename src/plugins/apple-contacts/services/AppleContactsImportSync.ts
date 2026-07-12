@@ -165,7 +165,7 @@ async function resolveContactId(
   existingState: SyncState | null,
   result: SyncResult
 ): Promise<string | null> {
-  if (existingState && existingState.contact_id) {
+  if (existingState?.contact_id) {
     // AC #5: Sync state exists — update directly, skip dedup
     const updateResult = await deps.entityService.updateEntity(
       existingState.contact_id,
@@ -501,7 +501,7 @@ export async function mapAppleContact(
 
       let contact: Entity;
 
-      if (existingState && existingState.contact_id) {
+      if (existingState?.contact_id) {
         const updateResult = await deps.entityService.updateEntity(
           existingState.contact_id,
           {

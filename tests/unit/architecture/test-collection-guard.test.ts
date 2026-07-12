@@ -73,6 +73,8 @@ const NODE_UNIT_DIRS = [
   'cli',
   'architecture',
   'legacy',
+  'eval',
+  'extension',
 ];
 
 /** happy-dom project: tests/unit/<dir>/**\/*.{test,spec}.{js,ts,jsx,tsx} */

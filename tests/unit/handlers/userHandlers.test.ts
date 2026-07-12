@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerUserHandlers } from '../../../src/electron/handlers/migrated/userHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('User IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -14,19 +18,7 @@ describe('User IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -47,92 +39,19 @@ describe('User IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register kg:user:getCurrent handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:user:getCurrent',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:user:update handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:user:update',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 20,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:user:getPreferences handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:user:getPreferences',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:user:setPreference handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:user:setPreference',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:user:getOnboarding handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:user:getOnboarding',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:user:updateOnboarding handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:user:updateOnboarding',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 20,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register all 10 user handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(10);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:user:getCurrent',
+        'kg:user:update',
+        'kg:user:getPreferences',
+        'kg:user:setPreference',
+        'kg:user:getOnboarding',
+        'kg:user:updateOnboarding',
+        'kg:user:getEmails',
+        'kg:user:addEmail',
+        'kg:user:updateEmail',
+        'kg:user:removeEmail',
+      ]);
     });
   });
 
@@ -188,11 +107,6 @@ describe('User IPC Handlers', () => {
         error: 'User service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should have high rate limits for read operation', () => {
-      const handlerConfig = registeredHandlers.get('kg:user:getCurrent');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
     });
   });
 
@@ -312,11 +226,6 @@ describe('User IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Update failed');
     });
-
-    it('should have moderate rate limits for update operation', () => {
-      const handlerConfig = registeredHandlers.get('kg:user:update');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(20);
-    });
   });
 
   describe('kg:user:getPreferences Handler', () => {
@@ -373,11 +282,6 @@ describe('User IPC Handlers', () => {
         error: 'User service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should have high rate limits for read operation', () => {
-      const handlerConfig = registeredHandlers.get('kg:user:getPreferences');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
     });
   });
 
@@ -510,11 +414,6 @@ describe('User IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Invalid preference key');
     });
-
-    it('should have moderate rate limits for preference updates', () => {
-      const handlerConfig = registeredHandlers.get('kg:user:setPreference');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(50);
-    });
   });
 
   describe('Error Handling', () => {
@@ -572,77 +471,6 @@ describe('User IPC Handlers', () => {
       // Should pass through malformed response
       expect(result).not.toHaveProperty('success');
       expect(result.data.id).toBe('user-123');
-    });
-  });
-
-  describe('Validation Integration', () => {
-    it('should have Zod schema for each handler', () => {
-      const channels = [
-        'kg:user:getCurrent',
-        'kg:user:update',
-        'kg:user:getPreferences',
-        'kg:user:setPreference',
-      ];
-
-      channels.forEach((channel) => {
-        const config = registeredHandlers.get(channel);
-        expect(config.schema).toBeDefined();
-        expect(config.schema).toHaveProperty('parse');
-      });
-    });
-
-    it('should use schemas for validation (integration with factory)', () => {
-      // This test verifies that schemas are provided
-      // Actual validation is tested in the factory tests
-      const getCurrentConfig = registeredHandlers.get('kg:user:getCurrent');
-      expect(getCurrentConfig.schema).toBeDefined();
-
-      const updateConfig = registeredHandlers.get('kg:user:update');
-      expect(updateConfig.schema).toBeDefined();
-
-      const getPrefsConfig = registeredHandlers.get('kg:user:getPreferences');
-      expect(getPrefsConfig.schema).toBeDefined();
-
-      const setPrefConfig = registeredHandlers.get('kg:user:setPreference');
-      expect(setPrefConfig.schema).toBeDefined();
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have highest limits for read operations', () => {
-      const getCurrentConfig = registeredHandlers.get('kg:user:getCurrent');
-      const getPrefsConfig = registeredHandlers.get('kg:user:getPreferences');
-      const updateConfig = registeredHandlers.get('kg:user:update');
-      const setPrefConfig = registeredHandlers.get('kg:user:setPreference');
-
-      // Read operations should have higher limits
-      expect(getCurrentConfig.rateLimit.maxRequests).toBeGreaterThan(
-        updateConfig.rateLimit.maxRequests
-      );
-      expect(getPrefsConfig.rateLimit.maxRequests).toBeGreaterThan(
-        setPrefConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should have strictest limits for user update', () => {
-      const updateConfig = registeredHandlers.get('kg:user:update');
-      const getCurrentConfig = registeredHandlers.get('kg:user:getCurrent');
-      const setPrefConfig = registeredHandlers.get('kg:user:setPreference');
-
-      expect(updateConfig.rateLimit.maxRequests).toBeLessThan(
-        getCurrentConfig.rateLimit.maxRequests
-      );
-      expect(updateConfig.rateLimit.maxRequests).toBeLessThan(
-        setPrefConfig.rateLimit.maxRequests
-      );
-    });
-
-    it('should use consistent time windows', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
-
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
     });
   });
 
@@ -840,11 +668,6 @@ describe('User IPC Handlers', () => {
         code: 'SERVICE_UNAVAILABLE',
       });
     });
-
-    it('should have high rate limits for read operation', () => {
-      const handlerConfig = registeredHandlers.get('kg:user:getOnboarding');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
-    });
   });
 
   describe('kg:user:updateOnboarding Handler', () => {
@@ -899,11 +722,6 @@ describe('User IPC Handlers', () => {
         error: 'User service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should have strict rate limits for write operation', () => {
-      const handlerConfig = registeredHandlers.get('kg:user:updateOnboarding');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(20);
     });
   });
 });

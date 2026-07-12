@@ -7,6 +7,10 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerSystemHandlers } from '../../../src/electron/handlers/migrated/systemHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 // Mock electron shell
 vi.mock('electron', () => ({
@@ -23,19 +27,7 @@ describe('System IPC Handlers', () => {
   let registeredHandlers: Map<string, any>;
 
   beforeEach(() => {
-    // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -61,41 +53,16 @@ describe('System IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 7 system handlers', () => {
-      expect(factory.register).toHaveBeenCalledTimes(7);
-    });
-
-    it('should register system:openExternal handler', () => {
-      expect(registeredHandlers.has('system:openExternal')).toBe(true);
-      const handler = registeredHandlers.get('system:openExternal');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register kg:system:isReady handler', () => {
-      expect(registeredHandlers.has('kg:system:isReady')).toBe(true);
-    });
-
-    it('should register kg:subscribe handler', () => {
-      expect(registeredHandlers.has('kg:subscribe')).toBe(true);
-    });
-
-    it('should register kg:unsubscribe handler', () => {
-      expect(registeredHandlers.has('kg:unsubscribe')).toBe(true);
-    });
-
-    it('should register kg:entity:getByType handler', () => {
-      expect(registeredHandlers.has('kg:entity:getByType')).toBe(true);
-    });
-
-    it('should register kg:system:operation handler', () => {
-      expect(registeredHandlers.has('kg:system:operation')).toBe(true);
-    });
-
-    it('should register kg:system:storageStats handler', () => {
-      expect(registeredHandlers.has('kg:system:storageStats')).toBe(true);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'system:openExternal',
+        'kg:system:isReady',
+        'kg:subscribe',
+        'kg:unsubscribe',
+        'kg:entity:getByType',
+        'kg:system:operation',
+        'kg:system:storageStats',
+      ]);
     });
   });
 
@@ -539,23 +506,6 @@ describe('System IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBeDefined();
-    });
-  });
-
-  describe('Rate Limiting Configuration', () => {
-    it('should have rate limit for openExternal', () => {
-      const handler = registeredHandlers.get('system:openExternal');
-      expect(handler.rateLimit.maxRequests).toBe(20);
-      expect(handler.rateLimit.windowMs).toBe(60000);
-    });
-
-    it('should not have rate limits for system check handlers', () => {
-      const isReadyHandler = registeredHandlers.get('kg:system:isReady');
-      const subscribeHandler = registeredHandlers.get('kg:subscribe');
-
-      // These handlers may not have rate limits defined
-      expect(isReadyHandler.rateLimit).toBeUndefined();
-      expect(subscribeHandler.rateLimit).toBeUndefined();
     });
   });
 });

@@ -74,7 +74,10 @@ export class ContactSourceRecordRepository {
    * (a connector's own sync/import path) must never write another
    * connector's row (AC5, AC3: non-mutation of other connectors' records).
    */
-  upsert(record: ContactSourceRecordInput, expectedConnector: SourceConnector): void {
+  upsert(
+    record: ContactSourceRecordInput,
+    expectedConnector: SourceConnector
+  ): void {
     if (!isSourceConnector(record.connector)) {
       throw new CrossConnectorWriteError(record.connector, expectedConnector);
     }

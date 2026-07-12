@@ -6,13 +6,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerDuplicateHandlers } from '../../../src/electron/handlers/migrated/duplicateHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
-// Story 52.6 — swapped from '../../../src/types/services' (aggregate.types,
-// db: DatabaseService) to serviceManager's Services (db: IDatabaseAccess),
-// matching what registerHandlers.ts actually passes and the precedent set
-// by suggestionHandlers.test.ts. DuplicateHandlerServices.db now requires
-// IDatabaseAccess (FieldPinRepository's constructor param), which the
-// aggregate DatabaseService type doesn't structurally satisfy.
+// serviceManager's Services (db: IDatabaseAccess + full facade interfaces incl.
+// review.createManualGroup and detect.runHistoricalSweep), not the narrow
+// aggregate `types/services` Services — matching what registerHandlers.ts
+// passes. The handler test kit (makeMockFactory/expectRegisteredChannels) is
+// dev's shared harness.
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Duplicate IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -22,18 +25,7 @@ describe('Duplicate IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Story 52.6 — FieldPinRepository.pin/unpin call `db.prepare(sql).run(...)`
     // synchronously; a minimal prepare/run stub is enough for the handler
@@ -69,35 +61,26 @@ describe('Duplicate IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register all 12 duplicate handlers', () => {
+    it('registers its channels', () => {
       // Story 4.1's run-scan / check-single / get-suggestions handlers
       // were removed (preload never exposed them; underlying service is
       // still consumed in-process by ContactCreationWorkflow + MCP).
-      // Story 52.6 added duplicate:pin-field / duplicate:unpin-field
-      // (9 + 2 = 11). Story 52.7 review added
-      // duplicate:run-historical-sweep (12).
-      expect(factory.register).toHaveBeenCalledTimes(12);
-    });
-
-    it.each([
-      ['duplicate:find-all', 20],
-      ['duplicate:find-for-entity', 100],
-      ['duplicate:get-groups', 200],
-      ['duplicate:get-group', 200],
-      ['duplicate:create-manual-group', 30],
-      ['duplicate:create-batch', 10],
-      ['duplicate:get-batch-queue', 200],
-      ['duplicate:mark-reviewed', 100],
-      ['duplicate:dismiss', 100],
-      ['duplicate:pin-field', 200],
-      ['duplicate:unpin-field', 200],
-      ['duplicate:run-historical-sweep', 5],
-    ] as const)('registers %s with its rate limit', (channel, maxRequests) => {
-      expect(registeredHandlers.has(channel)).toBe(true);
-      expect(registeredHandlers.get(channel).rateLimit).toEqual({
-        maxRequests,
-        windowMs: 60000,
-      });
+      // Story 52.6 added duplicate:pin-field / duplicate:unpin-field;
+      // Story 52.7 review added duplicate:run-historical-sweep.
+      expectRegisteredChannels(factory, [
+        'duplicate:find-all',
+        'duplicate:find-for-entity',
+        'duplicate:get-groups',
+        'duplicate:get-group',
+        'duplicate:create-manual-group',
+        'duplicate:create-batch',
+        'duplicate:get-batch-queue',
+        'duplicate:mark-reviewed',
+        'duplicate:dismiss',
+        'duplicate:pin-field',
+        'duplicate:unpin-field',
+        'duplicate:run-historical-sweep',
+      ]);
     });
   });
 

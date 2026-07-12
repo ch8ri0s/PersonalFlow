@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-06 # 51-1 prompt eval harness → in-progress; 50.1 LinkedIn URL normalization → review
+last_updated: 2026-07-12 # epic-50 stack-tip rescue: 50.2+50.3 (dev-reconciled) merged under 50.4–50.6 → all review
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -468,11 +468,11 @@ development_status:
   # Epic 50: LinkedIn Capture That Updates, Not Duplicates (6 stories)
   epic-50: in-progress
   50-1-canonical-linkedin-url-normalization: review
-  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: ready-for-dev
-  50-3-lookup-first-import-url-match-means-update: ready-for-dev
-  50-4-update-existing-capture-affordance-in-the-extension: ready-for-dev
-  50-5-matched-captures-reconcile-through-the-diff-apply-engine: ready-for-dev
-  50-6-fresher-data-never-loses-silently: ready-for-dev
+  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: review
+  50-3-lookup-first-import-url-match-means-update: review
+  50-4-update-existing-capture-affordance-in-the-extension: review
+  50-5-matched-captures-reconcile-through-the-diff-apply-engine: review
+  50-6-fresher-data-never-loses-silently: review
   epic-50-retrospective: optional
 
   # Epic 51: Trustworthy Local AI (7 stories)
@@ -480,9 +480,9 @@ development_status:
   51-1-prompt-eval-harness-baseline-the-current-prompts: done
   51-2-local-chat-and-honest-capability-status: done
   51-3-validate-and-retry-on-local-llm-outputs: done
-  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: ready-for-dev
-  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: ready-for-dev
-  51-6-live-prompt-injection-test-suite-in-ci: ready-for-dev
+  51-4-dedup-prompt-json-contract-with-few-shot-exemplars: done
+  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: review
+  51-6-live-prompt-injection-test-suite-in-ci: review
   51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: ready-for-dev
   epic-51-retrospective: optional
 
@@ -540,9 +540,9 @@ development_status:
   epic-57-retrospective: optional
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
-  epic-58: in-progress
-  58-1-remove-the-artifacts-that-lie: review
-  58-2-trust-map-and-root-sweep: review
+  epic-58: done
+  58-1-remove-the-artifacts-that-lie: done
+  58-2-trust-map-and-root-sweep: done
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)

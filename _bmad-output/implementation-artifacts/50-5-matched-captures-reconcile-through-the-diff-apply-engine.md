@@ -1,6 +1,6 @@
 # Story 50.5: Matched Captures Reconcile Through the Diff/Apply Engine
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -38,36 +38,36 @@ so that updates carry provenance and company changes preserve career history.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Adapt the capture payload into the diff engine's input shape** (AC: 1, 5, 6, 7)
-  - [ ] 1.1 The diff engine's `computeProfileDiff({ linkedin: LinkedInProfileFieldRead, stored: CurrentEmployment|null, storedContact?: StoredContactScalars|null })` compares a `LinkedInProfileFieldRead` against stored employment + scalars. Build an adapter that maps the extension capture's `contact_data` (`company`, `job_title`, `headline`, `location`, …) into a `LinkedInProfileFieldRead`-shaped object so the SAME `computeProfileDiff` runs. Do NOT fork the diff logic.
-  - [ ] 1.2 Resolve the matched contact's current `CurrentEmployment` (via `readCurrentEmployment` / `linkedinTabContactResolver`) and `StoredContactScalars` so the diff has the stored side.
-  - [ ] 1.3 The resulting `LinkedInDiffEntry[]` is the reconciliation plan. Empty-read fields are already excluded by `pushRelationFieldDiff` (never-delete, AC5) — verify.
+- [x] **Task 1 — Adapt the capture payload into the diff engine's input shape** (AC: 1, 5, 6, 7)
+  - [x] 1.1 `captureToProfileFieldRead` maps capture `contact_data` → `LinkedInProfileFieldRead` (`{company, jobTitle, headline:null, location}` via `trimToNull`) so the SAME `computeProfileDiff` runs — no forked diff logic.
+  - [x] 1.2 Stored side resolved via `readCurrentEmployment` (employment) + new `readStoredContactScalars` (headline/location) — read in parallel, outside the transaction.
+  - [x] 1.3 Never-delete (AC5) preserved structurally: `pushRelationFieldDiff` already drops empty-incoming entries before anything downstream sees them.
 
-- [ ] **Task 2 — Split diff entries into auto-apply (fills) vs. review (conflicts)** (AC: 1, 2, 9)
-  - [ ] 2.1 Classify each `LinkedInDiffEntry`: `stored === null` (empty → populated) ⇒ FILL ⇒ auto-apply; `stored !== null && linkedin !== stored` ⇒ CONFLICT ⇒ queue to Review Inbox. (The current engine applies whatever the user confirmed via the card; for the extension path there is no per-field card, so this fill/conflict split is the new policy — implement it as a classifier over `LinkedInDiffEntry[]`.)
-  - [ ] 2.2 Auto-apply the FILL entries through `applyProfileDiff` (company/job_title via relation apply, headline/location via contact scalars).
-  - [ ] 2.3 Queue CONFLICT entries to the unified Review Inbox via `AISuggestionRepository` — a suggestion carrying `{ entity_id, field, prior_value, new_value, source, timestamp }`. Idempotent on (contact, field, new_value) (AC9). Verify the `ai_suggestions` schema/columns support this shape (see `20260218100000-fix-ai-suggestions-schema.ts`); adapt the payload to the existing suggestion contract rather than inventing a new table.
+- [x] **Task 2 — Split diff entries into auto-apply (fills) vs. review (conflicts)** (AC: 1, 2, 9)
+  - [x] 2.1 New pure `classifyDiffEntries(diff) → {fills, conflicts}` (`stored===null` ⇒ fill, else conflict). Extension-path only — embedded tab untouched (AC7).
+  - [x] 2.2 Fills auto-apply through the engine (company via initial `works_at`/relation apply, job_title via relation patch, location via contact scalar).
+  - [x] 2.3 Conflicts queue via `AISuggestionRepository.create` (**Open Q2 resolved:** reuse the existing schema — `suggestionType:'contact'` + `payload.kind:'linkedin_field_conflict'` carrying `{entity_id, field, prior_value, new_value, source, timestamp}`, mirroring the Epic-46 `tag_link` precedent; NO new table/type). Idempotent (AC9) via a query-before-insert scan on (contact, field, new_value) among pending/deferred.
 
-- [ ] **Task 3 — `works_at` rotation for a company fill** (AC: 3)
-  - [ ] 3.1 Reuse `applyRelationLevelChanges` (`linkedinTabDiffRelationApply.ts`) which already ends the prior `works_at` (`valid_to`) and creates a new one (`valid_from`) on a company change and writes `linkedin_diff_applied` observations on both contact and relation. Company as a FILL routes through this unchanged. Company as a CONFLICT (different populated employer) goes to review, NOT rotation, until the user confirms.
+- [x] **Task 3 — `works_at` rotation for a company fill** (AC: 3)
+  - [x] 3.1 A company FILL (no current employment) creates the initial `works_at` (no rotation — nothing to end). A company CONFLICT queues to review; the `endRelation`+`createRelation` rotation runs on **approve** via `applyConfirmedConflict` → `applyProfileDiff` (career history preserved as ended relations, never in-place).
 
-- [ ] **Task 4 — Provenance observations carry prior/new** (AC: 4)
-  - [ ] 4.1 The current apply writes `linkedin_diff_applied` (relation path) / `linkedin_diff_checked` (no-change) observations. Extend the applied-observation payload to include `prior_value`, `new_value`, and a `source` that identifies the extension-capture origin (e.g. `linkedin_capture_<iso>` vs. the embedded tab's `linkedin_diff_<iso>`). Keep the embedded-tab observations working (do not regress their existing shape/tests — add fields, don't remove).
-  - [ ] 4.2 Consider whether to ALSO write an `entity_field_provenance` row (`FieldProvenanceRepository`) for applied scalar fields (source + confidence + set_at). The epic AC7 emphasizes the observation (with prior/new); the `entity_field_provenance` table stores source/confidence but NOT prior/new. Decide: observation is the source of truth for before/after; the provenance row is optional metadata. Document the choice (see Open Questions). Avoid the UU-5 trap (provenance disagreeing with stored values) — if you write a provenance row, write it in the same transaction as the value.
+- [x] **Task 4 — Provenance observations carry prior/new** (AC: 4)
+  - [x] 4.1 The engine's `linkedin_diff_applied` observation ALREADY carried `properties:{field, prior_value, new_value, relation_id}` — the only change is the `source` label: `linkedin_capture_<iso>` (auto-fill) / `linkedin_capture_review_<iso>` (approved conflict) vs the embedded tab's `linkedin_diff_<iso>`. Shape/type unchanged → embedded-tab tests green. Closes UU-11 (extension captures now write provenance).
+  - [x] 4.2 **Open Q3 resolved:** SKIP the `entity_field_provenance` row — the observation is the source of truth for before/after; writing a second-engine provenance row is exactly the UU-5 divergence trap.
 
-- [ ] **Task 5 — Wire the reconciliation into the import update path** (AC: 1, 7, 8)
-  - [ ] 5.1 Story 50.3's `handleContactImport` update branch currently calls `updateContact(matchId, {...})`. Replace/augment that so the matched-capture update invokes the reconciliation engine (adapter → diff → classify → apply/queue) instead of a blind update. The cleanest seam: a new service method (e.g. `reconcileCapture(contactId, captureData, deps)`) in the diff-service layer that the handler calls; keep the handler thin (MEMORY: "Thin IPC handlers"). Note the import path is an HTTP handler in the LinkedIn plugin, not an IPC handler — the engine lives in `src/electron/services/linkedinTabDiff.ts` (main process), so the plugin must reach it through `IPluginContext`/injected deps, not a direct import (respect the plugin boundary; if the engine isn't exposed to the plugin ctx, expose a narrow reconciliation callback the way `createContact`/`updateContact` are wired in `linkedin/index.ts`).
-  - [ ] 5.2 Everything inside one transaction (AC8) — the engine already wraps `withTransaction`; ensure the review-queue writes join the same transaction.
+- [x] **Task 5 — Wire the reconciliation into the import update path** (AC: 1, 7, 8)
+  - [x] 5.1 New `reconcileCapture(contactId, capture, deps)` engine orchestrator, exposed to the plugin as an injected `ctx.captureReconciler` callback (assembled in the Electron context builder), threaded through the handler bag exactly like `createContact`/`updateContact` — plugin never imports `src/electron/services` (boundary respected). `routeSingleCapture`'s update branch calls it, then a RESIDUAL `updateContact` stripped of the engine-managed fields (company/job_title/location/headline); a `reconcileCapture`-absent path warns + falls back to the blind update (graceful, never silent).
+  - [x] 5.2 Atomicity (AC8): ONE `withTransaction` wraps fills + conflict queueing; queue uses `create` (plain INSERT, joins the ambient tx), NEVER `createMany`. A thrown sub-step failure rolls back applies AND queued suggestions together.
 
-- [ ] **Task 6 — Tests** (AC: 1–10)
-  - [ ] 6.1 Reconciliation unit tests (pure DI, mirroring the existing `applyProfileDiff` tests): capture with a new company (stored empty) ⇒ `works_at` created, observation with prior=null/new=company; capture with a DIFFERENT populated company ⇒ review entry, NO rotation, NO silent apply; capture with empty company against stored company ⇒ nothing (never-delete, AC5); headline fill vs. headline conflict; atomic rollback on a mid-apply failure.
-  - [ ] 6.2 Provenance test: every applied field yields an observation carrying `source`, `prior_value`, `new_value`, `timestamp`.
-  - [ ] 6.3 Review-Inbox idempotency test: re-capturing the same conflict does not create a second suggestion (AC9).
-  - [ ] 6.4 Regression: the embedded-tab diff/apply tests still pass unchanged (AC7 — one engine, don't break the existing entry point).
+- [x] **Task 6 — Tests** (AC: 1–10)
+  - [x] 6.1 13 reconcile unit tests (pure DI): company fill→`works_at` created + prior:null observation; company conflict→review entry, no rotation/apply; empty company→nothing (never-delete); location fill vs conflict; title fill with/without current; atomic rollback.
+  - [x] 6.2 Provenance asserted in the fill tests (observation `source`/`prior_value`/`new_value`).
+  - [x] 6.3 Idempotency test: a matching pending conflict (case-varied) → no second `create`; different new_value → created.
+  - [x] 6.4 Embedded-tab diff/apply suite (`linkedinTabDiff.test.ts` 15, `linkedinTabHandlers.test.ts` 12) + suggestion-approval suite (41 unit + 23 integration) pass UNCHANGED (AC7 — one engine, guard is narrow).
 
-- [ ] **Task 7 — Verify gate** (AC: 10)
-  - [ ] 7.1 `npm run typecheck && npm run lint`.
-  - [ ] 7.2 Full LinkedIn-tab diff/apply suite + new reconciliation suite green.
+- [x] **Task 7 — Verify gate** (AC: 10)
+  - [x] 7.1 `npm run typecheck` exit 0; `npm run lint` exit 0.
+  - [x] 7.2 166 tests green across the reconcile suite + embedded engine + shared approval pipeline + LinkedIn handler/integration/e2e suites.
 
 ## Dev Notes
 
@@ -159,10 +159,80 @@ Possibly a new module for the capture→`LinkedInProfileFieldRead` adapter to ke
 
 ### Agent Model Used
 
-(populate when implementing)
+Orchestrated by claude-opus-4-8 (1M context). **Fable** (claude-fable-5) agent did the deep investigation + wrote the implementation spec (resolved all 4 open questions and discovered the approve-side duplicate-creation trap); **Sonnet** (claude-sonnet-5) agent implemented it; Opus reviewed the spec, reviewed the diff (esp. the shared-pipeline interception + reconcile atomicity), and independently re-ran the gate.
 
 ### Debug Log References
 
+- **Critical discovery by the Fable spec pass:** the generic suggestion-approve pipeline (`SuggestionWorkflowService.executeApproval`) creates a NEW entity from the payload on approve — so queueing conflicts to `ai_suggestions` WITHOUT an approve-side interception would make clicking "Approve" mint the very duplicates this epic kills. The fix (tightly-guarded interception + `applyConfirmedConflict`) was added and is the reason 50.5 touches the suggestion-approval workflow.
+- Sonnet's "all green" independently re-verified: real `npm run typecheck` exit 0, `npm run lint` exit 0, **166 tests** across the reconcile suite + the two highest-risk regressions (embedded diff engine 15+12; shared suggestion-approval 41 unit + 23 integration) all green UNCHANGED. Stale LSP diagnostics were: Zod-4 deprecation hints (pre-existing) and 3-arg calls in `linkedinApi.integration.test.ts` (pre-existing latent, test-excluded from typecheck, not touched by 50.5). A pre-existing `OfflineQueueService.test.ts` native-ABI failure (NODE_MODULE_VERSION 146 vs 147) is unrelated (untouched file, environment).
+
 ### Completion Notes List
 
+**One engine, two entry points (AC7):** the extension capture and the embedded tab share the SAME `computeProfileDiff`/`applyProfileDiff` core. Engine changes are purely additive (export `runApplyDiff`/`trimToNull`/`findOrCreateCompany`/`emitFieldAppliedObservations`; optional `sourceLabel?` param defaulting to the embedded label). The fill/conflict classifier and the capture adapter live in new modules used ONLY by `reconcileCapture` — the embedded tab's behavior is byte-identical (its full test suite passes unchanged).
+
+**Fill vs conflict (the new policy):** `stored===null` ⇒ FILL ⇒ auto-apply; `stored` populated & differs ⇒ CONFLICT ⇒ Review Inbox. Company fills create the initial `works_at`; company conflicts rotate (`endRelation`+`createRelation`) only on user approve. Auto-apply is reserved for fills; conflicts always require confirmation (AC1/AC2).
+
+**Open questions resolved:** Q1 field coverage — engine reconciles company/job_title/location (+headline, inert since the capture schema carries none); emails/phones stay ADDITIVE via `add_emails`/`add_phones` on the residual `updateContact`; `linkedin_url` is the match key (residual, not reconciled). Q2 review payload — existing `ai_suggestions` schema, `suggestionType:'contact'` + `payload.kind`, no new table. Q3 — observation is provenance source-of-truth; skip `entity_field_provenance` (UU-5). Q4 — classifier is a new pure fn, extension-only.
+
+**Approve-side safety (the discovery):** `SuggestionWorkflowService` intercepts ONLY `suggestionType==='contact' && payload.kind==='linkedin_field_conflict'` and applies the confirmed value through the diff/apply engine (`applyConfirmedConflict` → `applyProfileDiff`, which runs AC3 rotation for a confirmed company change) instead of creating an entity. If the applier dep is unwired it throws → the approve transaction rolls back → the suggestion stays pending (data-safe). Every other suggestion type is unaffected (41+23 approval tests pass unchanged).
+
+**Atomicity (AC8):** `reconcileCapture` opens ONE `withTransaction`; fills + conflict-queue `create`s (plain INSERT, joins the ambient transaction — NOT `createMany`, which would open a conflicting better-sqlite3 transaction) run inside it. A thrown sub-step failure rolls back everything together — the callback throws (rather than returning `{success:false}`) precisely so `TransactionManager` rolls back.
+
+**Never-delete (AC5):** preserved structurally — `computeProfileDiff`/`pushRelationFieldDiff` drop empty-incoming entries, so a capture that read a field empty produces no diff, no apply, no review, no observation.
+
+**Implementer deviations (accepted):** (1) `routeMatchedUpdate` extracted from `routeSingleCapture` to stay under the cognitive-complexity budget; (2) the transaction callback throws on failure (needed for real rollback); (3) no `entity_created` audit row on field-conflict approve (nothing is created). Two flagged follow-ups (out of 50.5 scope): the `SuggestionCard` UI doesn't yet render `prior→new` for these payloads (UI work, 50.4/UI); the idempotency scan covers pending/deferred, so a _dismissed_ conflict can re-queue on a later capture.
+
+**Scope honored:** no change to `ContactCreationWorkflow.applyAutoMerge` stale-wins spread (Story 50.6); no extension UI change (50.4); no dedupe-key/normalization change (50.1/50.2); no entity-level `valid_from`/`valid_to` (UU-7, separate epic).
+
 ### File List
+
+Created:
+
+- `src/electron/services/linkedinCaptureReconcile.ts` — `reconcileCapture` orchestrator, `captureToProfileFieldRead` adapter, `classifyDiffEntries`, `createInitialEmployment`.
+- `src/electron/services/linkedinCaptureReconcileConflicts.ts` — conflict queueing + idempotency + `applyConfirmedConflict` (approve-side).
+- `src/electron/services/linkedinCaptureReconcileTypes.ts` — leaf DI/payload types (breaks an import cycle).
+- `tests/unit/electron/services/linkedinCaptureReconcile.test.ts` — 13 tests.
+
+Modified:
+
+- `src/electron/services/linkedinTabDiff.ts` / `linkedinTabDiffRelationApply.ts` / `linkedinTabDiffContactScalars.ts` — additive exports + optional `sourceLabel` (embedded behavior unchanged).
+- `src/plugins/core/types.ts` — `CaptureReconcileSummary` / `CaptureReconciliationAccess` / `PluginContext.captureReconciler`.
+- `src/electron/initialization/integration-services.ts` — assemble `captureReconciler` (deps + `kg:change` broadcast on applies).
+- `src/plugins/linkedin/index.ts` — inject the reconcile callback into the handler bag.
+- `src/plugins/linkedin/server/linkedinApiHandlers.ts` — optional 5th `reconcileCapture` param on both handlers.
+- `src/plugins/linkedin/server/linkedinApiServer.ts` — thread `reconcileCapture` through both call sites.
+- `src/plugins/linkedin/server/linkedinImportRouting.ts` — update branch calls the engine + residual update; graceful fallback.
+- `src/services/kg/workflows/suggestionApproval/SuggestionApproval.types.ts` / `SuggestionWorkflowService.ts` — `fieldConflictApplier` dep + narrowly-guarded interception.
+- `src/electron/handlers/migrated/suggestionHandlers.ts` — wire `fieldConflictApplier` → `applyConfirmedConflict`.
+- `tests/unit/handlers/linkedinApiHandlers.lookupFirstImport.test.ts` (+3 tests), `tests/unit/services/SuggestionApprovalService.test.ts` (+4 tests).
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 50.5 implemented: matched captures reconcile through the shared diff/apply engine (fills auto-apply, conflicts → Review Inbox, `works_at` rotation on confirm, per-field provenance, atomic). Discovered + fixed the approve-side duplicate-creation trap with a narrowly-guarded interception. 166 tests green (embedded engine + approval pipeline unchanged); typecheck + lint clean. Fable spec + Sonnet impl, orchestrated + verified by Opus. |
+
+### Review Findings (code review 2026-07-07 — haiku)
+
+- [x] [Review][Defer] Rollback proven only by a pass-through mock [tests/unit/electron/services/linkedinCaptureReconcile.test.ts] — deferred, test-strengthening: the atomicity design is correct (one `withTransaction` wraps fills + conflict-queue), but the unit rollback test uses `withTransaction: async (fn) => fn()`, so it proves error propagation, not real DB rollback. An integration test with a real `TransactionManager` would prove atomicity end-to-end.
+- [x] [Review][Defer] Residual update runs in a separate transaction [src/plugins/linkedin/server/linkedinImportRouting.ts] — deferred, by-design (AC8 scopes the reconcile only): after `reconcileCapture` commits, the residual `updateContact` (emails/phones) is a separate transaction; a failure there leaves engine-managed fields applied but email/phone additions missing. Worth documenting the partial-failure behavior.
+
+## Review Triage Log
+
+### 2026-07-12 — Review pass (bmad-dev-auto stack rescue, shared across 50.4/50.5/50.6)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 9: (high 0, medium 4, low 5)
+- defer: 5: (high 0, medium 1, low 4)
+- reject: 13
+- addressed_findings:
+  - `[medium]` `[patch]` conflict idempotency scan now entity-scoped in SQL (was 200-cap cross-contact scan → re-queue risk)
+  - `[medium]` `[patch]` provenance observations flushed+awaited after commit; failures loud + surfaced via provenanceIncompleteFields (was fire-and-forget inside tx)
+  - `[medium]` `[patch]` applyAutoMerge reconciler input allowlisted to scalar profile fields (control-plane keys leaked as fills); empty-fills skip updateEntity; non-object properties spread guarded
+  - `[medium]` `[patch]` approveFieldConflict now broadcasts kg:change (project rule: every graph mutation broadcasts)
+  - `[low]` `[patch]` popup: double-submit guard, result.data null guards, sendMessage-undefined guard, stale update-mode cleared after success
+  - `[low]` `[patch]` ReconcileCaptureFn captureData typed (was any)
+  - `[low]` `[patch]` reconcileCapture null-entity guard (soft-deleted contact no longer converts conflicts to blind fills)
+  - `[low]` `[patch]` classifyDiffEntries stored-side trim (defensive; upstream already trims both sides)
+  - Deferred: reads-outside-tx TOCTOU window (rare, single-writer desktop); real-chain integration test for approveFieldConflict nested tx; popup URL-edit vs dedup-key product question; third copy of stored-scalar read logic; /check network-error UX (silent create-mode degrade)

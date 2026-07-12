@@ -263,11 +263,6 @@
       "count": 1
     }
   },
-  "src/plugins/linkedin/server/linkedinApiHandlers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
   "src/renderer/services/FrontendLogger.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
@@ -807,11 +802,6 @@
       "count": 5
     }
   },
-  "src/services/kg/SecureConfigService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
-    }
-  },
   "src/services/kg/StructuredOutputValidator.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
@@ -1207,11 +1197,6 @@
       "count": 1
     },
     "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/services/kg/workflows/deduplication/ContactDeduplicationStrategy.ts": {
-    "unicorn/prefer-string-replace-all": {
       "count": 1
     }
   },

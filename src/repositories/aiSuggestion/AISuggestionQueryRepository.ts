@@ -75,6 +75,15 @@ export class AISuggestionQueryRepository extends BaseAISuggestionSliceRepository
       params.push(options.sourceContext);
     }
 
+    // Entity filter — `ai_suggestions` has no `entity_id` column; the id
+    // lives inside the JSON `payload`. Push the predicate into SQL via
+    // json_extract so callers (e.g. Story 50.6 conflict idempotency) can
+    // scope the scan to one contact instead of post-filtering a capped page.
+    if (options.entityId) {
+      conditions.push(`json_extract(payload, '$.entity_id') = ?`);
+      params.push(options.entityId);
+    }
+
     // Confidence filters
     if (options.minConfidence !== undefined) {
       conditions.push('confidence >= ?');

@@ -22,8 +22,8 @@ import type { OAuthConfig } from './PlatformSecureStorage.js';
 export type { OAuthConfig };
 
 export class SecureConfigService extends BaseService {
-  private cache: Map<string, any> = new Map();
-  private platformStorage: PlatformSecureStorage;
+  private readonly cache: Map<string, any> = new Map();
+  private readonly platformStorage: PlatformSecureStorage;
 
   constructor(db: IDatabaseAccess) {
     super('SecureConfigService', db as any);
@@ -187,6 +187,14 @@ export class SecureConfigService extends BaseService {
         return this.getStandardOAuthCredential(provider, key);
       }
 
+      // Microsoft identity platform (Outlook/Graph calendar). Public desktop
+      // client — client_id from env; no client_secret (PKCE). Absent env =>
+      // null, so the Calendar plugin simply does not register the Microsoft
+      // connector (no inert capability).
+      if (provider === 'microsoft') {
+        return this.getMicrosoftCredential(key);
+      }
+
       // Handle special service providers (opik, posthog)
       return this.getServiceProviderCredential(provider, key);
     } catch (error) {
@@ -241,6 +249,21 @@ export class SecureConfigService extends BaseService {
     }
     if (key === 'endpoint') {
       return process.env.OPIK_ENDPOINT || null;
+    }
+    return null;
+  }
+
+  /**
+   * Get Microsoft identity-platform OAuth credential from environment.
+   * Public desktop clients use PKCE with no client_secret, so only
+   * `client_id` is expected; a missing env var returns null.
+   */
+  private getMicrosoftCredential(key: string): string | null {
+    if (key === 'client_id') {
+      return process.env.MICROSOFT_CLIENT_ID || null;
+    }
+    if (key === 'client_secret') {
+      return process.env.MICROSOFT_CLIENT_SECRET || null;
     }
     return null;
   }

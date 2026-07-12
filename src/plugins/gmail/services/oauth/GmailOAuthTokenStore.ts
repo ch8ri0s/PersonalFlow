@@ -1,73 +1,28 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 /**
- * Gmail OAuth token store — keychain-bound serialization of OAuth tokens.
+ * Gmail OAuth token store — the `personalflow-gmail-oauth` keychain blob.
  *
- * Extracted from {@link GmailOAuthService} (god-file split). Owns the
- * `personalflow-gmail-oauth` keychain blob: serialize on write, parse on
- * read, delete on disconnect. Behavior is byte-identical with the prior
- * inline `storeTokens` / `getTokensFromKeychain` / keychain-delete logic —
- * same service name, same JSON round-trip, same logging.
+ * Now a thin binding of the shared {@link OAuthTokenStore} (oauth-core) to the
+ * Gmail keychain service name. Behavior is byte-identical with the prior inline
+ * implementation — same service name, same JSON round-trip, same `store` /
+ * `get` / `delete` surface. Keeping this named class (and the exported service
+ * constant) preserves every importer, including the Calendar plugin's Google
+ * token adapter, which reuses this exact keychain blob.
  */
 
-import { logger } from '../../../../utils/logger.js';
 import type { SecureStorage } from '../../../core/types';
-import type { OAuthTokens } from './gmailOAuthTypes';
+import { OAuthTokenStore } from '../../../oauth-core/OAuthTokenStore';
+import { GOOGLE_OAUTH_KEYCHAIN_SERVICE } from '../../../oauth-core/providers';
 
-/** Keychain service name under which Gmail OAuth tokens are stored. */
-export const GMAIL_OAUTH_KEYCHAIN_SERVICE = 'personalflow-gmail-oauth';
+/**
+ * Keychain service name under which Gmail OAuth tokens are stored. Aliases the
+ * shared Google grant constant in oauth-core (the Calendar plugin's Google
+ * connector reuses the same blob) — value is unchanged: `personalflow-gmail-oauth`.
+ */
+export const GMAIL_OAUTH_KEYCHAIN_SERVICE = GOOGLE_OAUTH_KEYCHAIN_SERVICE;
 
-export class GmailOAuthTokenStore {
-  constructor(private readonly secureStorage: SecureStorage) {}
-
-  /**
-   * Store tokens in the system keychain (macOS Keychain, Windows Credential
-   * Vault, etc.) — more secure than SQLite as it uses OS-level encryption.
-   */
-  async store(integration_id: string, tokens: OAuthTokens): Promise<void> {
-    const account = integration_id;
-    const tokenData = JSON.stringify(tokens);
-
-    await this.secureStorage.setPassword(
-      GMAIL_OAUTH_KEYCHAIN_SERVICE,
-      account,
-      tokenData
-    );
-    logger.info('OAuth tokens stored securely in system keychain', {
-      integration_id: integration_id.substring(0, 8) + '...',
-    });
-  }
-
-  async get(integration_id: string): Promise<OAuthTokens | null> {
-    const account = integration_id;
-
-    const tokenData = await this.secureStorage.getPassword(
-      GMAIL_OAUTH_KEYCHAIN_SERVICE,
-      account
-    );
-    if (!tokenData) {
-      logger.warn('No tokens in keychain for integration', {
-        integration_id: integration_id.substring(0, 8) + '...',
-        service: GMAIL_OAUTH_KEYCHAIN_SERVICE,
-      });
-      return null;
-    }
-
-    try {
-      return JSON.parse(tokenData) as OAuthTokens;
-    } catch (error) {
-      logger.error('Failed to parse tokens from keychain:', error as Error);
-      return null;
-    }
-  }
-
-  async delete(integration_id: string): Promise<void> {
-    const account = integration_id;
-    await this.secureStorage.deletePassword(
-      GMAIL_OAUTH_KEYCHAIN_SERVICE,
-      account
-    );
-    logger.info('OAuth tokens deleted from keychain', {
-      integration_id: integration_id.substring(0, 8) + '...',
-    });
+export class GmailOAuthTokenStore extends OAuthTokenStore {
+  constructor(secureStorage: SecureStorage) {
+    super(secureStorage, GMAIL_OAUTH_KEYCHAIN_SERVICE);
   }
 }

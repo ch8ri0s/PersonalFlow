@@ -12,7 +12,13 @@ import {
   getQueue,
   lookupContact,
   updateContact,
+  checkDuplicate,
 } from '../utils/api-client.js';
+import {
+  computeUpdatePreview,
+  normalizeStoredContact,
+  matchedDisplayName,
+} from './popup-logic.js';
 
 // DOM references
 const states = {
@@ -23,7 +29,6 @@ const states = {
   profile: document.getElementById('state-profile'),
   network: document.getElementById('state-network'),
   success: document.getElementById('state-success'),
-  duplicate: document.getElementById('state-duplicate'),
 };
 
 const connectionStatus = document.getElementById('connection-status');
@@ -35,6 +40,7 @@ const queueBadge = document.getElementById('queue-badge');
 let currentContactData = null;
 let networkContacts = [];
 let existingContactId = null;
+let matchedContact = null;
 
 /**
  * Show a specific state, hide all others
@@ -59,23 +65,18 @@ function setConnectionStatus(status, text) {
 async function init() {
   showState('loading');
 
-  // Check connection
   const health = await checkHealth();
+  setConnectionStatus(
+    health.connected ? 'connected' : 'offline',
+    health.connected ? `Connected (${health.port})` : 'Offline'
+  );
 
-  if (health.connected) {
-    setConnectionStatus('connected', `Connected (${health.port})`);
-  } else {
-    setConnectionStatus('offline', 'Offline');
-  }
-
-  // Update queue badge
   const queue = await getQueue();
   if (queue.length > 0) {
     queueBadge.textContent = `${queue.length} queued`;
     queueBadge.hidden = false;
   }
 
-  // Get active tab
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
@@ -86,49 +87,91 @@ async function init() {
     return;
   }
 
-  // Extract data from the page
   try {
     const result = await chrome.runtime.sendMessage({
       type: 'EXTRACT_PROFILE',
       tabId: tab.id,
     });
-
-    if (result.type === 'profile' && result.data) {
-      currentContactData = result.data;
-      populateProfileForm(result.data);
-
-      // Check if this contact already exists
-      if (result.data.first_name && result.data.last_name) {
-        try {
-          const lookup = await lookupContact(
-            result.data.first_name,
-            result.data.last_name
-          );
-          if (lookup.found && lookup.contact) {
-            existingContactId = lookup.contact.id;
-            setUpdateMode(true);
-          }
-        } catch {
-          // Lookup failed — fall back to normal create flow
-        }
-      }
-
-      showState('profile');
-    } else if (result.type === 'network' && result.data) {
-      networkContacts = result.data;
-      populateNetworkList(result.data);
-      showState('network');
-    } else if (result.type === 'error') {
-      errorMessage.textContent = result.error || 'Failed to extract profile data';
-      showState('error');
-    } else {
-      // type === 'unsupported' — not a profile or network page
+    // The service worker returns undefined if it has no listener / the
+    // message port closed (e.g. not a LinkedIn context). Guard so we show
+    // the notLinkedin state instead of throwing on `result.type`.
+    if (!result) {
       showState('notLinkedin');
+      return;
     }
+    await handleExtractResult(result);
   } catch (err) {
     errorMessage.textContent = err.message || 'Failed to extract data';
     showState('error');
   }
+}
+
+/**
+ * Dispatch the EXTRACT_PROFILE response to the right UI state.
+ */
+async function handleExtractResult(result) {
+  if (result.type === 'profile' && result.data) {
+    await handleProfileResult(result.data);
+  } else if (result.type === 'network' && result.data) {
+    networkContacts = result.data;
+    populateNetworkList(result.data);
+    showState('network');
+  } else if (result.type === 'error') {
+    errorMessage.textContent =
+      result.error || 'Failed to extract profile data';
+    showState('error');
+  } else {
+    // type === 'unsupported' — not a profile or network page
+    showState('notLinkedin');
+  }
+}
+
+/**
+ * Populate the profile form and enter update mode when the captured profile
+ * matches an existing contact.
+ */
+async function handleProfileResult(data) {
+  currentContactData = data;
+  populateProfileForm(data);
+
+  const matched = await resolveMatchedContact(data);
+  if (matched) {
+    enterUpdateMode(matched, data);
+  }
+
+  showState('profile');
+}
+
+/**
+ * Look up an existing contact for the captured profile — by canonical
+ * LinkedIn URL first (authoritative), falling back to name. Returns the
+ * matched contact or null; lookup failures fall through to the create flow.
+ */
+async function resolveMatchedContact(data) {
+  if (data.linkedin_url) {
+    try {
+      const check = await checkDuplicate(data.linkedin_url);
+      if (check.exists && check.contact?.id) {
+        return check.contact;
+      }
+    } catch {
+      // Duplicate check failed — fall back to normal create flow
+    }
+    return null;
+  }
+
+  if (data.first_name && data.last_name) {
+    try {
+      const lookup = await lookupContact(data.first_name, data.last_name);
+      if (lookup.found && lookup.contact?.id) {
+        return lookup.contact;
+      }
+    } catch {
+      // Lookup failed — fall back to normal create flow
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -244,18 +287,69 @@ function readFormData() {
 }
 
 /**
+ * Enter update mode for a matched existing contact: stash the match,
+ * flip the UI into update mode, and render the field-change preview.
+ */
+function enterUpdateMode(contact, captured) {
+  matchedContact = normalizeStoredContact(contact);
+  existingContactId = contact.id;
+  setUpdateMode(true);
+  renderUpdatePreview(captured, matchedContact);
+}
+
+/**
  * Toggle between update mode and create mode
  */
 function setUpdateMode(isUpdate) {
   const banner = document.getElementById('existing-contact-banner');
+  const bannerText = document.getElementById('existing-banner-text');
   const btnSave = document.getElementById('btn-save');
   const btnSaveNew = document.getElementById('btn-save-new');
+  const preview = document.getElementById('update-preview');
 
   banner.hidden = !isUpdate;
-  btnSave.textContent = isUpdate
-    ? 'Update in PersonalFLOW'
-    : 'Save to PersonalFLOW';
+
+  if (isUpdate) {
+    const name = matchedDisplayName(matchedContact);
+    btnSave.textContent = name ? `Update ${name}` : 'Update in PersonalFLOW';
+    bannerText.textContent = name
+      ? `${name} is already in PersonalFLOW — saving will update them.`
+      : 'This contact is already in PersonalFLOW — saving will update them.';
+  } else {
+    btnSave.textContent = 'Save to PersonalFLOW';
+  }
+
   btnSaveNew.hidden = !isUpdate;
+  preview.hidden = !isUpdate;
+
+  if (!isUpdate) {
+    preview.innerHTML = '';
+    matchedContact = null;
+  }
+}
+
+/**
+ * Render the list of fields that will change if the current form data
+ * is saved over the matched stored contact.
+ */
+function renderUpdatePreview(captured, stored) {
+  const preview = document.getElementById('update-preview');
+  const rows = computeUpdatePreview(captured, stored);
+
+  preview.innerHTML = '';
+
+  if (rows.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'No field changes — email/phone additions still apply.';
+    preview.appendChild(li);
+    return;
+  }
+
+  rows.forEach(({ label, from, to }) => {
+    const li = document.createElement('li');
+    li.textContent = `${label}: ${from || '—'} → ${to}`;
+    preview.appendChild(li);
+  });
 }
 
 /**
@@ -264,80 +358,96 @@ function setUpdateMode(isUpdate) {
 async function handleSaveContact(e) {
   e.preventDefault();
   const btn = document.getElementById('btn-save');
+  // Double-click / double-submit guard: ignore while a save is in flight.
+  if (btn.classList.contains('loading')) return;
   const isUpdate = !!existingContactId;
   btn.classList.add('loading');
   btn.textContent = isUpdate ? 'Updating...' : 'Saving...';
 
   try {
     const contactData = readFormData();
-
-    // Transform email/phone to arrays for backend
-    if (contactData.email) {
-      contactData.emails = [contactData.email];
-      delete contactData.email;
-    }
-    if (contactData.phone) {
-      contactData.phones = [contactData.phone];
-      delete contactData.phone;
-    }
+    normalizeContactMethods(contactData);
 
     if (isUpdate) {
-      const result = await updateContact(existingContactId, contactData);
-      if (result.success) {
-        successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
-        showState('success');
-      } else {
-        errorMessage.textContent = result.error || 'Update failed';
-        showState('error');
-      }
+      await saveExistingContact(contactData);
       return;
     }
 
     const result = await sendContact(contactData, 'check');
-
-    if (result.queued) {
-      successMessage.textContent = `${contactData.first_name} queued — PersonalFLOW launching...`;
-      showState('success');
-    } else if (result.success && result.data.is_new) {
-      successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
-      showState('success');
-    } else if (
-      result.success &&
-      result.data.duplicates_found?.length > 0
-    ) {
-      showDuplicateState(contactData, result.data.duplicates_found);
-    } else if (result.success && result.data.was_merged) {
-      successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
-      showState('success');
-    } else {
-      errorMessage.textContent = result.error || 'Save failed';
-      showState('error');
-    }
+    handleCreateResult(result, contactData);
   } catch (err) {
     errorMessage.textContent = err.message || 'Save failed';
     showState('error');
   } finally {
     btn.classList.remove('loading');
-    btn.textContent = isUpdate
-      ? 'Update in PersonalFLOW'
-      : 'Save to PersonalFLOW';
+    setUpdateMode(!!existingContactId);
   }
 }
 
-/**
- * Show duplicate decision UI
- */
-function showDuplicateState(contactData, duplicates) {
-  currentContactData = contactData;
-  const info = document.getElementById('duplicate-info');
-  const dup = duplicates[0];
+/** Move singular email/phone into the backend's array shape. */
+function normalizeContactMethods(contactData) {
+  if (contactData.email) {
+    contactData.emails = [contactData.email];
+    delete contactData.email;
+  }
+  if (contactData.phone) {
+    contactData.phones = [contactData.phone];
+    delete contactData.phone;
+  }
+}
 
-  info.innerHTML = `
-    <strong>${escapeHtml(dup.name || `${dup.first_name} ${dup.last_name}`)}</strong>
-    ${dup.match_reason ? `<br><small>Match: ${escapeHtml(dup.match_reason)}</small>` : ''}
-  `;
+/** PUT an update to the matched contact and show the outcome. */
+async function saveExistingContact(contactData) {
+  const result = await updateContact(existingContactId, contactData);
+  if (result.success) {
+    successMessage.textContent = `${contactData.first_name} ${contactData.last_name} updated!`;
+    // Clear the match so the finally-block `setUpdateMode(!!existingContactId)`
+    // in handleSaveContact doesn't re-arm update mode over the success screen.
+    existingContactId = null;
+    matchedContact = null;
+    showState('success');
+  } else {
+    errorMessage.textContent = result.error || 'Update failed';
+    showState('error');
+  }
+}
 
-  showState('duplicate');
+/** Map a create/check response to the right success / update / error state. */
+function handleCreateResult(result, contactData) {
+  const fullName = `${contactData.first_name} ${contactData.last_name}`;
+
+  if (result.queued) {
+    successMessage.textContent = `${contactData.first_name} queued — PersonalFLOW launching...`;
+    showState('success');
+    return;
+  }
+
+  if (result.success && result.data?.is_new) {
+    successMessage.textContent = `${fullName} saved!`;
+    showState('success');
+    return;
+  }
+
+  if (result.success && result.data?.duplicates_found?.length > 0) {
+    const dup = result.data.duplicates_found[0];
+    if (dup?.id) {
+      enterUpdateMode(dup, contactData);
+    } else {
+      errorMessage.textContent =
+        'A possible duplicate exists — open PersonalFLOW to review.';
+      showState('error');
+    }
+    return;
+  }
+
+  if (result.success && result.data?.was_merged) {
+    successMessage.textContent = `${contactData.first_name} merged with existing contact.`;
+    showState('success');
+    return;
+  }
+
+  errorMessage.textContent = result.error || 'Save failed';
+  showState('error');
 }
 
 /**
@@ -368,20 +478,18 @@ async function handleBatchSave() {
   }
 }
 
-/**
- * Escape HTML to prevent XSS
- */
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
 // --- Event Listeners ---
 
 document
   .getElementById('contact-form')
   .addEventListener('submit', handleSaveContact);
+document
+  .getElementById('contact-form')
+  .addEventListener('input', () => {
+    if (existingContactId && matchedContact) {
+      renderUpdatePreview(readFormData(), matchedContact);
+    }
+  });
 document
   .getElementById('btn-save-batch')
   .addEventListener('click', handleBatchSave);
@@ -405,6 +513,7 @@ document
     btn.classList.add('loading');
     try {
       existingContactId = null;
+      setUpdateMode(false);
       const contactData = readFormData();
       if (contactData.email) {
         contactData.emails = [contactData.email];
@@ -442,37 +551,6 @@ document.getElementById('select-all').addEventListener('change', (e) => {
 document.getElementById('network-list').addEventListener('change', () => {
   updateBatchButton();
 });
-
-// Duplicate action buttons
-document
-  .getElementById('btn-save-anyway')
-  .addEventListener('click', async () => {
-    if (currentContactData) {
-      const result = await sendContact(currentContactData, 'create_anyway');
-      if (result.success) {
-        successMessage.textContent = 'Contact saved!';
-        showState('success');
-      }
-    }
-  });
-
-document.getElementById('btn-skip').addEventListener('click', () => {
-  successMessage.textContent = 'Skipped.';
-  showState('success');
-});
-
-document
-  .getElementById('btn-merge')
-  .addEventListener('click', async () => {
-    if (currentContactData) {
-      // For now, merge = create_anyway (full merge requires entity ID matching)
-      const result = await sendContact(currentContactData, 'create_anyway');
-      if (result.success) {
-        successMessage.textContent = 'Contact merged!';
-        showState('success');
-      }
-    }
-  });
 
 // Initialize
 init();

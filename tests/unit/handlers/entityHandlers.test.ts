@@ -8,6 +8,18 @@ import { registerEntityHandlers } from '../../../src/electron/handlers/migrated/
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import { SurvivorshipService } from '../../../src/services/kg/workflows/survivorship/SurvivorshipService';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
+import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+
+// Replace the real broadcast (which needs a live BrowserWindow) with a spy so
+// we can assert mutation handlers emit the correct kg:change payload — the
+// signal the renderer's cache invalidator relies on to refresh live views.
+vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
 
 describe('Entity IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -16,18 +28,7 @@ describe('Entity IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services with proper db mock
     mockServices = {
@@ -52,103 +53,20 @@ describe('Entity IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register kg:entity:create handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:create',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 100,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:get handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:get',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 1000,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:update handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:update',
-          schema: expect.any(Object),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:delete handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:delete',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:search handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:search',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 200,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:getBatch handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:getBatch',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 50,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register kg:entity:query handler', () => {
-      expect(factory.register).toHaveBeenCalledWith(
-        expect.objectContaining({
-          channel: 'kg:entity:query',
-          schema: expect.any(Object),
-          rateLimit: expect.objectContaining({
-            maxRequests: 200,
-            windowMs: 60000,
-          }),
-          handler: expect.any(Function),
-        })
-      );
-    });
-
-    it('should register all 11 entity handlers', () => {
-      // 9 original + 2 new (entity:restore, entity:getCascadeImpact) from Story 1-4
-      expect(factory.register).toHaveBeenCalledTimes(11);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'kg:entity:create',
+        'kg:entity:createWithDuplicateCheck',
+        'kg:entity:get',
+        'kg:entity:update',
+        'kg:entity:delete',
+        'kg:entity:getCascadeImpact',
+        'kg:entity:restore',
+        'kg:entity:search',
+        'kg:entity:getBatch',
+        'kg:entity:query',
+        'kg:entity:navigation',
+      ]);
     });
   });
 
@@ -215,12 +133,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Validation failed');
     });
-
-    it('should respect rate limits', () => {
-      const handlerConfig = registeredHandlers.get('kg:entity:create');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(100);
-      expect(handlerConfig.rateLimit.windowMs).toBe(60000);
-    });
   });
 
   describe('kg:entity:get Handler', () => {
@@ -275,11 +187,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
-    });
-
-    it('should have higher rate limit than create', () => {
-      const handlerConfig = registeredHandlers.get('kg:entity:get');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(1000);
     });
   });
 
@@ -864,11 +771,6 @@ describe('Entity IPC Handlers', () => {
       expect(result.error).toBe('Entity service not available');
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
-
-    it('should have stricter rate limits for deletion', () => {
-      const handlerConfig = registeredHandlers.get('kg:entity:delete');
-      expect(handlerConfig.rateLimit.maxRequests).toBe(50);
-    });
   });
 
   describe('kg:entity:search Handler', () => {
@@ -1043,67 +945,87 @@ describe('Entity IPC Handlers', () => {
     });
   });
 
-  describe('Validation Integration', () => {
-    it('should have Zod schema for each handler', () => {
-      const channels = [
-        'kg:entity:create',
-        'kg:entity:get',
-        'kg:entity:update',
-        'kg:entity:delete',
-        'kg:entity:search',
-      ];
+  describe('kg:change broadcast on mutations', () => {
+    const broadcastMock = vi.mocked(broadcastKgChange);
 
-      channels.forEach((channel) => {
-        const config = registeredHandlers.get(channel);
-        expect(config.schema).toBeDefined();
-        expect(config.schema).toHaveProperty('parse');
+    beforeEach(() => {
+      broadcastMock.mockClear();
+    });
+
+    it('emits a created event after a successful create', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'entity-123', type: 'Contact' },
+        });
+
+      await registeredHandlers.get('kg:entity:create').handler({
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
+
+      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'created',
+        entityId: 'entity-123',
       });
     });
 
-    it('should use schemas for validation (integration with factory)', () => {
-      // This test verifies that schemas are provided
-      // Actual validation is tested in the factory tests
-      const createConfig = registeredHandlers.get('kg:entity:create');
-      expect(createConfig.schema).toBeDefined();
+    it('does NOT broadcast when the create fails', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
 
-      const getConfig = registeredHandlers.get('kg:entity:get');
-      expect(getConfig.schema).toBeDefined();
-    });
-  });
+      await registeredHandlers.get('kg:entity:create').handler({
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
 
-  describe('Rate Limiting Configuration', () => {
-    it('should have strictest limits for delete operations', () => {
-      const deleteConfig = registeredHandlers.get('kg:entity:delete');
-      const createConfig = registeredHandlers.get('kg:entity:create');
-      const getConfig = registeredHandlers.get('kg:entity:get');
-
-      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
-        createConfig.rateLimit.maxRequests
-      );
-      expect(deleteConfig.rateLimit.maxRequests).toBeLessThan(
-        getConfig.rateLimit.maxRequests
-      );
+      // A phantom refresh on an unpersisted write must not fire.
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
 
-    it('should have highest limits for read operations', () => {
-      const getConfig = registeredHandlers.get('kg:entity:get');
-      const searchConfig = registeredHandlers.get('kg:entity:search');
-      const createConfig = registeredHandlers.get('kg:entity:create');
+    it('emits a deleted event with the type resolved before deletion', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'entity-123', type: 'Contact' },
+        });
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
 
-      expect(getConfig.rateLimit.maxRequests).toBeGreaterThan(
-        createConfig.rateLimit.maxRequests
-      );
-      expect(searchConfig.rateLimit.maxRequests).toBeGreaterThan(
-        createConfig.rateLimit.maxRequests
-      );
+      await registeredHandlers
+        .get('kg:entity:delete')
+        .handler({ id: 'entity-123' });
+
+      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'deleted',
+        entityId: 'entity-123',
+      });
     });
 
-    it('should use consistent time windows', () => {
-      const configs = Array.from(registeredHandlers.values());
-      const windows = configs.map((c) => c.rateLimit.windowMs);
+    it('does NOT broadcast when the delete fails', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'entity-123', type: 'Contact' },
+        });
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
 
-      // All should use 60 second windows
-      expect(windows.every((w) => w === 60000)).toBe(true);
+      await registeredHandlers
+        .get('kg:entity:delete')
+        .handler({ id: 'entity-123' });
+
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
   });
 });

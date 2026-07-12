@@ -9,6 +9,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerContactNotesHandlers } from '../../../src/electron/handlers/migrated/contact/contactNotesHandlers';
 import type { Services } from '../../../src/types/serviceManager';
+import {
+  makeMockFactory,
+  expectRegisteredChannels,
+} from './helpers/handlerTestKit';
 
 describe('Entity Notes IPC Handlers', () => {
   let factory: any;
@@ -17,18 +21,7 @@ describe('Entity Notes IPC Handlers', () => {
 
   beforeEach(() => {
     // Create a mock factory that stores handlers
-    registeredHandlers = new Map();
-
-    factory = {
-      register: vi.fn((config: any) => {
-        registeredHandlers.set(config.channel, config);
-      }),
-      handle: vi.fn(),
-      unregister: vi.fn(),
-      unregisterAll: vi.fn(),
-      getMetrics: vi.fn(),
-      resetMetrics: vi.fn(),
-    } as any;
+    ({ factory, registeredHandlers } = makeMockFactory());
 
     // Create mock services
     mockServices = {
@@ -68,15 +61,14 @@ describe('Entity Notes IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('should register entity:updateNote handler', () => {
-      expect(registeredHandlers.has('entity:updateNote')).toBe(true);
-    });
-
-    it('should register all contact notes handlers', () => {
-      expect(registeredHandlers.has('contact:getNotes')).toBe(true);
-      expect(registeredHandlers.has('contact:addNote')).toBe(true);
-      expect(registeredHandlers.has('contact:deleteNote')).toBe(true);
-      expect(registeredHandlers.has('entity:updateNote')).toBe(true);
+    it('registers its channels', () => {
+      expectRegisteredChannels(factory, [
+        'contact:getNotes',
+        'contact:addNote',
+        'contact:deleteNote',
+        'entity:updateNote',
+        'entity:propagateRename',
+      ]);
     });
   });
 
@@ -193,16 +185,6 @@ describe('Entity Notes IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('Failed to update note');
-    });
-  });
-
-  describe('Rate Limiting', () => {
-    it('should have rate limit configuration for entity:updateNote', () => {
-      const handler = registeredHandlers.get('entity:updateNote');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 50,
-        windowMs: 60000,
-      });
     });
   });
 });

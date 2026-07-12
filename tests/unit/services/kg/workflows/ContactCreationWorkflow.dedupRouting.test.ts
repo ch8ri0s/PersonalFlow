@@ -134,6 +134,10 @@ describe('ContactCreationWorkflow - UnifiedDedupMatcher routing (Story 52.4 Phas
         last_name: 'Doe',
         email: 'jane.doe@example.com',
         company: 'Acme Corp',
+        // A scalar field the candidate lacks, so the 50.6 reconciler has a
+        // fill and the auto-merge writes an update (post-merge with Story 50.6:
+        // an empty-fill auto-merge skips the update).
+        job_title: 'Engineer',
         source: 'gmail',
       },
       auto_deduplicate: true,
@@ -159,6 +163,8 @@ describe('ContactCreationWorkflow - UnifiedDedupMatcher routing (Story 52.4 Phas
         last_name: 'Doe',
         email: 'jane.doe@example.com',
         company: 'Acme Corp',
+        // Fillable scalar the candidate lacks (see cross-source test above).
+        job_title: 'Engineer',
         source: 'linkedin', // same source as candidate — irrelevant w/o a matcher
       },
       auto_deduplicate: true,

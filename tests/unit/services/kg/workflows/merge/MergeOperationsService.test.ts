@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MergeOperationsService } from '../../../../../../src/services/kg/workflows/merge/MergeOperationsService';
 import type { ServiceResult } from '../../../../../../src/types/services';
 import type { Relation } from '../../../../../../src/services/kg/RelationshipService.types';
+import type { Entity } from '../../../../../../src/services/kg/EntityService.types';
 
 // Mock relationship service
 function createMockRelationshipService() {
@@ -27,8 +28,7 @@ function createMockRelationshipService() {
         _direction: 'incoming' | 'outgoing' | 'both'
       ): Promise<ServiceResult<Relation[]>> => {
         const entityRelations = relations.filter(
-          (r) =>
-            r.from_entity_id === entityId || r.to_entity_id === entityId
+          (r) => r.from_entity_id === entityId || r.to_entity_id === entityId
         );
         return { success: true, data: entityRelations };
       }
@@ -475,6 +475,125 @@ describe('MergeOperationsService', () => {
           []
         )
       ).rejects.toThrow(/Failed to delete unselected relation rel-1/);
+    });
+  });
+});
+
+/**
+ * mergeProperties — the method the source-of-truth map names as the authority
+ * for stored merge VALUES (it wins over GoldenRecordBuilder's provenance rows).
+ * The fills-only guard and the strict confidence comparison are each one
+ * character away from silent, irreversible data loss on every auto-merge, so
+ * these tests pin the exact surviving value per strategy rather than "a merge
+ * happened".
+ */
+describe('MergeOperationsService.mergeProperties', () => {
+  let service: MergeOperationsService;
+
+  const entity = (
+    id: string,
+    properties: Record<string, unknown>,
+    confidence?: number
+  ): Entity =>
+    ({
+      id,
+      type: 'Contact',
+      name: id,
+      properties,
+      ...(confidence === undefined ? {} : { confidence }),
+    }) as unknown as Entity;
+
+  beforeEach(() => {
+    // relationshipService is unused by mergeProperties; a bare stub suffices.
+    service = new MergeOperationsService({} as unknown as never);
+  });
+
+  describe("strategy 'properties' (fills-only)", () => {
+    it('keeps the primary value and never overwrites it from a duplicate', () => {
+      const primary = entity('primary', { email: 'a@x.com' });
+      const duplicate = entity('dup', {
+        email: 'b@x.com',
+        phone: '+41790000000',
+      });
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
+
+      // Primary's existing value survives; the empty phone is filled in.
+      expect(merged.email).toBe('a@x.com');
+      expect(merged.phone).toBe('+41790000000');
+    });
+
+    it('fills a field that is empty-string on the primary', () => {
+      const primary = entity('primary', { email: '' });
+      const duplicate = entity('dup', { email: 'b@x.com' });
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
+
+      expect(merged.email).toBe('b@x.com');
+    });
+  });
+
+  describe("strategy 'confidence'", () => {
+    it('overwrites with the duplicate only when its confidence is strictly higher', () => {
+      const primary = entity('primary', { email: 'a@x.com' }, 0.5);
+      const duplicate = entity('dup', { email: 'b@x.com' }, 0.9);
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      expect(merged.email).toBe('b@x.com');
+    });
+
+    it('keeps the primary value on an equal-confidence tie (strict > guard)', () => {
+      const primary = entity('primary', { email: 'a@x.com' }, 0.8);
+      const duplicate = entity('dup', { email: 'b@x.com' }, 0.8);
+
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
+
+      // A `>`→`>=` regression would let equal-confidence duplicates clobber
+      // the primary non-deterministically.
+      expect(merged.email).toBe('a@x.com');
+    });
+  });
+
+  describe('customProperties (FieldSelections map)', () => {
+    it("resolves a value that is an entity ID to that entity's field value", () => {
+      const primary = entity('primary', { email: 'a@x.com' });
+      const duplicate = entity('dup', { email: 'b@x.com' });
+
+      // Selecting the duplicate's id for `email` must pull the duplicate's
+      // actual email, not store the literal id string.
+      const merged = service.mergeProperties(primary, [duplicate], 'manual', {
+        email: duplicate.id,
+      });
+
+      expect(merged.email).toBe('b@x.com');
+    });
+
+    it('uses a non-entity-ID value as a literal', () => {
+      const primary = entity('primary', { nickname: 'Bobby' });
+      const duplicate = entity('dup', {});
+
+      const merged = service.mergeProperties(primary, [duplicate], 'manual', {
+        nickname: 'Rob',
+      });
+
+      expect(merged.nickname).toBe('Rob');
     });
   });
 });

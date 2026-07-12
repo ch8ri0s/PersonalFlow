@@ -21,22 +21,15 @@ interface GoogleOAuthServiceLike {
   getValidAccessToken(integration_id: string): Promise<ServiceResult<string>>;
 }
 
-import type { EntityType } from '../../../types/kg/entity.types';
-
-interface GoogleEntityServiceLike {
-  queryEntities(
-    filter: {
-      type: EntityType;
-      is_current?: boolean;
-      properties?: Record<string, unknown>;
-    },
-    opts?: { limit?: number }
-  ): Promise<ServiceResult<{ entities: Array<{ id: string }> }>>;
-}
-
 export interface GoogleCalendarConnectorDeps {
+  /**
+   * Resolves a valid access token for a given account id. In v1 this is an
+   * oauth-core `OAuthTokenProvider` reading the shared Google grant blob, but
+   * the connector only depends on the `getValidAccessToken` seam. Account
+   * discovery is the caller's job (CalendarAccountResolver) — the connector
+   * honours whatever `accountId` it is handed rather than looking one up.
+   */
   oauthService: GoogleOAuthServiceLike;
-  entityService: GoogleEntityServiceLike;
 }
 
 interface GoogleCalendarListItem {
@@ -163,9 +156,9 @@ export class GoogleCalendarConnector implements ICalendarConnector {
 
   constructor(private readonly deps: GoogleCalendarConnectorDeps) {}
 
-  async listCalendars(_accountId: string): Promise<CalendarList[]> {
+  async listCalendars(accountId: string): Promise<CalendarList[]> {
     try {
-      const token = await this.resolveAccessToken();
+      const token = await this.resolveAccessToken(accountId);
       if (!token) return [];
 
       const params = new URLSearchParams({
@@ -205,12 +198,12 @@ export class GoogleCalendarConnector implements ICalendarConnector {
   }
 
   async pullEvents(
-    _accountId: string,
+    accountId: string,
     calendarExternalId: string,
     cursor: SyncCursor | null
   ): Promise<PullEventsResult> {
     try {
-      const token = await this.resolveAccessToken();
+      const token = await this.resolveAccessToken(accountId);
       if (!token) {
         return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
       }
@@ -310,10 +303,10 @@ export class GoogleCalendarConnector implements ICalendarConnector {
   }
 
   async testConnection(
-    _accountId: string
+    accountId: string
   ): Promise<{ ok: boolean; message?: string }> {
     try {
-      const token = await this.resolveAccessToken();
+      const token = await this.resolveAccessToken(accountId);
       if (!token) return { ok: false, message: 'No valid access token' };
       const response = await fetch(
         `${CALENDAR_API_BASE}/users/me/calendarList?maxResults=1&fields=items(id)`,
@@ -358,42 +351,15 @@ export class GoogleCalendarConnector implements ICalendarConnector {
     return params;
   }
 
-  private async resolveAccessToken(): Promise<string | null> {
-    const integrationId = await this.resolveIntegrationId();
-    if (!integrationId) return null;
+  private async resolveAccessToken(accountId: string): Promise<string | null> {
     const tokenResult =
-      await this.deps.oauthService.getValidAccessToken(integrationId);
+      await this.deps.oauthService.getValidAccessToken(accountId);
     if (!tokenResult.success || !tokenResult.data) {
       logger.error('Google Calendar: failed to obtain access token', {
-        integrationId,
+        accountId,
       });
       return null;
     }
     return tokenResult.data;
-  }
-
-  private async resolveIntegrationId(): Promise<string | null> {
-    const result = await this.deps.entityService.queryEntities(
-      {
-        type: 'Integration',
-        is_current: true,
-        // Filter by status:'connected' (mirrors Gmail's
-        // getConnectedIntegrationId) so that with multiple gmail Integration
-        // entities we resolve the connected one — not an unordered entities[0]
-        // that may point at a stale/disconnected id with no keychain token.
-        properties: { provider: 'gmail', status: 'connected' },
-      },
-      { limit: 1 }
-    );
-    if (!result.success || !result.data) {
-      logger.error('Google Calendar: integration lookup failed');
-      return null;
-    }
-    const entity = result.data.entities[0];
-    if (!entity) {
-      logger.error('Google Calendar: no active Google integration found');
-      return null;
-    }
-    return entity.id;
   }
 }

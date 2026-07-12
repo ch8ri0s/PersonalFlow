@@ -12,7 +12,10 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 import Database from 'better-sqlite3';
 import type BetterSqlite3 from 'better-sqlite3';
-import { up, down } from '../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import {
+  up,
+  down,
+} from '../../../../src/database/migrations/20260707000000-add-contact-source-records';
 import { KG_SCHEMA } from '../../../setup/testSchema';
 
 type DatabaseInstance = BetterSqlite3.Database;
@@ -62,12 +65,10 @@ describe('Migration: 20260707000000-add-contact-source-records', () => {
       const db = createTestDatabase();
       try {
         await up(db);
-        expect(indexExists(db, 'idx_contact_source_records_entity')).toBe(
+        expect(indexExists(db, 'idx_contact_source_records_entity')).toBe(true);
+        expect(indexExists(db, 'idx_contact_source_records_conn_remote')).toBe(
           true
         );
-        expect(
-          indexExists(db, 'idx_contact_source_records_conn_remote')
-        ).toBe(true);
       } finally {
         db.close();
       }
@@ -77,7 +78,9 @@ describe('Migration: 20260707000000-add-contact-source-records', () => {
       const db = createTestDatabase();
       try {
         await up(db);
-        db.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 'Jane', '{}', NULL, 1.0, NULL, NULL, 1, 0, '', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL, NULL)").run();
+        db.prepare(
+          "INSERT INTO entities VALUES ('e1', 'Contact', 'Jane', '{}', NULL, 1.0, NULL, NULL, 1, 0, '', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL, NULL)"
+        ).run();
 
         const insert = db.prepare(`
           INSERT INTO contact_source_records
@@ -85,10 +88,30 @@ describe('Migration: 20260707000000-add-contact-source-records', () => {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         const now = Date.now();
-        insert.run('r1', 'e1', 'linkedin', 'remote-1', '{}', '{}', now, now, now);
+        insert.run(
+          'r1',
+          'e1',
+          'linkedin',
+          'remote-1',
+          '{}',
+          '{}',
+          now,
+          now,
+          now
+        );
 
         expect(() =>
-          insert.run('r2', 'e1', 'linkedin', 'remote-1', '{}', '{}', now, now, now)
+          insert.run(
+            'r2',
+            'e1',
+            'linkedin',
+            'remote-1',
+            '{}',
+            '{}',
+            now,
+            now,
+            now
+          )
         ).toThrow();
       } finally {
         db.close();
@@ -99,19 +122,21 @@ describe('Migration: 20260707000000-add-contact-source-records', () => {
       const db = createTestDatabase();
       try {
         await up(db);
-        db.prepare("INSERT INTO entities VALUES ('e1', 'Contact', 'Jane', '{}', NULL, 1.0, NULL, NULL, 1, 0, '', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL, NULL)").run();
+        db.prepare(
+          "INSERT INTO entities VALUES ('e1', 'Contact', 'Jane', '{}', NULL, 1.0, NULL, NULL, 1, 0, '', NULL, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, NULL, NULL)"
+        ).run();
         const now = Date.now();
-        db.prepare(`
+        db.prepare(
+          `
           INSERT INTO contact_source_records
             (id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run('r1', 'e1', 'linkedin', 'remote-1', '{}', '{}', now, now, now);
+        `
+        ).run('r1', 'e1', 'linkedin', 'remote-1', '{}', '{}', now, now, now);
 
         db.prepare("DELETE FROM entities WHERE id = 'e1'").run();
 
-        const rows = db
-          .prepare('SELECT * FROM contact_source_records')
-          .all();
+        const rows = db.prepare('SELECT * FROM contact_source_records').all();
         expect(rows).toHaveLength(0);
       } finally {
         db.close();

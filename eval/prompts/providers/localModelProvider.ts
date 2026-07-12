@@ -155,6 +155,8 @@ async function runDedup(
     isDuplicate: result.data?.isDuplicate ?? false,
     confidence: result.data?.confidence ?? 0,
     reasoning: result.data?.reasoning ?? '',
+    matchedFields: result.data?.matchedFields ?? [],
+    conflictingFields: result.data?.conflictingFields ?? [],
   };
 }
 

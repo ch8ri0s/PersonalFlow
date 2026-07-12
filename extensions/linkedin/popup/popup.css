@@ -137,6 +137,30 @@ body {
   margin-top: 6px;
 }
 
+/* Update preview list */
+.update-preview {
+  list-style: none;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: var(--pf-bg-secondary);
+  border: 1px solid var(--pf-border);
+  border-radius: var(--pf-radius);
+  font-size: 12px;
+}
+
+.update-preview[hidden] {
+  display: none;
+}
+
+.update-preview li {
+  color: var(--pf-text-secondary);
+  padding: 2px 0;
+}
+
+.update-preview li + li {
+  border-top: 1px solid var(--pf-border);
+}
+
 /* Form */
 .form-row {
   display: flex;

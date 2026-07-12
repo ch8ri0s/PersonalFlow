@@ -1,6 +1,6 @@
 # Story 50.3: Lookup-First Import — URL Match Means Update
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -38,40 +38,33 @@ so that captures stop manufacturing duplicate rows.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Upgrade `searchByLinkedinUrl` to normalized matching** (AC: 10)
-  - [ ] 1.1 In `src/plugins/linkedin/index.ts`, change the `searchByLinkedinUrl` closure: normalize the incoming URL via `normalizeLinkedInUrlOrNull` (Story 50.1); if `null`, return `null` (non-profile URL can't identity-match). Otherwise look up by the Story 50.2 `linkedin_url_key`. Prefer a new `SearchService`/`DedupeKeyService`-backed exact-key lookup (`findMatchesByLinkedinUrlKey` returns entity ids → fetch the entity) over `findByProperty` raw match.
-  - [ ] 1.2 If a dedicated key-lookup service method isn't exposed to the plugin `ctx`, the minimal path is: normalize incoming URL, then `findByProperty('Contact', 'dedupe_keys.linkedin_url_key', <computed key>)` — but confirm `findByJsonProperty` supports a nested path (`EntitySearchHelpers.validatePropertyPath`). Verify before choosing; fall back to normalizing both sides if nested-path lookup isn't available.
+- [x] **Task 1 — Upgrade `searchByLinkedinUrl` to normalized matching** (AC: 10)
+  - [x] 1.1 `src/plugins/linkedin/index.ts` `searchByLinkedinUrl` now: `normalizeLinkedInUrlOrNull(url)` → `null` returns null (non-profile can't identity-match); else `generateDedupeKey(canonical)` and look up by key.
+  - [x] 1.2 **Open Q2 resolved:** `findByProperty('Contact', 'dedupe_keys.linkedin_url_key', key)` works — `validatePropertyPath` allows dots and `findByJsonProperty` builds `json_extract(properties, '$.dedupe_keys.linkedin_url_key')`, the EXACT path the Story 50.2 index covers → O(1). No new ctx plumbing needed; the plugin imports the pure `normalizeUrl` + `hashUtils` (allowed — not services/repositories).
 
-- [ ] **Task 2 — Lookup-first routing in `handleContactImport`** (AC: 1, 3, 5, 6, 7, 9, 10)
-  - [ ] 2.1 `handleContactImport` currently takes `(body, createContact, _searchByLinkedinUrl)` with the search fn UNUSED (prefixed `_`). Wire it in. After Zod parse, extract `contact_data.linkedin_url`.
-  - [ ] 2.2 Routing decision:
-    - `create_anyway` → skip lookup, `createContact({ ..., skip_deduplication: true })` (existing behavior).
-    - Has a valid profile URL AND lookup finds a match:
-      - `skip` → persist nothing, return a truthful "skipped" body.
-      - `check` → return the match as a duplicate list, create nothing (or delegate to `createContact({ check_only: true })` — see Task 4).
-      - default (`check` is the schema default, but for the update flow) → route to `updateContact(matchId, { contact_data })` and return `{ was_updated: true, contact, ... }`.
-    - No URL match (or no URL) → existing `createContact` path (with name-fallback only when no URL, AC5).
-  - [ ] 2.3 The handler needs BOTH `searchByLinkedinUrl` and `updateContact`. `handleContactImport`'s signature currently doesn't receive `updateContact` — extend the handler signature (and its call site in `linkedinApiServer.ts:339`) to pass `handlers.updateContact`. Keep the change minimal and typed.
-  - [ ] 2.4 Never-delete guard (AC7): before calling `updateContact`, drop keys whose capture value is null/empty/undefined so a blank capture field cannot blank a stored value. (If `updateContact`/`ContactUpdateWorkflow` already skips undefined, verify and rely on it; otherwise strip here.)
+- [x] **Task 2 — Lookup-first routing in `handleContactImport`** (AC: 1, 3, 5, 6, 7, 9, 10)
+  - [x] 2.1–2.2 Routing extracted into a shared `routeSingleCapture` (new `linkedinImportRouting.ts`): `create_anyway`→create(skip_dedup); URL-match + `skip`→persist nothing; + `check`→short-circuit (`checked`); + `update_existing`→`updateContact` (**Open Q1 resolution:** added `update_existing` enum value so AC1's "match→update" has a trigger while `check` stays short-circuit per AC3/Task 4.1); no match→create.
+  - [x] 2.3 Extended `handleContactImport`/`handleBatchImport` signatures with `updateContact`; both `linkedinApiServer.ts` call sites pass `handlers.updateContact`.
+  - [x] 2.4 Never-delete guard (`buildUpdateContactData`): strips `emails`/`phones` (→ add_emails/add_phones) and any null/undefined/'' field before `updateContact` (AC7). **Open Q3 resolved:** update contract is `{ contact_data, add_emails, add_phones }` (same as the PUT route).
 
-- [ ] **Task 3 — Fix batch classification + tallies** (AC: 2, 8, 9)
-  - [ ] 3.1 `classifyBatchResult` currently returns `status: 'skipped_duplicate'` for a result that has `duplicates_found.length > 0 && handling === 'skip'` — but the same `createContact` call ALREADY PERSISTED the row (UU-2). Fix: the batch path must make the create-vs-skip-vs-update decision BEFORE persisting (same lookup-first logic as Task 2), so `skipped_duplicate` only tags genuinely-unpersisted rows.
-  - [ ] 3.2 Refactor `handleBatchImport` to run the per-contact lookup-first decision (extract a shared `routeSingleCapture(contact, handling, deps)` helper used by both single and batch to avoid divergence). Map outcomes to `created` / `updated` / `skipped_duplicate` / `merged` / `error`.
-  - [ ] 3.3 `imported` = created + updated + merged; `skipped` = skipped_duplicate + errors-that-didn't-persist. Assert the invariant in a test: sum of persisted rows == created+updated+merged.
+- [x] **Task 3 — Fix batch classification + tallies** (AC: 2, 8, 9)
+  - [x] 3.1 `classifyBatchResult` removed — the batch path now runs `routeSingleCapture` per row (decide-before-persist), so `skipped_duplicate` only tags genuinely-unpersisted rows (UU-2 fixed).
+  - [x] 3.2 Shared `routeSingleCapture` used by both single + batch (no divergence); outcomes map to `created`/`updated`/`skipped_duplicate`/`merged`/`checked`/`error`.
+  - [x] 3.3 `imported` = created+updated+merged; `skipped` = skipped_duplicate+checked+error. Regression test asserts a persisted (id-bearing) row is never labeled `skipped_duplicate`.
 
-- [ ] **Task 4 — `check_only` wiring** (AC: 3)
-  - [ ] 4.1 The `ContactCreationWorkflow` already supports a `check_only` path (`ctx.checkOnly` short-circuits after dedup with `requires_confirmation`). Confirm `createContact` accepts a `check_only` option and that the handler passes it for `duplicate_handling === 'check'`. Today the handler maps `check` → `auto_deduplicate: true` (which auto-merges/creates), NOT `check_only`. Route `check` to the real check-only path so nothing is persisted (AC3).
-  - [ ] 4.2 Verify the workflow's dedup short-circuit + `check_only` don't both fire in a way that double-creates.
+- [x] **Task 4 — `check_only` wiring** (AC: 3)
+  - [x] 4.1 Confirmed `createContact` accepts `check_only` → `ctx.checkOnly` short-circuits (`ContactCreationWorkflow.ts:158`) returning no contact + `requires_confirmation`. `check` now routes to `check_only: true` (was `auto_deduplicate`), so nothing is persisted under `check`.
+  - [x] 4.2 The URL-match short-circuit happens in the handler (no `createContact` call at all); the `check_only` create-path only fires for the no-URL-match case — no double-create.
 
-- [ ] **Task 5 — Tests** (AC: 1–10)
-  - [ ] 5.1 `handleContactImport` unit tests (mock `createContact`/`searchByLinkedinUrl`/`updateContact`): URL match → `updateContact` called, `createContact` NOT called, `was_updated: true`; `skip` + match → neither called, truthful skip body; `check` + match → duplicate list, nothing persisted; `create_anyway` → `createContact` with `skip_deduplication`, no lookup; no-URL capture → name-fallback path only.
-  - [ ] 5.2 Double-capture integration-style test: import profile → import same profile again → exactly one active Contact (assert via the entity store / mock). Cover formatting-variant URLs (`www` vs country subdomain) collapsing to one contact — proves 50.1/50.2 wired correctly.
-  - [ ] 5.3 `handleBatchImport`: all-existing + `skip` ⇒ `imported: 0, skipped: N`, zero persists; mixed batch ⇒ accurate `created`/`updated`/`skipped_duplicate` tallies; regression test that a persisted row is NEVER labeled `skipped_duplicate`.
-  - [ ] 5.4 Never-delete guard test: capture with `company: null` against a contact with a stored company ⇒ stored company preserved (no blanking).
+- [x] **Task 5 — Tests** (AC: 1–10)
+  - [x] 5.1 `linkedinApiHandlers.lookupFirstImport.test.ts` (11 tests): update_existing→update (createContact not called, was_updated:true); skip+match→nothing persisted; check+match→duplicate report, nothing persisted; create_anyway→create(skip_dedup); no-URL / non-profile→create, never update.
+  - [x] 5.2 Double-capture test: first (skip, no match)→create; second (update_existing, formatting-variant URL, match)→update NOT a 2nd create. Documents that normalization is the caller's (index.ts) job — the handler passes the raw URL through.
+  - [x] 5.3 Batch: all-existing+skip→imported:0/skipped:N/zero persists; mixed→created+updated tallies; regression that a persisted row is never `skipped_duplicate`.
+  - [x] 5.4 Never-delete test: omitted `company` + empty `notes` are stripped from the `updateContact` payload; populated `job_title` kept.
 
-- [ ] **Task 6 — Verify gate** (AC: all)
-  - [ ] 6.1 `npm run typecheck && npm run lint`.
-  - [ ] 6.2 LinkedIn API handler test suite + contact-workflow suite green.
+- [x] **Task 6 — Verify gate** (AC: all)
+  - [x] 6.1 `npm run typecheck` exit 0; `eslint --max-warnings=0` on all 4 changed source files clean.
+  - [x] 6.2 Full regression sweep green: 1665 tests / 68 files (all LinkedIn handler/server/integration + e2e + contact-handler suites), 0 failures.
 
 ## Dev Notes
 
@@ -152,10 +145,43 @@ No new migration, no schema change (50.2 shipped the keys/index).
 
 ### Agent Model Used
 
-(populate when implementing)
+Orchestrated by claude-opus-4-8 (1M context); implementation delegated to a **claude-sonnet-5** sub-agent (per user request: sub-agent on a lower model, orchestrator resolves open questions + reviews + verifies + commits).
 
 ### Debug Log References
 
+- Orchestrator resolved all 3 open questions against the code BEFORE delegating (nested-JSON lookup support, `updateContact` shape, `check_only` semantics), then handed the sub-agent a precise file/line spec. The sub-agent's self-reported "typecheck green" was independently re-verified: `npm run typecheck` excludes test files, so orchestrator re-ran typecheck (exit 0) + the full LinkedIn suites (1665 tests green) rather than trusting the report. Mid-edit LSP diagnostics (missing export, arg-count mismatches) were stale — the final state is consistent.
+- The sub-agent extracted routing into a new `linkedinImportRouting.ts` because inlining pushed `linkedinApiHandlers.ts` to 505 lines (over the 500 `max-lines` cap) — a legitimate decomposition (the routing decision is a cohesive unit shared by single + batch).
+
 ### Completion Notes List
 
+**Open Q1 (check vs update semantics) — RESOLVED by adding an `update_existing` enum value.** The schema's three values couldn't satisfy both AC1 (URL match → update, `was_updated: true`) and AC3 (`check` → short-circuit, persist nothing) simultaneously. Resolution: `duplicate_handling` gains `update_existing`. Routing: `create_anyway`→create; `skip`+match→persist nothing; `check`+match→short-circuit (`checked`); `update_existing`+match→`updateContact`. Per Task 4.1's explicit instruction, `check` routes to the workflow's `check_only` path — which short-circuits **unconditionally**, so under `check` NOTHING is persisted (even a genuinely new contact). This is the documented Open-Q1 handshake: the raw POST under `check` is a **probe**; Story 50.4's popup issues the follow-up `create_anyway`/`update_existing`. **⚠️ 50.4 dependency:** the extension must send an explicit creating handling (not the default `check`) to persist a new capture — flag for the 50.4/architect handshake.
+
+**Open Q2 (nested lookup) — RESOLVED:** `findByProperty('Contact', 'dedupe_keys.linkedin_url_key', key)` is an indexed O(1) lookup (path matches the Story 50.2 index exactly). No new `ctx` surface; the plugin imports the pure `normalizeUrl`/`hashUtils` (permitted — not services/repositories).
+
+**Open Q3 (update shape) — RESOLVED:** `updateContact(id, { contact_data, add_emails, add_phones })`, matching the existing PUT route.
+
+**Duplicate factory killed:** the batch path decides create/update/skip BEFORE persisting via the shared `routeSingleCapture`; `classifyBatchResult` (which labeled persisted rows `skipped_duplicate`) is gone. A `skipped_duplicate`/`checked` row now carries no `id` (nothing persisted) — asserted by a regression test.
+
+**Scope honored:** routing + truthful response only — no diff/apply engine (50.5), no extension UI (50.4), no dedupe-key change (50.2), no historical sweep (Epic 52). The `update_existing` path is a straightforward `updateContact` with the never-delete guard; 50.5 upgrades the update quality.
+
 ### File List
+
+Created:
+
+- `src/plugins/linkedin/server/linkedinImportRouting.ts` — `routeSingleCapture` + outcome→response/batch-row mappers + never-delete guard (extracted for file-size compliance).
+- `tests/unit/handlers/linkedinApiHandlers.lookupFirstImport.test.ts` — 11 tests covering AC1–AC10.
+
+Modified:
+
+- `src/plugins/linkedin/index.ts` — `searchByLinkedinUrl` upgraded to normalized indexed-key lookup (AC10).
+- `src/plugins/linkedin/server/linkedinApiHandlers.ts` — `handleContactImport`/`handleBatchImport` delegate to `routeSingleCapture`; `duplicate_handling` enum + `DuplicateHandling` type; `classifyBatchResult` removed; signatures gain `updateContact`.
+- `src/plugins/linkedin/server/linkedinApiServer.ts` — pass `handlers.updateContact` to both import/batch calls.
+- `tests/unit/handlers/linkedinApiHandlers.test.ts` — updated to the 4-arg signature; rewrote the test that encoded the UU-2 buggy behavior into a genuine regression.
+- `tests/unit/electron/linkedinApiServer.test.ts`, `tests/integration/linkedinApi.integration.test.ts`, `tests/integration/contact/LinkedInExtension.e2e.test.ts` — updated to the new signatures/semantics.
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 50.3 implemented: lookup-first import routing (URL match → update/skip/check, decide-before-persist) kills the duplicate factory; `update_existing` enum + `was_updated`/`status:'updated'` contract; `searchByLinkedinUrl` upgraded to the indexed normalized key. 1665 tests green; typecheck + lint clean. Implemented by a Sonnet sub-agent, orchestrated + verified by Opus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2026-07-11 | Rescue + dev reconcile: merged `feature/50-2-linkedin-url-dedupe-hash` (current dev — epic-52 dedup rework, OAuth lifecycle hardening, PR #616 docs — plus the re-timestamped 20260709* linkedin_url dedupe-key migrations and 50.2 review patches) into the stranded 50.3 branch. Stale 20260706* linkedin-url migration pair dropped via rename detection; only 20260709\* remains. Conflicts resolved keeping the 50.3 lookup-first routing (`routeSingleCapture`, single + batch) and the dev-side OAuth origin checks (`isAllowedExtensionOrigin`). Reconciled the 50.2 flag rename (`emailsOrPhonesChanged`→`dedupeKeyInputsChanged`, extended with `linkedin_url`): 50.3's `updateContact(match.id, { contact_data: { linkedin_url } })` triggers `linkedin_url_key` regen — no stale key survives a URL-edit update. AC audit re-verified against all 10 ACs (all already implemented by fe31c365, none missing). Gates: typecheck clean, `eslint . --max-warnings 0` clean (pruned 1 stale suppression; aligned `.lintstagedrc.cjs` TS rule with `package.json`'s `--pass-on-unpruned-suppressions`); LinkedIn suites 83, contact-workflow+migrations 124, handlers+integration+guard 43 — all green. |

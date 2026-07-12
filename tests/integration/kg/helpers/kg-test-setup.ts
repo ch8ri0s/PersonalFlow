@@ -206,8 +206,17 @@ export async function setupKGTestEnvironment(): Promise<KGTestEnvironment> {
         throw error;
       }
     },
-    run: (sql: string) => db.prepare(sql).run(),
-    get: (sql: string) => db.prepare(sql).get(),
+    // Faithfully implement the IDatabaseAccess async API: forward bound
+    // params to the prepared statement. The prior signatures dropped the
+    // `params` argument, so any parameterized run/get (e.g. the dismissed
+    // email blocklist writes/reads) threw "expects N bound parameters" and
+    // was silently swallowed by the services' try/catch.
+    run: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).run(...(params as never[])),
+    get: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).get(...(params as never[])),
+    all: (sql: string, params: unknown[] = []) =>
+      db.prepare(sql).all(...(params as never[])),
   };
 
   // Initialize core KG services using facade factory pattern

@@ -55,6 +55,9 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'text-summary', 'html', 'lcov'],
       reportsDirectory: './coverage',
+      // Write the report even when tests fail — otherwise any failing test
+      // silently produces NO coverage output (vitest default is false).
+      reportOnFailure: true,
       include: ['src/**/*.{js,jsx,ts,tsx}'],
       exclude: [
         'src/**/*.d.ts',
@@ -65,6 +68,9 @@ export default defineConfig({
         'src/**/*.{test,spec}.{js,jsx,ts,tsx}',
         'src/**/index.{js,ts,tsx}',
         'src/renderer/src/main.tsx',
+        // DB migrations -- integration-covered (tests/integration/migrations/),
+        // never loaded in unit runs where better-sqlite3 is globally mocked
+        'src/database/migrations/**',
         // Sigma.js / WebGL canvas renderers -- e2e/visual-covered, not unit-testable
         'src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas.tsx',
         'src/renderer/src/components/RelationshipGraph/SigmaEventHandlers.tsx',
@@ -163,6 +169,7 @@ export default defineConfig({
             'tests/unit/mcp/**/*.{test,spec}.{js,ts}',
             'tests/unit/cli/**/*.{test,spec}.{js,ts}',
             'tests/unit/architecture/**/*.{test,spec}.{js,ts}',
+            'tests/unit/extension/**/*.{test,spec}.{js,ts}',
             'tests/unit/eval/**/*.{test,spec}.{js,ts}',
             'tests/builders/**/*.{test,spec}.{js,ts}',
             'tests/unit/contactRanking.test.ts',

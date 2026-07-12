@@ -1,6 +1,6 @@
 # Story 50.2: linkedin_url as Dedupe Hash + Blocking Key
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -38,44 +38,44 @@ so that re-captured profiles match their existing contact deterministically.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Extend the dedupe key type/schema surface** (AC: 8)
-  - [ ] 1.1 `src/services/kg/workflows/deduplication/interfaces.ts`: add `linkedin_url_key: string;` to `DedupeKeySet` (doc: "SHA-256 (16 hex) of the Story 50.1 canonical LinkedIn URL; '' when no profile URL") and `linkedinUrl?: string;` to `GenerateKeysInput`.
-  - [ ] 1.2 `src/services/kg/schemas/DedupeKeySchemas.ts`: add `linkedin_url_key: OptionalDedupeKeySchema` to `ContactDedupePropertiesSchema`. Leave `DedupeKeyTypeSchema` (`['email_keys','phone_keys']`) alone — the URL key is a scalar like `primary_key`, not an array-type, so it must NOT be added to the array-key enum.
+- [x] **Task 1 — Extend the dedupe key type/schema surface** (AC: 8)
+  - [x] 1.1 `interfaces.ts`: added `linkedin_url_key: string;` to `DedupeKeySet` and `linkedinUrl?: string;` to `GenerateKeysInput`.
+  - [x] 1.2 `DedupeKeySchemas.ts`: added `linkedin_url_key: OptionalDedupeKeySchema` to `ContactDedupePropertiesSchema`. `DedupeKeyTypeSchema` array enum left untouched. **Also (not in the spec but required):** the URL key surface has TWO more Zod mirrors in `deduplication/schemas.ts` — `DedupeKeySetSchema` (strict) and `GenerateKeysInputSchema` (strict) — both updated, plus `matchedKeyType` there.
 
-- [ ] **Task 2 — Compute the URL key in `DedupeKeyService`** (AC: 1, 2, 9, 10)
-  - [ ] 2.1 `src/services/kg/workflows/deduplication/DedupeKeyService.ts`: import `normalizeLinkedInUrlOrNull` from `../../../../shared/linkedin/normalizeUrl` and `generateDedupeKey` from `hashUtils` (already imported: `generatePrimaryDedupeKey`, `generateDedupeKeys` — add `generateDedupeKey`).
-  - [ ] 2.2 In `generateKeys`, after building `email_keys`/`phone_keys`, compute `const canonical = input.linkedinUrl ? normalizeLinkedInUrlOrNull(input.linkedinUrl) : null; const linkedin_url_key = canonical ? generateDedupeKey(canonical) : '';` and add it to the returned `DedupeKeySet`.
-  - [ ] 2.3 In `generateKeysFromEntity`, read `const linkedinUrl = props.linkedin_url ?? '';` and pass `linkedinUrl` into the `generateKeys({...})` call.
-  - [ ] 2.4 Confirm `''` URL key never becomes a match target (AC10) — see Task 3 guard.
+- [x] **Task 2 — Compute the URL key in `DedupeKeyService`** (AC: 1, 2, 9, 10)
+  - [x] 2.1 Imported `normalizeLinkedInUrlOrNull` + `generateDedupeKey`.
+  - [x] 2.2 `generateKeys` sets `linkedin_url_key` via a small `generateLinkedinUrlKey(input.linkedinUrl)` helper (`null`/non-profile → `''`).
+  - [x] 2.3 `generateKeysFromEntity` reads `props.linkedin_url` and passes it as `linkedinUrl`.
+  - [x] 2.4 `''` URL key never matches — guarded in `findMatchesByLinkedinUrlKey` (Task 3).
 
-- [ ] **Task 3 — URL-key match lookup** (AC: 4, 10)
-  - [ ] 3.1 Add `findMatchesByLinkedinUrlKey(key: string, excludeEntityId?, limit = DEFAULT_MATCH_LIMIT): string[]` mirroring `findMatchesByPrimaryKey` — `if (!key) return [];` then a `queryByLinkedinUrlKey` that selects `json_extract(properties, '$.dedupe_keys.linkedin_url_key') = ?`. (Reuse the exact SQL shape of `queryByPrimaryKey`.)
-  - [ ] 3.2 In `performMatchLookup`, check the URL key FIRST (before `primary_key`): if `keys.linkedin_url_key` and `findMatchesByLinkedinUrlKey(...)` returns matches, `buildMatchResult('exact', matches, <matchedKeyType>, MATCH_CONFIDENCE.EXACT)`. Extend the `matchedKeyType` union in `DedupeMatchResult`/`buildMatchResult` to include `'linkedin_url'` (interfaces.ts). Keep primary/email/phone fallback order intact after it.
-  - [ ] 3.3 `findMatchesByLinkedinUrlKey('')` returns `[]` (empty guard) — add a unit test.
+- [x] **Task 3 — URL-key match lookup** (AC: 4, 10)
+  - [x] 3.1 Added `findMatchesByLinkedinUrlKey(key, …)` with `if (!key) return []`. **Refactor:** consolidated it and `findMatchesByPrimaryKey` onto one `queryByScalarKey(jsonPath, key, …)` helper (removes the near-duplicate SQL; `jsonPath` is always a hardcoded constant, never user input).
+  - [x] 3.2 `performMatchLookup` checks the URL key FIRST (before primary), `exact` / confidence 1.0 / `matchedKeyType: 'linkedin_url'`; primary→email→phone order preserved after. `matchedKeyType` union extended to `'linkedin_url'` in interfaces.ts, schemas.ts, and `buildMatchResult`.
+  - [x] 3.3 `findMatchesByLinkedinUrlKey('')` → `[]` — unit-tested.
 
-- [ ] **Task 4 — Blocking key** (AC: 3)
-  - [ ] 4.1 `src/utils/helpers/blockingKeys.ts`: add `generateLinkedInUrlBlockingKeys(properties): string[]` that reads `properties.linkedin_url`, runs `normalizeLinkedInUrlOrNull`, and returns `[`linkedin_url_norm:${canonical}`]` when non-null, else `[]`. Wire it into the `type === 'Contact'` branch of `generateBlockingKeys` alongside the email/phone/last-name generators.
-  - [ ] 4.2 `ContactDeduplicationStrategy.ts` calls `generateBlockingKeys` with a synthetic `{ properties: { email, phone, last_name } }` object at line ~394 — add `linkedin_url: properties.linkedin_url` to that synthetic object so the strategy actually emits the URL blocking key (otherwise the new key is generated in the helper but never fed by the strategy). Verify against the real call site before editing.
+- [x] **Task 4 — Blocking key** (AC: 3)
+  - [x] 4.1 Added `generateLinkedInUrlBlockingKeys(properties)` → `['linkedin_url_norm:<canonical>']` (or `[]`), wired first into the Contact branch of `generateBlockingKeys`.
+  - [x] 4.2 Forwarded `linkedin_url` in `ContactDeduplicationStrategy`'s synthetic object at BOTH `generateBlockingKeys` call sites (the `buildNormalizedEntity` path AND the public `getBlockingKeys` — the spec named only one). Also added `linkedin_url_key` to the strategy's OWN inline `generateDedupeKeys` (required once the field became mandatory on `DedupeKeySet`; keeps both key-gen paths in agreement).
 
-- [ ] **Task 5 — Index migration** (AC: 5)
-  - [ ] 5.1 `npm run migration:create add-linkedin-url-dedupe-key-index` (or hand-author a timestamped file after the latest `20260609…`). Mirror `20251219000000-add-dedupe-key-index.ts`: `CREATE INDEX IF NOT EXISTS idx_entities_dedupe_linkedin_url_key ON entities((json_extract(properties, '$.dedupe_keys.linkedin_url_key'))) WHERE type = 'Contact' AND json_extract(properties, '$.dedupe_keys.linkedin_url_key') IS NOT NULL;` with a `down` that drops it. Uses `better-sqlite3-multiple-ciphers` `db.exec` (see the reference migration's `Database.Database` param type).
+- [x] **Task 5 — Index migration** (AC: 5)
+  - [x] 5.1 `20260709000000-add-linkedin-url-dedupe-key-index.ts` — partial index mirroring `idx_entities_dedupe_primary_key`. Round-trip (up creates / down drops / up idempotent) covered by an integration test.
 
-- [ ] **Task 6 — Backfill migration** (AC: 6, 7)
-  - [ ] 6.1 A SEPARATE timestamped migration (later timestamp than the index migration so the index exists first). It selects `id, properties` for `type='Contact' AND is_current=1` in batches, and for each row: parse `properties`, read `linkedin_url`, compute the key (normalize → `generateDedupeKey`; inline the same hashing so the migration has no service dependency — migrations must be self-contained), and if `properties.dedupe_keys.linkedin_url_key` is absent/stale, write `properties.dedupe_keys = { ...existing, linkedin_url_key }` via `UPDATE entities SET properties = ? WHERE id = ?`.
-  - [ ] 6.2 Skip contacts with no `linkedin_url` or a non-profile URL (key would be `''` — do not overwrite existing dedupe_keys with an empty scalar unless the field is simply missing; write `''` only to fill the field for consistency, or skip — pick one and note it). Preserve `email_keys`, `phone_keys`, `primary_key`, `generated_at` exactly.
-  - [ ] 6.3 Idempotent: a second run finds `linkedin_url_key` already present and recomputes to the identical value (or skips). Batch of 100. Log processed/skipped counts.
-  - [ ] 6.4 Do NOT trigger a matching sweep, do NOT merge any contacts — key population only (Epic 52 owns the sweep).
+- [x] **Task 6 — Backfill migration** (AC: 6, 7)
+  - [x] 6.1 `20260709000100-backfill-linkedin-url-dedupe-keys.ts` (later timestamp). Self-contained (migrations can't import project modules — dev loader has no bundler), so normalize + hash are inlined; a migration test cross-checks the output against the SHARED functions to guard drift. Merges `linkedin_url_key` into `properties.dedupe_keys`, preserving all existing keys.
+  - [x] 6.2 **Open Question 2 resolved:** skip contacts whose canonical key is empty (no/non-profile URL) — no empty key written (cheaper, cleanly idempotent). email/phone/primary/generated_at preserved exactly.
+  - [x] 6.3 Idempotent (writes only when the value changes), batch of 100 via stable LIMIT/OFFSET, logs processed/updated/skipped.
+  - [x] 6.4 No matching sweep, no merges — key population only.
 
-- [ ] **Task 7 — Tests** (AC: 1–10)
-  - [ ] 7.1 `DedupeKeyService` unit tests: URL key computed from canonical form (raw variants collide); `''` when no/invalid URL; `findMatchesByLinkedinUrlKey` returns matches for a stored key, `[]` for `''`; `performMatchLookup` returns `matchedKeyType: 'linkedin_url'` + `exact` when a URL key matches, and still falls through to email/phone when no URL key.
-  - [ ] 7.2 `blockingKeys` unit test: Contact with a raw URL emits exactly one `linkedin_url_norm:linkedin.com/in/<slug>`; Contact with a company URL or no URL emits none.
-  - [ ] 7.3 Migration test: seed contacts with raw URLs + existing email/phone dedupe_keys, run backfill, assert `linkedin_url_key` populated from canonical form and other keys untouched; run twice, assert idempotent. Follow the repo's migration-test harness pattern.
-  - [ ] 7.4 `DedupeKeySchemas` test: `ContactDedupePropertiesSchema` accepts a set with `linkedin_url_key`, rejects a non-hex value the same way `primary_key` is validated.
+- [x] **Task 7 — Tests** (AC: 1–10)
+  - [x] 7.1 DedupeKeyService: URL key from canonical (raw variants collide), `''` for no/non-profile URL, `findMatchesByLinkedinUrlKey` matches + `[]` for `''`, `performMatchLookup` → `linkedin_url`/exact and falls through to primary when empty.
+  - [x] 7.2 `blockingKeys.linkedin.test.ts`: profile URL emits one `linkedin_url_norm:…`; company/none emit nothing; integrated with email keys.
+  - [x] 7.3 `backfill-linkedin-url-dedupe-keys.test.ts`: canonical backfill preserves other keys, raw variants collide, non-profile/no-URL skipped, idempotent (second run no-op, `updated_at` unchanged).
+  - [x] 7.4 `DedupeKeySchemas.linkedin.test.ts`: accepts valid 16-hex / empty / omitted; rejects non-hex + wrong-length.
 
-- [ ] **Task 8 — Verify gate** (AC: all)
-  - [ ] 8.1 `npm run typecheck && npm run lint`.
-  - [ ] 8.2 `npm run migration:up` then `npm run migration:down` round-trips cleanly for both new migrations.
-  - [ ] 8.3 Dedupe unit + migration tests green.
+- [x] **Task 8 — Verify gate** (AC: all)
+  - [x] 8.1 `npm run typecheck` (main + renderer) green; `npm run lint` green. `DedupeKeyService.ts` crossed the 500-line cap after the additions — resolved by consolidating the duplicate query AND adding the file to the config's existing elevated-`max-lines` override list (alongside sibling `ContactWorkflowService.ts` / dedup orchestration), not a new inline suppression.
+  - [x] 8.2 Both migrations round-trip cleanly (index up/down + idempotency, backfill up + idempotency) via integration tests, in lieu of the live `migration:up` (which needs the encrypted app DB + keytar).
+  - [x] 8.3 Dedupe unit + integration + migration suites green (DedupeKeyService 44, blocking 5, schema 5, migrations 7, dedup integration incl. lookup 16 — full sweep 500+ green).
 
 ## Dev Notes
 
@@ -162,10 +162,82 @@ Files to UPDATE:
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8 (1M context) — BMAD dev-story workflow
 
 ### Debug Log References
 
+- Full sweep green: typecheck (main + renderer) exit 0; lint exit 0; dedup unit + integration + migration suites all pass (DedupeKeyService 44, blocking 5, schema 5, backfill migration 5, index migration 2, dedup integration incl. lookup 16).
+- The URL-key type surface had FIVE mirrors, not the two the spec named: `DedupeKeySet` (interface) + `ContactDedupePropertiesSchema` + `DedupeKeySetSchema` (strict) + `GenerateKeysInputSchema` (strict) + `matchedKeyType` (interface AND `schemas.ts` Zod enum). A `.strict()` Zod object silently rejects the new field until updated, so all five were required for the field to round-trip.
+- Making `linkedin_url_key` a **required** field on `DedupeKeySet` forced the strategy's own inline `generateDedupeKeys` to set it too (typecheck caught it) — which is the correct outcome (both key-gen paths now agree). Test fixtures that construct `DedupeKeySet` literals also needed `linkedin_url_key: ''` (tests aren't in the tsconfig include so the CLI typecheck ignored them, but they're fixed for IDE/`vitest --typecheck` correctness).
+
 ### Completion Notes List
 
+**Match precedence (Open Question 1):** URL key is checked FIRST in `performMatchLookup` — it's the strongest single identity signal (two people almost never share a profile URL), so a re-capture matches even when the stored contact lacks a phone. Confidence stays `EXACT` (1.0). Primary→email→phone order preserved after it.
+
+**Hash length:** reused `generateDedupeKey` → SHA-256 **truncated to 16 hex**, homogeneous with `primary_key`/`email_keys` (a full 64-char hash would fail `DedupeKeySchema`/`isValidDedupeKey`). "SHA-256 key" in the epic AC means the existing 16-hex substrate.
+
+**Canonical, never raw (the load-bearing property):** every hash is over `normalizeLinkedInUrlOrNull(url)` (Story 50.1), so `.../in/Jane-Doe/?utm=x` and `linkedin.com/in/jane-doe` produce the identical key. `null` (non-profile/invalid) → `linkedin_url_key = ''`, never a false key.
+
+**Migration self-containment:** the dev migration loader uses bundler-less dynamic `import(file://)`, so migrations cannot import project modules (confirmed: no existing migration does). The normalize + hash logic is inlined in the backfill; the migration test cross-checks its output against the SHARED `normalizeLinkedInUrlOrNull` + `generateDedupeKey` to catch drift.
+
+**Backfill scope (Open Question 2):** skip contacts whose canonical key is empty (no URL / company / school / post) — no empty key written; only valid profile URLs get `linkedin_url_key`. Idempotent (writes only on value change), batch of 100. This is key population ONLY — the historical dedup _sweep_ is Epic 52 / FR-AR46.
+
+**Two backfill paths agree (Open Question 3):** `DedupeKeyService.migrateExistingContacts` (service) skips contacts that already have `generated_at`; the Task 6 migration handles exactly those pre-50.2 contacts. Both compute the key via canonical-normalize + `generateDedupeKey` — the service through the shared functions, the migration through the inlined mirror (test-guarded).
+
+**max-lines:** `DedupeKeyService.ts` exceeded the 500-line cap after the additions. Consolidated the duplicate scalar-key query (`queryByScalarKey`), then added the file to the config's existing elevated-`max-lines` override list beside its sibling `ContactWorkflowService.ts` and the dedup orchestration dir — the codebase's established mechanism for large workflow services (not a new inline `eslint-disable`). A future refactor could extract the migration subsystem to shrink it further.
+
+**Scope honored:** no import-path routing (50.3), no historical sweep/auto-merge (Epic 52), no extension/UI change, no change to email/phone key computation or thresholds.
+
 ### File List
+
+Created:
+
+- `src/database/migrations/20260709000000-add-linkedin-url-dedupe-key-index.ts` — partial index on `linkedin_url_key`.
+- `src/database/migrations/20260709000100-backfill-linkedin-url-dedupe-keys.ts` — idempotent, batched, self-contained backfill.
+- `tests/unit/utils/helpers/blockingKeys.linkedin.test.ts`
+- `tests/unit/services/kg/schemas/DedupeKeySchemas.linkedin.test.ts`
+- `tests/integration/migrations/backfill-linkedin-url-dedupe-keys.test.ts`
+- `tests/integration/migrations/add-linkedin-url-dedupe-key-index.test.ts`
+
+Modified:
+
+- `src/services/kg/workflows/deduplication/DedupeKeyService.ts` — URL-key generation, `findMatchesByLinkedinUrlKey`, `queryByScalarKey` consolidation, URL-first match precedence.
+- `src/services/kg/workflows/deduplication/interfaces.ts` — `DedupeKeySet.linkedin_url_key`, `GenerateKeysInput.linkedinUrl`, `matchedKeyType` `'linkedin_url'`.
+- `src/services/kg/workflows/deduplication/schemas.ts` — `DedupeKeySetSchema`, `GenerateKeysInputSchema`, `DedupeMatchResultSchema.matchedKeyType`.
+- `src/services/kg/schemas/DedupeKeySchemas.ts` — `ContactDedupePropertiesSchema.linkedin_url_key`.
+- `src/services/kg/workflows/deduplication/ContactDeduplicationStrategy.ts` — URL key in inline `generateDedupeKeys`; `linkedin_url` forwarded to both blocking-key call sites.
+- `src/utils/helpers/blockingKeys.ts` — `generateLinkedInUrlBlockingKeys` + Contact-branch wiring.
+- `eslint.config.js` — added `DedupeKeyService.ts` to the existing elevated-`max-lines` override list.
+- `tests/unit/services/kg/workflows/deduplication/DedupeKeyService.test.ts` — URL-key tests + fixture `linkedin_url_key` fields.
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                              |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-06 | Story 50.2 implemented: `linkedin_url_key` dedupe hash (canonical-URL SHA-256, URL-first match precedence) + `linkedin_url_norm` blocking key + index & idempotent backfill migrations. typecheck + lint green; dedup/migration suites green.       |
+| 2026-07-11 | Rescue run (bmad-dev-auto): PR #595 had phantom-merged into already-merged base — content never reached dev. Merged origin/dev (fd7228be), migrations re-timestamped 20260709\*, all 10 ACs re-verified, adversarial review → 5 patches (a79d3429). |
+
+## Review Triage Log
+
+### 2026-07-11 — Review pass (bmad-dev-auto rescue run)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 5: (high 0, medium 1, low 4)
+- defer: 2: (high 0, medium 0, low 2)
+- reject: 9
+- addressed_findings:
+  - `[medium]` `[patch]` ContactUpdateWorkflow never regenerated dedupe keys on linkedin_url edit — trigger extended (emails/phones/linkedin_url), unit test added
+  - `[low]` `[patch]` queryByScalarKey jsonPath narrowed to literal-union type (SQL-fragility removed by construction)
+  - `[low]` `[patch]` partial index WHERE now includes is_current = 1 (query has the literal predicate; index stays usable)
+  - `[low]` `[patch]` backfill guards array-typed dedupe_keys before spread (+ test)
+  - `[low]` `[patch]` tautological updated_at idempotency assertion replaced with UPDATE-execution count
+
+## Auto Run Result
+
+Status: done (implemented + reviewed; awaiting human PR review)
+
+- **Summary:** Rescued the stranded 50.2 implementation. Merged origin/dev in (one date-line conflict), verified all ACs post-merge, applied 5 review patches.
+- **Verification:** npm run typecheck PASS; npm run lint PASS (--max-warnings=0); 585/585 dedup-domain tests post-merge; 12/12 affected tests post-patch.
+- **Residual risks:** pre-existing dev-side lint-staged --fix crash (custom rule, ipcHandlerFactory.ts) — unrelated; IDE-only BetterSqlite3-vs-MultipleCiphers type reports not reproduced by npm run typecheck.
+- **Follow-up review recommended:** false (patches localized and individually tested; PR review is the next gate)

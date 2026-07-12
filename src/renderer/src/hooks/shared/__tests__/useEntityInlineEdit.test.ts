@@ -40,6 +40,7 @@ interface TestEntity {
   name: string;
   bio?: string;
   email?: string;
+  linkedinUrl?: string;
 }
 
 beforeEach(() => {
@@ -90,7 +91,13 @@ describe('useEntityInlineEdit', () => {
         await result.current.updateField('bio', 'New bio');
       });
 
-      expect(setEntity).toHaveBeenCalled();
+      // Optimistic update must write the NEW value into state, not merely fire.
+      expect(setEntity).toHaveBeenCalledTimes(1);
+      const optimisticUpdater = setEntity.mock.calls[0][0] as (
+        prev: TestEntity
+      ) => TestEntity;
+      expect(optimisticUpdater(entity)).toMatchObject({ bio: 'New bio' });
+
       expect(mockEntityUpdate).toHaveBeenCalledWith({
         id: 'entity-123',
         updates: { bio: 'New bio' },
@@ -122,8 +129,15 @@ describe('useEntityInlineEdit', () => {
         })
       ).rejects.toThrow('Network error');
 
-      // Called twice: optimistic + rollback
+      // Called twice: optimistic write, then rollback. The rollback MUST restore
+      // the OLD value — rolling back to the new value is silent data corruption.
       expect(setEntity).toHaveBeenCalledTimes(2);
+      const rollbackUpdater = setEntity.mock.calls[1][0] as (
+        prev: TestEntity
+      ) => TestEntity;
+      expect(rollbackUpdater({ ...entity, bio: 'New bio' })).toMatchObject({
+        bio: 'Original bio',
+      });
     });
 
     it('should skip update if value unchanged', async () => {
@@ -252,6 +266,55 @@ describe('useEntityInlineEdit', () => {
 
       expect(onSaveError).toHaveBeenCalled();
     });
+
+    it('should transform a multi-word field to snake_case at the IPC boundary', async () => {
+      const entity = createMockEntity({ linkedinUrl: 'old' });
+      const setEntity = vi.fn();
+
+      const { result } = renderHook(() =>
+        useEntityInlineEdit<TestEntity>({ entity, setEntity })
+      );
+
+      await act(async () => {
+        await result.current.updateField('linkedinUrl', 'https://x.com/y');
+      });
+
+      // A camelCase field name must reach the backend as snake_case. Using `bio`
+      // (no camelCase) elsewhere never exercises this — a dropped transform would
+      // send `linkedinUrl` and the backend would silently ignore it.
+      expect(mockEntityUpdate).toHaveBeenCalledWith({
+        id: 'entity-123',
+        updates: { linkedin_url: 'https://x.com/y' },
+      });
+    });
+
+    it('should sanitize XSS before both the optimistic update and the save', async () => {
+      const entity = createMockEntity({ bio: 'clean' });
+      const setEntity = vi.fn();
+
+      const { result } = renderHook(() =>
+        useEntityInlineEdit<TestEntity>({ entity, setEntity })
+      );
+
+      await act(async () => {
+        await result.current.updateField(
+          'bio',
+          '<script>alert(1)</script>hello'
+        );
+      });
+
+      // Backend must receive the sanitized value...
+      expect(mockEntityUpdate).toHaveBeenCalledWith({
+        id: 'entity-123',
+        updates: { bio: 'hello' },
+      });
+      // ...and the optimistic UI write must be sanitized too, or stored XSS
+      // renders in the UI before the round-trip completes.
+      const optimisticUpdater = setEntity.mock.calls[0][0] as (
+        prev: TestEntity
+      ) => TestEntity;
+      expect(optimisticUpdater(entity)).toMatchObject({ bio: 'hello' });
+    });
   });
 
   describe('undo functionality', () => {
@@ -338,6 +401,120 @@ describe('useEntityInlineEdit', () => {
       });
 
       expect(result.current.canUndo()).toBe(false);
+    });
+
+    it('should restore the value and re-enable undo when the undo save fails', async () => {
+      const entity = createMockEntity({ bio: 'Original' });
+      const setEntity = vi.fn();
+
+      const { result } = renderHook(() =>
+        useEntityInlineEdit<TestEntity>({ entity, setEntity })
+      );
+
+      await act(async () => {
+        await result.current.updateField('bio', 'New bio');
+      });
+
+      // The undo IPC call fails.
+      mockEntityUpdate.mockResolvedValueOnce({
+        success: false,
+        error: 'undo boom',
+      });
+      setEntity.mockClear();
+
+      await act(async () => {
+        const success = await result.current.undo();
+        expect(success).toBe(false);
+      });
+
+      // Undo stays available (the change is re-pushed to the stack)...
+      expect(result.current.canUndo()).toBe(true);
+      // ...and the UI is rolled forward to the NEW value, not left showing the
+      // undone (old) value — otherwise a failed undo silently drops the edit.
+      const restoreUpdater = setEntity.mock.calls.at(-1)?.[0] as (
+        prev: TestEntity
+      ) => TestEntity;
+      expect(restoreUpdater(entity)).toMatchObject({ bio: 'New bio' });
+      expect(mockToast.error).toHaveBeenCalledWith('Undo failed', {
+        description: 'undo boom',
+      });
+    });
+
+    it('should clear the undo stack and return false when the entity changes', async () => {
+      const entity = createMockEntity({ bio: 'Original' });
+      const setEntity = vi.fn();
+
+      const { result, rerender } = renderHook(
+        (props: { entity: TestEntity; setEntity: typeof setEntity }) =>
+          useEntityInlineEdit<TestEntity>(props),
+        { initialProps: { entity, setEntity } }
+      );
+
+      await act(async () => {
+        await result.current.updateField('bio', 'New bio');
+      });
+      expect(result.current.canUndo()).toBe(true);
+
+      // Switch to a different entity — a stale undo must not mutate it.
+      rerender({ entity: createMockEntity({ id: 'different-id' }), setEntity });
+
+      await act(async () => {
+        const success = await result.current.undo();
+        expect(success).toBe(false);
+      });
+      expect(result.current.canUndo()).toBe(false);
+    });
+
+    it('should expire undo entries after the 30-second window', async () => {
+      vi.useFakeTimers();
+      try {
+        const entity = createMockEntity({ bio: 'Original' });
+        const setEntity = vi.fn();
+
+        const { result } = renderHook(() =>
+          useEntityInlineEdit<TestEntity>({ entity, setEntity })
+        );
+
+        await act(async () => {
+          await result.current.updateField('bio', 'New bio');
+        });
+        expect(result.current.canUndo()).toBe(true);
+
+        // Advance past the 30s undo window.
+        vi.advanceTimersByTime(30_001);
+
+        expect(result.current.canUndo()).toBe(false);
+        expect(result.current.getLastChange()).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('should cap the undo stack at exactly 10 entries', async () => {
+      const entity = createMockEntity({ bio: 'Original' });
+      const setEntity = vi.fn();
+
+      const { result } = renderHook(() =>
+        useEntityInlineEdit<TestEntity>({ entity, setEntity })
+      );
+
+      // 12 distinct changes; only the most recent 10 are retained. A regression
+      // that dropped the cap to 5 would still satisfy `<= 10`, so assert `=== 10`.
+      for (let i = 0; i < 12; i++) {
+        await act(async () => {
+          await result.current.updateField('bio', `Value ${i}`);
+        });
+      }
+
+      let undoCount = 0;
+      while (result.current.canUndo()) {
+        await act(async () => {
+          const success = await result.current.undo();
+          if (success) undoCount++;
+        });
+      }
+
+      expect(undoCount).toBe(10);
     });
   });
 });

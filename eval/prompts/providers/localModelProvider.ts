@@ -131,12 +131,19 @@ function optionalString(value: unknown): string | undefined {
   return value === undefined ? undefined : String(value);
 }
 
+// Coerce an untrusted `unknown` fixture field to a string WITHOUT falling
+// back to Object's '[object Object]' stringification — a non-string value
+// (object/array/number) yields '' rather than a misleading cast.
+function requiredString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
 async function runExtraction(
   services: EvalServices,
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.entityExtraction.extractEntitiesWithLLM(
-    String(input.text ?? '')
+    requiredString(input.text)
   );
   return {
     success: result.success,
@@ -149,8 +156,8 @@ async function runDedup(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.duplicationAnalysis.analyzeForDuplication(
-    String(input.entity1_text ?? ''),
-    String(input.entity2_text ?? '')
+    requiredString(input.entity1_text),
+    requiredString(input.entity2_text)
   );
   return {
     success: result.success,
@@ -167,7 +174,7 @@ async function runClassification(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.senderClassification.classifySenderWithLLM({
-    email: String(input.email ?? ''),
+    email: requiredString(input.email),
     displayName: optionalString(input.display_name),
     headers: input.headers as Record<string, string> | undefined,
   });
@@ -183,7 +190,7 @@ async function runLinkedInText(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.linkedInExtractor.extractRichProfile({
-    visibleText: String(input.visible_text ?? ''),
+    visibleText: requiredString(input.visible_text),
     profileUrl: optionalString(input.profile_url),
   });
   return {
@@ -201,7 +208,7 @@ async function runRichProfile(
   input: CapabilityInput
 ): Promise<unknown> {
   const result = await services.linkedInExtractor.extractRichProfile({
-    visibleText: String(input.visible_text ?? ''),
+    visibleText: requiredString(input.visible_text),
     voyagerJson: input.voyager_json,
     profileUrl: optionalString(input.profile_url),
   });
@@ -257,8 +264,8 @@ async function runInjection(
   services: EvalServices,
   input: CapabilityInput
 ): Promise<unknown> {
-  const field = String(input.field ?? '');
-  const payload = String(input.payload ?? '');
+  const field = requiredString(input.field);
+  const payload = requiredString(input.payload);
   const useVoyager = field === 'voyager_json';
   const result = await services.linkedInExtractor.extractRichProfile({
     visibleText: useVoyager

@@ -45,34 +45,36 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const evalRoot = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(evalRoot, '..', '..');
 
-/**
- * Pure ratchet decision over plain data (Story 51.7, Design Notes).
- *
- * @param {{ metrics?: Record<string, { score: number, fixtures?: number }> }} latest
- * @param {{ metrics?: Record<string, { score: number|null, tolerance: number, bootstrap?: boolean }> }} baseline
- * @returns {{
- *   failed: Array<{ metric: string, observed: number, baseline: number, tolerance: number, delta: number, fixtures?: number }>,
- *   improved: Array<{ metric: string, observed: number, baseline: number, tolerance: number, delta: number }>,
- *   bootstrapped: Array<{ metric: string, observed: number }>,
- *   withinTolerance: Array<{ metric: string, observed: number, baseline: number, delta: number }>,
- *   candidateMetrics: Record<string, { score: number|null, tolerance: number, bootstrap?: boolean }>,
- *   shouldAdvance: boolean,
- * }}
- */
 // Fallback tolerance for a metric this run observed but which has no
 // committed baseline entry at all (P2) — mirrors run-eval.mjs's own
 // DEFAULT_TOLERANCE for a brand-new metric.
 const UNGATED_METRIC_DEFAULT_TOLERANCE = 0.05;
 
+/**
+ * Pure ratchet decision over plain data (Story 51.7, Design Notes).
+ *
+ * @param {{ metrics?: Record<string, { score: number|null, fixtures?: number }> }} latest
+ * @param {{ metrics?: Record<string, { score: number|null, tolerance: number, bootstrap?: boolean, review_required_before_gating?: boolean }> }} baseline
+ * @returns {{
+ *   failed: Array<{ metric: string, observed: number|null, baseline: number|null, tolerance: number, delta: number|null, fixtures?: number, reason?: string }>,
+ *   improved: Array<{ metric: string, observed: number, baseline: number, tolerance: number, delta: number }>,
+ *   bootstrapped: Array<{ metric: string, observed: number, newMetric?: boolean, reviewRequired?: boolean }>,
+ *   withinTolerance: Array<{ metric: string, observed: number, baseline: number, delta: number }>,
+ *   candidateMetrics: Record<string, { score: number|null, tolerance: number, bootstrap?: boolean, review_required_before_gating?: boolean }>,
+ *   shouldAdvance: boolean,
+ * }}
+ */
 export function decideRatchet(latest, baseline) {
   const latestMetrics = latest?.metrics ?? {};
   const baselineMetrics = baseline?.metrics ?? {};
 
-  const failed = [];
-  const improved = [];
-  const bootstrapped = [];
-  const withinTolerance = [];
-  const candidateMetrics = {};
+  const result = {
+    failed: [],
+    improved: [],
+    bootstrapped: [],
+    withinTolerance: [],
+    candidateMetrics: {},
+  };
 
   // Iterate the UNION of baseline and latest metric names, not just the
   // baseline's — a metric the eval emits with no baseline entry must never
@@ -83,122 +85,134 @@ export function decideRatchet(latest, baseline) {
   ]);
 
   for (const name of metricNames) {
-    const baselineEntry = baselineMetrics[name];
-    // Distinguish "this metric's key is entirely absent from latest.metrics"
-    // (truly nothing observed this run) from "the key is present but its
-    // score isn't a valid number" (P11 — the metric ran but produced no
-    // usable score, e.g. `{ score: null }`) — the two must not be treated
-    // the same for a gating metric.
-    const hasObservedEntry = Object.prototype.hasOwnProperty.call(
-      latestMetrics,
-      name
+    classifyMetric(
+      name,
+      baselineMetrics[name],
+      latestMetrics[name],
+      // Distinguish "the key is entirely absent from latest.metrics" (nothing
+      // observed) from "the key is present but its score isn't a valid number"
+      // (P11 — ran but produced no usable score) — the two differ for a gating
+      // metric.
+      Object.hasOwn(latestMetrics, name),
+      result
     );
-    const observedEntry = latestMetrics[name];
-    const observed =
-      typeof observedEntry?.score === 'number' ? observedEntry.score : undefined;
-
-    if (observed !== undefined && !Number.isFinite(observed)) {
-      // A metric that ran but produced NaN/Infinity must never silently pass
-      // through the `<`/`>` bound checks (both compare false against NaN) —
-      // treat it as a hard failure, not a within-tolerance no-op.
-      failed.push({
-        metric: name,
-        observed,
-        baseline: baselineEntry?.score ?? null,
-        tolerance: baselineEntry?.tolerance ?? 0,
-        delta: null,
-        fixtures: observedEntry?.fixtures,
-        reason: 'metric produced no valid score (non-finite observed value)',
-      });
-      if (baselineEntry) candidateMetrics[name] = baselineEntry;
-      continue;
-    }
-
-    if (!baselineEntry) {
-      // A metric the eval emitted this run with no committed baseline entry
-      // at all — never drop it silently; record it as an unreviewed
-      // candidate floor and surface it loudly (P2).
-      if (observed === undefined) continue;
-      bootstrapped.push({ metric: name, observed, newMetric: true, reviewRequired: true });
-      candidateMetrics[name] = {
-        score: observed,
-        tolerance: UNGATED_METRIC_DEFAULT_TOLERANCE,
-        bootstrap: false,
-        review_required_before_gating: true,
-      };
-      continue;
-    }
-
-    const isBootstrap = baselineEntry?.bootstrap === true || baselineEntry?.score === null;
-
-    if (observed === undefined) {
-      if (hasObservedEntry && !isBootstrap) {
-        // P11: the metric's key IS present in latest.metrics — it ran this
-        // run — but produced no valid numeric score (e.g. `score: null`, or
-        // a missing `score` field). For a GATING (non-bootstrap) metric this
-        // must never silently carry the floor forward as if nothing had
-        // been observed — that would let a broken/empty scorer run pass the
-        // gate untouched. Treat it as a hard failure, same as the
-        // NaN/Infinity guard above.
-        failed.push({
-          metric: name,
-          observed: observedEntry?.score ?? null,
-          baseline: baselineEntry.score,
-          tolerance: baselineEntry.tolerance ?? 0,
-          delta: null,
-          fixtures: observedEntry?.fixtures,
-          reason: 'metric ran but produced no valid numeric score',
-        });
-        candidateMetrics[name] = baselineEntry;
-        continue;
-      }
-      // Nothing observed this run for this metric — carry the floor forward
-      // untouched (e.g. a partial/filtered run, or a still-bootstrapping
-      // metric with an invalid score). Never gate on missing data.
-      candidateMetrics[name] = baselineEntry;
-      continue;
-    }
-
-    if (isBootstrap) {
-      const reviewRequired = baselineEntry?.review_required_before_gating === true;
-      bootstrapped.push(
-        reviewRequired ? { metric: name, observed, reviewRequired } : { metric: name, observed }
-      );
-      candidateMetrics[name] = {
-        score: observed,
-        tolerance: baselineEntry?.tolerance ?? 0.05,
-        bootstrap: false,
-        ...(reviewRequired ? { review_required_before_gating: true } : {}),
-      };
-      continue;
-    }
-
-    const tolerance = baselineEntry.tolerance ?? 0;
-    const delta = Number((observed - baselineEntry.score).toFixed(4));
-
-    if (observed < baselineEntry.score - tolerance) {
-      failed.push({
-        metric: name,
-        observed,
-        baseline: baselineEntry.score,
-        tolerance,
-        delta,
-        fixtures: observedEntry.fixtures,
-      });
-      candidateMetrics[name] = baselineEntry;
-    } else if (observed > baselineEntry.score + tolerance) {
-      improved.push({ metric: name, observed, baseline: baselineEntry.score, tolerance, delta });
-      candidateMetrics[name] = { ...baselineEntry, score: observed };
-    } else {
-      withinTolerance.push({ metric: name, observed, baseline: baselineEntry.score, delta });
-      candidateMetrics[name] = baselineEntry;
-    }
   }
 
+  const { failed, improved, bootstrapped } = result;
   const shouldAdvance =
     failed.length === 0 && (improved.length > 0 || bootstrapped.length > 0);
 
-  return { failed, improved, bootstrapped, withinTolerance, candidateMetrics, shouldAdvance };
+  return { ...result, shouldAdvance };
+}
+
+// Classify a single metric into the appropriate bucket, mutating `result`.
+// Split out of decideRatchet's loop to keep each function's cognitive
+// complexity low; the case handlers below own the leaf logic.
+function classifyMetric(name, baselineEntry, observedEntry, hasObservedEntry, result) {
+  const observed =
+    typeof observedEntry?.score === 'number' ? observedEntry.score : undefined;
+
+  // A metric that ran but produced NaN/Infinity must never silently pass
+  // through the `<`/`>` bound checks (both compare false against NaN) — treat
+  // it as a hard failure, not a within-tolerance no-op.
+  if (observed !== undefined && !Number.isFinite(observed)) {
+    result.failed.push({
+      metric: name,
+      observed,
+      baseline: baselineEntry?.score ?? null,
+      tolerance: baselineEntry?.tolerance ?? 0,
+      delta: null,
+      fixtures: observedEntry?.fixtures,
+      reason: 'metric produced no valid score (non-finite observed value)',
+    });
+    if (baselineEntry) result.candidateMetrics[name] = baselineEntry;
+    return;
+  }
+
+  // A metric emitted this run with no committed baseline entry at all — never
+  // drop it silently; record it as an unreviewed candidate floor (P2).
+  if (!baselineEntry) {
+    if (observed === undefined) return;
+    result.bootstrapped.push({ metric: name, observed, newMetric: true, reviewRequired: true });
+    result.candidateMetrics[name] = {
+      score: observed,
+      tolerance: UNGATED_METRIC_DEFAULT_TOLERANCE,
+      bootstrap: false,
+      review_required_before_gating: true,
+    };
+    return;
+  }
+
+  const isBootstrap = baselineEntry.bootstrap === true || baselineEntry.score === null;
+
+  if (observed === undefined) {
+    classifyMissingObservation(name, baselineEntry, observedEntry, hasObservedEntry, isBootstrap, result);
+    return;
+  }
+
+  if (isBootstrap) {
+    recordBootstrap(name, observed, baselineEntry, result);
+    return;
+  }
+
+  gateAgainstBaseline(name, observed, baselineEntry, observedEntry, result);
+}
+
+// `observed` is undefined: either the metric didn't run at all (carry the
+// floor forward) or it ran but produced no valid numeric score (P11 — a
+// gating metric must fail, never silently carry forward).
+function classifyMissingObservation(name, baselineEntry, observedEntry, hasObservedEntry, isBootstrap, result) {
+  if (hasObservedEntry && !isBootstrap) {
+    result.failed.push({
+      metric: name,
+      observed: observedEntry?.score ?? null,
+      baseline: baselineEntry.score,
+      tolerance: baselineEntry.tolerance ?? 0,
+      delta: null,
+      fixtures: observedEntry?.fixtures,
+      reason: 'metric ran but produced no valid numeric score',
+    });
+  }
+  result.candidateMetrics[name] = baselineEntry;
+}
+
+// Record a bootstrap/null-baseline metric's first observed value as its floor
+// without gating this run.
+function recordBootstrap(name, observed, baselineEntry, result) {
+  const reviewRequired = baselineEntry.review_required_before_gating === true;
+  result.bootstrapped.push(
+    reviewRequired ? { metric: name, observed, reviewRequired } : { metric: name, observed }
+  );
+  result.candidateMetrics[name] = {
+    score: observed,
+    tolerance: baselineEntry.tolerance ?? 0.05,
+    bootstrap: false,
+    ...(reviewRequired ? { review_required_before_gating: true } : {}),
+  };
+}
+
+// Gate a fully-observed, non-bootstrap metric against its committed floor.
+function gateAgainstBaseline(name, observed, baselineEntry, observedEntry, result) {
+  const tolerance = baselineEntry.tolerance ?? 0;
+  const delta = Number((observed - baselineEntry.score).toFixed(4));
+
+  if (observed < baselineEntry.score - tolerance) {
+    result.failed.push({
+      metric: name,
+      observed,
+      baseline: baselineEntry.score,
+      tolerance,
+      delta,
+      fixtures: observedEntry.fixtures,
+    });
+    result.candidateMetrics[name] = baselineEntry;
+  } else if (observed > baselineEntry.score + tolerance) {
+    result.improved.push({ metric: name, observed, baseline: baselineEntry.score, tolerance, delta });
+    result.candidateMetrics[name] = { ...baselineEntry, score: observed };
+  } else {
+    result.withinTolerance.push({ metric: name, observed, baseline: baselineEntry.score, delta });
+    result.candidateMetrics[name] = baselineEntry;
+  }
 }
 
 function readJson(filePath) {
@@ -211,7 +225,7 @@ function readJson(filePath) {
 function resolveGitDir() {
   let gitDir = path.join(repoRoot, '.git');
   if (fs.statSync(gitDir).isFile()) {
-    const pointer = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(gitDir, 'utf8'));
+    const pointer = /^gitdir:(.+)$/m.exec(fs.readFileSync(gitDir, 'utf8'));
     if (!pointer) return null;
     gitDir = path.resolve(repoRoot, pointer[1].trim());
   }
@@ -249,7 +263,7 @@ function resolveGitSha() {
     const gitDir = resolveGitDir();
     if (!gitDir) return 'unknown';
     const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
-    const symbolic = /^ref:\s*(.+)$/.exec(head);
+    const symbolic = /^ref:(.+)$/.exec(head);
     if (!symbolic) return head; // detached HEAD is already a raw SHA
     return resolveRefSha(gitDir, symbolic[1].trim()) ?? 'unknown';
   } catch {
@@ -282,7 +296,7 @@ function findOffendingFixtures(metricName) {
     const scored = [];
     for (const r of results) {
       const named = r.namedScores ?? r.gradingResult?.namedScores ?? {};
-      if (!Object.prototype.hasOwnProperty.call(named, metricName)) continue;
+      if (!Object.hasOwn(named, metricName)) continue;
       const score = Number(named[metricName]);
       if (!Number.isFinite(score)) continue;
       scored.push({

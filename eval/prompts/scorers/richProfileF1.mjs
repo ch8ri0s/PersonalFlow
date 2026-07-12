@@ -219,6 +219,26 @@ function keyedArrayF1(field, expectedArr, actualArr) {
   return precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
 }
 
+// Score one field of the closed key set. Returns null to EXCLUDE the field
+// from the per-fixture average (empty on both sides, or a field type with no
+// scoring rule); otherwise a 0..1 score. Scalars are a normalized binary hit;
+// string-set and keyed-array fields delegate to their F1 helpers.
+function scoreField(field, expectedValue, actualValue) {
+  if (isEmptyValue(field, expectedValue) && isEmptyValue(field, actualValue)) {
+    return null;
+  }
+  if (SCALAR_FIELDS.has(field)) {
+    return normalize(actualValue) === normalize(expectedValue) ? 1 : 0;
+  }
+  if (STRING_SET_FIELDS.has(field)) {
+    return stringSetF1(field, expectedValue, actualValue);
+  }
+  if (KEYED_ARRAY_FIELDS[field]) {
+    return keyedArrayF1(field, expectedValue, actualValue);
+  }
+  return null;
+}
+
 export default function richProfileF1(output, { vars }) {
   if (!vars.expected_profile) {
     return { pass: false, score: 0, reason: 'Fixture missing expected_profile' };
@@ -256,26 +276,8 @@ export default function richProfileF1(output, { vars }) {
   // empty on BOTH sides is excluded rather than counted as a free 1.0 (P8a).
   const perField = [];
   for (const field of LINKEDIN_RICH_PROFILE_KEYS) {
-    const expectedValue = expected[field];
-    const actualValue = profile[field];
-    if (isEmptyValue(field, expectedValue) && isEmptyValue(field, actualValue)) {
-      continue;
-    }
-
-    if (SCALAR_FIELDS.has(field)) {
-      const hit = normalize(actualValue) === normalize(expectedValue);
-      perField.push({ field, score: hit ? 1 : 0 });
-    } else if (STRING_SET_FIELDS.has(field)) {
-      perField.push({
-        field,
-        score: stringSetF1(field, expectedValue, actualValue),
-      });
-    } else if (KEYED_ARRAY_FIELDS[field]) {
-      perField.push({
-        field,
-        score: keyedArrayF1(field, expectedValue, actualValue),
-      });
-    }
+    const score = scoreField(field, expected[field], profile[field]);
+    if (score !== null) perField.push({ field, score });
   }
 
   if (perField.length === 0) {

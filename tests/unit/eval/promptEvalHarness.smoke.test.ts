@@ -79,7 +79,7 @@ describe('prompt eval harness smoke (Story 51.1)', () => {
       (a, b) => a + b,
       0
     );
-    expect(tests.length).toBe(totalExpected);
+    expect(tests).toHaveLength(totalExpected);
 
     const count = (prefix: string) =>
       tests.filter((t) => t.description.startsWith(prefix)).length;

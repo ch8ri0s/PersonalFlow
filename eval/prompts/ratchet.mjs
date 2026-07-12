@@ -38,7 +38,6 @@
  * `decideRatchet` is pure/exported so the decision logic is unit-testable
  * without touching the filesystem or a model (tests/unit/eval/ratchet.test.ts).
  */
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -206,18 +205,53 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
+// Resolve the git directory: `repoRoot/.git` is normally a directory, or a
+// `gitdir: <path>` pointer FILE inside a linked worktree. Returns null if the
+// pointer can't be parsed.
+function resolveGitDir() {
+  let gitDir = path.join(repoRoot, '.git');
+  if (fs.statSync(gitDir).isFile()) {
+    const pointer = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(gitDir, 'utf8'));
+    if (!pointer) return null;
+    gitDir = path.resolve(repoRoot, pointer[1].trim());
+  }
+  return gitDir;
+}
+
+// Resolve a symbolic ref (e.g. `refs/heads/main`) to its SHA by reading the
+// loose ref then packed-refs from the common dir (branch refs are shared
+// across worktrees). Returns null if the ref can't be found.
+function resolveRefSha(gitDir, ref) {
+  const commonFile = path.join(gitDir, 'commondir');
+  const commonDir = fs.existsSync(commonFile)
+    ? path.resolve(gitDir, fs.readFileSync(commonFile, 'utf8').trim())
+    : gitDir;
+  const loose = path.join(commonDir, ref);
+  if (fs.existsSync(loose)) return fs.readFileSync(loose, 'utf8').trim();
+  const packed = path.join(commonDir, 'packed-refs');
+  if (fs.existsSync(packed)) {
+    const hit = fs
+      .readFileSync(packed, 'utf8')
+      .split('\n')
+      .find((line) => line.endsWith(` ${ref}`));
+    if (hit) return hit.split(' ')[0];
+  }
+  return null;
+}
+
+// Provenance SHA for candidate baselines. Prefers CI's GITHUB_SHA; otherwise
+// reads the SHA straight from git's plumbing files — deliberately NOT via a
+// `git` subprocess, so no OS command is ever resolved through PATH (SonarQube
+// S4036). Any failure degrades to 'unknown' (provenance-only, non-critical).
 function resolveGitSha() {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
   try {
-    // Constrain the subprocess PATH to fixed, root-owned directories so the
-    // `git` lookup can only resolve from trusted, unwriteable locations —
-    // never search a writable PATH for an OS command (SonarQube S4036). CI
-    // takes the GITHUB_SHA short-circuit above and never reaches this branch.
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      env: { ...process.env, PATH: '/usr/bin:/bin' },
-    }).trim();
+    const gitDir = resolveGitDir();
+    if (!gitDir) return 'unknown';
+    const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+    const symbolic = /^ref:\s*(.+)$/.exec(head);
+    if (!symbolic) return head; // detached HEAD is already a raw SHA
+    return resolveRefSha(gitDir, symbolic[1].trim()) ?? 'unknown';
   } catch {
     return 'unknown';
   }

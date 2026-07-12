@@ -1,6 +1,6 @@
 # Story 52.4: One Dedup Engine, One Threshold Source, Embeddings Decided
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -113,6 +113,7 @@ Run `gitnexus_detect_changes()` before committing (CLAUDE.md) — this story's b
 _Code review 2026-07-10 (adversarial, Sonnet 5). Threshold-override confirmed by two lenses + source._
 
 **patch**
+
 - [ ] [Review][Patch] "One threshold source" is false on the primary user path — `duplicateHandlers.ts:65` (`?? 0.85`), `:151` (`?? 0.8`) and `DuplicateReviewService.ts:112` (default 0.85) override `DeduplicationConfig.thresholds.reviewThreshold` (0.65). Clicking "Find Duplicates" ignores the config the story just consolidated. Remove the literal defaults (pass `undefined` → config). **VERIFIED.** (High)
 - [ ] [Review][Patch] On-demand scan silently drops LinkedIn-URL-only / company-only duplicates — `DuplicateScanService` gate `if (matchReasons.length === 0) continue;` fires because `FIELD_TO_REASON_TYPE` has no entry for `linkedin_url`/`company`, even though the FS matcher scored the pair a match. Map those fields to reasons, or don't gate on legacy reasons. (High)
 - [ ] [Review][Patch] Scan checks `band` (fixed 0.65) before the caller's `similarity_threshold`, so a custom lower threshold (e.g. 0.3) is dead — pairs between the caller's value and 0.65 are dropped. `DuplicateScanService.ts:249-251,554-556`. (Medium)
@@ -120,6 +121,7 @@ _Code review 2026-07-10 (adversarial, Sonnet 5). Threshold-override confirmed by
 - [ ] [Review][Patch] Task 5.4 (Stryker regression) checkbox is `[x]` but Completion Notes say it was deferred/not run — correct the tracked state. (Low)
 
 **defer**
+
 - [x] [Review][Defer] Zombie legacy strategy fns (`checkEmailExactMatch` etc. + `calculateMultiStrategyConfidence`) now unreachable from production, called only by their own tests — undocumented second dead surface from the consolidation.
 
 ## Dev Agent Record

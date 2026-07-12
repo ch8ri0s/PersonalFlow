@@ -1,6 +1,6 @@
 # Story 50.1: Canonical LinkedIn URL Normalization
 
-Status: review
+Status: done
 
 ## Story
 

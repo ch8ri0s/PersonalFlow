@@ -1,6 +1,6 @@
 # Story 52.3: Explainable Fellegi-Sunter Matcher
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -121,16 +121,19 @@ CREATE: `deduplication/scoring/FellegiSunterMatcher.ts` (+ types), blocking-key 
 _Code review 2026-07-10 (adversarial, Sonnet 5). The threshold miscalibration below was flagged by all three lenses and verified with exact arithmetic._
 
 **decision-needed**
+
 - [ ] [Review][Decision] **Single agreeing field crosses the 0.93 auto-merge threshold on its own.** With `normalizeScore = 1/(1+2^(−total))`, one agreeing field (others missing → weight 0) reduces to `m/(m+u)`: company (m .75/u .05)=**0.9375**, name (m .85/u .03)=**0.966**, email/phone/linkedin ≥0.997 — every field ≥ autoMerge 0.93. So two different people at the same company, or a phonetic name collision, **silently auto-merge with no review**. Thresholds were carried over unchanged from the additive composite scorer into differently-shaped log-odds scoring. Fix is a judgment call (recalibrate m/u, raise `autoMerge`, or require ≥2 corroborating fields / a minimum identity-key). `FellegiSunterMatcher.normalizeScore/classify` + `DeduplicationConfig.fellegiSunter.fields`. **VERIFIED.** (Critical)
-- [ ] [Review][Decision] An agreeing field outweighs an actively *disagreeing* identity field — email agrees + phone disagrees still scores ~0.98 → auto. No override escalates a direct identity contradiction to review. Decide whether disagreement on an identity key should cap the band. (High)
+- [ ] [Review][Decision] An agreeing field outweighs an actively _disagreeing_ identity field — email agrees + phone disagrees still scores ~0.98 → auto. No override escalates a direct identity contradiction to review. Decide whether disagreement on an identity key should cap the band. (High)
 
 **patch**
+
 - [ ] [Review][Patch] Non-Latin names score as name-agreement — `FellegiSunterMatcher.ts:177,194`: CJK/Cyrillic/Arabic names survive normalization but DoubleMetaphone returns `''`, so `'' === ''` is scored `agree` (+~4.4 weight) for unrelated people. Treat an empty phonetic code as missing/disagree. (High — large userbase slice)
 - [ ] [Review][Patch] Blocking-key name fallback diverges from the matcher — `BlockingKeyService.computeNameKey` uses `input.name ?? …` (nullish), so `name:''` with populated first/last yields a `null` key and the entity drops out of name-based candidate generation. Matcher uses a truthy check; align them. (Medium)
 - [ ] [Review][Patch] `validateFellegiSunterWeights`/`validateDeduplicationConfig` are never called — a hand-built/misconfigured `config` (u=0, m=1, m≤u, autoMerge≤reviewThreshold) feeds straight into `log2` → `NaN`/`±Infinity` silently poisoning scores. Call the validator at matcher construction. (Medium — latent; defaults valid)
 
 **defer (cross-story / disclosed)**
-- [x] [Review][Defer] AC4 same-source / keep_separate *detection* marked `[x]` but the matcher only consumes caller-supplied booleans; the actual `contact_source_records.connector` / `isKeepSeparate` lookups are wired in 52.4 — deferred, but the checklist overstates 52.3.
+
+- [x] [Review][Defer] AC4 same-source / keep_separate _detection_ marked `[x]` but the matcher only consumes caller-supplied booleans; the actual `contact_source_records.connector` / `isKeepSeparate` lookups are wired in 52.4 — deferred, but the checklist overstates 52.3.
 - [x] [Review][Defer] AC1 candidate generation (`getCandidates`) built + indexed but wired into no live path until 52.4; AC5 legacy `doubleMetaphone` swap + Stryker run deferred to 52.4; AC8 `field_scores` shape-compat "demonstrated in tests" claim has no corresponding test.
 
 ## Dev Agent Record

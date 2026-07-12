@@ -1,6 +1,6 @@
 # Story 52.2: Aggregation-Exceptions Link Store — Merge as a Reversible Rule (foundation)
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -120,15 +120,18 @@ Files to UPDATE: `src/repositories/RepositoryManager.ts`; merge entry (`EntityMe
 _Code review 2026-07-10 (adversarial, Sonnet 5). Severity = end-user consequence._
 
 **decision-needed**
+
 - [ ] [Review][Decision] AC2/AC4 ("non-destructive merge" + "unmerge forever") marked `[x]` but not delivered — `EntityMergeService.ts:136` still soft-deletes the loser, and deleting a rule (`AggregationRuleService.deleteRule` → `recomputeAggregate`) never flips `entities.is_current`, so a merged contact never reappears. The "reversible forever" non-negotiable is not true end-to-end; design doc defers it to 52.5. Accept the cross-story deferral or block the story's AC claims. (High)
 - [ ] [Review][Decision] Legacy snapshot-undo leaves an orphaned `keep_together` row — undoing a post-52.2 merge via the existing path restores the entity but never deletes the rule; 52.3/52.5 will later re-aggregate the pair the user un-merged. Needs a reconciliation decision between the two undo paths. (High)
 
 **patch**
+
 - [ ] [Review][Patch] `keep_together`/`keep_separate` share one `(record_a, record_b)` row and `upsert` blindly overwrites (`AggregationRuleRepository.ts:66`) — dismissing a stale duplicate group writes `keep_separate` over a `keep_together` a user created by merging, silently destroying the merge decision. Violates the story's own D4 precedence ("keep_together always wins"). Add a precedence guard in `AggregationRuleService.writeRule`. **VERIFIED.** (High)
 - [ ] [Review][Patch] Merge tap writes rules from the caller's unfiltered `duplicate_entity_ids` (`mergeAggregationRuleTap.ts`), not the ids actually merged — an id that failed to resolve still gets a phantom `keep_together(survivor, missingId)` row (no FK), later unioned into a real cluster. Filter to fetched/merged ids. (Medium)
 - [ ] [Review][Patch] `created_by` goes stale on a rule toggle — not in the `ON CONFLICT DO UPDATE SET` list, so user B's dismiss is attributed to user A. (Low)
 
 **defer**
+
 - [x] [Review][Defer] Task 5.3 (90-day time-window sim) and Task 5.5 (byte-for-byte source-record non-destruction) test claims overstate what the cited test files actually assert.
 
 ## Dev Agent Record

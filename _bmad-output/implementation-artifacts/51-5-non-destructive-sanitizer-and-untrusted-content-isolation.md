@@ -1,6 +1,6 @@
 # Story 51.5: Non-Destructive Sanitizer + Untrusted-Content Isolation
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

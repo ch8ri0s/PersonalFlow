@@ -1,6 +1,6 @@
 # Story 50.6: Fresher Data Never Loses Silently
 
-Status: review
+Status: done
 
 ## Story
 

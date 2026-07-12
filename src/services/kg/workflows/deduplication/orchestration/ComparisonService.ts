@@ -25,6 +25,7 @@ import type {
 } from '../interfaces';
 import type { ContactDeduplicationStrategy } from '../ContactDeduplicationStrategy';
 import type { CompanyDeduplicationStrategy } from '../CompanyDeduplicationStrategy';
+import type { UnifiedDedupMatcher } from '../scoring/UnifiedDedupMatcher';
 import type { ComparisonResult } from './DeduplicationOrchestrator.types';
 
 // ComparisonResult is defined in DeduplicationOrchestrator.types (relocated to
@@ -51,10 +52,39 @@ const COMPARISON_YIELD_CHUNK_SIZE = 250;
  * Uses dependency injection for testability.
  */
 export class ComparisonService {
+  /**
+   * @param unifiedMatcher - Story 52.4 Phase 2: when provided, Contact pairs
+   * are scored via `UnifiedDedupMatcher.scoreNormalized` (Fellegi-Sunter)
+   * instead of `ContactDeduplicationStrategy.calculateSimilarityFromNormalized`.
+   * Optional so existing callers/tests that construct `ComparisonService`
+   * directly keep the legacy strategy-based scoring. Company pairs are NEVER
+   * routed through the matcher — `CompanyDeduplicationStrategy` stays the
+   * sole scorer for Company comparisons.
+   */
   constructor(
     private readonly contactStrategy: ContactDeduplicationStrategy,
-    private readonly companyStrategy: CompanyDeduplicationStrategy
+    private readonly companyStrategy: CompanyDeduplicationStrategy,
+    private readonly unifiedMatcher?: UnifiedDedupMatcher
   ) {}
+
+  /**
+   * Scores a normalized pair, routing Contact pairs through the injected
+   * `UnifiedDedupMatcher` (if present) and leaving Company pairs on their
+   * existing strategy. The returned `SimilarityScore` shape is identical
+   * either way, so callers (ClusteringService/DuplicateGroupBuilder/etc.)
+   * are unaffected.
+   */
+  private scoreNormalizedPair(
+    strategy: DeduplicationStrategy<Entity>,
+    entity1: NormalizedEntity,
+    entity2: NormalizedEntity,
+    type: EntityType
+  ): SimilarityScore {
+    if (type === 'Contact' && this.unifiedMatcher) {
+      return this.unifiedMatcher.scoreNormalized(entity1, entity2);
+    }
+    return strategy.calculateSimilarityFromNormalized(entity1, entity2);
+  }
 
   /**
    * Compare two entities and return similarity score
@@ -101,10 +131,7 @@ export class ComparisonService {
       // Both entities were already normalized by the Preprocessing stage —
       // score them directly instead of re-normalizing (which would also
       // regenerate SHA-256 dedupe-key hashes never used by scoring).
-      const score = strategy.calculateSimilarityFromNormalized(
-        entity1,
-        entity2
-      );
+      const score = this.scoreNormalizedPair(strategy, entity1, entity2, type);
 
       return {
         success: true,
@@ -166,7 +193,7 @@ export class ComparisonService {
       const errors: string[] = [];
 
       for (let i = 0; i < pairs.length; i++) {
-        this.compareNormalizedPair(strategy, pairs[i], results, errors);
+        this.compareNormalizedPair(strategy, type, pairs[i], results, errors);
 
         const isLastPair = i === pairs.length - 1;
         if (!isLastPair && (i + 1) % COMPARISON_YIELD_CHUNK_SIZE === 0) {
@@ -202,6 +229,7 @@ export class ComparisonService {
    */
   private compareNormalizedPair(
     strategy: DeduplicationStrategy<Entity>,
+    type: EntityType,
     pair: [NormalizedEntity, NormalizedEntity],
     results: ComparisonResult[],
     errors: string[]
@@ -216,10 +244,7 @@ export class ComparisonService {
         return;
       }
 
-      const score = strategy.calculateSimilarityFromNormalized(
-        entity1,
-        entity2
-      );
+      const score = this.scoreNormalizedPair(strategy, entity1, entity2, type);
       results.push({ pair, score });
     } catch (error) {
       errors.push(

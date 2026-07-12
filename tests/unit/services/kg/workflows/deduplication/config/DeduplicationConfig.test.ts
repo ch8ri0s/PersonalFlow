@@ -107,17 +107,6 @@ describe('DeduplicationConfig', () => {
       expect(blocking.minSharedKeys).toBe(1);
     });
 
-    it('should have valid embedding configuration', () => {
-      const { embedding } = DEFAULT_DEDUP_CONFIG;
-
-      expect(embedding.enabled).toBe(true);
-      expect(embedding.model).toBe('all-MiniLM-L6-v2');
-      expect(embedding.dimension).toBe(384);
-      expect(embedding.similarityThreshold).toBe(0.75);
-      expect(embedding.embeddedFields).toContain('companyName');
-      expect(embedding.embeddedFields).toContain('jobTitle');
-    });
-
     it('should have valid clustering configuration', () => {
       const { clustering } = DEFAULT_DEDUP_CONFIG;
 
@@ -217,18 +206,22 @@ describe('DeduplicationConfig', () => {
       expect(errors).toContain('batchSize must be at least 1');
     });
 
-    it('should detect mismatched embedding model and dimension', () => {
+    it('should detect an invalid fellegiSunter.embedding.cosineThreshold', () => {
       const config = mergeWithDefaults({
-        embedding: {
-          enabled: true,
-          model: 'all-MiniLM-L6-v2',
-          dimension: 768, // Wrong dimension for this model
-          similarityThreshold: 0.75,
-          embeddedFields: ['companyName'],
+        fellegiSunter: {
+          fields: DEFAULT_DEDUP_CONFIG.fellegiSunter.fields,
+          embedding: {
+            enabled: true,
+            m: 0.9,
+            u: 0.05,
+            cosineThreshold: 1.5, // Out of [0,1] range
+          },
         },
       });
       const errors = validateDeduplicationConfig(config);
-      expect(errors).toContain('all-MiniLM-L6-v2 requires dimension of 384');
+      expect(errors).toContain(
+        'fellegiSunter.embedding.cosineThreshold must be between 0 and 1'
+      );
     });
   });
 
@@ -269,7 +262,7 @@ describe('DeduplicationConfig', () => {
       });
       expect(config.clustering.maxClusterSize).toBe(5);
       expect(config.thresholds).toEqual(DEFAULT_DEDUP_CONFIG.thresholds);
-      expect(config.embedding).toEqual(DEFAULT_DEDUP_CONFIG.embedding);
+      expect(config.fellegiSunter).toEqual(DEFAULT_DEDUP_CONFIG.fellegiSunter);
     });
   });
 
@@ -285,11 +278,6 @@ describe('DeduplicationConfig', () => {
       expect(config.performance.batchSize).toBeLessThan(
         DEFAULT_DEDUP_CONFIG.performance.batchSize
       );
-    });
-
-    it('should disable embeddings for speed', () => {
-      const config = createFastConfig();
-      expect(config.embedding.enabled).toBe(false);
     });
 
     it('should use fewer blocking keys', () => {
@@ -324,11 +312,6 @@ describe('DeduplicationConfig', () => {
       expect(config.thresholds.reviewThreshold).toBeLessThan(
         DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold
       );
-    });
-
-    it('should enable embeddings', () => {
-      const config = createThoroughConfig();
-      expect(config.embedding.enabled).toBe(true);
     });
 
     it('should have larger batch size', () => {
@@ -414,10 +397,12 @@ describe('DeduplicationConfig', () => {
       expect(DEFAULT_DEDUP_CONFIG.similarity.phoneticMatchBoost).toBeDefined();
     });
 
-    it('should define all embedding parameters in config', () => {
-      expect(DEFAULT_DEDUP_CONFIG.embedding.model).toBeDefined();
-      expect(DEFAULT_DEDUP_CONFIG.embedding.dimension).toBeDefined();
-      expect(DEFAULT_DEDUP_CONFIG.embedding.similarityThreshold).toBeDefined();
+    it('should define all fellegiSunter embedding parameters in config', () => {
+      expect(DEFAULT_DEDUP_CONFIG.fellegiSunter.embedding?.m).toBeDefined();
+      expect(DEFAULT_DEDUP_CONFIG.fellegiSunter.embedding?.u).toBeDefined();
+      expect(
+        DEFAULT_DEDUP_CONFIG.fellegiSunter.embedding?.cosineThreshold
+      ).toBeDefined();
     });
   });
 });

@@ -3,6 +3,7 @@ import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { DuplicateHandlerServices } from './duplicate-services.types';
 import { logger } from '../../../utils/logger';
 import { isCompany, isContact } from '../../../services/kg/entityType';
+import { FieldPinRepository } from '../../../repositories/FieldPinRepository';
 import {
   FindAllDuplicatesRequestSchema,
   FindAllDuplicatesResponseSchema,
@@ -14,6 +15,9 @@ import {
   MarkReviewedRequestSchema,
   DismissDuplicateRequestSchema,
   CreateManualGroupRequestSchema,
+  PinFieldRequestSchema,
+  UnpinFieldRequestSchema,
+  RunHistoricalSweepRequestSchema,
   type FindAllDuplicatesRequest,
   type FindDuplicatesForEntityRequest,
   type GetDuplicateGroupsRequest,
@@ -23,6 +27,8 @@ import {
   type MarkReviewedRequest,
   type DismissDuplicateRequest,
   type CreateManualGroupRequest,
+  type PinFieldRequest,
+  type UnpinFieldRequest,
 } from '../../../../specs/002-dedup-merge-optimization/contracts/duplicate-detection.contract';
 
 export function registerDuplicateHandlers(
@@ -57,7 +63,10 @@ export function registerDuplicateHandlers(
         const result = await services.duplicatesFacade?.review.detectDuplicates(
           {
             entity_type: entityType,
-            threshold: params.options?.threshold ?? 0.85,
+            // No literal default — when the caller omits a threshold it flows
+            // through as undefined so DeduplicationConfig is the single source
+            // of truth (Story 52.4 review; was a divergent 0.85).
+            threshold: params.options?.threshold,
             // detection_method is hardcoded — DuplicateReviewService runs the
             // rules-based pipeline regardless. The value only tags the row.
             // Vector detection is on a separate IPC (duplicate:run-scan).
@@ -143,7 +152,9 @@ export function registerDuplicateHandlers(
         const detectResult =
           await services.duplicatesFacade?.review.detectDuplicates({
             entity_type: entityResult.data.type,
-            threshold: params.options?.threshold ?? 0.8,
+            // No literal default — see find-all handler above (Story 52.4
+            // review; was a divergent 0.8).
+            threshold: params.options?.threshold,
             detection_method: 'fuzzy',
             create_groups: false, // Don't create groups, just detect
           });
@@ -545,6 +556,121 @@ export function registerDuplicateHandlers(
           success: false,
           error:
             error instanceof Error ? error.message : 'Failed to dismiss group',
+        };
+      }
+    },
+  });
+
+  // 9. PIN_FIELD - Pin a field value for survivorship (Story 52.6)
+  factory.register({
+    channel: 'duplicate:pin-field',
+    schema: PinFieldRequestSchema,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params: PinFieldRequest) => {
+      if (!services.db) {
+        logger.error('Database not available for duplicate:pin-field');
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      try {
+        new FieldPinRepository(services.db).pin(
+          params.entity_id,
+          params.field,
+          params.value
+        );
+
+        logger.debug('Pinned field', {
+          entity_id: params.entity_id,
+          field: params.field,
+        });
+
+        return { success: true };
+      } catch (error) {
+        logger.error('Error pinning field:', error as Error);
+        return {
+          success: false,
+          error: error instanceof Error ? error.message : 'Failed to pin field',
+        };
+      }
+    },
+  });
+
+  // 10. UNPIN_FIELD - Remove a field pin (Story 52.6)
+  factory.register({
+    channel: 'duplicate:unpin-field',
+    schema: UnpinFieldRequestSchema,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params: UnpinFieldRequest) => {
+      if (!services.db) {
+        logger.error('Database not available for duplicate:unpin-field');
+        return {
+          success: false,
+          error: 'Database not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      try {
+        new FieldPinRepository(services.db).unpin(
+          params.entity_id,
+          params.field
+        );
+
+        logger.debug('Unpinned field', {
+          entity_id: params.entity_id,
+          field: params.field,
+        });
+
+        return { success: true };
+      } catch (error) {
+        logger.error('Error unpinning field:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error ? error.message : 'Failed to unpin field',
+        };
+      }
+    },
+  });
+
+  // 11. RUN_HISTORICAL_SWEEP - user-invoked corpus sweep (Story 52.7 review)
+  factory.register({
+    channel: 'duplicate:run-historical-sweep',
+    schema: RunHistoricalSweepRequestSchema,
+    rateLimit: { maxRequests: 5, windowMs: 60000 },
+    handler: async (params: { auto_merge?: boolean }) => {
+      if (!services.duplicatesFacade) {
+        logger.error('DuplicatesFacade not initialized (detect namespace)');
+        return {
+          success: false,
+          error: 'Duplicate detection service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      try {
+        const result =
+          await services.duplicatesFacade.detect.runHistoricalSweep(
+            params.auto_merge === undefined
+              ? undefined
+              : { autoMerge: params.auto_merge }
+          );
+        logger.info('Historical dedup sweep completed', {
+          success: result.success,
+        });
+        return result;
+      } catch (error) {
+        logger.error('Error running historical dedup sweep:', error as Error);
+        return {
+          success: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Failed to run historical sweep',
         };
       }
     },

@@ -16,6 +16,9 @@ import { transformEntityToCompany } from '../transformers/entityToCompany';
 import { RelationRepository } from '../../repositories/RelationRepository';
 import { logger } from '../../utils/logger';
 import { isCompany, isContact } from './entityType';
+import type { SurvivorshipService } from './workflows/survivorship/SurvivorshipService';
+import type { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import type { FieldPinRepository } from '../../repositories/FieldPinRepository';
 
 /**
  * Minimal interface for the ContactHydrationService dependency.
@@ -32,14 +35,73 @@ interface ContactHydrationDep {
   ): Promise<{ success: boolean; data?: Entity }>;
 }
 
+/**
+ * Story 52.5 Phase B: optional read-overlay dependencies. Omitting all
+ * three keeps `EntityProjectionService` behaving exactly as before
+ * (fallback guarantee) — only wired-up production roots get the golden-view
+ * overlay applied on the read path.
+ */
+export interface EntityProjectionServiceDeps {
+  survivorshipService?: SurvivorshipService;
+  contactSourceRecordRepo?: ContactSourceRecordRepository;
+  fieldPinRepo?: FieldPinRepository;
+}
+
 export class EntityProjectionService {
-  private relationRepo: RelationRepository;
+  private readonly relationRepo: RelationRepository;
+  private readonly survivorshipService?: SurvivorshipService;
+  private readonly contactSourceRecordRepo?: ContactSourceRecordRepository;
+  private readonly fieldPinRepo?: FieldPinRepository;
 
   constructor(
-    private db: IDatabaseAccess,
-    private contactHydration: ContactHydrationDep | null
+    private readonly db: IDatabaseAccess,
+    private readonly contactHydration: ContactHydrationDep | null,
+    deps: EntityProjectionServiceDeps = {}
   ) {
     this.relationRepo = new RelationRepository(db);
+    this.survivorshipService = deps.survivorshipService;
+    this.contactSourceRecordRepo = deps.contactSourceRecordRepo;
+    this.fieldPinRepo = deps.fieldPinRepo;
+  }
+
+  /**
+   * Story 52.5 Phase B (AC3, AC8): overlay the read-time golden view onto a
+   * hydrated Contact entity's properties, right before it's handed to
+   * `transformEntityToContact`. Critical fallback: when either dependency
+   * is unwired, or the entity has no raw `contact_source_records` rows, the
+   * entity is returned UNCHANGED — an entity must never be blanked just
+   * because survivorship isn't available or hasn't captured anything yet.
+   * Errors are swallowed (non-fatal, matches the other Phase B taps).
+   */
+  private applySurvivorship(entityId: string, entity: Entity): Entity {
+    if (!this.survivorshipService || !this.contactSourceRecordRepo) {
+      return entity;
+    }
+    try {
+      const records = this.contactSourceRecordRepo.getByEntity(entityId);
+      if (records.length === 0) return entity;
+
+      const rawProperties = entity.properties;
+      const properties: Record<string, unknown> =
+        typeof rawProperties === 'string'
+          ? JSON.parse(rawProperties)
+          : ((rawProperties as Record<string, unknown> | null) ?? {});
+
+      const pins = this.fieldPinRepo?.getByEntity(entityId) ?? [];
+      const { values } = this.survivorshipService.computeGoldenView(
+        entityId,
+        records,
+        { existingProperties: properties, pins }
+      );
+
+      return { ...entity, properties: { ...properties, ...values } };
+    } catch (error) {
+      logger.warn('EntityProjectionService: survivorship overlay failed', {
+        entityId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return entity;
+    }
   }
 
   /**
@@ -60,7 +122,8 @@ export class EntityProjectionService {
       entities.map(async (entity) => {
         if (isContact(entity)) {
           const hydrated = hydratedContacts.get(entity.id) || entity;
-          return transformEntityToContact(hydrated, this.db);
+          const withSurvivorship = this.applySurvivorship(entity.id, hydrated);
+          return transformEntityToContact(withSurvivorship, this.db);
         }
         if (isCompany(entity)) {
           return transformEntityToCompany(
@@ -83,7 +146,8 @@ export class EntityProjectionService {
     return Promise.all(
       entities.map(async (entity) => {
         const hydrated = hydratedContacts.get(entity.id) || entity;
-        return transformEntityToContact(hydrated, this.db);
+        const withSurvivorship = this.applySurvivorship(entity.id, hydrated);
+        return transformEntityToContact(withSurvivorship, this.db);
       })
     );
   }
@@ -101,6 +165,7 @@ export class EntityProjectionService {
         entityToTransform = result.data;
       }
     }
+    entityToTransform = this.applySurvivorship(entity.id, entityToTransform);
     return transformEntityToContact(entityToTransform, this.db);
   }
 

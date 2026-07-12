@@ -1,6 +1,6 @@
 # Story 52.5: Per-Field Survivorship Computed at Read
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -117,6 +117,27 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 2. **Where do `pin`s live?** A `field_pins` table, or a strategy override in the survivorship config, or reuse `entity_field_provenance` with a `manual`/pinned marker? Recommend an explicit pin store so 52.6 star-picks map cleanly to pins.
 3. **Cache or pure read-time?** Is a materialized golden view (invalidated on change) needed for list/graph performance at 5k contacts, or is read-time computation fast enough? Measure; the cache must never be authoritative (AC3).
 
+### Review Findings
+
+_Code review 2026-07-10 (adversarial, Sonnet 5). Three Criticals; pin-drop confirmed by all three lenses + source._
+
+**decision-needed**
+- [ ] [Review][Decision] Merge never re-parents `contact_source_records` → stale-data resurrection. `EntityMergeService` has zero references to the table (verified) — a merged-away duplicate's raw records are orphaned; the read overlay/merge-provenance fetch only `getByEntity(primaryId)`. If the primary has a stale record for a field the merge correctly filled from the duplicate, survivorship-at-read overwrites the correct value on every read. Fix approach is a design choice: re-parent duplicate rows on merge, or make survivorship cluster-aware via `recomputeAggregate`. **VERIFIED.** (Critical)
+- [ ] [Review][Decision] AC3 "survivorship spans grouped people" is unimplemented — every call site fetches only the single entity's rows; `recomputeAggregate` is never called from survivorship code, contradicting the design doc §4. Same underlying decision as above. (High)
+
+**patch**
+- [ ] [Review][Patch] Pin silently ignored when the contact has zero source records — `SurvivorshipService.ts:109-111` returns before `opts.pins` is read (line 113+). The exact un-backfilled population 52.6 star-picks target loses "pin always wins" (AC7). Also `collectFields` (:136) never unions pin-only field keys, a second pin-drop path even with source records. Move pin handling ahead of the empty-records return + include pin keys. **VERIFIED.** (Critical — latent until pins reachable via 52.6)
+- [ ] [Review][Patch] Write-time provenance taps never pass pins — `entityHandlers.ts:33`, `ContactWorkflowFacade.ts:178`, `mergeProvenanceHelpers.ts:90` call `computeGoldenView` with no `pins` (none even hold a `FieldPinRepository`). Only the read overlay passes them, so a later edit rewrites provenance to the un-pinned winner → displayed value and provenance disagree (re-opens UU-5, the bug AC4 exists to close). **VERIFIED.** (Critical — latent until pins reachable)
+- [ ] [Review][Patch] Higher-priority empty/null value beats a lower-priority real value — `buildCandidates` only skips `undefined`; `''`/`null` from a higher-priority source outranks a populated lower-priority value. Design doc promises "winner = first non-empty"; implement the empty-skip. (High)
+- [ ] [Review][Patch] LinkedIn re-capture of an existing contact writes no provenance — `ContactWorkflowFacade.updateContact` → `ContactUpdateWorkflow` never touches the source-record/provenance/survivorship path (AC5 lists "a LinkedIn capture"). (High)
+- [ ] [Review][Patch] `sourcePriority` not validated against `MergeSource`; the three new strategy tests use invalid `source: 'apple'` (valid is `'apple_contacts'`) — a real `TS2322` that `npm run typecheck` (main+renderer only, not test tsconfig) never catches. Fix tests + add value validation. **VERIFIED.** (Medium)
+- [ ] [Review][Patch] `MultiValueStrategy.merge` ignores the `.pinned` flag (Single/ManualResolve special-case it) — a pinned array field only "wins" because pins tag `manual`, which breaks if `sourcePriority` is reordered (AC6 allows it). (Medium)
+- [ ] [Review][Patch] `FieldPinRepository.pin()` throws on `value === undefined` (better-sqlite3 rejects `undefined` bind) instead of unpin/no-op. (Medium)
+
+**defer**
+- [x] [Review][Defer] N+1 read cost — `getByEntity` (+ pin fetch) per contact in `projectContacts`/`projectMixed` batches, no batch-fetch/memoization; CLAUDE.md flags N+1. Design doc lists it as an open perf question. (Medium, perf)
+- [x] [Review][Defer] `SurvivorshipConfig.fieldStrategies` per-field override is dead — `buildDefaultRegistry` never reads it, so AC6 field-reclassification-by-config is unwired.
+
 ## Dev Agent Record
 
 ### Agent Model Used
@@ -128,3 +149,17 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 ### Completion Notes List
 
 ### File List
+
+### Dev Agent Record — COMPLETE (Phase A + Phase B)
+
+**Both phases shipped + verified. (Phase A engine was committed first under a usage limit; Phase B — read-path overlay + provenance unification — completed after the limit reset.)**
+
+- **Phase A done (this commit):** `FieldStrategyRegistry` + `single`/`multi`/`manual` strategies (source_priority `manual>apple_contacts>linkedin>gmail` + `observed_at` recency tiebreak; union demote-not-drop; manual needs-manual), `contact_field_pins` table + `FieldPinRepository` (pin always-wins), `survivorship` config, and the pure `SurvivorshipService.computeGoldenView(entityId, sourceRecords, {existingProperties, pins})` with the **no-source-records fallback** (empty → existingProperties untouched, never blanks a contact). typecheck clean; 52 engine tests green (AC1, AC2, AC6, AC7 at the engine level). Design: `docs/05-implementation/2026-07-09-survivorship-at-read-design.md`.
+- **Phase B remaining (next session):** wire `computeGoldenView` into `EntityProjectionService` read overlay (with fallback); unify provenance (write `entity_field_provenance` in the same op at the create/manual-edit taps — AC4/AC5); delegate merge provenance (`mergeProvenanceHelpers`) to survivorship when source records exist; wire deps in the composition roots; read-path + provenance regression. A partial Phase B was reverted (it left an incomplete `EntityMergeService`/`mergeProvenanceHelpers` edit) to keep this commit clean.
+
+### Phase B — done
+
+- **Read overlay (AC3/AC8):** `EntityProjectionService` overlays `SurvivorshipService.computeGoldenView().values` onto `properties` before `transformEntityToContact` when the contact has source records; **falls back to `properties` unchanged when it has none** (try/catch → unchanged on error). Flat Contact shape identical.
+- **Provenance unified on normal writes (AC4/AC5):** the create-tap (`ContactWorkflowFacade.recordCreateSourceRecord`) and manual-edit tap (`entityHandlers.writeManualSourceRecord`) now also `FieldProvenanceRepository.upsertBatch` the survivorship-decided provenance in the same op — provenance on every write, not just merges. `entity_field_provenance.source` == the displayed value's source (UU-5 fixed).
+- **Merge delegation (AC4):** `writeProvenanceFromMerge` delegates to survivorship when the entity has source records (uses `observed_at`), else keeps the legacy `GoldenRecordBuilder` path (merge golden-masters preserved).
+- Deps wired in the composition roots. **Verified:** typecheck + eslint clean; 83 unit + 84 integration tests green (read overlay, provenance, merge, handlers, contact reads). Follow-up (design doc): retire `GoldenRecordBuilder`/`mergeProperties` fully; materialized-cache if read-time proves slow at scale.

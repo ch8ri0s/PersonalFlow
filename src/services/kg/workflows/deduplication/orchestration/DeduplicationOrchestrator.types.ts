@@ -8,6 +8,11 @@ import type {
 } from '../interfaces';
 import type { Entity, EntityType } from '../../../../../types/kg/entity.types';
 import type { ServiceResult } from '../../../../../utils/ServiceResultBuilder';
+// Value-only import: the canonical `DeduplicationConfig` (thresholds/weights/
+// etc.) is a differently-shaped type from the local `DeduplicationConfig`
+// interface defined below (per-call pipeline options), so only the default
+// VALUE is imported here — no type name collision.
+import { DEFAULT_DEDUP_CONFIG } from '../config/DeduplicationConfig';
 
 export interface DeduplicationConfig {
   threshold?: number;
@@ -171,7 +176,10 @@ export interface OrchestratorDependencies {
 }
 
 export const DEFAULT_CONFIG: Required<DeduplicationConfig> = {
-  threshold: 0.8,
+  // Story 52.4 Phase 2 (AC2): single source of truth — traces to
+  // `DeduplicationConfig.thresholds.reviewThreshold`, never a hardcoded
+  // literal duplicated here.
+  threshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
   useBlocking: true,
   fieldWeights: {},
   maxCandidates: Infinity,

@@ -23,6 +23,8 @@ import type { ValidationService } from '../../../ValidationService';
 import type { OpikService } from '../../../integrations/OpikService';
 import type { DedupeKeyService } from '../../deduplication/DedupeKeyService';
 import type { EntityService } from '../../../EntityServiceFacade';
+import type { UnifiedDedupMatcher } from '../../deduplication/scoring/UnifiedDedupMatcher';
+import { DEFAULT_DEDUP_CONFIG } from '../../deduplication/config';
 import { logger } from '../../../../../utils/logger';
 import { DatabaseError } from '../../../../../utils/errors';
 import type {
@@ -32,26 +34,11 @@ import type {
   ContactRelationServiceLike,
 } from '../ContactWorkflowFacade.types';
 import type { ContactCreationWorkflowServices } from './ContactCreationWorkflow.types';
-import { reconcileMergeFields } from './reconcileMergeFields';
-
-/**
- * Story 50.6 — the scalar profile fields the auto-merge reconciler is
- * allowed to fill. This is the same set `reconcileMergeFields` was
- * designed for (spec Open Question 2). Control-plane / relationship /
- * array fields (`email(s)`, `phone(s)`, `notes`, `tags`, `title`,
- * `company_id`, `video_accounts`, and any custom keys) are deliberately
- * EXCLUDED so a stale-wins fix can never write an unintended fill for a
- * field it was never meant to touch.
- */
-const RECONCILE_SCALAR_FIELDS = [
-  'first_name',
-  'last_name',
-  'job_title',
-  'company',
-  'headline',
-  'location',
-  'linkedin_url',
-] as const;
+import { scoreBestMatchCandidate } from './creationTimeDedupRouting';
+import {
+  reconcileMergeFields,
+  buildReconcileIncoming,
+} from './reconcileMergeFields';
 
 // Phase 3.1: `SearchServiceLike` and `ContactRelationServiceLike` are now
 // imported from `../ContactWorkflowFacade.types` (single source of truth
@@ -87,6 +74,7 @@ export class ContactCreationWorkflow {
   private readonly opikService?: OpikService;
   private readonly dedupeKeyService?: DedupeKeyService;
   private readonly duplicateDetectionService?: DuplicateDetectionServiceInterface;
+  private readonly unifiedMatcher?: UnifiedDedupMatcher;
 
   constructor(services: ContactCreationWorkflowServices) {
     this.entityService = services.entityService;
@@ -97,6 +85,7 @@ export class ContactCreationWorkflow {
     this.opikService = services.opikService;
     this.dedupeKeyService = services.dedupeKeyService;
     this.duplicateDetectionService = services.duplicateDetectionService;
+    this.unifiedMatcher = services.unifiedMatcher;
   }
 
   /**
@@ -408,7 +397,9 @@ export class ContactCreationWorkflow {
   /**
    * Stage 1b: Slower similarity-based duplicate search via
    * `searchService.findDuplicates`. Only runs when the hash lookup
-   * found nothing; the highest-similarity match wins for auto-merge.
+   * found nothing; the highest-similarity match wins for auto-merge
+   * candidacy — the FINAL decision to auto-merge is then routed through
+   * `UnifiedDedupMatcher` (Story 52.4 Phase 3) when wired.
    */
   private async trySimilarityDedup(
     traceId: string | undefined,
@@ -423,10 +414,15 @@ export class ContactCreationWorkflow {
       phones: ctx.contactData.phones,
     };
 
+    // Story 52.4 Phase 3: candidate GENERATION stays a lenient recall
+    // step — the review threshold (not the old hardcoded 0.7) is the
+    // floor for what's worth considering at all. The precise auto-merge
+    // vs. review decision is made below by `UnifiedDedupMatcher`'s band,
+    // not by this raw similarity score.
     const duplicateSearch = await this.searchService.findDuplicates({
       entity_type: 'Contact',
       properties: duplicateSearchData,
-      similarity_threshold: 0.7,
+      similarity_threshold: DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
       max_results: 10,
     });
 
@@ -457,6 +453,26 @@ export class ContactCreationWorkflow {
         (current.similarity || 0) > (best.similarity || 0) ? current : best,
       duplicateSearch.data[0]
     );
+
+    // Story 52.4 Phase 3: route the final auto-merge decision through
+    // UnifiedDedupMatcher's band (null when no matcher is wired → pre-52.4
+    // unconditional-merge fallback).
+    const scored = scoreBestMatchCandidate(
+      this.unifiedMatcher,
+      ctx.contactData,
+      bestMatch.entity
+    );
+
+    // AC5 / UU-2: when the adapter is wired and doesn't classify this as
+    // an auto-band match (same-source recaptures are downgraded to
+    // `review` by the matcher, regardless of score), never auto-merge —
+    // surface it as a warning instead, same as the `!ctx.autoMerge` path.
+    if (scored && scored.band !== 'auto') {
+      ctx.result.warnings.push(
+        `Found ${duplicateSearch.data.length} potential duplicate(s)`
+      );
+      return null;
+    }
 
     return await this.applyAutoMerge(
       traceId,
@@ -489,32 +505,11 @@ export class ContactCreationWorkflow {
     // populated field, silently dropping the fresher capture value). Fills
     // apply; conflicts are surfaced (warnings + the matched pair already in
     // `duplicates_found`) — never dropped, never blindly overwritten.
-    // Flatten `contactData.properties` to top level like createContactEntity,
-    // guarding the spread against a non-object `properties` value.
-    const nestedProps =
-      ctx.contactData.properties &&
-      typeof ctx.contactData.properties === 'object'
-        ? (ctx.contactData.properties as Record<string, unknown>)
-        : {};
-    const flattened: Record<string, unknown> = {
-      ...nestedProps,
-      ...ctx.contactData,
-    };
-    delete flattened.properties;
-
-    // Restrict the reconciler input to the 50.6 scalar profile allowlist —
-    // the exact set reconcileMergeFields was designed for. Control-plane /
-    // relationship / array fields (email(s), phone(s), notes, tags, title,
-    // company_id, video_accounts, and any custom keys) are NOT passed in, so
-    // reconcileMergeFields can never write an unintended fill for them.
-    const incoming: Record<string, unknown> = {};
-    for (const key of RECONCILE_SCALAR_FIELDS) {
-      if (key in flattened) incoming[key] = flattened[key];
-    }
-
+    // `buildReconcileIncoming` flattens contactData and restricts it to the
+    // 50.6 scalar allowlist so no control-plane/array field is ever filled.
     const { fills, conflicts } = reconcileMergeFields(
       bestMatchProperties,
-      incoming
+      buildReconcileIncoming(ctx.contactData)
     );
 
     // Skip the update entirely when there is nothing to fill — an empty

@@ -34,7 +34,11 @@ describe('DuplicateGroupRepository', () => {
 
   beforeEach(() => {
     // Create in-memory database for testing
-    testDbPath = path.join(__dirname, '../../test-data', `test-dedup-${Date.now()}.db`);
+    testDbPath = path.join(
+      __dirname,
+      '../../test-data',
+      `test-dedup-${Date.now()}.db`
+    );
     db = new Database(':memory:');
 
     // Create schema
@@ -87,7 +91,10 @@ describe('DuplicateGroupRepository', () => {
         const stmt = db.prepare(sql);
         return (stmt.get(...params) as T) || null;
       },
-      executeStatement: (sql: string, params: any[] = []): Database.RunResult => {
+      executeStatement: (
+        sql: string,
+        params: any[] = []
+      ): Database.RunResult => {
         const stmt = db.prepare(sql);
         return stmt.run(...params);
       },
@@ -181,7 +188,7 @@ describe('DuplicateGroupRepository', () => {
         {
           id: 'dup_test_005',
           entity_type: 'Contact',
-          confidence_score: 0.90,
+          confidence_score: 0.9,
           detection_method: 'fuzzy',
         },
       ];
@@ -268,7 +275,7 @@ describe('DuplicateGroupRepository', () => {
     it('should filter by status', async () => {
       const groups = await repository.find({ status: 'pending' });
       expect(groups).toHaveLength(3);
-      expect(groups.every(g => g.status === 'pending')).toBe(true);
+      expect(groups.every((g) => g.status === 'pending')).toBe(true);
     });
 
     it('should filter by entity_type', async () => {
@@ -278,15 +285,15 @@ describe('DuplicateGroupRepository', () => {
     });
 
     it('should filter by confidence_min', async () => {
-      const groups = await repository.find({ confidence_min: 0.90 });
+      const groups = await repository.find({ confidence_min: 0.9 });
       expect(groups).toHaveLength(2);
-      expect(groups.every(g => g.confidence_score >= 0.90)).toBe(true);
+      expect(groups.every((g) => g.confidence_score >= 0.9)).toBe(true);
     });
 
     it('should filter by confidence_max', async () => {
-      const groups = await repository.find({ confidence_max: 0.80 });
+      const groups = await repository.find({ confidence_max: 0.8 });
       expect(groups).toHaveLength(1);
-      expect(groups[0].confidence_score).toBeLessThanOrEqual(0.80);
+      expect(groups[0].confidence_score).toBeLessThanOrEqual(0.8);
     });
 
     it('should filter by confidence range', async () => {
@@ -295,7 +302,11 @@ describe('DuplicateGroupRepository', () => {
         confidence_max: 0.93,
       });
       expect(groups).toHaveLength(2);
-      expect(groups.every(g => g.confidence_score >= 0.85 && g.confidence_score <= 0.93)).toBe(true);
+      expect(
+        groups.every(
+          (g) => g.confidence_score >= 0.85 && g.confidence_score <= 0.93
+        )
+      ).toBe(true);
     });
 
     it('should filter by batch_id', async () => {
@@ -308,7 +319,7 @@ describe('DuplicateGroupRepository', () => {
       const filter: DuplicateGroupFilter = {
         status: 'pending',
         entity_type: 'Contact',
-        confidence_min: 0.80,
+        confidence_min: 0.8,
       };
 
       const groups = await repository.find(filter);
@@ -318,7 +329,9 @@ describe('DuplicateGroupRepository', () => {
 
     it('should order by confidence_score DESC, created_at DESC', async () => {
       const groups = await repository.find({ status: 'pending' });
-      expect(groups[0].confidence_score).toBeGreaterThanOrEqual(groups[1].confidence_score);
+      expect(groups[0].confidence_score).toBeGreaterThanOrEqual(
+        groups[1].confidence_score
+      );
     });
   });
 
@@ -335,7 +348,7 @@ describe('DuplicateGroupRepository', () => {
         {
           id: 'dup_status_2',
           entity_type: 'Contact',
-          confidence_score: 0.90,
+          confidence_score: 0.9,
           detection_method: 'vector',
           status: 'merged',
         },
@@ -365,7 +378,7 @@ describe('DuplicateGroupRepository', () => {
         {
           id: 'dup_ids_2',
           entity_type: 'Contact',
-          confidence_score: 0.90,
+          confidence_score: 0.9,
           detection_method: 'vector',
         },
         {
@@ -380,7 +393,7 @@ describe('DuplicateGroupRepository', () => {
     it('should find multiple groups by IDs', async () => {
       const groups = await repository.findByIds(['dup_ids_1', 'dup_ids_3']);
       expect(groups).toHaveLength(2);
-      expect(groups.map(g => g.id)).toEqual(['dup_ids_3', 'dup_ids_1']); // Ordered by confidence DESC
+      expect(groups.map((g) => g.id)).toEqual(['dup_ids_3', 'dup_ids_1']); // Ordered by confidence DESC
     });
 
     it('should return empty array for empty IDs', async () => {
@@ -441,7 +454,7 @@ describe('DuplicateGroupRepository', () => {
       const before = await repository.findById('dup_update_1');
 
       // Wait 1100ms to ensure timestamp difference (SQLite datetime has 1-second precision)
-      await new Promise(resolve => setTimeout(resolve, 1100));
+      await new Promise((resolve) => setTimeout(resolve, 1100));
 
       const updated = await repository.update('dup_update_1', {
         status: 'reviewed',
@@ -457,9 +470,9 @@ describe('DuplicateGroupRepository', () => {
     });
 
     it('should throw error when no fields to update', async () => {
-      await expect(
-        repository.update('dup_update_1', {})
-      ).rejects.toThrow('No fields to update');
+      await expect(repository.update('dup_update_1', {})).rejects.toThrow(
+        'No fields to update'
+      );
     });
   });
 
@@ -517,14 +530,14 @@ describe('DuplicateGroupRepository', () => {
       const member = await repository.addMember(
         'dup_members_1',
         'entity_001',
-        { first_name: 0.95, last_name: 0.90 },
+        { first_name: 0.95, last_name: 0.9 },
         true
       );
 
       expect(member).toBeDefined();
       expect(member.duplicate_group_id).toBe('dup_members_1');
       expect(member.entity_id).toBe('entity_001');
-      expect(member.field_scores).toEqual({ first_name: 0.95, last_name: 0.90 });
+      expect(member.field_scores).toEqual({ first_name: 0.95, last_name: 0.9 });
       expect(member.is_representative).toBe(true);
     });
 
@@ -598,7 +611,12 @@ describe('DuplicateGroupRepository', () => {
         detection_method: 'vector',
       });
 
-      const member = await repository.addMember('dup_members_3', 'entity_001', {}, false);
+      const member = await repository.addMember(
+        'dup_members_3',
+        'entity_001',
+        {},
+        false
+      );
       memberId = member.id;
     });
 
@@ -627,7 +645,7 @@ describe('DuplicateGroupRepository', () => {
         {
           id: 'dup_count_2',
           entity_type: 'Contact',
-          confidence_score: 0.90,
+          confidence_score: 0.9,
           detection_method: 'vector',
           status: 'pending',
         },
@@ -703,7 +721,7 @@ describe('DuplicateGroupRepository', () => {
 
       const complexScores = {
         first_name: 0.95,
-        last_name: 0.90,
+        last_name: 0.9,
         email: 1.0,
         phone: 0.85,
         company: 0.75,

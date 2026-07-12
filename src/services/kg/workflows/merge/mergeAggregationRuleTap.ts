@@ -47,10 +47,23 @@ function recordKeepTogetherRules(
 ): void {
   try {
     if (!db) return;
-    const ruleRepo = new AggregationRuleRepository(
-      db as unknown as IDatabaseAccess
-    );
+    const dbAccess = db as unknown as IDatabaseAccess;
+    const ruleRepo = new AggregationRuleRepository(dbAccess);
+    // Best-effort existence check: only record a rule for a loser that actually
+    // resolves to an entity. Merge validation silently drops ids that don't
+    // exist, so writing rules from the raw request would seed phantom
+    // (survivor, missingId) rows that AggregateRecomputeService would later
+    // union into a real cluster. If the entities table isn't queryable in this
+    // context (isolated unit tests), the check is skipped. (Story 52.2 review)
+    let entityExists: ReturnType<IDatabaseAccess['prepare']> | null = null;
+    try {
+      entityExists = dbAccess.prepare('SELECT 1 FROM entities WHERE id = ?');
+    } catch {
+      entityExists = null;
+    }
     for (const loserId of loserIds) {
+      if (loserId === survivorId) continue;
+      if (entityExists && !entityExists.get(loserId)) continue;
       ruleRepo.upsert({
         recordA: survivorId,
         recordB: loserId,

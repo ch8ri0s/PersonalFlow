@@ -34,19 +34,38 @@ import {
   DuplicateScanService,
   type DeepScanDeps,
 } from './DuplicateScanService';
+import type { UnifiedDedupMatcher } from './deduplication/scoring/UnifiedDedupMatcher';
+import type {
+  HistoricalDedupSweep,
+  HistoricalDedupSweepOptions,
+  HistoricalDedupSweepResult,
+} from './deduplication/HistoricalDedupSweep';
 
 export class DuplicateDetectionService extends BaseService {
-  private searchService: any;
-  private scanService: DuplicateScanService;
+  private readonly searchService: any;
+  private readonly scanService: DuplicateScanService;
+  /**
+   * Story 52.7 Phase B: optional — wired post-construction (mirrors
+   * `setDeepScanDeps`) once the composition root has built the matcher,
+   * blocking-key service, duplicate-group repo, and `EntityMergeService`
+   * the sweep needs. `runHistoricalSweep` is a no-op error when unset.
+   */
+  private historicalDedupSweep?: HistoricalDedupSweep;
 
+  /**
+   * Story 52.4 Phase 3: optional `unifiedMatcher` forwarded straight to the
+   * underlying `DuplicateScanService` — see that class's constructor doc
+   * for the fallback behavior when omitted.
+   */
   constructor(
     db: DatabaseService,
     repositoryManager: RepositoryManager,
-    searchService: any
+    searchService: any,
+    unifiedMatcher?: UnifiedDedupMatcher
   ) {
     super('DuplicateDetectionService', db, repositoryManager);
     this.searchService = searchService;
-    this.scanService = new DuplicateScanService(db);
+    this.scanService = new DuplicateScanService(db, unifiedMatcher);
   }
 
   /**
@@ -262,8 +281,8 @@ export class DuplicateDetectionService extends BaseService {
   ): void {
     if (!csvData.phone || !existing.properties?.phone) return;
     if (
-      csvData.phone.replace(/\D/g, '') ===
-      existing.properties.phone.replace(/\D/g, '')
+      csvData.phone.replaceAll(/\D/g, '') ===
+      existing.properties.phone.replaceAll(/\D/g, '')
     ) {
       scores.push({ score: 100, weight: 1 });
     }
@@ -513,6 +532,43 @@ export class DuplicateDetectionService extends BaseService {
    */
   setDeepScanDeps(deps: DeepScanDeps): void {
     this.scanService.setDeepScanDeps(deps);
+  }
+
+  /**
+   * Story 52.7 Phase B: wire the corpus-migration sweep. Called by the
+   * composition root once `HistoricalDedupSweep` has been built (it needs
+   * `EntityMergeService`, which lives in a separate init phase from this
+   * service — see `ElectronAdapter`).
+   */
+  setHistoricalDedupSweep(sweep: HistoricalDedupSweep): void {
+    this.historicalDedupSweep = sweep;
+  }
+
+  /**
+   * Story 52.7 Phase B: on-demand entry point for the batched, resumable
+   * historical dedup sweep. No scheduler/UI trigger exists yet — this is
+   * the "a service method reachable is enough" surface; a background
+   * job/settings-flag trigger is a follow-up (see `HistoricalDedupSweep`'s
+   * class doc for why no completion flag is persisted).
+   */
+  async runHistoricalSweep(
+    options?: HistoricalDedupSweepOptions
+  ): Promise<ServiceResult<HistoricalDedupSweepResult>> {
+    return safeExecute(
+      async () => {
+        if (!this.historicalDedupSweep) {
+          throw new Error(
+            'HistoricalDedupSweep not wired — call setHistoricalDedupSweep() first'
+          );
+        }
+        return this.historicalDedupSweep.run(options);
+      },
+      {
+        service: this.serviceName,
+        operation: 'runHistoricalSweep',
+        context: 'runHistoricalSweep',
+      }
+    );
   }
 
   async getDuplicateSuggestions(

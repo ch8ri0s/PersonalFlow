@@ -177,7 +177,16 @@ describe('Story 45.4 — embedding_similar fires through DuplicateScanService.ru
       EMBEDDING_SIMILAR_COSINE_THRESHOLD
     );
     expect(reason!.field).toBe('embedding');
-    expect(reason!.details).toMatch(/Semantic similarity: \d+%/);
+    // Story 52.4 Phase 3: the reason's `details` string is now built
+    // generically from the Fellegi-Sunter field breakdown
+    // (`buildMatchReasonsFromBreakdown`) rather than the old bespoke
+    // `checkEmbeddingSimilar` strategy, which formatted it as
+    // "Semantic similarity: NN%". The new format reports the raw cosine
+    // value on both sides (`"embedding match: 0.9906 ≈ 0.9906"`); the
+    // underlying signal (agreement fires when cosine >=
+    // EMBEDDING_SIMILAR_COSINE_THRESHOLD, verified via `reason.similarity`
+    // above) is unchanged.
+    expect(reason!.details).toMatch(/^embedding match: [\d.]+ ≈ [\d.]+$/);
   });
 
   it('produces zero embedding_similar suggestions when no two contacts share a similar embedding', async () => {

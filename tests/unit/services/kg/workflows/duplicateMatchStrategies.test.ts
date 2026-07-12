@@ -16,6 +16,7 @@ import {
   checkPhoneMatch,
   checkEmbeddingSimilar,
   calculateMultiStrategyConfidence,
+  buildMatchReasonsFromBreakdown,
   EMBEDDING_SIMILAR_COSINE_THRESHOLD,
 } from '../../../../../src/services/kg/workflows/duplicateMatchStrategies';
 import type { Entity } from '../../../../../src/types/kg';
@@ -544,5 +545,53 @@ describe('checkEmbeddingSimilar', () => {
       { type: 'embedding_similar', similarity: 0.85 },
     ];
     expect(calculateMultiStrategyConfidence(atThreshold)).toBeCloseTo(0.85, 5);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildMatchReasonsFromBreakdown — reason mapping (52.4 review)
+// ---------------------------------------------------------------------------
+
+describe('buildMatchReasonsFromBreakdown', () => {
+  it('maps a linkedin_url agreement to a reason so it is not dropped', () => {
+    const reasons = buildMatchReasonsFromBreakdown([
+      {
+        field: 'linkedin_url',
+        valueA: 'https://linkedin.com/in/jane',
+        valueB: 'https://linkedin.com/in/jane',
+        agreement: 'agree',
+        weight: 4,
+      },
+    ]);
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0].type).toBe('linkedin_url_match');
+    expect(reasons[0].field).toBe('linkedin_url');
+  });
+
+  it('maps a company agreement to a reason', () => {
+    const reasons = buildMatchReasonsFromBreakdown([
+      {
+        field: 'company',
+        valueA: 'acme',
+        valueB: 'acme',
+        agreement: 'agree',
+        weight: 2,
+      },
+    ]);
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0].type).toBe('company_match');
+  });
+
+  it('does not push a reason for a disagreeing field', () => {
+    const reasons = buildMatchReasonsFromBreakdown([
+      {
+        field: 'linkedin_url',
+        valueA: 'a',
+        valueB: 'b',
+        agreement: 'disagree',
+        weight: -1,
+      },
+    ]);
+    expect(reasons).toHaveLength(0);
   });
 });

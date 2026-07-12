@@ -31,6 +31,7 @@
 import { BaseService } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import { DeduplicationService } from './deduplication/DeduplicationService';
+import { DEFAULT_DEDUP_CONFIG } from './deduplication/config/DeduplicationConfig';
 import { EntityServiceFacade } from '../EntityServiceFacade';
 import { ContactHydrationService } from '../contacts/ContactHydrationService';
 import { DuplicateGroupRepository } from '../../../repositories/DuplicateGroupRepository';
@@ -109,7 +110,10 @@ export class DuplicateReviewService extends BaseService {
     try {
       const {
         entity_type,
-        threshold = 0.85,
+        // Default comes from the single canonical config (reviewThreshold),
+        // not a divergent literal — so all detection paths read one source of
+        // truth. (Story 52.4 review; was a divergent 0.85.)
+        threshold = DEFAULT_DEDUP_CONFIG.thresholds.reviewThreshold,
         detection_method = 'vector',
         create_groups = true,
         batch_id,
@@ -372,6 +376,15 @@ export class DuplicateReviewService extends BaseService {
         review_decision: decision,
         review_notes: review_notes || null,
       });
+
+      // A 'not_duplicate' decision is a definitive "these are separate people",
+      // so record keep_separate — otherwise the historical sweep (which only
+      // skips *pending* groups) re-queues the pair on its next run. 'skip' is a
+      // deliberate defer, so it is left to reappear. (Story 52.7 review)
+      if (decision === 'not_duplicate') {
+        await this.recordKeepSeparateForGroup(group_id, reviewed_by);
+      }
+
       return { success: true, data: updated };
     } catch (error) {
       logger.error('Failed to mark group as reviewed:', error as Error);

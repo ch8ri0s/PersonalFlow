@@ -21,8 +21,12 @@ export function mapSourceToConnector(
   source: string | undefined | null
 ): SourceConnector | null {
   if (!source) return null;
-  if (source === 'apple_contacts' || source === 'apple') return 'apple';
-  return isSourceConnector(source) ? source : null;
+  // Normalize casing/whitespace so 'LinkedIn' / 'apple ' / ' GMAIL' still map
+  // to their connector instead of silently no-op'ing the raw-record write.
+  // (Story 52.1 review)
+  const normalized = source.trim().toLowerCase();
+  if (normalized === 'apple_contacts' || normalized === 'apple') return 'apple';
+  return isSourceConnector(normalized) ? normalized : null;
 }
 
 /**
@@ -36,9 +40,13 @@ function resolveRemoteId(
   entityId: string,
   contactData: { linkedin_url?: string; email?: string }
 ): string {
-  if (connector === 'linkedin') return contactData.linkedin_url ?? entityId;
+  // `||` (not `??`) so an empty-string linkedin_url/email (e.g. a scraper that
+  // emits '' instead of omitting the field) falls back to the unique entityId
+  // rather than keying every such record on (connector, '') and colliding.
+  // (Story 52.1 review)
+  if (connector === 'linkedin') return contactData.linkedin_url || entityId;
   if (connector === 'manual') return entityId;
-  return contactData.email ?? entityId;
+  return contactData.email || entityId;
 }
 
 /**

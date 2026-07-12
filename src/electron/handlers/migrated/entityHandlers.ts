@@ -13,11 +13,59 @@ import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 import { buildManualSourceRecordInput } from '../../../services/kg/workflows/contactWorkflow/sourceRecordTap';
 
 /**
+ * Best-effort tap: record `entity_field_provenance` rows for a Contact
+ * after its raw `manual` source record was just written (Story 52.5 Phase
+ * B, AC4/AC5). Computes the golden view from the entity's full
+ * `contact_source_records` set so the displayed value and its provenance
+ * row can never disagree. Never throws — swallows all errors so a
+ * provenance-write hiccup never breaks the update return path.
+ */
+function writeFieldProvenance(
+  services: EntityHandlerServices,
+  entityId: string,
+  existingProperties: Record<string, unknown>
+): void {
+  if (!services.fieldProvenanceRepository || !services.survivorshipService)
+    return;
+  try {
+    const records =
+      services.contactSourceRecordRepository?.getByEntity(entityId) ?? [];
+    // Include pins so a pinned field's provenance names the pinned source, not
+    // the un-pinned winner the read overlay would override (Story 52.5 review,
+    // AC4).
+    const pins = services.fieldPinRepository?.getByEntity(entityId) ?? [];
+    const { provenance } = services.survivorshipService.computeGoldenView(
+      entityId,
+      records,
+      { existingProperties, pins }
+    );
+    services.fieldProvenanceRepository.upsertBatch(
+      entityId,
+      provenance.map((p) => ({
+        field: p.field,
+        source: p.source,
+        confidence: p.confidence,
+        set_at: p.setAt,
+      }))
+    );
+  } catch (error) {
+    logger.warn('kg:entity:update: field provenance write failed', {
+      entityId,
+      error: (error as Error).message,
+    });
+  }
+}
+
+/**
  * Best-effort tap: record a `manual` source-record row for a Contact after
- * a successful `kg:entity:update` (Story 52.1 Phase B). Never throws — a
- * source-record write failure must never break the update return path
- * (AC6: zero read regression). Extracted to a module-level function to
- * keep the `kg:entity:update` handler's cognitive complexity in bounds.
+ * a successful `kg:entity:update` (Story 52.1 Phase B), then delegate to
+ * `writeFieldProvenance` (Story 52.5 Phase B) so the raw record and its
+ * provenance rows are decided together. Never throws — a source-record
+ * write failure must never break the update return path (AC6: zero read
+ * regression). When the source-record write itself fails, the provenance
+ * write is skipped entirely — there's nothing new to compute provenance
+ * from. Extracted to a module-level function to keep the
+ * `kg:entity:update` handler's cognitive complexity in bounds.
  */
 function writeManualSourceRecord(
   services: EntityHandlerServices,
@@ -26,10 +74,31 @@ function writeManualSourceRecord(
   updateData: unknown
 ): void {
   if (!isContact(entity) || !services.contactSourceRecordRepository) return;
+  let mergedPayload: Record<string, unknown>;
   try {
+    // Accumulate rather than replace: a single-field manual edit must not wipe
+    // fields the user set in an earlier edit. Shallow-merge the patch onto the
+    // existing manual payload (an explicit null in the patch still clears a
+    // field). The manual record is 52.5 survivorship's source of truth for the
+    // `manual` tier, so it must hold every manually-set value. (52.1 review)
+    const existing =
+      services.contactSourceRecordRepository.getByConnectorRemoteId(
+        'manual',
+        entityId
+      );
+    const existingPayload =
+      existing?.payload && typeof existing.payload === 'object'
+        ? (existing.payload as Record<string, unknown>)
+        : {};
+    const patch =
+      updateData && typeof updateData === 'object'
+        ? (updateData as Record<string, unknown>)
+        : {};
+    mergedPayload = { ...existingPayload, ...patch };
+
     const sourceRecord = buildManualSourceRecordInput(
       entityId,
-      updateData,
+      mergedPayload,
       Date.now()
     );
     services.contactSourceRecordRepository.upsert(sourceRecord, 'manual');
@@ -38,7 +107,9 @@ function writeManualSourceRecord(
       entityId,
       error: (error as Error).message,
     });
+    return;
   }
+  writeFieldProvenance(services, entityId, mergedPayload);
 }
 
 export function registerEntityHandlers(

@@ -127,3 +127,43 @@ export function reconcileMergeFields(
 
   return { fills, conflicts };
 }
+
+/**
+ * Story 50.6 — the scalar profile fields the auto-merge reconciler is allowed
+ * to fill. Control-plane / relationship / array fields (`email(s)`,
+ * `phone(s)`, `notes`, `tags`, `title`, `company_id`, `video_accounts`, and
+ * any custom keys) are deliberately EXCLUDED so a stale-wins fix can never
+ * write an unintended fill for a field it was never meant to touch.
+ */
+const RECONCILE_SCALAR_FIELDS = [
+  'first_name',
+  'last_name',
+  'job_title',
+  'company',
+  'headline',
+  'location',
+  'linkedin_url',
+] as const;
+
+/**
+ * Flatten a contact_data payload (nested `properties` hoisted to top level,
+ * like `createContactEntity`) and restrict it to the scalar allowlist above —
+ * the exact `incoming` shape `reconcileMergeFields` expects. Extracted from
+ * `ContactCreationWorkflow.applyAutoMerge` to keep that file within max-lines.
+ */
+export function buildReconcileIncoming(
+  contactData: { properties?: unknown } & Record<string, unknown>
+): Record<string, unknown> {
+  const nestedProps =
+    contactData.properties && typeof contactData.properties === 'object'
+      ? (contactData.properties as Record<string, unknown>)
+      : {};
+  const flattened: Record<string, unknown> = { ...nestedProps, ...contactData };
+  delete flattened.properties;
+
+  const incoming: Record<string, unknown> = {};
+  for (const key of RECONCILE_SCALAR_FIELDS) {
+    if (key in flattened) incoming[key] = flattened[key];
+  }
+  return incoming;
+}

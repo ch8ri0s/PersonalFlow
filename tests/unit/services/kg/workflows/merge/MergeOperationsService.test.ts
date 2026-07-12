@@ -28,8 +28,7 @@ function createMockRelationshipService() {
         _direction: 'incoming' | 'outgoing' | 'both'
       ): Promise<ServiceResult<Relation[]>> => {
         const entityRelations = relations.filter(
-          (r) =>
-            r.from_entity_id === entityId || r.to_entity_id === entityId
+          (r) => r.from_entity_id === entityId || r.to_entity_id === entityId
         );
         return { success: true, data: entityRelations };
       }
@@ -512,9 +511,16 @@ describe('MergeOperationsService.mergeProperties', () => {
   describe("strategy 'properties' (fills-only)", () => {
     it('keeps the primary value and never overwrites it from a duplicate', () => {
       const primary = entity('primary', { email: 'a@x.com' });
-      const duplicate = entity('dup', { email: 'b@x.com', phone: '+41790000000' });
+      const duplicate = entity('dup', {
+        email: 'b@x.com',
+        phone: '+41790000000',
+      });
 
-      const merged = service.mergeProperties(primary, [duplicate], 'properties');
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
 
       // Primary's existing value survives; the empty phone is filled in.
       expect(merged.email).toBe('a@x.com');
@@ -525,7 +531,11 @@ describe('MergeOperationsService.mergeProperties', () => {
       const primary = entity('primary', { email: '' });
       const duplicate = entity('dup', { email: 'b@x.com' });
 
-      const merged = service.mergeProperties(primary, [duplicate], 'properties');
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'properties'
+      );
 
       expect(merged.email).toBe('b@x.com');
     });
@@ -536,7 +546,11 @@ describe('MergeOperationsService.mergeProperties', () => {
       const primary = entity('primary', { email: 'a@x.com' }, 0.5);
       const duplicate = entity('dup', { email: 'b@x.com' }, 0.9);
 
-      const merged = service.mergeProperties(primary, [duplicate], 'confidence');
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
 
       expect(merged.email).toBe('b@x.com');
     });
@@ -545,7 +559,11 @@ describe('MergeOperationsService.mergeProperties', () => {
       const primary = entity('primary', { email: 'a@x.com' }, 0.8);
       const duplicate = entity('dup', { email: 'b@x.com' }, 0.8);
 
-      const merged = service.mergeProperties(primary, [duplicate], 'confidence');
+      const merged = service.mergeProperties(
+        primary,
+        [duplicate],
+        'confidence'
+      );
 
       // A `>`→`>=` regression would let equal-confidence duplicates clobber
       // the primary non-deterministically.

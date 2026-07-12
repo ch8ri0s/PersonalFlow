@@ -1022,7 +1022,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.duplicates_found.length).toBeGreaterThan(0);
       // Not blindly overwritten either — stored value kept pending review.
       expect(result.data!.contact.properties.company).toBe('OldCo');
-      expect(getEntitiesByType('Contact').length).toBe(1);
+      expect(getEntitiesByType('Contact')).toHaveLength(1);
     });
 
     it('never deletes a stored value because the capture read empty', async () => {
@@ -1052,7 +1052,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.warnings.some((w) => w.includes('conflict'))).toBe(
         false
       );
-      expect(getEntitiesByType('Contact').length).toBe(1);
+      expect(getEntitiesByType('Contact')).toHaveLength(1);
     });
 
     it('treats trim/case-only differences as equal (no conflict)', async () => {
@@ -1115,7 +1115,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
           (w) => w.includes('conflict') && w.includes('job_title')
         )
       ).toBe(true);
-      expect(getEntitiesByType('Contact').length).toBe(1);
+      expect(getEntitiesByType('Contact')).toHaveLength(1);
     });
 
     // Story 50.6 patch: the reconciler input is restricted to an allowlist
@@ -1154,7 +1154,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       // merge payload is scalar-fills-only; the array keeps its own
       // add-semantics and is not written by applyAutoMerge).
       expect(result.data!.contact.properties.tags).toBeUndefined();
-      expect(getEntitiesByType('Contact').length).toBe(1);
+      expect(getEntitiesByType('Contact')).toHaveLength(1);
     });
 
     // Story 50.6 patch: when there is nothing to fill (only control-plane
@@ -1195,7 +1195,7 @@ describe.sequential('ContactWorkflowService - Contact Creation Tests', () => {
       expect(result.data!.warnings.some((w) => w.includes('conflict'))).toBe(
         false
       );
-      expect(getEntitiesByType('Contact').length).toBe(1);
+      expect(getEntitiesByType('Contact')).toHaveLength(1);
     });
 
     it('should skip deduplication when skip_deduplication is true', async () => {

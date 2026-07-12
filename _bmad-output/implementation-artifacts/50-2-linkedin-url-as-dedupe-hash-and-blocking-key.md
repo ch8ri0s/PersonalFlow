@@ -1,6 +1,6 @@
 # Story 50.2: linkedin_url as Dedupe Hash + Blocking Key
 
-Status: review
+Status: done
 
 ## Story
 

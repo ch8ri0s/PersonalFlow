@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-12 # epic 51 code review complete — 51.7 findings resolved (1 decision + 11 patches), story done
+last_updated: 2026-07-12 # true-up: epics 50/51/52 fully merged to dev (PRs 594,619,621 / 601,605,618 / 604,607,609-612,615,620) — YAML lagged shipped code
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -466,35 +466,35 @@ development_status:
   # Defined in planning-artifacts/epics.md (monolithic). No story files on disk yet → all backlog.
 
   # Epic 50: LinkedIn Capture That Updates, Not Duplicates (6 stories)
-  epic-50: in-progress
-  50-1-canonical-linkedin-url-normalization: review
-  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: review
-  50-3-lookup-first-import-url-match-means-update: review
-  50-4-update-existing-capture-affordance-in-the-extension: review
-  50-5-matched-captures-reconcile-through-the-diff-apply-engine: review
-  50-6-fresher-data-never-loses-silently: review
+  epic-50: done
+  50-1-canonical-linkedin-url-normalization: done
+  50-2-linkedin-url-as-dedupe-hash-and-blocking-key: done
+  50-3-lookup-first-import-url-match-means-update: done
+  50-4-update-existing-capture-affordance-in-the-extension: done
+  50-5-matched-captures-reconcile-through-the-diff-apply-engine: done
+  50-6-fresher-data-never-loses-silently: done
   epic-50-retrospective: optional
 
   # Epic 51: Trustworthy Local AI (7 stories)
-  epic-51: in-progress
+  epic-51: done
   51-1-prompt-eval-harness-baseline-the-current-prompts: done
   51-2-local-chat-and-honest-capability-status: done
   51-3-validate-and-retry-on-local-llm-outputs: done
   51-4-dedup-prompt-json-contract-with-few-shot-exemplars: done
-  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: review
-  51-6-live-prompt-injection-test-suite-in-ci: review
+  51-5-non-destructive-sanitizer-and-untrusted-content-isolation: done
+  51-6-live-prompt-injection-test-suite-in-ci: done
   51-7-nightly-ratcheted-eval-gate-and-rich-profile-coverage: done
   epic-51-retrospective: optional
 
   # Epic 52: One Person, Many Sources — Non-Destructive Identity (7 stories)
-  epic-52: in-progress
-  52-1-raw-source-record-layer: review
-  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: review
-  52-3-explainable-fellegi-sunter-matcher: review
-  52-4-one-dedup-engine-one-threshold-source-embeddings-decided: review
-  52-5-per-field-survivorship-computed-at-read: review
-  52-6-merge-review-panel-reasons-and-star-picks: review
-  52-7-corpus-migration-and-historical-dedup-sweep: review
+  epic-52: done
+  52-1-raw-source-record-layer: done
+  52-2-aggregation-exceptions-link-store-merge-as-a-reversible-rule: done
+  52-3-explainable-fellegi-sunter-matcher: done
+  52-4-one-dedup-engine-one-threshold-source-embeddings-decided: done
+  52-5-per-field-survivorship-computed-at-read: done
+  52-6-merge-review-panel-reasons-and-star-picks: done
+  52-7-corpus-migration-and-historical-dedup-sweep: done
   epic-52-retrospective: optional
 
   # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (6 stories)

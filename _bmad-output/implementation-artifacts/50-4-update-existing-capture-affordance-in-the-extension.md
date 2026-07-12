@@ -1,6 +1,6 @@
 # Story 50.4: "Update Existing" Capture Affordance in the Extension
 
-Status: review
+Status: done
 
 ## Story
 

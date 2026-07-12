@@ -1,6 +1,6 @@
 # Story 51.6: Live Prompt-Injection Test Suite in CI
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

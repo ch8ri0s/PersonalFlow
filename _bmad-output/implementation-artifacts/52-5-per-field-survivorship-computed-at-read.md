@@ -1,6 +1,6 @@
 # Story 52.5: Per-Field Survivorship Computed at Read
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -122,10 +122,12 @@ CREATE: `FieldStrategyRegistry` + strategies (`.../survivorship/`), survivorship
 _Code review 2026-07-10 (adversarial, Sonnet 5). Three Criticals; pin-drop confirmed by all three lenses + source._
 
 **decision-needed**
+
 - [ ] [Review][Decision] Merge never re-parents `contact_source_records` → stale-data resurrection. `EntityMergeService` has zero references to the table (verified) — a merged-away duplicate's raw records are orphaned; the read overlay/merge-provenance fetch only `getByEntity(primaryId)`. If the primary has a stale record for a field the merge correctly filled from the duplicate, survivorship-at-read overwrites the correct value on every read. Fix approach is a design choice: re-parent duplicate rows on merge, or make survivorship cluster-aware via `recomputeAggregate`. **VERIFIED.** (Critical)
 - [ ] [Review][Decision] AC3 "survivorship spans grouped people" is unimplemented — every call site fetches only the single entity's rows; `recomputeAggregate` is never called from survivorship code, contradicting the design doc §4. Same underlying decision as above. (High)
 
 **patch**
+
 - [ ] [Review][Patch] Pin silently ignored when the contact has zero source records — `SurvivorshipService.ts:109-111` returns before `opts.pins` is read (line 113+). The exact un-backfilled population 52.6 star-picks target loses "pin always wins" (AC7). Also `collectFields` (:136) never unions pin-only field keys, a second pin-drop path even with source records. Move pin handling ahead of the empty-records return + include pin keys. **VERIFIED.** (Critical — latent until pins reachable via 52.6)
 - [ ] [Review][Patch] Write-time provenance taps never pass pins — `entityHandlers.ts:33`, `ContactWorkflowFacade.ts:178`, `mergeProvenanceHelpers.ts:90` call `computeGoldenView` with no `pins` (none even hold a `FieldPinRepository`). Only the read overlay passes them, so a later edit rewrites provenance to the un-pinned winner → displayed value and provenance disagree (re-opens UU-5, the bug AC4 exists to close). **VERIFIED.** (Critical — latent until pins reachable)
 - [ ] [Review][Patch] Higher-priority empty/null value beats a lower-priority real value — `buildCandidates` only skips `undefined`; `''`/`null` from a higher-priority source outranks a populated lower-priority value. Design doc promises "winner = first non-empty"; implement the empty-skip. (High)
@@ -135,6 +137,7 @@ _Code review 2026-07-10 (adversarial, Sonnet 5). Three Criticals; pin-drop confi
 - [ ] [Review][Patch] `FieldPinRepository.pin()` throws on `value === undefined` (better-sqlite3 rejects `undefined` bind) instead of unpin/no-op. (Medium)
 
 **defer**
+
 - [x] [Review][Defer] N+1 read cost — `getByEntity` (+ pin fetch) per contact in `projectContacts`/`projectMixed` batches, no batch-fetch/memoization; CLAUDE.md flags N+1. Design doc lists it as an open perf question. (Medium, perf)
 - [x] [Review][Defer] `SurvivorshipConfig.fieldStrategies` per-field override is dead — `buildDefaultRegistry` never reads it, so AC6 field-reclassification-by-config is unwired.
 

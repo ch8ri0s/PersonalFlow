@@ -209,9 +209,14 @@ function readJson(filePath) {
 function resolveGitSha() {
   if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA;
   try {
+    // Constrain the subprocess PATH to fixed, root-owned directories so the
+    // `git` lookup can only resolve from trusted, unwriteable locations —
+    // never search a writable PATH for an OS command (SonarQube S4036). CI
+    // takes the GITHUB_SHA short-circuit above and never reaches this branch.
     return execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: repoRoot,
       encoding: 'utf8',
+      env: { ...process.env, PATH: '/usr/bin:/bin' },
     }).trim();
   } catch {
     return 'unknown';

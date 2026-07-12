@@ -21,6 +21,39 @@
 - **MED — correction turn re-quotes untrusted model output (51.5 scope)** — `buildCorrectionMessages` places `truncate(firstAttemptRaw, 2000)` in an assistant turn; when the model's first attempt echoed profile text, injection-ish content re-enters the prompt outside the user-content boundary. Story 51.5's sanitizer must treat the correction turn as untrusted-content-carrying (code comment added at the call site).
 - **LOW — retry can't fix output-length-driven failures** — the rich-profile retry re-runs at the same 512-token chat cap; a first attempt that failed because the JSON exceeded the budget fails identically on retry. Consider a raised-cap retry or truncation detection when 51.7's rich-profile fixtures make this measurable.
 
+## Deferred from: code review of Epic 52 (52.1–52.7 dedup rework) (2026-07-10)
+
+- **52.1 LOW — AC2 NULL-only-for-manual `remote_id` unenforced** (no CHECK/repo guard); nullable `remote_id` also defeats the idempotent upsert (SQLite NULL≠NULL). Not currently triggered. AC6 regression test proves shape-stability indirectly, not via the specified before/after read-path diff.
+- **52.3 DEFER (cross-story) — AC4 same-source/keep_separate detection, AC1 live candidate-generation wiring, AC5 legacy `doubleMetaphone` swap + Stryker** all land in 52.4; 52.3 checklist overstates them as done. AC8 `field_scores` shape-compat "demonstrated in tests" has no test.
+- **52.4 LOW — zombie legacy strategy fns** (`checkEmailExactMatch` etc. + `calculateMultiStrategyConfidence`) unreachable from production, called only by their own tests — undocumented dead surface from the consolidation.
+- **52.5 MED (perf) — N+1 survivorship reads** in `projectContacts`/`projectMixed` (one `getByEntity` + pin fetch per contact, no batching); design doc lists as open perf question. **52.5 — `SurvivorshipConfig.fieldStrategies` per-field override is dead** (`buildDefaultRegistry` never reads it), so AC6 field-reclassification-by-config is unwired.
+- **52.6 DEFER — AC1 signed-weight collapsed to binary** in `field_scores` (renders fake 100%/0%); full FS `fieldBreakdown` persistence deferred. AC7 IPC contract snapshot updated in 52.7 not 52.6 (net epic green; commit-hygiene note).
+- **52.7 DEFER — missing tests the tasks name**: interrupt-mid-batch resume (5.2), `merge_history` undo after sweep (2.3/5.3), AC7 single-source golden-view unchanged-values (4.1); concurrent-creation skip + stale-`a`-snapshot + `is_current` recheck are concurrency edge gaps.
+
+## Epic 52 review — decision-needed resolutions (2026-07-12)
+
+Olivier's calls on the 10 decision-needed items from the review walkthrough:
+
+**Implemented (see commits on this branch):**
+
+- **52.3 (a) auto-band evidence gate** — auto requires a strong identity-key agreement OR ≥2 agreeing fields; a single company/name field no longer auto-merges. ✅
+- **52.3 (yes) identity-key disagreement cap** — an actively disagreeing email/phone/linkedin caps the band at review. ✅
+- **52.1 (9) manual source record accumulates** — a single-field edit shallow-merges onto the existing manual payload instead of replacing it. ✅
+- **52.7 sweep trigger** — user-invoked `duplicate:run-historical-sweep` IPC + "Scan existing contacts" button; idempotent, re-runnable (no completion flag). ✅
+
+**Accepted as-is (no change):**
+
+- **52.7 (10) migration batching** — accept the Umzug single-transaction `up()` (atomic is a feature). Revisit only if real users hit large-corpus timeouts.
+
+**DEFERRED to a single follow-up story — the non-destructive / reversible / cluster-aware thread (decision: approach (b) cluster-aware read):**
+This consolidates the four interlocking architectural items (52.5 Critical re-parent, 52.5 AC3 "spans grouped people", 52.2 AC2/AC4 reversibility, 52.2 legacy-undo reconcile). The epic shipped the substrate; the end-state behavior is a follow-up. Decided direction:
+
+- **Survivorship reads over the whole aggregate cluster** via `AggregateRecomputeService.recomputeAggregate(entityId).sourceRecords` — records stay with their original entity (non-destructive), NOT re-parented on merge. This fixes the stale-resurrection Critical AND AC3 together.
+- **Merge becomes reversible without destroying data**: deleting a `keep_together` rule restores the pair as separate people (the read overlay already spans the cluster, so no snapshot restore needed).
+- **Rule-deletion is the canonical undo**; the legacy snapshot-based `undoMerge` also deletes the rule (or is deprecated once rule-based reversal is wired) so the two paths can't diverge / orphan a rule.
+- Fold in the deferred **52.5 N+1 read** perf work, since a cluster-aware batch read is the natural place to address it.
+- Suggested story: **52.8 — cluster-aware survivorship + reversible non-destructive merge** (or an Epic 53 story if 52 is closed).
+
 ## Deferred from: code review of 51-4-dedup-prompt-json-contract-with-few-shot-exemplars (2026-07-07)
 
 - **LOW — first-JSON extraction could parse an echoed exemplar as the verdict** — `return_json` extraction takes the FIRST balanced JSON object from the model output; a model that reproduces a few-shot exemplar before its own answer would have the exemplar's verdict accepted as valid. Unobserved across 5×12 eval generations; candidate fix (opt-in "last JSON object" extraction) belongs with 51.7's parse-strategy/coverage work.
@@ -47,3 +80,12 @@
 
 - **LOW — root prose debris survives the sweep** — `PERFORMANCE_OPTIMIZATION_PLAN.md` and `NATIVE_MODULES_QUICK_START.md` remain at the repo root with no HISTORICAL stamp; the former opens with the same stale 4-minute-startup narrative the stamped `PERFORMANCE_ANALYSIS.md` was quarantined for. Same class as Epic 58's targets, outside the story's literal file list — stamp or relocate in a follow-up sweep.
 - **LOW — trust map hardcodes dedup thresholds it points at** — the CLAUDE.md bullet states `0.93` / `0.65` inline; `DeduplicationConfig.ts` notes `noMatch: 0.65` is only "typically equal to reviewThreshold". If either value changes, the trust map silently lies. Rewording to a value-free pointer needs a spec-intent decision (the values were mandated by the 58.2 spec).
+
+## Deferred from: code review of 50-2-linkedin-url-as-dedupe-hash-and-blocking-key (2026-07-11)
+
+- source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
+  summary: normalizeLinkedInUrl lowercases slugs without decoding percent-encodings, so differently-cased percent-encoded slugs of the same profile hash differently.
+  evidence: rawSlug.toLowerCase() in src/shared/linkedin/normalizeUrl.ts operates on the raw byte string; %C3%96 vs %c3%96 survive as distinct canonical forms. Shipped 50.1 code, not this story's diff.
+- source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
+  summary: No end-to-end test proves ContactCreationWorkflow carries linkedin_url from ctx.contactData into the stored linkedin_url_key.
+  evidence: Only DedupeKeyService.generateKeys is unit-tested; the creation-workflow wiring (ContactCreationWorkflow.ts:510) is untested — the "partial-pick forwarding drops fields" failure class makes this gap real.

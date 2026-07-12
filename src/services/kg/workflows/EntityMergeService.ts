@@ -225,11 +225,19 @@ export class EntityMergeService extends BaseService {
             );
           }
 
-          // Persist field provenance in same transaction (throws → rolls back)
+          // Persist field provenance in same transaction (throws → rolls back).
+          // Story 52.5 Phase B: passing `db` lets the helper delegate to the
+          // survivorship engine when the primary entity has raw source
+          // records; otherwise it keeps the pre-52.5 GoldenRecordBuilder path
+          // unchanged (see mergeProvenanceHelpers.ts).
           writeProvenanceFromMerge(
             this.fieldProvenanceRepo,
             primary_entity_id,
-            [primary, ...duplicates]
+            [primary, ...duplicates],
+            {
+              db: this.db as IDatabaseAccess,
+              existingProperties: updateResult.data.properties ?? {},
+            }
           );
 
           const result: EntityMergeResult = {
@@ -569,8 +577,8 @@ export class EntityMergeService extends BaseService {
               field_selections.selected_phone_ids
             );
           const deletedRelationCount = relationResult.data?.deleted_count || 0;
-          const deletedEntityCount =
-            await this.softDeleteDuplicates(duplicates);
+          const { deleted } = await this.deleteDuplicateEntities(duplicates);
+          const deletedEntityCount = deleted.length;
 
           logger.info('Merge with field selections completed', {
             representative_entity_id,
@@ -624,10 +632,5 @@ export class EntityMergeService extends BaseService {
     if (selections.company_id !== undefined)
       data.company_id = selections.company_id;
     return data;
-  }
-
-  private async softDeleteDuplicates(duplicates: Entity[]): Promise<number> {
-    const { deleted } = await this.deleteDuplicateEntities(duplicates);
-    return deleted.length;
   }
 }

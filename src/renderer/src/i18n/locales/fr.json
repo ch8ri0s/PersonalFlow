@@ -2056,6 +2056,14 @@
     "entityAPrimary": "Entité A (Principal)",
     "entityB": "Entité B",
     "undoReason": "Entrez une raison pour annuler cette fusion...",
+    "historicalSweep": {
+      "description": "Analysez toute votre liste de contacts existante à la recherche de doublons créés avant l'activation de la déduplication.",
+      "run": "Analyser les contacts existants",
+      "running": "Analyse en cours…",
+      "complete": "Analyse historique terminée",
+      "summary": "{{scanned}} contacts analysés — {{autoMerged}} fusionnés automatiquement, {{queued}} en attente de révision.",
+      "failed": "L'analyse historique n'a pas pu être terminée. Veuillez réessayer."
+    },
     "tabs": {
       "duplicates": "Doublons",
       "mergeHistory": "Historique des Fusions"
@@ -2275,7 +2283,31 @@
       "allReviewed": "Tous les doublons examinés",
       "summary": "{{merges}} fusions, {{skipped}} passés",
       "empty": "(vide)",
-      "moreFields": "+{{count}} de plus"
+      "moreFields": "+{{count}} de plus",
+      "mergePanel": {
+        "title": "Vérifier la correspondance",
+        "whyFlagged": "Voici pourquoi cette paire a été signalée comme doublon potentiel",
+        "tableCaption": "Comparaison champ par champ expliquant pourquoi cette paire a été signalée, avec les valeurs des deux fiches",
+        "fieldColumn": "Champ",
+        "matchColumn": "Correspondance",
+        "agrees": "Concorde",
+        "differs": "Diffère",
+        "missing": "Manquant",
+        "matchStrength": "{{percent}}% de correspondance",
+        "setPrimary": "Marquer « {{value}} » comme principal",
+        "primary": "Principal",
+        "confirm": "Confirmer et fusionner",
+        "dismiss": "Pas un doublon",
+        "actionsLabel": "Actions de vérification de fusion",
+        "insufficientEntities": "Ce groupe de doublons ne contient pas assez d'entités à examiner.",
+        "unsupportedGroupSize": "Ce groupe contient plus de deux fiches. La fusion est désactivée ici — résolvez-le depuis la vue complète des doublons pour ne perdre aucune fiche.",
+        "errors": {
+          "mergeFailed": "Échec de la fusion de ces fiches",
+          "pinFailed": "Les fiches ont été fusionnées, mais l'enregistrement d'une ou plusieurs valeurs principales a échoué",
+          "pinPartial": "Les fiches ont été fusionnées, mais une ou plusieurs valeurs principales n'ont pas pu être enregistrées",
+          "dismissFailed": "Échec du rejet de cette paire de doublons"
+        }
+      }
     },
     "mergeDialog": {
       "title": "Doublon de contact potentiel détecté",

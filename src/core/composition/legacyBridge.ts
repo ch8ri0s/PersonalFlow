@@ -11,6 +11,9 @@ import type { ElectronServices } from './types';
 import { EntityProjectionService } from '../../services/kg/EntityProjectionService';
 import { RelationshipInferenceService } from '../../services/kg/relationship/RelationshipInferenceService';
 import { AuditLogService } from '../../services/kg/privacy/AuditLogService';
+import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
+import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 
 /**
  * Maps the strongly-typed {@link ElectronServices} container to the legacy flat
@@ -102,10 +105,20 @@ export function toLegacyServices(electron: ElectronServices): Services {
     activityRegistryService: electron.activityRegistryService as any,
     noteFileService: electron.noteFileService as any,
 
-    // Entity Projection (Architecture Correction Step 3)
+    // Entity Projection (Architecture Correction Step 3). Story 52.5 Phase
+    // B: wires the read-time survivorship overlay — golden-view deps are
+    // constructed straight from `db` (same self-construction pattern as
+    // ContactWorkflowFacade's own ContactSourceRecordRepository).
     entityProjectionService: new EntityProjectionService(
       electron.infrastructure.db as any,
-      electron.workflows.contactHydrationService as any
+      electron.workflows.contactHydrationService as any,
+      {
+        survivorshipService: new SurvivorshipService(),
+        contactSourceRecordRepo: new ContactSourceRecordRepository(
+          electron.infrastructure.db as any
+        ),
+        fieldPinRepo: new FieldPinRepository(electron.infrastructure.db as any),
+      }
     ),
 
     // Legacy aliases

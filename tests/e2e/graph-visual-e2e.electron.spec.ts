@@ -582,7 +582,8 @@ async function expectGraphCanvasVisible(page: Page): Promise<void> {
 test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
   // Conditional runtime skip with a documented reason + opt-in env flag — not
   // a disabled test. Sonar S1607 does not recognise the two-arg form. NOSONAR
-  test.skip( // NOSONAR
+  test.skip(
+    // NOSONAR
     !GRAPH_VISUAL_ENABLED,
     'Heavy visual suite (~45 min of rate-limit pauses) — set ' +
       'PF_E2E_GRAPH_VISUAL=1 to run it explicitly (#592)'

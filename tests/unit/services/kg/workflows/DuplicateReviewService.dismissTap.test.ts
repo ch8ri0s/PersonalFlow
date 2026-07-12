@@ -130,6 +130,52 @@ describe('DuplicateReviewService — dismiss aggregation-rule tap (Story 52.2 Ph
     }
   });
 
+  it("markAsReviewed('not_duplicate') writes keep_separate so the sweep won't re-queue the pair (52.7 review)", async () => {
+    duplicateGroupRepo.getMembers = vi
+      .fn()
+      .mockResolvedValue([makeMember('e1'), makeMember('e2')]);
+    const service = new DuplicateReviewService(
+      duplicateGroupRepo,
+      {} as any,
+      entityService,
+      contactHydrationService,
+      ruleRepo
+    );
+
+    const result = await service.markAsReviewed(
+      'group-1',
+      'not_duplicate',
+      'reviewer-1'
+    );
+
+    expect(result.success).toBe(true);
+    const rule = ruleRepo.getRule('e1', 'e2');
+    expect(rule).not.toBeNull();
+    expect(rule!.rule).toBe('keep_separate');
+  });
+
+  it("markAsReviewed('skip') is a deferral — writes no keep_separate rule (52.7 review)", async () => {
+    duplicateGroupRepo.getMembers = vi
+      .fn()
+      .mockResolvedValue([makeMember('e1'), makeMember('e2')]);
+    const service = new DuplicateReviewService(
+      duplicateGroupRepo,
+      {} as any,
+      entityService,
+      contactHydrationService,
+      ruleRepo
+    );
+
+    const result = await service.markAsReviewed(
+      'group-1',
+      'skip',
+      'reviewer-1'
+    );
+
+    expect(result.success).toBe(true);
+    expect(ruleRepo.getRule('e1', 'e2')).toBeNull();
+  });
+
   it('dismisses successfully and writes no rules when constructed without an aggregation-rule repo (legacy 4-arg)', async () => {
     const service = new DuplicateReviewService(
       duplicateGroupRepo,

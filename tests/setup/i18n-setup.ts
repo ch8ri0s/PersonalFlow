@@ -233,6 +233,17 @@ i18n.use(initReactI18next).init({
           addCompany: 'Add Company',
         },
         duplicates: {
+          historicalSweep: {
+            description:
+              'Scan your whole existing contact list for duplicates created before deduplication was enabled.',
+            run: 'Scan existing contacts',
+            running: 'Scanning…',
+            complete: 'Historical scan complete',
+            summary:
+              'Scanned {{scanned}} contacts — {{autoMerged}} auto-merged, {{queued}} queued for review.',
+            failed:
+              'The historical scan could not be completed. Please try again.',
+          },
           warning: {
             title: 'Potential Duplicates Found',
             overallConfidence: 'Overall confidence: {{percent}}%',
@@ -292,6 +303,36 @@ i18n.use(initReactI18next).init({
             allReviewed: 'All Duplicates Reviewed',
             summary: '{{merges}} merges, {{skipped}} skipped',
             empty: '(empty)',
+            mergePanel: {
+              title: 'Review Match',
+              whyFlagged:
+                "Here's why this pair was flagged as a potential duplicate",
+              tableCaption:
+                "Field-by-field breakdown of why this pair was flagged, with both records' values",
+              fieldColumn: 'Field',
+              matchColumn: 'Match',
+              agrees: 'Agrees',
+              differs: 'Differs',
+              missing: 'Missing',
+              matchStrength: '{{percent}}% match',
+              setPrimary: 'Mark "{{value}}" as primary',
+              primary: 'Primary',
+              confirm: 'Confirm & Merge',
+              dismiss: 'Not a Duplicate',
+              actionsLabel: 'Merge review actions',
+              insufficientEntities:
+                'This duplicate group does not have enough entities to review.',
+              unsupportedGroupSize:
+                'This group has more than two records. Merge is disabled here — resolve it from the full duplicate view so no records are dropped.',
+              errors: {
+                mergeFailed: 'Failed to merge these records',
+                pinFailed:
+                  'The records were merged, but one or more primary picks failed to save',
+                pinPartial:
+                  'The records were merged, but one or more primary picks could not be saved',
+                dismissFailed: 'Failed to dismiss this duplicate pair',
+              },
+            },
           },
           mergeDialog: {
             title: 'Potential Duplicate Contact Detected',

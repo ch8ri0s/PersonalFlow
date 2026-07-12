@@ -186,6 +186,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -219,6 +220,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -252,6 +254,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -278,6 +281,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: ['e1e2e3e4e5e6e7e8'],
         phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -307,6 +311,7 @@ describe('DedupeKeyService', () => {
         primary_key: 'a1b2c3d4e5f6a7b8',
         email_keys: [],
         phone_keys: [],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -549,6 +554,7 @@ describe('DedupeKeyService', () => {
         primary_key: '', // Empty - no primary match
         email_keys: ['key1', 'key2', 'key3'], // Multiple email keys
         phone_keys: [],
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -613,6 +619,7 @@ describe('DedupeKeyService', () => {
         primary_key: '', // Empty - no primary match
         email_keys: [], // Empty - no email match
         phone_keys: ['pkey1', 'pkey2', 'pkey3'], // Multiple phone keys
+        linkedin_url_key: '',
         generated_at: new Date().toISOString(),
       };
 
@@ -684,6 +691,108 @@ describe('DedupeKeyService', () => {
 
       expect(result.success).toBe(true);
       expect(result.data).toBe(false);
+    });
+  });
+
+  // ==========================================================================
+  // Story 50.2: LinkedIn URL dedupe key
+  // ==========================================================================
+
+  describe('generateKeys() - linkedin_url_key', () => {
+    it('computes linkedin_url_key from the canonical form (raw variants collide)', () => {
+      const a = service.generateKeys({
+        linkedinUrl: 'https://www.linkedin.com/in/Jane-Doe/?utm_source=x',
+      });
+      const b = service.generateKeys({
+        linkedinUrl: 'linkedin.com/in/jane-doe',
+      });
+
+      expect(a.data!.linkedin_url_key).toHaveLength(16);
+      expect(a.data!.linkedin_url_key).toMatch(/^[a-f0-9]+$/);
+      expect(a.data!.linkedin_url_key).toBe(b.data!.linkedin_url_key);
+    });
+
+    it('is empty string when no URL is provided', () => {
+      const result = service.generateKeys({ primaryEmail: 'john@example.com' });
+      expect(result.data!.linkedin_url_key).toBe('');
+    });
+
+    it('is empty string for a non-profile URL (company/school/post)', () => {
+      const result = service.generateKeys({
+        linkedinUrl: 'https://www.linkedin.com/company/acme',
+      });
+      expect(result.data!.linkedin_url_key).toBe('');
+    });
+  });
+
+  describe('findMatchesByLinkedinUrlKey()', () => {
+    it('returns [] for an empty key without querying', async () => {
+      await service.initialize();
+      expect(service.findMatchesByLinkedinUrlKey('')).toEqual([]);
+    });
+
+    it('returns matching ids for a stored key', async () => {
+      await service.initialize();
+      const matchId = 'url-match-uuid';
+      mockDb.db.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([{ id: matchId }]),
+        get: vi.fn().mockReturnValue(null),
+        run: vi.fn().mockReturnValue({ changes: 1 }),
+      });
+      expect(service.findMatchesByLinkedinUrlKey('a1b2c3d4e5f6a7b8')).toContain(
+        matchId
+      );
+    });
+  });
+
+  describe('findMatches() - linkedin_url match precedence', () => {
+    it('returns an exact linkedin_url match ahead of primary/email/phone', async () => {
+      await service.initialize();
+      const urlMatchId = 'linkedin-url-match-uuid';
+      // URL key is checked FIRST, so the first query returns the match.
+      mockDb.db.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([{ id: urlMatchId }]),
+        get: vi.fn().mockReturnValue(null),
+        run: vi.fn().mockReturnValue({ changes: 1 }),
+      });
+
+      const keys: DedupeKeySet = {
+        primary_key: 'a1b2c3d4e5f6a7b8',
+        email_keys: ['e1e2e3e4e5e6e7e8'],
+        phone_keys: ['p1p2p3p4p5p6p7p8'],
+        linkedin_url_key: 'c0ffeec0ffeec0ff',
+        generated_at: new Date().toISOString(),
+      };
+
+      const result = await service.findMatches({ keys });
+      expect(result.success).toBe(true);
+      expect(result.data!.matchType).toBe('exact');
+      expect(result.data!.matchedKeyType).toBe('linkedin_url');
+      expect(result.data!.confidence).toBe(1.0);
+      expect(result.data!.matchedEntityIds).toContain(urlMatchId);
+    });
+
+    it('falls through to primary when linkedin_url_key is empty', async () => {
+      await service.initialize();
+      const primaryMatchId = 'primary-match-uuid';
+      // linkedin_url_key '' → URL check skipped; first query is primary.
+      mockDb.db.prepare.mockReturnValue({
+        all: vi.fn().mockReturnValue([{ id: primaryMatchId }]),
+        get: vi.fn().mockReturnValue(null),
+        run: vi.fn().mockReturnValue({ changes: 1 }),
+      });
+
+      const keys: DedupeKeySet = {
+        primary_key: 'a1b2c3d4e5f6a7b8',
+        email_keys: [],
+        phone_keys: [],
+        linkedin_url_key: '',
+        generated_at: new Date().toISOString(),
+      };
+
+      const result = await service.findMatches({ keys });
+      expect(result.data!.matchedKeyType).toBe('primary');
+      expect(result.data!.matchedEntityIds).toContain(primaryMatchId);
     });
   });
 });

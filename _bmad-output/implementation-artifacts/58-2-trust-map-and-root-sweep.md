@@ -226,7 +226,7 @@ claude-opus-4-8[1m] (dev-story workflow)
 
 Task 1 deadness gate (all clean before deletion):
 
-- `eslint.config.mjs` → **zero** references (grep across `*.json/js/ts/mjs/yml/yaml`, excl. node_modules/_bmad-output). `package.json` `"lint": "eslint ."` resolves the live `eslint.config.js` (flat-config precedence; also proven by the green lint below). The only mention of `emergency-patch.js` was inside `eslint.config.mjs`'s own ignore list (dies with the orphan). Live `eslint.config.js` references none of the swept files.
+- `eslint.config.mjs` → **zero** references (grep across `*.json/js/ts/mjs/yml/yaml`, excl. node_modules/\_bmad-output). `package.json` `"lint": "eslint ."` resolves the live `eslint.config.js` (flat-config precedence; also proven by the green lint below). The only mention of `emergency-patch.js` was inside `eslint.config.mjs`'s own ignore list (dies with the orphan). Live `eslint.config.js` references none of the swept files.
 - One-off scripts (`emergency-patch`, `test-embedding-integration/storage`, `test-simple-bug`, `test-sql-bug`) → only self-references inside the files themselves + docs/ (excluded). Zero npm-script/import consumers.
 - `lint-unused-vars.json` / `test-results/` → **zero** in `package.json`, `.github/`, `scripts/`, `*.config.*`.
 - Image refs → the ONLY live consumer is `announcement_copy.md` (teasers). No referencing doc for the storybook shots or `command-palette-screenshot.png`.
@@ -267,6 +267,6 @@ Deleted:
 
 ## Change Log
 
-| Date       | Change                                                                                                                                                              |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Date       | Change                                                                                                                                                                                                                                                    |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-07-06 | Story 58.2 implemented: added CLAUDE.md Source-of-Truth Map + de-rotted counts; swept multi-MB root debris; relocated 6 marketing teasers to `assets/`; extended `.gitignore`. Zero runtime change; typecheck/lint green; AC8 grep zero. Status → review. |

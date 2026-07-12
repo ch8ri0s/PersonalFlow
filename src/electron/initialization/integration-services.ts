@@ -33,7 +33,16 @@ import { ipcHandlerFactory } from '../../electron/handlers/ipcHandlerFactory';
 import { getSharedAuditLogService } from '../../electron/handlers/migrated/privacyHandlers';
 import type { AISuggestionRepository } from '../../repositories/AISuggestionRepository';
 import type { ActivityRegistryService } from '../../services/kg/orchestration/ActivityRegistryService';
-import type { PluginContext } from '../../plugins/core/types';
+import type {
+  PluginContext,
+  CaptureReconciliationAccess,
+} from '../../plugins/core/types';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import {
+  reconcileCapture,
+  type CaptureContactData,
+} from '../services/linkedinCaptureReconcile';
+import { broadcastKgChange } from '../handlers/utils/kgChangeBroadcast';
 import keychain from '../../utils/keychain';
 import { OAuthRedirectHandler } from '../oauth/OAuthRedirectHandler';
 import { SecureConfigService } from '../../services/kg/SecureConfigService';
@@ -162,6 +171,44 @@ export async function initializeIntegrationServices(
 }
 
 /**
+ * Story 50.5 — build the `captureReconciler` capability: routes a
+ * matched LinkedIn capture through the shared diff/apply reconciliation
+ * engine. Extracted so `buildElectronContext` stays readable.
+ */
+function buildCaptureReconciler(deps: {
+  kgEntityService: EntityService;
+  kgRelationshipService: RelationshipService;
+  suggestionRepository: AISuggestionRepository;
+  transactionManager: TransactionManager;
+  db: IDatabaseAccess;
+}): CaptureReconciliationAccess {
+  const observationRepository = new ObservationRepository(deps.db);
+  return {
+    reconcileCapture: async (contactId, capture) => {
+      const result = await reconcileCapture(
+        contactId,
+        capture as CaptureContactData,
+        {
+          entityService: deps.kgEntityService,
+          relationService: deps.kgRelationshipService,
+          observationRepository,
+          transactionManager: deps.transactionManager,
+          suggestionQueue: deps.suggestionRepository,
+        }
+      );
+      if (result.success && (result.data?.appliedFields.length ?? 0) > 0) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: contactId,
+        });
+      }
+      return result;
+    },
+  };
+}
+
+/**
  * Build an PluginContext for a plugin.
  * Extracted from initializeIntegrationServices for max-lines compliance.
  */
@@ -201,6 +248,13 @@ function buildElectronContext(
     db: deps.db as any,
     connectorRegistry,
     secureStorage: keychain,
+    captureReconciler: buildCaptureReconciler({
+      kgEntityService: deps.kgEntityService,
+      kgRelationshipService: deps.kgRelationshipService,
+      suggestionRepository: deps.suggestionRepository,
+      transactionManager: deps.transactionManager,
+      db: deps.db,
+    }),
     get contactWorkflowService() {
       if (!_lazyContactWorkflowService) {
         throw new Error(

@@ -48,14 +48,32 @@ export class AggregationRuleRepository {
   /**
    * Insert or update the rule for (recordA, recordB). Toggle-safe: calling
    * this again for the same pair with a different rule updates the existing
-   * row in place rather than creating a duplicate. `created_at`/`created_by`
-   * are preserved from the original insert on conflict.
+   * row in place rather than creating a duplicate. `created_at` is preserved
+   * from the original insert; `created_by`/`source` are updated to attribute
+   * the actor/origin of the current rule value.
+   *
+   * Precedence (D4): an explicit `keep_together` always wins for its pair, so
+   * a `keep_separate` write is a no-op when a `keep_together` row already
+   * exists — e.g. dismissing a stale duplicate group must never silently undo
+   * a merge the user performed. (Story 52.2 review)
    */
   upsert(input: AggregationRuleUpsertInput): void {
     const [recordA, recordB] = AggregationRuleRepository.orderPair(
       input.recordA,
       input.recordB
     );
+
+    if (input.rule === 'keep_separate') {
+      const existing = this.db
+        .prepare(
+          `SELECT rule FROM aggregation_rules WHERE record_a = ? AND record_b = ?`
+        )
+        .get(recordA, recordB) as { rule: string } | undefined;
+      if (existing?.rule === 'keep_together') {
+        return;
+      }
+    }
+
     const id = randomUUID();
     const now = Date.now();
 
@@ -65,7 +83,8 @@ export class AggregationRuleRepository {
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(record_a, record_b) DO UPDATE SET
         rule = excluded.rule,
-        source = excluded.source
+        source = excluded.source,
+        created_by = excluded.created_by
     `);
 
     stmt.run(

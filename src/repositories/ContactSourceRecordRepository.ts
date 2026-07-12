@@ -22,6 +22,28 @@ export class CrossConnectorWriteError extends Error {
   }
 }
 
+/**
+ * Thrown when a source-record upsert would repoint an existing
+ * `(connector, remote_id)` row from one entity to a different entity
+ * (Story 52.1 review — cross-entity reassignment). Silently overwriting
+ * `entity_id` would orphan the original owner's only raw record and break the
+ * epic invariant that a write from one source never overwrites what another
+ * source/entity already knew. The upsert refuses instead of stealing the row.
+ */
+export class SourceRecordEntityConflictError extends Error {
+  constructor(
+    connector: string,
+    remoteId: string,
+    existingEntityId: string,
+    attemptedEntityId: string
+  ) {
+    super(
+      `Source-record conflict: (${connector}, ${remoteId}) is already owned by entity '${existingEntityId}'; refusing to repoint it to '${attemptedEntityId}'`
+    );
+    this.name = 'SourceRecordEntityConflictError';
+  }
+}
+
 export interface ContactSourceRecordInput {
   entityId: string;
   connector: SourceConnector;
@@ -61,6 +83,29 @@ export class ContactSourceRecordRepository {
     }
     if (record.connector !== expectedConnector) {
       throw new CrossConnectorWriteError(record.connector, expectedConnector);
+    }
+
+    // Refuse to repoint an existing (connector, remote_id) row to a different
+    // entity. The ON CONFLICT below intentionally re-writes payload/provenance
+    // for the SAME entity (a re-capture), but must never steal the key from
+    // another entity. A null remote_id can't collide (SQLite NULL != NULL), so
+    // only the non-null case needs the guard. (Story 52.1 review)
+    if (record.remoteId !== null) {
+      const existingOwner = this.db
+        .prepare(
+          `SELECT entity_id FROM contact_source_records WHERE connector = ? AND remote_id = ?`
+        )
+        .get(record.connector, record.remoteId) as
+        | { entity_id: string }
+        | undefined;
+      if (existingOwner && existingOwner.entity_id !== record.entityId) {
+        throw new SourceRecordEntityConflictError(
+          record.connector,
+          record.remoteId,
+          existingOwner.entity_id,
+          record.entityId
+        );
+      }
     }
 
     const now = Date.now();
@@ -129,11 +174,24 @@ export class ContactSourceRecordRepository {
       entityId: row.entity_id,
       connector: row.connector,
       remoteId: row.remote_id,
-      payload: JSON.parse(row.payload),
-      provenance: JSON.parse(row.provenance),
+      payload: safeJsonParse(row.payload),
+      provenance: safeJsonParse(row.provenance),
       observedAt: row.observed_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+}
+
+/**
+ * Parse a stored JSON column defensively — a malformed value (from a future
+ * direct-SQL write, migration, or manual DB edit) returns `null` instead of
+ * throwing out of a read method. (Story 52.1 review)
+ */
+function safeJsonParse(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
   }
 }

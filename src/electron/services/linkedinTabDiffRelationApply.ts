@@ -145,7 +145,7 @@ async function updateJobTitleOnly(
   return { success: true };
 }
 
-interface EmitFieldObservationParams {
+export interface EmitFieldObservationParams {
   contactId: string;
   relationId: string;
   field: 'company' | 'job_title';
@@ -164,8 +164,14 @@ interface EmitFieldObservationParams {
  * relation-side observation is now embedded in `properties.relation_id`
  * on the contact-side observation, which keeps the audit complete and
  * the FK satisfied.
+ *
+ * Exported (Story 50.5) so the capture-reconcile engine can emit the
+ * SAME observation shape (`field` / `prior_value` / `new_value` /
+ * `relation_id`, `linkedin_diff_applied`) for matched-capture applies —
+ * existing consumers of this file are unaffected, this is an additive
+ * export only.
  */
-function emitFieldAppliedObservations(
+export function emitFieldAppliedObservations(
   params: EmitFieldObservationParams
 ): number {
   const {
@@ -198,7 +204,15 @@ function emitFieldAppliedObservations(
   return 1;
 }
 
-async function findOrCreateCompany(
+/**
+ * Look up a Company entity by exact name, creating one when absent.
+ *
+ * Exported (Story 50.5) so the capture-reconcile engine's Branch A
+ * (create the contact's FIRST works_at relation from a matched
+ * capture) reuses the exact same lookup-or-create semantics as the
+ * embedded-tab rotation path — no divergent company-matching logic.
+ */
+export async function findOrCreateCompany(
   name: string,
   entityService: EntityWriteServiceLike
 ): Promise<ServiceResult<Entity>> {

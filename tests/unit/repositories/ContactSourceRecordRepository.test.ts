@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import {
   ContactSourceRecordRepository,
   CrossConnectorWriteError,
+  SourceRecordEntityConflictError,
   type ContactSourceRecordInput,
 } from '../../../src/repositories/ContactSourceRecordRepository';
 import type { IDatabaseAccess } from '../../../src/types/IDatabaseAccess';
@@ -194,6 +195,28 @@ describe('ContactSourceRecordRepository', () => {
       expect(() =>
         repo.upsert(makeInput({ connector: 'gmail' }), 'gmail')
       ).not.toThrow();
+    });
+  });
+
+  describe('cross-entity key guard (52.1 review)', () => {
+    it('refuses to repoint an existing (connector, remote_id) row to a different entity', () => {
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'shared-url' }), 'linkedin');
+      expect(() =>
+        repo.upsert(makeInput({ entityId: 'e2', remoteId: 'shared-url' }), 'linkedin')
+      ).toThrow(SourceRecordEntityConflictError);
+      // e1 keeps its record; e2 never stole the key.
+      expect(repo.getByEntity('e1')).toHaveLength(1);
+      expect(repo.getByEntity('e2')).toHaveLength(0);
+    });
+
+    it('still allows a same-entity re-capture to update the row in place', () => {
+      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'u', payload: { a: 1 } }), 'linkedin');
+      expect(() =>
+        repo.upsert(makeInput({ entityId: 'e1', remoteId: 'u', payload: { a: 2 } }), 'linkedin')
+      ).not.toThrow();
+      const rows = repo.getByEntity('e1');
+      expect(rows).toHaveLength(1);
+      expect((rows[0].payload as { a: number }).a).toBe(2);
     });
   });
 

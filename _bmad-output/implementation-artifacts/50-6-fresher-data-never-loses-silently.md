@@ -1,6 +1,6 @@
 # Story 50.6: Fresher Data Never Loses Silently
 
-Status: ready-for-dev
+Status: review
 
 ## Story
 
@@ -34,31 +34,31 @@ so that the product's freshness promise actually holds.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Read the two callers and the shared merge before touching anything** (AC: 1, 6)
-  - [ ] 1.1 Read `applyAutoMerge` (`ContactCreationWorkflow.ts:458-481`) and both call sites: `tryHashBasedDedup` (`:369-377`, passes `matchedEntities[0]` + its `properties`, span `auto_merge_hash`) and `trySimilarityDedup` (`:435-447`, passes the highest-similarity `bestMatch.entity` + its `properties`, span `auto_merge`). The merge rule lives ONLY in `applyAutoMerge`; fix it there so both callers inherit the fix (AC6).
-  - [ ] 1.2 Confirm the merge writes via `this.entityService.updateEntity({ id, data, userId })` and that `data` is what determines stored values. `bestMatchProperties` is the stored entity's `properties`; `ctx.contactData` is the incoming capture. The spread at `:469` puts `bestMatchProperties` last → stored wins → the bug.
-  - [ ] 1.3 Note the result contract callers depend on: `mergeResult.data` truthy ⇒ set `ctx.result.contact`, `ctx.result.was_merged = true`, end trace, return `ctx.result`; falsy ⇒ return `null` (caller falls back to create). Preserve this exactly (AC6/AC8).
+- [x] **Task 1 — Read the two callers and the shared merge** (AC: 1, 6)
+  - [x] 1.1 Confirmed the merge rule lives ONLY in `applyAutoMerge`; both callers (`tryHashBasedDedup` span `auto_merge_hash`, `trySimilarityDedup` span `auto_merge`) inherit the fix. Both callers already set `ctx.result.duplicates_found` BEFORE calling `applyAutoMerge` and nothing clears it — so "keep the pair for review" is free.
+  - [x] 1.2 Confirmed the `:469` spread `{ ...ctx.contactData, ...bestMatchProperties }` puts stored last → stored wins.
+  - [x] 1.3 Result contract preserved exactly: `mergeResult.data` truthy ⇒ set `contact`/`was_merged`/end-trace/return `ctx.result`; falsy ⇒ `null` (caller creates). `null` stays reserved ONLY for "updateEntity returned no data".
 
-- [ ] **Task 2 — Replace the spread with an explicit per-field reconcile** (AC: 1, 2, 4, 5)
-  - [ ] 2.1 Build the merge payload with a pure helper (e.g. `reconcileMergeFields(stored, incoming)`) that walks the incoming fields and classifies each: incoming empty ⇒ skip (never-delete, AC4); stored empty/absent + incoming populated ⇒ FILL, take incoming (AC2); both populated and equal (case-insensitive + trimmed, AC5) ⇒ no-op; both populated and differ ⇒ CONFLICT (AC3, Task 3). The resulting payload applies only the fills (plus untouched stored fields), so `updateEntity` never overwrites a conflicting field with either the stale OR the fresh value blindly.
-  - [ ] 2.2 Keep the helper pure and independently testable (no `this`, no DB) — mirror 50.5's classifier-as-pure-function precedent so the conflict/fill verdict is unit-tested in isolation. Consider whether the trimmed/case-insensitive compare can reuse the same normalization primitive `computeProfileDiff` uses (AC5) rather than a second copy — if a shared helper is cheap to reach without crossing the plugin boundary, prefer it; otherwise a small local `sameValue()` matching its semantics is acceptable (document the choice).
-  - [ ] 2.3 Scalar fields only for the conflict/fill split. Nested/relational shapes on `contactData` (`emails`, `phones`, arrays) already have additive semantics elsewhere — do NOT change their handling in this story; scope the reconcile to the scalar properties the old spread flattened. Document which keys are in scope (see Open Question 2).
+- [x] **Task 2 — Replace the spread with an explicit per-field reconcile** (AC: 1, 2, 4, 5)
+  - [x] 2.1 New pure `reconcileMergeFields(stored, incoming) → {fills, conflicts}`. The `applyAutoMerge` payload is `data: { properties: fills }` — **key finding: `updateEntity` deep-merges (doesn't replace)**, so passing fills-only preserves untouched stored fields, never overwrites a conflict, and arrays/nulls never enter the payload.
+  - [x] 2.2 Helper is pure/DI-free (11 unit tests). Compare = local `sameValue` (trim + `toLocaleLowerCase`) mirroring `equalsCI` in `linkedinTabDiff.ts` — a deliberate copy (this workflow is `src/services`, cannot import `src/electron`); documented in the helper.
+  - [x] 2.3 **Open Q2 resolved:** type-guard driven — only string/number/boolean scalars are classified; arrays/objects (`emails`, `phones`, tags, …) skipped entirely (their add/merge semantics untouched). Metadata scalars (`source`, `company_id`, `profile_photo_url`, `company_logo_url`) are fill-only, never conflict.
 
-- [ ] **Task 3 — Route conflicts so they are never dropped** (AC: 3)
-  - [ ] 3.1 Implement the recommended path (Dev Notes → "Conflict routing"): when the reconcile finds ≥1 conflicting field, do NOT auto-apply those fields; keep the matched pair in `ctx.result.duplicates_found` and push a warning naming the conflicting fields, so the pair is resolved through the EXISTING duplicate-review surface rather than silently merged. Fills still apply. This needs no new dependency on `AISuggestionRepository` (which `ContactCreationWorkflow` does not currently inject — see constructor `:71-80`).
-  - [ ] 3.2 IF the architect instead chooses the Review-Inbox path (Open Question 1), wire an injected review-queue callback the same way `dedupeKeyService`/`duplicateDetectionService` are optional constructor deps (`:68-69`, `:78-79`) — a suggestion carrying `{ entity_id, field, prior_value, new_value, source, timestamp }`, idempotent on (contact, field, new_value), mirroring 50.5 Task 2.3. Do NOT direct-import `AISuggestionRepository` into the workflow if it breaks the existing DI shape; add it to `ContactCreationWorkflowServices`.
-  - [ ] 3.3 Whichever path: the conflict must leave a visible trace (warning + retained duplicate, or review entry). AC3 forbids a silent drop in either direction.
+- [x] **Task 3 — Route conflicts so they are never dropped** (AC: 3)
+  - [x] 3.1 **Open Q1 resolved (demote-to-duplicate, zero new deps):** on a conflict the field is NOT applied (stored kept) and a warning naming the field + both values is pushed to `ctx.result.warnings`; the matched pair is already in `ctx.result.duplicates_found` → routes to the existing duplicate-review surface. Fills still apply. **Crux decision:** the merge still returns `ctx.result` with `was_merged=true` (NOT `null`) on conflict — returning `null` would make the orchestrator create a NEW duplicate entity, worse than the bug.
+  - [x] 3.2 No `AISuggestionRepository` / no new DI — the demote path reuses the existing `duplicates_found`+`warnings` surface.
+  - [x] 3.3 Every conflict leaves a visible trace (warning + retained duplicate). No silent drop in either direction.
 
-- [ ] **Task 4 — Regression + unit tests** (AC: 2, 3, 4, 7)
-  - [ ] 4.1 In `tests/unit/services/kg/workflows/ContactWorkflowService.test.ts` (the existing auto-merge suite, `should auto-merge with existing contact` at `:946`), ADD the FR-AR8 regression test: seed a contact with a populated field (e.g. `company: 'OldCo'`), auto-merge a capture with a DIFFERENT populated value (`company: 'NewCo'`), assert the incoming value is applied OR the pair is surfaced for review — and assert it is NOT silently dropped (stored still `OldCo` with no warning/review entry ⇒ FAIL). This test must fail on the current spread.
-  - [ ] 4.2 Fill test (AC2): existing behavior — merge a capture adding a field the stored contact lacks ⇒ field applied, `was_merged` true, id unchanged. Confirm the existing `:946` test still passes unchanged (do not weaken it).
-  - [ ] 4.3 Never-delete test (AC4): stored `company: 'Acme'`, incoming `company: ''`/absent ⇒ stored stays `Acme`, no conflict, no review entry.
-  - [ ] 4.4 Compare-semantics test (AC5): stored `company: 'Acme'`, incoming `company: ' acme '` ⇒ treated as equal, no conflict.
-  - [ ] 4.5 Pure-helper unit tests for `reconcileMergeFields`: fill / conflict / equal / never-delete verdicts, DI-free.
+- [x] **Task 4 — Regression + unit tests** (AC: 2, 3, 4, 7)
+  - [x] 4.1 FR-AR8 regression added: seed `company:'OldCo'`, auto-merge `company:'NewCo'` → asserts a `conflict`/`company`/`NewCo` warning + `duplicates_found>0` + stored kept + 1 row. It asserts a warning the OLD spread never pushed → **fails on the pre-fix code**, passes after.
+  - [x] 4.2 Existing `should auto-merge with existing contact` fill test passes UNCHANGED.
+  - [x] 4.3 Never-delete test: stored `Acme` + incoming `''` ⇒ stays `Acme`, no conflict.
+  - [x] 4.4 Compare test: stored `Acme` + incoming `'  acme  '` ⇒ equal, no conflict, casing not churned.
+  - [x] 4.5 Mixed fill+conflict test (locks the crux) + 11 pure `reconcileMergeFields` unit tests (fill/conflict/equal/never-delete/arrays-skipped/FILL_ONLY/number+boolean/non-scalar-stored/trim).
 
-- [ ] **Task 5 — Verify gate** (AC: 8)
-  - [ ] 5.1 `npm run typecheck && npm run lint` (`--max-warnings=0`).
-  - [ ] 5.2 `npx vitest run tests/unit/services/kg/workflows/ContactWorkflowService.test.ts` + any integration contact-workflow suites that assert merge behavior (`tests/integration/contact/StreamlinedContactWorkflow.complete.test.ts`, `tests/integration/linkedinApi.integration.test.ts`) green.
+- [x] **Task 5 — Verify gate** (AC: 8)
+  - [x] 5.1 `npm run typecheck` exit 0; `npm run lint` exit 0 (`reconcileMergeFields` split into a `classifyField` helper to satisfy the cognitive-complexity limit; `ContactCreationWorkflow.ts` stays under `max-lines`).
+  - [x] 5.2 71 tests green: `ContactWorkflowService.test.ts` (auto-merge suite incl. the new cases), `reconcileMergeFields.test.ts`, `StreamlinedContactWorkflow.complete.test.ts`, `linkedinApi.integration.test.ts`.
 
 ## Dev Notes
 
@@ -146,10 +146,63 @@ If Open Question 1 resolves to the Review-Inbox path:
 
 ### Agent Model Used
 
-(populate when implementing)
+Orchestrated by claude-opus-4-8 (1M context). A **Fable** (claude-fable-5) agent did the investigation + wrote the implementation spec (validated all 3 open-question recommendations against the code and corrected the `updateEntity` merge-vs-replace assumption). The Sonnet implementer hit a mid-run API error before writing anything, so **Opus implemented directly from the Fable spec** and ran the verify gate.
 
 ### Debug Log References
 
+- Fable spec's key correction: `EntityUpdateService.mergeEntityData` **deep-merges** (undefined skipped, null deletes, arrays replace, objects deep-merge, scalars overwrite) — it does NOT replace. So the fix passes **fills only** as `data: { properties: fills }`; untouched stored fields survive automatically, arrays never enter the payload, and null never enters it (empties are skipped) so nothing is deleted.
+- Verify: `npm run typecheck` exit 0, `npm run lint` exit 0, 71 tests green. `reconcileMergeFields` initially tripped `sonarjs/cognitive-complexity` (17 > 15); split into a `classifyField` verdict helper + a trivial loop → clean.
+
 ### Completion Notes List
 
+**The bug (UU-3 / FR-AR8):** `applyAutoMerge` computed `{ ...ctx.contactData, ...bestMatchProperties }` — the STORED props spread last, so stored (stale) data won every populated field and the fresher capture value was silently discarded. Fills survived by accident (which hid the bug); conflicts lost silently. For a freshness product the merge default was literally inverted.
+
+**The fix (invert behind explicit per-field logic — Open Q3):** the spread is replaced by a pure `reconcileMergeFields(stored, incoming)` classifier: empty incoming ⇒ skip (never-delete, AC4); stored empty ⇒ FILL (apply, AC2); equal after trim+case-fold ⇒ skip (AC5); both populated & differ ⇒ CONFLICT (surface, never apply). Only the fills reach `updateEntity` (which deep-merges), so no field is overwritten with the stale OR the fresh value blindly.
+
+**Conflict routing (Open Q1 — demote-to-duplicate, zero new deps):** on conflict, `applyAutoMerge` applies the fills, keeps `was_merged=true`, pushes a warning naming the field + both values to `ctx.result.warnings`, and leaves the matched pair in `ctx.result.duplicates_found` (already populated by both callers) → the existing duplicate-review surface. **It does NOT return `null` on conflict** — that would make the orchestrator create a new duplicate entity (worse than the bug) and break the `was_merged`/same-id contract. `null` stays reserved for "updateEntity returned no data". This satisfies AC3 ("never silently dropped, never silently overwritten") with no `AISuggestionRepository` dependency (which the workflow doesn't inject).
+
+**Scope (Open Q2):** type-guard driven — only string/number/boolean scalars classify; arrays/objects (emails/phones/tags) are skipped so their existing add semantics are untouched; `source`/`company_id`/`profile_photo_url`/`company_logo_url` are fill-only (a changed CDN URL or provenance tag must not demote a legitimate merge). The `incoming` flattens `contactData.properties` to top level (matching `createContactEntity`) so nested capture scalars are reconciled too.
+
+**Both entry points fixed (AC6):** the rule lives only in `applyAutoMerge`, so `tryHashBasedDedup` and `trySimilarityDedup` both inherit the fix; span names + the `was_merged` result contract are byte-preserved; callers untouched.
+
+**Consistency with the epic:** 50.6 does NOT route through 50.5's LinkedIn `computeProfileDiff` engine (that engine needs a `LinkedInProfileFieldRead`/`CurrentEmployment`; this generic path has an `Entity`+`contactData`). Same policy (fill/conflict/never-delete, case-insensitive+trimmed), independent implementation across the layer boundary — which is the point of O-5. The `auto_merge` path is live-but-dormant (no production caller currently passes `auto_merge:true`), but a latent stale-wins default is a correctness landmine regardless, so it's fixed at the source.
+
+**Flagged for architect sign-off (from the spec):** the `FILL_ONLY_KEYS` set and `sameValue`'s cross-type coercion (`1` vs `'1'` equal) are documented one-liners; changing either later is a trivial edit with helper-test coverage. The hash-path (`auto_merge_hash`) has no direct unit harness but shares the identical method (covered by construction).
+
 ### File List
+
+Created:
+
+- `src/services/kg/workflows/contactWorkflow/creation/reconcileMergeFields.ts` — pure `reconcileMergeFields` + `classifyField` (fill/conflict/never-delete classifier).
+- `tests/unit/services/kg/workflows/reconcileMergeFields.test.ts` — 11 pure-helper tests.
+
+Modified:
+
+- `src/services/kg/workflows/contactWorkflow/creation/ContactCreationWorkflow.ts` — `applyAutoMerge` replaces the stale-wins spread with the reconcile + fills-only update + conflict warnings.
+- `tests/unit/services/kg/workflows/ContactWorkflowService.test.ts` — FR-AR8 regression + never-delete + compare + mixed fill/conflict tests (existing fill test unchanged).
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-07 | Story 50.6 implemented: inverted the stale-wins auto-merge spread in `ContactCreationWorkflow.applyAutoMerge` — fills apply, conflicts are surfaced (warning + retained duplicate) and never silently dropped or blindly overwritten; never-delete + trim/case-insensitive compare consistent with 50.4/50.5. 71 tests green (incl. the FR-AR8 regression that fails on the old spread); typecheck + lint clean. Fable spec + Opus implementation (Sonnet sub-agent hit an API error). |
+
+## Review Triage Log
+
+### 2026-07-12 — Review pass (bmad-dev-auto stack rescue, shared across 50.4/50.5/50.6)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 9: (high 0, medium 4, low 5)
+- defer: 5: (high 0, medium 1, low 4)
+- reject: 13
+- addressed_findings:
+  - `[medium]` `[patch]` conflict idempotency scan now entity-scoped in SQL (was 200-cap cross-contact scan → re-queue risk)
+  - `[medium]` `[patch]` provenance observations flushed+awaited after commit; failures loud + surfaced via provenanceIncompleteFields (was fire-and-forget inside tx)
+  - `[medium]` `[patch]` applyAutoMerge reconciler input allowlisted to scalar profile fields (control-plane keys leaked as fills); empty-fills skip updateEntity; non-object properties spread guarded
+  - `[medium]` `[patch]` approveFieldConflict now broadcasts kg:change (project rule: every graph mutation broadcasts)
+  - `[low]` `[patch]` popup: double-submit guard, result.data null guards, sendMessage-undefined guard, stale update-mode cleared after success
+  - `[low]` `[patch]` ReconcileCaptureFn captureData typed (was any)
+  - `[low]` `[patch]` reconcileCapture null-entity guard (soft-deleted contact no longer converts conflicts to blind fills)
+  - `[low]` `[patch]` classifyDiffEntries stored-side trim (defensive; upstream already trims both sides)
+  - Deferred: reads-outside-tx TOCTOU window (rare, single-writer desktop); real-chain integration test for approveFieldConflict nested tx; popup URL-edit vs dedup-key product question; third copy of stored-scalar read logic; /check network-error UX (silent create-mode degrade)

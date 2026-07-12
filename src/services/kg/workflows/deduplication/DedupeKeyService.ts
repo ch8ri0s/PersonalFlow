@@ -20,11 +20,13 @@ import { sqliteToBool } from '../../../../utils/sqliteBooleans';
 import {
   generatePrimaryDedupeKey,
   generateDedupeKeys,
+  generateDedupeKey,
 } from '../../../../utils/hashUtils';
 import {
   EmailNormalizer,
   PhoneNormalizer,
 } from '../../../../shared/matching/normalize';
+import { normalizeLinkedInUrlOrNull } from '../../../../shared/linkedin/normalizeUrl';
 import type {
   DedupeKeySet,
   DedupeMatchResult,
@@ -32,6 +34,15 @@ import type {
   GenerateKeysInput,
   FindMatchesInput,
 } from './interfaces';
+
+/**
+ * The only two JSON paths ever interpolated into `queryByScalarKey`'s SQL.
+ * Typing the parameter as this union makes any other string a compile error,
+ * so an arbitrary path can never reach the query.
+ */
+type DedupeScalarKeyPath =
+  | '$.dedupe_keys.primary_key'
+  | '$.dedupe_keys.linkedin_url_key';
 
 const MATCH_CONFIDENCE = { EXACT: 1.0, PARTIAL: 0.8, NONE: 0 };
 const DEFAULT_MATCH_LIMIT = 100;
@@ -70,6 +81,7 @@ export class DedupeKeyService extends DatabaseService {
         primary_key: generatePrimaryDedupeKey(primaryEmail, primaryPhone),
         email_keys: generateDedupeKeys(normalizedEmails),
         phone_keys: generateDedupeKeys(normalizedPhones),
+        linkedin_url_key: this.generateLinkedinUrlKey(input.linkedinUrl),
         generated_at: new Date().toISOString(),
       };
 
@@ -102,6 +114,18 @@ export class DedupeKeyService extends DatabaseService {
     return { normalizedEmails, normalizedPhones, primaryEmail, primaryPhone };
   }
 
+  /**
+   * Compute the LinkedIn URL dedupe key from the Story 50.1 canonical form.
+   * Returns '' when the input is missing or not a valid profile URL, so a
+   * non-profile URL never produces a false identity key.
+   */
+  private generateLinkedinUrlKey(linkedinUrl?: string): string {
+    const canonical = linkedinUrl
+      ? normalizeLinkedInUrlOrNull(linkedinUrl)
+      : null;
+    return canonical ? generateDedupeKey(canonical) : '';
+  }
+
   private handleGenerateKeysError(error: unknown): ServiceResult<DedupeKeySet> {
     const msg = error instanceof Error ? error.message : String(error);
     logger.error('Failed to generate dedupe keys:', { error: msg });
@@ -123,24 +147,49 @@ export class DedupeKeyService extends DatabaseService {
   ): string[] {
     if (!primaryKey) return [];
     this.ensureInitializedSync();
-    return this.queryByPrimaryKey(primaryKey, excludeEntityId, limit);
+    return this.queryByScalarKey(
+      '$.dedupe_keys.primary_key',
+      primaryKey,
+      excludeEntityId,
+      limit
+    );
   }
 
-  private queryByPrimaryKey(
-    primaryKey: string,
+  findMatchesByLinkedinUrlKey(
+    linkedinUrlKey: string,
+    excludeEntityId?: string,
+    limit = DEFAULT_MATCH_LIMIT
+  ): string[] {
+    if (!linkedinUrlKey) return [];
+    this.ensureInitializedSync();
+    return this.queryByScalarKey(
+      '$.dedupe_keys.linkedin_url_key',
+      linkedinUrlKey,
+      excludeEntityId,
+      limit
+    );
+  }
+
+  /**
+   * Query Contacts by an exact scalar dedupe key. `jsonPath` is always a
+   * hardcoded constant (primary_key / linkedin_url_key) — never user input.
+   */
+  private queryByScalarKey(
+    jsonPath: DedupeScalarKeyPath,
+    key: string,
     excludeEntityId?: string,
     limit = DEFAULT_MATCH_LIMIT
   ): string[] {
     const sql = `
       SELECT id FROM entities
       WHERE type = 'Contact' AND is_current = 1
-        AND json_extract(properties, '$.dedupe_keys.primary_key') = ?
+        AND json_extract(properties, '${jsonPath}') = ?
         ${excludeEntityId ? 'AND id != ?' : ''}
       LIMIT ?
     `;
     const params = excludeEntityId
-      ? [primaryKey, excludeEntityId, limit]
-      : [primaryKey, limit];
+      ? [key, excludeEntityId, limit]
+      : [key, limit];
     return this.executeQuery<{ id: string }>(sql, params).map((r) => r.id);
   }
 
@@ -216,7 +265,25 @@ export class DedupeKeyService extends DatabaseService {
     excludeEntityId?: string,
     limit = DEFAULT_MATCH_LIMIT
   ): ServiceResult<DedupeMatchResult> {
-    // Check primary key first (exact match)
+    // Check LinkedIn URL key FIRST — the strongest single identity signal
+    // (two people almost never share a profile URL). Exact, high confidence.
+    if (keys.linkedin_url_key) {
+      const matches = this.findMatchesByLinkedinUrlKey(
+        keys.linkedin_url_key,
+        excludeEntityId,
+        limit
+      );
+      if (matches.length > 0) {
+        return this.buildMatchResult(
+          'exact',
+          matches,
+          'linkedin_url',
+          MATCH_CONFIDENCE.EXACT
+        );
+      }
+    }
+
+    // Check primary key (exact match)
     if (keys.primary_key) {
       const matches = this.findMatchesByPrimaryKey(
         keys.primary_key,
@@ -293,7 +360,7 @@ export class DedupeKeyService extends DatabaseService {
   private buildMatchResult(
     matchType: DedupeMatchType,
     matchedEntityIds: string[],
-    matchedKeyType: 'primary' | 'email' | 'phone' | null,
+    matchedKeyType: 'linkedin_url' | 'primary' | 'email' | 'phone' | null,
     confidence: number
   ): ServiceResult<DedupeMatchResult> {
     return {
@@ -385,12 +452,15 @@ export class DedupeKeyService extends DatabaseService {
       primaryPhone,
       ...(Array.isArray(props.phones) ? props.phones : []),
     ].filter(Boolean);
+    const linkedinUrl =
+      typeof props.linkedin_url === 'string' ? props.linkedin_url : '';
 
     return this.generateKeys({
       primaryEmail,
       primaryPhone,
       allEmails,
       allPhones,
+      linkedinUrl,
     });
   }
 

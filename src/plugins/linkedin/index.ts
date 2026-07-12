@@ -16,6 +16,8 @@ import {
   resetLinkedinApiToken,
 } from './server/linkedinApiServer';
 import { registerLinkedInHandlers } from './handlers/linkedinHandlers';
+import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
+import { generateDedupeKey } from '../../utils/hashUtils';
 
 const LINKEDIN_HTTP_PREFIX = '/api/linkedin/';
 
@@ -48,10 +50,17 @@ export class LinkedInPlugin implements Plugin {
         createContact: (options) =>
           ctx.contactWorkflowService.createContact(options),
         searchByLinkedinUrl: async (linkedinUrl: string) => {
+          // Story 50.3 (AC10): match on the normalized dedupe key — Story
+          // 50.2's O(1) index — instead of a raw `linkedin_url` string
+          // match that fails on formatting variants.
+          const canonical = normalizeLinkedInUrlOrNull(linkedinUrl);
+          if (!canonical) return null;
+          const key = generateDedupeKey(canonical);
+          if (!key) return null;
           const result = await ctx.searchService.findByProperty(
             'Contact',
-            'linkedin_url',
-            linkedinUrl
+            'dedupe_keys.linkedin_url_key',
+            key
           );
           if (result.success && result.data && result.data.length > 0) {
             return result.data[0];
@@ -68,6 +77,14 @@ export class LinkedInPlugin implements Plugin {
         onContactImported: (data) => {
           ctx.electron.sendToRenderer('linkedin:contact-imported', data);
         },
+        // Story 50.5: route a matched capture's company/job_title/location
+        // through the shared diff/apply reconciliation engine. `null` when
+        // the host hasn't wired `captureReconciler` yet — the routing layer
+        // falls back to the pre-50.5 blind update in that case.
+        reconcileCapture: ctx.captureReconciler
+          ? (contactId: string, captureData: Record<string, unknown>) =>
+              ctx.captureReconciler!.reconcileCapture(contactId, captureData)
+          : null,
       })
     );
 

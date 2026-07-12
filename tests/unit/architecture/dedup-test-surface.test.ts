@@ -55,14 +55,12 @@ const KNOWN_PIERCED_FILES: ReadonlyArray<string> = [
   'CompanyDeduplicationStrategy.test.ts',
   'ContactDeduplicationStrategy.helper.test.ts',
   'ContactDeduplicationStrategy.test.ts',
-  'blocking-key-debug.test.ts',
   'orchestration/BlockingService.test.ts',
   'orchestration/ClusteringService.test.ts',
   'orchestration/ComparisonService.test.ts',
   'orchestration/DeduplicationOrchestrator.test.ts',
   'orchestration/MatchingService.test.ts',
   'orchestration/PreprocessingService.test.ts',
-  'pipeline-debug.test.ts',
 ];
 
 function fileImportsForbidden(filePath: string): boolean {

@@ -6,11 +6,20 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerEntityHandlers } from '../../../src/electron/handlers/migrated/entityHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
+import { SurvivorshipService } from '../../../src/services/kg/workflows/survivorship/SurvivorshipService';
 import type { Services } from '../../../src/types/serviceManager';
 import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+
+// Replace the real broadcast (which needs a live BrowserWindow) with a spy so
+// we can assert mutation handlers emit the correct kg:change payload — the
+// signal the renderer's cache invalidator relies on to refresh live views.
+vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
 
 describe('Entity IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -364,7 +373,8 @@ describe('Entity IPC Handlers', () => {
     // per-test mock — same pattern as `setupObsHandler` above.
     const setupSourceRecordHandler = (
       upsert: ReturnType<typeof vi.fn>,
-      entityType: string = 'Contact'
+      entityType: string = 'Contact',
+      existingManualPayload?: Record<string, unknown>
     ) => {
       const mockUpdate = {
         success: true,
@@ -395,7 +405,16 @@ describe('Entity IPC Handlers', () => {
       registerEntityHandlers(srFactory, {
         kgEntityService: mockServices.kgEntityService,
         entityProjectionService: null,
-        contactSourceRecordRepository: { upsert } as any,
+        contactSourceRecordRepository: {
+          upsert,
+          getByConnectorRemoteId: vi
+            .fn()
+            .mockReturnValue(
+              existingManualPayload
+                ? { payload: existingManualPayload }
+                : undefined
+            ),
+        } as any,
       });
       return handlers.get('kg:entity:update');
     };
@@ -422,6 +441,27 @@ describe('Entity IPC Handlers', () => {
       expect(record.provenance).toMatchObject({
         source: 'manual',
         method: 'manual-edit',
+      });
+    });
+
+    it('accumulates: a later single-field edit merges onto the existing manual payload (52.1 review)', async () => {
+      const upsert = vi.fn();
+      // A prior manual edit already recorded { company: 'Acme' }.
+      const handlerConfig = setupSourceRecordHandler(upsert, 'Contact', {
+        company: 'Acme',
+      });
+
+      await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(upsert).toHaveBeenCalledTimes(1);
+      const [record] = upsert.mock.calls[0];
+      // Both the earlier and the new field survive in the manual payload.
+      expect(record.payload).toEqual({
+        company: 'Acme',
+        first_name: 'Jane',
       });
     });
 
@@ -481,6 +521,209 @@ describe('Entity IPC Handlers', () => {
 
       expect(result.success).toBe(true);
       expect(upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('kg:entity:update Handler — Story 52.5 Phase B provenance-on-write tap', () => {
+    // Mirrors setupSourceRecordHandler above, additionally wiring
+    // fieldProvenanceRepository + a real SurvivorshipService so the golden
+    // view computed from `getByEntity`'s fixture records is asserted
+    // end-to-end (AC4/AC5: provenance can't disagree with what's written).
+    const setupProvenanceHandler = (options: {
+      upsert?: ReturnType<typeof vi.fn>;
+      getByEntity?: ReturnType<typeof vi.fn>;
+      upsertBatch?: ReturnType<typeof vi.fn>;
+      entityType?: string;
+    }) => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: options.entityType ?? 'Contact',
+          name: 'Jane',
+          properties: { first_name: 'Jane' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlers = new Map<string, any>();
+      const provFactory = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlers.set(cfg.channel, cfg);
+        }),
+      } as any;
+      registerEntityHandlers(provFactory, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        contactSourceRecordRepository: {
+          upsert: options.upsert ?? vi.fn(),
+          getByEntity: options.getByEntity ?? vi.fn().mockReturnValue([]),
+          getByConnectorRemoteId: vi.fn().mockReturnValue(undefined),
+        } as any,
+        fieldProvenanceRepository: {
+          upsertBatch: options.upsertBatch ?? vi.fn(),
+        } as any,
+        survivorshipService: new SurvivorshipService(),
+      });
+      return handlers.get('kg:entity:update');
+    };
+
+    it('writes entity_field_provenance rows reflecting the manual source record just written', async () => {
+      const upsertBatch = vi.fn();
+      const handlerConfig = setupProvenanceHandler({
+        // The manual write above created this row; getByEntity simulates
+        // reading it back for the golden-view computation.
+        getByEntity: vi.fn().mockReturnValue([
+          {
+            id: 'sr1',
+            entityId: 'entity-123',
+            connector: 'manual',
+            remoteId: 'entity-123',
+            payload: { first_name: 'Jane' },
+            provenance: null,
+            observedAt: 1000,
+            createdAt: 1000,
+            updatedAt: 1000,
+          },
+        ]),
+        upsertBatch,
+      });
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsertBatch).toHaveBeenCalledTimes(1);
+      const [entityId, rows] = upsertBatch.mock.calls[0];
+      expect(entityId).toBe('entity-123');
+      const firstNameRow = rows.find((r: any) => r.field === 'first_name');
+      expect(firstNameRow).toBeDefined();
+      // The provenance source matches the connector of the source record
+      // that decided the value — never disagrees with what was displayed.
+      expect(firstNameRow.source).toBe('manual');
+    });
+
+    it('does not write provenance for a non-Contact entity', async () => {
+      const upsertBatch = vi.fn();
+      const handlerConfig = setupProvenanceHandler({
+        entityType: 'Company',
+        upsertBatch,
+      });
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { name: 'Acme' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsertBatch).not.toHaveBeenCalled();
+    });
+
+    it('does not write provenance when fieldProvenanceRepository is unwired', async () => {
+      const mockUpdate = {
+        success: true,
+        data: {
+          id: 'entity-123',
+          type: 'Contact',
+          name: 'Jane',
+          properties: { first_name: 'Jane' },
+          confidence: 1.0,
+          is_current: true,
+          created_at: new Date(),
+          updated_at: new Date(),
+        },
+      };
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+      mockServices.kgEntityService!.updateEntity = vi
+        .fn()
+        .mockResolvedValue(mockUpdate);
+
+      const handlers = new Map<string, any>();
+      const srFactory = {
+        register: vi.fn().mockImplementation((cfg: any) => {
+          handlers.set(cfg.channel, cfg);
+        }),
+      } as any;
+      // Only contactSourceRecordRepository wired — no
+      // fieldProvenanceRepository/survivorshipService — so the provenance
+      // tap must silently no-op.
+      registerEntityHandlers(srFactory, {
+        kgEntityService: mockServices.kgEntityService,
+        entityProjectionService: null,
+        contactSourceRecordRepository: { upsert: vi.fn() } as any,
+      });
+      const handlerConfig = handlers.get('kg:entity:update');
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+    });
+
+    it('provenance write failure does NOT roll back the update or break the response', async () => {
+      const upsertBatch = vi.fn().mockImplementation(() => {
+        throw new Error('provenance DB unavailable');
+      });
+      const handlerConfig = setupProvenanceHandler({
+        getByEntity: vi.fn().mockReturnValue([
+          {
+            id: 'sr1',
+            entityId: 'entity-123',
+            connector: 'manual',
+            remoteId: 'entity-123',
+            payload: { first_name: 'Jane' },
+            provenance: null,
+            observedAt: 1000,
+            createdAt: 1000,
+            updatedAt: 1000,
+          },
+        ]),
+        upsertBatch,
+      });
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(upsertBatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the provenance write entirely when the source-record write itself failed', async () => {
+      const getByEntity = vi.fn().mockReturnValue([]);
+      const upsertBatch = vi.fn();
+      const handlerConfig = setupProvenanceHandler({
+        upsert: vi.fn().mockImplementation(() => {
+          throw new Error('source record write failed');
+        }),
+        getByEntity,
+        upsertBatch,
+      });
+
+      const result = await handlerConfig.handler({
+        id: 'entity-123',
+        data: { first_name: 'Jane' },
+      });
+
+      expect(result.success).toBe(true);
+      expect(getByEntity).not.toHaveBeenCalled();
+      expect(upsertBatch).not.toHaveBeenCalled();
     });
   });
 
@@ -699,6 +942,90 @@ describe('Entity IPC Handlers', () => {
       // This should eventually timeout based on Electron's default timeout
       const promise = handlerConfig.handler({ type: 'Contact' });
       expect(promise).toBeInstanceOf(Promise);
+    });
+  });
+
+  describe('kg:change broadcast on mutations', () => {
+    const broadcastMock = vi.mocked(broadcastKgChange);
+
+    beforeEach(() => {
+      broadcastMock.mockClear();
+    });
+
+    it('emits a created event after a successful create', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'entity-123', type: 'Contact' },
+        });
+
+      await registeredHandlers.get('kg:entity:create').handler({
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
+
+      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'created',
+        entityId: 'entity-123',
+      });
+    });
+
+    it('does NOT broadcast when the create fails', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
+
+      await registeredHandlers.get('kg:entity:create').handler({
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
+
+      // A phantom refresh on an unpersisted write must not fire.
+      expect(broadcastMock).not.toHaveBeenCalled();
+    });
+
+    it('emits a deleted event with the type resolved before deletion', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'entity-123', type: 'Contact' },
+        });
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
+      await registeredHandlers
+        .get('kg:entity:delete')
+        .handler({ id: 'entity-123' });
+
+      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'deleted',
+        entityId: 'entity-123',
+      });
+    });
+
+    it('does NOT broadcast when the delete fails', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: { id: 'entity-123', type: 'Contact' },
+        });
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
+
+      await registeredHandlers
+        .get('kg:entity:delete')
+        .handler({ id: 'entity-123' });
+
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
   });
 });

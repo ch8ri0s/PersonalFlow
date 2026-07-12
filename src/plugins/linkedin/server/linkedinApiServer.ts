@@ -24,6 +24,7 @@ import type {
   SearchByNameFn,
   UpdateContactFn,
 } from './linkedinApiHandlers';
+import type { ReconcileCaptureFn } from './linkedinImportRouting';
 
 import {
   handleContactImport,
@@ -209,6 +210,13 @@ export interface LinkedinApiHandlers {
   searchByName: SearchByNameFn;
   updateContact: UpdateContactFn;
   onContactImported?: (data: any) => void;
+  /**
+   * Story 50.5 — routes a matched capture's company/job_title/location
+   * through the diff/apply reconciliation engine. Optional: `undefined`
+   * (e.g. `captureReconciler` not yet wired at boot) falls back to the
+   * pre-50.5 blind update inside `routeSingleCapture`.
+   */
+  reconcileCapture?: ReconcileCaptureFn | null;
 }
 
 // --- Route helpers ---
@@ -367,7 +375,9 @@ function routeAuthenticatedApi(
           handleContactImport(
             body,
             handlers.createContact,
-            handlers.searchByLinkedinUrl
+            handlers.searchByLinkedinUrl,
+            handlers.updateContact,
+            handlers.reconcileCapture
           )
         ),
       handlers.onContactImported
@@ -387,7 +397,9 @@ function routeAuthenticatedApi(
           handleBatchImport(
             body,
             handlers.createContact,
-            handlers.searchByLinkedinUrl
+            handlers.searchByLinkedinUrl,
+            handlers.updateContact,
+            handlers.reconcileCapture
           )
         ),
       handlers.onContactImported

@@ -228,6 +228,6 @@ Modified:
 
 ## Change Log
 
-| Date       | Change                                                                                             |
-| ---------- | -------------------------------------------------------------------------------------------------- |
+| Date       | Change                                                                                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-07-06 | Story 58.1 implemented: removed dead schema file + dead prompt library + second dead loader; stamped 3 debt docs HISTORICAL. Zero runtime behavior change; typecheck/lint/affected-tests green. Status → review. |

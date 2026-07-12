@@ -207,4 +207,41 @@ describe('SqliteCalendarSyncStateStore', () => {
       });
     });
   });
+
+  describe('getLastSyncAt', () => {
+    it('returns null when the account has never synced', async () => {
+      expect(await store.getLastSyncAt('acct-1')).toBeNull();
+    });
+
+    it('returns a timestamp after a successful cursor save', async () => {
+      await store.saveCursor('acct-1', 'cal-primary', {
+        kind: 'google-sync-token',
+        token: 't1',
+      });
+      expect(await store.getLastSyncAt('acct-1')).not.toBeNull();
+    });
+
+    it("returns the most recent sync across the account's calendars", async () => {
+      db.prepare(
+        `INSERT INTO calendar_sync_state
+           (account_id, calendar_external_id, last_sync_at)
+         VALUES (?, ?, ?)`
+      ).run('acct-1', 'cal-a', '2026-05-01T10:00:00Z');
+      db.prepare(
+        `INSERT INTO calendar_sync_state
+           (account_id, calendar_external_id, last_sync_at)
+         VALUES (?, ?, ?)`
+      ).run('acct-1', 'cal-b', '2026-06-15T09:00:00Z');
+      expect(await store.getLastSyncAt('acct-1')).toBe('2026-06-15T09:00:00Z');
+    });
+
+    it('ignores rows whose last_sync_at is null', async () => {
+      db.prepare(
+        `INSERT INTO calendar_sync_state
+           (account_id, calendar_external_id, last_sync_at)
+         VALUES (?, ?, NULL)`
+      ).run('acct-1', 'cal-x');
+      expect(await store.getLastSyncAt('acct-1')).toBeNull();
+    });
+  });
 });

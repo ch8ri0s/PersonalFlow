@@ -128,6 +128,27 @@ Files to UPDATE:
 2. **One aggregate row vs. materialized-at-read.** 52.1 keeps the current aggregate behavior. Confirm the aggregate `entities` row stays the canonical read target now, with 52.5 turning value-selection into read-time survivorship — i.e. 52.1 must not paint us into a corner where 52.5 needs a schema change to the aggregate.
 3. **Which live write sites are in scope now vs. deferred.** LinkedIn + manual are certain. Confirm whether Gmail/Apple source-record taps land here or are added when their sync stories (Epic 53) arrive — the raw layer must be ready either way.
 
+### Review Findings
+
+_Code review 2026-07-10 (adversarial: Blind Hunter + Edge Case Hunter + Acceptance Auditor, Sonnet 5). Severity = end-user consequence. Criticals verified against source._
+
+**decision-needed**
+
+- [ ] [Review][Decision] Manual source-record payload is replaced wholesale on each edit — `sourceRecordTap.ts:83` (`buildManualSourceRecordInput`) stores only `params.data` (the partial PATCH), and repo `ON CONFLICT DO UPDATE SET payload = excluded.payload` overwrites the prior manual row. Two sequential single-field manual edits erase each other from the raw layer — the intended source-of-truth for 52.5 survivorship. Fix is a design choice: merge payload vs replace. (High)
+- [ ] [Review][Decision] AC3 wires only 2 of 4 required connectors — only LinkedIn + manual route through the upsert; Gmail/Apple were self-deferred to Epic 53 via an unapproved design doc shipped in the same commit (AC1 approval gate). Accept the deferral (re-scope AC3) or block. (High)
+
+**patch**
+
+- [ ] [Review][Patch] Cross-entity `entity_id` reassignment — `ContactSourceRecordRepository.ts:70` `ON CONFLICT(connector, remote_id) DO UPDATE SET entity_id = excluded.entity_id` repoints a source record from entity A to B with no guard that the existing row already belongs to a different entity. Breaks the epic's core "one source never overwrites another" invariant; reachable via `create_anyway`/`skip_deduplication`. **VERIFIED.** (Critical)
+- [ ] [Review][Patch] `resolveRemoteId` `??` fallback misses empty string — `sourceRecordTap.ts:39-41`; a scraped `linkedin_url:''`/`email:''` yields key `(connector,'')`, colliding all such records and triggering the Critical above. (Medium)
+- [ ] [Review][Patch] `mapSourceToConnector` is case/whitespace-sensitive and silently no-ops — `sourceRecordTap.ts:20-26`; `'LinkedIn'`/`'linkedin '` never captures a raw record, no log. (Low)
+- [ ] [Review][Patch] Unguarded `JSON.parse(row.payload)/(row.provenance)` in `toRecord()` throws out of read methods on malformed JSON. (Low)
+
+**defer (pre-existing / out-of-change)**
+
+- [x] [Review][Defer] AC2 "NULL remote_id allowed only for manual" is unenforced (no CHECK, no repo guard) — nullable `remote_id` also defeats the idempotent upsert via SQLite NULL≠NULL semantics. Deferred, not currently triggered (callers always set a non-null key).
+- [x] [Review][Defer] AC6 regression test proves shape-stability indirectly (own return value), not via the specified before/after read-path diff.
+
 ## Dev Agent Record
 
 ### Agent Model Used

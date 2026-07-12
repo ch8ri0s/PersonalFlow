@@ -11,6 +11,14 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+
+// Replace the real broadcast (which needs a live BrowserWindow) with a spy so
+// we can assert mutation handlers emit the correct kg:change payload — the
+// signal the renderer's cache invalidator relies on to refresh live views.
+vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
 
 describe('Entity IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -699,6 +707,77 @@ describe('Entity IPC Handlers', () => {
       // This should eventually timeout based on Electron's default timeout
       const promise = handlerConfig.handler({ type: 'Contact' });
       expect(promise).toBeInstanceOf(Promise);
+    });
+  });
+
+  describe('kg:change broadcast on mutations', () => {
+    const broadcastMock = vi.mocked(broadcastKgChange);
+
+    beforeEach(() => {
+      broadcastMock.mockClear();
+    });
+
+    it('emits a created event after a successful create', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'entity-123', type: 'Contact' } });
+
+      await registeredHandlers.get('kg:entity:create').handler({
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
+
+      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'created',
+        entityId: 'entity-123',
+      });
+    });
+
+    it('does NOT broadcast when the create fails', async () => {
+      mockServices.kgEntityService!.createEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
+
+      await registeredHandlers.get('kg:entity:create').handler({
+        type: 'Contact',
+        data: { first_name: 'John' },
+      });
+
+      // A phantom refresh on an unpersisted write must not fire.
+      expect(broadcastMock).not.toHaveBeenCalled();
+    });
+
+    it('emits a deleted event with the type resolved before deletion', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'entity-123', type: 'Contact' } });
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true });
+
+      await registeredHandlers.get('kg:entity:delete').handler({ id: 'entity-123' });
+
+      expect(broadcastMock).toHaveBeenCalledTimes(1);
+      expect(broadcastMock).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'deleted',
+        entityId: 'entity-123',
+      });
+    });
+
+    it('does NOT broadcast when the delete fails', async () => {
+      mockServices.kgEntityService!.getEntity = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { id: 'entity-123', type: 'Contact' } });
+      mockServices.kgEntityService!.deleteEntity = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'boom' });
+
+      await registeredHandlers.get('kg:entity:delete').handler({ id: 'entity-123' });
+
+      expect(broadcastMock).not.toHaveBeenCalled();
     });
   });
 });

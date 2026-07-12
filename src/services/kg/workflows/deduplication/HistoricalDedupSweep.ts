@@ -204,7 +204,7 @@ export class HistoricalDedupSweep {
     for (;;) {
       const batch = await this.fetchContactBatch(afterId, batchSize);
       if (batch.length === 0) break;
-      afterId = batch[batch.length - 1].id;
+      afterId = batch.at(-1)!.id;
 
       for (const row of batch) {
         result.scanned++;
@@ -257,7 +257,7 @@ export class HistoricalDedupSweep {
           );
         }
       }
-      afterId = rows[rows.length - 1].id;
+      afterId = rows.at(-1)!.id;
     }
   }
 

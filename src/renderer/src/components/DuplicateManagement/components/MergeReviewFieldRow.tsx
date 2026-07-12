@@ -14,6 +14,16 @@ const isEmptyForDisplay = (value: unknown): boolean =>
   value === '' ||
   (Array.isArray(value) && value.length === 0);
 
+/** DiffBadge type for each agreement status (avoids a nested ternary). */
+const BADGE_TYPE_BY_STATUS: Record<
+  AgreementStatus,
+  'unchanged' | 'modified' | 'removed'
+> = {
+  agrees: 'unchanged',
+  differs: 'modified',
+  missing: 'removed',
+};
+
 const getAgreementStatus = (comparison: FieldComparison): AgreementStatus => {
   if (
     isEmptyForDisplay(comparison.leftValue) ||
@@ -38,7 +48,9 @@ const formatChipValue = (item: unknown): string => {
     if ('value' in obj) return String(obj.value);
     return JSON.stringify(obj);
   }
-  return String(item);
+  // Object items are handled above; the rest are primitives — cast off
+  // `unknown` so the String() call can't be flagged for `[object Object]`.
+  return String(item as string | number | boolean | bigint | symbol);
 };
 
 /** Stable, content-derived key for an array item — never the array index. */
@@ -48,8 +60,14 @@ const chipKey = (
   item: unknown
 ): string => {
   const withId = item as { id?: unknown } | null;
-  if (withId && typeof withId === 'object' && withId.id != null) {
-    return `${field}-${side}-${String(withId.id)}`;
+  // Only use a primitive id; anything else falls back to the formatted value
+  // (avoids interpolating an object as `[object Object]`).
+  if (
+    withId &&
+    typeof withId === 'object' &&
+    (typeof withId.id === 'string' || typeof withId.id === 'number')
+  ) {
+    return `${field}-${side}-${withId.id}`;
   }
   return `${field}-${side}-${formatChipValue(item)}`;
 };
@@ -158,12 +176,7 @@ export const MergeReviewFieldRow: React.FC<MergeReviewFieldRowProps> = ({
 }) => {
   const { tDuplicates } = useTranslation();
   const status = getAgreementStatus(comparison);
-  const badgeType =
-    status === 'agrees'
-      ? 'unchanged'
-      : status === 'differs'
-        ? 'modified'
-        : 'removed';
+  const badgeType = BADGE_TYPE_BY_STATUS[status];
 
   return (
     <tr data-testid={`merge-review-field-${comparison.fieldName}`}>

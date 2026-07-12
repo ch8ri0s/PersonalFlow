@@ -152,9 +152,8 @@ export const MergeReviewPanel: React.FC<MergeReviewPanelProps> = ({
         </div>
       )}
 
-      <div
-        className="flex items-center justify-between border-t pt-4"
-        role="group"
+      <fieldset
+        className="m-0 flex min-w-0 items-center justify-between border-0 border-t p-0 pt-4"
         aria-label={tDuplicates('review.mergePanel.actionsLabel')}
         data-testid="merge-review-actions"
       >
@@ -183,7 +182,7 @@ export const MergeReviewPanel: React.FC<MergeReviewPanelProps> = ({
             ? tDuplicates('actions.merging')
             : tDuplicates('review.mergePanel.confirm')}
         </button>
-      </div>
+      </fieldset>
     </section>
   );
 };

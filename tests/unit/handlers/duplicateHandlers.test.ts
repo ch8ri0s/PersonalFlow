@@ -79,111 +79,23 @@ describe('Duplicate IPC Handlers', () => {
       expect(factory.register).toHaveBeenCalledTimes(12);
     });
 
-    it('should register duplicate:run-historical-sweep handler', () => {
-      expect(registeredHandlers.has('duplicate:run-historical-sweep')).toBe(
-        true
-      );
-      const handler = registeredHandlers.get('duplicate:run-historical-sweep');
-      expect(handler.rateLimit).toEqual({ maxRequests: 5, windowMs: 60000 });
-    });
-
-    it('should register duplicate:find-all handler', () => {
-      expect(registeredHandlers.has('duplicate:find-all')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-all');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 20,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:find-for-entity handler', () => {
-      expect(registeredHandlers.has('duplicate:find-for-entity')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:find-for-entity');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-groups handler', () => {
-      expect(registeredHandlers.has('duplicate:get-groups')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-groups');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-group handler', () => {
-      expect(registeredHandlers.has('duplicate:get-group')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-manual-group handler', () => {
-      expect(registeredHandlers.has('duplicate:create-manual-group')).toBe(
-        true
-      );
-      const handler = registeredHandlers.get('duplicate:create-manual-group');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 30,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:create-batch handler', () => {
-      expect(registeredHandlers.has('duplicate:create-batch')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:create-batch');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 10,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:get-batch-queue handler', () => {
-      expect(registeredHandlers.has('duplicate:get-batch-queue')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:get-batch-queue');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:mark-reviewed handler', () => {
-      expect(registeredHandlers.has('duplicate:mark-reviewed')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:mark-reviewed');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:dismiss handler', () => {
-      expect(registeredHandlers.has('duplicate:dismiss')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:dismiss');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 100,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:pin-field handler', () => {
-      expect(registeredHandlers.has('duplicate:pin-field')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:pin-field');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
-        windowMs: 60000,
-      });
-    });
-
-    it('should register duplicate:unpin-field handler', () => {
-      expect(registeredHandlers.has('duplicate:unpin-field')).toBe(true);
-      const handler = registeredHandlers.get('duplicate:unpin-field');
-      expect(handler.rateLimit).toEqual({
-        maxRequests: 200,
+    it.each([
+      ['duplicate:find-all', 20],
+      ['duplicate:find-for-entity', 100],
+      ['duplicate:get-groups', 200],
+      ['duplicate:get-group', 200],
+      ['duplicate:create-manual-group', 30],
+      ['duplicate:create-batch', 10],
+      ['duplicate:get-batch-queue', 200],
+      ['duplicate:mark-reviewed', 100],
+      ['duplicate:dismiss', 100],
+      ['duplicate:pin-field', 200],
+      ['duplicate:unpin-field', 200],
+      ['duplicate:run-historical-sweep', 5],
+    ] as const)('registers %s with its rate limit', (channel, maxRequests) => {
+      expect(registeredHandlers.has(channel)).toBe(true);
+      expect(registeredHandlers.get(channel).rateLimit).toEqual({
+        maxRequests,
         windowMs: 60000,
       });
     });

@@ -56,6 +56,9 @@ const EXCLUDE_RE = [
   /\/index\.(ts|tsx|js|jsx)$/,
   /^src\/main\/index\.ts$/,
   /^src\/main\/preload(\.ts$|\/)/, // preload bridge — e2e-covered, not unit
+  // DB migrations — integration-covered (tests/integration/migrations/), never
+  // loaded in unit runs where better-sqlite3 is globally mocked
+  /^src\/database\/migrations\//,
   /^src\/renderer\/src\/main\.tsx$/,
   // Sigma.js / WebGL canvas renderers -- e2e/visual-covered, not unit-testable
   /^src\/renderer\/src\/components\/RelationshipGraph\/(SigmaGraphCanvas|SigmaEventHandlers|drawCommunityHalos|drawDashedEdges)\.(ts|tsx)$/,

@@ -3,6 +3,7 @@ status: done
 baseline_revision: 29c43d9e9c2a16a021f610e84630faa451e556c0
 review_loop_iteration: 0
 followup_review_recommended: true
+final_revision: bcfb3245a52f21782dcb48c654503105e3e03ace
 ---
 
 # Story 53.3: Provider Contract Fixtures — Engine Proven Against Both Shapes

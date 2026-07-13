@@ -14,6 +14,7 @@ import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { userSessionManager } from '../../utils/userSessionManager';
 
 // Import all migrated handler modules (Factory Pattern)
@@ -386,7 +387,7 @@ function registerIntegrationHandlers(
     registerProvenanceHandlers(factory, {});
   }
 
-  registerSyncConflictHandlerGroup(factory, services);
+  registerSyncConflictHandlerGroup(factory, services.db);
 
   registerPrivacyAndExportHandlers(factory, services);
 }
@@ -398,29 +399,26 @@ function registerIntegrationHandlers(
  */
 function registerSyncConflictHandlerGroup(
   factory: IPCHandlerFactory,
-  services: Services
+  db: IDatabaseAccess | null
 ): void {
-  if (services.db) {
-    const syncConflictRepo = new SyncConflictRepository(services.db);
-    registerAndLog(
-      'Sync conflict handlers',
-      factory,
-      (f) =>
-        registerSyncConflictHandlers(f, {
-          syncConflictRepository: syncConflictRepo,
-          conflictResolutionService: new ConflictResolutionService({
-            conflictRepo: syncConflictRepo,
-            statusRepo: new SyncStatusRepository(services.db!),
-            sourceRecordRepo: new ContactSourceRecordRepository(services.db!),
-            observationRepo: new ObservationRepository(services.db!),
-            db: services.db!,
-          }),
-        }),
-      services
-    );
+  const before = factory.getMetrics().totalHandlers;
+  if (db) {
+    const syncConflictRepo = new SyncConflictRepository(db);
+    registerSyncConflictHandlers(factory, {
+      syncConflictRepository: syncConflictRepo,
+      conflictResolutionService: new ConflictResolutionService({
+        conflictRepo: syncConflictRepo,
+        statusRepo: new SyncStatusRepository(db),
+        sourceRecordRepo: new ContactSourceRecordRepository(db),
+        observationRepo: new ObservationRepository(db),
+        db,
+      }),
+    });
   } else {
     registerSyncConflictHandlers(factory, {});
   }
+  const count = factory.getMetrics().totalHandlers - before;
+  logger.info(`  ✓ Sync conflict handlers: ${count} channels registered`);
 }
 
 /**

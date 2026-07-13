@@ -315,7 +315,10 @@ export class AppleSyncConnector implements SyncConnector {
    * instance, then serve every later call off the in-memory cache (F1,
    * F1-BOUNDARY). */
   private async ensureIdentMap(): Promise<Map<string, string>> {
-    return (this.identMapCache ??= await this.identMapStore.load());
+    if (this.identMapCache) return this.identMapCache;
+    const loaded = await this.identMapStore.load();
+    this.identMapCache = loaded;
+    return loaded;
   }
 
   /** Resolve `ident` (the local ident the ENGINE always passes -- it never

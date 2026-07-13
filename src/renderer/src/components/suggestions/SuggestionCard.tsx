@@ -178,7 +178,11 @@ const getDisplayName = (
     company: () => getCompanyDisplayName(payload, t),
     email: () => (payload.address as string) || t('suggestions.unknownEmail'),
     phone: () => (payload.number as string) || t('suggestions.unknownPhone'),
-    relationship: () => t('suggestions.newRelationship'),
+    relationship: () =>
+      payload.kind === 'employment_conflict'
+        ? (payload.extracted_company_name as string) ||
+          t('suggestions.employmentConflict')
+        : t('suggestions.newRelationship'),
   };
 
   return handlers[suggestionType]?.() ?? t('suggestions.unknown');
@@ -192,14 +196,7 @@ function getSecondaryInfo(suggestion: Suggestion): string | null {
 
   switch (suggestionType) {
     case 'contact':
-      return (
-        (payload.email as string) ||
-        (payload.job_title as string) ||
-        (payload.jobTitle as string) ||
-        (payload.title as string) ||
-        (payload.company as string) ||
-        null
-      );
+      return contactSecondary(payload);
 
     case 'company':
       return (
@@ -212,9 +209,33 @@ function getSecondaryInfo(suggestion: Suggestion): string | null {
     case 'phone':
       return (payload.type as string) || 'phone';
 
+    case 'relationship':
+      // Story 56.3 — employment conflict: show extracted vs existing company.
+      return payload.kind === 'employment_conflict'
+        ? employmentConflictSecondary(payload)
+        : null;
+
     default:
       return null;
   }
+}
+
+function contactSecondary(payload: Record<string, unknown>): string | null {
+  return (
+    (payload.email as string) ||
+    (payload.job_title as string) ||
+    (payload.jobTitle as string) ||
+    (payload.title as string) ||
+    (payload.company as string) ||
+    null
+  );
+}
+
+/** Story 56.3 — "extracted ↔ existing" evidence line for an employment conflict. */
+function employmentConflictSecondary(payload: Record<string, unknown>): string {
+  const extracted = (payload.extracted_company_name as string) || '?';
+  const existing = (payload.existing_company_name as string) || '?';
+  return `${extracted} ↔ ${existing}`;
 }
 
 export const SuggestionCard = ({

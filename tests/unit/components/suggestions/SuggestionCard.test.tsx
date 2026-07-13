@@ -89,6 +89,20 @@ describe('SuggestionCard', () => {
       expect(screen.getByText('Email')).toBeInTheDocument();
     });
 
+    it('should render an employment-conflict relationship with extracted vs existing (Story 56.3)', () => {
+      renderCard({
+        suggestionType: 'relationship',
+        payload: {
+          kind: 'employment_conflict',
+          extracted_company_name: 'Globex',
+          existing_company_name: 'Acme',
+        },
+      });
+
+      expect(screen.getByText('Globex')).toBeInTheDocument();
+      expect(screen.getByText('Globex ↔ Acme')).toBeInTheDocument();
+    });
+
     it('should render phone suggestion with number and type', () => {
       renderCard({
         suggestionType: 'phone',

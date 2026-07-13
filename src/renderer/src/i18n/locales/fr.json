@@ -276,6 +276,7 @@
     "unknownEmail": "E-mail inconnu",
     "unknownPhone": "Téléphone inconnu",
     "newRelationship": "Nouvelle relation",
+    "employmentConflict": "Conflit d'emploi",
     "unknown": "Inconnu",
     "approveDescription": "L'entité a été créée dans votre Knowledge Graph.",
     "approvalFailed": "Échec de l'approbation",

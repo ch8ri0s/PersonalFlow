@@ -23,20 +23,30 @@ import { SyncEngine } from '../../../services/kg/sync/SyncEngine';
 import { SyncStatusRepository } from '../../../services/kg/sync/SyncStatusRepository';
 import { SyncConflictRepository } from '../../../services/kg/sync/SyncConflictRepository';
 import { RepositoryConflictSink } from '../../../services/kg/sync/RepositoryConflictSink';
-import type { SyncRunSummary } from '../../../services/kg/sync/SyncConnector.types';
+import type {
+  RawRecord,
+  SyncRunSummary,
+} from '../../../services/kg/sync/SyncConnector.types';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
-import { AppleLocalStore, type AppleEntityResolver } from './AppleLocalStore';
+import {
+  AppleLocalStore,
+  isAppleSourceRecordTombstoned,
+  type AppleEntityResolver,
+} from './AppleLocalStore';
 import {
   AppleSyncConnector,
   type AppleContactWritePort,
 } from './AppleSyncConnector';
 import {
   AppleSyncTokenStore,
+  APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
   type AppleSyncTokenSettingsPort,
 } from './AppleSyncTokenStore';
 import { AppleIdentMapStore } from './AppleIdentMapStore';
 import type { AppleChangeHistoryBridge } from '../native/AppleChangeHistoryBridge.types';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
+
+const CUTOVER_RESYNC_FLAG_CATEGORY = 'apple_sync_engine';
 
 export interface AppleSyncEngineDeps {
   db: IDatabaseAccess;
@@ -52,16 +62,113 @@ export interface AppleSyncEngineComposition {
   tokenStore: AppleSyncTokenStore;
 }
 
+/** Extract normalized (trimmed/lowercased), non-empty email values from an
+ * Apple `RawRecord`'s `methods` array (Patch B natural-key dedup guard). */
+function extractNormalizedEmails(payload: RawRecord): string[] {
+  const rawMethods = (payload as { methods?: unknown }).methods;
+  const methods = Array.isArray(rawMethods) ? rawMethods : [];
+  const emails: string[] = [];
+  for (const entry of methods) {
+    if (!entry || typeof entry !== 'object') continue;
+    const method = entry as Record<string, unknown>;
+    if (
+      typeof method.method_type === 'string' &&
+      method.method_type.toLowerCase() === 'email' &&
+      typeof method.value === 'string'
+    ) {
+      const normalized = method.value.trim().toLowerCase();
+      if (normalized) emails.push(normalized);
+    }
+  }
+  return emails;
+}
+
+/** Normalized `"first last"` name key, or `null` when neither name is set. */
+function normalizedFullName(payload: RawRecord): string | null {
+  const first =
+    typeof payload.first_name === 'string' ? payload.first_name.trim() : '';
+  const last =
+    typeof payload.last_name === 'string' ? payload.last_name.trim() : '';
+  const full = `${first} ${last}`.trim().toLowerCase();
+  return full.length > 0 ? full : null;
+}
+
+/**
+ * Story 53.6 Patch B (HIGH — duplicate KG entities on ident divergence):
+ * on an exact-ident miss, look for an existing entity this connector already
+ * has an Apple source record for — under a DIFFERENT ident — that matches on
+ * a stable natural key (normalized email, else an UNAMBIGUOUS normalized full
+ * name). This is the cutover risk the 53.6 migration's Dev Notes Q2 flags as
+ * residual: a cross-container linked Apple card can report a per-container
+ * ident that differs from the migrated legacy unified ident, and without
+ * this guard the exact-ident-only lookup in `resolveEntityId` mints a brand
+ * new (duplicate) KG entity for what is really the same contact.
+ *
+ * Deliberately NOT the full `UnifiedDedupMatcher`/Fellegi-Sunter pipeline —
+ * that requires blocking-key candidate generation and heavier scoring
+ * infrastructure this narrow, per-event resolver seam isn't set up to carry.
+ * A stable email match is decisive; an ambiguous name match (more than one
+ * candidate shares the normalized full name) is deliberately NOT trusted —
+ * risking a wrong auto-merge is worse than the rare, review-net-covered
+ * duplicate this guard targets. Provider-neutral to the shared engine: this
+ * lives in the connector composition (never `SyncEngine`/`AppleLocalStore`),
+ * so ADR-E2 (engine frozen) holds.
+ */
+function findExistingEntityByNaturalKey(
+  sourceRecordRepo: ContactSourceRecordRepository,
+  ident: string,
+  payload: RawRecord
+): string | null {
+  const emails = extractNormalizedEmails(payload);
+  const fullName = normalizedFullName(payload);
+  if (emails.length === 0 && !fullName) return null;
+
+  const candidates = sourceRecordRepo
+    .getBySourceConnector('apple')
+    .filter(
+      (record) =>
+        record.remoteId !== ident && !isAppleSourceRecordTombstoned(record)
+    );
+
+  if (emails.length > 0) {
+    for (const candidate of candidates) {
+      const candidatePayload = candidate.payload as RawRecord | null;
+      if (!candidatePayload) continue;
+      const candidateEmails = extractNormalizedEmails(candidatePayload);
+      if (candidateEmails.some((email) => emails.includes(email))) {
+        return candidate.entityId;
+      }
+    }
+  }
+
+  if (fullName) {
+    const nameMatches = candidates.filter((candidate) => {
+      const candidatePayload = candidate.payload as RawRecord | null;
+      return (
+        !!candidatePayload && normalizedFullName(candidatePayload) === fullName
+      );
+    });
+    if (nameMatches.length === 1) {
+      return nameMatches[0].entityId;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Default entity provisioner (Task 2, Open Question 3): the 52.1 raw layer
  * requires an existing `entities.id` for every source record. Reuses the
- * entity already backing a previously-seen ident; for a brand-new
- * per-container ident, creates a minimal `Contact` entity to hang the raw
- * record off of. Injected as an `AppleEntityResolver` (not hard-coded into
- * `AppleLocalStore`) so unit tests can substitute a trivial fake instead of
- * a real `EntityService`.
+ * entity already backing a previously-seen ident; on a miss, checks the
+ * Patch B natural-key dedup guard before falling through to provisioning a
+ * brand-new minimal `Contact` entity. Injected as an `AppleEntityResolver`
+ * (not hard-coded into `AppleLocalStore`) so unit tests can substitute a
+ * trivial fake instead of a real `EntityService`. Exported for the
+ * integration test suite to drive the REAL production resolver rather than a
+ * bespoke fake (Story 53.6 review: the cutover test must prove the actual
+ * fix, not a re-implementation of it).
  */
-function makeDefaultEntityResolver(
+export function makeDefaultEntityResolver(
   sourceRecordRepo: ContactSourceRecordRepository,
   entityService: EntityService
 ): AppleEntityResolver {
@@ -69,6 +176,13 @@ function makeDefaultEntityResolver(
     async resolveEntityId(ident, payload) {
       const existing = sourceRecordRepo.getByConnectorRemoteId('apple', ident);
       if (existing) return existing.entityId;
+
+      const dedupMatch = findExistingEntityByNaturalKey(
+        sourceRecordRepo,
+        ident,
+        payload
+      );
+      if (dedupMatch) return dedupMatch;
 
       const result = await entityService.createEntity('Contact', {
         first_name: payload.first_name ?? undefined,
@@ -85,6 +199,36 @@ function makeDefaultEntityResolver(
       return result.data.id;
     },
   };
+}
+
+/**
+ * Story 53.6 Patch A (HIGH — first run must be a clean resync): the 53.5
+ * dark-launch may have persisted a real `AppleSyncTokenStore` cursor (e.g. a
+ * manual/dev exercise of the dark-launched path); the cutover migration is a
+ * raw-SQL migration and cannot safely reach into the entity-backed settings
+ * store to clear it (Settings are KG `Setting` entities, not a plain table —
+ * reaching into that from a migration would be fragile/invasive). Without
+ * clearing it, the FIRST post-cutover engine run would resume INCREMENTALLY
+ * off that stale per-container cursor instead of running the empty-token ->
+ * DropEverything resync AC1/AC5 require against the newly-seeded
+ * `sync_status` base snapshot.
+ *
+ * Gated by a persisted flag so this fires EXACTLY ONCE across the go-live
+ * boundary — never on every subsequent app restart, which would defeat
+ * incremental sync forever.
+ */
+async function ensureCutoverForcesFreshResync(
+  settings: AppleSyncTokenSettingsPort,
+  tokenStore: AppleSyncTokenStore
+): Promise<void> {
+  const flag = await settings.getSetting(APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY);
+  if (flag.success && flag.data === true) return; // already done -- never repeat
+  await tokenStore.clear();
+  await settings.setSetting({
+    key: APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
+    value: true,
+    category: CUTOVER_RESYNC_FLAG_CATEGORY,
+  });
 }
 
 /**
@@ -117,12 +261,23 @@ export async function composeAppleSyncEngine(
   const localStore = new AppleLocalStore(sourceRecordRepo, entityResolver);
   const tokenStore = new AppleSyncTokenStore(deps.settings);
   const identMapStore = new AppleIdentMapStore(deps.settings);
+
+  // Patch A (HIGH): force exactly one clean resync across the cutover
+  // go-live boundary before seeding the connector's starting token.
+  await ensureCutoverForcesFreshResync(deps.settings, tokenStore);
+
   const seededToken = initialToken ?? (await tokenStore.load());
   const connector = new AppleSyncConnector(
     deps.bridge,
     deps.writePort,
     seededToken,
-    identMapStore
+    identMapStore,
+    // Patch C (HIGH): a write-back drained before the first resync must see
+    // an already-live `contact_source_records` row as KNOWN-ON-APPLE.
+    (appleId) => {
+      const record = sourceRecordRepo.getByConnectorRemoteId('apple', appleId);
+      return !!record && !isAppleSourceRecordTombstoned(record);
+    }
   );
   const engine = new SyncEngine({ statusRepo, localStore, sink });
 

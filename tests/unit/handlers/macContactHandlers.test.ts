@@ -33,6 +33,8 @@ describe('macOS Contacts IPC Handlers', () => {
         getMacContactsBridge: vi.fn(),
         getWriteBackQueueStats: vi.fn(),
         processWriteBackQueue: vi.fn(),
+        getSyncHealth: vi.fn(),
+        getOpenSyncConflicts: vi.fn(),
       },
       conflictDetectionService: {
         resolveConflict: vi.fn(),
@@ -61,12 +63,7 @@ describe('macOS Contacts IPC Handlers', () => {
         'macContacts:resetAllImports',
         'macContacts:deleteSyncState',
         'macContacts:setAutoSync',
-        'macContacts:detectChanges',
-        'macContacts:getDetectedChanges',
-        'macContacts:acceptChange',
-        'macContacts:ignoreChange',
-        'macContacts:acceptAllChanges',
-        'macContacts:getChangeStats',
+        'macContacts:getSyncHealth',
         'macContacts:getWriteBackStatus',
         'macContacts:processWriteBackQueue',
         'macContacts:getConflicts',
@@ -403,12 +400,12 @@ describe('macOS Contacts IPC Handlers', () => {
   });
 
   describe('macContacts:getConflicts Handler', () => {
-    it('should return conflicts from sync states', async () => {
+    it('should return open sync_conflicts from the engine (Story 53.6 Patch G)', async () => {
       const mockResult = {
         success: true,
-        data: [{ id: 'ss-1', status: 'conflict' }],
+        data: [{ id: 'conflict-1', source: 'apple', status: 'open' }],
       };
-      (mockServices.appleSyncService as any).getSyncStates = vi
+      (mockServices.appleSyncService as any).getOpenSyncConflicts = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -417,8 +414,8 @@ describe('macOS Contacts IPC Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        (mockServices.appleSyncService as any).getSyncStates
-      ).toHaveBeenCalledWith({ status: 'conflict' });
+        (mockServices.appleSyncService as any).getOpenSyncConflicts
+      ).toHaveBeenCalledWith();
     });
 
     it('should return error when service is not initialized', async () => {

@@ -122,3 +122,11 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/53-5-apple-connector-on-the-engine-o-changes-sync.md`
   summary: The Apple connector's default entity resolver mints a fresh Contact entity for every never-seen per-container ident with no dedup against pre-existing KG Apple entities established by the legacy AppleContactsImportSync path. On the 53.6 cutover's first DropEverything resync over an existing address book this risks double-entities.
   evidence: Story 53.5 Blind Hunter finding. Ships dark (52.5 golden view recomputes at read), acceptable for 53.5, but Story 53.6's cutover + state migration MUST reconcile pre-existing Apple entities rather than let the first engine resync fork them. Blocking prerequisite for wiring the engine path live.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-6-retire-the-applescript-scan-cutover-and-state-migration.md`
+  summary: The cutover migration's fabricated content_hash_local (from KG entity properties) omits emails/phones/addresses, so a legacy contact with no prior source record produces a hash that diverges from the real Apple payload → a one-time spurious "changed" refresh on the first resync (self-corrects, wasted work).
+  evidence: Story 53.6 Edge Case Hunter finding (lowest severity, acknowledged in-comment). Consider building the hash from a fuller field set at migration or accepting the one-time refresh.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-6-retire-the-applescript-scan-cutover-and-state-migration.md`
+  summary: apple_sync_state is retained post-cutover (live consumers getSyncStates/resetAllImports/ConflictDetectionService still read it) alongside the now-authoritative sync_status — a two-store transition. Write-back status bookkeeping is thinner for engine-only contacts, and the two stores can drift until apple_sync_state's remaining consumers are retired in a follow-up.
+  evidence: Story 53.6 Blind Hunter/Edge Case findings. Retire apple_sync_state's remaining consumers and drop the table in a follow-up cleanup.

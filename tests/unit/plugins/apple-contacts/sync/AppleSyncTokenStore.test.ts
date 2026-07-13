@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import {
   AppleSyncTokenStore,
   APPLE_SYNC_ENGINE_TOKEN_KEY,
+  APPLE_SYNC_LAST_COMPLETED_AT_KEY,
   type AppleSyncTokenSettingsPort,
 } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
 
@@ -42,14 +43,34 @@ describe('AppleSyncTokenStore', () => {
 
     await store.save('token-abc');
 
+    // Patch J: save() ALSO stamps the "last completed run" marker alongside
+    // the token, so two setSetting calls now fire per save().
     expect(settings.setCalls).toEqual([
       {
         key: APPLE_SYNC_ENGINE_TOKEN_KEY,
         value: 'token-abc',
         category: 'apple_sync_engine',
       },
+      {
+        key: APPLE_SYNC_LAST_COMPLETED_AT_KEY,
+        value: expect.any(String),
+        category: 'apple_sync_engine',
+      },
     ]);
     expect(await store.load()).toBe('token-abc');
+  });
+
+  it('save() stamps loadLastSyncCompletedAt() with an ISO timestamp (Patch J: health-readout honesty)', async () => {
+    const settings = makeFakeSettings();
+    const store = new AppleSyncTokenStore(settings);
+
+    expect(await store.loadLastSyncCompletedAt()).toBeNull();
+
+    await store.save('token-abc');
+
+    const lastSync = await store.loadLastSyncCompletedAt();
+    expect(lastSync).not.toBeNull();
+    expect(new Date(lastSync!).toISOString()).toBe(lastSync);
   });
 
   it('clear() removes the stored token so the next load() is undefined (drives resync-first)', async () => {

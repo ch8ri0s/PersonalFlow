@@ -65,14 +65,6 @@ vi.mock(
   })
 );
 
-// Legacy bridge (imported by AppleContactsSyncService but unused here)
-vi.mock(
-  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
-  () => ({
-    getMacContactsBridge: vi.fn(),
-  })
-);
-
 // PlatformChecker — always macOS
 vi.mock('../../../../src/utils/PlatformChecker', () => ({
   PlatformChecker: class {

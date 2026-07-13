@@ -79,6 +79,17 @@ export class AppleIdentMapStore implements AppleIdentMapPersistence {
       category: IDENT_MAP_SETTING_CATEGORY,
     });
   }
+
+  /** Clear the persisted rekey index (Story 53.6 Patch F: reset/disconnect
+   * must forget every `localIdent -> appleId` rekey, or a later re-import
+   * could mis-key a brand-new local contact against a stale Apple id). */
+  async clear(): Promise<void> {
+    await this.settings.setSetting({
+      key: APPLE_SYNC_IDENT_MAP_KEY,
+      value: null,
+      category: IDENT_MAP_SETTING_CATEGORY,
+    });
+  }
 }
 
 /**

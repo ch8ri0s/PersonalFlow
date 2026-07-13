@@ -790,7 +790,7 @@ const integrationConfig: IPCClientConfig = {
  * ```typescript
  * const status = await appleSyncClient.getStatus();
  * const result = await appleSyncClient.import({ direction: 'from_apple', auto_deduplicate: true });
- * await appleSyncClient.acceptChange({ changeId: 'uuid-1' });
+ * const health = await appleSyncClient.getSyncHealth();
  * ```
  */
 export const appleSyncClient = createIPCClient<AppleSyncOperations>(

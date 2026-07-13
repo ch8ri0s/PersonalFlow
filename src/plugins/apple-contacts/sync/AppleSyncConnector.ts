@@ -214,7 +214,21 @@ export class AppleSyncConnector implements SyncConnector {
     private readonly bridge: AppleChangeHistoryBridge,
     private readonly writePort: AppleContactWritePort,
     initialToken?: string,
-    private readonly identMapStore: AppleIdentMapPersistence = new InMemoryAppleIdentMapStore()
+    private readonly identMapStore: AppleIdentMapPersistence = new InMemoryAppleIdentMapStore(),
+    /**
+     * Story 53.6 Patch C (HIGH — write-back-before-first-resync duplicate):
+     * an optional, synchronous "is this Apple id already known" check backed
+     * by the 52.1 raw layer (`contact_source_records`) / engine `sync_status`
+     * rather than only this connector's own in-memory/durable rekey state.
+     * A queued write-back can drain BEFORE the engine's first post-cutover
+     * resync ever runs — at that point `knownRemoteIdents` is empty and
+     * `identMapStore` has never learned this ident either, so without this
+     * check `upload()` would wrongly route to `writePort.create()` and
+     * fabricate a duplicate Apple contact for a contact Apple already has.
+     * Optional (defaults to "never known via this source") so every existing
+     * 2/3/4-arg call site keeps working unchanged.
+     */
+    private readonly isKnownOnAppleSource?: (appleId: string) => boolean
   ) {
     this.currentToken = normalizeToken(initialToken);
   }
@@ -348,6 +362,15 @@ export class AppleSyncConnector implements SyncConnector {
    */
   private async isKnownOnApple(appleId: string): Promise<boolean> {
     if (this.knownRemoteIdents.has(appleId)) return true;
+    // Patch C: a live, non-tombstoned source-record/status row for this
+    // Apple id is authoritative for "known on Apple" regardless of what this
+    // connector instance has itself observed — robust across a process
+    // restart AND across a write-back that drains before the engine's first
+    // resync (see the constructor doc comment).
+    if (this.isKnownOnAppleSource?.(appleId)) {
+      this.knownRemoteIdents.add(appleId);
+      return true;
+    }
     const map = await this.ensureIdentMap();
     for (const value of map.values()) {
       if (value === appleId) {

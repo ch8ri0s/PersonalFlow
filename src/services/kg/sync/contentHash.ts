@@ -24,8 +24,29 @@ import type { RawRecord } from './SyncConnector.types';
  * ping-pong killer (AC5) — and enforces "no wall clocks / no version strings
  * in the hash" (AC6/AC9). Matched case-insensitively against each key.
  */
-const VOLATILE_KEY =
-  /^(ident|id|updated?_?at|created?_?at|modified?(_?at)?|last_?modified|last_?synced|timestamp|mtime|ctime|version|_?rev|etag|remote_?ref|remote_?version|local_?version|change_?token|sync_?token)$/i;
+// Split from one mega-alternation into small, category-grouped patterns so no
+// single regex trips SonarQube's cognitive-complexity limit (S5843). Their
+// union matches exactly the same keys as the original single regex; the
+// volatile-key exclusion behaviour is covered by contentHash.test.ts.
+const VOLATILE_KEY_IDENTITY = /^(?:ident|id)$/i;
+const VOLATILE_KEY_TIME_AT =
+  /^(?:updated?_?at|created?_?at|modified?(?:_?at)?)$/i;
+const VOLATILE_KEY_TIME_SIMPLE =
+  /^(?:last_?modified|last_?synced|timestamp|mtime|ctime)$/i;
+const VOLATILE_KEY_VERSION =
+  /^(?:version|_?rev|etag|remote_?version|local_?version)$/i;
+const VOLATILE_KEY_TOKEN_REF = /^(?:remote_?ref|change_?token|sync_?token)$/i;
+
+/** True when `key` is identity/timestamp/version/token noise excluded from the hash. */
+function isVolatileKey(key: string): boolean {
+  return (
+    VOLATILE_KEY_IDENTITY.test(key) ||
+    VOLATILE_KEY_TIME_AT.test(key) ||
+    VOLATILE_KEY_TIME_SIMPLE.test(key) ||
+    VOLATILE_KEY_VERSION.test(key) ||
+    VOLATILE_KEY_TOKEN_REF.test(key)
+  );
+}
 
 /** Keys whose string values are normalized to digits only (phone numbers). */
 const PHONE_KEY = /(phone|mobile|^tel$|telephone|fax)/i;
@@ -77,7 +98,7 @@ function normalizeObject(
   obj: Record<string, unknown>
 ): Record<string, unknown> {
   const entries = Object.entries(obj)
-    .filter(([key]) => !VOLATILE_KEY.test(key))
+    .filter(([key]) => !isVolatileKey(key))
     .sort(([a], [b]) => byCodeUnit(a, b))
     .map(
       ([key, value]) => [key, normalizeValue(key, value)] as [string, unknown]

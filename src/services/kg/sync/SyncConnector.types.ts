@@ -47,8 +47,10 @@ export interface ConnectorEvent {
 export interface ConnectorCapabilities {
   /** True when an empty/expired token triggers a full resync feed. */
   resyncFromEmptyToken?: boolean;
-  // TODO(53.3): per-folder delta, `@removed`, `410 Gone`, coalesced
-  // add/update/delete, DropEverything, expired-token surfaces.
+  // Provider vocabularies (per-folder delta, `@removed`, `410 Gone`, coalesced
+  // add/update/delete, DropEverything, expired-token) are modeled by Story
+  // 53.3's contract fixtures (tests/unit/services/kg/sync/fixtures/), not as
+  // flags here — the engine stays provider-neutral.
 }
 
 /**

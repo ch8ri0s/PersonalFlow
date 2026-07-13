@@ -38,3 +38,38 @@ export const transformScanProgressResult = async (
   }
   return result;
 };
+
+/**
+ * Story 56.2 employment-asOf payloads. Backend RelationshipQueryService emits
+ * snake_case (KG convention); the renderer consumes camelCase.
+ */
+export const transformEmploymentAsOfFromBackend = (raw: any): any => ({
+  relationId: raw.relation_id,
+  companyId: raw.company_id,
+  companyName: raw.company_name ?? null,
+  jobTitle: raw.job_title ?? null,
+  startDate: raw.start_date ?? null,
+  endDate: raw.end_date ?? null,
+  isCurrent: raw.is_current ?? false,
+});
+
+export const transformContactAtCompanyFromBackend = (raw: any): any => ({
+  relationId: raw.relation_id,
+  contactId: raw.contact_id,
+  contactName: raw.contact_name ?? null,
+  jobTitle: raw.job_title ?? null,
+  startDate: raw.start_date ?? null,
+  endDate: raw.end_date ?? null,
+});
+
+/** Await a ServiceResult and map its `data` array through `itemFn`. */
+export const transformArrayResult = async (
+  resultPromise: Promise<any>,
+  itemFn: (raw: any) => any
+): Promise<any> => {
+  const result = await resultPromise;
+  if (result?.success && Array.isArray(result.data)) {
+    return { ...result, data: result.data.map(itemFn) };
+  }
+  return result;
+};

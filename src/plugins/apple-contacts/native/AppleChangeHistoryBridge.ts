@@ -108,7 +108,10 @@ export class AppleChangeHistoryBridge
     for (const candidate of AppleChangeHistoryBridge.defaultHelperCandidates()) {
       if (fs.existsSync(candidate)) {
         try {
-          fs.chmodSync(candidate, 0o755);
+          // Owner-only exec (rwx------): this first-party helper is only ever
+          // spawned by the owning app process, so group/other bits are
+          // unnecessary and looser than needed (SonarQube S2612).
+          fs.chmodSync(candidate, 0o700);
         } catch {
           // best-effort -- not critical if this fails
         }

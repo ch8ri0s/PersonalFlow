@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-13 # Epic 56 code-review pass (Fable) done — 13 patches applied; 56.3 has 1 open HIGH follow-up (year-only date validation)
+last_updated: 2026-07-13 # Epic 56 code-review (Fable) resolved — 13 patches + HIGH year-only-date validation blocker all fixed; 0 open findings, all 3 stories at review awaiting merge (PR #630)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system

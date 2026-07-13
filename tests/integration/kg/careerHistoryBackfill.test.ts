@@ -198,6 +198,72 @@ describe('Story 56.3: career-history backfill (real services)', () => {
     expect(in2021.data!.map((e) => e.company_name)).toEqual(['Acme']);
   });
 
+  it('review follow-up: year/month-only backfill persists with the relation VALIDATOR ENABLED', async () => {
+    // Regression for the HIGH review finding: the normalizer emits "2016" /
+    // "2019-03", but RelationshipValidator.isValidDate requires full
+    // YYYY-MM-DD. The prior suite disabled validation, masking that these
+    // relations would never write in production. Here we RE-ENABLE it and prove
+    // the boundary padding (toStorableDate) lets year/month-only history persist.
+    relationshipService.setValidationEnabled(true);
+    const dave = await seedContact('Dave');
+
+    const result = await backfill.backfill(
+      dave,
+      {
+        experiences: [
+          {
+            company: 'Acme',
+            title: 'Engineer',
+            start_date: '2016',
+            end_date: '2019',
+          },
+          {
+            company: 'Globex',
+            title: 'Lead',
+            start_date: '2019-03',
+            end_date: '2022-11',
+          },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.9 }
+    );
+
+    // With validation on, a "2020"-style date would have been rejected and
+    // created would be 0. Padding makes both persist.
+    expect(result.created).toBe(2);
+    expect(result.conflicts).toBe(0);
+
+    // Stored dates are full ISO, boundary-padded (start→first day, end→last).
+    const rels = await relationshipService.queryRelations({
+      from_entity_id: dave,
+      relation_type: 'works_at',
+    });
+    const acme = (rels.data ?? []).find(
+      (r) =>
+        (r as { properties?: Record<string, unknown> }).properties
+          ?.start_date === '2016-01-01'
+    );
+    expect(acme).toBeDefined();
+    const acmeProps = (acme as { properties?: Record<string, unknown> })
+      .properties!;
+    expect(acmeProps.end_date).toBe('2019-12-31');
+    const globex = (rels.data ?? []).find(
+      (r) =>
+        (r as { properties?: Record<string, unknown> }).properties
+          ?.start_date === '2019-03-01'
+    );
+    expect(globex).toBeDefined();
+    expect(
+      (globex as { properties?: Record<string, unknown> }).properties!.end_date
+    ).toBe('2022-11-30');
+
+    // And asOf reads the padded history back across years.
+    const in2017 = await relationshipService.employerAsOf(dave, '2017-06-01');
+    expect(in2017.data!.map((e) => e.company_name)).toEqual(['Acme']);
+    const in2021 = await relationshipService.employerAsOf(dave, '2021-06-01');
+    expect(in2021.data!.map((e) => e.company_name)).toEqual(['Globex']);
+  });
+
   it('AC5: re-applying the same extraction is idempotent', async () => {
     const carol = await seedContact('Carol');
     const profile = {

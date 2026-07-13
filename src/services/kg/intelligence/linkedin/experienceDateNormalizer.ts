@@ -72,3 +72,46 @@ export function normalizeExperienceDate(
 
   return month ? `${year[0]}-${month}` : year[0];
 }
+
+export type DateBoundary = 'start' | 'end';
+
+/**
+ * Adapt a comparison-form normalized date ("YYYY" / "YYYY-MM" / "YYYY-MM-DD")
+ * into the full `YYYY-MM-DD` the relation validator requires for persistence
+ * (`RelationshipValidator.isValidDate` rejects anything below day precision, so
+ * a raw "2020" / "2020-06" would fail validation and the backfilled relation
+ * would never be written).
+ *
+ * Padding is boundary-aware so the padded day still *bounds* the real interval
+ * rather than inventing a point inside it:
+ *   - a 'start' pads to the FIRST day of the period ("2020" → "2020-01-01",
+ *     "2020-06" → "2020-06-01")
+ *   - an 'end' pads to the LAST day ("2020" → "2020-12-31", "2020-06" →
+ *     "2020-06-30", leap-year-correct for February)
+ *
+ * `null` (dateless, per {@link normalizeExperienceDate}) is preserved as null —
+ * a dateless start stays a NULL column (review D2 / AC7), never a fabricated
+ * date. This is a STORAGE adapter only: dedup/`asOf` comparison keeps using the
+ * granularity form from `normalizeExperienceDate`, so matching semantics are
+ * unchanged.
+ */
+export function toStorableDate(
+  normalized: string | null,
+  boundary: DateBoundary
+): string | null {
+  if (normalized === null) return null;
+  // Already day-precision (defensive — the normalizer emits ≤ month) → as-is.
+  if (/^\d{4}-\d{2}-\d{2}/.test(normalized)) return normalized;
+
+  const [yearStr, monthStr] = normalized.split('-');
+  if (monthStr === undefined) {
+    return boundary === 'start' ? `${yearStr}-01-01` : `${yearStr}-12-31`;
+  }
+  if (boundary === 'start') return `${yearStr}-${monthStr}-01`;
+
+  // Last calendar day of the month (day 0 of the next month, UTC).
+  const lastDay = new Date(
+    Date.UTC(Number(yearStr), Number(monthStr), 0)
+  ).getUTCDate();
+  return `${yearStr}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+}

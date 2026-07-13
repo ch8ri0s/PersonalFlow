@@ -18,7 +18,10 @@
  *  - The whole per-contact backfill runs in ONE transaction (AC5 atomicity).
  */
 import { randomUUID } from 'node:crypto';
-import { normalizeExperienceDate } from './experienceDateNormalizer';
+import {
+  normalizeExperienceDate,
+  toStorableDate,
+} from './experienceDateNormalizer';
 import type { Period } from './employmentOverlap';
 import {
   classifyEmployment,
@@ -233,10 +236,13 @@ export class CareerHistoryBackfillService {
           { id: company.id },
           {
             jobTitle: exp.title,
-            // Pass the normalized value as-is: null = dateless → NULL start
-            // (review D2), a string = the parsed date.
-            startDate: period.start,
-            endDate: period.end ?? undefined,
+            // Pad the comparison-form date to full YYYY-MM-DD for persistence:
+            // the relation validator rejects "2020"/"2020-06", so a year/
+            // month-only backfill would silently never write. null (dateless)
+            // stays null → NULL start (review D2). Start pads to the period's
+            // first day, end to its last (review follow-up: validation blocker).
+            startDate: toStorableDate(period.start, 'start'),
+            endDate: toStorableDate(period.end, 'end') ?? undefined,
             isCurrent: false,
             userId: options.userId,
             // Relation-level provenance (review D3).

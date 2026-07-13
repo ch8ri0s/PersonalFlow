@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-13 # Story 56.3 in-progress (career-history backfill)
+last_updated: 2026-07-13 # Epic 56 complete — 56.1/56.2/56.3 all → review (Queryable Career History)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -529,7 +529,7 @@ development_status:
   epic-56: in-progress
   56-1-temporal-columns-decided-and-enforced: review
   56-2-asof-date-employment-queries: review
-  56-3-career-history-backfill-from-extracted-experiences: in-progress
+  56-3-career-history-backfill-from-extracted-experiences: review
   epic-56-retrospective: optional
 
   # Epic 57: Capture Health & Diagnostics (3 stories)

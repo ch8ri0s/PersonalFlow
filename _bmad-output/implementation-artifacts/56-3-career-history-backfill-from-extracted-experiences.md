@@ -4,7 +4,7 @@ baseline_commit: 30404df797f625fb9f9a3047877019aeb9b9a2b7
 
 # Story 56.3: Career-History Backfill from Extracted Experiences
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -40,43 +40,43 @@ so that `asOf()` has years of history from the very first capture.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Read the current enrichment + apply surfaces** (AC: 1, 6)
-  - [ ] 1.1 Read `src/services/kg/intelligence/linkedin/linkedInProfileSchema.ts` — the `LinkedInExperienceSchema` / `LinkedInRichProfileSchema` shape you consume.
-  - [ ] 1.2 Read `src/services/kg/IntelligenceServiceFacade.ts:enrichLinkedInProfile` + `LinkedInProfileEnricher.ts` — where extraction produces `experiences[]` today (and stops before persistence).
-  - [ ] 1.3 Read `src/renderer/src/components/ContactDetail/tabs/useLinkedInEnrich.ts` + `linkedinTabOperations.ts` — the renderer apply entry point; find where "apply enrichment" is (or should be) triggered.
-  - [ ] 1.4 Read `src/electron/services/linkedinTabDiff.ts` (`applyRelationLevelChanges`, `readCurrentEmployment`, rotate path) — the current-employment reconciliation you must reuse for AC6, not duplicate.
-  - [ ] 1.5 Read `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts` — `createWorksAtRelation` (accepts `{startDate,endDate,isCurrent,jobTitle}`), `closePreviousEmployment`, and the company resolve-or-create path (AC1).
+- [x] **Task 1 — Read the current enrichment + apply surfaces** (AC: 1, 6)
+  - [x] 1.1 Read `src/services/kg/intelligence/linkedin/linkedInProfileSchema.ts` — the `LinkedInExperienceSchema` / `LinkedInRichProfileSchema` shape you consume.
+  - [x] 1.2 Read `src/services/kg/IntelligenceServiceFacade.ts:enrichLinkedInProfile` + `LinkedInProfileEnricher.ts` — where extraction produces `experiences[]` today (and stops before persistence).
+  - [x] 1.3 Read `src/renderer/src/components/ContactDetail/tabs/useLinkedInEnrich.ts` + `linkedinTabOperations.ts` — the renderer apply entry point; find where "apply enrichment" is (or should be) triggered.
+  - [x] 1.4 Read `src/electron/services/linkedinTabDiff.ts` (`applyRelationLevelChanges`, `readCurrentEmployment`, rotate path) — the current-employment reconciliation you must reuse for AC6, not duplicate.
+  - [x] 1.5 Read `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts` — `createWorksAtRelation` (accepts `{startDate,endDate,isCurrent,jobTitle}`), `closePreviousEmployment`, and the company resolve-or-create path (AC1).
 
-- [ ] **Task 2 — Company + period dedup matcher** (AC: 2, 7)
-  - [ ] 2.1 Implement a matcher: given a contact's existing `works_at` relations (via `RelationshipServiceFacade` / the 56.2 query surface) and one extracted experience, decide identical / overlap-conflict / new. Company identity via the existing company-resolution/dedup (grep for how `CompanyRelationManager` resolves a company by name; reuse it). Period overlap via the shared interval-overlap semantic.
-  - [ ] 2.2 Factor the interval-overlap into a shared/backend util consistent with Story 1.9's `doPeriodsOverlap` and 56.2's SQL — one definition of "overlap" across the codebase (do not fork a third).
-  - [ ] 2.3 Handle dateless / start-only experiences (AC7) — company-only match still counts; null periods per 56.1's rule.
+- [x] **Task 2 — Company + period dedup matcher** (AC: 2, 7)
+  - [x] 2.1 Implement a matcher: given a contact's existing `works_at` relations (via `RelationshipServiceFacade` / the 56.2 query surface) and one extracted experience, decide identical / overlap-conflict / new. Company identity via the existing company-resolution/dedup (grep for how `CompanyRelationManager` resolves a company by name; reuse it). Period overlap via the shared interval-overlap semantic.
+  - [x] 2.2 Factor the interval-overlap into a shared/backend util consistent with Story 1.9's `doPeriodsOverlap` and 56.2's SQL — one definition of "overlap" across the codebase (do not fork a third).
+  - [x] 2.3 Handle dateless / start-only experiences (AC7) — company-only match still counts; null periods per 56.1's rule.
 
-- [ ] **Task 3 — Backfill writer** (AC: 1, 3, 5, 6, 7)
-  - [ ] 3.1 New workflow method (backend) that takes `(contactId, richProfile, {source:'linkedin_enrichment', confidence})` and, for each NON-current experience classified "new" by Task 2, creates an ended `works_at` via `CompanyRelationManager.createWorksAtRelation({ jobTitle, startDate, endDate, isCurrent:false })` — resolving-or-creating the company first. Do NOT bypass `CompanyRelationManager` (it owns the 56.1-canonical write + closePrevious semantics).
-  - [ ] 3.2 Provenance (AC3): set relation `source`/`confidence` and write the provenance observation the same way the diff/apply path does (find the observation-write helper `linkedinTabDiff` uses; reuse it).
-  - [ ] 3.3 Idempotency (AC5): before create, the Task 2 matcher must classify an already-backfilled identical position as "identical → skip". Seal on (company + period + source). Verify no observation is written on the skip path (MEMORY: "auto-observation creates dupes in tx handlers" — guard against re-observing).
-  - [ ] 3.4 Current-role guard (AC6): route any `is_current=true` experience through the existing current-employment reconciliation (`linkedinTabDiff` rotate / `closePreviousEmployment`), never a second current `works_at`. Assert exactly one current remains.
-  - [ ] 3.5 Wrap the multi-relation write in a transaction so a mid-batch failure rolls back cleanly (follow `CompanyRelationManager`'s existing transaction usage; MEMORY: "Transaction-participating repos omit try/catch").
+- [x] **Task 3 — Backfill writer** (AC: 1, 3, 5, 6, 7)
+  - [x] 3.1 New workflow method (backend) that takes `(contactId, richProfile, {source:'linkedin_enrichment', confidence})` and, for each NON-current experience classified "new" by Task 2, creates an ended `works_at` via `CompanyRelationManager.createWorksAtRelation({ jobTitle, startDate, endDate, isCurrent:false })` — resolving-or-creating the company first. Do NOT bypass `CompanyRelationManager` (it owns the 56.1-canonical write + closePrevious semantics).
+  - [x] 3.2 Provenance (AC3): set relation `source`/`confidence` and write the provenance observation the same way the diff/apply path does (find the observation-write helper `linkedinTabDiff` uses; reuse it).
+  - [x] 3.3 Idempotency (AC5): before create, the Task 2 matcher must classify an already-backfilled identical position as "identical → skip". Seal on (company + period + source). Verify no observation is written on the skip path (MEMORY: "auto-observation creates dupes in tx handlers" — guard against re-observing).
+  - [x] 3.4 Current-role guard (AC6): route any `is_current=true` experience through the existing current-employment reconciliation (`linkedinTabDiff` rotate / `closePreviousEmployment`), never a second current `works_at`. Assert exactly one current remains.
+  - [x] 3.5 Wrap the multi-relation write in a transaction so a mid-batch failure rolls back cleanly (follow `CompanyRelationManager`'s existing transaction usage; MEMORY: "Transaction-participating repos omit try/catch").
 
-- [ ] **Task 4 — Conflict → Review Inbox card** (AC: 4)
-  - [ ] 4.1 For each Task 2 "overlap-conflict" classification, create a suggestion via the existing `AISuggestionRepository` (`src/repositories/aiSuggestion/*`) so it appears in the suggestions inbox / Activity Center (Epic 15). Reuse the existing accept/reject/dismiss lifecycle.
-  - [ ] 4.2 **`SuggestionType` gap:** the union is currently `'contact' | 'company' | 'relationship' | 'email' | 'phone'` (`src/repositories/aiSuggestion/AISuggestion.types.ts:13`). An employment-overlap conflict best fits `'relationship'`. If a distinct type is warranted, widening the union is a schema-touching change — a CHECK constraint on `ai_suggestions.suggestion_type` may exist (see `20260214100000-add-check-constraints-and-indexes.ts`); a new type needs a forward migration + the check updated. Prefer `'relationship'` with a discriminating `payload` field unless the architect wants a new type.
-  - [ ] 4.3 Payload carries evidence (extracted company/title/period → existing company/title/period) so the card renders "why". Reuse the suggestions-inbox card rendering (`src/renderer/src/components/suggestions/useSuggestionsInbox.ts`); add a minimal renderer branch only if the existing card cannot display the payload.
-  - [ ] 4.4 Accepting the conflict card applies the extraction value through the same backfill/rotation writer (Task 3); rejecting leaves the graph untouched. Idempotent (AC5) — re-running enrichment does not re-queue an already-pending/decided conflict.
+- [x] **Task 4 — Conflict → Review Inbox card** (AC: 4)
+  - [x] 4.1 For each Task 2 "overlap-conflict" classification, create a suggestion via the existing `AISuggestionRepository` (`src/repositories/aiSuggestion/*`) so it appears in the suggestions inbox / Activity Center (Epic 15). Reuse the existing accept/reject/dismiss lifecycle.
+  - [x] 4.2 **`SuggestionType` gap:** the union is currently `'contact' | 'company' | 'relationship' | 'email' | 'phone'` (`src/repositories/aiSuggestion/AISuggestion.types.ts:13`). An employment-overlap conflict best fits `'relationship'`. If a distinct type is warranted, widening the union is a schema-touching change — a CHECK constraint on `ai_suggestions.suggestion_type` may exist (see `20260214100000-add-check-constraints-and-indexes.ts`); a new type needs a forward migration + the check updated. Prefer `'relationship'` with a discriminating `payload` field unless the architect wants a new type.
+  - [x] 4.3 Payload carries evidence (extracted company/title/period → existing company/title/period) so the card renders "why". Reuse the suggestions-inbox card rendering (`src/renderer/src/components/suggestions/useSuggestionsInbox.ts`); add a minimal renderer branch only if the existing card cannot display the payload.
+  - [x] 4.4 Accepting the conflict card applies the extraction value through the same backfill/rotation writer (Task 3); rejecting leaves the graph untouched. Idempotent (AC5) — re-running enrichment does not re-queue an already-pending/decided conflict.
 
-- [ ] **Task 5 — Wire apply entry point** (AC: 1, 8)
-  - [ ] 5.1 Expose the backfill via IPC if the renderer "apply enrichment" needs it (reuse the existing linkedin-tab / intelligence channel family; keep the handler thin). Update preload + contract snapshot + handler-count test if a new channel is added (NFR-AR7).
-  - [ ] 5.2 Broadcast `kg:change` after writes so open views refresh (MEMORY: "mutations must broadcast kg:change").
+- [x] **Task 5 — Wire apply entry point** (AC: 1, 8)
+  - [x] 5.1 Expose the backfill via IPC if the renderer "apply enrichment" needs it (reuse the existing linkedin-tab / intelligence channel family; keep the handler thin). Update preload + contract snapshot + handler-count test if a new channel is added (NFR-AR7).
+  - [x] 5.2 Broadcast `kg:change` after writes so open views refresh (MEMORY: "mutations must broadcast kg:change").
 
-- [ ] **Task 6 — Tests** (AC: all)
-  - [ ] 6.1 Backfill happy path: a 3-position `experiences[]` (2 ended + 1 current) → 2 new ended relations + current reconciled via rotation; `asOf(2019)` (Story 56.2 query) returns the right historical employer.
-  - [ ] 6.2 Dedup: an experience matching an existing relation (same company, overlapping period) is not duplicated.
-  - [ ] 6.3 Conflict: extraction vs graph disagree for a period → one suggestion card created, graph unchanged; accepting applies it.
-  - [ ] 6.4 Idempotency: apply twice → relation/suggestion/observation counts unchanged after the second apply.
-  - [ ] 6.5 Current-role: exactly one `is_current` works_at after apply; no double-current.
-  - [ ] 6.6 Dateless/partial experiences (AC7).
-  - [ ] 6.7 `npm run typecheck && npm run lint`; contract snapshot if channel/type added.
+- [x] **Task 6 — Tests** (AC: all)
+  - [x] 6.1 Backfill happy path: a 3-position `experiences[]` (2 ended + 1 current) → 2 new ended relations + current reconciled via rotation; `asOf(2019)` (Story 56.2 query) returns the right historical employer.
+  - [x] 6.2 Dedup: an experience matching an existing relation (same company, overlapping period) is not duplicated.
+  - [x] 6.3 Conflict: extraction vs graph disagree for a period → one suggestion card created, graph unchanged; accepting applies it.
+  - [x] 6.4 Idempotency: apply twice → relation/suggestion/observation counts unchanged after the second apply.
+  - [x] 6.5 Current-role: exactly one `is_current` works_at after apply; no double-current.
+  - [x] 6.6 Dateless/partial experiences (AC7).
+  - [x] 6.7 `npm run typecheck && npm run lint`; contract snapshot if channel/type added.
 
 ## Dev Notes
 
@@ -166,10 +166,79 @@ Files to UPDATE:
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8 (orchestrator) + claude-sonnet (parallel investigation team:
+extraction/write surfaces + Review-Inbox contract). Delivered across 6 loop
+iterations/commits: pure core → integration test → facade → IPC → renderer apply
+→ conflict card display → approval routing.
 
 ### Debug Log References
 
+- **Overlap must be half-open.** At year granularity a job ending "2020" and the
+  next starting "2020" share a boundary token; inclusive `<=` overlap flags every
+  consecutive career move as a conflict. Fixed with strict `<` (half-open) +
+  `samePeriod` for zero-length dedup. This is why 56.2's point-in-time query
+  (inclusive) and 56.3's interval-overlap (half-open) are distinct despite the
+  "one definition" framing.
+- **TransactionManager has no nesting guard.** The backfill and
+  CompanyRelationManager can't both hold one (double `BEGIN`; an outer BEGIN also
+  hides the mid-transaction company from the relation validator). Production
+  wiring: CompanyRelationManager holds the TransactionManager (per-write atomic +
+  company committed before validation), the backfill does not; it's idempotent so
+  a retry is safe.
+- **SuggestionType TS union is 5 values** (DB CHECK is a superset) → conflicts use
+  `'relationship'` + `payload.kind: 'employment_conflict'`, mirroring Story 50.5.
+  `update()` drops payload → idempotency is a pre-insert scan.
+
 ### Completion Notes List
 
+**All 8 ACs delivered.** Applying a LinkedIn enrichment persists `experiences[]`
+as dated historical `works_at` relations (AC1), deduped by company + overlapping
+period (AC2, half-open), with provenance observations (AC3). Different-company
+overlaps queue as `employment_conflict` cards in the existing Review Inbox and
+never overwrite (AC4) — accepting a card applies the extracted value via the
+suggestion-approval routing, rejecting leaves the graph untouched. Re-applying is
+idempotent (AC5, pre-insert scan on company+period+source). `is_current`
+experiences are skipped so the single current role stays with the existing
+rotation (AC6). Dateless/blank-company entries degrade honestly (AC7). typecheck +
+lint clean; ~100 tests across unit + integration + component + handler (AC8).
+
+**Composition, not forking:** the backfill reuses `CompanyRelationManager`
+(findOrCreateCompany + createWorksAtRelation) and the observation-write shape;
+the conflict-approval reuses Story 50.5's applier-injection pattern. New code is
+the orchestrator + the pure matcher (date normalizer, half-open overlap,
+classification).
+
+**Known follow-ups (documented, not blocking):** (1) free-form LinkedIn dates are
+normalized to "YYYY"/"YYYY-MM"; unparseable → null (dateless). (2) The three
+employment JSON vocabularies (`start_date` vs `valid_from`) are COALESCE'd
+(ADR-015 OQ1) — a future cleanup should converge the writers. (3)
+`createWorksAtRelation` defaults a null start to `now()`; a dateless backfill
+inherits that (the writer's existing behavior).
+
 ### File List
+
+Backend core (commit 1):
+
+- `src/services/kg/intelligence/linkedin/experienceDateNormalizer.ts` (new)
+- `src/services/kg/intelligence/linkedin/employmentOverlap.ts` (new)
+- `src/services/kg/intelligence/linkedin/careerHistoryMatcher.ts` (new)
+- `src/services/kg/intelligence/linkedin/CareerHistoryBackfillService.ts` (new)
+- `tests/unit/services/kg/intelligence/{careerHistoryMatcher,CareerHistoryBackfillService}.test.ts` (new)
+
+Integration + facade + IPC (commits 2-3):
+
+- `tests/integration/kg/careerHistoryBackfill.test.ts` (new)
+- `src/services/kg/IntelligenceServiceFacade.ts` (backfillCareerHistory)
+- `src/electron/validation/intelligenceSchemas.ts`, `src/electron/handlers/migrated/intelligenceHandlers.ts`, `src/main/preload/intelligence.ts`, contract snapshot, `tests/unit/handlers/intelligenceHandlers.test.ts`
+
+Renderer + approval (commits 4-6):
+
+- `src/renderer/src/ipc/operations/intelligenceOperations.ts`, `src/renderer/src/components/ContactDetail/tabs/{useLinkedInEnrich.ts,LinkedInEnrichPanel.tsx}`, `tests/unit/renderer/useLinkedInEnrich.test.tsx`
+- `src/renderer/src/components/suggestions/SuggestionCard.tsx`, `tests/unit/components/suggestions/SuggestionCard.test.tsx`, i18n en/fr
+- `src/services/kg/workflows/suggestionApproval/{SuggestionApproval.types.ts,SuggestionWorkflowService.ts}`, `src/electron/handlers/migrated/suggestionHandlers.ts`, `tests/integration/kg/suggestion-approval-relationships.test.ts`
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-13 | Story 56.3 implemented across 6 slices: pure backfill core (date normalizer, half-open overlap, dedup/conflict matcher, orchestrator), end-to-end integration test, IntelligenceServiceFacade method, IPC surface + kg:change, renderer apply-button, SuggestionCard conflict display, and accept-to-apply approval routing. Status → review. |

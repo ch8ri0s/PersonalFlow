@@ -17,11 +17,12 @@ import type {
 } from '../../../../../src/repositories/aiSuggestion/AISuggestion.types';
 
 /**
- * Story 55.6 — the job-change heuristic, unit-tested against mocked ports (no
- * native module / DB). The positive test additionally proves NO `works_at`
- * relation is written: the service has no relationship port at all, so a
- * mutation is structurally impossible — asserted by the absence of any
- * relation-write spy being invoked.
+ * Story 55.6 — the job-change heuristic (company→domain matching), unit-tested
+ * against mocked ports (no native module / DB). A hint fires only when the
+ * contact's current employer has a KNOWN domain AND the inbound sender domain
+ * contradicts it. The positive test additionally proves NO `works_at` relation
+ * is written: the service has no relationship port at all, so a mutation is
+ * structurally impossible — asserted by the absence of any relation-write spy.
  */
 
 function envelope(
@@ -90,20 +91,21 @@ function ctx(
   return {
     current_company: 'OldCo',
     current_company_id: 'company-old',
-    known_email_domains: ['oldco.com'],
-    employer_domains: [],
+    // The company→domain anchor: OldCo's known domain. The default envelope
+    // (jane@newco.com) contradicts it → a hint fires.
+    employer_domains: ['oldco.com'],
     ...overrides,
   };
 }
 
-describe('JobChangeHintService (Story 55.6)', () => {
+describe('JobChangeHintService (Story 55.6 — company→domain matching)', () => {
   let h: Harness;
 
   beforeEach(() => {
     h = makeHarness(ctx());
   });
 
-  it('emits exactly one job_change hint for a new corporate sender domain and writes NO works_at relation', async () => {
+  it('emits one job_change hint when the sender domain contradicts the employer domain, and writes NO works_at relation', async () => {
     await h.service.evaluate(envelope(), 'c-jane');
 
     expect(h.created).toHaveLength(1);
@@ -138,15 +140,51 @@ describe('JobChangeHintService (Story 55.6)', () => {
     expect(h.created).toHaveLength(0);
   });
 
-  it('does not emit when the sender domain is already a known email domain of the contact', async () => {
-    h = makeHarness(ctx({ known_email_domains: ['oldco.com', 'newco.com'] }));
+  it('does not emit when the company has NO known domain (name only) — precision over recall', async () => {
+    // The core of the company→domain upgrade: we never guess a job change from
+    // a company we only know by name. No employer domain ⇒ no hint.
+    h = makeHarness(ctx({ employer_domains: [] }));
     await h.service.evaluate(envelope(), 'c-jane');
     expect(h.created).toHaveLength(0);
   });
 
-  it('does not emit when the sender domain equals a known current-employer domain', async () => {
+  it('does not emit when the sender domain EQUALS the employer domain (work email at the current company)', async () => {
+    // Fixes the old multi-email false positive: a contact emailing from their
+    // company address matches the employer domain → not a change.
     h = makeHarness(ctx({ employer_domains: ['newco.com'] }));
     await h.service.evaluate(envelope(), 'c-jane');
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('does not emit when the sender domain is a SUBDOMAIN of the employer domain', async () => {
+    h = makeHarness(ctx({ employer_domains: ['newco.com'] }));
+    await h.service.evaluate(
+      envelope({ fromEmail: 'noreply@mail.newco.com' }),
+      'c-jane'
+    );
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('does not emit when the sender matches a website-derived employer domain (domain+website both anchors)', async () => {
+    // The reader may surface both properties.domain and a domain derived from
+    // properties.website; a sender matching either is not a change.
+    h = makeHarness(ctx({ employer_domains: ['oldco.com', 'oldco.io'] }));
+    await h.service.evaluate(
+      envelope({ fromEmail: 'jane@oldco.io' }),
+      'c-jane'
+    );
+    expect(h.created).toHaveLength(0);
+  });
+
+  it('does not emit when the employer domain is a subdomain website and the sender is its parent (bidirectional match)', async () => {
+    // Company `website` https://careers.oldco.com → employer_domains
+    // ['careers.oldco.com']; a real work email from jane@oldco.com (the parent)
+    // must NOT be treated as a contradiction.
+    h = makeHarness(ctx({ employer_domains: ['careers.oldco.com'] }));
+    await h.service.evaluate(
+      envelope({ fromEmail: 'jane@oldco.com' }),
+      'c-jane'
+    );
     expect(h.created).toHaveLength(0);
   });
 
@@ -171,48 +209,13 @@ describe('JobChangeHintService (Story 55.6)', () => {
     expect(h.created).toHaveLength(0);
   });
 
-  // PATCH 1: a subdomain of a known/employer domain must NOT produce a hint.
-  it('does not emit when the sender domain is a SUBDOMAIN of a known email domain', async () => {
-    h = makeHarness(ctx({ known_email_domains: ['oldco.com', 'newco.com'] }));
-    await h.service.evaluate(
-      envelope({ fromEmail: 'noreply@mail.newco.com' }),
-      'c-jane'
-    );
-    expect(h.created).toHaveLength(0);
-  });
-
-  it('does not emit when the sender domain is a SUBDOMAIN of a known employer domain', async () => {
-    h = makeHarness(ctx({ employer_domains: ['newco.com'] }));
-    await h.service.evaluate(
-      envelope({ fromEmail: 'noreply@mail.newco.com' }),
-      'c-jane'
-    );
-    expect(h.created).toHaveLength(0);
-  });
-
-  // PATCH 2: with no employer to contradict, "possible job change" is
-  // meaningless — no hint (null context, and empty-company/empty-domains).
-  it('does not emit when no cache context exists (no employer to contradict)', async () => {
+  it('does not emit when no cache context exists (no employer domain to contradict)', async () => {
     h = makeHarness(null);
     await h.service.evaluate(envelope(), 'c-jane');
     expect(h.created).toHaveLength(0);
   });
 
-  it('does not emit when the contact has no current company and no employer domains', async () => {
-    h = makeHarness(
-      ctx({
-        current_company: null,
-        current_company_id: null,
-        employer_domains: [],
-      })
-    );
-    await h.service.evaluate(envelope(), 'c-jane');
-    expect(h.created).toHaveLength(0);
-  });
-
-  it('emits when the contact has an employer domain but no current-company name', async () => {
-    // hasCurrentCompany is false, but employer_domains is non-empty → still an
-    // employer to contradict, so PATCH 2 does not suppress.
+  it('emits when there is an employer domain but no current-company name (payload company null)', async () => {
     h = makeHarness(
       ctx({
         current_company: null,
@@ -225,11 +228,12 @@ describe('JobChangeHintService (Story 55.6)', () => {
     expect(h.created[0].payload).toMatchObject({
       contact_id: 'c-jane',
       sender_domain: 'newco.com',
+      current_company: null,
     });
   });
 
-  // PATCH 3: a trailing-dot address normalizes to the dotless domain so it
-  // matches/coalesces with the dotless form.
+  // A trailing-dot address normalizes to the dotless domain so it matches/
+  // coalesces with the dotless form.
   it('normalizes a trailing-dot sender domain (newco.com. → newco.com) in the payload', async () => {
     await h.service.evaluate(
       envelope({ fromEmail: 'jane@newco.com.' }),

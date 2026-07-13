@@ -103,6 +103,14 @@ warnings:
 
 ## Spec Change Log
 
+### 2026-07-13 — Heuristic upgraded to company→domain matching (product decision resolved)
+
+- **Decision:** the deferred efficacy question (`deferred-work.md`) is resolved in favour of company→domain matching (the recommended precision upgrade), replacing the v1 "domain shift vs the contact's primary email" heuristic.
+- **What changed:** `JobChangeHintService.evaluate` now emits ONLY when the contact's current employer has a KNOWN domain (derived from the Company entity's `properties.domain`, falling back to a bare domain from `properties.website` via `normalizeDomain`) AND the inbound sender domain contradicts it (bidirectional subdomain match, so a subdomain-website anchor + parent-domain sender is not a false positive). The primary-only `known_email_domains` comparison (the multi-email false-positive source) is removed; `KgJobChangeContextReader` no longer reads `primary_email`.
+- **Effect:** a work email matching the employer's domain no longer fires; a company known only by name no longer fires (precision over recall — the accepted trade). Recall depends on companies having `domain`/`website` populated (sparse for `domain`, more common for `website`; co-worker-domain inference is a possible future recall boost — not built).
+- **Residual risk (accepted, low):** a contact whose own established address is a non-public _personal custom_ domain (≠ the employer domain) can produce a one-time hint — bounded by dismiss→permanent suppression, never edits `works_at`.
+- **KEEP:** coalescing, permanent suppression, the never-silent-edit approval interception, the payload shape, and the inbox card — all unchanged.
+
 ## Review Triage Log
 
 ### 2026-07-13 — Review pass

@@ -117,3 +117,7 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
   summary: The "Last interaction" contact-table column exposes a sort affordance, but the server `last_interaction` sort is fixed most-recent-first and ignores direction — toggling to ascending is a silent no-op.
   evidence: `buildOrderClause` hardcodes the ordering (mirrors 55.3's `verification_staleness`). Same deferred UX-polish class as 55.3's "Last verified" column arrow.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-6-job-change-hints-from-email-domains.md`
+  summary: RESOLVED (2026-07-13) — the 55.6 job-change heuristic-efficacy decision (above) was resolved to company→domain matching and implemented. Residual: recall depends on companies having domain/website; co-worker-email-domain inference of a company's domain remains a possible future recall boost (not built — no existing utility).
+  evidence: JobChangeHintService now anchors on the employer's known domain (properties.domain → website fallback); see spec-55-6 Spec Change Log 2026-07-13.

@@ -146,8 +146,9 @@ describe('EmailMetadataTagWorkflow — job-change hint pass (Story 55.6)', () =>
         getContactJobContext: vi.fn(async () => ({
           current_company: 'OldCo',
           current_company_id: 'company-old',
-          known_email_domains: ['oldco.com'],
-          employer_domains: [],
+          // company→domain anchor: OldCo's known domain; the test's inbound
+          // sender domain contradicts it → a hint fires.
+          employer_domains: ['oldco.com'],
         })),
       },
       suggestionRepo,

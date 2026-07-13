@@ -524,7 +524,7 @@ development_status:
   55-4-interaction-timestamps-from-gmail-and-calendar: review
   55-5-sort-by-last-interaction-becomes-real: review # Option A (live path) implemented + shipped to PR #624
 
-  55-6-job-change-hints-from-email-domains: review # v1 shipped (PR #624); heuristic efficacy needs a product decision — see spec Residual risks + deferred-work.md
+  55-6-job-change-hints-from-email-domains: review # shipped (PR #624); heuristic upgraded to company→domain matching (product decision resolved)
 
   epic-55-retrospective: optional
 

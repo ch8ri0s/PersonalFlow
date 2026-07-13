@@ -5,21 +5,18 @@
  *
  * Reads the resolved contact's denormalized employer from `contact_list_cache`
  * (`current_company` / `current_company_id`, populated by the works_at
- * triggers) and derives:
- *  - `known_email_domains` from the contact's PRIMARY email domain. Deliberately
- *    narrow (primary only) for precision-with-recall: the hint should fire when
- *    a sender uses a domain different from the contact's established primary,
- *    even though the sender's own Email entity is what resolved the contact.
- *  - `employer_domains` from the current employer Company entity's
- *    `properties.domain`, when present (usually absent — the KG stores company
- *    NAMES, not domains — so `employer_domains` is often empty and condition
- *    (d) simply does not fire).
+ * triggers) and derives `employer_domains` — the company→domain anchor — from
+ * the current employer Company entity's `properties.domain`, falling back to a
+ * bare domain extracted from `properties.website` when `domain` is absent
+ * (`website` is populated far more often, so the fallback materially raises
+ * recall). Both are normalized through `normalizeDomain` (strips protocol/
+ * `www.`/path). When neither is present `employer_domains` is empty and the
+ * heuristic emits no hint — there is no company domain to contradict.
  *
  * Read-only: this adapter never writes, and never touches `works_at`.
  */
 
 import type { IDatabaseAccess } from '../../../../types/IDatabaseAccess';
-import { EmailNormalizer } from '../../../../shared/matching/normalize/Email';
 import { normalizeDomain } from '../../../../utils/normalizationUtils';
 import { logger } from '../../../../utils/logger';
 import type {
@@ -30,19 +27,16 @@ import type {
 interface CacheRow {
   current_company: string | null;
   current_company_id: string | null;
-  primary_email: string | null;
 }
 
 export class KgJobChangeContextReader implements ContactJobContextReaderLike {
-  private readonly normalizer = new EmailNormalizer();
-
   constructor(private readonly db: IDatabaseAccess) {}
 
   async getContactJobContext(
     contactId: string
   ): Promise<JobChangeContactContext | null> {
     const cache = (await this.db.get(
-      `SELECT current_company, current_company_id, primary_email
+      `SELECT current_company, current_company_id
          FROM contact_list_cache
         WHERE id = ?`,
       [contactId]
@@ -50,21 +44,18 @@ export class KgJobChangeContextReader implements ContactJobContextReaderLike {
 
     if (!cache) return null;
 
-    const knownDomains: string[] = [];
-    const primaryDomain = this.normalizer.extractDomain(
-      this.normalizer.normalize(cache.primary_email ?? '')
-    );
-    if (primaryDomain) knownDomains.push(primaryDomain);
-
     return {
       current_company: cache.current_company ?? null,
       current_company_id: cache.current_company_id ?? null,
-      known_email_domains: knownDomains,
       employer_domains: await this.employerDomains(cache.current_company_id),
     };
   }
 
-  /** The current employer Company entity's `properties.domain`, if any. */
+  /**
+   * The current employer Company entity's known domain(s): `properties.domain`
+   * first, then a bare domain derived from `properties.website`. Deduped,
+   * normalized, non-empty entries only. Empty when the company has neither.
+   */
   private async employerDomains(companyId: string | null): Promise<string[]> {
     if (!companyId) return [];
     try {
@@ -73,13 +64,20 @@ export class KgJobChangeContextReader implements ContactJobContextReaderLike {
         [companyId]
       )) as { properties: string | null } | undefined;
       if (!row?.properties) return [];
-      const props = JSON.parse(row.properties) as { domain?: unknown };
-      if (typeof props.domain !== 'string' || !props.domain.trim()) return [];
-      const normalized = normalizeDomain(props.domain);
-      return normalized ? [normalized] : [];
+      const props = JSON.parse(row.properties) as {
+        domain?: unknown;
+        website?: unknown;
+      };
+      const domains = new Set<string>();
+      for (const raw of [props.domain, props.website]) {
+        if (typeof raw !== 'string' || !raw.trim()) continue;
+        const normalized = normalizeDomain(raw);
+        if (normalized) domains.add(normalized);
+      }
+      return [...domains];
     } catch (error) {
       // A malformed properties blob must not abort a hint pass — degrade to
-      // "employer domain unknown" (condition (d) simply won't fire).
+      // "employer domain unknown" (the heuristic simply emits no hint).
       logger.debug('job-change: employer-domain read failed', {
         workflow: 'job_change_domain_v1',
         error: (error as Error).message,

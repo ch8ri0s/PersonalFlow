@@ -26,10 +26,13 @@ export interface JobChangeContactContext {
   current_company: string | null;
   /** Current employer entity id, or null when unknown. */
   current_company_id: string | null;
-  /** Domains of the contact's already-known email addresses. */
-  known_email_domains: string[];
-  /** Known domain(s) of the current employer, if any (often empty — the KG
-   * stores company NAMES, not domains). */
+  /**
+   * Known domain(s) of the current employer — derived from the Company
+   * entity's `properties.domain`, falling back to `properties.website`. This is
+   * the anchor of the company→domain heuristic: a hint fires ONLY when this is
+   * non-empty AND the inbound sender domain contradicts it. Empty ⇒ no hint
+   * (we have no company domain to contradict).
+   */
   employer_domains: string[];
 }
 

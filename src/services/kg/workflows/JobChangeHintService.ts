@@ -11,18 +11,23 @@
  * inbox. It NEVER edits `works_at`/employment — the diff/apply engine does any
  * real employment change after the user verifies.
  *
- * Precision rules (emit only when ALL hold):
+ * Precision rules — company→domain matching (emit only when ALL hold):
  *  (a) the domain comes from `envelope.fromEmail` — the contact is the SENDER
  *      (inbound-only; the caller passes the fromEmail-resolved contact id);
  *  (b) the domain is not a public/free provider (`isPublicEmailProvider`);
- *  (c) the domain is not, and is not a SUBDOMAIN of, one of the contact's known
- *      email domains;
- *  (d) the domain does not equal, and is not a SUBDOMAIN of, a known
- *      current-employer domain;
- *  (e) there is an employer to contradict — a recorded current company OR a
- *      known employer domain (no employer ⇒ "possible job change" is
- *      meaningless, so no hint).
+ *  (c) the contact's current employer has a KNOWN domain (Company
+ *      `properties.domain`, falling back to `properties.website`) — the anchor
+ *      to contradict. No known company domain ⇒ no hint (precision over
+ *      recall: we do not guess a job change from a company we only know by name);
+ *  (d) the sender domain does not equal, and is not a SUBDOMAIN of, that
+ *      current-employer domain — i.e. the corporate domain CONTRADICTS the
+ *      recorded employer.
  * Plus coalescing: not already suppressed, not already pending for the pair.
+ *
+ * This replaces the earlier "domain shift vs the contact's primary email"
+ * heuristic, whose primary-only comparison false-fired for multi-email
+ * contacts; anchoring on the company domain fixes that (a work email that
+ * matches the current employer's domain no longer fires).
  *
  * Deterministic + on-device: no LLM, no network. Confidence is a constant.
  */
@@ -72,6 +77,18 @@ export function isSameOrSubdomain(sender: string, known: string): boolean {
   return sender === known || sender.endsWith('.' + known);
 }
 
+/**
+ * True when two domains belong to the same organization — equal, or EITHER is a
+ * subdomain of the other. Used for the employer-domain check so it is robust to
+ * the anchor being a subdomain: a company whose `website` is
+ * `https://careers.oldco.com` yields the employer domain `careers.oldco.com`,
+ * and a real work email from `jane@oldco.com` (the parent) must still count as
+ * the employer — not a contradiction. Pure + unit-testable.
+ */
+export function domainsRelated(a: string, b: string): boolean {
+  return isSameOrSubdomain(a, b) || isSameOrSubdomain(b, a);
+}
+
 export class JobChangeHintService implements JobChangeHintEvaluatorLike {
   private readonly contextReader: ContactJobContextReaderLike;
   private readonly suggestionRepo: JobChangeSuggestionRepoLike;
@@ -102,22 +119,19 @@ export class JobChangeHintService implements JobChangeHintEvaluatorLike {
     if (this.suppression.isSuppressed(fromContactId, domain)) return;
 
     const ctx = await this.contextReader.getContactJobContext(fromContactId);
-    const known = ctx?.known_email_domains ?? [];
     const employerDomains = ctx?.employer_domains ?? [];
 
-    // (e) PATCH 2: only emit when there is an employer to contradict. With no
-    // recorded current company AND no employer domain, "possible job change"
-    // is meaningless — tighten precision to match the "contradicts my records"
-    // framing rather than surfacing an unfounded hint.
-    const hasCurrentCompany = Boolean(ctx?.current_company?.trim());
-    if (!hasCurrentCompany && employerDomains.length === 0) return;
+    // (c): company→domain matching needs a KNOWN employer domain to contradict.
+    // With none (the KG often stores only a company name), a "possible job
+    // change" would be a guess — so emit nothing (precision over recall).
+    if (employerDomains.length === 0) return;
 
-    // (c): a domain the contact already emails from is not a new signal.
-    //      PATCH 1: also treat a subdomain of a known domain as "already known".
-    if (known.some((d) => isSameOrSubdomain(domain, d))) return;
-    // (d): the sender domain IS the current employer's known domain — no change.
-    //      PATCH 1: a subdomain of the employer domain is likewise not a change.
-    if (employerDomains.some((d) => isSameOrSubdomain(domain, d))) return;
+    // (d): the sender domain belongs to the current employer — it IS the
+    // employer domain, a subdomain of it, OR the registrable parent of an
+    // employer domain that was surfaced from a subdomain website. A normal work
+    // email, not a change. Only a domain that CONTRADICTS the employer domain is
+    // a job-change signal.
+    if (employerDomains.some((d) => domainsRelated(domain, d))) return;
 
     // Coalesce: at most one pending hint per (contact, sender_domain).
     if (await this.hasPendingHint(fromContactId, domain)) return;

@@ -24,9 +24,37 @@ import { useContactsLogic } from './useContactsLogic';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
 import { Contact } from '../../types';
-import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
+import type {
+  HighlightRanges,
+  ContactSearchResult,
+} from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { entityDirectClient } from '../../ipc/clients';
+
+/**
+ * Map one text-search result to the table's `Contact` shape. `searchClient`
+ * transforms IPC responses to camelCase (`deepTransformKeysToCamel`), so
+ * `entity.properties` keys are camelCase here. Extracted to module scope so its
+ * fallback chains don't inflate the page component's cognitive complexity.
+ */
+function searchResultToContact(result: ContactSearchResult): Contact {
+  const entity = result.entity;
+  const props = entity.properties || {};
+  return {
+    id: entity.id,
+    firstName: props.firstName || '',
+    lastName: props.lastName || '',
+    email: props.email || props.primaryEmail || '',
+    phone: props.phone || props.primaryPhone || '',
+    company: props.company || '',
+    companyId: props.companyId,
+    jobTitle: props.jobTitle || '',
+    bio: props.bio || props.notes || '',
+    linkedinUrl: props.linkedinUrl || '',
+    createdAt: props.createdAt,
+    updatedAt: props.updatedAt,
+  } as Contact;
+}
 
 /**
  * Contacts Page Component
@@ -80,28 +108,7 @@ export const ContactsPage: React.FC = () => {
   // Transform search results to Contact[] format for the table
   const searchResultContacts = useMemo<Contact[]>(() => {
     if (!searchResults || searchResults.length === 0) return [];
-
-    return searchResults.map((result) => {
-      const entity = result.entity;
-      const props = entity.properties || {};
-
-      // searchClient transforms IPC responses to camelCase (deepTransformKeysToCamel),
-      // so entity.properties keys are camelCase here.
-      return {
-        id: entity.id,
-        firstName: props.firstName || '',
-        lastName: props.lastName || '',
-        email: props.email || props.primaryEmail || '',
-        phone: props.phone || props.primaryPhone || '',
-        company: props.company || '',
-        companyId: props.companyId,
-        jobTitle: props.jobTitle || '',
-        bio: props.bio || props.notes || '',
-        linkedinUrl: props.linkedinUrl || '',
-        createdAt: props.createdAt,
-        updatedAt: props.updatedAt,
-      } as Contact;
-    });
+    return searchResults.map(searchResultToContact);
   }, [searchResults]);
 
   // Build highlight map from search results (for AC #2, #3 highlighting)

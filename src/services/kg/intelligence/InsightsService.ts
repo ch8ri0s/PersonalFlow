@@ -404,7 +404,7 @@ export class InsightsService extends BaseService {
     if (!entity.last_verified_at) {
       const createdMs = entity.created_at
         ? new Date(entity.created_at).getTime()
-        : NaN;
+        : Number.NaN;
       if (!Number.isNaN(createdMs) && createdMs >= cutoffMs) {
         return; // brand-new contact — not stale yet
       }

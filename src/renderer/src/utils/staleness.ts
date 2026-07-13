@@ -27,7 +27,7 @@ export function verificationStatus(
   const verified = new Date(lastVerifiedAt);
   if (Number.isNaN(verified.getTime())) return 'never';
 
-  const cutoff = new Date(now.getTime());
+  const cutoff = new Date(now);
   // UTC arithmetic — deterministic regardless of host timezone / DST.
   const day = cutoff.getUTCDate();
   cutoff.setUTCMonth(cutoff.getUTCMonth() - STALE_AFTER_MONTHS);

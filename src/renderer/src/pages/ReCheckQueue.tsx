@@ -12,8 +12,7 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert, ShieldQuestion, ChevronRight } from 'lucide-react';
-import { useTranslation } from '../hooks';
-import { useContacts } from '../hooks';
+import { useTranslation, useContacts } from '../hooks';
 import { analyticsService } from '../services/AnalyticsService';
 import { PageHeader } from '../components/molecules/PageHeader';
 import { LoadingSpinner } from '../components/LoadingSpinner';

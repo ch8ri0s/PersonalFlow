@@ -22,7 +22,7 @@ export const STALE_AFTER_MONTHS = 6;
  * @param now - the reference "now" (production passes `new Date()`).
  */
 export function stalenessCutoffIso(now: Date): string {
-  const cutoff = new Date(now.getTime());
+  const cutoff = new Date(now);
   // UTC arithmetic so the cutoff is deterministic regardless of the host
   // timezone / DST (a local `setMonth` would shift the ISO output by the
   // offset delta between the two months).

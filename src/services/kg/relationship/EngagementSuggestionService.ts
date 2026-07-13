@@ -24,16 +24,21 @@
  *     decay function.
  *   - The "recency signal" fed to the scorer is the MOST RECENT of the
  *     contact's `entities.last_verified_at` (verification recency, Story 55.1)
- *     and `contact_list_cache.last_interaction_date` (interaction recency,
- *     Story 55.4). Candidates are ordered ascending by score (stalest first =
- *     lowest score). Each signal is clamped to `now` first, so a corrupt or
- *     clock-skewed future timestamp cannot make a stale contact look fresh.
+ *     and `entities.last_interaction_at` (interaction recency, denormalized from
+ *     `contact_interactions` by Story 55.5 — repointed off the dead
+ *     `contact_list_cache.last_interaction_date`). Candidates are ordered
+ *     ascending by score (stalest first = lowest score). Each signal is clamped
+ *     to `now` first, so a corrupt or clock-skewed future timestamp cannot make
+ *     a stale contact look fresh.
  *
  * GRACEFUL DEGRADATION (AC3):
- *   - When `last_interaction_date` is NULL (Story 55.4 not yet landed), ranking
- *     falls back to `last_verified_at` alone; `recency_source` reports which
- *     signal drove the score. Full verification+interaction ranking activates
- *     automatically once 55.4 populates the column — no code change required.
+ *   - The interaction signal is read from `entities.last_interaction_at`
+ *     (populated by Stories 55.4/55.5, and aliased to `last_interaction_date`
+ *     in the candidate query). When it is NULL — the contact has no recorded
+ *     email/calendar interaction — ranking falls back to `last_verified_at`
+ *     alone; `recency_source` reports which signal drove the score. Full
+ *     verification+interaction ranking activates automatically for any contact
+ *     that has an interaction on file — no code change required.
  *
  * NEVER-VERIFIED POLICY (decided: EXCLUDE — policy 1 in the story Dev Notes):
  *   - A contact with BOTH `last_verified_at` AND `last_interaction_date` NULL
@@ -45,9 +50,11 @@
  *   - days_since_contact > 180 → 'medium'
  *   - otherwise               → 'low'
  *
- * CANDIDATE SOURCE (AC1/AC2): reads from the denormalized `contact_list_cache`
- * (name / last_interaction_date / primary_email / primary_phone / linkedin_url)
- * LEFT JOINed to `entities.last_verified_at`.
+ * CANDIDATE SOURCE (AC1/AC2): reads contact identity/channels from
+ * `contact_list_cache` (name / primary_email / primary_phone / linkedin_url)
+ * LEFT JOINed to `entities`, whose `last_verified_at` (55.1) and
+ * `last_interaction_at` (55.5) supply BOTH freshness signals. The
+ * `last_interaction_date` alias is retained so the scoring code is unchanged.
  */
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { SuggestionScoringService } from '../integrations/SuggestionScoringService';
@@ -180,7 +187,7 @@ export class EngagementSuggestionService {
       SELECT
         clc.id                    AS contact_id,
         clc.name                  AS contact_name,
-        clc.last_interaction_date AS last_interaction_date,
+        e.last_interaction_at     AS last_interaction_date,
         clc.primary_email         AS primary_email,
         clc.primary_phone         AS primary_phone,
         clc.linkedin_url          AS linkedin_url,
@@ -188,7 +195,7 @@ export class EngagementSuggestionService {
       FROM contact_list_cache clc
       LEFT JOIN entities e ON e.id = clc.id
       WHERE e.last_verified_at IS NOT NULL
-         OR clc.last_interaction_date IS NOT NULL
+         OR e.last_interaction_at IS NOT NULL
     `;
     return this.db.all<CandidateRow>(sql);
   }

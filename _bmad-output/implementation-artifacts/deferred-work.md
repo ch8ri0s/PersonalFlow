@@ -107,3 +107,13 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/spec-55-3-staleness-everywhere-it-matters.md`
   summary: The "Last Verified" contact-table column shows a directional sort arrow, but the server `verification_staleness` sort is fixed stalest-first and ignores direction — clicking to reverse flips the arrow, not the rows.
   evidence: `buildOrderClause` hardcodes the staleness ordering; the column header toggle is a server no-op. Minor UX polish — either make the column non-toggleable or add a true descending variant.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
+  summary: Interactions recorded for a merged-away/soft-deleted contact bump (or fail to bump) the dead entity row and are never re-parented to the surviving contact — `entities.last_interaction_at` (and 55.4's `contact_interactions` rows) are not merge-aware.
+  evidence: `recordInteraction`'s entities UPDATE is guarded by `is_current = 1` (won't touch a dead row) but there is no re-parenting of the losing contact's interactions to the survivor on merge. Same class as 55.4's deferred merge/soft-delete gap; a merge-time interaction re-parent belongs with that work.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
+  summary: 55.2's reconnect ranker drives `FROM contact_list_cache clc LEFT JOIN entities e`, so a freshly-interacted contact with no `contact_list_cache` row (or whose only interaction was a note, now excluded) is not surfaced despite `entities.last_interaction_at` being set.
+  evidence: The 55.5 repoint reads `e.last_interaction_at` but keeps clc as the driving table (pre-existing architecture). Driving the ranker from `entities` (and folding notes into last-interaction) is a 55.2 enhancement beyond 55.5's scope.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
+  summary: The "Last interaction" contact-table column exposes a sort affordance, but the server `last_interaction` sort is fixed most-recent-first and ignores direction — toggling to ascending is a silent no-op.
+  evidence: `buildOrderClause` hardcodes the ordering (mirrors 55.3's `verification_staleness`). Same deferred UX-polish class as 55.3's "Last verified" column arrow.

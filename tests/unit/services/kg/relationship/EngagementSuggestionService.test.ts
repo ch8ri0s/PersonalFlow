@@ -33,15 +33,17 @@ describe('EngagementSuggestionService', () => {
     vi.setSystemTime(NOW);
 
     db = new Database(':memory:');
+    // Story 55.5: the interaction signal now lives on `entities.last_interaction_at`
+    // (denormalized from contact_interactions), not `contact_list_cache`.
     db.exec(`
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
-        last_verified_at DATETIME
+        last_verified_at DATETIME,
+        last_interaction_at TEXT
       );
       CREATE TABLE contact_list_cache (
         id TEXT PRIMARY KEY,
         name TEXT,
-        last_interaction_date TEXT,
         primary_email TEXT,
         primary_phone TEXT,
         linkedin_url TEXT
@@ -71,18 +73,20 @@ describe('EngagementSuggestionService', () => {
     phone?: string | null;
     linkedin?: string | null;
   }): void => {
-    db.prepare('INSERT INTO entities (id, last_verified_at) VALUES (?, ?)').run(
+    db.prepare(
+      'INSERT INTO entities (id, last_verified_at, last_interaction_at) VALUES (?, ?, ?)'
+    ).run(
       opts.id,
-      opts.verifiedDaysAgo == null ? null : daysAgo(opts.verifiedDaysAgo)
+      opts.verifiedDaysAgo == null ? null : daysAgo(opts.verifiedDaysAgo),
+      opts.interactionDaysAgo == null ? null : daysAgo(opts.interactionDaysAgo)
     );
     db.prepare(
       `INSERT INTO contact_list_cache
-         (id, name, last_interaction_date, primary_email, primary_phone, linkedin_url)
-       VALUES (?, ?, ?, ?, ?, ?)`
+         (id, name, primary_email, primary_phone, linkedin_url)
+       VALUES (?, ?, ?, ?, ?)`
     ).run(
       opts.id,
       opts.name ?? `Contact ${opts.id}`,
-      opts.interactionDaysAgo == null ? null : daysAgo(opts.interactionDaysAgo),
       opts.email ?? null,
       opts.phone ?? null,
       opts.linkedin ?? null
@@ -234,5 +238,24 @@ describe('EngagementSuggestionService', () => {
   it('returns an empty list when there are no candidates', async () => {
     const result = await service.getReconnectSuggestions();
     expect(result).toEqual([]);
+  });
+
+  it('Story 55.5: drives the interaction signal from entities.last_interaction_at (not the dead cache)', async () => {
+    // Interaction-only candidate: NO verification, interaction ONLY on entities.
+    // If the service still read contact_list_cache.last_interaction_date it would
+    // find nothing here (that column no longer exists) and drop the candidate.
+    db.prepare(
+      'INSERT INTO entities (id, last_verified_at, last_interaction_at) VALUES (?, NULL, ?)'
+    ).run('X', daysAgo(200));
+    db.prepare(
+      `INSERT INTO contact_list_cache (id, name, primary_email, primary_phone, linkedin_url)
+       VALUES ('X', 'Xavier', 'x@e.io', NULL, NULL)`
+    ).run();
+
+    const [s] = await service.getReconnectSuggestions();
+    expect(s.contact_id).toBe('X');
+    expect(s.context.recency_source).toBe('interaction');
+    expect(s.context.last_interaction).toBe(daysAgo(200));
+    expect(s.context.days_since_contact).toBe(200);
   });
 });

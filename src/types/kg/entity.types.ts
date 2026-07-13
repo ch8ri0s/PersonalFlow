@@ -77,6 +77,16 @@ export interface Entity {
    * dedicated `markVerified` path, never the generic update allowlist.
    */
   last_verified_at?: string;
+  /**
+   * Story 55.5: timestamp of the most-recent durable interaction (Gmail email /
+   * calendar meeting), denormalized from `contact_interactions`. Maintained by a
+   * single MAX-guarded UPDATE in `ContactInteractionRepository.recordInteraction`
+   * and backed by `idx_entities_last_interaction`. NULL = never interacted
+   * (sorts last). Drives the LIVE `sort=last_interaction` on `kg:entity:getByType`.
+   */
+  last_interaction_at?: string;
+  /** Story 55.5: `interaction_type` of the most-recent interaction (`'email'` / `'meeting'`). */
+  last_interaction_type?: string;
 }
 
 export interface EntityCreateData {

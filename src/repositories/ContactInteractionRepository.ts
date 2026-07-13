@@ -54,7 +54,7 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
       VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(contact_id, source, source_ref) DO NOTHING
     `);
-    stmt.run(
+    const info = stmt.run(
       randomUUID(),
       input.contact_id,
       input.source,
@@ -62,6 +62,32 @@ export class ContactInteractionRepository implements InteractionRecorderLike {
       iso,
       input.source_ref
     );
+
+    // Story 55.5: keep the denormalized `entities.last_interaction_*` (the LIVE
+    // contact-list sort column) current from this single choke point. ONLY bump
+    // when the INSERT actually created a row (`info.changes > 0`). A re-seen
+    // `(contact_id, source, source_ref)` no-ops the INSERT — `contact_interactions`
+    // keeps the FIRST-seen `occurred_at` — so bumping `entities` off `iso` here
+    // (e.g. a calendar meeting rescheduled to a LATER date) would push the
+    // denormalized column PAST the true MAX in `contact_interactions`, diverging
+    // it from its source and desyncing incremental maintenance from a backfill
+    // re-run. Gating on `info.changes` makes both first-write-wins per
+    // (contact, source, source_ref), so `entities` mirrors `contact_interactions`
+    // exactly. The MAX-guard still protects against an out-of-order NEW ref
+    // (a genuinely older interaction seen later). `is_current = 1` skips a
+    // soft-deleted / merged-away contact's dead row. Uses the SAME canonical-UTC
+    // `iso` so the denormalized value matches `getLatestInteraction`. Left
+    // un-caught to stay transaction-participating.
+    if (info.changes > 0) {
+      const bump = this.db.prepare(`
+        UPDATE entities
+        SET last_interaction_at = ?, last_interaction_type = ?
+        WHERE id = ?
+          AND is_current = 1
+          AND (last_interaction_at IS NULL OR last_interaction_at < ?)
+      `);
+      bump.run(iso, input.interaction_type, input.contact_id, iso);
+    }
   }
 
   /**

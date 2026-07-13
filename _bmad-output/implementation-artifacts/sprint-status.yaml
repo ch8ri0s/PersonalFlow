@@ -522,7 +522,7 @@ development_status:
   55-3-staleness-everywhere-it-matters: review # Option A (live path) chosen by user; implemented + shipped to PR #624
 
   55-4-interaction-timestamps-from-gmail-and-calendar: review
-  55-5-sort-by-last-interaction-becomes-real: ready-for-dev # unblocked: apply the same Option A (live-path) approach as 55-3 to last_interaction_date
+  55-5-sort-by-last-interaction-becomes-real: review # Option A (live path) implemented + shipped to PR #624
 
   55-6-job-change-hints-from-email-domains: review # v1 shipped (PR #624); heuristic efficacy needs a product decision — see spec Residual risks + deferred-work.md
 

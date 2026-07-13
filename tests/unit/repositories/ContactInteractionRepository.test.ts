@@ -50,7 +50,12 @@ describe('ContactInteractionRepository', () => {
     rawDb = new Database(':memory:');
     // Mirror migration 20260713010000-add-contact-interactions.
     rawDb.exec(`
-      CREATE TABLE entities (id TEXT PRIMARY KEY);
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        is_current INTEGER NOT NULL DEFAULT 1,
+        last_interaction_at TEXT,
+        last_interaction_type TEXT
+      );
       CREATE TABLE contact_interactions (
         id               TEXT PRIMARY KEY,
         contact_id       TEXT NOT NULL,
@@ -261,6 +266,143 @@ describe('ContactInteractionRepository', () => {
       });
       expect(repo.getLatestInteraction('c1')).toBeNull();
       expect(repo.getLatestInteraction('c2')).not.toBeNull();
+    });
+  });
+
+  /**
+   * Story 55.5: the same choke point denormalizes the most-recent interaction
+   * onto `entities.last_interaction_at`/`_type` (the LIVE contact-list sort
+   * column) with a MAX-guarded UPDATE using the canonical-UTC `iso`.
+   */
+  describe('entities.last_interaction_* denormalization (Story 55.5)', () => {
+    const readEntity = (id: string) =>
+      rawDb
+        .prepare(
+          'SELECT last_interaction_at, last_interaction_type FROM entities WHERE id = ?'
+        )
+        .get(id) as {
+        last_interaction_at: string | null;
+        last_interaction_type: string | null;
+      };
+
+    it('sets last_interaction_at/_type on first record (canonical UTC)', () => {
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+      expect(readEntity('c1')).toEqual({
+        last_interaction_at: '2026-06-01T00:00:00.000Z',
+        last_interaction_type: 'email',
+      });
+    });
+
+    it('a NEWER interaction bumps the denormalized value (and its type)', () => {
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'calendar',
+        interaction_type: 'meeting',
+        occurred_at: '2026-08-15T09:00:00.000Z',
+        source_ref: 'evt-9',
+      });
+      expect(readEntity('c1')).toEqual({
+        last_interaction_at: '2026-08-15T09:00:00.000Z',
+        last_interaction_type: 'meeting',
+      });
+    });
+
+    it('an OLDER interaction does NOT move the value backwards (MAX-guard)', () => {
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'calendar',
+        interaction_type: 'meeting',
+        occurred_at: '2026-08-15T09:00:00.000Z',
+        source_ref: 'evt-9',
+      });
+      // Older email arrives after — must be ignored by the denormalized column.
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+      expect(readEntity('c1')).toEqual({
+        last_interaction_at: '2026-08-15T09:00:00.000Z',
+        last_interaction_type: 'meeting',
+      });
+    });
+
+    it('re-processing an already-seen ref with a strictly-NEWER occurred_at does NOT bump entities (no divergence from contact_interactions)', () => {
+      const input = {
+        contact_id: 'c1',
+        source: 'calendar',
+        interaction_type: 'meeting',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'evt-9',
+      };
+      repo.recordInteraction(input);
+      // A calendar meeting rescheduled to a LATER date re-arrives under the SAME
+      // (contact, source, source_ref). The INSERT is a no-op (DO NOTHING keeps
+      // the FIRST-seen occurred_at in contact_interactions), so the entities
+      // bump MUST also be a no-op — otherwise entities.last_interaction_at would
+      // be pushed past the true MAX in contact_interactions and a backfill
+      // re-run would reset it. entities must mirror contact_interactions exactly.
+      repo.recordInteraction({
+        ...input,
+        occurred_at: '2026-09-09T00:00:00.000Z',
+      });
+
+      // The denormalized column stays at the first-seen value...
+      expect(readEntity('c1')).toEqual({
+        last_interaction_at: '2026-06-01T00:00:00.000Z',
+        last_interaction_type: 'meeting',
+      });
+      // ...and equals what contact_interactions actually holds (no divergence).
+      expect(repo.getLatestInteraction('c1')?.occurred_at).toBe(
+        '2026-06-01T00:00:00.000Z'
+      );
+    });
+
+    it('never bumps a soft-deleted / merged-away contact (is_current = 0 guard)', () => {
+      rawDb.prepare(`UPDATE entities SET is_current = 0 WHERE id = 'c1'`).run();
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+      // The interaction row is still recorded (audit trail), but the dead
+      // entities row is left untouched.
+      expect(countRows(rawDb)).toBe(1);
+      expect(readEntity('c1')).toEqual({
+        last_interaction_at: null,
+        last_interaction_type: null,
+      });
+    });
+
+    it('leaves other contacts untouched', () => {
+      repo.recordInteraction({
+        contact_id: 'c1',
+        source: 'gmail',
+        interaction_type: 'email',
+        occurred_at: '2026-06-01T00:00:00.000Z',
+        source_ref: 'msg-1',
+      });
+      expect(readEntity('c2')).toEqual({
+        last_interaction_at: null,
+        last_interaction_type: null,
+      });
     });
   });
 });

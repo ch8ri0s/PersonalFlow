@@ -123,6 +123,46 @@ describe('transformEntityToContact', () => {
       expect(contact.lastVerifiedAt).toBeNull();
     });
 
+    it('maps last_interaction_at/_type (audit columns) to camelCase (Story 55.5)', async () => {
+      const entity = {
+        id: 'contact-li',
+        type: 'Contact',
+        name: 'Interacted Ivy',
+        properties: { first_name: 'Ivy', last_name: 'Interacted' },
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-06-01T00:00:00Z',
+        last_interaction_at: '2026-08-15T09:00:00.000Z',
+        last_interaction_type: 'meeting',
+        is_current: 1,
+        confidence: 1.0,
+      } as unknown as Entity;
+
+      const contact = await transformEntityToContact(entity, createMockDb());
+
+      expect(contact.lastInteractionAt).toBe('2026-08-15T09:00:00.000Z');
+      expect(contact.lastInteractionType).toBe('meeting');
+      expect(contact).not.toHaveProperty('last_interaction_at');
+      expect(contact).not.toHaveProperty('last_interaction_type');
+    });
+
+    it('surfaces lastInteractionAt/_type as null when never interacted (Story 55.5)', async () => {
+      const entity: Entity = {
+        id: 'contact-ni',
+        type: 'Contact',
+        name: 'Never Interacted',
+        properties: { first_name: 'Nate' },
+        created_at: '2024-01-01T00:00:00Z',
+        updated_at: '2024-06-01T00:00:00Z',
+        is_current: 1,
+        confidence: 1.0,
+      };
+
+      const contact = await transformEntityToContact(entity, createMockDb());
+
+      expect(contact.lastInteractionAt).toBeNull();
+      expect(contact.lastInteractionType).toBeNull();
+    });
+
     it('should handle missing properties gracefully', async () => {
       const entity: Entity = {
         id: 'contact-456',

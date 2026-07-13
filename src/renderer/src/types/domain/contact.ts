@@ -174,6 +174,14 @@ export interface Contact extends TrackedEntity {
   // Distinct from updatedAt ("last touched") on TrackedEntity.
   lastVerifiedAt?: string | null;
 
+  // Interaction recency (Story 55.5): most-recent durable interaction
+  // (Gmail email / calendar meeting), denormalized from contact_interactions.
+  // null = never interacted (sorts last). `lastInteractionType` is the 55.4
+  // vocabulary ('email' | 'meeting'). Distinct from the legacy `lastInteraction`
+  // object above, which was a placeholder for a never-shipped Notes design.
+  lastInteractionAt?: string | null;
+  lastInteractionType?: string | null;
+
   // Last interaction (Story 3-4)
   lastInteraction?: {
     date: string | null;

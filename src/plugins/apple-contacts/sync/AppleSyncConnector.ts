@@ -184,7 +184,7 @@ function translateEvent(event: AppleChangeHistoryEvent): ConnectorEvent | null {
  * save()/load() through the settings store), forcing an extra, unnecessary
  * full resync the next time the token is reloaded from disk. */
 function normalizeToken(token: string | null | undefined): string | undefined {
-  return token ? token : undefined;
+  return token || undefined;
 }
 
 export class AppleSyncConnector implements SyncConnector {
@@ -315,10 +315,7 @@ export class AppleSyncConnector implements SyncConnector {
    * instance, then serve every later call off the in-memory cache (F1,
    * F1-BOUNDARY). */
   private async ensureIdentMap(): Promise<Map<string, string>> {
-    if (!this.identMapCache) {
-      this.identMapCache = await this.identMapStore.load();
-    }
-    return this.identMapCache;
+    return (this.identMapCache ??= await this.identMapStore.load());
   }
 
   /** Resolve `ident` (the local ident the ENGINE always passes -- it never

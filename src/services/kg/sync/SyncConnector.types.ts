@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Provider-agnostic sync contract (Story 53.1).
+ *
+ * This is the ONLY surface a connector (Apple — Epic 53; Outlook — Epic 54)
+ * implements. It has ZERO implementation imports so the shared engine can
+ * never be dragged behind a plugin/commercial-license boundary (ADR-E2).
+ *
+ * This module is the single public leaf for the sync-core types — consumers
+ * import the specific symbols they need from here (no barrel/index re-export,
+ * per the project's leaf-import rule).
+ *
+ * @module sync/SyncConnector.types
+ */
+
+/**
+ * Opaque provider payload. The engine ONLY hashes it and passes it through —
+ * it never interprets individual fields. Keep it a bag plus a required stable
+ * `ident` (the cross-side identity key both sides agree on).
+ */
+export type RawRecord = {
+  /** Stable per-source identity, shared by both sides for the same item. */
+  ident: string;
+  [key: string]: unknown;
+};
+
+/** The three change kinds a connector delta feed emits. */
+export type ConnectorEventKind = 'created' | 'updated' | 'deleted';
+
+/**
+ * One entry in a connector's change feed. Deletes carry only `ident`
+ * (identifier-only tombstone); creates/updates carry the full `payload`.
+ */
+export interface ConnectorEvent {
+  kind: ConnectorEventKind;
+  ident: string;
+  remoteRef?: string;
+  remoteVersion?: string;
+  /** Present for created/updated, absent for deleted. */
+  payload?: RawRecord;
+}
+
+/**
+ * Optional connector capability flags. Grows in Story 53.3 as the contract
+ * fixtures exercise Graph-delta / Apple-change-history vocabularies.
+ */
+export interface ConnectorCapabilities {
+  /** True when an empty/expired token triggers a full resync feed. */
+  resyncFromEmptyToken?: boolean;
+  // Provider vocabularies (per-folder delta, `@removed`, `410 Gone`, coalesced
+  // add/update/delete, DropEverything, expired-token) are modeled by Story
+  // 53.3's contract fixtures (tests/unit/services/kg/sync/fixtures/), not as
+  // flags here — the engine stays provider-neutral.
+}
+
+/**
+ * The remote side of a two-way sync. A connector translates provider events
+ * into a `ConnectorEvent` stream and applies engine-decided uploads/deletes.
+ * The engine never imports a concrete connector — only this interface.
+ */
+export interface SyncConnector {
+  /** Stable source id (e.g. `apple:<container>`, `outlook:<folder>`). */
+  readonly source: string;
+
+  /**
+   * Drain the changes since the connector's own persisted cursor. The token
+   * is connector-owned state (Open Question 1); in 53.1 the engine passes no
+   * token and the connector resumes from its internal cursor.
+   */
+  listChanges(sinceToken?: string): AsyncIterable<ConnectorEvent>;
+
+  /** Push a local record to the remote; returns the new remote stamps. */
+  upload(
+    ident: string,
+    payload: RawRecord
+  ): Promise<{ remoteRef: string; remoteVersion: string }>;
+
+  /** Propagate a deletion to the remote. */
+  deleteRemote(ident: string): Promise<void>;
+
+  /** The cursor to persist after a successful, non-aborted run. */
+  getNewToken(): string | undefined;
+
+  readonly capabilities?: ConnectorCapabilities;
+}
+
+/** A single local-side record: opaque payload plus an opaque version stamp. */
+export interface LocalRecord {
+  ident: string;
+  /** Opaque local version stamp; MUST change when content changes. */
+  version: string;
+  payload: RawRecord;
+}
+
+/**
+ * The local side of a two-way sync, symmetric to `SyncConnector`. In 53.1
+ * this is an in-memory fake; the real KG-backed implementation lands with the
+ * Apple connector (Story 53.5, Open Question 3).
+ */
+export interface LocalStore {
+  /** Full current local listing (used for presence + StorageEmpty rail). */
+  list(): Promise<LocalRecord[]> | LocalRecord[];
+  /** Read a single local record by ident. */
+  read(
+    ident: string
+  ): Promise<LocalRecord | undefined> | LocalRecord | undefined;
+  /** Create/replace a local record; returns the stored record + new version. */
+  write(input: {
+    ident: string;
+    payload: RawRecord;
+  }): Promise<LocalRecord> | LocalRecord;
+  /** Tombstone (soft-delete) a local record by ident. */
+  tombstone(ident: string): Promise<void> | void;
+}
+
+/**
+ * One row of the `sync_status` base snapshot (FR-AR19 column names, exact).
+ * snake_case: this is the DB-bound shape.
+ */
+export interface SyncStatusRow {
+  source: string;
+  ident: string;
+  remote_ref: string | null;
+  remote_version: string | null;
+  local_version: string | null;
+  content_hash_remote: string | null;
+  content_hash_local: string | null;
+  tombstoned_at: string | null;
+}
+
+/**
+ * Minimal status-persistence surface the engine depends on. The concrete
+ * `SyncStatusRepository` (over IDatabaseAccess) implements it; unit tests
+ * inject an in-memory fake so the engine stays native-module-free (AC11).
+ */
+export interface SyncStatusStore {
+  getBySource(source: string): SyncStatusRow[];
+  getOne(source: string, ident: string): SyncStatusRow | undefined;
+  countBySource(source: string): number;
+  upsert(row: SyncStatusRow): void;
+  tombstone(source: string, ident: string): void;
+  deleteRow(source: string, ident: string): void;
+}
+
+/**
+ * A both-changed-with-divergent-content outcome. Story 53.1 SURFACES this;
+ * Story 53.2 persists it as a conflict row + Review Inbox entry. The shape is
+ * frozen here (Open Question 2) so 53.2 needs no engine change.
+ */
+export interface ConflictOutcome {
+  source: string;
+  ident: string;
+  /** The base snapshot at conflict time (null when the row was brand new). */
+  base: SyncStatusRow | null;
+  local: RawRecord | null;
+  remote: RawRecord | null;
+  localVersion: string | null;
+  remoteVersion: string | null;
+}
+
+/**
+ * Typed StorageEmpty abort (NFR-AR4). When a side that was non-empty in the
+ * base snapshot suddenly lists zero items, the run aborts writing nothing.
+ */
+export interface StorageEmptyAbort {
+  reason: 'storage-empty';
+  source: string;
+  /** The side that went unexpectedly empty. */
+  side: 'remote' | 'local';
+}
+
+/** A per-item failure captured during a run (item retries next run). */
+export interface SyncItemFailure {
+  ident: string;
+  error: string;
+}
+
+/** The summary a completed (or aborted) run returns. */
+export interface SyncRunSummary {
+  source: string;
+  applied: number;
+  conflicts: number;
+  skipped: number;
+  failed: number;
+  /** Non-null only when the StorageEmpty rail tripped (nothing was written). */
+  aborted: StorageEmptyAbort | null;
+  /** Divergent-content conflicts surfaced for Story 53.2. */
+  conflictOutcomes: ConflictOutcome[];
+  /** Per-item failures (isolated; each retries on the next run). */
+  failures: SyncItemFailure[];
+  /**
+   * Connector cursor to persist after a fully successful, non-aborted run
+   * (Open Question 1). `undefined` means the run aborted or had per-item
+   * failures — the connector MUST keep its currently persisted token so the
+   * delta re-delivers and failed items retry.
+   */
+  newToken: string | undefined;
+}
+
+/** Runs a synchronous unit of work inside a transaction boundary (AC8). */
+export type TransactionRunner = <T>(fn: () => T) => T;

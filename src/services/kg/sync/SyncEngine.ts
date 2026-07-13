@@ -1,0 +1,540 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * SyncEngine — the shared, provider-agnostic two-way sync core (Story 53.1).
+ *
+ * One vdirsyncer-style engine that both the Apple (Epic 53) and Outlook
+ * (Epic 54) connectors run on. It decides everything from opaque version
+ * stamps + normalized-content hashes + a `sync_status` base snapshot — NEVER
+ * wall-clock timestamps (NFR-AR3). Connectors only translate provider events
+ * into a `ConnectorEvent` stream and apply engine-decided uploads/deletes.
+ *
+ * Reference algorithm: docs/05-implementation/
+ * 2026-07-02-reference-implementations-contact-sync.md §2. FR-AR19 renames the
+ * per-side status columns (remote_ref / content_hash_* / remote|local_version).
+ *
+ * @module sync/SyncEngine
+ */
+
+import { logger } from '../../../utils/logger';
+import { contentHash, isChanged } from './contentHash';
+import type { SideStamp } from './contentHash';
+import type {
+  ConflictOutcome,
+  ConnectorEvent,
+  LocalRecord,
+  LocalStore,
+  RawRecord,
+  StorageEmptyAbort,
+  SyncConnector,
+  SyncItemFailure,
+  SyncRunSummary,
+  SyncStatusRow,
+  SyncStatusStore,
+  TransactionRunner,
+} from './SyncConnector.types';
+
+/** Current state of one side (remote or local) for a single ident. */
+interface SideState {
+  present: boolean;
+  changed: boolean;
+  contentHash: string | null;
+  version: string | null;
+  payload: RawRecord | null;
+}
+
+/** Remote adds a locator ref on top of the common side state. */
+interface RemoteState extends SideState {
+  ref: string | null;
+}
+
+/** Everything the decision table needs for one ident. */
+interface IdentState {
+  ident: string;
+  base: SyncStatusRow | null;
+  basePresentRemote: boolean;
+  basePresentLocal: boolean;
+  remote: RemoteState;
+  local: SideState;
+}
+
+/** The action the decision table picks for one ident. */
+type Decision =
+  | 'COPY_REMOTE_TO_LOCAL'
+  | 'COPY_LOCAL_TO_REMOTE'
+  | 'DELETE_LOCAL'
+  | 'DELETE_REMOTE'
+  | 'REFRESH'
+  | 'CONFLICT'
+  | 'GC'
+  | 'NONE';
+
+/** Constructor dependencies (options object — never positional). */
+export interface SyncEngineDeps {
+  statusRepo: SyncStatusStore;
+  localStore: LocalStore;
+  /**
+   * Runs a synchronous status mutation inside a per-item transaction (AC8).
+   * Production wires `(fn) => db.withTransaction(fn)`; the default pass-through
+   * keeps unit tests native-module-free.
+   */
+  withTransaction?: TransactionRunner;
+}
+
+/** Byte-stable ident ordering for deterministic runs. */
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function rowsEqual(a: SyncStatusRow, b: SyncStatusRow): boolean {
+  return (
+    a.source === b.source &&
+    a.ident === b.ident &&
+    a.remote_ref === b.remote_ref &&
+    a.remote_version === b.remote_version &&
+    a.local_version === b.local_version &&
+    a.content_hash_remote === b.content_hash_remote &&
+    a.content_hash_local === b.content_hash_local &&
+    a.tombstoned_at === b.tombstoned_at
+  );
+}
+
+export class SyncEngine {
+  private readonly statusRepo: SyncStatusStore;
+  private readonly localStore: LocalStore;
+  private readonly withTransaction: TransactionRunner;
+
+  constructor(deps: SyncEngineDeps) {
+    this.statusRepo = deps.statusRepo;
+    this.localStore = deps.localStore;
+    this.withTransaction = deps.withTransaction ?? ((fn) => fn());
+  }
+
+  /** Run one full two-way reconciliation for a connector's source. */
+  async run(connector: SyncConnector): Promise<SyncRunSummary> {
+    const source = connector.source;
+
+    // Phase 1 — build both current views (read-only; no writes before rail).
+    const baseRows = this.statusRepo.getBySource(source);
+    const baseByIdent = new Map<string, SyncStatusRow>();
+    for (const row of baseRows) baseByIdent.set(row.ident, row);
+
+    const remoteEvents = await drainRemote(connector);
+    const localByIdent = await listLocal(this.localStore);
+
+    const idents = Array.from(
+      new Set<string>([
+        ...baseByIdent.keys(),
+        ...remoteEvents.keys(),
+        ...localByIdent.keys(),
+      ])
+    ).sort(byCodeUnit);
+
+    const states = new Map<string, IdentState>();
+    for (const ident of idents) {
+      states.set(
+        ident,
+        buildIdentState({
+          ident,
+          base: baseByIdent.get(ident) ?? null,
+          event: remoteEvents.get(ident),
+          local: localByIdent.get(ident),
+        })
+      );
+    }
+
+    const summary: SyncRunSummary = {
+      source,
+      applied: 0,
+      conflicts: 0,
+      skipped: 0,
+      failed: 0,
+      aborted: null,
+      conflictOutcomes: [],
+      failures: [],
+      newToken: undefined,
+    };
+
+    // Phase 2 — StorageEmpty rail (AC7). Abort writing nothing when a side
+    // that was non-empty in the base snapshot suddenly lists zero items.
+    const abort = this.checkStorageEmpty(source, baseRows, states);
+    if (abort) {
+      summary.aborted = abort;
+      return summary;
+    }
+
+    // Phase 3/4 — decision table + per-item commit with rollback (AC4/AC8).
+    for (const ident of idents) {
+      const state = states.get(ident)!;
+      try {
+        await this.applyItem(connector, source, state, summary);
+      } catch (error) {
+        summary.failed += 1;
+        const failure: SyncItemFailure = {
+          ident,
+          error: error instanceof Error ? error.message : String(error),
+        };
+        summary.failures.push(failure);
+        logger.error('Sync item failed; will retry next run:', {
+          source,
+          ident,
+          error: failure.error,
+        });
+      }
+    }
+
+    // Advance the connector cursor only after a fully successful, non-aborted
+    // run (Open Q1). Any per-item failure HOLDS the cursor so the delta
+    // re-delivers (idempotently) and the failed items retry next run (AC8);
+    // undefined signals the connector to keep its currently persisted token.
+    summary.newToken =
+      summary.failed === 0 ? connector.getNewToken() : undefined;
+    return summary;
+  }
+
+  /** StorageEmpty rail (NFR-AR4). Returns an abort or null. */
+  private checkStorageEmpty(
+    source: string,
+    baseRows: SyncStatusRow[],
+    states: Map<string, IdentState>
+  ): StorageEmptyAbort | null {
+    if (this.statusRepo.countBySource(source) === 0) return null; // first-ever run
+    const base = countBasePresent(baseRows);
+    const now = countStatesPresent(states);
+    if (base.remote > 0 && now.remote === 0) {
+      return { reason: 'storage-empty', source, side: 'remote' };
+    }
+    if (base.local > 0 && now.local === 0) {
+      return { reason: 'storage-empty', source, side: 'local' };
+    }
+    return null;
+  }
+
+  /** Apply the decision for one ident; caller isolates failures. */
+  private async applyItem(
+    connector: SyncConnector,
+    source: string,
+    state: IdentState,
+    summary: SyncRunSummary
+  ): Promise<void> {
+    const decision = decide(state);
+    const { remote, local, base } = state;
+
+    switch (decision) {
+      case 'COPY_REMOTE_TO_LOCAL': {
+        const written = await this.localStore.write({
+          ident: state.ident,
+          payload: remote.payload!,
+        });
+        const hashLocal = contentHash(written.payload);
+        this.commit(() =>
+          this.statusRepo.upsert({
+            source,
+            ident: state.ident,
+            remote_ref: remote.ref,
+            remote_version: remote.version,
+            local_version: written.version,
+            content_hash_remote: remote.contentHash,
+            content_hash_local: hashLocal,
+            tombstoned_at: null,
+          })
+        );
+        summary.applied += 1;
+        return;
+      }
+      case 'COPY_LOCAL_TO_REMOTE': {
+        const res = await connector.upload(state.ident, local.payload!);
+        this.commit(() =>
+          this.statusRepo.upsert({
+            source,
+            ident: state.ident,
+            remote_ref: res.remoteRef,
+            remote_version: res.remoteVersion,
+            local_version: local.version,
+            content_hash_remote: local.contentHash,
+            content_hash_local: local.contentHash,
+            tombstoned_at: null,
+          })
+        );
+        summary.applied += 1;
+        return;
+      }
+      case 'DELETE_LOCAL': {
+        await this.localStore.tombstone(state.ident);
+        this.commit(() => this.statusRepo.tombstone(source, state.ident));
+        summary.applied += 1;
+        return;
+      }
+      case 'DELETE_REMOTE': {
+        await connector.deleteRemote(state.ident);
+        this.commit(() => this.statusRepo.tombstone(source, state.ident));
+        summary.applied += 1;
+        return;
+      }
+      case 'REFRESH': {
+        const target: SyncStatusRow = {
+          source,
+          ident: state.ident,
+          remote_ref: remote.ref ?? base?.remote_ref ?? null,
+          remote_version: remote.version,
+          local_version: local.version,
+          content_hash_remote: remote.contentHash,
+          content_hash_local: local.contentHash,
+          tombstoned_at: null,
+        };
+        if (!base || !rowsEqual(base, target)) {
+          this.commit(() => this.statusRepo.upsert(target));
+        }
+        summary.skipped += 1;
+        return;
+      }
+      case 'CONFLICT': {
+        const outcome: ConflictOutcome = {
+          source,
+          ident: state.ident,
+          base: base ?? null,
+          local: local.payload,
+          remote: remote.payload,
+          localVersion: local.version,
+          remoteVersion: remote.version,
+        };
+        summary.conflictOutcomes.push(outcome);
+        summary.conflicts += 1;
+        return;
+      }
+      case 'GC': {
+        this.commit(() => this.statusRepo.deleteRow(source, state.ident));
+        summary.skipped += 1;
+        return;
+      }
+      case 'NONE':
+      default: {
+        summary.skipped += 1;
+        return;
+      }
+    }
+  }
+
+  /** Run a synchronous status mutation inside its own transaction (AC8). */
+  private commit(fn: () => void): void {
+    this.withTransaction(fn);
+  }
+}
+
+/** Coalesce a connector's delta feed into a per-ident map (last event wins). */
+async function drainRemote(
+  connector: SyncConnector
+): Promise<Map<string, ConnectorEvent>> {
+  const events = new Map<string, ConnectorEvent>();
+  for await (const event of connector.listChanges()) {
+    events.set(event.ident, event);
+  }
+  return events;
+}
+
+/** Materialize the full local listing into a per-ident map. */
+async function listLocal(
+  localStore: LocalStore
+): Promise<Map<string, LocalRecord>> {
+  const records = await localStore.list();
+  const map = new Map<string, LocalRecord>();
+  for (const record of records) map.set(record.ident, record);
+  return map;
+}
+
+interface BuildArgs {
+  ident: string;
+  base: SyncStatusRow | null;
+  event: ConnectorEvent | undefined;
+  local: LocalRecord | undefined;
+}
+
+/** Compute the remote + local side states for one ident against the base. */
+function buildIdentState(args: BuildArgs): IdentState {
+  const { ident, base, event, local } = args;
+
+  const basePresentRemote =
+    base !== null &&
+    base.tombstoned_at === null &&
+    base.remote_version !== null;
+  const basePresentLocal =
+    base !== null && base.tombstoned_at === null && base.local_version !== null;
+
+  const remote = buildRemoteState({ base, event, basePresentRemote });
+  const localState = buildLocalState({ base, local, basePresentLocal });
+
+  return {
+    ident,
+    base,
+    basePresentRemote,
+    basePresentLocal,
+    remote,
+    local: localState,
+  };
+}
+
+/** Base remote stamp, or null when the base is absent/tombstoned (new item). */
+function baseRemoteStamp(base: SyncStatusRow | null): SideStamp | null {
+  if (base?.tombstoned_at !== null) return null;
+  return {
+    version: base.remote_version,
+    contentHash: base.content_hash_remote,
+  };
+}
+
+/** Base local stamp, or null when the base is absent/tombstoned (new item). */
+function baseLocalStamp(base: SyncStatusRow | null): SideStamp | null {
+  if (base?.tombstoned_at !== null) return null;
+  return { version: base.local_version, contentHash: base.content_hash_local };
+}
+
+/** Remote side state for a created/updated event carrying a payload. */
+function remoteFromEvent(
+  event: ConnectorEvent,
+  base: SyncStatusRow | null
+): RemoteState {
+  const payload = event.payload ?? { ident: event.ident };
+  const hash = contentHash(payload);
+  const version = event.remoteVersion ?? null;
+  return {
+    present: true,
+    changed: isChanged(baseRemoteStamp(base), { version, contentHash: hash }),
+    contentHash: hash,
+    version,
+    ref: event.remoteRef ?? base?.remote_ref ?? null,
+    payload,
+  };
+}
+
+function buildRemoteState(args: {
+  base: SyncStatusRow | null;
+  event: ConnectorEvent | undefined;
+  basePresentRemote: boolean;
+}): RemoteState {
+  const { base, event, basePresentRemote } = args;
+
+  if (event?.kind === 'deleted') {
+    return {
+      present: false,
+      changed: basePresentRemote, // a delete is a change iff it was present
+      contentHash: null,
+      version: null,
+      ref: null,
+      payload: null,
+    };
+  }
+
+  if (event) return remoteFromEvent(event, base);
+
+  // No event: the remote side equals the base snapshot (unchanged).
+  return {
+    present: basePresentRemote,
+    changed: false,
+    contentHash: base?.content_hash_remote ?? null,
+    version: base?.remote_version ?? null,
+    ref: base?.remote_ref ?? null,
+    payload: null,
+  };
+}
+
+function buildLocalState(args: {
+  base: SyncStatusRow | null;
+  local: LocalRecord | undefined;
+  basePresentLocal: boolean;
+}): SideState {
+  const { base, local, basePresentLocal } = args;
+
+  if (local) {
+    const hash = contentHash(local.payload);
+    const version = local.version ?? null;
+    return {
+      present: true,
+      changed: isChanged(baseLocalStamp(base), { version, contentHash: hash }),
+      contentHash: hash,
+      version,
+      payload: local.payload,
+    };
+  }
+
+  // Absent now: a change iff it was present in the base snapshot (deletion).
+  return {
+    present: false,
+    changed: basePresentLocal,
+    contentHash: null,
+    version: null,
+    payload: null,
+  };
+}
+
+/** Count base rows present per side (tombstoned rows count as absent). */
+function countBasePresent(rows: SyncStatusRow[]): {
+  remote: number;
+  local: number;
+} {
+  let remote = 0;
+  let local = 0;
+  for (const row of rows) {
+    if (row.tombstoned_at !== null) continue;
+    if (row.remote_version !== null) remote += 1;
+    if (row.local_version !== null) local += 1;
+  }
+  return { remote, local };
+}
+
+/** Count currently-present items per side across all ident states. */
+function countStatesPresent(states: Map<string, IdentState>): {
+  remote: number;
+  local: number;
+} {
+  let remote = 0;
+  let local = 0;
+  for (const state of states.values()) {
+    if (state.remote.present) remote += 1;
+    if (state.local.present) local += 1;
+  }
+  return { remote, local };
+}
+
+/** Remote present, local absent (deleted or never seeded). */
+function decideRemoteOnly(state: IdentState): Decision {
+  if (state.remote.changed) return 'COPY_REMOTE_TO_LOCAL'; // modified beats stale delete
+  if (state.basePresentLocal) return 'DELETE_REMOTE'; // propagate local deletion
+  // Remote present-but-unchanged with no local ever recorded: the payload is
+  // NOT in hand this run (the change is not in the delta), so we cannot seed
+  // the local side. Leave it for a run that carries the payload. (Unreachable
+  // via the engine's own writes, which always set both version stamps.)
+  return 'NONE';
+}
+
+/** Local present, remote absent (deleted or never seeded). */
+function decideLocalOnly(state: IdentState): Decision {
+  if (state.local.changed) return 'COPY_LOCAL_TO_REMOTE'; // resurrection
+  if (state.basePresentRemote) return 'DELETE_LOCAL'; // propagate remote deletion
+  return 'COPY_LOCAL_TO_REMOTE'; // local-only item — seed remote
+}
+
+/** Both sides present now. */
+function decideBothPresent(state: IdentState): Decision {
+  const { remote, local } = state;
+  if (!remote.changed && !local.changed) return 'REFRESH';
+  if (remote.changed && !local.changed) return 'COPY_REMOTE_TO_LOCAL';
+  if (!remote.changed && local.changed) return 'COPY_LOCAL_TO_REMOTE';
+  // Both changed: converged content is a no-op; divergent content conflicts.
+  if (remote.contentHash === local.contentHash) return 'REFRESH';
+  return 'CONFLICT';
+}
+
+/**
+ * The complete vdirsyncer decision table (AC4). A = remote, B = local.
+ * Pure: decides purely from presence + version/content-hash comparison,
+ * never from a wall clock (AC9). Split by presence quadrant to keep each
+ * function within the cyclomatic-complexity budget.
+ */
+function decide(state: IdentState): Decision {
+  const { remote, local, base } = state;
+  if (remote.present && local.present) return decideBothPresent(state);
+  if (remote.present) return decideRemoteOnly(state);
+  if (local.present) return decideLocalOnly(state);
+  return base ? 'GC' : 'NONE'; // both absent
+}

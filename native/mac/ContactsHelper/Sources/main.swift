@@ -682,9 +682,18 @@ func handleGetChanges(_ req: Request) {
 /// bridge/tests can assert on.
 struct ChangeHistoryEvent: Codable {
     let type: String
-    let contact_id: String?
+    let contactId: String?
     let contact: ContactRecord?
-    let container_id: String?
+    let containerId: String?
+
+    // Wire keys stay snake_case (JSON-RPC contract shared with the Node
+    // bridge / 53.3 fixtures); Swift properties are camelCase (S115).
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case contactId = "contact_id"
+        case contact
+        case containerId = "container_id"
+    }
 }
 
 /// P4 sentinel: marks an add/update event whose container id could not be
@@ -696,7 +705,13 @@ let unresolvedContainerId = "__container_unresolved__"
 
 struct ChangeHistoryResult: Codable {
     let events: [ChangeHistoryEvent]
-    let new_token: String?
+    let newToken: String?
+
+    // Wire key stays snake_case (JSON-RPC contract with the Node bridge).
+    private enum CodingKeys: String, CodingKey {
+        case events
+        case newToken = "new_token"
+    }
 }
 
 struct Ack: Codable {
@@ -879,20 +894,20 @@ func handleGetChangeHistory(_ req: Request) {
             let containerId = addEvent.containerIdentifier
                 ?? containerLookup.containerId(forContactIdentifier: contact.identifier)
                 ?? unresolvedContainerId
-            events.append(ChangeHistoryEvent(type: "add", contact_id: contact.identifier, contact: cnToRecord(contact), container_id: containerId))
+            events.append(ChangeHistoryEvent(type: "add", contactId: contact.identifier, contact: cnToRecord(contact), containerId: containerId))
         } else if let updateEvent = item as? CNChangeHistoryUpdateContactEvent {
             let contact = updateEvent.contact
             let containerId = containerLookup.containerId(forContactIdentifier: contact.identifier) ?? unresolvedContainerId
-            events.append(ChangeHistoryEvent(type: "update", contact_id: contact.identifier, contact: cnToRecord(contact), container_id: containerId))
+            events.append(ChangeHistoryEvent(type: "update", contactId: contact.identifier, contact: cnToRecord(contact), containerId: containerId))
         } else if let deleteEvent = item as? CNChangeHistoryDeleteContactEvent {
-            events.append(ChangeHistoryEvent(type: "delete", contact_id: deleteEvent.contactIdentifier, contact: nil, container_id: nil))
+            events.append(ChangeHistoryEvent(type: "delete", contactId: deleteEvent.contactIdentifier, contact: nil, containerId: nil))
         } else if item is CNChangeHistoryDropEverythingEvent {
-            events.append(ChangeHistoryEvent(type: "dropEverything", contact_id: nil, contact: nil, container_id: nil))
+            events.append(ChangeHistoryEvent(type: "dropEverything", contactId: nil, contact: nil, containerId: nil))
         } else {
             // Group/subgroup change-history events (add/update/delete group,
             // member add/remove, subgroup add/remove) -- surfaced as a single
             // "group" type per AC2; downstream (53.5) may ignore them.
-            events.append(ChangeHistoryEvent(type: "group", contact_id: nil, contact: nil, container_id: nil))
+            events.append(ChangeHistoryEvent(type: "group", contactId: nil, contact: nil, containerId: nil))
         }
     }
 
@@ -913,7 +928,7 @@ func handleGetChangeHistory(_ req: Request) {
     }
 
     log("getChangeHistory: fetch returned \(events.count) events (token \(startingToken == nil ? "empty" : "present"))")
-    let result = ChangeHistoryResult(events: events, new_token: newTokenB64)
+    let result = ChangeHistoryResult(events: events, newToken: newTokenB64)
     writeJSON(Response(id: req.id, success: true, data: result, error: nil))
 }
 
@@ -977,7 +992,11 @@ var notificationRunLoopThread: Thread?
 func ensureNotificationRunLoopIsRunning() {
     guard notificationRunLoopThread == nil else { return } // idempotent
     let thread = Thread {
-        let keepAlive = Timer(timeInterval: 3600, repeats: true) { _ in }
+        let keepAlive = Timer(timeInterval: 3600, repeats: true) { _ in
+            // Intentionally empty: this timer never does work — it exists only
+            // to give RunLoop.run() a persistent input source so the thread's
+            // run loop stays alive to service the CNContactStoreDidChange observer.
+        }
         RunLoop.current.add(keepAlive, forMode: .default)
         RunLoop.current.run()
     }

@@ -183,6 +183,18 @@ export const ContactsPage: React.FC = () => {
       })
     : null;
 
+  // In text-search mode the table renders in-memory results, so server-side
+  // pagination/sort are disabled (props omitted). Collapsing these into one
+  // object keeps the JSX flat (one branch instead of four ternaries).
+  const serverTableProps = isSearchActive
+    ? {}
+    : {
+        totalContacts: contactsLogic.totalContacts,
+        serverPagination: contactsLogic.pagination,
+        onServerPaginationChange: contactsLogic.setPagination,
+        onSortChange: handleSortChange,
+      };
+
   if (loading && !contacts?.length) {
     return (
       <div
@@ -253,15 +265,15 @@ export const ContactsPage: React.FC = () => {
               searchQuery={searchQuery}
               onCreateContact={handleCreateFromSearch}
               onClearSearch={clearSearch}
-              noResultsMessage={
-                t('accessibility.noResultsFound') || 'No results found'
-              }
-              clearSearchLabel={
-                t('accessibility.clearSearch') || 'Clear search'
-              }
-              createContactLabel={
-                t('accessibility.createAsNewContact') || 'Create as new contact'
-              }
+              noResultsMessage={t('accessibility.noResultsFound', {
+                defaultValue: 'No results found',
+              })}
+              clearSearchLabel={t('accessibility.clearSearch', {
+                defaultValue: 'Clear search',
+              })}
+              createContactLabel={t('accessibility.createAsNewContact', {
+                defaultValue: 'Create as new contact',
+              })}
             />
           ) : (
             <VirtualizedContactTable
@@ -272,16 +284,7 @@ export const ContactsPage: React.FC = () => {
               isLoading={isLoadingContacts}
               error={localError}
               highlightMap={searchHighlightMap}
-              totalContacts={
-                isSearchActive ? undefined : contactsLogic.totalContacts
-              }
-              serverPagination={
-                isSearchActive ? undefined : contactsLogic.pagination
-              }
-              onServerPaginationChange={
-                isSearchActive ? undefined : contactsLogic.setPagination
-              }
-              onSortChange={isSearchActive ? undefined : handleSortChange}
+              {...serverTableProps}
               onSelectedIdsChange={setSelectedContactIds}
               data-testid="page-contacts-table"
             />

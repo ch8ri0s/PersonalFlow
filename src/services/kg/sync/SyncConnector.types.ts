@@ -41,14 +41,15 @@ export interface ConnectorEvent {
 }
 
 /**
- * Optional connector capability flags. Grows in Story 53.3 as the contract
- * fixtures exercise Graph-delta / Apple-change-history vocabularies.
+ * Optional connector capability flags. Per-folder delta, `@removed`,
+ * `410 Gone`, coalesced add/update/delete, DropEverything, and
+ * expired-token surfaces are modeled by the provider contract fixtures
+ * (Story 53.3, `tests/unit/services/kg/sync/fixtures/`) and the
+ * `SyncConnector.isFullResync()` seam -- no capability flag needed for them.
  */
 export interface ConnectorCapabilities {
   /** True when an empty/expired token triggers a full resync feed. */
   resyncFromEmptyToken?: boolean;
-  // TODO(53.3): per-folder delta, `@removed`, `410 Gone`, coalesced
-  // add/update/delete, DropEverything, expired-token surfaces.
 }
 
 /**
@@ -78,6 +79,26 @@ export interface SyncConnector {
 
   /** The cursor to persist after a successful, non-aborted run. */
   getNewToken(): string | undefined;
+
+  /**
+   * Provider-neutral resync seam (Story 53.3 AC4/AC5, ADR-E2). Read AFTER
+   * draining `listChanges()`, mirroring `getNewToken()`. Return `true` when
+   * the just-drained stream is an authoritative FULL enumeration -- Graph
+   * `410 Gone`/`syncStateNotFound` mid-stream resuming from an empty token,
+   * Apple `DropEverythingEvent` / `changeHistoryExpired` /
+   * `changeHistoryInvalidAnchor` -- rather than an incremental delta.
+   *
+   * When `true`, the engine treats the absence of an event for a
+   * previously-synced (`remote` side present in the base snapshot) ident as
+   * an authoritative "gone" signal (guarded mark-and-sweep) instead of
+   * "unchanged since last run", and the StorageEmpty rail (NFR-AR4) does not
+   * treat the resulting sweep as the storage-empty glitch it otherwise
+   * guards against. Optional; connectors that don't implement it (53.1/53.2
+   * fakes) are treated as always-incremental -- existing behavior is
+   * unchanged. Never provider-specific: both Graph and Apple connectors
+   * report through this single boolean.
+   */
+  isFullResync?(): boolean;
 
   readonly capabilities?: ConnectorCapabilities;
 }

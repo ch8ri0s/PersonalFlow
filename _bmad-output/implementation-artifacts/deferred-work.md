@@ -98,3 +98,11 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
   summary: tests/setup/i18n-setup.ts's provenance block sits as a sibling of translation instead of nested inside it, so any test rendering SourceProvenanceBadge/PreAuditMarker with real i18n gets raw keys instead of translated text.
   evidence: Pre-existing Epic 39 bug, not caused by this story -- confirmed by diffing against the unmodified 53.1 baseline. Only the new syncConflicts.\* fixture keys added by this story were placed correctly (nested inside translation); the pre-existing provenance block's placement was deliberately left untouched to keep this PR's diff scoped to Story 53.2.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
+  summary: SyncEngine trusts the `isFullResync` signal unconditionally — a connector reporting a full resync while transiently returning zero remote items would mass-sweep/tombstone every previously-synced ident with the StorageEmpty rail intentionally disabled.
+  evidence: Story 53.3 Edge Case Hunter finding #1. AC5 deliberately disables the StorageEmpty abort under `isFullResync`; there is no secondary guard (e.g. a connector `confirmsGenuineEmpty()` capability, or a "base was large but resync returned empty → require confirmation" heuristic). Out of 53.3's spec'd scope (resync is authoritative by design) but a real data-loss vector against a mis-behaving/flaky connector — worth a small provider-neutral hardening story before Epic 54 ships a real connector.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
+  summary: FakeAppleChangeHistoryConnector does not re-enter full_sync when a persisted token is empty/undefined on the next run — the reference doc's "empty token -> full enumeration" invariant is only modeled via explicit dropEverything()/expireToken(), not via an organically-empty persisted token round-trip.
+  evidence: Story 53.3 Edge Case Hunter finding #5. Minor fixture-fidelity gap; the real Apple bridge treats an empty anchor as full_sync. Story 53.5's real connector should assert this round-trip directly.

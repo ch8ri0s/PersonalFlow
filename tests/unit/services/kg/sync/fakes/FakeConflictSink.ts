@@ -48,4 +48,22 @@ export class FakeConflictSink implements ConflictSink {
       !this.superseded.has(key(source, ident))
     );
   }
+
+  /**
+   * Count of currently-open (never-superseded) conflicts for a source
+   * (AC6: exactly ONE open conflict under provider replay, not N). This is
+   * the real invariant a review must check -- `recordCalls.length` is the
+   * WRONG signal: a real sink that INSERTs a new row per `record()` call
+   * would pass a `recordCalls`-length assertion while producing the N
+   * duplicate open rows AC6 forbids. `countOpen` reflects the actual
+   * open-row count the way a real repository's `WHERE status = 'open'`
+   * query would.
+   */
+  countOpen(source: string): number {
+    let count = 0;
+    for (const [k, outcome] of this.open) {
+      if (outcome.source === source && !this.superseded.has(k)) count += 1;
+    }
+    return count;
+  }
 }

@@ -1,6 +1,14 @@
+---
+status: done
+baseline_revision: 29c43d9e9c2a16a021f610e84630faa451e556c0
+review_loop_iteration: 0
+followup_review_recommended: true
+---
+
 # Story 53.3: Provider Contract Fixtures — Engine Proven Against Both Shapes
 
-Status: ready-for-dev
+Status: Done
+baseline_revision: 29c43d9e9c2a16a021f610e84630faa451e556c0
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -34,27 +42,27 @@ so that Epic 54 never needs to reopen core files.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Graph-delta fixture** (AC: 1, 3, 4, 5, 6)
-  - [ ] 1.1 `tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts` implementing `SyncConnector`. Model per-folder deltas (multiple logical folders → merged `ident` stream), paged `nextLink` walking, duplicate/replayed entities, `@removed` tombstones, and a mid-stream `410` that resets to an empty token. Provide a fluent script API (`.folder('a').page([...]).removed(id).throw410After(n)`).
-  - [ ] 1.2 Translate Graph shapes into `ConnectorEvent` (`kind`, `ident`, `remoteRef`, `remoteVersion`, `payload`) — deletes carry only `ident`.
+- [x] **Task 1 — Graph-delta fixture** (AC: 1, 3, 4, 5, 6)
+  - [x] 1.1 `tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts` implementing `SyncConnector`. Model per-folder deltas (multiple logical folders → merged `ident` stream), paged `nextLink` walking, duplicate/replayed entities, `@removed` tombstones, and a mid-stream `410` that resets to an empty token. Provide a fluent script API (`.folder('a').page([...]).removed(id).throw410After(n)`).
+  - [x] 1.2 Translate Graph shapes into `ConnectorEvent` (`kind`, `ident`, `remoteRef`, `remoteVersion`, `payload`) — deletes carry only `ident`.
 
-- [ ] **Task 2 — Apple change-history fixture** (AC: 2, 3, 4, 5, 6)
-  - [ ] 2.1 `tests/unit/services/kg/sync/fixtures/FakeAppleChangeHistoryConnector.ts` implementing `SyncConnector`. Model coalesced add/update/delete events, identifier-only delete tombstones, `DropEverythingEvent` (empty/expired token → full enumeration), and `changeHistoryExpired`/`invalidAnchor` errors. Emit `{ events[], newToken }` and translate into `ConnectorEvent`.
-  - [ ] 2.2 Mirror the real bridge output shape (`ChangeEvent { type: 'add'|'update'|'delete', contact_id, contact }` from `native/mac/ContactsHelper/Sources/main.swift`) so the fixture is faithful to what 53.5 will actually receive.
+- [x] **Task 2 — Apple change-history fixture** (AC: 2, 3, 4, 5, 6)
+  - [x] 2.1 `tests/unit/services/kg/sync/fixtures/FakeAppleChangeHistoryConnector.ts` implementing `SyncConnector`. Model coalesced add/update/delete events, identifier-only delete tombstones, `DropEverythingEvent` (empty/expired token → full enumeration), and `changeHistoryExpired`/`invalidAnchor` errors. Emit `{ events[], newToken }` and translate into `ConnectorEvent`.
+  - [x] 2.2 Mirror the real bridge output shape (`ChangeEvent { type: 'add'|'update'|'delete', contact_id, contact }` from `native/mac/ContactsHelper/Sources/main.swift`) so the fixture is faithful to what 53.5 will actually receive.
 
-- [ ] **Task 3 — Scenario matrix tests** (AC: 3, 4, 5, 6, 7)
-  - [ ] 3.1 `tests/unit/services/kg/sync/contract/graph-delta.contract.test.ts` — replays, tombstone propagation, `410` mid-stream → resync, resync produces zero duplicates / zero data loss, StorageEmpty distinction, one-conflict-under-replay.
-  - [ ] 3.2 `tests/unit/services/kg/sync/contract/apple-change-history.contract.test.ts` — coalesced events, identifier-only deletes, `DropEverything` → full enumeration, expired token → resync, zero-dup/zero-loss, StorageEmpty distinction, one-conflict-under-replay.
-  - [ ] 3.3 `tests/unit/services/kg/sync/contract/resync-first.contract.test.ts` — assert initial == post-410 == post-drop take the same reconciliation branch (shared spy).
-  - [ ] 3.4 Preserve local-only KG data across resync (guarded mark-and-sweep, not wipe): seed a local-only item with no remote counterpart; assert it survives a resync.
+- [x] **Task 3 — Scenario matrix tests** (AC: 3, 4, 5, 6, 7)
+  - [x] 3.1 `tests/unit/services/kg/sync/contract/graph-delta.contract.test.ts` — replays, tombstone propagation, `410` mid-stream → resync, resync produces zero duplicates / zero data loss, StorageEmpty distinction, one-conflict-under-replay.
+  - [x] 3.2 `tests/unit/services/kg/sync/contract/apple-change-history.contract.test.ts` — coalesced events, identifier-only deletes, `DropEverything` → full enumeration, expired token → resync, zero-dup/zero-loss, StorageEmpty distinction, one-conflict-under-replay.
+  - [x] 3.3 `tests/unit/services/kg/sync/contract/resync-first.contract.test.ts` — assert initial == post-410 == post-drop take the same reconciliation branch (shared spy).
+  - [x] 3.4 Preserve local-only KG data across resync (guarded mark-and-sweep, not wipe): seed a local-only item with no remote counterpart; assert it survives a resync.
 
-- [ ] **Task 4 — Engine adjustments the fixtures expose** (AC: 4, 5)
-  - [ ] 4.1 If AC4 (single reconciliation path) or AC5 (resync vs StorageEmpty) reveals the engine can't satisfy the contract, make the **minimal provider-agnostic** change to `SyncEngine.ts` (e.g. accept a `resyncSignal`/`dropEverything` flag on the event stream). Keep it provider-neutral — this is exactly the "find it now" purpose of ADR-E2.
-  - [ ] 4.2 Any engine change ships with its own unit test and is reflected back into the generic 53.1 fakes.
+- [x] **Task 4 — Engine adjustments the fixtures expose** (AC: 4, 5)
+  - [x] 4.1 If AC4 (single reconciliation path) or AC5 (resync vs StorageEmpty) reveals the engine can't satisfy the contract, make the **minimal provider-agnostic** change to `SyncEngine.ts` (e.g. accept a `resyncSignal`/`dropEverything` flag on the event stream). Keep it provider-neutral — this is exactly the "find it now" purpose of ADR-E2.
+  - [x] 4.2 Any engine change ships with its own unit test and is reflected back into the generic 53.1 fakes.
 
-- [ ] **Task 5 — Contract documentation pointer** (AC: 8)
-  - [ ] 5.1 Header docblock on each fixture: "Provider contract fixture (ADR-E2). Real connectors (Apple 53.5, Outlook Epic 54) must pass this scenario matrix without modifying SyncEngine.ts."
-  - [ ] 5.2 One-line pointer comment in `src/services/kg/sync/SyncEngine.ts` referencing the contract test directory. Do NOT create new markdown docs proactively (project guideline) — a code comment suffices.
+- [x] **Task 5 — Contract documentation pointer** (AC: 8)
+  - [x] 5.1 Header docblock on each fixture: "Provider contract fixture (ADR-E2). Real connectors (Apple 53.5, Outlook Epic 54) must pass this scenario matrix without modifying SyncEngine.ts."
+  - [x] 5.2 One-line pointer comment in `src/services/kg/sync/SyncEngine.ts` referencing the contract test directory. Do NOT create new markdown docs proactively (project guideline) — a code comment suffices.
 
 ## Dev Notes
 
@@ -124,6 +132,9 @@ Files to UPDATE (only if the contract exposes a gap):
 ## Open Questions for Architect (resolve before merging the story PR)
 
 1. **Resync signal representation.** If AC4/AC5 require an engine seam, should "this is a resync / drop-everything, full enumeration follows" be (a) a flag on the event stream, (b) a connector capability + a sentinel event, or (c) inferred from an empty starting token? (Recommended: an explicit `dropEverything` sentinel event in the stream — matches both Apple `DropEverythingEvent` and Graph `410`-then-empty-token, keeps the engine provider-neutral.)
+
+   **Resolved (review pass, post-AC1-AC6 hardening):** option (a), implemented as `SyncConnector.isFullResync(): boolean` (`src/services/kg/sync/SyncConnector.types.ts`), not a sentinel event. Both Graph `410 Gone`/`syncStateNotFound` and Apple `changeHistoryExpired`/`changeHistoryInvalidAnchor`/`DropEverythingEvent` are modeled uniformly as: the connector THROWS (or, for Apple `DropEverything`, silently switches mode) out of/around `listChanges()`, the caller RE-RUNS the engine, and `isFullResync()` reports `true` on that re-run — initial sync and resync are the SAME code path (no separate "reimport" branch), confirmed by `tests/unit/services/kg/sync/contract/resync-first.contract.test.ts`'s non-trivial three-trigger equivalence test (initial empty-token / post-410 / post-DropEverything all produce an identical reconciliation trace, including the guarded sweep of an omitted item). This is documented in both fixtures' docblocks (`FakeGraphDeltaConnector.ts`, `FakeAppleChangeHistoryConnector.ts`) as the recovery contract Story 53.5/Epic 54's real connectors must follow.
+
 2. **Blocking-suite runtime budget.** The scenario matrix is large; confirm these belong in the unit blocking suite vs. a tagged integration project (`vitest` named-project includes — MEMORY.md). (Recommended: unit blocking; they are pure and fast.)
 3. **Folder merging semantics for Graph.** Confirm the engine treats per-folder deltas as one flat `(source, ident)` space (folder id folded into `remoteRef`) rather than per-folder status partitions — this affects how Epic 54 persists `deltaLink` per folder. (Recommended: flat ident space; folder is connector-side bookkeeping.)
 
@@ -131,10 +142,79 @@ Files to UPDATE (only if the contract exposes a gap):
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-sonnet-5 (via personalflow-backend)
 
 ### Debug Log References
 
+- `npx vitest run tests/unit/services/kg/sync` — 14 test files / 94 tests passed (see Completion Notes).
+- `npx tsc --noEmit -p tsconfig.json` — no errors.
+- `npx eslint src/services/kg/sync --max-warnings=0` — clean (note: `tests/` is globally ignored by `eslint.config.js`'s `ignores` list, so the fixtures/contract tests are not separately lintable; ran anyway on the untouched `src/services/kg/sync` scope to confirm no regressions).
+
 ### Completion Notes List
 
+- Task 4 (the `isFullResync()` provider-neutral seam on `SyncConnector`/`SyncEngine`) was already complete in the working tree before this pass (per the story brief); it was left untouched and reused as-is — no additional engine changes were needed. The fixtures/contract-test matrix confirmed the existing seam is sufficient for both provider shapes (AC4/AC5) without any Graph- or Apple-specific engine branching.
+- `FakeGraphDeltaConnector` (Task 1): fluent `.folder(name).page(entries).removed(id).throw410After(n).finalToken(token)` API. Starts in full-resync mode (mirrors "initial sync == resync with empty deltaLink"). Maintains a `remoteTruth` map (the account's current state) updated at _script time_, decoupled from the per-run incremental `drainQueue` — so a post-410 full enumeration always reflects the CURRENT truth, never merely "whatever didn't get drained yet." `throw410After` throws `Graph410Error` mid-page-walk and flips the connector into full-resync mode for the _next_ `listChanges()` call; the engine's own `drainRemote` (unchanged) propagates the exception so nothing commits on the failed run.
+- `FakeAppleChangeHistoryConnector` (Task 2): fluent `.change({type,contact_id,contact}).delete(id).dropEverything().expireToken(code).finalToken(token)` API. Exports a standalone, pure `translateAppleChangeResult()` mirroring the _exact_ Swift `ChangeResult`/`ChangeEvent` shape from `native/mac/ContactsHelper/Sources/main.swift` (`token`, `full_sync`, `changes[]`, `contacts[]`; `type: 'add'|'update'|'delete'`, `contact_id`, `contact`), so Story 53.5's real connector can import and reuse this translator verbatim instead of re-deriving it. Since Apple has no per-contact revision stamp (unlike Graph's `changeKey`), `remoteVersion` is derived from `contentHash(payload)` — `isChanged()` then reduces to "did the content actually change," matching what `CNChangeHistory` already guarantees. Two distinct resync triggers are modeled, deliberately different from Graph's exception-based 410: `dropEverything()` succeeds (no throw) and performs the full enumeration on the very next call; `expireToken()` throws `AppleChangeHistoryError` immediately (before any enumeration), with the full enumeration deferred to the call _after_ that — proving AC4's "same branch regardless of provider mechanic" claim needs to hold across both a throwing and a non-throwing trigger.
+- Contract tests (Task 3): `graph-delta.contract.test.ts` and `apple-change-history.contract.test.ts` each cover idempotent replays, tombstone propagation + status-row GC (a 3rd engine run is needed to actually GC the row, since tombstoning and GC are separate decision-table branches), the 410/expired-token → resync path with zero duplicate writes and zero data loss (a seeded local-only item survives and gets _uploaded_, never swept), the StorageEmpty-vs-legitimate-resync distinction (a real 410/DropEverything proceeds; a same-shape "everything reports gone" with NO resync signal still aborts, reusing a second isolated engine/store pair per test to avoid interference), and AC6 (both-changed-different recorded once, refreshed — never duplicated — across a provider replay). `resync-first.contract.test.ts` proves AC4 by capturing a `ReconciliationTrace` (applied/skipped/conflicts/aborted counts + `vi.spyOn`-captured write/tombstone idents on the connector-agnostic `LocalStore`) for: (a) a Graph initial sync vs. an Apple initial sync (both empty-token full-resyncs) — asserted structurally identical; (b) a Graph post-410 resync vs. an Apple post-DropEverything resync vs. a plain 53.1 `FakeConnector`'s ordinary no-op repeat run with NO resync signal at all — all three asserted structurally identical, which is the concrete proof that "resync" is not a separate reimport routine but literally the same decision table an everyday unchanged run takes.
+- All contract-test scenarios drive the engine through sequential `run()` calls against organically-built base snapshots (never hand-seeded `SyncStatusRow`s) so the tests exercise real end-to-end convergence rather than isolated per-branch unit assertions (that isolated-branch style is already covered by the pre-existing `SyncEngine.decision-table.test.ts` etc.).
+- `tests/` is a global ESLint ignore in this repo (`eslint.config.js`), so the new fixtures/contract tests are not independently lintable; they were still written to the same conventions as the neighboring lintable `src/services/kg/sync/*` files (SPDX header, explicit `.sort()` comparators, no wall clocks).
+
 ### File List
+
+**Created:**
+
+- `tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts`
+- `tests/unit/services/kg/sync/fixtures/FakeAppleChangeHistoryConnector.ts`
+- `tests/unit/services/kg/sync/contract/graph-delta.contract.test.ts`
+- `tests/unit/services/kg/sync/contract/apple-change-history.contract.test.ts`
+- `tests/unit/services/kg/sync/contract/resync-first.contract.test.ts`
+
+**Pre-existing, unmodified by this pass (Task 4, already done):**
+
+- `src/services/kg/sync/SyncEngine.ts`
+- `src/services/kg/sync/SyncConnector.types.ts`
+- `tests/unit/services/kg/sync/fakes/FakeConnector.ts`
+- `tests/unit/services/kg/sync/SyncEngine.resync-seam.test.ts`
+
+## Review Triage Log
+
+### 2026-07-13 — Review pass
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 7: (high 3, medium 3, low 1)
+- defer: 2
+- reject: 1
+- addressed_findings:
+  - `[high]` `[patch]` AC4 "same code path" test was degenerate (resync re-enumerated only unchanged content, so the guarded-sweep branch was never taken — passed even with the sweep deleted). Rewrote `resync-first.contract.test.ts` to drive a non-trivial resync (a dropped item that must be swept→tombstoned + an unchanged item + a local-only survivor) across all three triggers (initial / post-410 / post-DropEverything). Mutation-proven: commenting the engine sweep branch now fails this test.
+  - `[high]` `[patch]` Mislabeled false-green in `SyncEngine.resync-seam.test.ts` (a test named for "still trips the StorageEmpty rail with no resync signal" asserted `aborted === null`). Rewrote to actually drive `now.remote → 0` with `isFullResync:false` and assert `aborted.reason === 'storage-empty'`, plus an honest positive counterpart proving the same drop is swept when `isFullResync:true` — so the seam is the sole distinguishing signal.
+  - `[high]` `[patch]` Production null-deref: the exported `translateAppleChangeEvent`/`translateAppleChangeResult` (imported verbatim by Story 53.5's real connector) dereferenced `event.contact` on add/update. Added a null-contact guard + a regression test (a null-payload add no longer throws).
+  - `[medium]` `[patch]` AC6 "exactly ONE open conflict" only asserted `recordCalls.length === 2` (raw invocation count), never the open-row count — a real sink that INSERTed per call would have passed while producing N duplicates. Added `FakeConflictSink.countOpen(source)` and asserted it equals 1 in both provider contract tests.
+  - `[medium]` `[patch]` Token round-trip / cursor-hold was never asserted. Added assertions that `summary.newToken` equals the scripted `finalToken` after a clean run and is withheld after a 410/expired rejection or StorageEmpty abort (the engine only advances the token when `failed === 0`).
+  - `[medium]` `[patch]` Graph fixture paging/folder-merge fidelity: the fixture started in full-resync mode so per-folder `nextLink` paging + replay + flat-ident merge were only ever hit on incremental runs. Added an incremental multi-folder/multi-page test with an id repeated across pages and folders asserting last-write-wins; made `throw410After` fireable mid full-resync and reject `n < 1`.
+  - `[low]` `[patch]` Documented the token-expiry recovery contract in both fixture docblocks (expiry throws out of `listChanges`; caller re-runs; `isFullResync()` true on the re-run — initial-sync == resync, same path) and a note that Graph incremental events are emitted `kind:'updated'` because the engine is kind-agnostic. Resolved Open Question 1 in the spec accordingly.
+
+## Auto Run Result
+
+Status: done
+
+**Summary.** Completed Story 53.3 — the ADR-E2 provider contract guard. Built two faithful fake connector fixtures (Microsoft Graph per-folder delta; Apple `CNChangeHistory`) implementing the Story-53.1 `SyncConnector`, and three blocking contract test suites proving the shared engine converges for idempotent replays, tombstone propagation + status-row GC, resync-from-empty (zero duplicates / zero data loss, local-only survivors preserved), the StorageEmpty-vs-legitimate-resync distinction, resync-first single-code-path equivalence, and exactly-one-open-conflict under provider replay. The engine's provider-neutral `isFullResync` seam (built in a prior pass) satisfied the full matrix — no provider-specific engine branches were introduced. A review pass then hardened the suite from "green" to "actually guards" (see Triage Log), verified by a sweep-branch mutation that now fails 4 tests.
+
+**Files changed (relative to worktree root):**
+
+- `tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts` — new: scriptable Graph delta fixture (folders, pages, replays, `@removed`, mid-stream 410 → empty token).
+- `tests/unit/services/kg/sync/fixtures/FakeAppleChangeHistoryConnector.ts` — new: scriptable Apple change-history fixture + exported `translateAppleChangeResult` mirroring the real Swift bridge shape (now null-safe).
+- `tests/unit/services/kg/sync/contract/graph-delta.contract.test.ts` — new: Graph scenario matrix.
+- `tests/unit/services/kg/sync/contract/apple-change-history.contract.test.ts` — new: Apple scenario matrix.
+- `tests/unit/services/kg/sync/contract/resync-first.contract.test.ts` — new: initial == post-410 == post-drop equivalence via a non-trivial resync.
+- `tests/unit/services/kg/sync/SyncEngine.resync-seam.test.ts` — engine-seam unit proof (glitch-aborts vs legitimate-resync-sweeps).
+- `tests/unit/services/kg/sync/fakes/FakeConnector.ts` / `FakeConflictSink.ts` — generic fakes reflect the `isFullResync` seam; `countOpen()` helper.
+- `src/services/kg/sync/SyncEngine.ts` / `SyncConnector.types.ts` — provider-neutral `isFullResync` seam + contract-pointer docblock (from the prior implement pass; unchanged by review).
+
+**Review findings breakdown:** 7 patches applied (3 high, 3 medium, 1 low), 2 deferred (engine hardening against a lying/transient-empty resync connector; Apple empty-token→full_sync fixture round-trip), 1 rejected as noise.
+
+**Verification:** `npx vitest run tests/unit/services/kg/sync` → 14 files, 99 tests passing. `npx tsc --noEmit -p tsconfig.json` → no errors. `eslint src/services/kg/sync --max-warnings=0` → clean (`tests/` is globally ESLint-ignored per project config; test files follow the same conventions). Mutation proof: disabling the engine sweep branch fails 4 tests including the AC4 and seam guards, confirming they are non-degenerate.
+
+**Follow-up review recommended:** true — the pass rewrote two safety-critical guard tests and touched production-bound translator code; an independent read is warranted.
+
+**Residual risks:** (1) The engine trusts the `isFullResync` signal unconditionally — a mis-behaving connector that reports a full resync while transiently returning empty would mass-sweep with the StorageEmpty rail intentionally disabled (deferred: needs an explicit `confirmsGenuineEmpty`/guard, out of this story's spec'd scope). (2) Fixtures are fidelity models, not the real Graph/Apple wire; Stories 53.5 / Epic 54 must run their real connectors against this same matrix (that is the AC8 contract).

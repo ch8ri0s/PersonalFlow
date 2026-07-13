@@ -35,17 +35,17 @@ export interface EmailTagWorkflowHandlerServices {
    * Story 55.4 — interaction store fed by the same Gmail pass. Null before the
    * DB is ready (boot-time gating); the runner then records tags only.
    */
-  contactInteractionRepository?:
-    | EmailMetadataRunnerServices['interactionRepo']
-    | null;
+  contactInteractionRepository?: NonNullable<
+    EmailMetadataRunnerServices['interactionRepo']
+  > | null;
   /**
    * Story 55.6 — inbound-only job-change hint evaluator fed by the same Gmail
    * pass. Null before the DB is ready (boot-time gating); the runner then runs
    * tags/interactions only.
    */
-  jobChangeHintService?:
-    | EmailMetadataRunnerServices['jobChangeHintService']
-    | null;
+  jobChangeHintService?: NonNullable<
+    EmailMetadataRunnerServices['jobChangeHintService']
+  > | null;
   pluginRegistry: {
     getPlugin(
       name: string

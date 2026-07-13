@@ -243,7 +243,7 @@ describe('CalendarSyncService — interaction recording (Story 55.4)', () => {
     expect(recorder.rowCount).toBe(1);
     expect(recorder.rows_()[0].occurred_at).toBe('2026-05-01T10:00:00Z');
     // The recorder was invoked on both passes; dedup collapsed them.
-    expect(recorder.calls.length).toBe(2);
+    expect(recorder.calls).toHaveLength(2);
   });
 
   it('records nothing for an unmatched attendee (no orphan rows)', async () => {
@@ -286,7 +286,7 @@ describe('CalendarSyncService — interaction recording (Story 55.4)', () => {
 
     // Both events processed despite the first interaction write throwing.
     expect(outcome.synced).toBe(2);
-    expect(throwing.calls.length).toBe(2);
+    expect(throwing.calls).toHaveLength(2);
     // First call (evt-1) threw and was swallowed; evt-2 still recorded.
     expect(throwing.rowCount).toBe(1);
     expect(throwing.rows_()[0].source_ref).toBe('evt-2');

@@ -53,7 +53,7 @@ export class SuggestionWorkflowService {
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
   private readonly fieldConflictApplier?: FieldConflictApplier;
   private readonly fieldConflictBroadcaster?: FieldConflictBroadcaster;
-  private readonly jobChangeHintSuppressionRepo?: SuggestionApprovalDependencies['jobChangeHintSuppressionRepo'];
+  private readonly jobChangeHintSuppressionRepo: SuggestionApprovalDependencies['jobChangeHintSuppressionRepo'];
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,

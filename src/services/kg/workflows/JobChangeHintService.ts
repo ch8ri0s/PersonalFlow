@@ -53,7 +53,12 @@ export const JOB_CHANGE_CONFIDENCE = 0.6;
  * can't create a non-coalescing duplicate (PATCH 3). Pure + unit-testable.
  */
 export function normalizeHintDomain(domain: string): string {
-  return (domain ?? '').trim().toLowerCase().replace(/\.+$/, '');
+  let normalized = (domain ?? '').trim().toLowerCase();
+  // Strip trailing dot(s) without a regex quantifier (avoids ReDoS backtracking).
+  while (normalized.endsWith('.')) {
+    normalized = normalized.slice(0, -1);
+  }
+  return normalized;
 }
 
 /**

@@ -264,7 +264,7 @@ describe('EmailMetadataTagWorkflow — interaction recording (Story 55.4)', () =
 
     // Both interactions were attempted; the first threw (and was swallowed),
     // the batch continued, and the second message's contact still recorded.
-    expect(throwing.calls.length).toBe(2);
+    expect(throwing.calls).toHaveLength(2);
     expect(throwing.rowCount).toBe(1);
     expect(throwing.contactsRecorded()).toEqual(['c-bob']);
   });

@@ -519,10 +519,11 @@ development_status:
   epic-55: in-progress
   55-1-last-verified-at-a-real-verification-timestamp: review
   55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: ready-for-dev
-  55-3-staleness-everywhere-it-matters: blocked # needs human decision: cache-vs-live surfacing path (see bmad-dev-auto-result-55-3-*.md); ripples to 55-5
+  55-3-staleness-everywhere-it-matters: review # Option A (live path) chosen by user; implemented + shipped to PR #624
 
   55-4-interaction-timestamps-from-gmail-and-calendar: review
-  55-5-sort-by-last-interaction-becomes-real: blocked # same cache-vs-live decision as 55-3 (surfacing path); unblock together
+  55-5-sort-by-last-interaction-becomes-real: ready-for-dev # unblocked: apply the same Option A (live-path) approach as 55-3 to last_interaction_date
+
   55-6-job-change-hints-from-email-domains: review # v1 shipped (PR #624); heuristic efficacy needs a product decision — see spec Residual risks + deferred-work.md
 
   epic-55-retrospective: optional

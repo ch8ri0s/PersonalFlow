@@ -205,6 +205,8 @@
     "description": "Votre vue d'ensemble et statistiques rapides",
     "totalContacts": "Total des contacts",
     "totalCompanies": "Total des entreprises",
+    "unverifiedContacts": "Non vérifiés depuis 6+ mois",
+    "unverifiedContactsUnavailable": "Nombre de non-vérifiés indisponible",
     "recentActivity": "Activité récente",
     "loadingData": "Chargement des données du tableau de bord..."
   },
@@ -426,6 +428,11 @@
     "loadingNotes": "Chargement des notes...",
     "tags": "Étiquettes",
     "lastContacted": "Dernier Contact",
+    "lastVerified": "Dernière vérification",
+    "neverVerified": "Jamais vérifié",
+    "verifiedOn": "Vérifié le {{date}}",
+    "verifiedStaleOn": "Vérifié le {{date}} — à revérifier",
+    "filterUnverified": "Non vérifiés 6+ mois",
     "addNote": "Ajouter une Note",
     "addTag": "Ajouter une Étiquette",
     "contactsPerPage": "Contacts par Page",
@@ -2666,6 +2673,7 @@
     "companies": "Entreprises",
     "duplicates": "Doublons",
     "suggestions": "Suggestions IA",
+    "recheckQueue": "File de revérification",
     "network": "Réseau",
     "bookmarks": "Favoris",
     "settings": "Paramètres",
@@ -2693,6 +2701,12 @@
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
     }
+  },
+  "recheckQueue": {
+    "title": "File de revérification",
+    "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
+    "empty": "Aucun contact à revérifier pour le moment.",
+    "openContact": "Ouvrir {{name}} pour revérifier"
   },
   "merge": {
     "success": {

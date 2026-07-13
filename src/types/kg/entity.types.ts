@@ -117,6 +117,17 @@ export interface EntityQueryFilter {
   confidence_min?: number;
   confidence_max?: number;
   is_current?: boolean;
+  /**
+   * Story 55.3: "unverified ≥ 6 months (incl. never-verified NULL)". When true,
+   * matches entities whose `last_verified_at` is NULL OR older than
+   * {@link verification_stale_before}. The live-path staleness filter/tile.
+   */
+  verification_stale?: boolean;
+  /**
+   * Story 55.3: the ISO cutoff bound for {@link verification_stale}. Defaults
+   * to `stalenessCutoffIso(new Date())` when omitted but the flag is set.
+   */
+  verification_stale_before?: string;
 }
 
 export interface EntityQueryOptions {

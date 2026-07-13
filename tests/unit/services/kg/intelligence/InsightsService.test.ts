@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { InsightsService } from '../../../../../src/services/kg/intelligence/InsightsService';
-import type { DatabaseService } from '../../../../../src/types/services';
+import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import { createMockDatabase } from '../../../../helpers/mockDatabase';
 
 describe('InsightsService', () => {
@@ -39,7 +39,7 @@ describe('InsightsService', () => {
     };
 
     service = new InsightsService(
-      mockDb as DatabaseService,
+      mockDb as unknown as IDatabaseAccess,
       mockEntityService,
       mockSearchService
     );
@@ -55,7 +55,10 @@ describe('InsightsService', () => {
       const result = await service.generateInsights('contact-123');
       expect(result.success).toBe(true);
       expect(mockEntityService.getEntity).toHaveBeenCalledWith('contact-123');
-      expect(mockSearchService.getEntityNetwork).toHaveBeenCalledWith('contact-123', 2);
+      expect(mockSearchService.getEntityNetwork).toHaveBeenCalledWith(
+        'contact-123',
+        2
+      );
     });
 
     it('should generate insights for different entity types', async () => {
@@ -76,6 +79,112 @@ describe('InsightsService', () => {
       const companyInsights = await service.generateInsights('company-1');
       expect(contactInsights.success).toBe(true);
       expect(companyInsights.success).toBe(true);
+    });
+  });
+
+  describe('generateOutdatedInfoInsight — verification staleness (Story 55.3)', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const outdatedInsight = (insights: any[]) =>
+      insights.find(
+        (i) => i.insight_type === 'anomaly' && /verif/i.test(i.description)
+      );
+
+    it('fires off last_verified_at, NOT updated_at (edited recently but verified long ago)', async () => {
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'c-stale',
+          type: 'Contact',
+          properties: {},
+          created_at: '2020-01-01T00:00:00Z',
+          updated_at: new Date().toISOString(), // touched just now
+          last_verified_at: new Date(Date.now() - 400 * DAY).toISOString(), // ~13mo ago
+        },
+      });
+
+      const result = await service.generateInsights('c-stale');
+      expect(result.success).toBe(true);
+      const insight = outdatedInsight(result.data as any[]);
+      expect(insight).toBeDefined();
+      expect(insight.description).toMatch(/not verified/i);
+      // Evidence keys off verification, not last_updated.
+      expect(insight.evidence[0]).toHaveProperty('last_verified');
+      expect(insight.evidence[0]).not.toHaveProperty('last_updated');
+    });
+
+    it('does NOT fire when recently verified even if updated_at is ancient (regression proof)', async () => {
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'c-fresh',
+          type: 'Contact',
+          properties: {},
+          created_at: '2015-01-01T00:00:00Z',
+          updated_at: '2015-01-01T00:00:00Z', // ancient — OLD code would fire here
+          last_verified_at: new Date().toISOString(), // verified now
+        },
+      });
+
+      const result = await service.generateInsights('c-fresh');
+      expect(result.success).toBe(true);
+      expect(outdatedInsight(result.data as any[])).toBeUndefined();
+    });
+
+    it('fires "never verified" for an OLD never-verified contact (created past the window)', async () => {
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'c-never-old',
+          type: 'Contact',
+          properties: {},
+          created_at: '2020-01-01T00:00:00Z', // long past the 6-month window
+          updated_at: new Date().toISOString(),
+          last_verified_at: null,
+        },
+      });
+
+      const result = await service.generateInsights('c-never-old');
+      expect(result.success).toBe(true);
+      const insight = outdatedInsight(result.data as any[]);
+      expect(insight).toBeDefined();
+      expect(insight.description).toMatch(/never/i);
+      expect(insight.evidence[0]).toEqual({ last_verified: null });
+    });
+
+    it('does NOT fire for a brand-new never-verified contact (created within the window)', async () => {
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'c-new',
+          type: 'Contact',
+          properties: {},
+          created_at: new Date().toISOString(), // just created — not overdue yet
+          updated_at: new Date().toISOString(),
+          last_verified_at: null,
+        },
+      });
+
+      const result = await service.generateInsights('c-new');
+      expect(result.success).toBe(true);
+      expect(outdatedInsight(result.data as any[])).toBeUndefined();
+    });
+
+    it('does NOT emit the verification insight for a non-contact (Company)', async () => {
+      mockEntityService.getEntity.mockResolvedValueOnce({
+        success: true,
+        data: {
+          id: 'company-1',
+          type: 'Company',
+          properties: {},
+          created_at: '2020-01-01T00:00:00Z', // old — would flag if it were a contact
+          updated_at: new Date().toISOString(),
+          last_verified_at: null,
+        },
+      });
+
+      const result = await service.generateInsights('company-1');
+      expect(result.success).toBe(true);
+      expect(outdatedInsight(result.data as any[])).toBeUndefined();
     });
   });
 

@@ -205,6 +205,8 @@
     "description": "Your high-level overview and quick stats",
     "totalContacts": "Total Contacts",
     "totalCompanies": "Total Companies",
+    "unverifiedContacts": "Unverified 6+ Months",
+    "unverifiedContactsUnavailable": "Unverified count unavailable",
     "recentActivity": "Recent Activity",
     "loadingData": "Loading dashboard data..."
   },
@@ -354,6 +356,11 @@
     "loadingNotes": "Loading notes...",
     "tags": "Tags",
     "lastContacted": "Last Contacted",
+    "lastVerified": "Last Verified",
+    "neverVerified": "Never verified",
+    "verifiedOn": "Verified {{date}}",
+    "verifiedStaleOn": "Last verified {{date}} — needs re-check",
+    "filterUnverified": "Unverified 6+ months",
     "addNote": "Add Note",
     "addTag": "Add Tag",
     "contactsPerPage": "Contacts Per Page",
@@ -2666,6 +2673,7 @@
     "companies": "Companies",
     "duplicates": "Duplicates",
     "suggestions": "AI Suggestions",
+    "recheckQueue": "Re-check Queue",
     "network": "Network",
     "bookmarks": "Bookmarks",
     "settings": "Settings",
@@ -2693,6 +2701,12 @@
       "clearFailed": "Failed to clear navigation history",
       "removeFailed": "Failed to remove item from history"
     }
+  },
+  "recheckQueue": {
+    "title": "Re-check Queue",
+    "description": "Contacts that have gone longest without verification — re-check the stalest first.",
+    "empty": "No contacts need re-checking right now.",
+    "openContact": "Open {{name}} to re-check"
   },
   "merge": {
     "success": {

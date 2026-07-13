@@ -6,7 +6,7 @@
 
 import React, { useCallback, useMemo } from 'react';
 import type { ExportScope } from '../../components/export/ExportDialog';
-import { Plus } from 'lucide-react';
+import { Plus, ShieldAlert } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
 import { TableCard } from '../../components/organisms/TableCard';
@@ -48,6 +48,8 @@ export const ContactsPage: React.FC = () => {
     companyFilter,
     companyFilterName: _companyFilterName,
     handleCompanyFilterChange,
+    verificationStale,
+    toggleVerificationStale,
     handleAddContact,
     handleEditContact,
     handleDeleteContact,
@@ -174,7 +176,7 @@ export const ContactsPage: React.FC = () => {
       })
     : null;
 
-  if (loading && (!contacts || !contacts.length)) {
+  if (loading && !contacts?.length) {
     return (
       <div
         className="flex h-full items-center justify-center"
@@ -210,6 +212,17 @@ export const ContactsPage: React.FC = () => {
               }
               data-testid="contacts-company-filter"
             />
+            <Button
+              type="button"
+              variant={verificationStale ? 'default' : 'outline'}
+              onClick={toggleVerificationStale}
+              aria-pressed={verificationStale}
+              className="h-9 px-3"
+              data-testid="contacts-staleness-filter"
+            >
+              <ShieldAlert className="h-4 w-4 mr-2" aria-hidden="true" />
+              {tContacts('filterUnverified')}
+            </Button>
             <Button
               onClick={handleAddContact}
               className="h-9 px-4 btn-action"

@@ -51,6 +51,12 @@ export interface Relation {
   source?: string;
 
   // Temporal
+  /**
+   * @deprecated Column dropped by migration 20260712000000 (Story 56.1 /
+   * ADR-015) — always `undefined`. Kept on the type only because several
+   * legacy row mappers still assign it; do not read it. Employment start
+   * lives in `properties.start_date` (see `works_at_start_date`).
+   */
   valid_from?: Date;
   valid_to?: Date;
   is_current?: boolean;
@@ -154,6 +160,31 @@ export type { ServiceResult };
  * RelationshipService`, so the build fails if the facade stops satisfying it.
  * The interface is the subset of the facade surface typed consumers rely on.
  */
+/**
+ * Story 56.2 (FR-AR40) — one active `works_at` for a contact as of a date.
+ * `is_current` reflects the stored JSON (`is_current !== false` && null end).
+ */
+export interface EmploymentAsOf {
+  relation_id: string;
+  company_id: string;
+  company_name: string | null;
+  job_title: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_current: boolean;
+}
+
+/** Story 56.2 (FR-AR40) — one contact whose `works_at` at a company was active
+ *  on (or overlapped) the queried date/period. */
+export interface ContactAtCompany {
+  relation_id: string;
+  contact_id: string;
+  contact_name: string | null;
+  job_title: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
 export interface RelationshipService {
   // Inherited from BaseService
   initialize(): Promise<void>;
@@ -318,6 +349,17 @@ export interface RelationshipService {
     entity2Id: string,
     relationTypes?: (RelationType | string)[]
   ): Promise<ServiceResult<any[]>>;
+
+  // Story 56.2 — point-in-time employment queries (FR-AR40)
+  employerAsOf(
+    contactId: string,
+    date: string
+  ): Promise<ServiceResult<EmploymentAsOf[]>>;
+  contactsAtCompany(
+    companyId: string,
+    date: string,
+    periodEnd?: string
+  ): Promise<ServiceResult<ContactAtCompany[]>>;
 
   // Batch
   batchCheckRelationExists(

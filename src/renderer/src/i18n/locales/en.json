@@ -205,12 +205,24 @@
     "description": "Your high-level overview and quick stats",
     "totalContacts": "Total Contacts",
     "totalCompanies": "Total Companies",
+    "unverifiedContacts": "Unverified 6+ Months",
+    "unverifiedContactsUnavailable": "Unverified count unavailable",
     "recentActivity": "Recent Activity",
     "loadingData": "Loading dashboard data..."
   },
   "suggestions": {
     "title": "AI Suggestions",
     "description": "Review and approve AI-extracted entities before adding them to your Knowledge Graph",
+    "reconnect": {
+      "title": "Reconnect with {{name}}",
+      "description": "It's been {{days}} days since you last connected with {{name}}."
+    },
+    "action": {
+      "email": "Send a follow-up email",
+      "phone": "Give them a call",
+      "linkedin": "Message on LinkedIn",
+      "meeting": "Schedule a meeting"
+    },
     "inbox": "Suggestions Inbox",
     "scanForTags": "Scan for tags",
     "scanningForTags": "Scanning…",
@@ -238,6 +250,8 @@
     "email": "Email",
     "phone": "Phone",
     "relationship": "Relationship",
+    "jobChange": "Job change",
+    "jobChangeTitle": "Possible job change — verify on LinkedIn",
     "highConfidence": "High (>80%)",
     "mediumConfidence": "Medium (50-80%)",
     "lowConfidence": "Low (<50%)",
@@ -342,6 +356,16 @@
     "loadingNotes": "Loading notes...",
     "tags": "Tags",
     "lastContacted": "Last Contacted",
+    "lastVerified": "Last Verified",
+    "neverVerified": "Never verified",
+    "verifiedOn": "Verified {{date}}",
+    "verifiedStaleOn": "Last verified {{date}} — needs re-check",
+    "filterUnverified": "Unverified 6+ months",
+    "lastInteraction": "Last interaction",
+    "noInteraction": "No interaction",
+    "interactionEmailedOn": "Emailed {{date}}",
+    "interactionMetOn": "Met {{date}}",
+    "interactionOn": "Interacted {{date}}",
     "addNote": "Add Note",
     "addTag": "Add Tag",
     "contactsPerPage": "Contacts Per Page",
@@ -375,6 +399,11 @@
     "metadata": "Metadata",
     "created": "Created",
     "lastUpdated": "Last Updated",
+    "lastVerified": "Last Verified",
+    "neverVerified": "Never verified",
+    "markVerified": "Mark verified",
+    "markVerifiedSuccess": "Contact marked as verified",
+    "markVerifiedError": "Could not mark contact verified",
     "loadingContacts": "Loading contacts...",
     "loadingDetails": "Loading contact details...",
     "notFound": "Contact not found",
@@ -420,6 +449,9 @@
     "noContactMethods": "No contact methods available",
     "employmentHistory": "Employment History",
     "noEmploymentHistory": "No employment history available",
+    "asOfDateLabel": "Employer as of date",
+    "asOfLoading": "Looking up…",
+    "asOfNoEmployer": "No employer on this date",
     "current": "Current",
     "concurrent": "Concurrent",
     "deleteNote": "Delete note",
@@ -2659,6 +2691,7 @@
     "companies": "Companies",
     "duplicates": "Duplicates",
     "suggestions": "AI Suggestions",
+    "recheckQueue": "Re-check Queue",
     "network": "Network",
     "bookmarks": "Bookmarks",
     "settings": "Settings",
@@ -2686,6 +2719,12 @@
       "clearFailed": "Failed to clear navigation history",
       "removeFailed": "Failed to remove item from history"
     }
+  },
+  "recheckQueue": {
+    "title": "Re-check Queue",
+    "description": "Contacts that have gone longest without verification — re-check the stalest first.",
+    "empty": "No contacts need re-checking right now.",
+    "openContact": "Open {{name}} to re-check"
   },
   "merge": {
     "success": {

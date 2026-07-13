@@ -130,3 +130,35 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/53-6-retire-the-applescript-scan-cutover-and-state-migration.md`
   summary: apple_sync_state is retained post-cutover (live consumers getSyncStates/resetAllImports/ConflictDetectionService still read it) alongside the now-authoritative sync_status — a two-store transition. Write-back status bookkeeping is thinner for engine-only contacts, and the two stores can drift until apple_sync_state's remaining consumers are retired in a follow-up.
   evidence: Story 53.6 Blind Hunter/Edge Case findings. Retire apple_sync_state's remaining consumers and drop the table in a follow-up cleanup.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
+  summary: A later-cancelled/soft-deleted calendar meeting leaves its `contact_interactions` row behind, overstating last-interaction recency.
+  evidence: `CalendarSyncService.processEvent` soft-deletes the Meeting on cancellation but never removes the already-recorded interaction row; `getLatestInteraction` would still report the never-happened meeting. Same lifecycle gap the existing `participated_in` relation has; out of 55.4's "record interactions" scope.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
+  summary: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no `is_current` filter.
+  evidence: PersonalFlow deletes via `is_current=0` (never triggers `ON DELETE CASCADE`); a merged/soft-deleted contact keeps returning interactions to the 55.2 ranker / 55.5 cache. Merge re-parenting + `is_current` filtering is a broader lifecycle concern than 55.4's durable-records scope; downstream consumers (55.5 cache population) filter `is_current` anyway.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-6-job-change-hints-from-email-domains.md`
+  summary: Job-change hint efficacy needs a product decision — the heuristic detects a domain SHIFT (a linked non-primary corporate domain), NOT a truly-new/unlinked domain, because `resolveContactIdByEmail` only resolves already-linked sender addresses; and it compares against the contact's PRIMARY domain only (not all known domains), so multi-email contacts (consultants, personal+work) can get a dismissible false hint.
+  evidence: Both review layers flagged this as the core soundness concern. Real-world efficacy also depends on whether PersonalFlow links a new-domain inbound email to an EXISTING contact (vs creating a new one) — unverified. v1 ships as a dismissible/suppressed-once/never-edits hint with subdomain + require-known-employer precision patches applied. Product decision needed: accept the domain-shift heuristic's false-positive tolerance, OR upgrade to company→domain matching (populate a Company `domain` property and compare against it), OR gate on a stronger signal. Deferred, not blocking, because the hint never edits data and is fully suppressible.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-3-staleness-everywhere-it-matters.md`
+  summary: On the live `kg:entity:getByType` path, `buildGetByTypeFilter` forwards only `type` + the new staleness filter — `company_id` is still dropped, so filtering by company AND "unverified 6+ months" shows stale contacts across all companies.
+  evidence: Pre-existing (the old handler passed only `{ type }`, so company filtering on this live path was already non-functional); 55.3 makes it user-visible by adding a working sibling filter next to the dropped one. Fixing needs verifying how company filtering flows today (it may use a different path) before enabling company_id forwarding here.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-3-staleness-everywhere-it-matters.md`
+  summary: The "Last Verified" contact-table column shows a directional sort arrow, but the server `verification_staleness` sort is fixed stalest-first and ignores direction — clicking to reverse flips the arrow, not the rows.
+  evidence: `buildOrderClause` hardcodes the staleness ordering; the column header toggle is a server no-op. Minor UX polish — either make the column non-toggleable or add a true descending variant.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
+  summary: Interactions recorded for a merged-away/soft-deleted contact bump (or fail to bump) the dead entity row and are never re-parented to the surviving contact — `entities.last_interaction_at` (and 55.4's `contact_interactions` rows) are not merge-aware.
+  evidence: `recordInteraction`'s entities UPDATE is guarded by `is_current = 1` (won't touch a dead row) but there is no re-parenting of the losing contact's interactions to the survivor on merge. Same class as 55.4's deferred merge/soft-delete gap; a merge-time interaction re-parent belongs with that work.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
+  summary: 55.2's reconnect ranker drives `FROM contact_list_cache clc LEFT JOIN entities e`, so a freshly-interacted contact with no `contact_list_cache` row (or whose only interaction was a note, now excluded) is not surfaced despite `entities.last_interaction_at` being set.
+  evidence: The 55.5 repoint reads `e.last_interaction_at` but keeps clc as the driving table (pre-existing architecture). Driving the ranker from `entities` (and folding notes into last-interaction) is a 55.2 enhancement beyond 55.5's scope.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-5-sort-by-last-interaction-becomes-real.md`
+  summary: The "Last interaction" contact-table column exposes a sort affordance, but the server `last_interaction` sort is fixed most-recent-first and ignores direction — toggling to ascending is a silent no-op.
+  evidence: `buildOrderClause` hardcodes the ordering (mirrors 55.3's `verification_staleness`). Same deferred UX-polish class as 55.3's "Last verified" column arrow.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-6-job-change-hints-from-email-domains.md`
+  summary: RESOLVED (2026-07-13) — the 55.6 job-change heuristic-efficacy decision (above) was resolved to company→domain matching and implemented. Residual: recall depends on companies having domain/website; co-worker-email-domain inference of a company's domain remains a possible future recall boost (not built — no existing utility).
+  evidence: JobChangeHintService now anchors on the employer's known domain (properties.domain → website fallback); see spec-55-6 Spec Change Log 2026-07-13.

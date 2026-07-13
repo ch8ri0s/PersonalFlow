@@ -3,9 +3,10 @@
  * In-memory SyncConnector for driving the SyncEngine in unit tests (Story
  * 53.1, AC11). Scriptable change stream, upload/delete capture, token control.
  *
- * Designed so Story 53.3 can grow it into full provider-contract fixtures
- * (Graph-delta / Apple-change-history vocabularies) without reshaping the
- * engine. See the TODO hooks below.
+ * Story 53.3 built the full provider-contract fixtures (Graph-delta /
+ * Apple-change-history vocabularies) as dedicated connectors alongside this
+ * one — see tests/unit/services/kg/sync/fixtures/ — without reshaping the
+ * engine. This stays the minimal generic driver.
  */
 
 import type {

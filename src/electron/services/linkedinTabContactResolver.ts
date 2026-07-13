@@ -135,6 +135,25 @@ function readString(value: unknown): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
+/**
+ * Comparison key (epoch ms) for the multi-current-employment tiebreak.
+ * Prefers `properties.$.start_date` (the canonical employment date), falls
+ * back to `properties.$.valid_from` (legacy ISO), then the row's `created_at`.
+ * Unparseable / absent values sort as 0 (oldest). See `readCurrentEmployment`.
+ */
+function employmentSortTime(relation: Relation): number {
+  const props = (relation.properties ?? {}) as Record<string, unknown>;
+  const candidate =
+    readString(props.start_date) ??
+    readString(props.valid_from) ??
+    (relation.created_at ? String(relation.created_at) : null);
+  if (candidate === null) {
+    return 0;
+  }
+  const time = new Date(candidate).getTime();
+  return Number.isNaN(time) ? 0 : time;
+}
+
 async function readCurrentCompanyName(
   contactId: string,
   hydration: ContactRelationsLookupLike
@@ -146,7 +165,7 @@ async function readCurrentCompanyName(
     }
     const relations = result.data.get(contactId);
     const company = relations?.company;
-    if (!company || !company.is_current) {
+    if (!company?.is_current) {
       return null;
     }
     return readString(company.name);
@@ -170,10 +189,12 @@ async function readCurrentCompanyName(
  * rather than a hard error).
  *
  * Tiebreak when multiple `is_current=true` relations exist (rare but
- * valid): the one with the most recent `valid_from` wins. This matches
- * the spec's AC4 "most-recent active employment" requirement and is
- * stable under the `valid_from` ordering already used elsewhere in the
- * KG layer.
+ * valid): the one with the most-recent employment start wins. Story 56.1
+ * dropped the `relations.valid_from` COLUMN, so the key is derived from the
+ * relation's `properties` JSON — preferring `$.start_date` (the canonical
+ * employment date), falling back to `$.valid_from` (legacy ISO), then the
+ * row's `created_at`. This matches the spec's AC4 "most-recent active
+ * employment" requirement.
  */
 export async function readCurrentEmployment(
   contactId: string,
@@ -205,12 +226,13 @@ export async function readCurrentEmployment(
     return null;
   }
 
-  // Tiebreak — most-recent valid_from wins.
-  const sorted = [...relations].sort((a, b) => {
-    const aTime = a.valid_from ? new Date(a.valid_from).getTime() : 0;
-    const bTime = b.valid_from ? new Date(b.valid_from).getTime() : 0;
-    return bTime - aTime;
-  });
+  // Tiebreak — most-recent employment start wins. The comparison key is
+  // derived from `properties` ($.start_date → $.valid_from) with a `created_at`
+  // fallback, because the `valid_from` COLUMN was dropped in Story 56.1.
+  // Explicit comparator (SonarCloud S2871).
+  const sorted = [...relations].sort(
+    (a, b) => employmentSortTime(b) - employmentSortTime(a)
+  );
   const chosen = sorted[0];
 
   const companyResult = await deps.entityService.getEntity(chosen.to_entity_id);

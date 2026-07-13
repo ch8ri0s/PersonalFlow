@@ -48,10 +48,10 @@ export type { DuplicateCheckCreateResult } from './EntityCreateService';
 export class EntityCRUDFacade extends BaseService {
   constructor(
     db: IDatabaseAccess,
-    private createService: EntityCreateService,
-    private readService: EntityReadService,
-    private updateService: EntityUpdateService,
-    private lifecycleService: EntityLifecycleService
+    private readonly createService: EntityCreateService,
+    private readonly readService: EntityReadService,
+    private readonly updateService: EntityUpdateService,
+    private readonly lifecycleService: EntityLifecycleService
   ) {
     super('EntityCRUDFacade', db as any);
   }
@@ -131,6 +131,15 @@ export class EntityCRUDFacade extends BaseService {
     options?: EntityUpdateOptions
   ): Promise<ServiceResult<Entity>> {
     return this.updateService.update(id, updates, options);
+  }
+
+  /**
+   * Story 55.1: stamp `last_verified_at` via the dedicated write path.
+   * Separate from `update()` so the verification timestamp never rides the
+   * generic update SET clause (which would bump `updated_at`).
+   */
+  markVerified(id: string, at: string): boolean {
+    return this.updateService.markVerified(id, at);
   }
 
   // ==================== Lifecycle Operations ====================

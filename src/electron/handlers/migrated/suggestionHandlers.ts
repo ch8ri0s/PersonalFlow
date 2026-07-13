@@ -13,6 +13,7 @@ import { logger } from '../../../utils/logger';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import { type SuggestionQueryOptions } from '../../../repositories/AISuggestionRepository';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
+import { JobChangeHintSuppressionRepository } from '../../../repositories/JobChangeHintSuppressionRepository';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
@@ -50,6 +51,10 @@ function getSuggestionService(
           operation: 'updated',
           entityId,
         }),
+      // Story 55.6: dismissing a `job_change` hint writes a permanent
+      // `(contact_id, sender_domain)` suppression so the mismatch never nags
+      // twice (parallel to the email blocklist, keyed on contact+domain).
+      jobChangeHintSuppressionRepo: new JobChangeHintSuppressionRepository(db),
     });
   }
   return suggestionService;

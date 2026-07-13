@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-12 # true-up: epics 50/51/52 fully merged to dev (PRs 594,619,621 / 601,605,618 / 604,607,609-612,615,620) — YAML lagged shipped code
+last_updated: 2026-07-13 # 56.2 re-cut off merged 56.1 (PR #625) → review; monolithic PR #630 superseded
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -517,18 +517,21 @@ development_status:
 
   # Epic 55: Freshness Cockpit (6 stories)
   epic-55: in-progress
-  55-1-last-verified-at-a-real-verification-timestamp: ready-for-dev
+  55-1-last-verified-at-a-real-verification-timestamp: review
   55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: ready-for-dev
-  55-3-staleness-everywhere-it-matters: ready-for-dev
-  55-4-interaction-timestamps-from-gmail-and-calendar: ready-for-dev
-  55-5-sort-by-last-interaction-becomes-real: ready-for-dev
-  55-6-job-change-hints-from-email-domains: ready-for-dev
+  55-3-staleness-everywhere-it-matters: review # Option A (live path) chosen by user; implemented + shipped to PR #624
+
+  55-4-interaction-timestamps-from-gmail-and-calendar: review
+  55-5-sort-by-last-interaction-becomes-real: review # Option A (live path) implemented + shipped to PR #624
+
+  55-6-job-change-hints-from-email-domains: review # shipped (PR #624); heuristic upgraded to company→domain matching (product decision resolved)
+
   epic-55-retrospective: optional
 
   # Epic 56: Queryable Career History (3 stories)
   epic-56: in-progress
-  56-1-temporal-columns-decided-and-enforced: ready-for-dev
-  56-2-asof-date-employment-queries: ready-for-dev
+  56-1-temporal-columns-decided-and-enforced: review
+  56-2-asof-date-employment-queries: review
   56-3-career-history-backfill-from-extracted-experiences: ready-for-dev
   epic-56-retrospective: optional
 

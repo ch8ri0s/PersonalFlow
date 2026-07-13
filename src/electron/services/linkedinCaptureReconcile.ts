@@ -43,6 +43,7 @@ import { readStoredContactScalars } from './linkedinTabDiffContactScalars';
 import {
   findOrCreateCompany,
   emitFieldAppliedObservations,
+  toDateOnly,
   type EmitFieldObservationParams,
 } from './linkedinTabDiffRelationApply';
 import type { LinkedInProfileFieldRead } from './linkedinTabBrowserService';
@@ -170,7 +171,15 @@ async function createInitialEmployment(args: {
     from: contactId,
     to: companyResult.data.id,
     type: 'works_at',
-    properties: { is_current: true, valid_from: now, job_title: jobTitle },
+    properties: {
+      is_current: true,
+      // `start_date` (DATE-shaped YYYY-MM-DD) feeds the works_at_start_date
+      // VIRTUAL column / lexicographic range index (Story 56.1 / ADR-015).
+      // `valid_from` (full ISO) is kept for back-compat with existing consumers.
+      start_date: toDateOnly(now),
+      valid_from: now,
+      job_title: jobTitle,
+    },
     source,
   });
   if (!relationResult.success || !relationResult.data) {

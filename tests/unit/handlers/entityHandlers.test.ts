@@ -36,6 +36,7 @@ describe('Entity IPC Handlers', () => {
         createEntity: vi.fn(),
         getEntity: vi.fn(),
         updateEntity: vi.fn(),
+        markVerified: vi.fn(),
         deleteEntity: vi.fn(),
         searchEntities: vi.fn(),
         getEntitiesByIds: vi.fn(),
@@ -58,6 +59,7 @@ describe('Entity IPC Handlers', () => {
         'kg:entity:create',
         'kg:entity:createWithDuplicateCheck',
         'kg:entity:get',
+        'kg:entity:markVerified',
         'kg:entity:update',
         'kg:entity:delete',
         'kg:entity:getCascadeImpact',
@@ -186,6 +188,54 @@ describe('Entity IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('Entity service not available');
+      expect(result.code).toBe('SERVICE_UNAVAILABLE');
+    });
+  });
+
+  describe('kg:entity:markVerified Handler (Story 55.1)', () => {
+    it('stamps last_verified_at and broadcasts kg:change on success', async () => {
+      mockServices.kgEntityService!.markVerified = vi.fn().mockResolvedValue({
+        success: true,
+        data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
+      });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:markVerified');
+      const result = await handlerConfig.handler({ id: 'entity-123' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.lastVerifiedAt).toBe('2026-07-12T00:00:00.000Z');
+      expect(mockServices.kgEntityService!.markVerified).toHaveBeenCalledWith(
+        'entity-123'
+      );
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'updated',
+        entityId: 'entity-123',
+      });
+    });
+
+    it('does NOT broadcast when the entity is missing', async () => {
+      vi.mocked(broadcastKgChange).mockClear();
+      mockServices.kgEntityService!.markVerified = vi.fn().mockResolvedValue({
+        success: false,
+        error: 'Entity not found',
+        code: 'ENTITY_NOT_FOUND',
+      });
+
+      const handlerConfig = registeredHandlers.get('kg:entity:markVerified');
+      const result = await handlerConfig.handler({ id: 'missing' });
+
+      expect(result.success).toBe(false);
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+    });
+
+    it('returns SERVICE_UNAVAILABLE when the entity service is absent', async () => {
+      mockServices.kgEntityService = undefined;
+
+      const handlerConfig = registeredHandlers.get('kg:entity:markVerified');
+      const result = await handlerConfig.handler({ id: 'entity-123' });
+
+      expect(result.success).toBe(false);
       expect(result.code).toBe('SERVICE_UNAVAILABLE');
     });
   });
@@ -953,12 +1003,10 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('emits a created event after a successful create', async () => {
-      mockServices.kgEntityService!.createEntity = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'entity-123', type: 'Contact' },
-        });
+      mockServices.kgEntityService!.createEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'entity-123', type: 'Contact' },
+      });
 
       await registeredHandlers.get('kg:entity:create').handler({
         type: 'Contact',
@@ -988,12 +1036,10 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('emits a deleted event with the type resolved before deletion', async () => {
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'entity-123', type: 'Contact' },
-        });
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'entity-123', type: 'Contact' },
+      });
       mockServices.kgEntityService!.deleteEntity = vi
         .fn()
         .mockResolvedValue({ success: true });
@@ -1011,12 +1057,10 @@ describe('Entity IPC Handlers', () => {
     });
 
     it('does NOT broadcast when the delete fails', async () => {
-      mockServices.kgEntityService!.getEntity = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'entity-123', type: 'Contact' },
-        });
+      mockServices.kgEntityService!.getEntity = vi.fn().mockResolvedValue({
+        success: true,
+        data: { id: 'entity-123', type: 'Contact' },
+      });
       mockServices.kgEntityService!.deleteEntity = vi
         .fn()
         .mockResolvedValue({ success: false, error: 'boom' });

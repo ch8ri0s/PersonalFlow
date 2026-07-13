@@ -76,6 +76,12 @@ export const defaultIPCSecurityConfig: IPCSecurityConfig = {
     'ai:*',
     'suggestion:*',
 
+    // Relationship intelligence — exact-channel entry (Story 55.2). Kept
+    // narrow rather than a broad 'relationship:*' prefix so only the one live
+    // reconnect-suggestions channel is whitelisted; the other relationship:*
+    // methods remain dead/unimplemented and should not be reachable yet.
+    'relationship:getEngagementSuggestions',
+
     // Update channels
     'update:*',
     'version:*',

@@ -1,6 +1,6 @@
 # Story 56.1: Temporal Columns Decided and Enforced
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -171,10 +171,84 @@ Files to UPDATE (only if real columns chosen — Task 4):
 
 ### Agent Model Used
 
-(populate when implementing)
+Claude Opus 4.8 (1M context) — BMAD dev-auto.
 
 ### Debug Log References
 
+- Empirical audit CORRECTED the story/review premise: `entities.valid_to` is NOT
+  dead in this codebase — it is written by `EntityLifecycleService.softDelete`
+  (`:74`), `EntityBatchService` (`:380`/`:393`), and matched in
+  `restore` (`WHERE ... valid_to = ?`, `:218`). Only `entities.valid_from` and
+  `relations.valid_from` are genuinely dead. Kept `valid_to` (both tables) and
+  `relations.is_current`.
+- SQLite probe (bundled `better-sqlite3-multiple-ciphers`, v3.51.3): `ALTER TABLE
+... ADD COLUMN ... STORED` is REJECTED ("cannot add a STORED column"). Switched
+  the generated columns to `VIRTUAL` (the repo's existing precedent —
+  `entities.email_extracted`), which is addable via ALTER and indexable. Verified
+  `EXPLAIN QUERY PLAN` uses the new index on a selective range.
+- Dropping `relations.valid_from` required removing it from the live INSERT column
+  list (`RelationDatabaseHelper.insertRelationToDatabase`) and the `r.valid_from`
+  read in `NetworkCTEQueryBuilder.getRelationFields` (→ `NULL as valid_from`), plus
+  the dead `buildEntityHistoryQuery` ORDER BY (→ `created_at`) and its order-field
+  allow-list entry in `SearchQueryBuilder`.
+
 ### Completion Notes List
 
+- ADR-015 authored in `docs/architecture-decisions/` (the actual ADR dir; spec
+  guessed `docs/adr/`). Next number is 015 (latest committed is ADR-014).
+- Decision: DROP `entities.valid_from` + `relations.valid_from`; KEEP all
+  `valid_to`/`is_current`; add VIRTUAL generated `works_at_start_date`/
+  `works_at_end_date` + partial range index `idx_relations_employment_dates`;
+  `properties` JSON stays canonical. `relations.valid_from` resolved as DROP.
+- Generated columns need NO backfill and NO write-path change (Task 4 skipped) —
+  they derive from `properties` JSON. AC4 row-count assertion + AC5 EXPLAIN QUERY
+  PLAN test both pass.
+- Guardrail = architecture test (AC7 preferred Option a):
+  `tests/unit/database/no-dead-columns.test.ts`.
+- Gates: typecheck PASS; lint PASS for all touched files (pre-existing unrelated
+  lint error in `mergeAggregationRuleTap.ts` from Story 52.2 base — NOT touched);
+  migration up/down + backfill + EXPLAIN + guardrail + employment/relationship
+  regression suites all green.
+
 ### File List
+
+Created:
+
+- `docs/architecture-decisions/ADR-015-employment-temporality-and-dead-columns.md`
+- `src/database/migrations/20260712000000-promote-employment-temporality.ts`
+- `tests/integration/migrations/promote-employment-temporality.test.ts`
+- `tests/unit/database/no-dead-columns.test.ts`
+
+Modified:
+
+- `src/services/kg/relationship/helpers/RelationDatabaseHelper.ts` (drop `valid_from` from INSERT)
+- `src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts` (`r.valid_from` → `NULL as valid_from`)
+- `src/services/kg/search/SearchQueryBuilder.ts` (dead history query ORDER BY → `created_at`; drop `valid_from` order-field)
+- `_bmad-output/implementation-artifacts/sprint-status.yaml` (status → review)
+
+## Review Triage Log
+
+### 2026-07-12 — Review pass (bmad-dev-auto, Blind Hunter + Edge Case Hunter on feature/56-1-temporal-columns)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 5: (high 0, medium 2, low 3)
+- defer: 2: (high 0, medium 1, low 1)
+- reject: 8
+- addressed_findings:
+  - `[medium]` `[patch]` LinkedIn capture paths now seed properties.start_date (YYYY-MM-DD) — without it every captured works_at row had a NULL works_at_start_date VIRTUAL column, blinding 56.2 queries to the app's own primary write path
+  - `[medium]` `[patch]` employment tiebreak re-keyed to properties ($.start_date → $.valid_from → created_at); was reading the dropped relations.valid_from column (comparator no-op)
+  - `[low]` `[patch]` type surface: internal mappers (CTE, rowToRelation, batchGet) stop emitting valid_from; outer types @deprecated with drop-migration pointer
+  - `[low]` `[patch]` guardrail builds schema from the FULL migration chain (was hand-picked 7, missing deleted_at migration) + word-boundary writer regex
+  - `[low]` `[patch]` migration crash-rerun guard on CREATE INDEX; STORED→VIRTUAL comment/test-name fixes; AC5 EXPLAIN window narrowed for planner robustness
+  - Deferred: free-form LLM date formats ('Jan 2021') break lexicographic range semantics — normalization contract assigned to 56.2/56.3; EXPLAIN-plan test remains environment-sensitive by nature (mitigated via selectivity)
+  - Rejected incl.: "partial index can't serve historical queries" (conflates soft-ENDED employment — is_current=0, deleted_at NULL, still indexed — with soft-DELETED rows)
+
+## Auto Run Result
+
+Status: done (implemented + reviewed; PR open for human review)
+
+- **Summary:** Schema honesty + employment indexing foundation. Empirical audit CORRECTED the spec/arch-review: entities.valid_to is LIVE (restore-match key) — only the two valid_from columns were dead and dropped. ADR-015; reversible migration 20260712000000 (VIRTUAL generated works_at date columns + partial index); no-dead-columns guardrail; capture paths now write date-shaped start_date.
+- **Verification:** typecheck PASS; lint PASS (touched files); guardrail+migration 10/10, migrations guard 95/95, employment/relationship 95/95, post-patch suites 186/186 aggregate. AC4 row-count + AC5 index-usage (EXPLAIN) tests green.
+- **Residual risks:** pre-existing full-lint blocker on dev base (mergeAggregationRuleTap.ts:58, Story 52.2 debt) may redden the PR Quality gate — flagged, out of scope; date-format normalization deferred to 56.2/56.3.
+- **Follow-up review recommended:** false

@@ -6,7 +6,7 @@
 
 import React, { useCallback, useMemo } from 'react';
 import type { ExportScope } from '../../components/export/ExportDialog';
-import { Plus } from 'lucide-react';
+import { Plus, ShieldAlert } from 'lucide-react';
 import { VirtualizedContactTable } from '../../components/ContactTable/VirtualizedContactTable';
 import { PageHeader } from '../../components/molecules/PageHeader';
 import { TableCard } from '../../components/organisms/TableCard';
@@ -24,9 +24,37 @@ import { useContactsLogic } from './useContactsLogic';
 import { useTranslation } from '../../hooks';
 import { Button } from '../../ui';
 import { Contact } from '../../types';
-import type { HighlightRanges } from '../../hooks/domain/useContactTextSearch';
+import type {
+  HighlightRanges,
+  ContactSearchResult,
+} from '../../hooks/domain/useContactTextSearch';
 import { useUIStore } from '../../stores/uiStore';
 import { entityDirectClient } from '../../ipc/clients';
+
+/**
+ * Map one text-search result to the table's `Contact` shape. `searchClient`
+ * transforms IPC responses to camelCase (`deepTransformKeysToCamel`), so
+ * `entity.properties` keys are camelCase here. Extracted to module scope so its
+ * fallback chains don't inflate the page component's cognitive complexity.
+ */
+function searchResultToContact(result: ContactSearchResult): Contact {
+  const entity = result.entity;
+  const props = entity.properties || {};
+  return {
+    id: entity.id,
+    firstName: props.firstName || '',
+    lastName: props.lastName || '',
+    email: props.email || props.primaryEmail || '',
+    phone: props.phone || props.primaryPhone || '',
+    company: props.company || '',
+    companyId: props.companyId,
+    jobTitle: props.jobTitle || '',
+    bio: props.bio || props.notes || '',
+    linkedinUrl: props.linkedinUrl || '',
+    createdAt: props.createdAt,
+    updatedAt: props.updatedAt,
+  } as Contact;
+}
 
 /**
  * Contacts Page Component
@@ -48,6 +76,8 @@ export const ContactsPage: React.FC = () => {
     companyFilter,
     companyFilterName: _companyFilterName,
     handleCompanyFilterChange,
+    verificationStale,
+    toggleVerificationStale,
     handleAddContact,
     handleEditContact,
     handleDeleteContact,
@@ -78,28 +108,7 @@ export const ContactsPage: React.FC = () => {
   // Transform search results to Contact[] format for the table
   const searchResultContacts = useMemo<Contact[]>(() => {
     if (!searchResults || searchResults.length === 0) return [];
-
-    return searchResults.map((result) => {
-      const entity = result.entity;
-      const props = entity.properties || {};
-
-      // searchClient transforms IPC responses to camelCase (deepTransformKeysToCamel),
-      // so entity.properties keys are camelCase here.
-      return {
-        id: entity.id,
-        firstName: props.firstName || '',
-        lastName: props.lastName || '',
-        email: props.email || props.primaryEmail || '',
-        phone: props.phone || props.primaryPhone || '',
-        company: props.company || '',
-        companyId: props.companyId,
-        jobTitle: props.jobTitle || '',
-        bio: props.bio || props.notes || '',
-        linkedinUrl: props.linkedinUrl || '',
-        createdAt: props.createdAt,
-        updatedAt: props.updatedAt,
-      } as Contact;
-    });
+    return searchResults.map(searchResultToContact);
   }, [searchResults]);
 
   // Build highlight map from search results (for AC #2, #3 highlighting)
@@ -174,7 +183,19 @@ export const ContactsPage: React.FC = () => {
       })
     : null;
 
-  if (loading && (!contacts || !contacts.length)) {
+  // In text-search mode the table renders in-memory results, so server-side
+  // pagination/sort are disabled (props omitted). Collapsing these into one
+  // object keeps the JSX flat (one branch instead of four ternaries).
+  const serverTableProps = isSearchActive
+    ? {}
+    : {
+        totalContacts: contactsLogic.totalContacts,
+        serverPagination: contactsLogic.pagination,
+        onServerPaginationChange: contactsLogic.setPagination,
+        onSortChange: handleSortChange,
+      };
+
+  if (loading && !contacts?.length) {
     return (
       <div
         className="flex h-full items-center justify-center"
@@ -211,6 +232,17 @@ export const ContactsPage: React.FC = () => {
               data-testid="contacts-company-filter"
             />
             <Button
+              type="button"
+              variant={verificationStale ? 'default' : 'outline'}
+              onClick={toggleVerificationStale}
+              aria-pressed={verificationStale}
+              className="h-9 px-3"
+              data-testid="contacts-staleness-filter"
+            >
+              <ShieldAlert className="h-4 w-4 mr-2" aria-hidden="true" />
+              {tContacts('filterUnverified')}
+            </Button>
+            <Button
               onClick={handleAddContact}
               className="h-9 px-4 btn-action"
               data-testid="page-contacts-create-button"
@@ -233,15 +265,15 @@ export const ContactsPage: React.FC = () => {
               searchQuery={searchQuery}
               onCreateContact={handleCreateFromSearch}
               onClearSearch={clearSearch}
-              noResultsMessage={
-                t('accessibility.noResultsFound') || 'No results found'
-              }
-              clearSearchLabel={
-                t('accessibility.clearSearch') || 'Clear search'
-              }
-              createContactLabel={
-                t('accessibility.createAsNewContact') || 'Create as new contact'
-              }
+              noResultsMessage={t('accessibility.noResultsFound', {
+                defaultValue: 'No results found',
+              })}
+              clearSearchLabel={t('accessibility.clearSearch', {
+                defaultValue: 'Clear search',
+              })}
+              createContactLabel={t('accessibility.createAsNewContact', {
+                defaultValue: 'Create as new contact',
+              })}
             />
           ) : (
             <VirtualizedContactTable
@@ -252,16 +284,7 @@ export const ContactsPage: React.FC = () => {
               isLoading={isLoadingContacts}
               error={localError}
               highlightMap={searchHighlightMap}
-              totalContacts={
-                isSearchActive ? undefined : contactsLogic.totalContacts
-              }
-              serverPagination={
-                isSearchActive ? undefined : contactsLogic.pagination
-              }
-              onServerPaginationChange={
-                isSearchActive ? undefined : contactsLogic.setPagination
-              }
-              onSortChange={isSearchActive ? undefined : handleSortChange}
+              {...serverTableProps}
               onSelectedIdsChange={setSelectedContactIds}
               data-testid="page-contacts-table"
             />

@@ -205,12 +205,24 @@
     "description": "Votre vue d'ensemble et statistiques rapides",
     "totalContacts": "Total des contacts",
     "totalCompanies": "Total des entreprises",
+    "unverifiedContacts": "Non vérifiés depuis 6+ mois",
+    "unverifiedContactsUnavailable": "Nombre de non-vérifiés indisponible",
     "recentActivity": "Activité récente",
     "loadingData": "Chargement des données du tableau de bord..."
   },
   "suggestions": {
     "title": "Suggestions IA",
     "description": "Examinez et approuvez les entités extraites par l'IA avant de les ajouter à votre Knowledge Graph",
+    "reconnect": {
+      "title": "Reprendre contact avec {{name}}",
+      "description": "Cela fait {{days}} jours depuis votre dernier contact avec {{name}}."
+    },
+    "action": {
+      "email": "Envoyer un e-mail de suivi",
+      "phone": "Passer un appel",
+      "linkedin": "Envoyer un message sur LinkedIn",
+      "meeting": "Planifier une réunion"
+    },
     "inbox": "Boîte de suggestions",
     "scanForTags": "Rechercher des tags",
     "scanningForTags": "Analyse…",
@@ -238,6 +250,8 @@
     "email": "Email",
     "phone": "Téléphone",
     "relationship": "Relation",
+    "jobChange": "Changement de poste",
+    "jobChangeTitle": "Changement de poste possible — à vérifier sur LinkedIn",
     "highConfidence": "Élevée (>80%)",
     "mediumConfidence": "Moyenne (50-80%)",
     "lowConfidence": "Faible (<50%)",
@@ -338,6 +352,11 @@
     "metadata": "Métadonnées",
     "created": "Créé",
     "lastUpdated": "Dernière mise à jour",
+    "lastVerified": "Dernière vérification",
+    "neverVerified": "Jamais vérifié",
+    "markVerified": "Marquer comme vérifié",
+    "markVerifiedSuccess": "Contact marqué comme vérifié",
+    "markVerifiedError": "Impossible de marquer le contact comme vérifié",
     "loadingContacts": "Chargement des contacts...",
     "loadingDetails": "Chargement des détails du contact...",
     "notFound": "Contact introuvable",
@@ -383,6 +402,9 @@
     "noContactMethods": "Aucune méthode de contact disponible",
     "employmentHistory": "Historique d'emploi",
     "noEmploymentHistory": "Aucun historique d'emploi disponible",
+    "asOfDateLabel": "Employeur à la date",
+    "asOfLoading": "Recherche…",
+    "asOfNoEmployer": "Aucun employeur à cette date",
     "current": "Actuel",
     "concurrent": "Simultané",
     "deleteNote": "Supprimer la note",
@@ -409,6 +431,16 @@
     "loadingNotes": "Chargement des notes...",
     "tags": "Étiquettes",
     "lastContacted": "Dernier Contact",
+    "lastVerified": "Dernière vérification",
+    "neverVerified": "Jamais vérifié",
+    "verifiedOn": "Vérifié le {{date}}",
+    "verifiedStaleOn": "Vérifié le {{date}} — à revérifier",
+    "filterUnverified": "Non vérifiés 6+ mois",
+    "lastInteraction": "Dernière interaction",
+    "noInteraction": "Aucune interaction",
+    "interactionEmailedOn": "E-mail le {{date}}",
+    "interactionMetOn": "Rencontré le {{date}}",
+    "interactionOn": "Interaction le {{date}}",
     "addNote": "Ajouter une Note",
     "addTag": "Ajouter une Étiquette",
     "contactsPerPage": "Contacts par Page",
@@ -2659,6 +2691,7 @@
     "companies": "Entreprises",
     "duplicates": "Doublons",
     "suggestions": "Suggestions IA",
+    "recheckQueue": "File de revérification",
     "network": "Réseau",
     "bookmarks": "Favoris",
     "settings": "Paramètres",
@@ -2686,6 +2719,12 @@
       "clearFailed": "Échec de l'effacement de l'historique de navigation",
       "removeFailed": "Échec de la suppression de l'élément de l'historique"
     }
+  },
+  "recheckQueue": {
+    "title": "File de revérification",
+    "description": "Contacts non vérifiés depuis le plus longtemps — revérifiez les plus obsolètes en premier.",
+    "empty": "Aucun contact à revérifier pour le moment.",
+    "openContact": "Ouvrir {{name}} pour revérifier"
   },
   "merge": {
     "success": {

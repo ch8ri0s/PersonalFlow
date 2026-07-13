@@ -54,6 +54,11 @@ export interface Entity {
   encryption_key_id?: string;
 
   // Temporal
+  /**
+   * @deprecated Column dropped by migration 20260712000000 (Story 56.1 /
+   * ADR-015) — always `undefined`. Kept on the type only because several
+   * legacy row mappers still assign it; do not read it.
+   */
   valid_from?: string;
   valid_to?: string;
   is_current: number;
@@ -69,6 +74,24 @@ export interface Entity {
   deleted_at: string | null;
   created_by?: string;
   updated_by?: string;
+  /**
+   * Story 55.1: timestamp of the last real verification event (LinkedIn
+   * embedded-tab check/apply, capture apply, explicit "mark verified").
+   * Moves independently of `updated_at` — a generic edit MUST NOT touch it.
+   * Deliberately NOT part of `EntityUpdateData`: the only writer is the
+   * dedicated `markVerified` path, never the generic update allowlist.
+   */
+  last_verified_at?: string;
+  /**
+   * Story 55.5: timestamp of the most-recent durable interaction (Gmail email /
+   * calendar meeting), denormalized from `contact_interactions`. Maintained by a
+   * single MAX-guarded UPDATE in `ContactInteractionRepository.recordInteraction`
+   * and backed by `idx_entities_last_interaction`. NULL = never interacted
+   * (sorts last). Drives the LIVE `sort=last_interaction` on `kg:entity:getByType`.
+   */
+  last_interaction_at?: string;
+  /** Story 55.5: `interaction_type` of the most-recent interaction (`'email'` / `'meeting'`). */
+  last_interaction_type?: string;
 }
 
 export interface EntityCreateData {
@@ -109,6 +132,17 @@ export interface EntityQueryFilter {
   confidence_min?: number;
   confidence_max?: number;
   is_current?: boolean;
+  /**
+   * Story 55.3: "unverified ≥ 6 months (incl. never-verified NULL)". When true,
+   * matches entities whose `last_verified_at` is NULL OR older than
+   * {@link verification_stale_before}. The live-path staleness filter/tile.
+   */
+  verification_stale?: boolean;
+  /**
+   * Story 55.3: the ISO cutoff bound for {@link verification_stale}. Defaults
+   * to `stalenessCutoffIso(new Date())` when omitted but the flag is set.
+   */
+  verification_stale_before?: string;
 }
 
 export interface EntityQueryOptions {

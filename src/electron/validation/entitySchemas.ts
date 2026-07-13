@@ -34,6 +34,11 @@ export const entityGetSchema = z.object({
   id: uuidSchema,
 });
 
+// Story 55.1: "mark verified" — stamps last_verified_at, no field changes.
+export const entityMarkVerifiedSchema = z.object({
+  id: uuidSchema,
+});
+
 // ===== TYPE-SPECIFIC UPDATE SCHEMAS (Security Enhancement) =====
 
 // Contact update data schema
@@ -231,6 +236,7 @@ export const entitySchemas = {
   create: entityCreateSchema,
   createWithDuplicateCheck: entityCreateWithDuplicateCheckSchema,
   get: entityGetSchema,
+  markVerified: entityMarkVerifiedSchema,
   update: entityUpdateSchema,
   delete: entityDeleteSchema,
   getCascadeImpact: entityGetCascadeImpactSchema,

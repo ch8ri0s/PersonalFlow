@@ -136,6 +136,8 @@ i18n.use(initReactI18next).init({
           unknownEmail: 'Unknown Email',
           unknownPhone: 'Unknown Phone',
           newRelationship: 'New Relationship',
+          jobChange: 'Job change',
+          jobChangeTitle: 'Possible job change — verify on LinkedIn',
           unknown: 'Unknown',
           emptyPendingTitle: 'No pending suggestions',
           emptyPendingDescription:

@@ -248,6 +248,8 @@
     "email": "Email",
     "phone": "Téléphone",
     "relationship": "Relation",
+    "jobChange": "Changement de poste",
+    "jobChangeTitle": "Changement de poste possible — à vérifier sur LinkedIn",
     "highConfidence": "Élevée (>80%)",
     "mediumConfidence": "Moyenne (50-80%)",
     "lowConfidence": "Faible (<50%)",

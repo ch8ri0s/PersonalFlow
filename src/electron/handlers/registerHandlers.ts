@@ -67,6 +67,9 @@ import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
+import { JobChangeHintSuppressionRepository } from '../../repositories/JobChangeHintSuppressionRepository';
+import { JobChangeHintService } from '../../services/kg/workflows/JobChangeHintService';
+import { KgJobChangeContextReader } from '../../services/kg/workflows/email-metadata/KgJobChangeContextReader';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
@@ -327,6 +330,18 @@ function registerIntegrationHandlers(
   const sharedContactInteractionRepo = services.db
     ? new ContactInteractionRepository(services.db)
     : null;
+  // Story 55.6 — the same Gmail pass also evaluates inbound senders for a
+  // new-corporate-domain job-change mismatch and emits a `job_change` hint.
+  // Null before the DB / suggestion repo are ready (boot-time gating), matching
+  // the interaction-repo gating above.
+  const jobChangeHintService =
+    services.db && services.suggestionRepository
+      ? new JobChangeHintService({
+          contextReader: new KgJobChangeContextReader(services.db),
+          suggestionRepo: services.suggestionRepository,
+          suppression: new JobChangeHintSuppressionRepository(services.db),
+        })
+      : null;
   registerAndLog(
     'Email/calendar tag workflow handlers',
     factory,
@@ -338,6 +353,7 @@ function registerIntegrationHandlers(
         suggestionRepository: s.suggestionRepository,
         pluginRegistry: s.pluginRegistry,
         contactInteractionRepository: sharedContactInteractionRepo,
+        jobChangeHintService,
       }),
     services
   );

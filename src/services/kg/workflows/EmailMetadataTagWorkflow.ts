@@ -61,6 +61,17 @@ export interface TaggedWithCheckerLike {
   hasActiveTaggedWith(contactId: string, tagId: string): Promise<boolean>;
 }
 
+/**
+ * Story 55.6 — optional per-envelope job-change hint evaluator. Given ONE
+ * inbound envelope and the contact resolved from its `fromEmail`, it emits at
+ * most one `job_change` suggestion. Kept as a narrow port (mirroring the other
+ * `*Like` deps) so the workflow does not depend on the concrete
+ * `JobChangeHintService`.
+ */
+export interface JobChangeHintEvaluatorLike {
+  evaluate(envelope: EmailHeaderEnvelope, fromContactId: string): Promise<void>;
+}
+
 /** The slice of the AI suggestion repository this workflow needs. */
 export interface SuggestionRepoLike {
   create(input: CreateSuggestionInput): Promise<AISuggestionRow>;
@@ -81,6 +92,13 @@ export interface EmailMetadataTagWorkflowDeps {
    * pre-55.4 tag-only wiring, so the tag pipeline is unchanged when omitted.
    */
   interactionRepo?: InteractionRecorderLike;
+  /**
+   * Story 55.6 — optional inbound-only job-change hint evaluator. When present,
+   * each Gmail envelope's `fromEmail` contact is resolved and evaluated for a
+   * new-corporate-domain mismatch in the same single `runBatch` pass. Absent in
+   * pre-55.6 wiring, so the tag/interaction pipeline is unchanged when omitted.
+   */
+  jobChangeHintService?: JobChangeHintEvaluatorLike;
 }
 
 export interface EmailMetadataTagWorkflowOptions {
@@ -191,6 +209,7 @@ export class EmailMetadataTagWorkflow extends BaseService {
   private readonly taggedWithChecker: TaggedWithCheckerLike;
   private readonly suggestionRepo: SuggestionRepoLike;
   private readonly interactionRepo?: InteractionRecorderLike;
+  private readonly jobChangeHintService?: JobChangeHintEvaluatorLike;
   private readonly confidenceFloor: number;
   private readonly maxSuggestionsPerBatch: number;
   private readonly denylistPatterns: string[];
@@ -206,6 +225,7 @@ export class EmailMetadataTagWorkflow extends BaseService {
     this.taggedWithChecker = deps.taggedWithChecker;
     this.suggestionRepo = deps.suggestionRepo;
     this.interactionRepo = deps.interactionRepo;
+    this.jobChangeHintService = deps.jobChangeHintService;
     this.confidenceFloor = options.confidenceFloor ?? 0.7;
     this.maxSuggestionsPerBatch = options.maxSuggestionsPerBatch ?? 50;
     this.denylistPatterns = options.denylistPatterns ?? [
@@ -253,8 +273,12 @@ export class EmailMetadataTagWorkflow extends BaseService {
     // With no eligible tags there are no tag suggestions to make. Story 55.4:
     // when an interaction store is wired we STILL iterate the (single-pass)
     // stream to record interactions — a user with zero Tags must not lose
-    // interaction recency. When neither applies, there is nothing to do.
-    if (!matcher && !this.interactionRepo) return stats;
+    // interaction recency. Story 55.6: the job-change evaluator likewise needs
+    // the iteration even with zero Tags. When none applies, there is nothing
+    // to do.
+    if (!matcher && !this.interactionRepo && !this.jobChangeHintService) {
+      return stats;
+    }
 
     const candidates = new Map<string, Candidate>();
     // Cache email → contactId resolution for the whole batch.
@@ -262,38 +286,62 @@ export class EmailMetadataTagWorkflow extends BaseService {
 
     for await (const envelope of envelopes) {
       stats.envelopesProcessed++;
-      const hits = matcher ? matcher.match(envelope) : [];
-      // Story 55.4 — interactions are recorded for EVERY envelope within the
-      // recipient cap, independent of whether the subject matched a tag. Only
-      // resolve participants (a per-email cost) when there is something to do:
-      // a tag hit OR an interaction to record.
-      const recordInteractions =
-        this.interactionRepo !== undefined &&
-        shouldRecordInteractions(envelope);
-      if (hits.length === 0 && !recordInteractions) continue;
-
-      const contactIds = await this.resolveParticipants(
+      // Story 55.6 — inbound-only job-change hint. It needs the contact
+      // resolved from `envelope.fromEmail` SPECIFICALLY (the merged
+      // `contactIds` in the tag path loses from/to/cc direction), so it
+      // resolves the sender separately (reusing the shared `resolved` cache)
+      // and runs regardless of tag hits / interaction recording. Self-guards
+      // when no evaluator is wired.
+      await this.evaluateJobChangeHint(envelope, resolved);
+      await this.processTagsAndInteractions(
         envelope,
+        matcher,
+        candidates,
         resolved,
         stats
       );
-      if (contactIds.length === 0) continue;
-
-      if (recordInteractions) {
-        this.recordEmailInteractions(contactIds, envelope);
-      }
-
-      if (hits.length > 0) {
-        this.accumulateHits(candidates, hits, contactIds, stats, {
-          messageId: envelope.messageId,
-          subjectExcerpt: truncateSubject(envelope.subject),
-          sourcePlugin: envelope.sourcePlugin,
-          internalDate: envelope.internalDate,
-        });
-      }
     }
 
     return this.finalizeRun(candidates, stats);
+  }
+
+  /**
+   * Story 55.4 tag + interaction body for one envelope, extracted from the
+   * `runBatch` loop. Resolves participants only when there is something to do
+   * (a tag hit OR an interaction to record), records interactions within the
+   * recipient cap, and accumulates any `tagged_with` candidates.
+   */
+  private async processTagsAndInteractions(
+    envelope: EmailHeaderEnvelope,
+    matcher: SubjectTagMatcher | null,
+    candidates: Map<string, Candidate>,
+    resolved: Map<string, string | null>,
+    stats: RunStats
+  ): Promise<void> {
+    const hits = matcher ? matcher.match(envelope) : [];
+    const recordInteractions =
+      this.interactionRepo !== undefined && shouldRecordInteractions(envelope);
+    if (hits.length === 0 && !recordInteractions) return;
+
+    const contactIds = await this.resolveParticipants(
+      envelope,
+      resolved,
+      stats
+    );
+    if (contactIds.length === 0) return;
+
+    if (recordInteractions) {
+      this.recordEmailInteractions(contactIds, envelope);
+    }
+
+    if (hits.length > 0) {
+      this.accumulateHits(candidates, hits, contactIds, stats, {
+        messageId: envelope.messageId,
+        subjectExcerpt: truncateSubject(envelope.subject),
+        sourcePlugin: envelope.sourcePlugin,
+        internalDate: envelope.internalDate,
+      });
+    }
   }
 
   /**
@@ -410,6 +458,40 @@ export class EmailMetadataTagWorkflow extends BaseService {
           error: (error as Error).message,
         });
       }
+    }
+  }
+
+  /**
+   * Story 55.6 — resolve the SENDER contact from `envelope.fromEmail` (reusing
+   * the shared `resolved` cache) and hand it to the job-change evaluator.
+   * Inbound-only: a domain in to/cc does not imply the contact's employer, and
+   * an unresolved sender yields no hint. Best-effort: a transient error
+   * evaluating ONE envelope is logged and swallowed so the batch continues
+   * (mirrors 55.4's interaction isolation).
+   */
+  private async evaluateJobChangeHint(
+    envelope: EmailHeaderEnvelope,
+    resolved: Map<string, string | null>
+  ): Promise<void> {
+    if (!this.jobChangeHintService) return;
+    const fromEmail = (envelope.fromEmail ?? '').toLowerCase().trim();
+    if (!fromEmail) return;
+
+    let contactId = resolved.get(fromEmail);
+    if (contactId === undefined) {
+      contactId = await this.safeResolve(fromEmail);
+      resolved.set(fromEmail, contactId);
+    }
+    if (!contactId) return;
+
+    try {
+      await this.jobChangeHintService.evaluate(envelope, contactId);
+    } catch (error) {
+      logger.warn('email-metadata: job-change hint evaluation failed', {
+        workflow: 'email_metadata_tag',
+        messageId: envelope.messageId,
+        error: (error as Error).message,
+      });
     }
   }
 

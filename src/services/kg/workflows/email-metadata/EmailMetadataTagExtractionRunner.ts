@@ -18,6 +18,7 @@ import {
   type ResolvedTagItem,
   type TagEntityServiceLike,
   type SuggestionRepoLike,
+  type JobChangeHintEvaluatorLike,
 } from '../EmailMetadataTagWorkflow';
 import type { InteractionRecorderLike } from '../../../../repositories/ContactInteractionRepository.types';
 import {
@@ -41,6 +42,11 @@ export interface EmailMetadataRunnerServices {
    * records per-contact email interactions in the same single stream pass.
    */
   interactionRepo?: InteractionRecorderLike;
+  /**
+   * Story 55.6 — optional inbound-only job-change hint evaluator, run in the
+   * same single Gmail pass. Omitted → the pass is tag/interaction-only.
+   */
+  jobChangeHintService?: JobChangeHintEvaluatorLike;
 }
 
 /**
@@ -78,6 +84,7 @@ export class EmailMetadataTagExtractionRunner {
         taggedWithChecker,
         suggestionRepo: services.suggestionRepo,
         interactionRepo: services.interactionRepo,
+        jobChangeHintService: services.jobChangeHintService,
       },
       options
     );

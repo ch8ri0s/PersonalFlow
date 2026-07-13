@@ -38,49 +38,22 @@ import {
 } from './SuggestionApprovalHelpers';
 import type { SuggestionBlocklistService } from './SuggestionBlocklistService';
 
+import {
+  isTagLinkSuggestion,
+  isLinkedInFieldConflictSuggestion,
+  isJobChangeHintSuggestion,
+  type TagLinkApprovalPayload,
+  type JobChangeHintApprovalPayload,
+} from './suggestionApprovalGuards';
+
 const SERVICE_NAME = 'SuggestionApprovalService';
-
-/** Minimal shape of an Epic 46 `tag_link` suggestion payload. */
-interface TagLinkApprovalPayload {
-  kind?: unknown;
-  contactId?: unknown;
-  tagId?: unknown;
-  evidence?: Array<{ messageId?: unknown }>;
-}
-
-/** True for an email-metadata tag-link suggestion (Epic 46). */
-function isTagLinkSuggestion(suggestion: AISuggestion): boolean {
-  return (
-    suggestion.suggestionType === 'relationship' &&
-    (suggestion.payload as TagLinkApprovalPayload | undefined)?.kind ===
-      'tag_link'
-  );
-}
-
-/** Minimal shape of a Story 50.5 `linkedin_field_conflict` suggestion payload. */
-interface LinkedInFieldConflictApprovalPayload {
-  kind?: unknown;
-}
-
-/**
- * True for a Story 50.5 LinkedIn field-conflict suggestion. Deliberately
- * narrow — ONLY `suggestionType === 'contact' && payload.kind ===
- * 'linkedin_field_conflict'` — so no other suggestion type or flow can
- * ever be routed through the field-conflict applier by accident.
- */
-function isLinkedInFieldConflictSuggestion(suggestion: AISuggestion): boolean {
-  return (
-    suggestion.suggestionType === 'contact' &&
-    (suggestion.payload as LinkedInFieldConflictApprovalPayload | undefined)
-      ?.kind === 'linkedin_field_conflict'
-  );
-}
 
 export class SuggestionWorkflowService {
   private readonly entityService: SuggestionApprovalDependencies['entityService'];
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
   private readonly fieldConflictApplier?: FieldConflictApplier;
   private readonly fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  private readonly jobChangeHintSuppressionRepo?: SuggestionApprovalDependencies['jobChangeHintSuppressionRepo'];
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,
@@ -92,6 +65,8 @@ export class SuggestionWorkflowService {
     this.relationshipService = dependencies.relationshipService;
     this.fieldConflictApplier = dependencies.fieldConflictApplier;
     this.fieldConflictBroadcaster = dependencies.fieldConflictBroadcaster;
+    this.jobChangeHintSuppressionRepo =
+      dependencies.jobChangeHintSuppressionRepo;
   }
 
   /**
@@ -165,6 +140,16 @@ export class SuggestionWorkflowService {
     // touched by this guard.
     if (isLinkedInFieldConflictSuggestion(suggestion)) {
       return this.approveFieldConflict(suggestion, suggestionId, userId);
+    }
+
+    // Story 55.6: a `job_change` hint is a "verify on LinkedIn" nudge — it
+    // creates/mutates NO entity and NEVER edits `works_at`. Approving it only
+    // marks the suggestion approved; the user verifies on LinkedIn and the
+    // diff/apply engine (never this story) does any real employment change.
+    // Intercept before mapSuggestionTypeToEntityType so the generic
+    // create-entity path is bypassed (guarantees never-silent-edit).
+    if (isJobChangeHintSuggestion(suggestion)) {
+      return this.approveJobChangeHint(suggestionId, userId);
     }
 
     // Map suggestion type to entity type
@@ -463,6 +448,55 @@ export class SuggestionWorkflowService {
   }
 
   /**
+   * Approve a Story 55.6 `job_change` hint: mark it approved and do NOTHING
+   * else — no entity is created, no relation is written, `works_at` is never
+   * touched. This is the whole point of the never-silent-edit guard: a mismatch
+   * is a hint, not an edit. The renderer's accept action navigates the user to
+   * the contact for LinkedIn verification (v1 AC5).
+   */
+  private async approveJobChangeHint(
+    suggestionId: string,
+    userId: string
+  ): Promise<ApprovalResult> {
+    const approvedSuggestion = await this.suggestionRepo.approve(
+      suggestionId,
+      userId
+    );
+    if (!approvedSuggestion) {
+      throw new Error('Failed to update suggestion status');
+    }
+    // No `entity_created` audit row — nothing is created. The `approve()` call
+    // already wrote the 'approved' audit entry.
+    return { suggestion: approvedSuggestion };
+  }
+
+  /**
+   * Story 55.6 — persist a permanent `(contact_id, sender_domain)` suppression
+   * from a dismissed `job_change` hint's payload. No-op when the repo is unwired
+   * (tests) or the payload is malformed — a suppression is a nicety, never a
+   * reason to fail the dismiss.
+   */
+  private suppressJobChangeHint(
+    suggestion: AISuggestion,
+    userId: string,
+    suggestionId: string
+  ): void {
+    if (!this.jobChangeHintSuppressionRepo) return;
+    const payload = suggestion.payload as JobChangeHintApprovalPayload;
+    const contactId =
+      typeof payload.contact_id === 'string' ? payload.contact_id : '';
+    const senderDomain =
+      typeof payload.sender_domain === 'string' ? payload.sender_domain : '';
+    if (!contactId || !senderDomain) return;
+    this.jobChangeHintSuppressionRepo.addSuppression({
+      contact_id: contactId,
+      sender_domain: senderDomain,
+      dismissed_by: userId,
+      suggestion_id: suggestionId,
+    });
+  }
+
+  /**
    * Dismiss a suggestion without creating an entity.
    * Adds the email to the blocklist to prevent re-suggesting.
    */
@@ -486,19 +520,28 @@ export class SuggestionWorkflowService {
           );
         }
 
-        // Add email to blocklist if available in the payload
+        // Post-dismiss side-effects keyed by suggestion type.
         if (suggestionBefore) {
-          const email = extractEmailFromPayload(
-            suggestionBefore.payload,
-            suggestionBefore.suggestionType
-          );
-          if (email) {
-            await this.blocklist.addToBlocklist(
-              email,
-              'user_dismissed',
-              userId,
-              suggestionId
+          if (isJobChangeHintSuggestion(suggestionBefore)) {
+            // Story 55.6: dismissing a job-change hint writes a permanent
+            // `(contact_id, sender_domain)` suppression so the same mismatch
+            // never re-surfaces — the parallel of the email blocklist below,
+            // but keyed on the contact+domain pair (not an email address).
+            this.suppressJobChangeHint(suggestionBefore, userId, suggestionId);
+          } else {
+            // Add email to blocklist if available in the payload
+            const email = extractEmailFromPayload(
+              suggestionBefore.payload,
+              suggestionBefore.suggestionType
             );
+            if (email) {
+              await this.blocklist.addToBlocklist(
+                email,
+                'user_dismissed',
+                userId,
+                suggestionId
+              );
+            }
           }
         }
 

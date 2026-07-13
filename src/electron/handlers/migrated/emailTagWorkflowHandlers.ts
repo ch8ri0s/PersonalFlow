@@ -38,6 +38,14 @@ export interface EmailTagWorkflowHandlerServices {
   contactInteractionRepository?:
     | EmailMetadataRunnerServices['interactionRepo']
     | null;
+  /**
+   * Story 55.6 — inbound-only job-change hint evaluator fed by the same Gmail
+   * pass. Null before the DB is ready (boot-time gating); the runner then runs
+   * tags/interactions only.
+   */
+  jobChangeHintService?:
+    | EmailMetadataRunnerServices['jobChangeHintService']
+    | null;
   pluginRegistry: {
     getPlugin(
       name: string
@@ -123,6 +131,7 @@ export function registerEmailTagWorkflowHandlers(
           relations: kgRelationshipService,
           suggestionRepo: services.suggestionRepository,
           interactionRepo: services.contactInteractionRepository ?? undefined,
+          jobChangeHintService: services.jobChangeHintService ?? undefined,
         },
         {
           confidenceFloor: params.confidenceFloor,

@@ -193,13 +193,27 @@ export class CompanyRelationManager {
     company: Entity,
     options: {
       jobTitle?: string;
-      startDate?: string;
+      // `null` = explicitly dateless (store NULL start, review D2); omit/undefined
+      // keeps the legacy "default to now()" behavior for callers like Story 1.8.
+      startDate?: string | null;
       userId?: string;
       endDate?: string;
       isCurrent?: boolean;
+      // Review D3: provenance carried onto the relation itself (not just an
+      // observation). Optional — omit for the legacy default.
+      source?: string;
+      confidence?: number;
     } = {}
   ): Promise<Relation | null> {
-    const { jobTitle, startDate, userId, endDate, isCurrent } = options;
+    const {
+      jobTitle,
+      startDate,
+      userId,
+      endDate,
+      isCurrent,
+      source,
+      confidence,
+    } = options;
     // Determine is_current value
     // Story 1.8 AC #3: If endDate is set and isCurrent not explicitly true, set is_current = false
     let isCurrentValue = isCurrent ?? true;
@@ -221,10 +235,15 @@ export class CompanyRelationManager {
         type: 'works_at',
         properties: {
           title: jobTitle || '',
-          start_date: startDate || new Date().toISOString(),
+          start_date:
+            startDate === null
+              ? undefined
+              : startDate || new Date().toISOString(),
           end_date: isCurrentValue ? undefined : endDate,
           is_current: isCurrentValue,
         },
+        source,
+        confidence,
         userId,
       });
 

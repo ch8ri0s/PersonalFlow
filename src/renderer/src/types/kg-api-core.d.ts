@@ -134,6 +134,37 @@ export interface RelationOperations {
     entity_ids: string[];
     relation_types?: string[];
   }) => Promise<ServiceResult>;
+  // Point-in-time employment (Story 56.2). camelCase (preload-transformed).
+  employerAsOf: (params: {
+    contactId: string;
+    date: string;
+  }) => Promise<ServiceResult<EmploymentAsOfView[]>>;
+  contactsAtCompany: (params: {
+    companyId: string;
+    date: string;
+    periodEnd?: string;
+  }) => Promise<ServiceResult<ContactAtCompanyView[]>>;
+}
+
+/** A `works_at` active on a point in time (renderer camelCase view). Story 56.2. */
+export interface EmploymentAsOfView {
+  relationId: string;
+  companyId: string;
+  companyName: string | null;
+  jobTitle: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  isCurrent: boolean;
+}
+
+/** A contact whose `works_at` was active at a company on a date (Story 56.2). */
+export interface ContactAtCompanyView {
+  relationId: string;
+  contactId: string;
+  contactName: string | null;
+  jobTitle: string | null;
+  startDate: string | null;
+  endDate: string | null;
 }
 
 // Company Dashboard types

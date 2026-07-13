@@ -49,26 +49,19 @@ export const relationAPI = {
   }) => ipcRenderer.invoke('kg:relation:query', params),
   getGraphEdges: (params: { entity_ids: string[]; limit?: number }) =>
     ipcRenderer.invoke('kg:relation:getGraphEdges', params),
-  // Story 56.2 — point-in-time employment. camelCase in, camelCase out.
-  employerAsOf: (params: { contactId: string; date: string }) =>
+  // Story 56.2 — point-in-time employment. The typed relationDirectClient
+  // deep-transforms args to snake_case before invoking this, so `params` is
+  // already snake_case ({ contact_id, date }) — forward it opaquely. The
+  // explicit result transform guarantees camelCase data regardless of the
+  // client's own (idempotent) camelCase pass.
+  employerAsOf: (params: Record<string, unknown>) =>
     transformArrayResult(
-      ipcRenderer.invoke('kg:relation:employerAsOf', {
-        contact_id: params.contactId,
-        date: params.date,
-      }),
+      ipcRenderer.invoke('kg:relation:employerAsOf', params),
       transformEmploymentAsOfFromBackend
     ),
-  contactsAtCompany: (params: {
-    companyId: string;
-    date: string;
-    periodEnd?: string;
-  }) =>
+  contactsAtCompany: (params: Record<string, unknown>) =>
     transformArrayResult(
-      ipcRenderer.invoke('kg:relation:contactsAtCompany', {
-        company_id: params.companyId,
-        date: params.date,
-        period_end: params.periodEnd,
-      }),
+      ipcRenderer.invoke('kg:relation:contactsAtCompany', params),
       transformContactAtCompanyFromBackend
     ),
 };

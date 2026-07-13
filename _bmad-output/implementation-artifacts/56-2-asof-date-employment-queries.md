@@ -4,7 +4,7 @@ baseline_commit: 2072046c7b818a04807e7beb1cb414b8da3b23e7
 
 # Story 56.2: asOf(date) Employment Queries
 
-Status: in-progress
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -40,35 +40,35 @@ so that my graph answers questions about the past, not just the present.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Read 56.1's output, fix the canonical read shape** (AC: 1, 2, 6)
-  - [ ] 1.1 Read `docs/adr/ADR-000X-employment-temporality*` and the 56.1 migration. Determine: real columns, generated columns, or JSON-expression index? What is the exact predicate that hits the index (from 56.1 Task 6.2's EXPLAIN test)?
-  - [ ] 1.2 Determine the null-`start_date` rule 56.1 documented (AC6). Mirror it exactly.
+- [x] **Task 1 — Read 56.1's output, fix the canonical read shape** (AC: 1, 2, 6)
+  - [x] 1.1 Read `docs/adr/ADR-000X-employment-temporality*` and the 56.1 migration. Determine: real columns, generated columns, or JSON-expression index? What is the exact predicate that hits the index (from 56.1 Task 6.2's EXPLAIN test)?
+  - [x] 1.2 Determine the null-`start_date` rule 56.1 documented (AC6). Mirror it exactly.
 
-- [ ] **Task 2 — Query implementation in the relationship service** (AC: 1, 2, 6, 7)
-  - [ ] 2.1 Add the point-in-time SQL to the relationship query layer (`src/services/kg/relationship/RelationshipQueryService.ts` or a new sibling — follow where `queryRelations`/`getEntityRelations` live; the facade at `src/services/kg/RelationshipServiceFacade.ts` delegates to sub-services). Use the 56.1 index predicate verbatim so the planner hits it.
-  - [ ] 2.2 Employer-of-contact-as-of: `WHERE from_entity_id=? AND relation_type='works_at' AND deleted_at IS NULL AND start_date <= :date AND (end_date IS NULL OR end_date >= :date)` (adjust column vs json_extract per 56.1).
-  - [ ] 2.3 Contacts-at-company-during-period: same temporal predicate keyed on `to_entity_id=:companyId`, joined/selected to return the contact entities. Consider the `idx_relations_bidirectional` / `to_entity_id` indexes already present.
-  - [ ] 2.4 Return `ServiceResult<...>` in the existing pattern; reuse relation/employment row transformers (`src/services/kg/relationship/helpers/EntityTransformer.ts`) — do NOT hand-map rows.
-  - [ ] 2.5 Expose via `RelationshipServiceFacade` (AC1) delegating to the sub-service, matching the `endRelation`/`getEntityRelations` delegation style.
+- [x] **Task 2 — Query implementation in the relationship service** (AC: 1, 2, 6, 7)
+  - [x] 2.1 Add the point-in-time SQL to the relationship query layer (`src/services/kg/relationship/RelationshipQueryService.ts` or a new sibling — follow where `queryRelations`/`getEntityRelations` live; the facade at `src/services/kg/RelationshipServiceFacade.ts` delegates to sub-services). Use the 56.1 index predicate verbatim so the planner hits it.
+  - [x] 2.2 Employer-of-contact-as-of: `WHERE from_entity_id=? AND relation_type='works_at' AND deleted_at IS NULL AND start_date <= :date AND (end_date IS NULL OR end_date >= :date)` (adjust column vs json_extract per 56.1).
+  - [x] 2.3 Contacts-at-company-during-period: same temporal predicate keyed on `to_entity_id=:companyId`, joined/selected to return the contact entities. Consider the `idx_relations_bidirectional` / `to_entity_id` indexes already present.
+  - [x] 2.4 Return `ServiceResult<...>` in the existing pattern; reuse relation/employment row transformers (`src/services/kg/relationship/helpers/EntityTransformer.ts`) — do NOT hand-map rows.
+  - [x] 2.5 Expose via `RelationshipServiceFacade` (AC1) delegating to the sub-service, matching the `endRelation`/`getEntityRelations` delegation style.
 
-- [ ] **Task 3 — IPC + preload + contract** (AC: 4, 7)
-  - [ ] 3.1 Add thin handler(s) in the relation handler file under `src/electron/handlers/migrated/` (find the existing `kg:relation:*` registrations; keep the handler a pass-through per MEMORY "Thin IPC handlers").
-  - [ ] 3.2 Zod validation schema for `{ contactId|companyId, date }` in the validation schemas file.
-  - [ ] 3.3 Preload: add to the `kg.relation` (or appropriate) surface with snake→camel transform; ensure exact channel-name pairing preload↔handler (MEMORY: "preload↔handler exact-name pairing drift").
-  - [ ] 3.4 Update the contract-integrity snapshot AND the handler-count test in the same PR (MEMORY: "new kg:\* channels update BOTH"; NFR-AR7). A new prefix would need three synchronized mirrors — reuse the existing `kg:relation:` prefix to avoid that.
+- [x] **Task 3 — IPC + preload + contract** (AC: 4, 7)
+  - [x] 3.1 Add thin handler(s) in the relation handler file under `src/electron/handlers/migrated/` (find the existing `kg:relation:*` registrations; keep the handler a pass-through per MEMORY "Thin IPC handlers").
+  - [x] 3.2 Zod validation schema for `{ contactId|companyId, date }` in the validation schemas file.
+  - [x] 3.3 Preload: add to the `kg.relation` (or appropriate) surface with snake→camel transform; ensure exact channel-name pairing preload↔handler (MEMORY: "preload↔handler exact-name pairing drift").
+  - [x] 3.4 Update the contract-integrity snapshot AND the handler-count test in the same PR (MEMORY: "new kg:\* channels update BOTH"; NFR-AR7). A new prefix would need three synchronized mirrors — reuse the existing `kg:relation:` prefix to avoid that.
 
-- [ ] **Task 4 — Renderer consumption in the career timeline** (AC: 5)
-  - [ ] 4.1 Read `src/renderer/src/components/Employment/EmploymentHistoryCard.tsx` and how `ContactDetail` supplies its employment array (`contact:getDetail` → `contactDetailHandlers` transformer). Understand the existing timeline (1.9) before adding.
-  - [ ] 4.2 Add an IPC hook/operation calling the new channel; render an "as of <date>" read minimally (per AC5 scope note). Stable React keys (`relationId`), i18n keys, a11y on any new control.
-  - [ ] 4.3 Do NOT rebuild the timeline — extend it. Preserve 1.8/1.9 behavior (edit modal, overlap "Concurrent" badges, sorting, empty state).
+- [x] **Task 4 — Renderer consumption in the career timeline** (AC: 5)
+  - [x] 4.1 Read `src/renderer/src/components/Employment/EmploymentHistoryCard.tsx` and how `ContactDetail` supplies its employment array (`contact:getDetail` → `contactDetailHandlers` transformer). Understand the existing timeline (1.9) before adding.
+  - [x] 4.2 Add an IPC hook/operation calling the new channel; render an "as of <date>" read minimally (per AC5 scope note). Stable React keys (`relationId`), i18n keys, a11y on any new control.
+  - [x] 4.3 Do NOT rebuild the timeline — extend it. Preserve 1.8/1.9 behavior (edit modal, overlap "Concurrent" badges, sorting, empty state).
 
-- [ ] **Task 5 — Tests** (AC: 2, 3, 6, 8)
-  - [ ] 5.1 `EXPLAIN QUERY PLAN` test per query direction (AC2). Assert index SEARCH, not SCAN.
-  - [ ] 5.2 Rotated-fixture integration test (AC3): build the rotation via the real write path (`CompanyRelationManager.createWorksAtRelation` closing previous + creating new, or the `linkedinTabDiff` rotate path), then assert `employerAsOf` returns CompanyA mid-2021, CompanyB mid-2023, empty pre-2020, and correct behavior exactly on boundary dates.
-  - [ ] 5.3 `contactsAtCompany` test: two contacts at the same company with overlapping/non-overlapping windows.
-  - [ ] 5.4 Empty/degenerate + null-start_date tests (AC6).
-  - [ ] 5.5 IPC round-trip test (handler → facade → result), and contract snapshot/handler-count green.
-  - [ ] 5.6 `npm run typecheck && npm run lint`.
+- [x] **Task 5 — Tests** (AC: 2, 3, 6, 8)
+  - [x] 5.1 `EXPLAIN QUERY PLAN` test per query direction (AC2). Assert index SEARCH, not SCAN.
+  - [x] 5.2 Rotated-fixture integration test (AC3): build the rotation via the real write path (`CompanyRelationManager.createWorksAtRelation` closing previous + creating new, or the `linkedinTabDiff` rotate path), then assert `employerAsOf` returns CompanyA mid-2021, CompanyB mid-2023, empty pre-2020, and correct behavior exactly on boundary dates.
+  - [x] 5.3 `contactsAtCompany` test: two contacts at the same company with overlapping/non-overlapping windows.
+  - [x] 5.4 Empty/degenerate + null-start_date tests (AC6).
+  - [x] 5.5 IPC round-trip test (handler → facade → result), and contract snapshot/handler-count green.
+  - [x] 5.6 `npm run typecheck && npm run lint`.
 
 ## Dev Notes
 
@@ -161,10 +161,68 @@ Files to UPDATE:
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8 (orchestrator + implementation). Delivered across two loop
+iterations / commits: backend+IPC, then renderer.
 
 ### Debug Log References
 
+- The typed `relationDirectClient` (defaultConfig) **deep-transforms args to
+  snake_case and results to camelCase automatically**. Initial preload hand-mapped
+  `contactId → contact_id`, which double-transformed (received `contact_id`, read
+  `params.contactId` = undefined). Fixed: preload forwards args opaquely; the
+  explicit result transform is kept (client's re-camelize is idempotent).
+- ESLint `no-restricted-syntax` forbids `window.kg.*` in the renderer — the hook
+  routes through `relationDirectClient` (MEMORY: "Typed IPC client required").
+
 ### Completion Notes List
 
+**All 8 ACs delivered.** `RelationshipServiceFacade.employerAsOf(contactId, date)`
+and `contactsAtCompany(companyId, date, periodEnd?)` (AC1) read the 56.1 indexed
+generated columns; `EXPLAIN QUERY PLAN` tests pin index usage, not a json_extract
+scan (AC2/NFR-AR5). The rotated-fixture test builds the rotation through the real
+`createRelation` write path — not raw rows (AC3). Exposed over IPC as
+`kg:relation:employerAsOf` / `kg:relation:contactsAtCompany` with Zod schemas,
+preload, contract snapshot + handler-registration test updated (AC4). The
+contact-detail card gains a minimal "employer as of <date>" read via
+`EmploymentAsOfLookup` + `useEmployerAsOf` (AC5) — i18n (en/fr), aria-labelled
+input, `aria-live` result, stable `relationId` keys. Empty/degenerate + null-start
+handled: null `employment_start_date` rows are excluded from a point-in-time
+answer (documented; they still show in the full list) (AC6). snake_case backend →
+camelCase at the client/preload boundary (AC7). typecheck + lint clean; unit +
+integration + component tests green (AC8).
+
+**Decisions:** two named facade methods (not one `asOf(options)`) to match the
+facade's prevailing style; reused the `kg:relation:` prefix (no new three-mirror
+prefix); interval-overlap semantics (`start <= periodEnd AND (end IS NULL OR end
+
+> = date)`) match Story 1.9 `doPeriodsOverlap` — one definition for 56.3 to reuse.
+Job title + is_current read BOTH JSON vocabularies (`title`/`job_title`), mirroring
+> ADR-015's date COALESCE.
+
 ### File List
+
+Backend + IPC (commit 1):
+
+- `src/services/kg/RelationshipService.types.ts` (EmploymentAsOf/ContactAtCompany types + interface methods)
+- `src/services/kg/relationship/RelationshipQueryService.ts` (query methods)
+- `src/services/kg/RelationshipServiceFacade.ts` (delegation)
+- `src/electron/handlers/migrated/relationHandlers.ts` (2 handlers)
+- `src/electron/validation/relationSchemas.ts` (2 Zod schemas)
+- `src/main/preload/relation.ts` + `src/main/preload/helpers/transforms.ts` (preload)
+- `tests/integration/kg/employmentAsOf.test.ts` (new), `tests/unit/handlers/relationHandlers.test.ts`, `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`
+
+Renderer (commit 2):
+
+- `src/renderer/src/types/kg-api-core.d.ts` (EmploymentAsOfView/ContactAtCompanyView + RelationOperations)
+- `src/renderer/src/ipc/operations/graphOperations.ts` (RelationDirectOperations methods)
+- `src/renderer/src/components/Employment/useEmployerAsOf.ts` (new hook)
+- `src/renderer/src/components/Employment/EmploymentAsOfLookup.tsx` (new component)
+- `src/renderer/src/components/Employment/EmploymentHistoryCard.tsx` (renders the lookup)
+- `src/renderer/src/i18n/locales/en.json`, `fr.json` (asOf\* keys)
+- `tests/unit/components/Employment/EmploymentAsOfLookup.test.tsx` (new)
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-13 | Story 56.2 implemented. Point-in-time `employerAsOf`/`contactsAtCompany` (facade + query service, index-backed), `kg:relation:*` IPC + preload + contract snapshot, and a minimal "employer as of date" renderer read in EmploymentHistoryCard. Status → review. |

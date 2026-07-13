@@ -195,7 +195,7 @@ export class ConflictResolutionService {
       // gets written for a value that was never actually set (JSON.stringify
       // silently drops the `undefined` value on write, but the observation
       // would still claim the field was resolved).
-      if (!Object.prototype.hasOwnProperty.call(sourcePayload, field)) {
+      if (!Object.hasOwn(sourcePayload, field)) {
         logger.warn(
           'ConflictResolutionService: skipping per-field choice for a field absent from the chosen side',
           { conflictId, field, choice }

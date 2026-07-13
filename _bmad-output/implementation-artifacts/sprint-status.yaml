@@ -519,7 +519,8 @@ development_status:
   epic-55: in-progress
   55-1-last-verified-at-a-real-verification-timestamp: review
   55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: ready-for-dev
-  55-3-staleness-everywhere-it-matters: ready-for-dev
+  55-3-staleness-everywhere-it-matters: blocked # needs human decision: cache-vs-live surfacing path (see bmad-dev-auto-result-55-3-*.md); ripples to 55-5
+
   55-4-interaction-timestamps-from-gmail-and-calendar: review
   55-5-sort-by-last-interaction-becomes-real: ready-for-dev
   55-6-job-change-hints-from-email-domains: ready-for-dev

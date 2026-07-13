@@ -89,3 +89,12 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
   summary: No end-to-end test proves ContactCreationWorkflow carries linkedin_url from ctx.contactData into the stored linkedin_url_key.
   evidence: Only DedupeKeyService.generateKeys is unit-tested; the creation-workflow wiring (ContactCreationWorkflow.ts:510) is untested — the "partial-pick forwarding drops fields" failure class makes this gap real.
+
+## Deferred from: code review of 53-2-conflicts-as-first-class-data (2026-07-13)
+
+- source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
+  summary: Neither ConflictSink implementation is wired into any composition root -- registerHandlers.ts never constructs a SyncEngine, so conflicts never actually get produced/resolved at sync time yet.
+  evidence: No real connector exists until Stories 53.4/53.5 (Apple) and Epic 54 (Outlook). Story 53.5 MUST wire a real SyncEngine with PolicyDrivenConflictSink/RepositoryConflictSink into its composition root, and should treat "conflicts actually resolve at sync time" as an explicit acceptance criterion rather than an assumption.
+- source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
+  summary: tests/setup/i18n-setup.ts's provenance block sits as a sibling of translation instead of nested inside it, so any test rendering SourceProvenanceBadge/PreAuditMarker with real i18n gets raw keys instead of translated text.
+  evidence: Pre-existing Epic 39 bug, not caused by this story -- confirmed by diffing against the unmodified 53.1 baseline. Only the new syncConflicts.\* fixture keys added by this story were placed correctly (nested inside translation); the pre-existing provenance block's placement was deliberately left untouched to keep this PR's diff scoped to Story 53.2.

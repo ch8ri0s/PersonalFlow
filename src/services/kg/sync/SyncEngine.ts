@@ -20,6 +20,7 @@ import { contentHash, isChanged } from './contentHash';
 import type { SideStamp } from './contentHash';
 import type {
   ConflictOutcome,
+  ConflictSink,
   ConnectorEvent,
   LocalRecord,
   LocalStore,
@@ -78,6 +79,13 @@ export interface SyncEngineDeps {
    * keeps unit tests native-module-free.
    */
   withTransaction?: TransactionRunner;
+  /**
+   * Where both-changed-different outcomes are persisted (Story 53.2, AC2).
+   * Optional so 53.1-era construction sites and tests that don't care about
+   * conflict persistence keep working unchanged; production always wires
+   * `RepositoryConflictSink`.
+   */
+  sink?: ConflictSink;
 }
 
 /** Byte-stable ident ordering for deterministic runs. */
@@ -104,11 +112,13 @@ export class SyncEngine {
   private readonly statusRepo: SyncStatusStore;
   private readonly localStore: LocalStore;
   private readonly withTransaction: TransactionRunner;
+  private readonly sink: ConflictSink | undefined;
 
   constructor(deps: SyncEngineDeps) {
     this.statusRepo = deps.statusRepo;
     this.localStore = deps.localStore;
     this.withTransaction = deps.withTransaction ?? ((fn) => fn());
+    this.sink = deps.sink;
   }
 
   /** Run one full two-way reconciliation for a connector's source. */
@@ -286,6 +296,7 @@ export class SyncEngine {
         if (!base || !rowsEqual(base, target)) {
           this.commit(() => this.statusRepo.upsert(target));
         }
+        await this.supersedeIfConverged(source, state);
         summary.skipped += 1;
         return;
       }
@@ -299,6 +310,7 @@ export class SyncEngine {
           localVersion: local.version,
           remoteVersion: remote.version,
         };
+        await this.recordConflict(outcome);
         summary.conflictOutcomes.push(outcome);
         summary.conflicts += 1;
         return;
@@ -314,6 +326,28 @@ export class SyncEngine {
         return;
       }
     }
+  }
+
+  /**
+   * Both sides changed AND converged to identical content (AC6): if this
+   * ident had an open conflict, the disagreement resolved itself externally
+   * -- supersede it (a no-op via the sink when none was open). Extracted out
+   * of `applyItem`'s REFRESH branch to keep its cyclomatic complexity in
+   * budget.
+   */
+  private async supersedeIfConverged(
+    source: string,
+    state: IdentState
+  ): Promise<void> {
+    if (!this.sink || !state.remote.changed || !state.local.changed) return;
+    await this.sink.supersede(source, state.ident);
+  }
+
+  /** Persist a both-changed-different outcome via the sink (AC2). Extracted
+   * out of `applyItem`'s CONFLICT branch to keep its complexity in budget. */
+  private async recordConflict(outcome: ConflictOutcome): Promise<void> {
+    if (!this.sink) return;
+    await this.sink.record(outcome);
   }
 
   /** Run a synchronous status mutation inside its own transaction (AC8). */

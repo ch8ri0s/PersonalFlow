@@ -3504,5 +3504,29 @@
       "label": "Importé avant le journal de provenance",
       "ariaLabel": "Source non enregistrée — entité antérieure au journal de provenance"
     }
+  },
+  "syncConflicts": {
+    "title": "Conflits de synchronisation",
+    "description": "Les deux côtés ont modifié le même élément différemment. Choisissez la valeur à conserver pour chaque champ.",
+    "emptyTitle": "Aucun conflit de synchronisation",
+    "emptyDescription": "Les conflits apparaissent ici lorsqu'un connecteur et PersonalFlow ont tous deux modifié le même contact différemment.",
+    "cardAriaLabel": "Conflit de synchronisation pour {{source}}",
+    "sourceLabel": "Source",
+    "fieldLabel": "Champ",
+    "baseValue": "Base",
+    "localValue": "PersonalFlow",
+    "remoteValue": "{{source}}",
+    "emptyValue": "(vide)",
+    "acceptLocal": "Conserver la valeur PersonalFlow",
+    "acceptRemote": "Conserver la valeur {{source}}",
+    "fieldChoiceAriaLabel": "Choisir la valeur pour {{field}}",
+    "applyResolution": "Appliquer la résolution",
+    "resolving": "Application…",
+    "chooseAtLeastOneField": "Choisissez une valeur pour au moins un champ avant d'appliquer",
+    "resolveSuccess": "Conflit résolu",
+    "resolveError": "Échec de la résolution du conflit",
+    "alreadyResolved": "Ce conflit a déjà été résolu",
+    "loadError": "Échec du chargement des conflits de synchronisation",
+    "tryAgain": "Réessayer"
   }
 }

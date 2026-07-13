@@ -63,6 +63,10 @@ import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
+import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
+import { SyncStatusRepository } from '../../services/kg/sync/SyncStatusRepository';
+import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolutionService';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
@@ -340,6 +344,29 @@ function registerIntegrationHandlers(
     });
   } else {
     registerProvenanceHandlers(factory, {});
+  }
+
+  // Story 53.2 — sync_conflicts Review Inbox surface (list + resolve).
+  if (services.db) {
+    const syncConflictRepo = new SyncConflictRepository(services.db);
+    registerAndLog(
+      'Sync conflict handlers',
+      factory,
+      (f) =>
+        registerSyncConflictHandlers(f, {
+          syncConflictRepository: syncConflictRepo,
+          conflictResolutionService: new ConflictResolutionService({
+            conflictRepo: syncConflictRepo,
+            statusRepo: new SyncStatusRepository(services.db!),
+            sourceRecordRepo: new ContactSourceRecordRepository(services.db!),
+            observationRepo: new ObservationRepository(services.db!),
+            db: services.db!,
+          }),
+        }),
+      services
+    );
+  } else {
+    registerSyncConflictHandlers(factory, {});
   }
 
   registerPrivacyAndExportHandlers(factory, services);

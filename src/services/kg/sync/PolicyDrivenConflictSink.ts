@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * PolicyDrivenConflictSink -- the composition-root `ConflictSink` that
+ * applies AC3's resolution policy at sync time.
+ *
+ * A conflict is ALWAYS persisted first (AC1/AC2, via `SyncConflictRepository`
+ * -- same as the plain `RepositoryConflictSink`). Then, per the conflict's
+ * source policy:
+ *   - `review` (default): leave it `open` -- it routes to the Review Inbox.
+ *   - `prefer_local` / `prefer_remote`: immediately resolve every field from
+ *     that side through `ConflictResolutionService`, so it is never left
+ *     open (AC3). The stored `resolution` records which policy decided it,
+ *     distinct from a human's `manual` per-field choice (AC1 CHECK).
+ *
+ * No wall-clock branch anywhere in this module (NFR-AR3/AC8).
+ *
+ * @module sync/PolicyDrivenConflictSink
+ */
+
+import type { ConflictOutcome, ConflictSink } from './SyncConnector.types';
+import type { SyncConflictRepository } from './SyncConflictRepository';
+import type { ConflictFieldChoice } from './ConflictResolutionService';
+import type { ConflictResolutionService } from './ConflictResolutionService';
+import {
+  resolve as resolvePolicy,
+  type ConflictPolicyConfig,
+} from './ConflictResolutionPolicy';
+
+export interface PolicyDrivenConflictSinkDeps {
+  conflictRepo: SyncConflictRepository;
+  resolutionService: ConflictResolutionService;
+  policyConfig: ConflictPolicyConfig;
+}
+
+/** Every field on `payload` (excluding the identity key) mapped to `choice`. */
+function wholeSideChoices(
+  payload: Record<string, unknown>,
+  choice: ConflictFieldChoice
+): Record<string, ConflictFieldChoice> {
+  const fields: Record<string, ConflictFieldChoice> = {};
+  for (const key of Object.keys(payload)) {
+    if (key === 'ident') continue;
+    fields[key] = choice;
+  }
+  return fields;
+}
+
+export class PolicyDrivenConflictSink implements ConflictSink {
+  constructor(private readonly deps: PolicyDrivenConflictSinkDeps) {}
+
+  async record(outcome: ConflictOutcome): Promise<void> {
+    this.deps.conflictRepo.upsertOpen(outcome);
+
+    const policy = resolvePolicy(
+      { source: outcome.source },
+      this.deps.policyConfig
+    );
+    if (policy === 'review') return;
+
+    const conflict = this.deps.conflictRepo.getOpen(
+      outcome.source,
+      outcome.ident
+    );
+    if (!conflict) return; // defensive: upsertOpen just created/refreshed it
+
+    const choice: ConflictFieldChoice =
+      policy === 'prefer_local' ? 'local' : 'remote';
+    const payload: Record<string, unknown> =
+      policy === 'prefer_local'
+        ? conflict.localPayload
+        : conflict.remotePayload;
+
+    this.deps.resolutionService.applyResolution(conflict.id, {
+      perFieldChoices: wholeSideChoices(payload, choice),
+      resolution: policy,
+    });
+  }
+
+  async supersede(source: string, ident: string): Promise<void> {
+    this.deps.conflictRepo.supersedeOpen(source, ident);
+  }
+}

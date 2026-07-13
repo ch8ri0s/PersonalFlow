@@ -1264,6 +1264,33 @@ i18n.use(initReactI18next).init({
             },
           },
         },
+        syncConflicts: {
+          title: 'Sync Conflicts',
+          description:
+            'Both sides changed the same item differently. Choose which value to keep for each field.',
+          emptyTitle: 'No sync conflicts',
+          emptyDescription:
+            'Conflicts appear here when a connector and PersonalFlow both changed the same contact differently.',
+          cardAriaLabel: 'Sync conflict for {{source}}',
+          sourceLabel: 'Source',
+          fieldLabel: 'Field',
+          baseValue: 'Base',
+          localValue: 'PersonalFlow',
+          remoteValue: '{{source}}',
+          emptyValue: '(empty)',
+          acceptLocal: 'Keep PersonalFlow value',
+          acceptRemote: 'Keep {{source}} value',
+          fieldChoiceAriaLabel: 'Choose value for {{field}}',
+          applyResolution: 'Apply Resolution',
+          resolving: 'Applying…',
+          chooseAtLeastOneField:
+            'Choose a value for at least one field before applying',
+          resolveSuccess: 'Conflict resolved',
+          resolveError: 'Failed to resolve conflict',
+          alreadyResolved: 'This conflict was already resolved',
+          loadError: 'Failed to load sync conflicts',
+          tryAgain: 'Try again',
+        },
       },
       provenance: {
         badge: {

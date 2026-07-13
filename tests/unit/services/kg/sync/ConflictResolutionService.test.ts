@@ -1,0 +1,424 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Story 53.2, Task 7.3 -- ConflictResolutionService: per-field choices route
+ * to the correct raw source record, provenance observations are written,
+ * the sync_status base snapshot advances, a second apply is a no-op (AC7),
+ * no losing value is discarded (AC7), and the clock is frozen (AC8).
+ *
+ * Also covers the review-pass patches: an empty/all-invalid resolution is
+ * rejected (finding #1), a field absent from its chosen side is skipped
+ * rather than faked into provenance (finding #2), the whole write sequence
+ * is transactional (finding #3), an unmapped sync source fails loudly
+ * instead of silently colliding on 'unknown' (finding #4), and a conflict
+ * whose `ident` has no entities row is rejected with a typed error before
+ * any write is attempted (finding #5).
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+
+import Database from 'better-sqlite3';
+import {
+  ConflictResolutionService,
+  ConflictTargetEntityNotFoundError,
+  EmptyResolutionChoicesError,
+  UnmappedSyncSourceError,
+  mapSyncSourceToConnector,
+} from '../../../../../src/services/kg/sync/ConflictResolutionService';
+import { SyncConflictRepository } from '../../../../../src/services/kg/sync/SyncConflictRepository';
+import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
+import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
+import { ObservationRepository } from '../../../../../src/repositories/ObservationRepository';
+import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
+import type { ConflictOutcome } from '../../../../../src/services/kg/sync/SyncConnector.types';
+import { FakeStatusStore } from './fakes/FakeStatusStore';
+
+function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
+  return {
+    db: rawDb,
+    prepare: (sql: string) => rawDb.prepare(sql),
+    all: async (sql, params) =>
+      rawDb.prepare(sql).all(...(params ?? [])) as any[],
+    get: async (sql, params) => rawDb.prepare(sql).get(...(params ?? [])),
+    run: async (sql, params) =>
+      rawDb.prepare(sql).run(...(params ?? [])) as any,
+    exec: (sql: string) => rawDb.exec(sql),
+    withTransaction: (cb) => rawDb.transaction(cb as any)(),
+    beginTransaction: () => rawDb.prepare('BEGIN').run(),
+    commit: () => rawDb.prepare('COMMIT').run(),
+    commitTransaction: () => rawDb.prepare('COMMIT').run(),
+    rollback: () => rawDb.prepare('ROLLBACK').run(),
+    rollbackTransaction: () => rawDb.prepare('ROLLBACK').run(),
+    isConnected: () => true,
+    initialize: async () => {},
+  } as IDatabaseAccess;
+}
+
+function outcome(overrides: Partial<ConflictOutcome> = {}): ConflictOutcome {
+  return {
+    source: 'apple:default',
+    ident: 'e1',
+    base: null,
+    local: { ident: 'e1', first_name: 'Dave', last_name: 'Grohl' },
+    remote: { ident: 'e1', first_name: 'David', last_name: 'Matthews' },
+    localVersion: 'lv2',
+    remoteVersion: 'rv2',
+    ...overrides,
+  };
+}
+
+describe('mapSyncSourceToConnector', () => {
+  it.each([
+    ['apple:default', 'apple'],
+    ['apple_contacts:default', 'apple'],
+    ['gmail:default', 'gmail'],
+    ['linkedin:default', 'linkedin'],
+    ['manual:default', 'manual'],
+  ])('maps %s -> %s', (source, expected) => {
+    expect(mapSyncSourceToConnector(source)).toBe(expected);
+  });
+
+  it('throws a typed error for a source with no known connector mapping (review finding #4)', () => {
+    expect(() => mapSyncSourceToConnector('outlook:default')).toThrow(
+      UnmappedSyncSourceError
+    );
+    expect(() => mapSyncSourceToConnector('outlook:default')).toThrow(
+      /No SourceConnector mapping/
+    );
+  });
+});
+
+describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
+  let rawDb: Database.Database;
+  let conflictRepo: SyncConflictRepository;
+  let sourceRecordRepo: ContactSourceRecordRepository;
+  let observationRepo: ObservationRepository;
+  let statusRepo: FakeStatusStore;
+  let service: ConflictResolutionService;
+
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    rawDb = new Database(':memory:');
+    rawDb.pragma('foreign_keys = ON');
+    rawDb.exec(`
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        is_current INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE TABLE contact_source_records (
+        id           TEXT PRIMARY KEY,
+        entity_id    TEXT NOT NULL,
+        connector    TEXT NOT NULL,
+        remote_id    TEXT,
+        payload      TEXT NOT NULL,
+        provenance   TEXT NOT NULL,
+        observed_at  INTEGER NOT NULL,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL,
+        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+        UNIQUE (connector, remote_id)
+      );
+      CREATE TABLE observations (
+        id TEXT PRIMARY KEY,
+        entity_id TEXT NOT NULL,
+        observed_at DATETIME NOT NULL,
+        observer_type TEXT NOT NULL,
+        observation_type TEXT NOT NULL,
+        data JSON,
+        confidence REAL DEFAULT 1.0,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+      );
+      INSERT INTO entities VALUES ('e1', 'Contact', 1);
+    `);
+    // Review finding #7: exercise the real migration's up() for the
+    // sync_conflicts table instead of hand-duplicating its DDL.
+    await upSyncConflicts(rawDb);
+
+    const dbAccess = makeDbAccess(rawDb);
+    conflictRepo = new SyncConflictRepository(dbAccess);
+    sourceRecordRepo = new ContactSourceRecordRepository(dbAccess);
+    observationRepo = new ObservationRepository(dbAccess);
+    statusRepo = new FakeStatusStore();
+    service = new ConflictResolutionService({
+      conflictRepo,
+      statusRepo,
+      sourceRecordRepo,
+      observationRepo,
+      db: dbAccess,
+      now: () => Date.parse('2026-07-13T00:00:00.000Z'), // frozen clock (AC8)
+    });
+  });
+
+  afterEach(() => {
+    rawDb.close();
+    vi.restoreAllMocks();
+  });
+
+  function seedOpenConflict(over: Partial<ConflictOutcome> = {}) {
+    conflictRepo.upsertOpen(outcome(over));
+    return conflictRepo.getOpen(
+      over.source ?? 'apple:default',
+      over.ident ?? 'e1'
+    )!;
+  }
+
+  it('routes a local-chosen field to the manual source record and a remote-chosen field to the connector record', () => {
+    const conflict = seedOpenConflict();
+
+    const result = service.applyResolution(conflict.id, {
+      perFieldChoices: { first_name: 'local', last_name: 'remote' },
+    });
+
+    expect(result.outcome).toBe('resolved');
+    expect(result.appliedFields.sort()).toEqual(['first_name', 'last_name']);
+
+    const manualRecord = sourceRecordRepo.getByConnectorRemoteId(
+      'manual',
+      'e1'
+    )!;
+    expect(manualRecord.payload).toMatchObject({ first_name: 'Dave' });
+
+    const appleRecord = sourceRecordRepo.getByConnectorRemoteId('apple', 'e1')!;
+    expect(appleRecord.payload).toMatchObject({ last_name: 'Matthews' });
+  });
+
+  it('merges onto an existing raw record instead of replacing it -- no losing value is discarded (AC7)', () => {
+    sourceRecordRepo.upsert(
+      {
+        entityId: 'e1',
+        connector: 'manual',
+        remoteId: 'e1',
+        payload: { first_name: 'Dave', email: 'dave@example.com' },
+        provenance: { source: 'manual' },
+        observedAt: Date.now(),
+      },
+      'manual'
+    );
+
+    const conflict = seedOpenConflict();
+    service.applyResolution(conflict.id, {
+      perFieldChoices: { last_name: 'local' },
+    });
+
+    const manualRecord = sourceRecordRepo.getByConnectorRemoteId(
+      'manual',
+      'e1'
+    )!;
+    // Pre-existing fields survive; only the resolved field changed.
+    expect(manualRecord.payload).toMatchObject({
+      first_name: 'Dave',
+      email: 'dave@example.com',
+      last_name: 'Grohl',
+    });
+  });
+
+  it('writes one provenance observation per resolved field with source/prior_value/new_value', () => {
+    const conflict = seedOpenConflict();
+    service.applyResolution(conflict.id, {
+      perFieldChoices: { first_name: 'remote' },
+    });
+
+    const observations = rawDb
+      .prepare(`SELECT * FROM observations WHERE entity_id = 'e1'`)
+      .all() as any[];
+    expect(observations).toHaveLength(1);
+    const data = JSON.parse(observations[0].data);
+    expect(data.properties).toMatchObject({
+      source: 'apple',
+      field: 'first_name',
+      prior_value: null,
+      new_value: 'David',
+    });
+  });
+
+  it('advances the sync_status base snapshot for the ident so the resolved state becomes the new base (AC5)', () => {
+    const conflict = seedOpenConflict();
+    service.applyResolution(conflict.id, {
+      perFieldChoices: { first_name: 'local', last_name: 'remote' },
+    });
+
+    const row = statusRepo.getOne('apple:default', 'e1')!;
+    expect(row).toBeDefined();
+    expect(row.local_version).toBe('lv2');
+    expect(row.remote_version).toBe('rv2');
+    expect(row.tombstoned_at).toBeNull();
+  });
+
+  it('is idempotent -- resolving the same conflict twice is a no-op the second time (AC7)', () => {
+    const conflict = seedOpenConflict();
+    const first = service.applyResolution(conflict.id, {
+      perFieldChoices: { first_name: 'local' },
+    });
+    expect(first.outcome).toBe('resolved');
+
+    const upsertCallsAfterFirst = statusRepo.upsertCalls;
+    const second = service.applyResolution(conflict.id, {
+      perFieldChoices: { last_name: 'remote' }, // even a different choice set -- still a no-op
+    });
+
+    expect(second.outcome).toBe('already_resolved');
+    expect(second.appliedFields).toEqual([]);
+    expect(statusRepo.upsertCalls).toBe(upsertCallsAfterFirst); // no extra base-snapshot write
+    // The second call's field choice never took effect.
+    const manualRecord = sourceRecordRepo.getByConnectorRemoteId(
+      'manual',
+      'e1'
+    )!;
+    expect(manualRecord.payload).not.toHaveProperty('last_name');
+  });
+
+  it('marks the conflict resolved with the manual resolution label by default', () => {
+    const conflict = seedOpenConflict();
+    service.applyResolution(conflict.id, {
+      perFieldChoices: { first_name: 'local' },
+    });
+    const row = conflictRepo.getById(conflict.id)!;
+    expect(row.status).toBe('resolved');
+    expect(row.resolution).toBe('manual');
+  });
+
+  it('honors an explicit resolution label (policy-driven auto-resolution, AC3)', () => {
+    const conflict = seedOpenConflict();
+    service.applyResolution(conflict.id, {
+      perFieldChoices: { first_name: 'local', last_name: 'local' },
+      resolution: 'prefer_local',
+    });
+    const row = conflictRepo.getById(conflict.id)!;
+    expect(row.resolution).toBe('prefer_local');
+  });
+
+  it('throws for an unknown conflict id', () => {
+    expect(() =>
+      service.applyResolution('nope', { perFieldChoices: {} })
+    ).toThrow(/not found/);
+  });
+
+  describe('review finding #1 -- empty resolution guard', () => {
+    it('throws and leaves the conflict open when perFieldChoices is empty', () => {
+      const conflict = seedOpenConflict();
+
+      expect(() =>
+        service.applyResolution(conflict.id, { perFieldChoices: {} })
+      ).toThrow(EmptyResolutionChoicesError);
+
+      const row = conflictRepo.getById(conflict.id)!;
+      expect(row.status).toBe('open');
+      expect(statusRepo.getOne('apple:default', 'e1')).toBeUndefined();
+    });
+
+    it('throws when every named field is absent from its chosen side, converging nothing', () => {
+      const conflict = seedOpenConflict();
+
+      // 'nickname' exists on neither side's payload.
+      expect(() =>
+        service.applyResolution(conflict.id, {
+          perFieldChoices: { nickname: 'local' },
+        })
+      ).toThrow(EmptyResolutionChoicesError);
+
+      const row = conflictRepo.getById(conflict.id)!;
+      expect(row.status).toBe('open');
+    });
+  });
+
+  describe('review finding #2 -- field absent from its chosen side', () => {
+    it('skips the invalid field and applies only the valid one, with no false provenance entry', () => {
+      const conflict = seedOpenConflict({
+        local: { ident: 'e1', first_name: 'Dave' },
+        remote: { ident: 'e1', first_name: 'David', last_name: 'Matthews' },
+      });
+
+      // 'last_name' does not exist in the local payload -- choosing it as
+      // 'local' must be skipped, not faked as an applied field.
+      const result = service.applyResolution(conflict.id, {
+        perFieldChoices: { first_name: 'local', last_name: 'local' },
+      });
+
+      expect(result.appliedFields).toEqual(['first_name']);
+
+      const observations = rawDb
+        .prepare(`SELECT * FROM observations WHERE entity_id = 'e1'`)
+        .all() as any[];
+      expect(observations).toHaveLength(1);
+      const data = JSON.parse(observations[0].data);
+      expect(data.properties.field).toBe('first_name');
+    });
+  });
+
+  describe('review finding #4 -- unmapped sync source', () => {
+    it('does not throw when every choice is local (no remote-connector mapping needed)', () => {
+      const conflict = seedOpenConflict({ source: 'outlook:default' });
+
+      const result = service.applyResolution(conflict.id, {
+        perFieldChoices: { first_name: 'local' },
+      });
+
+      expect(result.outcome).toBe('resolved');
+    });
+
+    it('throws a typed error when a remote write is actually needed for an unmapped source', () => {
+      const conflict = seedOpenConflict({ source: 'outlook:default' });
+
+      expect(() =>
+        service.applyResolution(conflict.id, {
+          perFieldChoices: { first_name: 'remote' },
+        })
+      ).toThrow(UnmappedSyncSourceError);
+
+      // Rejected before any write -- the conflict stays open.
+      const row = conflictRepo.getById(conflict.id)!;
+      expect(row.status).toBe('open');
+    });
+  });
+
+  describe('review finding #5 -- target entity must exist', () => {
+    it('throws a typed error instead of a raw FK violation when ident has no entities row', () => {
+      const conflict = seedOpenConflict({ ident: 'ghost' });
+
+      expect(() =>
+        service.applyResolution(conflict.id, {
+          perFieldChoices: { first_name: 'local' },
+        })
+      ).toThrow(ConflictTargetEntityNotFoundError);
+
+      const row = conflictRepo.getById(conflict.id)!;
+      expect(row.status).toBe('open');
+    });
+  });
+
+  describe('review finding #3 -- transactional resolution', () => {
+    it('rolls back an already-written source record when a later provenance write fails', () => {
+      const conflict = seedOpenConflict();
+
+      const originalCreate = observationRepo.create.bind(observationRepo);
+      vi.spyOn(observationRepo, 'create').mockImplementation((obs: any) => {
+        if (obs.properties?.field === 'last_name') {
+          throw new Error('simulated provenance write failure');
+        }
+        return originalCreate(obs);
+      });
+
+      expect(() =>
+        service.applyResolution(conflict.id, {
+          perFieldChoices: { first_name: 'local', last_name: 'remote' },
+        })
+      ).toThrow(/simulated provenance write failure/);
+
+      // The 'first_name' source-record write happened first, inside the
+      // same transaction -- it must be rolled back along with everything
+      // else, not left half-applied.
+      expect(
+        sourceRecordRepo.getByConnectorRemoteId('manual', 'e1')
+      ).toBeNull();
+      expect(
+        rawDb.prepare('SELECT COUNT(*) as n FROM observations').get()
+      ).toMatchObject({ n: 0 });
+
+      const row = conflictRepo.getById(conflict.id)!;
+      expect(row.status).toBe('open');
+      expect(statusRepo.getOne('apple:default', 'e1')).toBeUndefined();
+    });
+  });
+});

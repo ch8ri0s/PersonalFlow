@@ -157,6 +157,29 @@ export interface ConflictOutcome {
 }
 
 /**
+ * Where the engine persists conflict outcomes (Story 53.2, AC2/AC6). The
+ * engine imports only this interface -- never a concrete repository -- so
+ * unit tests inject a `FakeConflictSink` and the shared core stays
+ * database-free (Previous Story Intelligence: "Engine imports interfaces
+ * only"). Production wires `RepositoryConflictSink` over
+ * `SyncConflictRepository`.
+ */
+export interface ConflictSink {
+  /**
+   * Persist a both-changed-different outcome. Idempotent on `(source,
+   * ident)`: while an open conflict exists for that pair, this refreshes it
+   * (new payloads/versions) rather than inserting a duplicate (AC2).
+   */
+  record(outcome: ConflictOutcome): Promise<void>;
+  /**
+   * Mark a previously-open conflict `superseded` -- the sides converged
+   * externally without user action (AC6). A no-op when no open conflict
+   * exists for `(source, ident)`.
+   */
+  supersede(source: string, ident: string): Promise<void>;
+}
+
+/**
  * Typed StorageEmpty abort (NFR-AR4). When a side that was non-empty in the
  * base snapshot suddenly lists zero items, the run aborts writing nothing.
  */

@@ -41,7 +41,7 @@ describe('relationshipHandlers', () => {
 
     db = new Database(':memory:');
     db.exec(`
-      CREATE TABLE entities (id TEXT PRIMARY KEY, last_verified_at DATETIME);
+      CREATE TABLE entities (id TEXT PRIMARY KEY, last_verified_at DATETIME, last_interaction_at DATETIME);
       CREATE TABLE contact_list_cache (
         id TEXT PRIMARY KEY,
         name TEXT,

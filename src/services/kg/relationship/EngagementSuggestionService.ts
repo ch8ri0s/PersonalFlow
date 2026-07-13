@@ -27,9 +27,10 @@
  *     and `entities.last_interaction_at` (interaction recency, denormalized from
  *     `contact_interactions` by Story 55.5 — repointed off the dead
  *     `contact_list_cache.last_interaction_date`). Candidates are ordered
- *     ascending by score (stalest first = lowest score). Each signal is clamped
- *     to `now` first, so a corrupt or clock-skewed future timestamp cannot make
- *     a stale contact look fresh.
+ *     ascending by score (stalest first = lowest score), with a `contact_id`
+ *     tiebreaker for equal scores so ordering is fully deterministic (AC7). A
+ *     future-dated signal (corruption / clock skew) is *rejected* — not clamped
+ *     — so it cannot win max() and make a stale contact look freshly touched.
  *
  * GRACEFUL DEGRADATION (AC3):
  *   - The interaction signal is read from `entities.last_interaction_at`
@@ -164,8 +165,13 @@ export class EngagementSuggestionService {
       .map((row) => this.scoreCandidate(row, now))
       .filter((entry): entry is ScoredCandidate => entry !== null);
 
-    // Stalest first = ascending recency score (lowest = oldest touch).
-    scored.sort((a, b) => a.score - b.score);
+    // Stalest first = ascending recency score (lowest = oldest touch). The
+    // `contact_id` tiebreaker keeps ordering deterministic for equal scores
+    // (AC7) regardless of SQLite row order at the `limit` boundary.
+    scored.sort(
+      (a, b) =>
+        a.score - b.score || a.row.contact_id.localeCompare(b.row.contact_id)
+    );
 
     const suggestions = scored.map((entry) => this.toSuggestion(entry));
 

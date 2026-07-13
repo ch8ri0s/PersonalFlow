@@ -29,6 +29,7 @@ import type {
   BulkOperationResult,
   FieldConflictApplier,
   FieldConflictBroadcaster,
+  EmploymentConflictApplier,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
 import {
@@ -81,6 +82,7 @@ export class SuggestionWorkflowService {
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
   private readonly fieldConflictApplier?: FieldConflictApplier;
   private readonly fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  private readonly employmentConflictApplier?: EmploymentConflictApplier;
 
   constructor(
     private readonly db: IDatabaseAccess | undefined,
@@ -92,6 +94,7 @@ export class SuggestionWorkflowService {
     this.relationshipService = dependencies.relationshipService;
     this.fieldConflictApplier = dependencies.fieldConflictApplier;
     this.fieldConflictBroadcaster = dependencies.fieldConflictBroadcaster;
+    this.employmentConflictApplier = dependencies.employmentConflictApplier;
   }
 
   /**
@@ -165,6 +168,15 @@ export class SuggestionWorkflowService {
     // touched by this guard.
     if (isLinkedInFieldConflictSuggestion(suggestion)) {
       return this.approveFieldConflict(suggestion, suggestionId, userId);
+    }
+
+    // Story 56.3: approving an `employment_conflict` creates the extracted
+    // historical works_at via the injected applier (not the generic path).
+    if (
+      suggestion.suggestionType === 'relationship' &&
+      (suggestion.payload as { kind?: unknown }).kind === 'employment_conflict'
+    ) {
+      return this.approveEmploymentConflict(suggestion, suggestionId, userId);
     }
 
     // Map suggestion type to entity type
@@ -459,6 +471,52 @@ export class SuggestionWorkflowService {
     // `linkedin_diff_applied` observation the engine wrote (prior/new
     // value + source), per Story 50.5's decision to skip a duplicate
     // provenance trail.
+    return { suggestion: approvedSuggestion };
+  }
+
+  /**
+   * Story 56.3 — approve an `employment_conflict`: apply the extracted works_at
+   * (injected applier), then flip to `approved`. Symmetric with
+   * {@link approveFieldConflict} — applier-failure throws (stays `pending`,
+   * data-safe); broadcast fires only after full success.
+   */
+  private async approveEmploymentConflict(
+    suggestion: AISuggestion,
+    suggestionId: string,
+    userId: string
+  ): Promise<ApprovalResult> {
+    if (!this.employmentConflictApplier) {
+      throw new Error(
+        'employmentConflictApplier is required to approve an employment_conflict suggestion'
+      );
+    }
+
+    const applyResult = await this.employmentConflictApplier(
+      suggestion.payload
+    );
+    if (!applyResult.success) {
+      throw new Error(
+        `Failed to apply employment_conflict: ${applyResult.error || 'Unknown error'}`
+      );
+    }
+
+    const approvedSuggestion = await this.suggestionRepo.approve(
+      suggestionId,
+      userId
+    );
+    if (!approvedSuggestion) {
+      throw new Error('Failed to update suggestion status');
+    }
+
+    // The applier created a works_at — broadcast kg:change so the contact's
+    // timeline refreshes. Reuses the generic entity-id broadcaster; skipped
+    // when unwired (tests / non-electron callers).
+    const contactId = (suggestion.payload as { contact_id?: unknown })
+      .contact_id;
+    if (this.fieldConflictBroadcaster && typeof contactId === 'string') {
+      this.fieldConflictBroadcaster(contactId);
+    }
+
     return { suggestion: approvedSuggestion };
   }
 

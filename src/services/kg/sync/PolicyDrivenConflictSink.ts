@@ -19,8 +19,10 @@
 
 import type { ConflictOutcome, ConflictSink } from './SyncConnector.types';
 import type { SyncConflictRepository } from './SyncConflictRepository';
-import type { ConflictFieldChoice } from './ConflictResolutionService';
-import type { ConflictResolutionService } from './ConflictResolutionService';
+import type {
+  ConflictFieldChoice,
+  ConflictResolutionService,
+} from './ConflictResolutionService';
 import {
   resolve as resolvePolicy,
   type ConflictPolicyConfig,

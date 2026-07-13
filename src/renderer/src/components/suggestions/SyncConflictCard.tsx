@@ -51,8 +51,12 @@ function collectFieldNames(conflict: SyncConflictRecord): string[] {
 
 function displayValue(value: unknown, emptyLabel: string): string {
   if (value === undefined || value === null || value === '') return emptyLabel;
-  if (typeof value === 'object') return JSON.stringify(value);
-  return String(value);
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  // Objects/arrays: explicit JSON rather than the '[object Object]' default (S6551).
+  return JSON.stringify(value);
 }
 
 interface FieldRowProps {
@@ -72,9 +76,8 @@ const FieldRow = ({ field, conflict, choice, onChoose }: FieldRowProps) => {
   const remoteValue = displayValue(conflict.remotePayload[field], emptyLabel);
 
   return (
-    <div
-      className="grid gap-2 py-2 border-b last:border-b-0"
-      role="group"
+    <fieldset
+      className="grid gap-2 py-2 border-b last:border-b-0 min-w-0"
       aria-label={t('syncConflicts.fieldChoiceAriaLabel', { field })}
     >
       <div className="flex items-center justify-between gap-2">
@@ -119,7 +122,7 @@ const FieldRow = ({ field, conflict, choice, onChoose }: FieldRowProps) => {
           </span>
         </Button>
       </div>
-    </div>
+    </fieldset>
   );
 };
 
@@ -181,9 +184,9 @@ export const SyncConflictCard = ({
 
       <CardFooter className="pt-2 gap-2 flex-col items-stretch">
         {!hasChoice && (
-          <p className="text-xs text-muted-foreground" role="status">
+          <output className="text-xs text-muted-foreground">
             {t('syncConflicts.chooseAtLeastOneField')}
-          </p>
+          </output>
         )}
         <Button
           variant="default"

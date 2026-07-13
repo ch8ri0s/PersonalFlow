@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-13 # Epic 56 complete — 56.1/56.2/56.3 all → review (Queryable Career History)
+last_updated: 2026-07-13 # Epic 56 code-review pass (Fable) done — 13 patches applied; 56.3 has 1 open HIGH follow-up (year-only date validation)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system

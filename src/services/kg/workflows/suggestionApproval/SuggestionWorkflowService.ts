@@ -29,6 +29,7 @@ import type {
   BulkOperationResult,
   FieldConflictApplier,
   FieldConflictBroadcaster,
+  EmploymentConflictApplier,
   SuggestionApprovalDependencies,
 } from './SuggestionApproval.types';
 import {
@@ -37,10 +38,12 @@ import {
   mapSuggestionTypeToEntityType,
 } from './SuggestionApprovalHelpers';
 import type { SuggestionBlocklistService } from './SuggestionBlocklistService';
+import { approveViaConflictApplier } from './conflictApplierApproval';
 
 import {
   isTagLinkSuggestion,
   isLinkedInFieldConflictSuggestion,
+  isEmploymentConflictSuggestion,
   isJobChangeHintSuggestion,
   type TagLinkApprovalPayload,
   type JobChangeHintApprovalPayload,
@@ -53,6 +56,7 @@ export class SuggestionWorkflowService {
   private readonly relationshipService?: SuggestionApprovalDependencies['relationshipService'];
   private readonly fieldConflictApplier?: FieldConflictApplier;
   private readonly fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  private readonly employmentConflictApplier?: EmploymentConflictApplier;
   private readonly jobChangeHintSuppressionRepo: SuggestionApprovalDependencies['jobChangeHintSuppressionRepo'];
 
   constructor(
@@ -65,6 +69,7 @@ export class SuggestionWorkflowService {
     this.relationshipService = dependencies.relationshipService;
     this.fieldConflictApplier = dependencies.fieldConflictApplier;
     this.fieldConflictBroadcaster = dependencies.fieldConflictBroadcaster;
+    this.employmentConflictApplier = dependencies.employmentConflictApplier;
     this.jobChangeHintSuppressionRepo =
       dependencies.jobChangeHintSuppressionRepo;
   }
@@ -139,7 +144,33 @@ export class SuggestionWorkflowService {
     // mapSuggestionTypeToEntityType so no other suggestion type/flow is
     // touched by this guard.
     if (isLinkedInFieldConflictSuggestion(suggestion)) {
-      return this.approveFieldConflict(suggestion, suggestionId, userId);
+      return approveViaConflictApplier({
+        suggestion,
+        suggestionId,
+        userId,
+        applier: this.fieldConflictApplier,
+        applierName: 'fieldConflictApplier',
+        label: 'linkedin_field_conflict',
+        broadcastKey: 'entity_id',
+        suggestionRepo: this.suggestionRepo,
+        broadcaster: this.fieldConflictBroadcaster,
+      });
+    }
+
+    // Story 56.3: approving an `employment_conflict` creates the extracted
+    // historical works_at via the injected applier (not the generic path).
+    if (isEmploymentConflictSuggestion(suggestion)) {
+      return approveViaConflictApplier({
+        suggestion,
+        suggestionId,
+        userId,
+        applier: this.employmentConflictApplier,
+        applierName: 'employmentConflictApplier',
+        label: 'employment_conflict',
+        broadcastKey: 'contact_id',
+        suggestionRepo: this.suggestionRepo,
+        broadcaster: this.fieldConflictBroadcaster,
+      });
     }
 
     // Story 55.6: a `job_change` hint is a "verify on LinkedIn" nudge — it
@@ -387,64 +418,6 @@ export class SuggestionWorkflowService {
     );
 
     return { suggestion: approvedSuggestion, relation: relationResult.data };
-  }
-
-  /**
-   * Approve a Story 50.5 `linkedin_field_conflict` suggestion: apply the
-   * confirmed value through the diff/apply engine (via the injected
-   * `fieldConflictApplier`) instead of creating a new entity — both
-   * endpoints (the contact, and the company for a confirmed company
-   * change) already exist in the graph.
-   *
-   * No `fieldConflictApplier` dependency wired → throw. The caller
-   * (`approveSuggestion`) rolls back its transaction on any thrown
-   * error, so the suggestion stays `pending` rather than being silently
-   * marked approved with no effect — data-safe by construction.
-   */
-  private async approveFieldConflict(
-    suggestion: AISuggestion,
-    suggestionId: string,
-    userId: string
-  ): Promise<ApprovalResult> {
-    if (!this.fieldConflictApplier) {
-      throw new Error(
-        'fieldConflictApplier is required to approve a linkedin_field_conflict suggestion'
-      );
-    }
-
-    const applyResult = await this.fieldConflictApplier(suggestion.payload);
-    if (!applyResult.success) {
-      throw new Error(
-        `Failed to apply linkedin_field_conflict: ${applyResult.error || 'Unknown error'}`
-      );
-    }
-
-    const approvedSuggestion = await this.suggestionRepo.approve(
-      suggestionId,
-      userId
-    );
-    if (!approvedSuggestion) {
-      throw new Error('Failed to update suggestion status');
-    }
-
-    // Project rule: every graph mutation broadcasts kg:change. The apply
-    // above rotated works_at / updated a contact scalar — tell the renderer
-    // to refresh. Fired only after the approval fully succeeded (never on
-    // the applier-failure or status-flip-failure throws above); broadcast is
-    // skipped when unwired (tests / non-electron callers).
-    const entityId = (suggestion.payload as { entity_id?: unknown }).entity_id;
-    if (this.fieldConflictBroadcaster && typeof entityId === 'string') {
-      this.fieldConflictBroadcaster(entityId);
-    }
-
-    // No extra 'entity_created' audit row — nothing is created (both the
-    // contact and, for a confirmed company change, the company already
-    // exist). The `approve()` call above already wrote the 'approved'
-    // audit entry; the applied-field provenance lives on the
-    // `linkedin_diff_applied` observation the engine wrote (prior/new
-    // value + source), per Story 50.5's decision to skip a duplicate
-    // provenance trail.
-    return { suggestion: approvedSuggestion };
   }
 
   /**

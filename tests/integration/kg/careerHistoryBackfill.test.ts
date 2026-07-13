@@ -1,0 +1,291 @@
+/**
+ * Integration test: Story 56.3 — career-history backfill end-to-end against
+ * REAL services (migration-chain DB → real CompanyRelationManager writes →
+ * Story 56.2 `employerAsOf` reads the backfilled history).
+ *
+ * Wiring note: neither the backfill nor CompanyRelationManager is given a
+ * TransactionManager here — the inner services (createEntity / createRelation)
+ * manage their own transactions, and an outer BEGIN would both nest (no guard)
+ * and hide the mid-transaction company entity from the relation validator.
+ * Single-transaction atomicity is asserted in the unit test (mocked
+ * withTransaction); this test proves the real write path + asOf read-back.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+vi.unmock('better-sqlite3-multiple-ciphers');
+
+import Database from 'better-sqlite3';
+import type BetterSqlite3 from 'better-sqlite3';
+import { createMigrator } from '../../../src/database/migrationConfig';
+import {
+  createDatabaseWrapper,
+  createEntityServiceFacade,
+  createRelationshipServiceFacade,
+  createSearchServiceFacade,
+} from '../../helpers/facade-factory';
+import { CompanyRelationManager } from '../../../src/services/kg/workflows/contactRelation/company/CompanyRelationManager';
+import { AISuggestionRepositoryFacade } from '../../../src/repositories/aiSuggestion/AISuggestionRepositoryFacade';
+import { ObservationRepository } from '../../../src/repositories/ObservationRepository';
+import {
+  CareerHistoryBackfillService,
+  type BackfillDeps,
+} from '../../../src/services/kg/intelligence/linkedin/CareerHistoryBackfillService';
+
+type DatabaseInstance = BetterSqlite3.Database;
+
+let db: DatabaseInstance;
+let entityService: ReturnType<typeof createEntityServiceFacade>;
+let relationshipService: ReturnType<typeof createRelationshipServiceFacade>;
+let backfill: CareerHistoryBackfillService;
+
+beforeEach(async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+  db = new Database(':memory:');
+  await createMigrator(db as never).up();
+  const dbWrapper = createDatabaseWrapper(db);
+
+  entityService = createEntityServiceFacade(db);
+  relationshipService = createRelationshipServiceFacade(db);
+  const searchService = createSearchServiceFacade(db);
+  await entityService.initialize();
+  await relationshipService.initialize();
+  await searchService.initialize();
+  // The RelationshipValidator's Contact→Company type/cardinality rules are
+  // orthogonal to this test (they have their own coverage); disable so we
+  // exercise the backfill write path + asOf read-back, not the validator.
+  relationshipService.setValidationEnabled(false);
+
+  // No TransactionManager wired here: the inner services (createEntity /
+  // createRelation) do their own transaction management, and an outer BEGIN
+  // would hide the mid-transaction company entity from the relation validator.
+  // Single-transaction atomicity is asserted separately by the unit test
+  // (mocked withTransaction). This test proves the real write path + asOf
+  // read-back.
+  const companyRelationManager = new CompanyRelationManager({
+    entityService,
+    relationshipService,
+    searchService,
+  });
+  const suggestionRepo = new AISuggestionRepositoryFacade(dbWrapper);
+  const observationRepo = new ObservationRepository(dbWrapper);
+
+  const deps = {
+    companyRelationManager,
+    relationshipService,
+    suggestionRepo,
+    observationRepo,
+  } as unknown as BackfillDeps;
+  backfill = new CareerHistoryBackfillService(deps);
+});
+
+afterEach(() => {
+  db?.close();
+  vi.restoreAllMocks();
+});
+
+/** Create a contact and return its generated id. */
+async function seedContact(name: string): Promise<string> {
+  const res = await entityService.createEntity({
+    type: 'Contact',
+    name,
+    data: { first_name: name },
+  } as never);
+  const id = (res as { data?: { id?: string } }).data?.id;
+  if (!id) throw new Error('failed to seed contact');
+  return id;
+}
+
+describe('Story 56.3: career-history backfill (real services)', () => {
+  it('AC1 + Task 6.1: backfilled history is queryable via asOf across years', async () => {
+    const jane = await seedContact('Jane');
+
+    const result = await backfill.backfill(
+      jane,
+      {
+        experiences: [
+          {
+            company: 'Acme',
+            title: 'Engineer',
+            start_date: '2016',
+            end_date: '2019',
+          },
+          {
+            company: 'Globex',
+            title: 'Lead',
+            start_date: '2019',
+            end_date: '2022',
+          },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.9 }
+    );
+
+    expect(result.created).toBe(2);
+    expect(result.conflicts).toBe(0);
+
+    // Story 56.2 asOf reads the backfilled history back.
+    const in2017 = await relationshipService.employerAsOf(jane, '2017-06-01');
+    expect(in2017.success).toBe(true);
+    expect(in2017.data!.map((e) => e.company_name)).toEqual(['Acme']);
+
+    const in2021 = await relationshipService.employerAsOf(jane, '2021-06-01');
+    expect(in2021.data!.map((e) => e.company_name)).toEqual(['Globex']);
+
+    // A date before the first job → empty.
+    const in2010 = await relationshipService.employerAsOf(jane, '2010-01-01');
+    expect(in2010.data).toEqual([]);
+  });
+
+  it('AC4: a different-company overlap queues a conflict card and does not overwrite', async () => {
+    const bob = await seedContact('Bob');
+
+    // Seed an existing employment at Acme for 2020-2022.
+    await backfill.backfill(
+      bob,
+      {
+        experiences: [
+          { company: 'Acme', start_date: '2020', end_date: '2022' },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.9 }
+    );
+
+    // Now an extraction claims Globex for an overlapping 2021 window.
+    const conflictRun = await backfill.backfill(
+      bob,
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2021', end_date: '2021' },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.8 }
+    );
+
+    expect(conflictRun.conflicts).toBe(1);
+    expect(conflictRun.created).toBe(0);
+
+    // A pending relationship suggestion now exists for the conflict.
+    const pending = await new AISuggestionRepositoryFacade(
+      createDatabaseWrapper(db)
+    ).findWithOptions({ status: 'pending', suggestionType: 'relationship' });
+    expect(pending).toHaveLength(1);
+    expect((pending[0].payload as { kind?: string }).kind).toBe(
+      'employment_conflict'
+    );
+
+    // Review P1 (real repo): re-applying the same conflicting extraction must
+    // NOT queue a duplicate card. (The prior idempotency scan filtered on a
+    // payload key that didn't exist, so this failed against the real repo while
+    // the mock-echo unit test passed.)
+    await backfill.backfill(
+      bob,
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2021', end_date: '2021' },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.8 }
+    );
+    const pendingAfter = await new AISuggestionRepositoryFacade(
+      createDatabaseWrapper(db)
+    ).findWithOptions({ status: 'pending', suggestionType: 'relationship' });
+    expect(pendingAfter).toHaveLength(1);
+
+    // The existing Acme employment is untouched — asOf(2021) still Acme.
+    const in2021 = await relationshipService.employerAsOf(bob, '2021-06-01');
+    expect(in2021.data!.map((e) => e.company_name)).toEqual(['Acme']);
+  });
+
+  it('review follow-up: year/month-only backfill persists with the relation VALIDATOR ENABLED', async () => {
+    // Regression for the HIGH review finding: the normalizer emits "2016" /
+    // "2019-03", but RelationshipValidator.isValidDate requires full
+    // YYYY-MM-DD. The prior suite disabled validation, masking that these
+    // relations would never write in production. Here we RE-ENABLE it and prove
+    // the boundary padding (toStorableDate) lets year/month-only history persist.
+    relationshipService.setValidationEnabled(true);
+    const dave = await seedContact('Dave');
+
+    const result = await backfill.backfill(
+      dave,
+      {
+        experiences: [
+          {
+            company: 'Acme',
+            title: 'Engineer',
+            start_date: '2016',
+            end_date: '2019',
+          },
+          {
+            company: 'Globex',
+            title: 'Lead',
+            start_date: '2019-03',
+            end_date: '2022-11',
+          },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.9 }
+    );
+
+    // With validation on, a "2020"-style date would have been rejected and
+    // created would be 0. Padding makes both persist.
+    expect(result.created).toBe(2);
+    expect(result.conflicts).toBe(0);
+
+    // Stored dates are full ISO, boundary-padded (start→first day, end→last).
+    const rels = await relationshipService.queryRelations({
+      from_entity_id: dave,
+      relation_type: 'works_at',
+    });
+    const acme = (rels.data ?? []).find(
+      (r) =>
+        (r as { properties?: Record<string, unknown> }).properties
+          ?.start_date === '2016-01-01'
+    );
+    expect(acme).toBeDefined();
+    const acmeProps = (acme as { properties?: Record<string, unknown> })
+      .properties!;
+    expect(acmeProps.end_date).toBe('2019-12-31');
+    const globex = (rels.data ?? []).find(
+      (r) =>
+        (r as { properties?: Record<string, unknown> }).properties
+          ?.start_date === '2019-03-01'
+    );
+    expect(globex).toBeDefined();
+    expect(
+      (globex as { properties?: Record<string, unknown> }).properties!.end_date
+    ).toBe('2022-11-30');
+
+    // And asOf reads the padded history back across years.
+    const in2017 = await relationshipService.employerAsOf(dave, '2017-06-01');
+    expect(in2017.data!.map((e) => e.company_name)).toEqual(['Acme']);
+    const in2021 = await relationshipService.employerAsOf(dave, '2021-06-01');
+    expect(in2021.data!.map((e) => e.company_name)).toEqual(['Globex']);
+  });
+
+  it('AC5: re-applying the same extraction is idempotent', async () => {
+    const carol = await seedContact('Carol');
+    const profile = {
+      experiences: [
+        { company: 'Acme', start_date: '2016', end_date: '2019' },
+        { company: 'Globex', start_date: '2019', end_date: '2022' },
+      ],
+    };
+    const opts = { source: 'linkedin_enrichment', confidence: 0.9 };
+
+    const first = await backfill.backfill(carol, profile, opts);
+    expect(first.created).toBe(2);
+
+    const second = await backfill.backfill(carol, profile, opts);
+    expect(second.created).toBe(0);
+    expect(second.skipped).toBe(2);
+
+    // Exactly two works_at relations exist.
+    const rels = await relationshipService.queryRelations({
+      from_entity_id: carol,
+      relation_type: 'works_at',
+    });
+    expect(rels.data).toHaveLength(2);
+  });
+});

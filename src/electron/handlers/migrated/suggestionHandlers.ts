@@ -20,6 +20,70 @@ import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
+/** Minimal relation surface an employment-conflict apply needs. */
+interface RelationCreator {
+  createRelation(options: {
+    from: string;
+    to: string;
+    type: string;
+    properties?: Record<string, unknown>;
+    source?: string;
+  }): Promise<{ success: boolean; error?: string }>;
+  queryRelations(options: {
+    from_entity_id: string;
+    relation_type: string;
+  }): Promise<{ data?: Array<{ to_entity_id: string }> }>;
+}
+
+/**
+ * Story 56.3 — apply a confirmed `employment_conflict` suggestion: create the
+ * extracted ended historical works_at (the user chose it over the existing
+ * overlapping value). Company was resolved when the conflict was queued, so its
+ * id is in the payload.
+ */
+async function applyEmploymentConflict(
+  payload: Record<string, unknown>,
+  relationService: RelationCreator | null | undefined
+): Promise<{ success: boolean; error?: string }> {
+  const contactId = payload.contact_id;
+  const companyId = payload.extracted_company_id;
+  if (typeof contactId !== 'string' || typeof companyId !== 'string') {
+    return {
+      success: false,
+      error:
+        'employment_conflict payload missing contact_id / extracted_company_id',
+    };
+  }
+  if (!relationService) {
+    return { success: false, error: 'relationship service unavailable' };
+  }
+  // Idempotency (review P9): if the contact already has a works_at at this
+  // company (e.g. a re-run created it, or the card was approved twice), don't
+  // create a duplicate — approving the (stale) card is a no-op success.
+  const existing = await relationService.queryRelations({
+    from_entity_id: contactId,
+    relation_type: 'works_at',
+  });
+  if ((existing.data ?? []).some((r) => r.to_entity_id === companyId)) {
+    return { success: true };
+  }
+  const start = payload.period_start;
+  const end = payload.period_end;
+  const res = await relationService.createRelation({
+    from: contactId,
+    to: companyId,
+    type: 'works_at',
+    properties: {
+      title: (payload.extracted_title as string) ?? '',
+      start_date: typeof start === 'string' ? start : undefined,
+      end_date: typeof end === 'string' ? end : undefined,
+      is_current: false,
+    },
+    source: (payload.source as string) ?? 'linkedin_enrichment',
+  });
+  return { success: res.success, error: res.error };
+}
+
 /**
  * Initialize suggestion service lazily
  */
@@ -55,6 +119,11 @@ function getSuggestionService(
       // `(contact_id, sender_domain)` suppression so the mismatch never nags
       // twice (parallel to the email blocklist, keyed on contact+domain).
       jobChangeHintSuppressionRepo: new JobChangeHintSuppressionRepository(db),
+      // Story 56.3: approving an `employment_conflict` suggestion creates the
+      // extracted historical works_at the user chose over the graph's existing
+      // overlapping value.
+      employmentConflictApplier: (payload) =>
+        applyEmploymentConflict(payload, services.kgRelationshipService),
     });
   }
   return suggestionService;

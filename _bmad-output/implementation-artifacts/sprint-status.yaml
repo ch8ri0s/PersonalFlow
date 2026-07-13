@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-13 # 56.2 re-cut off merged 56.1 (PR #625) → review; monolithic PR #630 superseded
+last_updated: 2026-07-13 # 56.2+56.3 re-cut as per-story branches off merged 56.1 (PR #625) → review; monolithic PR #630 superseded
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -532,7 +532,7 @@ development_status:
   epic-56: in-progress
   56-1-temporal-columns-decided-and-enforced: review
   56-2-asof-date-employment-queries: review
-  56-3-career-history-backfill-from-extracted-experiences: ready-for-dev
+  56-3-career-history-backfill-from-extracted-experiences: review
   epic-56-retrospective: optional
 
   # Epic 57: Capture Health & Diagnostics (3 stories)

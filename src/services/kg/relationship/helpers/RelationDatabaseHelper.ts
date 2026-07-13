@@ -19,12 +19,12 @@ export class RelationDatabaseHelper {
       INSERT INTO relations (
         id, from_entity_id, to_entity_id, relation_type, properties,
         confidence, source,
-        is_current, valid_from, valid_to,
+        is_current, valid_to,
         created_at, updated_at, created_by
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?,
-        ?, ?, ?,
+        ?, ?,
         ?, ?, ?
       )
     `);
@@ -38,7 +38,8 @@ export class RelationDatabaseHelper {
       relation.confidence,
       relation.source,
       1,
-      null,
+      // valid_to — generic relation lifecycle tombstone, null on insert.
+      // (valid_from column was dropped in migration 20260713120000; ADR-015.)
       null,
       relation.created_at?.toISOString() || new Date().toISOString(),
       relation.updated_at?.toISOString() || new Date().toISOString(),

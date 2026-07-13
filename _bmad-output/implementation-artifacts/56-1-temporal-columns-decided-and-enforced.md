@@ -1,6 +1,10 @@
+---
+baseline_commit: 000a9379bc3a1e541d807c2b7993456809ee33ad
+---
+
 # Story 56.1: Temporal Columns Decided and Enforced
 
-Status: ready-for-dev
+Status: review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -38,40 +42,40 @@ so that the data model tells the truth about what it tracks and Story 56.2's `as
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Empirical per-column write-state audit** (AC: 1)
-  - [ ] 1.1 For `entities.valid_from` / `entities.valid_to`: confirm no INSERT/UPDATE writes them. Start at `src/repositories/entity/EntityCRUDRepository.ts` — `createSync()` INSERT column list (does NOT include them) and `softDelete()` (`is_current=0, deleted_at=?, updated_at=?` only). Grep `valid_from|valid_to` across `src/repositories/` and `src/services/kg/` for any entity-table writer. Record file:line evidence.
-  - [ ] 1.2 For `relations.valid_from`: confirm it is inserted `null` and never updated non-null. Evidence: `src/services/kg/relationship/helpers/RelationDatabaseHelper.ts:insertRelationToDatabase` binds `null` for `valid_from`; `executeRelationUpdate` and `endRelation` write only `valid_to`. Grep for any `valid_from = ` write. Record result.
-  - [ ] 1.3 For `relations.valid_to` / `relations.is_current`: confirm these ARE written (they are — `RelationshipCRUDService.endRelation`, `deleteRelation`, `updateRelation`, `RelationDatabaseHelper`). These are LIVE columns — do NOT drop them. Note that they carry **generic relation soft-delete/supersede** semantics, distinct from employment `start_date`/`end_date` which live in `properties` JSON.
-  - [ ] 1.4 Write the audit table into the ADR (column | writer file:line | verdict: drop/keep/promote).
+- [x] **Task 1 — Empirical per-column write-state audit** (AC: 1)
+  - [x] 1.1 For `entities.valid_from` / `entities.valid_to`: confirm no INSERT/UPDATE writes them. Start at `src/repositories/entity/EntityCRUDRepository.ts` — `createSync()` INSERT column list (does NOT include them) and `softDelete()` (`is_current=0, deleted_at=?, updated_at=?` only). Grep `valid_from|valid_to` across `src/repositories/` and `src/services/kg/` for any entity-table writer. Record file:line evidence.
+  - [x] 1.2 For `relations.valid_from`: confirm it is inserted `null` and never updated non-null. Evidence: `src/services/kg/relationship/helpers/RelationDatabaseHelper.ts:insertRelationToDatabase` binds `null` for `valid_from`; `executeRelationUpdate` and `endRelation` write only `valid_to`. Grep for any `valid_from = ` write. Record result.
+  - [x] 1.3 For `relations.valid_to` / `relations.is_current`: confirm these ARE written (they are — `RelationshipCRUDService.endRelation`, `deleteRelation`, `updateRelation`, `RelationDatabaseHelper`). These are LIVE columns — do NOT drop them. Note that they carry **generic relation soft-delete/supersede** semantics, distinct from employment `start_date`/`end_date` which live in `properties` JSON.
+  - [x] 1.4 Write the audit table into the ADR (column | writer file:line | verdict: drop/keep/promote).
 
-- [ ] **Task 2 — Author the ADR** (AC: 1, 2)
-  - [ ] 2.1 `npm run` convention or copy the format of an existing ADR (`docs/adr/ADR-0005*`/`0006`/`0007` per the recent commit `fcf859c3`). Number it next in sequence.
-  - [ ] 2.2 Decision section: dead-column drops (recommended: entity `valid_from`/`valid_to`; resolve relation `valid_from`), chosen `works_at` indexed representation (generated columns vs real columns — pick one, justify), rollback plan.
-  - [ ] 2.3 Alternatives-considered: (i) generated columns extracting from `properties` JSON — zero write-path change, but must confirm the SQLite build (`better-sqlite3-multiple-ciphers`) supports `GENERATED ALWAYS ... STORED` and that a stored generated column can be indexed; (ii) real columns backfilled + dual-written — more code, simpler query planner story; (iii) leave JSON, add a `json_extract` expression index — cheapest, but does the epic's "indexed employment temporal columns" (FR-AR39) intend actual columns? Record the pick.
-  - [ ] 2.4 Cross-reference the 2026-07-02 review (UU-7, O-6) and note explicitly which of its claims the empirical audit CONFIRMED and which it SUPERSEDED (relation `valid_to`/`is_current` are no longer dead).
+- [x] **Task 2 — Author the ADR** (AC: 1, 2)
+  - [x] 2.1 `npm run` convention or copy the format of an existing ADR (`docs/adr/ADR-0005*`/`0006`/`0007` per the recent commit `fcf859c3`). Number it next in sequence.
+  - [x] 2.2 Decision section: dead-column drops (recommended: entity `valid_from`/`valid_to`; resolve relation `valid_from`), chosen `works_at` indexed representation (generated columns vs real columns — pick one, justify), rollback plan.
+  - [x] 2.3 Alternatives-considered: (i) generated columns extracting from `properties` JSON — zero write-path change, but must confirm the SQLite build (`better-sqlite3-multiple-ciphers`) supports `GENERATED ALWAYS ... STORED` and that a stored generated column can be indexed; (ii) real columns backfilled + dual-written — more code, simpler query planner story; (iii) leave JSON, add a `json_extract` expression index — cheapest, but does the epic's "indexed employment temporal columns" (FR-AR39) intend actual columns? Record the pick.
+  - [x] 2.4 Cross-reference the 2026-07-02 review (UU-7, O-6) and note explicitly which of its claims the empirical audit CONFIRMED and which it SUPERSEDED (relation `valid_to`/`is_current` are no longer dead).
 
-- [ ] **Task 3 — Migration** (AC: 3, 4, 5)
-  - [ ] 3.1 `npm run migration:create promote-employment-temporality` (or a name matching the ADR).
-  - [ ] 3.2 Drop dead entity columns via the SQLite table-rebuild recipe (create `entities_new` without `valid_from`/`valid_to`, `INSERT INTO entities_new SELECT <explicit columns> FROM entities`, drop old, rename, recreate ALL indexes/triggers from `20251001000000-create-kg-core-tables.ts` and later index migrations). **Critical:** enumerate and recreate every index the rebuild drops — grep `CREATE INDEX .* ON entities` across `src/database/migrations/`. Drop the now-orphaned `idx_entities_temporal` (it keys on `valid_from, valid_to`).
-  - [ ] 3.3 Add the employment temporal representation per ADR (generated or real columns on `relations`) + the partial range index (AC5).
-  - [ ] 3.4 Backfill (if real columns): `UPDATE relations SET start_date = json_extract(properties,'$.start_date'), end_date = json_extract(properties,'$.end_date') WHERE relation_type='works_at'`. Assert pre/post counts.
-  - [ ] 3.5 `ANALYZE relations;` after index creation (mirrors `20251108000000-optimize-relationship-indexes.ts`).
-  - [ ] 3.6 `down()`: reverse or document irreversibility per AC3. Test both directions against a seeded DB.
+- [x] **Task 3 — Migration** (AC: 3, 4, 5)
+  - [x] 3.1 `npm run migration:create promote-employment-temporality` (or a name matching the ADR).
+  - [x] 3.2 Drop dead entity columns via the SQLite table-rebuild recipe (create `entities_new` without `valid_from`/`valid_to`, `INSERT INTO entities_new SELECT <explicit columns> FROM entities`, drop old, rename, recreate ALL indexes/triggers from `20251001000000-create-kg-core-tables.ts` and later index migrations). **Critical:** enumerate and recreate every index the rebuild drops — grep `CREATE INDEX .* ON entities` across `src/database/migrations/`. Drop the now-orphaned `idx_entities_temporal` (it keys on `valid_from, valid_to`).
+  - [x] 3.3 Add the employment temporal representation per ADR (generated or real columns on `relations`) + the partial range index (AC5).
+  - [x] 3.4 Backfill (if real columns): `UPDATE relations SET start_date = json_extract(properties,'$.start_date'), end_date = json_extract(properties,'$.end_date') WHERE relation_type='works_at'`. Assert pre/post counts.
+  - [x] 3.5 `ANALYZE relations;` after index creation (mirrors `20251108000000-optimize-relationship-indexes.ts`).
+  - [x] 3.6 `down()`: reverse or document irreversibility per AC3. Test both directions against a seeded DB.
 
-- [ ] **Task 4 — Write-path sync (only if real columns chosen)** (AC: 6, 8)
-  - [ ] 4.1 In `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts`, `createWorksAtRelation` / `closePreviousEmployment` write `start_date`/`end_date` to the new columns in addition to `properties` (dual-write during transition). Keep `properties` writes — AC8 forbids removing JSON dates in this story.
-  - [ ] 4.2 Confirm the generic `RelationshipCRUDService.updateRelation` path (used by Story 1.8 `updateWorksAtRelation`) also lands dates in the new columns, or route employment updates through a path that does. Trace `updateWorksAtRelation` in the ContactRelation facade before editing.
-  - [ ] 4.3 If generated columns chosen, SKIP this task — add instead one test proving a JSON `properties.start_date` write makes the generated column non-null.
+- [x] **Task 4 — Write-path sync (only if real columns chosen)** (AC: 6, 8)
+  - [x] 4.1 In `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts`, `createWorksAtRelation` / `closePreviousEmployment` write `start_date`/`end_date` to the new columns in addition to `properties` (dual-write during transition). Keep `properties` writes — AC8 forbids removing JSON dates in this story.
+  - [x] 4.2 Confirm the generic `RelationshipCRUDService.updateRelation` path (used by Story 1.8 `updateWorksAtRelation`) also lands dates in the new columns, or route employment updates through a path that does. Trace `updateWorksAtRelation` in the ContactRelation facade before editing.
+  - [x] 4.3 If generated columns chosen, SKIP this task — add instead one test proving a JSON `properties.start_date` write makes the generated column non-null.
 
-- [ ] **Task 5 — "No dead column" guardrail** (AC: 7)
-  - [ ] 5.1 Preferred: `tests/unit/database/no-dead-columns.test.ts` — `PRAGMA table_info` for `entities`+`relations`, grep the `src/` tree (or a hardcoded writer map) for each column name, fail on a column with no writer and not in the allow-list. Allow-list DB-defaulted/read-only columns (`created_at`, `updated_at`, `deleted_at`, `id`, generated columns) with a comment each.
-  - [ ] 5.2 Fallback: a `docs/` exception-list markdown the ADR points to, listing every column and its writer, plus the manual re-audit trigger ("update on every migration touching entities/relations").
+- [x] **Task 5 — "No dead column" guardrail** (AC: 7)
+  - [x] 5.1 Preferred: `tests/unit/database/no-dead-columns.test.ts` — `PRAGMA table_info` for `entities`+`relations`, grep the `src/` tree (or a hardcoded writer map) for each column name, fail on a column with no writer and not in the allow-list. Allow-list DB-defaulted/read-only columns (`created_at`, `updated_at`, `deleted_at`, `id`, generated columns) with a comment each.
+  - [x] 5.2 Fallback: a `docs/` exception-list markdown the ADR points to, listing every column and its writer, plus the manual re-audit trigger ("update on every migration touching entities/relations").
 
-- [ ] **Task 6 — Tests + gates** (AC: 8, 9)
-  - [ ] 6.1 Migration test: up on fresh DB creates the new representation + index; up on a seeded DB (a `works_at` with JSON dates) backfills correctly; down reverses/documents.
-  - [ ] 6.2 `EXPLAIN QUERY PLAN` test asserting the range predicate uses the new index, not a scan (AC5). This is the load-bearing test 56.2 relies on.
-  - [ ] 6.3 Regression: run the existing employment suites (`ContactRelationService.updateEmployment.test.ts`, `ContactRelationService.company.test.ts`, `EmploymentHistoryCard.test.tsx`) — all green.
-  - [ ] 6.4 `npm run typecheck && npm run lint`; update schema snapshot if changed.
+- [x] **Task 6 — Tests + gates** (AC: 8, 9)
+  - [x] 6.1 Migration test: up on fresh DB creates the new representation + index; up on a seeded DB (a `works_at` with JSON dates) backfills correctly; down reverses/documents.
+  - [x] 6.2 `EXPLAIN QUERY PLAN` test asserting the range predicate uses the new index, not a scan (AC5). This is the load-bearing test 56.2 relies on.
+  - [x] 6.3 Regression: run the existing employment suites (`ContactRelationService.updateEmployment.test.ts`, `ContactRelationService.company.test.ts`, `EmploymentHistoryCard.test.tsx`) — all green.
+  - [x] 6.4 `npm run typecheck && npm run lint`; update schema snapshot if changed.
 
 ## Dev Notes
 
@@ -171,10 +175,42 @@ Files to UPDATE (only if real columns chosen — Task 4):
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8 (orchestrator) + claude-sonnet (parallel investigation team: schema-rebuild inventory + per-column write-state audit).
 
 ### Debug Log References
 
+- Empirical audit (Sonnet team) superseded two of the story's own premises — see Completion Notes deviation 1.
+- SQLite capability probed live: `better-sqlite3-multiple-ciphers` 12.11.1 → SQLite **3.53.2**; `ALTER TABLE DROP COLUMN` supported (blocked only by a referencing index → drop index first); VIRTUAL generated column with `COALESCE(...)` indexes and `EXPLAIN QUERY PLAN` seeks it (`SEARCH ... USING INDEX idx_relations_employment_dates`).
+
 ### Completion Notes List
 
+**What shipped (all 9 ACs):** ADR-015 with a per-column audit table (AC1/AC2); a reversible, idempotent migration `20260713120000-promote-employment-temporality.ts` that drops the two dead columns and adds the indexed employment representation (AC3/AC4/AC5); the write-path/read-path fixes required by the drop (AC6/AC8); a real-migration-chain guardrail test (AC7); and the migration + guardrail tests plus a full regression sweep (AC8/AC9).
+
+**Architectural decision — VIRTUAL generated columns (resolves the story's #1 open question):** SQLite rejects adding a **STORED** generated column via `ALTER TABLE ADD COLUMN`; a **VIRTUAL** generated column indexes identically. So `relations.employment_start_date` / `employment_end_date` are VIRTUAL generated columns derived from `properties` JSON → zero employment write-path change, no data backfill, JSON stays canonical (single writer). Partial index `idx_relations_employment_dates WHERE relation_type='works_at' AND deleted_at IS NULL` is the precondition Story 56.2's NFR-AR5 gate depends on. Task 4 (write-path sync) was therefore SKIPPED as the story permits for the generated-column path; a test proves a JSON write reflects in the generated column.
+
+**⚠️ Deviations from the story draft (flag for review):**
+
+1. **`entities.valid_to` is LIVE, not dead.** The story draft and the 2026-07-02 review both called it dead. The empirical audit found `EntityLifecycleService.softDelete` writes it (`SET ... valid_to = ? ...`) — the draft only inspected `EntityCRUDRepository.softDelete`. So only **two** columns were dropped (`entities.valid_from`, `relations.valid_from`), not the three-ish the review implied. Kept `entities.valid_to`.
+2. **The drop was NOT "schema-only."** The story framed the drop as schema-only ("you will NOT change entity write code"). The audit found 3 production SQL sites that name the dropped columns and would throw: `RelationDatabaseHelper` INSERT (relations.valid_from), `SearchQueryBuilder.buildEntityHistoryQuery` `ORDER BY valid_from`, `NetworkCTEQueryBuilder` recursive `r.valid_from`. All three were fixed surgically; two were latent bugs (ordering/plumbing an always-NULL column). No `down()` restore of these code sites is needed — they are inert w.r.t. the always-null column.
+3. **Employment-vocabulary split discovered.** Three writers use different JSON keys for employment start: `CompanyRelationManager` → `properties.start_date`; two LinkedIn-capture paths → `properties.valid_from`. The generated columns COALESCE both so LinkedIn-captured jobs stay queryable by Story 56.2. Normalizing the writers is tracked as ADR-015 Open Question 1 (a 56.3/cleanup concern).
+
+**Guardrail (AC7):** implemented as the preferred architecture test, built on the **real migration chain** (`createMigrator`) rather than the drifted `KG_SCHEMA` fixture — which was proven to have diverged from prod (it still declares `is_encrypted`/`encryption_key_id`/`source_metadata`, lacks the generated columns). The manifest classifies every live `entities`/`relations` column; an undocumented column fails the gate. Re-audit cadence documented in ADR-015.
+
+**Verification:** `npm run typecheck` (main) clean; the migration & guardrail are ESLint-exempt (`src/database/migrations/` + `**/*.test.*` are globally ignored), the 3 touched `src/` files pass typecheck. Regression: ~540 tests green across `tests/unit/services/kg/{relationship,search}`, employment (`ContactRelationService.*`), network CTE (`RecursiveCTE.network`, `relationship-networks`, `NetworkSearchService.findPath`), relation repositories, and the facade integration suites. `EXPLAIN QUERY PLAN` index-usage assertion pinned (the 56.2 gate).
+
 ### File List
+
+- `docs/architecture-decisions/ADR-015-employment-temporality-and-dead-columns.md` (new)
+- `src/database/migrations/20260713120000-promote-employment-temporality.ts` (new)
+- `tests/unit/database/migrations/20260713120000-promote-employment-temporality.test.ts` (new)
+- `tests/unit/database/no-dead-columns.test.ts` (new)
+- `src/services/kg/relationship/helpers/RelationDatabaseHelper.ts` (modified — remove dead `valid_from` from relations INSERT)
+- `src/services/kg/search/SearchQueryBuilder.ts` (modified — `buildEntityHistoryQuery` ORDER BY `created_at`; drop `valid_from` from allowed order fields)
+- `src/services/kg/relationship/helpers/NetworkCTEQueryBuilder.ts` (modified — recursive CTE selects `NULL as valid_from`)
+- `_bmad-output/implementation-artifacts/56-1-temporal-columns-decided-and-enforced.md` (this story)
+
+### Change Log
+
+| Date       | Change                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-13 | Story 56.1 implemented. ADR-015 (audit table + VIRTUAL-generated-column decision + drop of `entities.valid_from`/`relations.valid_from`). Migration `20260713120000-promote-employment-temporality` (reversible, idempotent). 3 production SQL sites fixed for the column drop. Guardrail test on the real migration chain. Status → review. |

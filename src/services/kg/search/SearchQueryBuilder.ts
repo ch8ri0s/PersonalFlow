@@ -25,7 +25,6 @@ export class SearchQueryBuilder {
     'name',
     'type',
     'id',
-    'valid_from',
     'rank',
     'similarity',
     'depth',
@@ -33,10 +32,10 @@ export class SearchQueryBuilder {
 
   private static readonly VALID_ALIASES = new Set(['e', 'r', 'fts', 'o', 'n']);
 
-  private whereClauses: WhereClause[] = [];
+  private readonly whereClauses: WhereClause[] = [];
   private baseQuery: string = '';
   private orderBy: string = '';
-  private orderByParams: any[] = [];
+  private readonly orderByParams: any[] = [];
   private limitValue: number | null = null;
   private offsetValue: number | null = null;
 
@@ -302,11 +301,14 @@ export class SearchQueryBuilder {
   }
 
   buildEntityHistoryQuery(entityId: string): SearchQuery {
+    // Order by created_at, not valid_from: valid_from was always NULL (never
+    // written) so this ordering was arbitrary, and the column was dropped in
+    // migration 20260713120000 (ADR-015).
     const sql = `
       SELECT *
       FROM entities
       WHERE id = ?
-      ORDER BY valid_from DESC
+      ORDER BY created_at DESC
     `;
     return { sql, params: [entityId] };
   }

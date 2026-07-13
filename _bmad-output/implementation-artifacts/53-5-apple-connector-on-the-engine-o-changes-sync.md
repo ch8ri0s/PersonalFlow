@@ -4,6 +4,7 @@
 
 status: done
 followup_review_recommended: true
+final_revision: 8be4e0e66ddff8c359d16f2e10ad96d81d9ee1b7
 baseline_revision: 1a36dcbacbdaee12f576f51cfe7f35b3e8534330
 review_loop_iteration: 0
 

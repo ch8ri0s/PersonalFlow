@@ -41,7 +41,15 @@ const NON_REPO_FILES = new Set(['BaseRepository.ts', 'index.ts']);
 function listTopLevelTsFiles(dir) {
   return fs
     .readdirSync(dir, { withFileTypes: true })
-    .filter((d) => d.isFile() && d.name.endsWith('.ts'))
+    .filter(
+      (d) =>
+        d.isFile() &&
+        d.name.endsWith('.ts') &&
+        // Type-only declaration files (`*.types.ts`, `*.d.ts`) hold no runtime
+        // behaviour to test — they are not concrete repositories.
+        !d.name.endsWith('.types.ts') &&
+        !d.name.endsWith('.d.ts')
+    )
     .map((d) => d.name);
 }
 

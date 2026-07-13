@@ -290,6 +290,7 @@
     "unknownEmail": "Unknown Email",
     "unknownPhone": "Unknown Phone",
     "newRelationship": "New Relationship",
+    "employmentConflict": "Employment conflict",
     "unknown": "Unknown",
     "approveDescription": "Entity has been created in your Knowledge Graph.",
     "approvalFailed": "Approval failed",
@@ -3521,6 +3522,10 @@
       "loading": "Reading profile with AI…",
       "providerLabel": "Extracted by {{provider}}",
       "present": "Present",
+      "applyHistory": "Add to career history",
+      "applying": "Saving history…",
+      "applied": "Added {{created}} position(s); {{conflicts}} need review",
+      "applyError": "Couldn't save career history — try again.",
       "empty": "No additional details found on this profile.",
       "sections": {
         "about": "About",

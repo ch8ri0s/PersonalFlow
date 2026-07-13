@@ -196,7 +196,11 @@ const getDisplayName = (
     company: () => getCompanyDisplayName(payload, t),
     email: () => (payload.address as string) || t('suggestions.unknownEmail'),
     phone: () => (payload.number as string) || t('suggestions.unknownPhone'),
-    relationship: () => t('suggestions.newRelationship'),
+    relationship: () =>
+      payload.kind === 'employment_conflict'
+        ? (payload.extracted_company_name as string) ||
+          t('suggestions.employmentConflict')
+        : t('suggestions.newRelationship'),
     job_change: () => t('suggestions.jobChangeTitle'),
   };
 
@@ -237,10 +241,22 @@ function getSecondaryInfo(suggestion: Suggestion): string | null {
       (payload.industry as string) || (payload.website as string) || null,
     email: () => (payload.type as string) || 'email',
     phone: () => (payload.type as string) || 'phone',
+    // Story 56.3 — employment conflict: show extracted vs existing company.
+    relationship: () =>
+      payload.kind === 'employment_conflict'
+        ? employmentConflictSecondary(payload)
+        : null,
     job_change: () => getJobChangeSecondaryInfo(payload),
   };
 
   return handlers[suggestionType]?.() ?? null;
+}
+
+/** Story 56.3 — "extracted ↔ existing" evidence line for an employment conflict. */
+function employmentConflictSecondary(payload: Record<string, unknown>): string {
+  const extracted = (payload.extracted_company_name as string) || '?';
+  const existing = (payload.existing_company_name as string) || '?';
+  return `${extracted} ↔ ${existing}`;
 }
 
 export const SuggestionCard = ({

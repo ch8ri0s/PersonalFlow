@@ -28,6 +28,15 @@ import type { EngagementSuggestion } from '../../components/intelligence/types/c
  * These provide AI text generation, entity extraction, embedding generation,
  * and queue management for asynchronous AI tasks.
  */
+/** Story 56.3 — outcome counts of a career-history backfill. */
+export interface CareerBackfillResult {
+  created: number;
+  skipped: number;
+  conflicts: number;
+  skippedCurrent: number;
+  skippedNoCompany: number;
+}
+
 export interface IntelligenceDirectOperations {
   /**
    * Generate text using the local AI model
@@ -37,6 +46,24 @@ export interface IntelligenceDirectOperations {
     prompt: string,
     options?: Record<string, unknown>
   ) => Promise<ServiceResult<unknown>>;
+
+  /**
+   * Story 56.3 — persist extracted experiences[] as dated works_at history.
+   * Uses: window.kg.intelligence.backfillCareerHistory
+   */
+  backfillCareerHistory: (params: {
+    contact_id: string;
+    experiences: Array<{
+      company: string;
+      title?: string;
+      start_date?: string;
+      end_date?: string;
+      is_current?: boolean;
+      location?: string;
+    }>;
+    source?: string;
+    confidence?: number;
+  }) => Promise<ServiceResult<CareerBackfillResult>>;
 
   /**
    * Enrich an entity with AI-generated data

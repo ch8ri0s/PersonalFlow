@@ -57,6 +57,18 @@ import {
   InsightsService,
 } from './intelligence';
 import type { SuggestionApprovalService } from './workflows/SuggestionApprovalService';
+import { safeExecute } from '../../utils/modernErrorHandling';
+import { CompanyRelationManager } from './workflows/contactRelation/company/CompanyRelationManager';
+import { TransactionManager } from './TransactionManager';
+import { AISuggestionRepositoryFacade } from '../../repositories/aiSuggestion/AISuggestionRepositoryFacade';
+import { ObservationRepository } from '../../repositories/ObservationRepository';
+import {
+  CareerHistoryBackfillService,
+  type BackfillProfile,
+  type BackfillOptions,
+  type BackfillResult,
+  type BackfillDeps,
+} from './intelligence/linkedin/CareerHistoryBackfillService';
 import type { AuditLogService } from './privacy/AuditLogService';
 import type { IEntityRepository } from '../../repositories/interfaces/IEntityRepository';
 
@@ -260,6 +272,46 @@ export class IntelligenceServiceFacade extends BaseService {
       },
     });
     return enricher.enrich(input);
+  }
+
+  /**
+   * Story 56.3 — persist an extracted rich-profile's `experiences[]` as dated
+   * historical `works_at` relations (the write step `enrichLinkedInProfile`
+   * deliberately stops before). Composes the canonical company-resolve +
+   * works_at writer, dedups by company+period, and routes different-company
+   * overlaps to the Review Inbox as `employment_conflict` suggestions.
+   *
+   * Wiring: CompanyRelationManager holds the TransactionManager (each write is
+   * atomic + the resolved company is committed before the relation validator
+   * runs); the backfill itself is NOT given one — nesting has no guard and the
+   * backfill is idempotent, so a mid-batch retry is safe.
+   */
+  async backfillCareerHistory(
+    contactId: string,
+    profile: BackfillProfile,
+    options: BackfillOptions
+  ): Promise<ServiceResult<BackfillResult>> {
+    return safeExecute(
+      async () => {
+        const db = this.db as unknown as IDatabaseAccess;
+        const companyRelationManager = new CompanyRelationManager({
+          entityService: this.entityService,
+          relationshipService: this.relationshipService,
+          searchService: this.searchService,
+          transactionManager: new TransactionManager(db),
+        });
+        const deps = {
+          companyRelationManager,
+          relationshipService: this.relationshipService,
+          suggestionRepo: new AISuggestionRepositoryFacade(db),
+          observationRepo: new ObservationRepository(db),
+          entityService: this.entityService, // review P6 — resolve existing company names
+        } as unknown as BackfillDeps;
+        const service = new CareerHistoryBackfillService(deps);
+        return service.backfill(contactId, profile, options);
+      },
+      { service: this.serviceName, operation: 'backfillCareerHistory' }
+    );
   }
 
   /**

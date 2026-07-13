@@ -1,6 +1,10 @@
+---
+baseline_commit: 30404df797f625fb9f9a3047877019aeb9b9a2b7
+---
+
 # Story 56.3: Career-History Backfill from Extracted Experiences
 
-Status: ready-for-dev
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

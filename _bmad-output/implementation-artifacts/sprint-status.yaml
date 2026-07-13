@@ -528,7 +528,7 @@ development_status:
   # Epic 56: Queryable Career History (3 stories)
   epic-56: in-progress
   56-1-temporal-columns-decided-and-enforced: review
-  56-2-asof-date-employment-queries: ready-for-dev
+  56-2-asof-date-employment-queries: in-progress
   56-3-career-history-backfill-from-extracted-experiences: ready-for-dev
   epic-56-retrospective: optional
 

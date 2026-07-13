@@ -3,6 +3,11 @@
  * Relation sub-API: kg:relation:* channels.
  */
 import { ipcRenderer } from 'electron';
+import {
+  transformArrayResult,
+  transformEmploymentAsOfFromBackend,
+  transformContactAtCompanyFromBackend,
+} from './helpers/transforms';
 
 export const relationAPI = {
   create: (params: {
@@ -44,4 +49,26 @@ export const relationAPI = {
   }) => ipcRenderer.invoke('kg:relation:query', params),
   getGraphEdges: (params: { entity_ids: string[]; limit?: number }) =>
     ipcRenderer.invoke('kg:relation:getGraphEdges', params),
+  // Story 56.2 — point-in-time employment. camelCase in, camelCase out.
+  employerAsOf: (params: { contactId: string; date: string }) =>
+    transformArrayResult(
+      ipcRenderer.invoke('kg:relation:employerAsOf', {
+        contact_id: params.contactId,
+        date: params.date,
+      }),
+      transformEmploymentAsOfFromBackend
+    ),
+  contactsAtCompany: (params: {
+    companyId: string;
+    date: string;
+    periodEnd?: string;
+  }) =>
+    transformArrayResult(
+      ipcRenderer.invoke('kg:relation:contactsAtCompany', {
+        company_id: params.companyId,
+        date: params.date,
+        period_end: params.periodEnd,
+      }),
+      transformContactAtCompanyFromBackend
+    ),
 };

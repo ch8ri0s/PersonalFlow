@@ -10,14 +10,61 @@ import { RelationRepository } from '../../../repositories/RelationRepository';
 import type {
   RelationType,
   GraphEdgeRelation,
+  EmploymentAsOf,
+  ContactAtCompany,
 } from '../RelationshipService.types';
+
+/**
+ * Point-in-time employment predicate (Story 56.2 / 56.1 index). A `works_at`
+ * relation is active on `:date` when it started on/before the date and had not
+ * ended (or ended on/after it). Rows with a NULL `employment_start_date` (legacy
+ * dateless jobs, ADR-015) are EXCLUDED: we cannot assert someone was employed on
+ * a specific date if the start is unknown — they still appear in the full
+ * employment list, just not in a point-in-time answer. Uses the 56.1 columns so
+ * the partial index `idx_relations_employment_dates` is seekable (NFR-AR5).
+ */
+const EMPLOYMENT_ASOF_PREDICATE = `
+  r.relation_type = 'works_at'
+  AND r.deleted_at IS NULL
+  AND r.employment_start_date <= ?
+  AND (r.employment_end_date IS NULL OR r.employment_end_date >= ?)
+`;
+
+interface EmploymentAsOfRow {
+  relation_id: string;
+  entity_id: string;
+  entity_name: string | null;
+  properties: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+function parseJobTitle(propertiesJson: string | null): string | null {
+  if (!propertiesJson) return null;
+  const props = JSON.parse(propertiesJson) as Record<string, unknown>;
+  // CompanyRelationManager writes `title`; the LinkedIn-capture paths write
+  // `job_title` (same vocabulary split ADR-015 records for dates).
+  const title = props.title ?? props.job_title;
+  return typeof title === 'string' && title.length > 0 ? title : null;
+}
+
+function isCurrentEmployment(
+  propertiesJson: string | null,
+  endDate: string | null
+): boolean {
+  if (endDate != null) return false;
+  if (!propertiesJson) return true;
+  const props = JSON.parse(propertiesJson) as Record<string, unknown>;
+  // Explicit `is_current: false` in JSON wins over a null end date.
+  return props.is_current !== false;
+}
 
 /**
  * Handles advanced query operations for relationships and entities.
  * Extracted from RelationshipService following the facade pattern.
  */
 export class RelationshipQueryService extends BaseService {
-  private relationRepo: RelationRepository;
+  private readonly relationRepo: RelationRepository;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipQueryService', db as any);
@@ -282,6 +329,110 @@ export class RelationshipQueryService extends BaseService {
     }
 
     return existingSet;
+  }
+
+  /**
+   * Story 56.2 (FR-AR40) — the employer(s) a contact worked at on a given date.
+   * Point-in-time: returns every `works_at` active on `date` (may be >1 for
+   * concurrent roles). A date before the first job → empty (not an error).
+   *
+   * @param contactId - the contact (`from_entity_id` of the works_at relation)
+   * @param date - ISO date/timestamp string; compared against the 56.1 indexed
+   *   `employment_start_date` / `employment_end_date` columns.
+   */
+  async employerAsOf(
+    contactId: string,
+    date: string
+  ): Promise<ServiceResult<EmploymentAsOf[]>> {
+    return safeExecute(
+      async () => {
+        const query = `
+          SELECT
+            r.id AS relation_id,
+            r.to_entity_id AS entity_id,
+            e.name AS entity_name,
+            r.properties AS properties,
+            r.employment_start_date AS start_date,
+            r.employment_end_date AS end_date
+          FROM relations r
+          JOIN entities e ON e.id = r.to_entity_id
+            AND e.is_current = 1 AND e.deleted_at IS NULL
+          WHERE r.from_entity_id = ?
+            AND ${EMPLOYMENT_ASOF_PREDICATE}
+          ORDER BY r.employment_start_date DESC
+        `;
+        const rows = (await this.db!.all(query, [
+          contactId,
+          date,
+          date,
+        ])) as EmploymentAsOfRow[];
+        return rows.map((row) => ({
+          relation_id: row.relation_id,
+          company_id: row.entity_id,
+          company_name: row.entity_name,
+          job_title: parseJobTitle(row.properties),
+          start_date: row.start_date,
+          end_date: row.end_date,
+          is_current: isCurrentEmployment(row.properties, row.end_date),
+        }));
+      },
+      { service: this.serviceName, operation: 'employerAsOf' }
+    );
+  }
+
+  /**
+   * Story 56.2 (FR-AR40) — the contacts whose `works_at` at a company was active
+   * on `date`, or (when `periodEnd` is given) overlapped the period
+   * `[date, periodEnd]`. Interval-overlap semantics
+   * `start <= periodEnd AND (end IS NULL OR end >= date)` — the same definition
+   * Story 1.9 `doPeriodsOverlap` and Story 56.3's matcher use (one definition).
+   *
+   * @param companyId - the company (`to_entity_id` of the works_at relation)
+   * @param date - ISO date; the point-in-time, or the START of the period
+   * @param periodEnd - optional ISO date; the END of the period (defaults to `date`)
+   */
+  async contactsAtCompany(
+    companyId: string,
+    date: string,
+    periodEnd?: string
+  ): Promise<ServiceResult<ContactAtCompany[]>> {
+    return safeExecute(
+      async () => {
+        const rangeEnd = periodEnd ?? date;
+        const query = `
+          SELECT
+            r.id AS relation_id,
+            r.from_entity_id AS entity_id,
+            e.name AS entity_name,
+            r.properties AS properties,
+            r.employment_start_date AS start_date,
+            r.employment_end_date AS end_date
+          FROM relations r
+          JOIN entities e ON e.id = r.from_entity_id
+            AND e.is_current = 1 AND e.deleted_at IS NULL
+          WHERE r.to_entity_id = ?
+            AND r.relation_type = 'works_at'
+            AND r.deleted_at IS NULL
+            AND r.employment_start_date <= ?
+            AND (r.employment_end_date IS NULL OR r.employment_end_date >= ?)
+          ORDER BY r.employment_start_date DESC
+        `;
+        const rows = (await this.db!.all(query, [
+          companyId,
+          rangeEnd,
+          date,
+        ])) as EmploymentAsOfRow[];
+        return rows.map((row) => ({
+          relation_id: row.relation_id,
+          contact_id: row.entity_id,
+          contact_name: row.entity_name,
+          job_title: parseJobTitle(row.properties),
+          start_date: row.start_date,
+          end_date: row.end_date,
+        }));
+      },
+      { service: this.serviceName, operation: 'contactsAtCompany' }
+    );
   }
 
   /**

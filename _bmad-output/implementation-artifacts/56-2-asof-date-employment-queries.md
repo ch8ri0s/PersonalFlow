@@ -1,6 +1,10 @@
+---
+baseline_commit: 2072046c7b818a04807e7beb1cb414b8da3b23e7
+---
+
 # Story 56.2: asOf(date) Employment Queries
 
-Status: ready-for-dev
+Status: in-progress
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -51,7 +55,7 @@ so that my graph answers questions about the past, not just the present.
   - [ ] 3.1 Add thin handler(s) in the relation handler file under `src/electron/handlers/migrated/` (find the existing `kg:relation:*` registrations; keep the handler a pass-through per MEMORY "Thin IPC handlers").
   - [ ] 3.2 Zod validation schema for `{ contactId|companyId, date }` in the validation schemas file.
   - [ ] 3.3 Preload: add to the `kg.relation` (or appropriate) surface with snake→camel transform; ensure exact channel-name pairing preload↔handler (MEMORY: "preload↔handler exact-name pairing drift").
-  - [ ] 3.4 Update the contract-integrity snapshot AND the handler-count test in the same PR (MEMORY: "new kg:* channels update BOTH"; NFR-AR7). A new prefix would need three synchronized mirrors — reuse the existing `kg:relation:` prefix to avoid that.
+  - [ ] 3.4 Update the contract-integrity snapshot AND the handler-count test in the same PR (MEMORY: "new kg:\* channels update BOTH"; NFR-AR7). A new prefix would need three synchronized mirrors — reuse the existing `kg:relation:` prefix to avoid that.
 
 - [ ] **Task 4 — Renderer consumption in the career timeline** (AC: 5)
   - [ ] 4.1 Read `src/renderer/src/components/Employment/EmploymentHistoryCard.tsx` and how `ContactDetail` supplies its employment array (`contact:getDetail` → `contactDetailHandlers` transformer). Understand the existing timeline (1.9) before adding.
@@ -144,7 +148,7 @@ Files to UPDATE:
 - Facade + query layer: `src/services/kg/RelationshipServiceFacade.ts`, `src/services/kg/relationship/RelationshipQueryService.ts`, `helpers/EntityTransformer.ts`.
 - Job-rotation write path (AC3 truth): `src/electron/services/linkedinTabDiff.ts`, `src/services/kg/workflows/contactRelation/company/CompanyRelationManager.ts`.
 - Career timeline (AC5): `_bmad-output/implementation-artifacts/1-9-view-career-history-timeline.md`, `src/renderer/src/components/Employment/EmploymentHistoryCard.tsx`.
-- IPC conventions: MEMORY.md — "Thin IPC handlers", "preload must transform snake→camel", "preload↔handler exact-name pairing drift", "new prefix = three synchronized updates", "contract test scans plugin handler dirs", "new kg:* channels update BOTH contract snapshot + handler-count test".
+- IPC conventions: MEMORY.md — "Thin IPC handlers", "preload must transform snake→camel", "preload↔handler exact-name pairing drift", "new prefix = three synchronized updates", "contract test scans plugin handler dirs", "new kg:\* channels update BOTH contract snapshot + handler-count test".
 
 ## Open Questions for Architect (resolve before merging the story PR)
 

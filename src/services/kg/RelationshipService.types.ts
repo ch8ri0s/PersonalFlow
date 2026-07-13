@@ -137,6 +137,32 @@ export interface GraphEdgeRelation {
   properties: Record<string, any>;
 }
 
+/**
+ * A `works_at` employment active on a given point in time (Story 56.2).
+ * Backend snake_case; the IPC/preload boundary transforms to camelCase.
+ * `start_date`/`end_date` are the 56.1 indexed `employment_start_date`/
+ * `employment_end_date` generated columns (ISO strings or null).
+ */
+export interface EmploymentAsOf {
+  relation_id: string;
+  company_id: string;
+  company_name: string | null;
+  job_title: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  is_current: boolean;
+}
+
+/** A contact whose `works_at` was active at a company on a given date/period. */
+export interface ContactAtCompany {
+  relation_id: string;
+  contact_id: string;
+  contact_name: string | null;
+  job_title: string | null;
+  start_date: string | null;
+  end_date: string | null;
+}
+
 // Import ServiceResult for use in downstream consumers
 import type { ServiceResult } from '../../utils/ServiceResultBuilder';
 import type { RequestContext } from '../../types/RequestContext';
@@ -215,6 +241,17 @@ export interface RelationshipService {
     entityIds: string[],
     limit?: number
   ): Promise<ServiceResult<GraphEdgeRelation[]>>;
+
+  // Point-in-time employment (Story 56.2)
+  employerAsOf(
+    contactId: string,
+    date: string
+  ): Promise<ServiceResult<EmploymentAsOf[]>>;
+  contactsAtCompany(
+    companyId: string,
+    date: string,
+    periodEnd?: string
+  ): Promise<ServiceResult<ContactAtCompany[]>>;
 
   // Network
   traverseRelations(

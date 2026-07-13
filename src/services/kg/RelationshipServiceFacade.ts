@@ -23,6 +23,8 @@ import type {
   RelationType,
   RelationshipService,
   GraphEdgeRelation,
+  EmploymentAsOf,
+  ContactAtCompany,
 } from './RelationshipService.types';
 
 /**
@@ -36,10 +38,10 @@ export class RelationshipServiceFacade
   extends BaseService
   implements RelationshipService
 {
-  private crudService: RelationshipCRUDService;
-  private helperService: RelationshipHelperService;
-  private networkService: RelationshipNetworkService;
-  private queryService: RelationshipQueryService;
+  private readonly crudService: RelationshipCRUDService;
+  private readonly helperService: RelationshipHelperService;
+  private readonly networkService: RelationshipNetworkService;
+  private readonly queryService: RelationshipQueryService;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipService', db as any); // Keep original service name for compatibility
@@ -243,6 +245,22 @@ export class RelationshipServiceFacade
     limit?: number
   ): Promise<ServiceResult<GraphEdgeRelation[]>> {
     return this.queryService.getGraphEdges(entityIds, limit);
+  }
+
+  // Point-in-time employment queries (Story 56.2, FR-AR40)
+  async employerAsOf(
+    contactId: string,
+    date: string
+  ): Promise<ServiceResult<EmploymentAsOf[]>> {
+    return this.queryService.employerAsOf(contactId, date);
+  }
+
+  async contactsAtCompany(
+    companyId: string,
+    date: string,
+    periodEnd?: string
+  ): Promise<ServiceResult<ContactAtCompany[]>> {
+    return this.queryService.contactsAtCompany(companyId, date, periodEnd);
   }
 
   // ==========================================

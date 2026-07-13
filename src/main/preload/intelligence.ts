@@ -51,4 +51,18 @@ export const intelligenceAPI = {
   getAIStatus: () => ipcRenderer.invoke('kg:intelligence:ai:status'),
   nlQuery: (query: string) =>
     ipcRenderer.invoke('kg:intelligence:nlQuery', { query }),
+  // Story 56.3 — persist extracted experiences[] as dated works_at history.
+  backfillCareerHistory: (params: {
+    contact_id: string;
+    experiences: Array<{
+      company: string;
+      title?: string;
+      start_date?: string;
+      end_date?: string;
+      is_current?: boolean;
+      location?: string;
+    }>;
+    source?: string;
+    confidence?: number;
+  }) => ipcRenderer.invoke('kg:intelligence:backfillCareerHistory', params),
 };

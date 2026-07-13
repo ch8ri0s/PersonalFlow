@@ -49,6 +49,8 @@ describe('Relation IPC Handlers', () => {
         'kg:relation:getBatch',
         'kg:relation:query',
         'kg:relation:getGraphEdges',
+        'kg:relation:employerAsOf',
+        'kg:relation:contactsAtCompany',
       ]);
     });
   });
@@ -313,6 +315,59 @@ describe('Relation IPC Handlers', () => {
         error: 'Relationship service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
+    });
+  });
+
+  describe('kg:relation:employerAsOf Handler (Story 56.2)', () => {
+    it('delegates contact_id + date to the facade', async () => {
+      const mockResult = {
+        success: true,
+        data: [
+          {
+            relation_id: 'r1',
+            company_id: 'acme',
+            company_name: 'Acme',
+            job_title: 'Engineer',
+            start_date: '2020-01-01',
+            end_date: null,
+            is_current: true,
+          },
+        ],
+      };
+      mockServices.kgRelationshipService!.employerAsOf = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:employerAsOf');
+      const result = await handler.handler({
+        contact_id: 'jane',
+        date: '2021-06-01',
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.kgRelationshipService!.employerAsOf
+      ).toHaveBeenCalledWith('jane', '2021-06-01');
+    });
+  });
+
+  describe('kg:relation:contactsAtCompany Handler (Story 56.2)', () => {
+    it('delegates company_id + date + optional period_end to the facade', async () => {
+      const mockResult = { success: true, data: [] };
+      mockServices.kgRelationshipService!.contactsAtCompany = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handler = registeredHandlers.get('kg:relation:contactsAtCompany');
+      await handler.handler({
+        company_id: 'acme',
+        date: '2021-01-01',
+        period_end: '2021-12-31',
+      });
+
+      expect(
+        mockServices.kgRelationshipService!.contactsAtCompany
+      ).toHaveBeenCalledWith('acme', '2021-01-01', '2021-12-31');
     });
   });
 

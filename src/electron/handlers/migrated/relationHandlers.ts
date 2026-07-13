@@ -232,5 +232,48 @@ export function registerRelationHandlers(
     },
   });
 
+  // Point-in-time employment (Story 56.2, FR-AR40) — the employer(s) a contact
+  // worked at on a given date.
+  factory.register({
+    channel: 'kg:relation:employerAsOf',
+    schema: schemas.relation.employerAsOf,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgRelationshipService) {
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+      return await services.kgRelationshipService.employerAsOf(
+        params.contact_id,
+        params.date
+      );
+    },
+  });
+
+  // Point-in-time employment (Story 56.2) — the contacts at a company on a date
+  // (or overlapping a [date, period_end] window).
+  factory.register({
+    channel: 'kg:relation:contactsAtCompany',
+    schema: schemas.relation.contactsAtCompany,
+    rateLimit: { maxRequests: 200, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgRelationshipService) {
+        return {
+          success: false,
+          error: 'Relationship service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+      return await services.kgRelationshipService.contactsAtCompany(
+        params.company_id,
+        params.date,
+        params.period_end
+      );
+    },
+  });
+
   logger.info('Relationship handlers registered with factory');
 }

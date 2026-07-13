@@ -77,6 +77,22 @@ export const relationGraphEdgesSchema = z.object({
   limit: z.number().int().positive().max(20000).optional(),
 });
 
+// ── Point-in-time employment queries (Story 56.2) ──────────────────────────
+
+/** ISO date or timestamp string (e.g. "2024-01-01" or a full ISO datetime). */
+const isoDateSchema = z.string().min(4).max(40);
+
+export const employerAsOfSchema = z.object({
+  contact_id: uuidSchema,
+  date: isoDateSchema,
+});
+
+export const contactsAtCompanySchema = z.object({
+  company_id: uuidSchema,
+  date: isoDateSchema,
+  period_end: isoDateSchema.optional(),
+});
+
 // ── Inferred connections (co-attendance, slice 1) ──────────────────────────
 
 /** Single inference signal in slice 1. */
@@ -111,6 +127,8 @@ export const relationSchemas = {
   batchGet: relationBatchGetSchema,
   query: relationQuerySchema,
   graphEdges: relationGraphEdgesSchema,
+  employerAsOf: employerAsOfSchema,
+  contactsAtCompany: contactsAtCompanySchema,
   inferConnections: inferConnectionsSchema,
   promoteInferred: promoteInferredSchema,
   dismissInferred: dismissInferredSchema,

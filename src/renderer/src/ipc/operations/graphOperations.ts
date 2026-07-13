@@ -9,6 +9,10 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type {
+  EmploymentAsOfView,
+  ContactAtCompanyView,
+} from '../../types/kg-api-core';
 
 // =============================================================================
 // Navigation Direct Operations (window.kg.navigation.*)
@@ -143,4 +147,17 @@ export interface RelationDirectOperations {
     entity_ids: string[];
     limit?: number;
   }) => Promise<ServiceResult<any>>;
+
+  /** Story 56.2 — the employer(s) a contact worked at on a given date. */
+  employerAsOf: (params: {
+    contactId: string;
+    date: string;
+  }) => Promise<ServiceResult<EmploymentAsOfView[]>>;
+
+  /** Story 56.2 — contacts at a company on a date (or [date, periodEnd]). */
+  contactsAtCompany: (params: {
+    companyId: string;
+    date: string;
+    periodEnd?: string;
+  }) => Promise<ServiceResult<ContactAtCompanyView[]>>;
 }

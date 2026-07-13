@@ -398,6 +398,14 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
           UNIQUE (connector, remote_id)
         );
+        CREATE TABLE contact_field_pins (
+          entity_id  TEXT    NOT NULL,
+          field      TEXT    NOT NULL,
+          value      TEXT,
+          pinned_at  INTEGER NOT NULL,
+          PRIMARY KEY (entity_id, field),
+          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+        );
       `);
       rawDb.prepare("INSERT INTO entities VALUES ('p1', 'Contact', 1)").run();
     });

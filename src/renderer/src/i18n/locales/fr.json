@@ -828,6 +828,16 @@
         "resetFailed": "Échec de la suppression des contacts importés",
         "autoSyncLabel": "Synchronisation automatique",
         "autoSyncDescription": "Détecter automatiquement les changements depuis Contacts Apple",
+        "syncHealth": {
+          "title": "État de la synchronisation",
+          "lastSync": "Dernière synchronisation : {{time}}",
+          "lastSyncNever": "Dernière synchronisation : jamais",
+          "tokenStatePresent": "À jour",
+          "tokenStateResyncPending": "Resynchronisation complète en attente",
+          "pendingConflicts": "{{count}} conflit à examiner",
+          "pendingConflicts_other": "{{count}} conflits à examiner",
+          "noConflicts": "Aucun conflit"
+        },
         "conflict": {
           "title": "Résoudre les conflits de synchronisation",
           "description": "Examiner et résoudre les conflits entre PersonalFLOW et Contacts Apple",

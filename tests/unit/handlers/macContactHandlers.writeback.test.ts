@@ -29,6 +29,7 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
         getMacContactsBridge: vi.fn(),
         getWriteBackQueueStats: vi.fn(),
         processWriteBackQueue: vi.fn(),
+        getOpenSyncConflicts: vi.fn(),
       },
       conflictDetectionService: {
         resolveConflict: vi.fn(),
@@ -159,23 +160,25 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
   });
 
   describe('macContacts:getConflicts', () => {
-    it('should return conflicts by calling getSyncStates with status conflict', async () => {
+    it('should return open sync_conflicts from the engine (Story 53.6 Patch G)', async () => {
       const mockResult = {
         success: true,
         data: [
           {
             id: 'a0000000-0000-4000-a000-000000000001',
-            status: 'conflict',
-            entity_id: 'a0000000-0000-4000-a000-000000000002',
+            source: 'apple',
+            ident: 'apple-1',
+            status: 'open',
           },
           {
             id: 'a0000000-0000-4000-a000-000000000003',
-            status: 'conflict',
-            entity_id: 'a0000000-0000-4000-a000-000000000004',
+            source: 'apple',
+            ident: 'apple-2',
+            status: 'open',
           },
         ],
       };
-      (mockServices.appleSyncService as any).getSyncStates = vi
+      (mockServices.appleSyncService as any).getOpenSyncConflicts = vi
         .fn()
         .mockResolvedValue(mockResult);
 
@@ -184,8 +187,8 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
 
       expect(result).toEqual(mockResult);
       expect(
-        (mockServices.appleSyncService as any).getSyncStates
-      ).toHaveBeenCalledWith({ status: 'conflict' });
+        (mockServices.appleSyncService as any).getOpenSyncConflicts
+      ).toHaveBeenCalledWith();
     });
 
     it('should return error when appleSyncService is not initialized', async () => {
@@ -207,15 +210,15 @@ describe('macOS Contacts Write-Back & Conflict Resolution Handlers', () => {
     });
 
     it('should handle service errors gracefully', async () => {
-      (mockServices.appleSyncService as any).getSyncStates = vi
+      (mockServices.appleSyncService as any).getOpenSyncConflicts = vi
         .fn()
-        .mockRejectedValue(new Error('Failed to query sync states'));
+        .mockRejectedValue(new Error('Failed to query sync conflicts'));
 
       const handler = registeredHandlers.get('macContacts:getConflicts');
       const result = await handler.handler();
 
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Failed to query sync states');
+      expect(result.error).toBe('Failed to query sync conflicts');
     });
   });
 

@@ -27,6 +27,27 @@
 /** The settings key holding the engine connector's base64 CN history token. */
 export const APPLE_SYNC_ENGINE_TOKEN_KEY = 'appleSync.engine.historyToken';
 
+/**
+ * The settings key holding the ISO timestamp of the last fully successful
+ * engine run (Story 53.6 Patch J — health-readout honesty). Stamped
+ * alongside the token on every `save()` call, i.e. only on a genuinely
+ * completed, non-aborted, zero-failure run — never on construction or on a
+ * migration write, unlike `sync_status.updated_at` (which the pre-Patch-J
+ * health readout wrongly read as "last sync").
+ */
+export const APPLE_SYNC_LAST_COMPLETED_AT_KEY =
+  'appleSync.engine.lastSyncCompletedAt';
+
+/**
+ * Settings key marking that the Story 53.6 cutover's one-time forced resync
+ * (Patch A) has already run. Lives here (rather than in
+ * `composeAppleSyncEngine.ts`) so the cutover migration's `down()` (Patch H)
+ * and its test suite can import this single lightweight, dependency-free
+ * module instead of pulling in the full engine composition root.
+ */
+export const APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY =
+  'appleSync.engine.cutoverResyncDone';
+
 /** The settings category new engine-connector state is filed under. */
 const TOKEN_SETTING_CATEGORY = 'apple_sync_engine';
 
@@ -68,6 +89,16 @@ export class AppleSyncTokenStore {
       value: token,
       category: TOKEN_SETTING_CATEGORY,
     });
+    // Patch J: stamp "last completed run" alongside the token — this only
+    // ever fires on a fully successful, non-aborted, zero-failure run (see
+    // `runAppleSyncOnce`'s doc comment), so it is a truthful completion
+    // marker, unlike the migration-timestamp-polluted `sync_status.updated_at`
+    // the health readout previously read.
+    await this.settings.setSetting({
+      key: APPLE_SYNC_LAST_COMPLETED_AT_KEY,
+      value: new Date().toISOString(),
+      category: TOKEN_SETTING_CATEGORY,
+    });
   }
 
   /** Clear the stored token (drives the resync-first path, AC5). */
@@ -77,5 +108,17 @@ export class AppleSyncTokenStore {
       value: null,
       category: TOKEN_SETTING_CATEGORY,
     });
+  }
+
+  /** The ISO timestamp of the last fully successful engine run, or `null`
+   * when no run has ever completed (Patch J). */
+  async loadLastSyncCompletedAt(): Promise<string | null> {
+    const result = await this.settings.getSetting(
+      APPLE_SYNC_LAST_COMPLETED_AT_KEY
+    );
+    if (!result.success || typeof result.data !== 'string' || !result.data) {
+      return null;
+    }
+    return result.data;
   }
 }

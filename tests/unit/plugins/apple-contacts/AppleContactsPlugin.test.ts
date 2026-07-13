@@ -5,10 +5,14 @@
  * Covers:
  * - Platform guard (non-macOS exits early)
  * - Database guard (missing ctx.db throws clearly)
- * - Bridge guard (missing MacContactsBridge throws)
  * - Rollback on load failure (partial state cleaned up)
  * - Graceful onUnload
  * - healthCheck behavior across states
+ *
+ * Story 53.6: the AppleScript-scan / MacContactsChangeDetector construction
+ * this file used to guard (`getMacContactsBridge()` returning null) was
+ * removed along with those modules — `onLoad()` now builds the engine
+ * composition (mocked here via `composeAppleSyncEngine`) instead.
  */
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 
@@ -19,6 +23,7 @@ const mocks = vi.hoisted(() => {
     syncServiceImpl: null as any,
     schedulerImpl: null as any,
     registerHandlersImpl: null as any,
+    composeEngineImpl: null as any,
   };
 });
 
@@ -36,12 +41,8 @@ vi.mock(
         return {
           setSettingsService: vi.fn(),
           setWriteBackRepo: vi.fn(),
+          setSyncConnector: vi.fn(),
           initialize: vi.fn().mockResolvedValue(undefined),
-          getMacContactsBridge: vi.fn(() => ({
-            getChanges: vi
-              .fn()
-              .mockResolvedValue({ contacts: [], deletes: [] }),
-          })),
           getStatus: vi.fn().mockResolvedValue({
             success: true,
             data: { connected: true },
@@ -50,14 +51,6 @@ vi.mock(
       }
     },
   })
-);
-vi.mock(
-  '../../../../src/plugins/apple-contacts/services/MacContactsChangeDetector',
-  () => ({ MacContactsChangeDetector: class {} })
-);
-vi.mock(
-  '../../../../src/plugins/apple-contacts/services/MacContactsChangeService',
-  () => ({ MacContactsChangeService: class {} })
 );
 vi.mock(
   '../../../../src/plugins/apple-contacts/services/WriteBackQueueService',
@@ -88,13 +81,12 @@ vi.mock(
   () => ({ AppleSyncStateRepository: class {} })
 );
 vi.mock(
-  '../../../../src/plugins/apple-contacts/repositories/ChangeQueueRepository',
-  () => ({ ChangeQueueRepository: class {} })
-);
-vi.mock(
   '../../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository',
   () => ({ WriteBackQueueRepository: class {} })
 );
+vi.mock('../../../../src/repositories/ContactSourceRecordRepository', () => ({
+  ContactSourceRecordRepository: class {},
+}));
 vi.mock(
   '../../../../src/plugins/apple-contacts/native/MacContactsBridge',
   () => ({
@@ -103,6 +95,40 @@ vi.mock(
         disable: vi.fn().mockResolvedValue(undefined),
       })),
     },
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge',
+  () => ({
+    createAppleChangeHistoryBridge: vi.fn(() => ({
+      getChanges: vi.fn().mockResolvedValue({ events: [], new_token: null }),
+      on: vi.fn(),
+      off: vi.fn(),
+      disable: vi.fn().mockResolvedValue(undefined),
+    })),
+  })
+);
+vi.mock(
+  '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine',
+  () => ({
+    composeAppleSyncEngine: vi.fn((...args: unknown[]) => {
+      if (mocks.composeEngineImpl) {
+        return mocks.composeEngineImpl(...args);
+      }
+      return Promise.resolve({
+        engine: { run: vi.fn() },
+        connector: { upload: vi.fn(), deleteRemote: vi.fn() },
+        tokenStore: { load: vi.fn(), save: vi.fn() },
+      });
+    }),
+    runAppleSyncOnce: vi.fn().mockResolvedValue({
+      applied: 0,
+      conflicts: 0,
+      skipped: 0,
+      failed: 0,
+      aborted: null,
+    }),
+    wireChangeNotificationTrigger: vi.fn(() => vi.fn()),
   })
 );
 vi.mock(
@@ -148,7 +174,10 @@ function createMockElectronContext(
     transactionManager: {} as any,
     settings: { get: vi.fn(), set: vi.fn() } as any,
     ipcFactory: ipcFactory as any,
-    settingsService: {} as any,
+    settingsService: {
+      getSetting: vi.fn().mockResolvedValue({ success: false }),
+      setSetting: vi.fn().mockResolvedValue({ success: true }),
+    } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
     activityRegistryService: null,
@@ -172,6 +201,7 @@ describe('AppleContactsPlugin', () => {
     mocks.syncServiceImpl = null;
     mocks.schedulerImpl = null;
     mocks.registerHandlersImpl = null;
+    mocks.composeEngineImpl = null;
   });
 
   afterEach(() => {
@@ -196,7 +226,6 @@ describe('AppleContactsPlugin', () => {
       await plugin.onLoad(ctx);
 
       expect(plugin.appleSyncService).toBeNull();
-      expect(plugin.macContactsChangeService).toBeNull();
       expect(plugin.writeBackQueueService).toBeNull();
       expect(plugin.conflictDetectionService).toBeNull();
       expect(plugin.autoSyncScheduler).toBeNull();
@@ -285,30 +314,6 @@ describe('AppleContactsPlugin', () => {
     });
   });
 
-  describe('Bridge guard (code review P4)', () => {
-    it('throws when MacContactsBridge is unavailable on darwin', async () => {
-      Object.defineProperty(process, 'platform', {
-        value: 'darwin',
-        writable: true,
-        configurable: true,
-      });
-
-      mocks.syncServiceImpl = () => ({
-        setSettingsService: vi.fn(),
-        setWriteBackRepo: vi.fn(),
-        initialize: vi.fn(),
-        getMacContactsBridge: vi.fn(() => null), // no bridge
-      });
-
-      const plugin = new AppleContactsPlugin();
-      const ctx = createMockElectronContext();
-
-      await expect(plugin.onLoad(ctx)).rejects.toThrow(
-        /MacContactsBridge unavailable/
-      );
-    });
-  });
-
   describe('Successful load and unload (AC2, AC5)', () => {
     it('registers connector using metadata.name, not plugin name (code review P1)', async () => {
       Object.defineProperty(process, 'platform', {
@@ -381,7 +386,6 @@ describe('AppleContactsPlugin', () => {
 
       await plugin.onUnload();
       expect(plugin.appleSyncService).toBeNull();
-      expect(plugin.macContactsChangeService).toBeNull();
       expect(plugin.writeBackQueueService).toBeNull();
       expect(plugin.conflictDetectionService).toBeNull();
       expect(plugin.autoSyncScheduler).toBeNull();
@@ -428,10 +432,8 @@ describe('AppleContactsPlugin', () => {
       mocks.syncServiceImpl = () => ({
         setSettingsService: vi.fn(),
         setWriteBackRepo: vi.fn(),
+        setSyncConnector: vi.fn(),
         initialize: vi.fn().mockResolvedValue(undefined),
-        getMacContactsBridge: vi.fn(() => ({
-          getChanges: vi.fn(),
-        })),
         getStatus: vi
           .fn()
           .mockRejectedValue(new Error('bridge process crashed')),

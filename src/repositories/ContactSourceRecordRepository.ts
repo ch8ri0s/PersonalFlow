@@ -186,6 +186,20 @@ export class ContactSourceRecordRepository {
     stmt.run(entityId);
   }
 
+  /**
+   * Bulk-delete every raw record owned by a single connector, across every
+   * entity (Story 53.6 Patch F/AC6). Reset/disconnect must clear ALL
+   * connector-owned engine state, not just the legacy `apple_sync_state`
+   * rows, or "reset" doesn't actually reset post-cutover state and the next
+   * engine run resurrects/mis-keys contacts.
+   */
+  deleteBySourceConnector(connector: SourceConnector): void {
+    const stmt = this.db.prepare(
+      `DELETE FROM contact_source_records WHERE connector = ?`
+    );
+    stmt.run(connector);
+  }
+
   private toRecord(row: ContactSourceRecordRow): ContactSourceRecord {
     return {
       id: row.id,

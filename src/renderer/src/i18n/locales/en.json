@@ -1130,6 +1130,16 @@
         "resetFailed": "Failed to remove imported contacts",
         "autoSyncLabel": "Auto-sync",
         "autoSyncDescription": "Automatically detect changes from Apple Contacts",
+        "syncHealth": {
+          "title": "Sync Health",
+          "lastSync": "Last sync: {{time}}",
+          "lastSyncNever": "Last sync: never",
+          "tokenStatePresent": "Up to date",
+          "tokenStateResyncPending": "Full resync pending",
+          "pendingConflicts": "{{count}} conflict needs review",
+          "pendingConflicts_other": "{{count}} conflicts need review",
+          "noConflicts": "No conflicts"
+        },
         "conflict": {
           "title": "Resolve Sync Conflicts",
           "description": "Review and resolve conflicts between PersonalFLOW and Apple Contacts",

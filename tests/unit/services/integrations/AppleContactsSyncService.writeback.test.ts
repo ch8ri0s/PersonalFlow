@@ -32,14 +32,6 @@ vi.mock(
   })
 );
 
-// Mock legacy bridge
-vi.mock(
-  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
-  () => ({
-    getMacContactsBridge: vi.fn(),
-  })
-);
-
 // Mock PlatformChecker
 vi.mock('../../../../src/utils/PlatformChecker', () => ({
   PlatformChecker: class {
@@ -249,7 +241,7 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       expect(result.error).toContain('Contact not found');
     });
 
-    it('should fail if no sync state', async () => {
+    it('should fail if no sync state or source record exists', async () => {
       mockEntityService.getEntity.mockResolvedValue({
         success: true,
         data: { id: 'c1', properties: {} },
@@ -259,7 +251,10 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       const result = await service.syncContactToApple('c1');
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('No sync state');
+      // Story 53.6 (AC3): the legacy apple_sync_state lookup is now only one
+      // of two ident-resolution paths (the other being the 52.1 source
+      // record layer) -- this asserts neither resolved an ident.
+      expect(result.error).toContain('No Apple sync record found');
     });
 
     it('should handle permission revocation error', async () => {

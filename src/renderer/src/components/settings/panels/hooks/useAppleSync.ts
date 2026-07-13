@@ -53,6 +53,14 @@ export interface WriteBackQueueStats {
   total: number;
 }
 
+/** Sync-health readout (Story 53.6, AC4 — seed of UX-DR5). Backend returns
+ * snake_case (project convention); mapped to camelCase here for the UI. */
+export interface SyncHealth {
+  lastSync: string | null;
+  tokenState: 'present' | 'resync-pending';
+  pendingConflicts: number;
+}
+
 export type ConflictPolicy =
   | 'prefer_personalflow'
   | 'prefer_apple'
@@ -85,6 +93,7 @@ export interface UseAppleSyncReturn {
   processingQueue: boolean;
   autoSyncEnabled: boolean;
   syncingAll: boolean;
+  syncHealth: SyncHealth | null;
 
   // Handlers
   setError: (error: string | null) => void;
@@ -131,6 +140,9 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   // Full sync state (Story 9-7)
   const [syncingAll, setSyncingAll] = useState(false);
+
+  // Sync-health readout (Story 53.6, AC4)
+  const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
 
   // --- Data loaders ---
 
@@ -197,6 +209,26 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   }, []);
 
+  const loadSyncHealth = useCallback(async () => {
+    try {
+      const result = await appleSyncClient.getSyncHealth();
+      if (result.success && result.data) {
+        const raw = result.data as unknown as Record<string, unknown>;
+        setSyncHealth({
+          lastSync: (raw.last_sync ?? raw.lastSync ?? null) as string | null,
+          tokenState: (raw.token_state ?? raw.tokenState) as
+            | 'present'
+            | 'resync-pending',
+          pendingConflicts: (raw.pending_conflicts ??
+            raw.pendingConflicts ??
+            0) as number,
+        });
+      }
+    } catch (err) {
+      logger.error('Failed to load Apple sync health:', { error: err });
+    }
+  }, []);
+
   const loadWriteBackSettings = useCallback(async () => {
     try {
       const enabledResult = await settingsClient.get({
@@ -225,12 +257,14 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     loadWriteBackStatus();
     loadWriteBackSettings();
     loadAutoSyncSetting();
+    loadSyncHealth();
   }, [
     loadStatus,
     loadSyncStates,
     loadWriteBackStatus,
     loadWriteBackSettings,
     loadAutoSyncSetting,
+    loadSyncHealth,
   ]);
 
   // --- Shared helper ---
@@ -511,6 +545,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     processingQueue,
     autoSyncEnabled,
     syncingAll,
+    syncHealth,
     setError,
     requestPermission,
     openSystemSettings,

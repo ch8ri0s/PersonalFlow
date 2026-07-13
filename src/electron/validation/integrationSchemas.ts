@@ -277,30 +277,8 @@ export const macContactsDeleteSyncStateSchema = z
 
 export const macContactsResetAllImportsSchema = z.object({}).strict();
 
-// ===== MAC CONTACTS CHANGE DETECTION SCHEMAS =====
-export const macContactsDetectChangesSchema = z.object({}).strict();
-
-export const macContactsGetDetectedChangesSchema = z.object({}).strict();
-
-export const macContactsAcceptChangeSchema = z
-  .object({
-    changeId: uuidSchema,
-  })
-  .strict();
-
-export const macContactsIgnoreChangeSchema = z
-  .object({
-    changeId: uuidSchema,
-  })
-  .strict();
-
-export const macContactsAcceptAllChangesSchema = z
-  .object({
-    contactId: uuidSchema,
-  })
-  .strict();
-
-export const macContactsGetChangeStatsSchema = z.object({}).strict();
+// Sync-health readout (Story 53.6, AC4 — seed of UX-DR5)
+export const macContactsGetSyncHealthSchema = z.object({}).strict();
 
 // Write-back and conflict resolution schemas (Story 9-3)
 export const macContactsGetWriteBackStatusSchema = z.object({}).strict();
@@ -416,12 +394,7 @@ export const macContactsSchemas = {
   getSyncStates: macContactsGetSyncStatesSchema,
   deleteSyncState: macContactsDeleteSyncStateSchema,
   resetAllImports: macContactsResetAllImportsSchema,
-  detectChanges: macContactsDetectChangesSchema,
-  getDetectedChanges: macContactsGetDetectedChangesSchema,
-  acceptChange: macContactsAcceptChangeSchema,
-  ignoreChange: macContactsIgnoreChangeSchema,
-  acceptAllChanges: macContactsAcceptAllChangesSchema,
-  getChangeStats: macContactsGetChangeStatsSchema,
+  getSyncHealth: macContactsGetSyncHealthSchema,
   getWriteBackStatus: macContactsGetWriteBackStatusSchema,
   processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
   getConflicts: macContactsGetConflictsSchema,

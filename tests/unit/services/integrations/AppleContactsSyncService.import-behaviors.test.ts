@@ -14,20 +14,6 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-// Mock the deprecated bridge so it doesn't interfere
-vi.mock(
-  '../../../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
-  () => ({
-    getMacContactsBridge: vi.fn(() => ({
-      getPermissionStatus: vi
-        .fn()
-        .mockResolvedValue({ status: 'authorized', canRequest: false }),
-      requestPermission: vi.fn().mockResolvedValue(true),
-      getAllContacts: vi.fn().mockResolvedValue([]),
-    })),
-  })
-);
-
 // Mock the Swift bridge
 const mockSwiftBridge = {
   getStatus: vi.fn().mockResolvedValue({

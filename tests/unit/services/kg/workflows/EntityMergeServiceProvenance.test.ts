@@ -398,6 +398,19 @@ describe('EntityMergeService — provenance (Story 39.1)', () => {
           FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
           UNIQUE (connector, remote_id)
         );
+        -- Story 52.5 review (dev f49723d4): survivorship provenance now also
+        -- reads contact_field_pins (FieldPinRepository.getByEntity). Without
+        -- this table the pin lookup throws, the delegation catch swallows it,
+        -- and provenance silently falls back to GoldenRecordBuilder. Mirror
+        -- the post-migration schema (20260710000000-add-contact-field-pins).
+        CREATE TABLE contact_field_pins (
+          entity_id  TEXT    NOT NULL,
+          field      TEXT    NOT NULL,
+          value      TEXT,
+          pinned_at  INTEGER NOT NULL,
+          PRIMARY KEY (entity_id, field),
+          FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE
+        );
       `);
       rawDb.prepare("INSERT INTO entities VALUES ('p1', 'Contact', 1)").run();
     });

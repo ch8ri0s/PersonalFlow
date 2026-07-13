@@ -1,6 +1,16 @@
 # Story 56.3: Career-History Backfill from Extracted Experiences
 
-Status: ready-for-dev
+Status: review
+
+## Dev Agent Record
+
+**Implemented 2026-07-13 (re-cut).** Originally built in the monolithic epic branch (PR #630); after Story 56.1 merged separately via PR #625, 56.3 was re-cut fresh as its own per-story branch (`feature/56-3-career-history-backfill`) **stacked on `feature/56-2`**, integrated onto dev's evolved files:
+
+- Core: `CareerHistoryBackfillService` (experiences[] → dated historical `works_at`, company+period dedup, idempotent conflict-card queueing, provenance); `experienceDateNormalizer` + `toStorableDate` (boundary-aware full-ISO padding so year/month-only dates pass the relation validator — resolves the review HIGH); `careerHistoryMatcher` + `employmentOverlap`. `CompanyRelationManager` D2 (explicit null start) / D3 (source/confidence on the relation).
+- Accept-routing: approving an `employment_conflict` applies the extracted `works_at` via an injected applier. Dev had restructured `SuggestionWorkflowService` (guards extracted, `job_change` flow) near the 500 max-lines cap, so the shared field/employment conflict-approval path was extracted to `conflictApplierApproval.ts` — behaviour-identical to dev's former `approveFieldConflict` (Story 50.5 tests still green, 43/43).
+- IPC `kg:intelligence:backfillCareerHistory`; renderer "add to career history" apply button (review P3 stale-state reset); SuggestionCard employment-conflict display (dev's `job_change` SuggestionType preserved); en/fr i18n.
+- Carries the Fable review fixes (P1 real-repo idempotency, P5/P6 evidence, P7/P8/P9, toStorableDate). Sonar: dropped a tautological string-compare test; `toHaveLength`.
+- Verified: typecheck (main+renderer) + full-repo lint clean; 603 tests green across the 56.3 surface + suggestion routing + contract; backfill integration reads back via 56.2 `employerAsOf` against the real migration chain.
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

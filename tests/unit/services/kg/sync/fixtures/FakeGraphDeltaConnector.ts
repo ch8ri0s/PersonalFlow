@@ -97,8 +97,15 @@ export class FakeGraphDeltaConnector implements SyncConnector {
    * script time, independent of whether the incremental queue already
    * delivered it -- a full resync always reflects the CURRENT account state,
    * not merely whatever was left undrained when the 410 hit. */
-  private remoteTruth = new Map<string, RemoteTruth | null>();
+  private readonly remoteTruth = new Map<string, RemoteTruth | null>();
   private versionCounter = 0;
+
+  /** Monotonic version stamp — assignment extracted from the call sites so it
+   * isn't embedded in a template-literal expression (S1121). */
+  private nextVersion(prefix: string): string {
+    this.versionCounter += 1;
+    return `${prefix}-${this.versionCounter}`;
+  }
 
   /** Throws Graph410Error after this many pages drain in a single call; one-shot. */
   private throwAfterPages: number | null = null;
@@ -170,7 +177,7 @@ export class FakeGraphDeltaConnector implements SyncConnector {
       return entry;
     }
     const payload = toRawRecord(entry);
-    const version = entry.version ?? `gv-${(this.versionCounter += 1)}`;
+    const version = entry.version ?? this.nextVersion('gv');
     this.remoteTruth.set(entry.id, { payload, version });
     return { ...entry, version };
   }
@@ -179,34 +186,41 @@ export class FakeGraphDeltaConnector implements SyncConnector {
     return this.lastDrainWasFullResync;
   }
 
+  /** Authoritative full enumeration (initial sync / post-410 resync). Extracted
+   * from listChanges to keep that method's cognitive complexity within bounds
+   * (S3776). */
+  private async *drainFullResync(): AsyncIterable<ConnectorEvent> {
+    this.needsFullResync = false;
+    this.lastDrainWasFullResync = true;
+    this.drainQueue = []; // superseded by the authoritative full listing
+    let entriesYielded = 0;
+    for (const [ident, truth] of this.remoteTruth) {
+      if (truth === null) continue; // tombstoned idents are NOT reasserted
+      yield {
+        kind: 'created',
+        ident,
+        remoteRef: `graph:${ident}`,
+        remoteVersion: truth.version,
+        payload: truth.payload,
+      };
+      entriesYielded += 1;
+      if (
+        this.throwAfterPages !== null &&
+        entriesYielded >= this.throwAfterPages
+      ) {
+        this.throwAfterPages = null; // one-shot
+        // A 410 mid full-enumeration still resumes as a full resync on the
+        // NEXT call -- the connector was already draining authoritatively,
+        // so the resync signal is unchanged by this failure.
+        this.needsFullResync = true;
+        throw new Graph410Error();
+      }
+    }
+  }
+
   async *listChanges(): AsyncIterable<ConnectorEvent> {
     if (this.needsFullResync) {
-      this.needsFullResync = false;
-      this.lastDrainWasFullResync = true;
-      this.drainQueue = []; // superseded by the authoritative full listing
-      let entriesYielded = 0;
-      for (const [ident, truth] of this.remoteTruth) {
-        if (truth === null) continue; // tombstoned idents are NOT reasserted
-        yield {
-          kind: 'created',
-          ident,
-          remoteRef: `graph:${ident}`,
-          remoteVersion: truth.version,
-          payload: truth.payload,
-        };
-        entriesYielded += 1;
-        if (
-          this.throwAfterPages !== null &&
-          entriesYielded >= this.throwAfterPages
-        ) {
-          this.throwAfterPages = null; // one-shot
-          // A 410 mid full-enumeration still resumes as a full resync on the
-          // NEXT call -- the connector was already draining authoritatively,
-          // so the resync signal is unchanged by this failure.
-          this.needsFullResync = true;
-          throw new Graph410Error();
-        }
-      }
+      yield* this.drainFullResync();
       return;
     }
 
@@ -249,7 +263,7 @@ export class FakeGraphDeltaConnector implements SyncConnector {
     payload: RawRecord
   ): Promise<{ remoteRef: string; remoteVersion: string }> {
     this.uploads.push({ ident, payload });
-    const version = `gv-up-${(this.versionCounter += 1)}`;
+    const version = this.nextVersion('gv-up');
     this.remoteTruth.set(ident, { payload, version });
     return { remoteRef: `graph:${ident}`, remoteVersion: version };
   }

@@ -153,10 +153,10 @@ export class FakeAppleChangeHistoryConnector implements SyncConnector {
 
   /** Coalesced pending incremental events, keyed by contact_id (last write wins,
    * insertion order preserved -- mirrors the system's own coalescing). */
-  private pending = new Map<string, AppleChangeEvent>();
+  private readonly pending = new Map<string, AppleChangeEvent>();
 
   /** Materialized "current truth" of the on-device store, for full enumeration. */
-  private contactState = new Map<string, AppleContactRecord | null>();
+  private readonly contactState = new Map<string, AppleContactRecord | null>();
 
   /** True until the first drain -- empty token == full_sync == resync (reference doc §2). */
   private needsFullSync = true;

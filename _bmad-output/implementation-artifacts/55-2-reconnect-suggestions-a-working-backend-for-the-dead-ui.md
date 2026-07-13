@@ -4,7 +4,7 @@ scope: backend-only
 baseline_revision: 01ae2795d801b99a7137df7abb67de7f92578db6
 review_loop_iteration: 0
 followup_review_recommended: false
-final_revision: PENDING
+final_revision: 7a5430e035c5acedf1a8aa7e725e6024bf1e52d0
 resolution: 'Unblocked by maintainer decision (2026-07-13): ship as backend-only groundwork; match app-wide convention (backend emits snake_case, renderer client camelCases, so the renderer EngagementSuggestion type is camelCase); use i18n — backend returns i18n keys + params, not prose. The absent reconnect UI is a later Epic 55 story.'
 ---
 

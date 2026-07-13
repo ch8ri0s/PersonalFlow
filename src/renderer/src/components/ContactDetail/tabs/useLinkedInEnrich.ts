@@ -15,8 +15,11 @@ import {
   enrichLinkedInProfile,
   type EnrichedLinkedInProfile,
 } from '../../../ipc/operations/linkedinTabOperations';
+import { intelligenceDirectClient } from '../../../ipc/clients';
+import type { CareerBackfillResult } from '../../../ipc/operations/intelligenceOperations';
 
 export type EnrichState = 'idle' | 'loading' | 'success' | 'error';
+export type ApplyState = 'idle' | 'applying' | 'applied' | 'error';
 
 export interface UseLinkedInEnrich {
   state: EnrichState;
@@ -27,6 +30,10 @@ export interface UseLinkedInEnrich {
   errorCode: string | null;
   enrich: () => Promise<void>;
   reset: () => void;
+  /** Story 56.3 — persist the extracted experiences as dated works_at history. */
+  applyState: ApplyState;
+  applyResult: CareerBackfillResult | null;
+  applyCareerHistory: () => Promise<void>;
 }
 
 export function useLinkedInEnrich(contactId: string): UseLinkedInEnrich {
@@ -57,12 +64,52 @@ export function useLinkedInEnrich(contactId: string): UseLinkedInEnrich {
     }
   }, [contactId]);
 
+  const [applyState, setApplyState] = useState<ApplyState>('idle');
+  const [applyResult, setApplyResult] = useState<CareerBackfillResult | null>(
+    null
+  );
+
+  const applyCareerHistory = useCallback(async () => {
+    if (!profile || profile.experiences.length === 0) return;
+    setApplyState('applying');
+    try {
+      const result = await intelligenceDirectClient.backfillCareerHistory({
+        contact_id: contactId,
+        experiences: profile.experiences,
+        source: 'linkedin_enrichment',
+      });
+      if (result.success) {
+        setApplyResult(result.data ?? null);
+        setApplyState('applied');
+        return;
+      }
+      setApplyState('error');
+    } catch (e) {
+      logger.warn('useLinkedInEnrich: applyCareerHistory failed', {
+        error: e instanceof Error ? e.message : String(e),
+      });
+      setApplyState('error');
+    }
+  }, [contactId, profile]);
+
   const reset = useCallback(() => {
     setState('idle');
     setProfile(null);
     setProvider(null);
     setErrorCode(null);
+    setApplyState('idle');
+    setApplyResult(null);
   }, []);
 
-  return { state, profile, provider, errorCode, enrich, reset };
+  return {
+    state,
+    profile,
+    provider,
+    errorCode,
+    enrich,
+    reset,
+    applyState,
+    applyResult,
+    applyCareerHistory,
+  };
 }

@@ -4,7 +4,7 @@
  * Backs the point-in-time affordance in EmploymentHistoryCard. Calls the
  * `kg:relation:employerAsOf` channel via the preload (camelCase in/out).
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { EmploymentAsOfView } from '../../types/kg-api-core';
 import { relationDirectClient } from '../../ipc/clients';
 
@@ -24,9 +24,13 @@ export function useEmployerAsOf(contactId: string): UseEmployerAsOfResult {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [asOfDate, setAsOfDate] = useState('');
+  // Sequence token: only the latest lookup may write results, so a slow earlier
+  // request can't overwrite a newer one's data/loading (review P2).
+  const requestSeq = useRef(0);
 
   const lookup = useCallback(
     async (date: string) => {
+      const seq = ++requestSeq.current;
       if (!date) {
         setData(null);
         setError(null);
@@ -41,6 +45,7 @@ export function useEmployerAsOf(contactId: string): UseEmployerAsOfResult {
           contactId,
           date,
         });
+        if (seq !== requestSeq.current) return; // superseded — drop stale result
         if (res.success) {
           setData(res.data ?? []);
         } else {
@@ -48,10 +53,11 @@ export function useEmployerAsOf(contactId: string): UseEmployerAsOfResult {
           setData(null);
         }
       } catch (e) {
+        if (seq !== requestSeq.current) return;
         setError(e instanceof Error ? e.message : 'Lookup failed');
         setData(null);
       } finally {
-        setLoading(false);
+        if (seq === requestSeq.current) setLoading(false);
       }
     },
     [contactId]

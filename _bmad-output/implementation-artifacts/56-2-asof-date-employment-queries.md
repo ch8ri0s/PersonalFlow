@@ -157,6 +157,16 @@ Files to UPDATE:
 3. **AC5 UI depth:** is a minimal "as of <date>" read sufficient, or does the timeline need an interactive scrubber this sprint? Recommendation: minimal read now; scrubber is a follow-up.
 4. **`contactsAtCompany` result type:** return contact entities, or lightweight `{contactId, title, start_date, end_date}` rows? Match whatever the career timeline / any MCP consumer (O-7) will want.
 
+### Review Findings
+
+_Code review 2026-07-13 (Fable adversarial layers). Severities set by triage._
+
+- [x] [Review][Decision] asOf returns employers ended via `endRelation` as active forever (HIGH, AC2/correctness) — `employment_end_date` derives from JSON, but the linkedinTabDiff-rotate / Apple-sync / delete paths end a job by writing the `valid_to` COLUMN + `is_current=0` (never JSON). The asOf predicate filters only `deleted_at IS NULL` (no `is_current` column check), so a rotated-away employer (JSON end = NULL) is returned as current, duplicated, and mis-flagged `is_current:true`; it also breaks backfill dedup. Fix approaches: (a) add `r.is_current = 1` to the asOf predicate (excludes column-ended rows — quick, but also hides them from historical asOf); (b) reconcile the JSON/column end representation (broader, touches `endRelation`); (c) accept. [`RelationshipQueryService.ts:27`, `RelationDatabaseHelper.ts:113`]
+- [x] [Review][Decision] Mixed-granularity date comparison is lexically wrong at boundaries (MEDIUM) — a year-only `employment_end_date='2022'` is `< '2022-01-01'`, so asOf excludes the job for its entire final year; a full-ISO `valid_from` (LinkedIn capture) is invisible on its own start day. Fix: (a) normalize stored dates to comparable full-ISO ranges; (b) pad in the query; (c) accept year-granularity limitation. [`RelationshipQueryService.ts:22`]
+- [x] [Review][Patch] `useEmployerAsOf` has no request-ordering guard — a stale response overwrites `data` while `asOfDate` shows the newer date (MEDIUM). Add a sequence token / AbortController. [`useEmployerAsOf.ts:28`]
+- [x] [Review][Patch] Unguarded `JSON.parse` in row mappers fails the whole query on one corrupt row (LOW) — wrap `parseJobTitle`/`isCurrentEmployment` parse in try/catch and degrade the row. [`RelationshipQueryService.ts:42`]
+- [x] [Review][Defer] EXPLAIN-plan test can't prove the 56.1 range index is used (test-strength) — the `from/to_entity_id` equality lets the planner prefer an entity-id index; the assertion only proves "not a full scan". Strengthen later. Deferred. [`employmentAsOf.test.ts` plan assertions]
+
 ## Dev Agent Record
 
 ### Agent Model Used

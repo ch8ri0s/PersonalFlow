@@ -77,18 +77,25 @@ export interface BackfillDeps {
       company: { id: string },
       options: {
         jobTitle?: string;
-        startDate?: string;
+        startDate?: string | null;
         endDate?: string;
         isCurrent?: boolean;
         userId?: string;
+        source?: string;
+        confidence?: number;
       }
-    ): Promise<unknown>;
+    ): Promise<{ id?: string } | null>;
   };
   relationshipService: {
     queryRelations(opts: {
       from_entity_id: string;
       relation_type: string;
-    }): Promise<{ data?: RelationRow[] }>;
+    }): Promise<{ success?: boolean; data?: RelationRow[] }>;
+  };
+  /** Optional — resolves a company entity's display name for conflict evidence
+   *  (review P6). When unwired, existing company names stay null. */
+  entityService?: {
+    getEntity(id: string): Promise<{ data?: { name?: string | null } | null }>;
   };
   suggestionRepo: {
     create(input: {
@@ -220,21 +227,29 @@ export class CareerHistoryBackfillService {
       }
 
       // new → create the ended historical relation + provenance.
-      await this.deps.companyRelationManager.createWorksAtRelation(
-        { id: contactId },
-        { id: company.id },
-        {
-          jobTitle: exp.title,
-          startDate: period.start ?? undefined,
-          endDate: period.end ?? undefined,
-          isCurrent: false,
-          userId: options.userId,
-        }
-      );
+      const created =
+        await this.deps.companyRelationManager.createWorksAtRelation(
+          { id: contactId },
+          { id: company.id },
+          {
+            jobTitle: exp.title,
+            // Pass the normalized value as-is: null = dateless → NULL start
+            // (review D2), a string = the parsed date.
+            startDate: period.start,
+            endDate: period.end ?? undefined,
+            isCurrent: false,
+            userId: options.userId,
+            // Relation-level provenance (review D3).
+            source: options.source,
+            confidence: options.confidence,
+          }
+        );
       this.writeProvenance(contactId, exp, company, options);
-      // Track the new relation so later experiences dedupe against it.
+      // Track the new relation so later experiences dedupe against it. Use the
+      // real created id when available (review P5 — no synthetic `pending-*` id
+      // leaks into a conflict payload).
       existing.push({
-        relationId: `pending-${company.id}`,
+        relationId: created?.id ?? '',
         companyId: company.id,
         companyName: company.name ?? exp.company,
         period,
@@ -252,11 +267,31 @@ export class CareerHistoryBackfillService {
       from_entity_id: contactId,
       relation_type: 'works_at',
     });
-    return (res.data ?? []).map((r) => ({
-      relationId: r.id,
-      companyId: r.to_entity_id,
-      period: relationPeriod(r.properties),
-    }));
+    // Don't let a failed read masquerade as "no existing employment" — that
+    // would silently disable dedup and create duplicates (review, edge finding).
+    if (res.success === false) {
+      throw new Error('failed to load existing employment for dedup');
+    }
+    return Promise.all(
+      (res.data ?? []).map(async (r) => ({
+        relationId: r.id,
+        companyId: r.to_entity_id,
+        companyName: await this.resolveCompanyName(r.to_entity_id),
+        period: relationPeriod(r.properties),
+      }))
+    );
+  }
+
+  /** Resolve a company entity's name for conflict-card evidence (review P6);
+   *  null when no entity resolver is wired or the lookup fails. */
+  private async resolveCompanyName(companyId: string): Promise<string | null> {
+    if (!this.deps.entityService) return null;
+    try {
+      const res = await this.deps.entityService.getEntity(companyId);
+      return res.data?.name ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private writeProvenance(
@@ -295,12 +330,15 @@ export class CareerHistoryBackfillService {
   }): Promise<void> {
     const { contactId, exp, company, period, conflictsWith, options } = args;
     // Idempotency (AC5): don't re-queue an already-pending/deferred conflict for
-    // the same contact + company + period.
+    // the same contact + company + period. NOTE (review P1): do NOT pass
+    // `entityId` — the repo compiles it to `json_extract(payload,'$.entity_id')`,
+    // a key this payload does not have (it uses `contact_id`), so the filter
+    // would match zero rows and every re-apply would duplicate the card. Scan by
+    // sourceContext and match `contact_id` in JS below instead.
     const existingCards = await this.deps.suggestionRepo.findWithOptions({
       status: ['pending', 'deferred'],
       suggestionType: 'relationship',
       sourceContext: BACKFILL_SOURCE_CONTEXT,
-      entityId: contactId,
       limit: 200,
     });
     const already = existingCards.some((card) => {
@@ -331,7 +369,9 @@ export class CareerHistoryBackfillService {
         period_start: period.start,
         period_end: period.end,
         // Evidence: what the graph already has for the overlapping window.
-        existing_relation_id: conflictsWith.relationId,
+        // Null (not a synthetic id) when the conflict is against a relation
+        // created earlier in this same run and no real id was returned (P5).
+        existing_relation_id: conflictsWith.relationId || null,
         existing_company_id: conflictsWith.companyId,
         existing_company_name: conflictsWith.companyName ?? null,
         existing_period_start: conflictsWith.period.start,

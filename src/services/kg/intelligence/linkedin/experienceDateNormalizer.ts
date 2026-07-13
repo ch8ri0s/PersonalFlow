@@ -58,6 +58,9 @@ export function normalizeExperienceDate(
   // Already ISO-ish: YYYY, YYYY-MM, YYYY-MM-DD — keep the year+month prefix.
   const iso = /^(\d{4})(?:-(\d{2}))?(?:-\d{2})?$/.exec(value);
   if (iso) {
+    // Drop an out-of-range month (e.g. "2021-13") rather than persist a
+    // nonexistent month that would sort past December (review P7).
+    if (iso[2] && (iso[2] < '01' || iso[2] > '12')) return iso[1];
     return iso[2] ? `${iso[1]}-${iso[2]}` : iso[1];
   }
 

@@ -248,3 +248,53 @@ describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
     expect(detail).not.toMatch(/SCAN relations(?! USING)/);
   });
 });
+
+describe('Story 56.2: review fixes (D1 is_current guard, D4 date boundaries)', () => {
+  it('D1: a works_at ended via endRelation (column) is not returned as active', async () => {
+    insertEntity('jane', 'Contact', 'Jane');
+    insertEntity('acme', 'Company', 'Acme');
+    const created = await facade.createRelation({
+      from: 'jane',
+      to: 'acme',
+      type: 'works_at',
+      properties: { start_date: '2020-01-01', is_current: true },
+    });
+    // End it the generic-lifecycle way: sets the valid_to + is_current COLUMNS,
+    // never the properties JSON the generated employment_end_date reads.
+    await facade.endRelation(created.data!.id, '2022-06-30');
+
+    const res = await facade.employerAsOf('jane', '2023-01-01');
+    expect(res.success).toBe(true);
+    expect(res.data).toEqual([]); // excluded despite JSON end = NULL
+  });
+
+  it('D4: a year-only end keeps the job active through its final year (legacy data)', async () => {
+    insertEntity('bob', 'Contact', 'Bob');
+    insertEntity('globex', 'Company', 'Globex');
+    // Year-only dates are rejected by the validated write path, so legacy/mixed
+    // rows are inserted raw here to exercise the query's year-only handling.
+    db.prepare(
+      `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current)
+       VALUES ('r-year', 'bob', 'globex', 'works_at', ?, 1)`
+    ).run(
+      JSON.stringify({
+        start_date: '2020',
+        end_date: '2022',
+        is_current: false,
+      })
+    );
+    const mid2022 = await facade.employerAsOf('bob', '2022-06-01');
+    expect(mid2022.data!.map((e) => e.company_name)).toEqual(['Globex']);
+  });
+
+  it('D4: a full-ISO start is visible on its own calendar day', async () => {
+    insertEntity('carol', 'Contact', 'Carol');
+    insertEntity('initech', 'Company', 'Initech');
+    await createWorksAt('carol', 'initech', {
+      valid_from: '2026-07-13T09:12:34.567Z',
+      is_current: true,
+    });
+    const sameDay = await facade.employerAsOf('carol', '2026-07-13');
+    expect(sameDay.data!.map((e) => e.company_name)).toEqual(['Initech']);
+  });
+});

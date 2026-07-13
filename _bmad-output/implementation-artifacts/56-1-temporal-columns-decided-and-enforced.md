@@ -171,6 +171,13 @@ Files to UPDATE (only if real columns chosen — Task 4):
 3. **Guardrail form: architecture test vs exception list (AC7)?** The reflection-based test is more robust but costs a fragile grep/writer-map. Is a documented exception list with a stated re-audit cadence acceptable for a solo-maintainer repo?
 4. **Canonical source of employment dates after this story.** During the dual-representation transition, is JSON or the new column the source of truth that 56.2 reads? (Recommendation: JSON canonical + generated/derived columns for indexing, so there is exactly one writer.)
 
+### Review Findings
+
+_Code review 2026-07-13 (Fable adversarial layers). Severities set by triage._
+
+- [x] [Review][Defer] Migration surfaces raw legacy JSON date strings unvalidated (MEDIUM, pre-existing data) — existing `works_at` rows with `properties.end_date`/`start_date` holding un-normalized text ("Present", "Jan 2021") sort lexically wrong through the generated columns (`'Present' >= date` always true → reported active forever; `'Jan 2021' <= date` always false → invisible). A one-time data-normalization backfill is the real fix. Also: a row with malformed `properties` JSON would throw during `CREATE INDEX`, failing `up()` after the `valid_from` columns were dropped. Deferred — pre-existing data quality, not introduced by this change. [`20260713120000-promote-employment-temporality.ts:81`]
+- [x] [Review][Defer] AC7 guardrail is a manifest-completeness test, not a `src/`-writer scan — satisfies AC7 via option (b) (documented exception list + ADR re-audit cadence), which the AC permits; completion notes label it "option (a)". Doc-label nuance only; no code change. Deferred. [`no-dead-columns.test.ts`]
+
 ## Dev Agent Record
 
 ### Agent Model Used

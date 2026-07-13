@@ -40,3 +40,17 @@ export function periodsOverlap(a: Period, b: Period): boolean {
 export function samePeriod(a: Period, b: Period): boolean {
   return a.start === b.start && a.end === b.end;
 }
+
+/**
+ * True when `inner` lies entirely within `outer` (inclusive), treating null
+ * start as -infinity and null end as +infinity. Catches the year-granularity
+ * case that half-open overlap misses — e.g. a zero-length "2019–2019" candidate
+ * inside an existing "2019–2021" (review P8), so same-company dedup still fires.
+ */
+export function periodContains(outer: Period, inner: Period): boolean {
+  const outerStart = outer.start ?? NEG_INF;
+  const outerEnd = outer.end ?? POS_INF;
+  const innerStart = inner.start ?? NEG_INF;
+  const innerEnd = inner.end ?? POS_INF;
+  return outerStart <= innerStart && innerEnd <= outerEnd;
+}

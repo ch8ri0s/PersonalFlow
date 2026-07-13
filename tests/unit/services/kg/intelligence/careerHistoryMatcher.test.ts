@@ -129,6 +129,37 @@ describe('classifyEmployment', () => {
     expect(res.kind).toBe('new');
   });
 
+  it('review P8: a year-only period contained in an existing same-company period dedupes', () => {
+    // Existing Acme 2019–2021; candidate "Acme 2019–2019" (year-only) lies
+    // inside it — half-open overlap alone would miss this and create a duplicate.
+    const res = classifyEmployment(
+      { companyId: 'acme', period: { start: '2019', end: '2019' } },
+      [
+        {
+          relationId: 'r',
+          companyId: 'acme',
+          period: { start: '2019', end: '2021' },
+        },
+      ]
+    );
+    expect(res.kind).toBe('identical');
+  });
+
+  it('review P8: abutting consecutive same-company stints stay separate (new)', () => {
+    // Acme 2018–2020 then Acme 2020–2022 = two stints, not a duplicate.
+    const res = classifyEmployment(
+      { companyId: 'acme', period: { start: '2020', end: '2022' } },
+      [
+        {
+          relationId: 'r',
+          companyId: 'acme',
+          period: { start: '2018', end: '2020' },
+        },
+      ]
+    );
+    expect(res.kind).toBe('new');
+  });
+
   it('dateless candidate (null start & end) overlaps everything → dedupe against same company', () => {
     // A dateless candidate for the same company is treated as identical (skip),
     // avoiding a duplicate company relation.

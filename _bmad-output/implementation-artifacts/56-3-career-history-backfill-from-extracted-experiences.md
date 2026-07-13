@@ -162,6 +162,24 @@ Files to UPDATE:
 3. **Where does "apply enrichment" live today?** `useLinkedInEnrich` extracts but has no persist step. Is there an existing "apply" button/flow to hook, or does this story add the apply affordance too? (Confirms Task 5 scope.)
 4. **Confidence threshold for auto-create vs always-review.** Do low-confidence extracted positions auto-create as historical relations, or should sub-threshold positions also route to the inbox rather than silently populate history? Recommendation: create with provenance+confidence; only _conflicts_ go to review (per epic ACs), but confirm no confidence floor is desired.
 
+### Review Findings
+
+_Code review 2026-07-13 (Fable adversarial layers: Blind Hunter + Edge-Case Hunter + Acceptance Auditor). Severities set by triage._
+
+- [ ] [Review][Decision] **Backfilled year/month-only dates fail the relation validator in production (HIGH, pre-existing blocker)** — the normalizer emits `"YYYY"`/`"YYYY-MM"`, but `RelationshipValidator.isValidDate` requires `YYYY-MM-DD` (`RelationshipValidator.ts:683`). With validation ON (the production default), `createWorksAtRelation` throws `Invalid start_date format: 2020` and the backfill fails — the integration test only passed because it calls `setValidationEnabled(false)`. Surfaced by a review regression test. Fix requires a **context-aware normalizer** emitting full ISO (start → first-of-period, end → last-of-period), which also removes the query-side D4 year-only handling for new data and lets the integration test re-enable validation. Deferred as a follow-up (larger than the approved patch scope; ripples through the matcher + backfill tests). Options: (a) context-aware full-ISO normalizer; (b) widen the validator to accept year/month granularity for `works_at`.
+
+- [x] [Review][Decision] Dateless experience is stored with `start_date = now()` (HIGH) — `CompanyRelationManager.createWorksAtRelation` does `start_date: startDate || new Date().toISOString()`, so a dateless past position becomes "employed from today forever", violating AC7's null-exclusion. Fix approaches: (a) make the shared writer preserve an explicit-null start; (b) backfill skips dateless entirely; (c) accept. [`CompanyRelationManager.ts:224`, `CareerHistoryBackfillService.ts:228`]
+- [x] [Review][Decision] Backfilled relation carries `source='manual'`, not `'linkedin_enrichment'` + extraction confidence (MEDIUM, AC3) — `createWorksAtRelation` doesn't forward source/confidence; only the observation carries provenance. Fix: (a) forward via the shared writer; (b) accept observation-only. [`CareerHistoryBackfillService.ts:225`, `RelationBuilderHelper.ts:43`]
+- [x] [Review][Patch] Conflict-card idempotency scan can never match (HIGH, AC5) — `findWithOptions({entityId})` filters `json_extract(payload,'$.entity_id')` but the payload stores `contact_id`; drop the wrong `entityId` DB filter (the JS `.some()` already matches `contact_id`). Unit test was a mock-echo. [`CareerHistoryBackfillService.ts:303`]
+- [x] [Review][Patch] Same-company dedup misses year-only _contained_ periods (MEDIUM) — existing Acme 2019→2021 vs candidate "Acme 2019→2019": half-open overlap is false, `samePeriod` false → classified `new` → duplicate relation. Same-company match should use containment/`<=`. [`careerHistoryMatcher.ts:35`, `employmentOverlap.ts:41`]
+- [x] [Review][Patch] `applyEmploymentConflict` (accept path) creates a relation with no existence/dedup check (MEDIUM) — approving a (possibly duplicate) card unconditionally creates a `works_at`; add a company+period existence guard. [`suggestionHandlers.ts:39`]
+- [x] [Review][Patch] Conflict card shows "Extracted ↔ ?" — `existing_company_name` never populated for DB-loaded relations (LOW-MED, AC4 evidence) — populate `companyName` in `loadExistingEmployment`. [`CareerHistoryBackfillService.ts:257`, `SuggestionCard.tsx` employmentConflictSecondary]
+- [x] [Review][Patch] `applyState` not reset by a new `enrich()` — apply button stays disabled for a fresh extraction (LOW). [`useLinkedInEnrich.ts` enrich callback]
+- [x] [Review][Patch] Conflict payload persists a synthetic `existing_relation_id: 'pending-<companyId>'` for same-run conflicts (LOW). [`CareerHistoryBackfillService.ts:236`]
+- [x] [Review][Patch] `normalizeExperienceDate` passes through invalid months, e.g. `"2021-13"` (LOW) — validate month 01–12. [`experienceDateNormalizer.ts:59`]
+- [x] [Review][Defer] `normalizeExperienceDate` is English-month-only; localized LinkedIn dates degrade to year granularity — deferred, known localization limitation. [`experienceDateNormalizer.ts:17`]
+- [x] [Review][Defer] Current-role (`is_current`) experience is skipped, not reconciled through the existing rotation (AC6 letter) — deferred; the "exactly one current" invariant holds, wiring rotation is a follow-up. [`CareerHistoryBackfillService.ts:175`]
+
 ## Dev Agent Record
 
 ### Agent Model Used

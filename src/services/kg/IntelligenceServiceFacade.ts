@@ -305,6 +305,7 @@ export class IntelligenceServiceFacade extends BaseService {
           relationshipService: this.relationshipService,
           suggestionRepo: new AISuggestionRepositoryFacade(db),
           observationRepo: new ObservationRepository(db),
+          entityService: this.entityService, // review P6 — resolve existing company names
         } as unknown as BackfillDeps;
         const service = new CareerHistoryBackfillService(deps);
         return service.backfill(contactId, profile, options);

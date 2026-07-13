@@ -175,6 +175,24 @@ describe('Story 56.3: career-history backfill (real services)', () => {
       'employment_conflict'
     );
 
+    // Review P1 (real repo): re-applying the same conflicting extraction must
+    // NOT queue a duplicate card. (The prior idempotency scan filtered on a
+    // payload key that didn't exist, so this failed against the real repo while
+    // the mock-echo unit test passed.)
+    await backfill.backfill(
+      bob,
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2021', end_date: '2021' },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.8 }
+    );
+    const pendingAfter = await new AISuggestionRepositoryFacade(
+      createDatabaseWrapper(db)
+    ).findWithOptions({ status: 'pending', suggestionType: 'relationship' });
+    expect(pendingAfter.length).toBe(1);
+
     // The existing Acme employment is untouched — asOf(2021) still Acme.
     const in2021 = await relationshipService.employerAsOf(bob, '2021-06-01');
     expect(in2021.data!.map((e) => e.company_name)).toEqual(['Acme']);

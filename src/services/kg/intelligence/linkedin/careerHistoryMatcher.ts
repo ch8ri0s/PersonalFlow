@@ -8,7 +8,12 @@
  * (skip, keeps idempotency); a DIFFERENT-company overlap for the same window is
  * a conflict (→ Review Inbox card, never overwrite, AC4); no overlap is new.
  */
-import { periodsOverlap, samePeriod, type Period } from './employmentOverlap';
+import {
+  periodsOverlap,
+  samePeriod,
+  periodContains,
+  type Period,
+} from './employmentOverlap';
 
 export interface ExistingEmployment {
   relationId: string;
@@ -38,7 +43,9 @@ export function classifyEmployment(
     (e) =>
       e.companyId === candidate.companyId &&
       (periodsOverlap(candidate.period, e.period) ||
-        samePeriod(candidate.period, e.period))
+        samePeriod(candidate.period, e.period) ||
+        periodContains(e.period, candidate.period) ||
+        periodContains(candidate.period, e.period))
   );
   if (sameCompany) return { kind: 'identical', matched: sameCompany };
   // A conflict is a DIFFERENT company genuinely concurrent for the window

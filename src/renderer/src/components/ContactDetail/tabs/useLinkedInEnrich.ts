@@ -41,10 +41,18 @@ export function useLinkedInEnrich(contactId: string): UseLinkedInEnrich {
   const [profile, setProfile] = useState<EnrichedLinkedInProfile | null>(null);
   const [provider, setProvider] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [applyState, setApplyState] = useState<ApplyState>('idle');
+  const [applyResult, setApplyResult] = useState<CareerBackfillResult | null>(
+    null
+  );
 
   const enrich = useCallback(async () => {
     setState('loading');
     setErrorCode(null);
+    // A fresh extraction belongs to a fresh apply cycle — clear stale apply
+    // state so the button re-enables for the new profile (review P3).
+    setApplyState('idle');
+    setApplyResult(null);
     try {
       const result = await enrichLinkedInProfile({ contactId });
       if (result.success && result.data?.profile) {
@@ -63,11 +71,6 @@ export function useLinkedInEnrich(contactId: string): UseLinkedInEnrich {
       setState('error');
     }
   }, [contactId]);
-
-  const [applyState, setApplyState] = useState<ApplyState>('idle');
-  const [applyResult, setApplyResult] = useState<CareerBackfillResult | null>(
-    null
-  );
 
   const applyCareerHistory = useCallback(async () => {
     if (!profile || profile.experiences.length === 0) return;

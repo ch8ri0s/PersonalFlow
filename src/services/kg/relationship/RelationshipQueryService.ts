@@ -17,18 +17,45 @@ import type {
 /**
  * Point-in-time employment predicate (Story 56.2 / 56.1 index). A `works_at`
  * relation is active on `:date` when it started on/before the date and had not
- * ended (or ended on/after it). Rows with a NULL `employment_start_date` (legacy
- * dateless jobs, ADR-015) are EXCLUDED: we cannot assert someone was employed on
- * a specific date if the start is unknown — they still appear in the full
- * employment list, just not in a point-in-time answer. Uses the 56.1 columns so
- * the partial index `idx_relations_employment_dates` is seekable (NFR-AR5).
+ * ended (or ended on/after it).
+ *
+ * - `r.is_current = 1` (review D1): a relation ended via the generic lifecycle
+ *   (`endRelation` — linkedinTabDiff rotate / Apple sync / delete) flips the
+ *   `is_current` COLUMN + `valid_to` column but NOT the `properties` JSON the
+ *   generated `employment_end_date` reads. Without this guard those rotated-away
+ *   employers (JSON end = NULL) would be returned as active forever. A role
+ *   properly closed via `closePreviousEmployment` writes `properties.end_date`
+ *   and leaves the column `is_current = 1`, so it is still matched (and bounded
+ *   by the date range) — correct for historical asOf.
+ * - Null `employment_start_date` rows (dateless) are EXCLUDED (ADR-015 rule).
+ * - Boundary params (review D4): the start bound is padded to end-of-day so a
+ *   full-ISO `valid_from` captured today is visible on its own date; a year- or
+ *   month-only `employment_end_date` is compared at its own granularity so a job
+ *   ending "2022" stays active through all of 2022.
+ *
+ * Placeholders (in order): startUpper, date, date. The queries are driven by the
+ * from/to_entity_id index; the date columns are post-filters, so this stays
+ * index-backed, not a json_extract scan (NFR-AR5).
  */
 const EMPLOYMENT_ASOF_PREDICATE = `
   r.relation_type = 'works_at'
   AND r.deleted_at IS NULL
+  AND r.is_current = 1
   AND r.employment_start_date <= ?
-  AND (r.employment_end_date IS NULL OR r.employment_end_date >= ?)
+  AND (
+    r.employment_end_date IS NULL
+    OR r.employment_end_date >= ?
+    OR (
+      length(r.employment_end_date) <= 7
+      AND r.employment_end_date >= substr(?, 1, length(r.employment_end_date))
+    )
+  )
 `;
+
+/** Pad a bare `YYYY-MM-DD` to end-of-day so same-day full-ISO starts match. */
+function endOfDay(date: string): string {
+  return date.length === 10 ? `${date}T23:59:59.999Z` : date;
+}
 
 interface EmploymentAsOfRow {
   relation_id: string;
@@ -39,11 +66,24 @@ interface EmploymentAsOfRow {
   end_date: string | null;
 }
 
+/** Parse a relation `properties` blob defensively — a corrupt row degrades to
+ *  an empty object rather than failing the whole query (review P4). */
+function safeParseProps(json: string | null): Record<string, unknown> {
+  if (!json) return {};
+  try {
+    const parsed = JSON.parse(json);
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
 function parseJobTitle(propertiesJson: string | null): string | null {
-  if (!propertiesJson) return null;
-  const props = JSON.parse(propertiesJson) as Record<string, unknown>;
   // CompanyRelationManager writes `title`; the LinkedIn-capture paths write
   // `job_title` (same vocabulary split ADR-015 records for dates).
+  const props = safeParseProps(propertiesJson);
   const title = props.title ?? props.job_title;
   return typeof title === 'string' && title.length > 0 ? title : null;
 }
@@ -53,10 +93,8 @@ function isCurrentEmployment(
   endDate: string | null
 ): boolean {
   if (endDate != null) return false;
-  if (!propertiesJson) return true;
-  const props = JSON.parse(propertiesJson) as Record<string, unknown>;
   // Explicit `is_current: false` in JSON wins over a null end date.
-  return props.is_current !== false;
+  return safeParseProps(propertiesJson).is_current !== false;
 }
 
 /**
@@ -363,6 +401,7 @@ export class RelationshipQueryService extends BaseService {
         `;
         const rows = (await this.db!.all(query, [
           contactId,
+          endOfDay(date),
           date,
           date,
         ])) as EmploymentAsOfRow[];
@@ -411,15 +450,13 @@ export class RelationshipQueryService extends BaseService {
           JOIN entities e ON e.id = r.from_entity_id
             AND e.is_current = 1 AND e.deleted_at IS NULL
           WHERE r.to_entity_id = ?
-            AND r.relation_type = 'works_at'
-            AND r.deleted_at IS NULL
-            AND r.employment_start_date <= ?
-            AND (r.employment_end_date IS NULL OR r.employment_end_date >= ?)
+            AND ${EMPLOYMENT_ASOF_PREDICATE}
           ORDER BY r.employment_start_date DESC
         `;
         const rows = (await this.db!.all(query, [
           companyId,
-          rangeEnd,
+          endOfDay(rangeEnd),
+          date,
           date,
         ])) as EmploymentAsOfRow[];
         return rows.map((row) => ({

@@ -35,8 +35,9 @@ function makeDeps(seedRelations: RelationRow[] = []) {
       options: { startDate?: string; endDate?: string; isCurrent?: boolean }
     ) => {
       // Simulate persistence so a later run / experience dedupes against it.
+      const id = `rel-${relations.length}`;
       relations.push({
-        id: `rel-${relations.length}`,
+        id,
         to_entity_id: company.id,
         properties: {
           start_date: options.startDate,
@@ -44,7 +45,7 @@ function makeDeps(seedRelations: RelationRow[] = []) {
           is_current: options.isCurrent ?? false,
         },
       });
-      return {};
+      return { id };
     }
   );
 
@@ -237,7 +238,9 @@ describe('CareerHistoryBackfillService.backfill', () => {
 
     expect(res.created).toBe(1);
     const call = ctx.createWorksAtRelation.mock.calls[0][2];
-    expect(call.startDate).toBeUndefined();
+    // Review D2: dateless → explicit null start (the writer stores NULL), not
+    // undefined (which the shared writer would default to now()).
+    expect(call.startDate).toBeNull();
     expect(call.endDate).toBeUndefined();
   });
 

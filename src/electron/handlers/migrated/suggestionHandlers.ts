@@ -19,7 +19,7 @@ import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
-/** Minimal createRelation surface an employment-conflict apply needs. */
+/** Minimal relation surface an employment-conflict apply needs. */
 interface RelationCreator {
   createRelation(options: {
     from: string;
@@ -28,6 +28,10 @@ interface RelationCreator {
     properties?: Record<string, unknown>;
     source?: string;
   }): Promise<{ success: boolean; error?: string }>;
+  queryRelations(options: {
+    from_entity_id: string;
+    relation_type: string;
+  }): Promise<{ data?: Array<{ to_entity_id: string }> }>;
 }
 
 /**
@@ -51,6 +55,16 @@ async function applyEmploymentConflict(
   }
   if (!relationService) {
     return { success: false, error: 'relationship service unavailable' };
+  }
+  // Idempotency (review P9): if the contact already has a works_at at this
+  // company (e.g. a re-run created it, or the card was approved twice), don't
+  // create a duplicate — approving the (stale) card is a no-op success.
+  const existing = await relationService.queryRelations({
+    from_entity_id: contactId,
+    relation_type: 'works_at',
+  });
+  if ((existing.data ?? []).some((r) => r.to_entity_id === companyId)) {
+    return { success: true };
   }
   const start = payload.period_start;
   const end = payload.period_end;

@@ -89,3 +89,11 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
   summary: No end-to-end test proves ContactCreationWorkflow carries linkedin_url from ctx.contactData into the stored linkedin_url_key.
   evidence: Only DedupeKeyService.generateKeys is unit-tested; the creation-workflow wiring (ContactCreationWorkflow.ts:510) is untested — the "partial-pick forwarding drops fields" failure class makes this gap real.
+
+## Deferred from: code review of epic-56 (2026-07-13)
+
+- **56.1 — legacy JSON date strings unvalidated**: existing works_at rows with un-normalized `properties` dates ("Present", "Jan 2021") sort lexically wrong via the generated columns; a malformed properties blob could fail CREATE INDEX. Real fix = one-time data-normalization backfill. Pre-existing data quality.
+- **56.1 — AC7 guardrail labeling**: manifest test satisfies AC7 via option (b); completion notes call it option (a). Doc nuance only.
+- **56.2 — EXPLAIN test strength**: the from/to-entity-id equality lets the planner pick an entity-id index, so the plan assertion only proves 'not a full scan', not that idx_relations_employment_dates is used. Strengthen with a query shape that forces the range index.
+- **56.3 — non-English month localization**: normalizeExperienceDate maps English month words only; localized LinkedIn dates degrade to year granularity.
+- **56.3 — current-role reconciliation (AC6 letter)**: is_current experiences are skipped, not routed through the existing rotation machinery. The 'exactly one current' invariant holds; full reconciliation is a follow-up.

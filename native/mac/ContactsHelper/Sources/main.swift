@@ -168,13 +168,30 @@ func readLineFromStdIn() -> String? {
     return readLine()
 }
 
+/// Serializes ALL stdout writes -- RPC responses (`writeJSON`) AND the AC6
+/// observer's unsolicited `writeNotification` -- through a single lock. The
+/// observer callback fires on an arbitrary framework/notification-center
+/// thread while the main thread may be mid-write for an RPC response;
+/// without this lock the two byte streams can interleave into a single
+/// corrupted line that the Node-side line-based JSON parser can't recover
+/// from. NSLock (not a serial DispatchQueue) is used so this stays a plain
+/// synchronous critical section callable from any thread, including the
+/// notification-center thread, with no dispatch/async indirection.
+let stdoutLock = NSLock()
+
+func writeStdoutLine(_ data: Data) {
+    stdoutLock.lock()
+    defer { stdoutLock.unlock() }
+    FileHandle.standardOutput.write(data)
+    fflush(stdout)
+}
+
 func writeJSON<T: Codable>(_ payload: Response<T>) {
     let encoder = JSONEncoder()
     if let data = try? encoder.encode(payload),
        let json = String(data: data, encoding: .utf8),
        let outputData = (json + "\n").data(using: .utf8) {
-        FileHandle.standardOutput.write(outputData)
-        fflush(stdout)
+        writeStdoutLine(outputData)
     }
 }
 
@@ -616,6 +633,375 @@ func handleGetChanges(_ req: Request) {
     }
 }
 
+// MARK: - Change History v2 (Story 53.4 — CNChangeHistory native capability)
+//
+// Story 53.4 Task 0 decision: upgrade THIS Swift subprocess rather than write
+// a new ObjC++ N-API addon (full Xcode/SDK is unavailable in this build
+// environment; only Command Line Tools). See the story's Dev Agent Record for
+// the full rationale.
+//
+// This is an ADDITIVE RPC surface (method "getChangeHistory"), NOT an in-place
+// rewrite of `handleGetChanges`/`getChanges` above. `handleGetChanges` is the
+// live wire contract `MacContactsChangeDetector` already depends on today,
+// keyed on UNIFIED contact ids (`shouldUnifyResults = true`). Flipping that in
+// place to `shouldUnifyResults = false` would silently change contact
+// identity for that production consumer and break it — out of scope for this
+// story (project-context: "no MacContactsChangeDetector removal here — 53.6").
+// So the new, per-container/typed-event/echo-suppressed behavior required by
+// AC2–AC7 lives side-by-side as its own method; Story 53.5 decides how the two
+// paths converge (or whether the legacy one is retired).
+
+/// Typed change-history event (AC2). `type` is one of "add" | "update" |
+/// "delete" | "dropEverything" | "group". Contact-bearing events carry the
+/// per-container `container_id` (AC3); delete/dropEverything/group carry
+/// none (`container_id: nil` there is legitimate -- N/A, not a miss).
+///
+/// P4: for "add"/"update" events, `container_id` is NEVER a silent `nil` on
+/// a resolution miss -- a `nil` here would be indistinguishable from the
+/// legitimate delete/dropEverything/group "not applicable" case and could
+/// silently ship as if the container were simply absent, breaking 53.5's
+/// per-container identity (FR-AR24) without any visible signal. When
+/// resolution genuinely misses, `container_id` carries
+/// `unresolvedContainerId` instead -- an explicit, documented sentinel the
+/// bridge/tests can assert on.
+struct ChangeHistoryEvent: Codable {
+    let type: String
+    let contact_id: String?
+    let contact: ContactRecord?
+    let container_id: String?
+}
+
+/// P4 sentinel: marks an add/update event whose container id could not be
+/// resolved (neither `CNChangeHistoryAddContactEvent.containerIdentifier`
+/// nor the `ContainerLookup` fallback produced one). Distinct from `nil`,
+/// which for this event type would otherwise read as "resolved to no
+/// container" -- a silently-wrong, indistinguishable success case.
+let unresolvedContainerId = "__container_unresolved__"
+
+struct ChangeHistoryResult: Codable {
+    let events: [ChangeHistoryEvent]
+    let new_token: String?
+}
+
+struct Ack: Codable {
+    let ok: Bool
+}
+
+/// Stable, parseable error codes (AC7) — never `CNError.localizedDescription`
+/// free text for these known cases, so the Node bridge can pattern-match a
+/// known code instead of string-sniffing a human-readable message.
+enum ChangeHistoryErrorCode: String {
+    case expired = "change-history-expired"
+    case invalidAnchor = "invalid-anchor"
+    case unavailable = "unavailable"
+}
+
+func writeChangeHistoryError(_ req: Request, _ code: ChangeHistoryErrorCode) {
+    writeJSON(Response<ChangeHistoryResult>(id: req.id, success: false, data: nil, error: code.rawValue))
+}
+
+func currentHistoryTokenB64(_ store: CNContactStore) -> String? {
+    guard let tokenData = store.currentHistoryToken,
+          let data = try? NSKeyedArchiver.archivedData(withRootObject: tokenData, requiringSecureCoding: true)
+    else { return nil }
+    return data.base64EncodedString()
+}
+
+/// P2: reads the anchor from the FETCH RESULT's own `currentHistoryToken`
+/// (`CNFetchResult<NSEnumerator>.currentHistoryToken`, confirmed non-optional
+/// in the installed Contacts.framework header), NOT `store.currentHistoryToken`
+/// read after the enumeration loop. Apple's documented contract is that a
+/// change-history fetch result carries the anchor for THAT exact batch;
+/// reading the live store token afterwards instead can race a concurrent
+/// write landing between the fetch call and this read, silently advancing
+/// past a change this batch never actually reported (used only by the NEW
+/// `getChangeHistory` path -- the legacy `handleGetChanges` above is
+/// untouched and keeps reading `store.currentHistoryToken`).
+func fetchResultHistoryTokenB64(_ fetchResult: AnyObject) -> String? {
+    guard let fr = fetchResult as? NSObject,
+          fr.responds(to: NSSelectorFromString("currentHistoryToken")),
+          let tokenData = fr.value(forKey: "currentHistoryToken") as? Data,
+          let data = try? NSKeyedArchiver.archivedData(withRootObject: tokenData, requiringSecureCoding: true)
+    else { return nil }
+    return data.base64EncodedString()
+}
+
+/// `CNChangeHistoryAddContactEvent.containerIdentifier` is the only
+/// change-history event that carries a container id directly (Update/Delete
+/// contact events do not — confirmed against the installed Contacts.framework
+/// headers, Open Question 2). This cache-backed lookup covers the rest via
+/// `CNContainer.predicateForContainerOfContact(withIdentifier:)`, keyed by
+/// contact identifier so repeated contacts in the same container cost one
+/// query.
+final class ContainerLookup {
+    private let store: CNContactStore
+    private var cache: [String: String] = [:]
+
+    init(store: CNContactStore) {
+        self.store = store
+    }
+
+    func containerId(forContactIdentifier id: String) -> String? {
+        if let cached = cache[id] { return cached }
+        let predicate = CNContainer.predicateForContainerOfContact(withIdentifier: id)
+        guard let containers = try? store.containers(matching: predicate),
+              let container = containers.first
+        else { return nil }
+        cache[id] = container.identifier
+        return container.identifier
+    }
+}
+
+/// Handles RPC method "getChangeHistory" — the Story 53.4 capability.
+///
+/// - AC3: `shouldUnifyResults = false` (per-container source records).
+/// - AC5: `excludedTransactionAuthors = ["PersonalFLOW"]` (fetch-side echo
+///   suppression only — no write/transactionAuthor path here, that's 53.5).
+/// - AC4: an empty/nil `token` sets `startingToken = nil`. Per Apple's own
+///   documented contract (`CNChangeHistoryFetchRequest.startingToken`: "If
+///   nil, a CNChangeHistoryDropEverythingEvent will be returned, followed by
+///   an add event for every contact and group currently in the database"),
+///   this naturally emits the SAME `dropEverything` + full-enumeration shape
+///   as an in-band DropEverything mid-stream — genuinely one code path, not a
+///   separate initial-import routine.
+/// - AC7: `changeHistoryExpired` / `changeHistoryInvalidAnchor` (and
+///   unarchive/base64 failures) surface as typed error codes, never a thrown
+///   crash or an opaque localized string.
+func handleGetChangeHistory(_ req: Request) {
+    let store = CNContactStore()
+    let containerLookup = ContainerLookup(store: store)
+    let tokenStr = req.params?["token"]?.stringValue
+
+    var startingToken: Data?
+    if let tokenStr = tokenStr, !tokenStr.isEmpty {
+        guard let tokenData = Data(base64Encoded: tokenStr) else {
+            log("getChangeHistory: invalid base64 token")
+            writeChangeHistoryError(req, .invalidAnchor)
+            return
+        }
+        guard
+            let unarchived = try? NSKeyedUnarchiver.unarchivedObject(
+                ofClasses: [NSData.self, NSDate.self, NSString.self, NSNumber.self, NSArray.self, NSDictionary.self],
+                from: tokenData
+            ),
+            let asData = unarchived as? Data
+        else {
+            log("getChangeHistory: could not unarchive token")
+            writeChangeHistoryError(req, .invalidAnchor)
+            return
+        }
+        startingToken = asData
+    }
+    // else: nil startingToken -- see doc comment above (AC4).
+
+    let changeRequest = CNChangeHistoryFetchRequest()
+    changeRequest.startingToken = startingToken
+    changeRequest.additionalContactKeyDescriptors = allContactKeys
+    changeRequest.shouldUnifyResults = false
+    changeRequest.excludedTransactionAuthors = ["PersonalFLOW"]
+    changeRequest.includeGroupChanges = true
+
+    let sel = NSSelectorFromString("enumeratorForChangeHistoryFetchRequest:error:")
+    guard store.responds(to: sel) else {
+        log("getChangeHistory: enumerator method not available on this OS version")
+        writeChangeHistoryError(req, .unavailable)
+        return
+    }
+
+    var nsError: NSError?
+    let resultPtr = withUnsafeMutablePointer(to: &nsError) { errPtr -> Unmanaged<AnyObject>? in
+        let invocation = (store as NSObject).method(for: sel)
+        typealias Function = @convention(c) (AnyObject, Selector, AnyObject, UnsafeMutablePointer<NSError?>) -> Unmanaged<AnyObject>?
+        let method = unsafeBitCast(invocation, to: Function.self)
+        return method(store, sel, changeRequest, errPtr)
+    }
+
+    if let err = nsError {
+        if let cnError = err as? CNError {
+            switch cnError.code {
+            case .changeHistoryExpired:
+                log("getChangeHistory: token expired")
+                writeChangeHistoryError(req, .expired)
+                return
+            case .changeHistoryInvalidAnchor:
+                log("getChangeHistory: invalid anchor")
+                writeChangeHistoryError(req, .invalidAnchor)
+                return
+            default:
+                break
+            }
+        }
+        log("getChangeHistory: fetch error: \(err.localizedDescription)")
+        writeChangeHistoryError(req, .unavailable)
+        return
+    }
+
+    guard let fetchResult = resultPtr?.takeUnretainedValue() else {
+        writeChangeHistoryError(req, .unavailable)
+        return
+    }
+
+    let enumerator: NSEnumerator
+    if let fr = fetchResult as? NSObject, fr.responds(to: NSSelectorFromString("value")),
+       let val = fr.value(forKey: "value") as? NSEnumerator {
+        enumerator = val
+    } else if let directEnum = fetchResult as? NSEnumerator {
+        enumerator = directEnum
+    } else {
+        writeChangeHistoryError(req, .unavailable)
+        return
+    }
+
+    var events: [ChangeHistoryEvent] = []
+    while let item = enumerator.nextObject() {
+        if let addEvent = item as? CNChangeHistoryAddContactEvent {
+            let contact = addEvent.contact
+            // P4: never let a resolution miss ship as a silent `nil` -- that
+            // would read the same as "genuinely no container" instead of
+            // "we don't actually know", which 53.5's per-container identity
+            // (FR-AR24) cannot afford to trust blindly.
+            let containerId = addEvent.containerIdentifier
+                ?? containerLookup.containerId(forContactIdentifier: contact.identifier)
+                ?? unresolvedContainerId
+            events.append(ChangeHistoryEvent(type: "add", contact_id: contact.identifier, contact: cnToRecord(contact), container_id: containerId))
+        } else if let updateEvent = item as? CNChangeHistoryUpdateContactEvent {
+            let contact = updateEvent.contact
+            let containerId = containerLookup.containerId(forContactIdentifier: contact.identifier) ?? unresolvedContainerId
+            events.append(ChangeHistoryEvent(type: "update", contact_id: contact.identifier, contact: cnToRecord(contact), container_id: containerId))
+        } else if let deleteEvent = item as? CNChangeHistoryDeleteContactEvent {
+            events.append(ChangeHistoryEvent(type: "delete", contact_id: deleteEvent.contactIdentifier, contact: nil, container_id: nil))
+        } else if item is CNChangeHistoryDropEverythingEvent {
+            events.append(ChangeHistoryEvent(type: "dropEverything", contact_id: nil, contact: nil, container_id: nil))
+        } else {
+            // Group/subgroup change-history events (add/update/delete group,
+            // member add/remove, subgroup add/remove) -- surfaced as a single
+            // "group" type per AC2; downstream (53.5) may ignore them.
+            events.append(ChangeHistoryEvent(type: "group", contact_id: nil, contact: nil, container_id: nil))
+        }
+    }
+
+    // P2/P3: the anchor comes from the FETCH RESULT itself, not
+    // `store.currentHistoryToken` read after the loop (see
+    // `fetchResultHistoryTokenB64` doc comment for the race this avoids).
+    // The installed Contacts.framework header declares
+    // `CNFetchResult.currentHistoryToken` NON-optional -- so a successful
+    // (no `nsError`) change-history fetch is contractually guaranteed to
+    // carry one. If it's missing anyway, that is itself the observable
+    // signal of a faulted/incomplete fetch (P3): report a TYPED error
+    // instead of `success: true` with a batch that may have been truncated
+    // mid-stream, rather than silently claiming completeness.
+    guard let newTokenB64 = fetchResultHistoryTokenB64(fetchResult) else {
+        log("getChangeHistory: fetch result carried no history token after enumerating \(events.count) events -- treating as a faulted/incomplete fetch, not a partial success")
+        writeChangeHistoryError(req, .unavailable)
+        return
+    }
+
+    log("getChangeHistory: fetch returned \(events.count) events (token \(startingToken == nil ? "empty" : "present"))")
+    let result = ChangeHistoryResult(events: events, new_token: newTokenB64)
+    writeJSON(Response(id: req.id, success: true, data: result, error: nil))
+}
+
+// MARK: - Change Notification (AC6, Story 53.4)
+//
+// node-mac-contacts pattern: a CNContactStoreDidChange observer surfaces as a
+// bare wake-up ping over the RPC channel -- never carries state. The token
+// chain in handleGetChangeHistory is the only source of truth for "what
+// changed"; this is purely "something changed, go check".
+
+struct HelperNotification: Codable {
+    let notification: String
+}
+
+func writeNotification(_ name: String) {
+    let payload = HelperNotification(notification: name)
+    let encoder = JSONEncoder()
+    if let data = try? encoder.encode(payload),
+       let json = String(data: data, encoding: .utf8),
+       let outputData = (json + "\n").data(using: .utf8) {
+        // P1: goes through the SAME stdoutLock as writeJSON -- this can fire
+        // on the notification-center's delivery thread, concurrently with an
+        // RPC response write on the main thread.
+        writeStdoutLine(outputData)
+    }
+}
+
+/// Holds the registered observer token so it can be torn down cleanly
+/// (Task 2.2) instead of leaking across enable/disable cycles.
+var contactStoreChangeObserver: NSObjectProtocol?
+
+/// P5 (AC6 delivery): the main thread spends its entire life blocked inside
+/// `readLineFromStdIn()` -- a plain synchronous `read()` on stdin, not a run
+/// loop -- in the SHARED RPC read loop (`while let line = readLineFromStdIn()`
+/// at the bottom of this file). That loop is also the live path for the
+/// legacy `handleGetChanges`/`MacContactsChangeDetector` consumer, so
+/// restructuring it (e.g. pumping `RunLoop.main` between reads) is explicitly
+/// out of scope/risky here (guardrail: do not endanger the shared loop).
+///
+/// Instead, this starts a SEPARATE, dedicated background thread whose only
+/// job is to keep its own run loop alive for the process's lifetime. Cocoa's
+/// `CNContactStoreDidChange` delivery relies on framework/XPC plumbing that
+/// needs an active run loop somewhere in the process to be pumped; giving it
+/// one on an otherwise-idle thread is the lowest-risk way to give the
+/// observer a chance to fire without touching the main RPC loop at all.
+/// A long-interval repeating `Timer` is registered on the run loop purely so
+/// `RunLoop.run()` doesn't return immediately for having no scheduled
+/// sources -- it is never expected to actually fire.
+///
+/// HONESTY NOTE (Dev Agent Record): whether `CNContactStoreDidChange` is
+/// actually delivered through this run loop has NOT been verified against a
+/// real, live Contacts mutation in this sandboxed build environment (no
+/// granted Contacts TCC access / no way to trigger and observe a real
+/// change here). This follows the standard, commonly-documented fix for
+/// "Cocoa notification never fires in a CLI tool with no run loop", but AC6
+/// observer *delivery* (as opposed to registration/teardown, which IS
+/// exercised by the darwin harness test) remains macOS-CI/real-hardware
+/// gated and unverified here.
+var notificationRunLoopThread: Thread?
+
+func ensureNotificationRunLoopIsRunning() {
+    guard notificationRunLoopThread == nil else { return } // idempotent
+    let thread = Thread {
+        let keepAlive = Timer(timeInterval: 3600, repeats: true) { _ in }
+        RunLoop.current.add(keepAlive, forMode: .default)
+        RunLoop.current.run()
+    }
+    thread.name = "ContactsHelper.notificationRunLoop"
+    thread.qualityOfService = .utility
+    thread.start()
+    notificationRunLoopThread = thread
+    log("ensureNotificationRunLoopIsRunning: dedicated run-loop thread started (AC6 delivery aid; see doc comment)")
+}
+
+func startWatchingContactStoreChanges() {
+    guard contactStoreChangeObserver == nil else { return } // idempotent
+    ensureNotificationRunLoopIsRunning()
+    contactStoreChangeObserver = NotificationCenter.default.addObserver(
+        forName: .CNContactStoreDidChange,
+        object: nil,
+        queue: nil
+    ) { _ in
+        writeNotification("changed")
+    }
+    log("startWatchingContactStoreChanges: observer registered")
+}
+
+func stopWatchingContactStoreChanges() {
+    guard let token = contactStoreChangeObserver else { return }
+    NotificationCenter.default.removeObserver(token)
+    contactStoreChangeObserver = nil
+    log("stopWatchingContactStoreChanges: observer removed")
+}
+
+func handleWatchChanges(_ req: Request) {
+    startWatchingContactStoreChanges()
+    writeJSON(Response(id: req.id, success: true, data: Ack(ok: true), error: nil))
+}
+
+func handleUnwatchChanges(_ req: Request) {
+    stopWatchingContactStoreChanges()
+    writeJSON(Response(id: req.id, success: true, data: Ack(ok: true), error: nil))
+}
+
 func intParam(_ val: AnyCodableValue?) -> Int? {
     guard let v = val else { return nil }
     if case .int(let n) = v { return n }
@@ -706,6 +1092,9 @@ while let line = readLineFromStdIn() {
     case "getChanges": handleGetChanges(req)
     case "bulkImport": handleBulkImport(req)
     case "getGroups": handleGetGroups(req)
+    case "getChangeHistory": handleGetChangeHistory(req)
+    case "watchChanges": handleWatchChanges(req)
+    case "unwatchChanges": handleUnwatchChanges(req)
     default:
         let response = Response<String>(id: req.id, success: false, data: nil, error: "Unknown method")
         writeJSON(response)

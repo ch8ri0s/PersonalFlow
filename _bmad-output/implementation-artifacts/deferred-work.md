@@ -106,3 +106,15 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
   summary: FakeAppleChangeHistoryConnector does not re-enter full_sync when a persisted token is empty/undefined on the next run — the reference doc's "empty token -> full enumeration" invariant is only modeled via explicit dropEverything()/expireToken(), not via an organically-empty persisted token round-trip.
   evidence: Story 53.3 Edge Case Hunter finding #5. Minor fixture-fidelity gap; the real Apple bridge treats an empty anchor as full_sync. Story 53.5's real connector should assert this round-trip directly.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
+  summary: MockAppleChangeHistoryBridge coalesces multiple events per contact_id (last-write-wins, matching the 53.3 fixture); the real Swift CNChangeHistory enumeration may emit events un-coalesced and in order. Story 53.5's real connector must be validated against real (possibly un-coalesced) streams on macOS.
+  evidence: Story 53.4 Edge Case Hunter finding. The mock/53.3-fixture froze a coalesced model; if real Apple differs, 53.5's connector (verified only against the mock) could mishandle add-then-delete-same-id within one batch.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
+  summary: The mock models dropEverything only at batch start; real Swift can emit dropEverything mid-stream. 53.5's "flush the batch accumulated before the drop" path is never exercised against the mock.
+  evidence: Story 53.4 Edge Case Hunter finding. Validate 53.5's inline-dropEverything handling against real Contacts on macOS.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
+  summary: AC6 CNContactStoreDidChange observer delivery is unverified in the headless sandbox (no TCC access) and depends on a run loop added on a dedicated thread; confirm the wake-up ping actually delivers on real macOS hardware/CI before relying on it as the 53.5 sync trigger.
+  evidence: Story 53.4 Blind Hunter finding — the Swift subprocess blocks in readLine() with no main run loop; a dedicated-thread run loop was added but real delivery could not be exercised here.

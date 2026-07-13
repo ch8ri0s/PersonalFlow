@@ -446,13 +446,22 @@ export class MacContactsBridge {
     return parseHelperChangeResult(raw);
   }
 
-  // New write capabilities for two-way sync
+  // New write capabilities for two-way sync. `options.transactionAuthor`
+  // (Story 53.5 AC3) is forwarded to the Swift helper, which sets
+  // `CNSaveRequest.transactionAuthor` when present -- write-side echo
+  // suppression, paired with the 53.4 fetch-side
+  // `excludedTransactionAuthors`. Optional/additive: existing callers that
+  // don't pass it keep the prior (untagged) behavior.
   async create(
-    contact: Omit<MacContactRecord, 'id'>
+    contact: Omit<MacContactRecord, 'id'>,
+    options?: { transactionAuthor?: string }
   ): Promise<MacContactRecord | null> {
     if (!(await this.getStatus()).authorized) return null;
     try {
-      const created = await this.call<MacContactRecord>('create', { contact });
+      const created = await this.call<MacContactRecord>('create', {
+        contact,
+        transactionAuthor: options?.transactionAuthor,
+      });
       return created || null;
     } catch (error) {
       logger.error('Failed to create Apple Contact', { error });
@@ -462,13 +471,15 @@ export class MacContactsBridge {
 
   async update(
     id: string,
-    contact: Partial<MacContactRecord>
+    contact: Partial<MacContactRecord>,
+    options?: { transactionAuthor?: string }
   ): Promise<MacContactRecord | null> {
     if (!(await this.getStatus()).authorized) return null;
     try {
       const updated = await this.call<MacContactRecord>('update', {
         id,
         fields: contact,
+        transactionAuthor: options?.transactionAuthor,
       });
       return updated || null;
     } catch (error) {
@@ -477,10 +488,16 @@ export class MacContactsBridge {
     }
   }
 
-  async delete(id: string): Promise<boolean> {
+  async delete(
+    id: string,
+    options?: { transactionAuthor?: string }
+  ): Promise<boolean> {
     if (!(await this.getStatus()).authorized) return false;
     try {
-      const result = await this.call<{ success: boolean }>('delete', { id });
+      const result = await this.call<{ success: boolean }>('delete', {
+        id,
+        transactionAuthor: options?.transactionAuthor,
+      });
       return result?.success || false;
     } catch (error) {
       logger.error('Failed to delete Apple Contact', { id, error });

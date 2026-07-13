@@ -149,5 +149,14 @@ export interface AppleChangeHistoryBridge {
 
   /** AC6: a wake-up ping when the on-device Contacts store changes. No state in the payload. */
   on(event: 'changed', listener: () => void): this;
-  off?(event: 'changed', listener: () => void): this;
+  /**
+   * Required (F7, Story 53.5 review PATCH): an optional `off?()` let a
+   * caller's `bridge.off?.('changed', listener)` silently no-op when an
+   * implementer omitted it, leaking the listener forever after "unwire".
+   * Both concrete implementers (`AppleChangeHistoryBridge`,
+   * `MockAppleChangeHistoryBridge`) already `extends EventEmitter`, which
+   * provides a real `off()` -- making it required costs nothing and closes
+   * the leak path for any future implementer too.
+   */
+  off(event: 'changed', listener: () => void): this;
 }

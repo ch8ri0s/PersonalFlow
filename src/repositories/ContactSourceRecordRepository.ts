@@ -146,6 +146,24 @@ export class ContactSourceRecordRepository {
     return rows.map((row) => this.toRecord(row));
   }
 
+  /**
+   * All raw records owned by a single connector, across every entity (Story
+   * 53.5 Task 2 — `LocalStore.list()` needs a full per-connector listing to
+   * reconcile against the engine's base snapshot; `getByEntity`/
+   * `getByConnectorRemoteId` both require an identity the caller doesn't have
+   * yet on a fresh sync). Purely additive: no existing method's behavior
+   * changes.
+   */
+  getBySourceConnector(connector: SourceConnector): ContactSourceRecord[] {
+    const stmt = this.db.prepare(`
+      SELECT id, entity_id, connector, remote_id, payload, provenance, observed_at, created_at, updated_at
+      FROM contact_source_records
+      WHERE connector = ?
+    `);
+    const rows = stmt.all(connector) as ContactSourceRecordRow[];
+    return rows.map((row) => this.toRecord(row));
+  }
+
   getByConnectorRemoteId(
     connector: SourceConnector,
     remoteId: string

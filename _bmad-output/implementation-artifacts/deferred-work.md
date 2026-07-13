@@ -118,3 +118,7 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
   summary: AC6 CNContactStoreDidChange observer delivery is unverified in the headless sandbox (no TCC access) and depends on a run loop added on a dedicated thread; confirm the wake-up ping actually delivers on real macOS hardware/CI before relying on it as the 53.5 sync trigger.
   evidence: Story 53.4 Blind Hunter finding — the Swift subprocess blocks in readLine() with no main run loop; a dedicated-thread run loop was added but real delivery could not be exercised here.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-5-apple-connector-on-the-engine-o-changes-sync.md`
+  summary: The Apple connector's default entity resolver mints a fresh Contact entity for every never-seen per-container ident with no dedup against pre-existing KG Apple entities established by the legacy AppleContactsImportSync path. On the 53.6 cutover's first DropEverything resync over an existing address book this risks double-entities.
+  evidence: Story 53.5 Blind Hunter finding. Ships dark (52.5 golden view recomputes at read), acceptable for 53.5, but Story 53.6's cutover + state migration MUST reconcile pre-existing Apple entities rather than let the first engine resync fork them. Blocking prerequisite for wiring the engine path live.

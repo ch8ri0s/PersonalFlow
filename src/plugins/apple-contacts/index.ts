@@ -24,6 +24,11 @@ import { AppleContactsConnector } from './connector/AppleContactsConnector';
 import { registerMacContactHandlers } from './handlers/macContactHandlers';
 import { PlatformChecker } from '../../utils/PlatformChecker';
 import type { MacContactHandlerServices } from './handlers/handler-services.types';
+import { createAppleChangeHistoryBridge } from './native/AppleChangeHistoryBridge';
+import {
+  composeAppleSyncEngine,
+  type AppleSyncEngineComposition,
+} from './sync/composeAppleSyncEngine';
 
 /**
  * Apple Contacts plugin -- loads sync service, change detection, write-back,
@@ -285,5 +290,40 @@ export class AppleContactsPlugin implements Plugin {
       autoSyncScheduler: this._autoSyncScheduler,
       kgSettingsService: ctx.settingsService,
     };
+  }
+
+  /**
+   * Story 53.5 (Task 4, AC5/AC7/AC8) -- builds the engine-based Apple sync
+   * stack (`SyncEngine` + `AppleSyncConnector` + `AppleLocalStore` over the
+   * 52.1 raw layer + `RepositoryConflictSink`). DARK LAUNCH: this method is
+   * NOT called anywhere in `onLoad()`/`onUnload()` above -- the AppleScript
+   * scan / `MacContactsChangeDetector` path built there remains the only
+   * path that actually runs in production. This exists so Story 53.6 has a
+   * single tested seam to call at cutover, and so this story's own tests can
+   * exercise the full composition (see
+   * `tests/unit/plugins/apple-contacts/sync/composeAppleSyncEngine.test.ts`)
+   * without duplicating the wiring. Constructs its OWN
+   * `AppleChangeHistoryBridge` subprocess (separate from `MacContactsBridge`,
+   * per the 53.4 doc comment) -- calling this in production before 53.6
+   * would spawn that subprocess, which is exactly the footprint change AC8
+   * defers. Async (review PATCH F4): `composeAppleSyncEngine` now loads the
+   * persisted `AppleSyncTokenStore` cursor before constructing the connector
+   * so a restart resumes incrementally instead of forcing a full resync.
+   */
+  async buildEngineSyncComposition(
+    ctx: PluginContext
+  ): Promise<AppleSyncEngineComposition> {
+    if (!ctx.db) {
+      throw new Error(
+        'AppleContactsPlugin.buildEngineSyncComposition requires ctx.db'
+      );
+    }
+    return composeAppleSyncEngine({
+      db: ctx.db,
+      bridge: createAppleChangeHistoryBridge(),
+      writePort: MacContactsBridge.getInstance(),
+      settings: ctx.settingsService,
+      entityService: ctx.entityService,
+    });
   }
 }

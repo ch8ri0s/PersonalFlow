@@ -394,6 +394,14 @@ func handleCreate(_ req: Request) {
 
     let store = CNContactStore()
     let saveRequest = CNSaveRequest()
+    // Story 53.5 AC3: tag PersonalFLOW's own writes so the 53.4 fetch-side
+    // `excludedTransactionAuthors: ["PersonalFLOW"]` filter suppresses them
+    // from re-importing as remote changes. Optional/additive: a caller that
+    // doesn't pass `transactionAuthor` (the legacy write-back path predating
+    // this story) keeps the exact prior (untagged) behavior.
+    if let author = req.params?["transactionAuthor"]?.stringValue {
+        saveRequest.transactionAuthor = author
+    }
     saveRequest.add(mutable, toContainerWithIdentifier: nil)
 
     do {
@@ -433,6 +441,10 @@ func handleUpdate(_ req: Request) {
         applyFields(fields, to: mutable, guardNote: true)
 
         let saveRequest = CNSaveRequest()
+        // Story 53.5 AC3 -- see handleCreate's comment.
+        if let author = req.params?["transactionAuthor"]?.stringValue {
+            saveRequest.transactionAuthor = author
+        }
         saveRequest.update(mutable)
         try store.execute(saveRequest)
 
@@ -464,6 +476,10 @@ func handleDelete(_ req: Request) {
         }
 
         let saveRequest = CNSaveRequest()
+        // Story 53.5 AC3 -- see handleCreate's comment.
+        if let author = req.params?["transactionAuthor"]?.stringValue {
+            saveRequest.transactionAuthor = author
+        }
         saveRequest.delete(mutable)
         try store.execute(saveRequest)
 

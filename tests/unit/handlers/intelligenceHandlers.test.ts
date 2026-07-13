@@ -86,6 +86,7 @@ describe('Intelligence IPC Handlers', () => {
         'kg:intelligence:embedding:coverage',
         'kg:intelligence:embedding:backfill',
         'kg:intelligence:nlQuery',
+        'kg:intelligence:backfillCareerHistory',
       ]);
     });
   });
@@ -1144,6 +1145,64 @@ describe('Intelligence IPC Handlers', () => {
       await expect(
         handlerConfig.handler({ text: 'test text for embedding' })
       ).resolves.toEqual(mockResult);
+    });
+  });
+
+  describe('kg:intelligence:backfillCareerHistory (Story 56.3)', () => {
+    it('delegates contact_id + experiences + options to the facade', async () => {
+      const mockResult = {
+        success: true,
+        data: {
+          created: 2,
+          skipped: 0,
+          conflicts: 0,
+          skippedCurrent: 1,
+          skippedNoCompany: 0,
+        },
+      };
+      mockServices.kgIntelligenceService!.backfillCareerHistory = vi
+        .fn()
+        .mockResolvedValue(mockResult);
+
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:backfillCareerHistory'
+      );
+      const result = await handlerConfig.handler({
+        contact_id: 'jane',
+        experiences: [
+          { company: 'Acme', start_date: '2018', end_date: '2020' },
+        ],
+        source: 'linkedin_enrichment',
+        confidence: 0.9,
+      });
+
+      expect(result).toEqual(mockResult);
+      expect(
+        mockServices.kgIntelligenceService!.backfillCareerHistory
+      ).toHaveBeenCalledWith(
+        'jane',
+        {
+          experiences: [
+            { company: 'Acme', start_date: '2018', end_date: '2020' },
+          ],
+        },
+        { source: 'linkedin_enrichment', confidence: 0.9 }
+      );
+    });
+
+    it('returns SERVICE_UNAVAILABLE when the intelligence service is absent', async () => {
+      mockServices.kgIntelligenceService = null as never;
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:backfillCareerHistory'
+      );
+      const result = await handlerConfig.handler({
+        contact_id: 'jane',
+        experiences: [],
+      });
+      expect(result).toMatchObject({
+        success: false,
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
   });
 });

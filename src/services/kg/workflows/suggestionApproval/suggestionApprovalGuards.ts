@@ -48,6 +48,22 @@ export function isLinkedInFieldConflictSuggestion(
   );
 }
 
+/**
+ * True for a Story 56.3 `employment_conflict` suggestion — a `relationship`
+ * suggestion whose `payload.kind` marks an extracted historical works_at that
+ * overlapped a different existing employer. Approving it applies the extracted
+ * value through the injected `employmentConflictApplier`, not the generic path.
+ */
+export function isEmploymentConflictSuggestion(
+  suggestion: AISuggestion
+): boolean {
+  return (
+    suggestion.suggestionType === 'relationship' &&
+    (suggestion.payload as { kind?: unknown } | undefined)?.kind ===
+      'employment_conflict'
+  );
+}
+
 /** Minimal shape of a Story 55.6 `job_change` hint suggestion payload. */
 export interface JobChangeHintApprovalPayload {
   contact_id?: unknown;

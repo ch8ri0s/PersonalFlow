@@ -290,6 +290,7 @@
     "unknownEmail": "E-mail inconnu",
     "unknownPhone": "Téléphone inconnu",
     "newRelationship": "Nouvelle relation",
+    "employmentConflict": "Conflit d'emploi",
     "unknown": "Inconnu",
     "approveDescription": "L'entité a été créée dans votre Knowledge Graph.",
     "approvalFailed": "Échec de l'approbation",
@@ -3521,6 +3522,10 @@
       "loading": "Lecture du profil par l'IA…",
       "providerLabel": "Extrait par {{provider}}",
       "present": "Actuel",
+      "applyHistory": "Ajouter à l'historique de carrière",
+      "applying": "Enregistrement…",
+      "applied": "{{created}} poste(s) ajouté(s) ; {{conflicts}} à vérifier",
+      "applyError": "Impossible d'enregistrer l'historique — réessayez.",
       "empty": "Aucun détail supplémentaire trouvé sur ce profil.",
       "sections": {
         "about": "À propos",

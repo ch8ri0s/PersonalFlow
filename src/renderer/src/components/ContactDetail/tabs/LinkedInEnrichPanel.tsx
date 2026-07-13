@@ -42,11 +42,55 @@ function experienceLine(
   );
 }
 
+/** Story 56.3 — "add to career history" button + status line. */
+const ApplyHistoryControl: React.FC<{
+  applyState: UseLinkedInEnrich['applyState'];
+  applyResult: UseLinkedInEnrich['applyResult'];
+  onApply: () => Promise<void>;
+  t: TFunction;
+}> = ({ applyState, applyResult, onApply, t }) => (
+  <div className="mt-2 flex items-center gap-2">
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => {
+        onApply().catch(() => {});
+      }}
+      disabled={applyState === 'applying' || applyState === 'applied'}
+      data-testid="linkedin-enrich-apply-history"
+    >
+      {t('linkedinTab.enrich.applyHistory')}
+    </Button>
+    <span
+      className="text-xs text-muted-foreground"
+      aria-live="polite"
+      data-testid="linkedin-enrich-apply-status"
+    >
+      {applyState === 'applying' && t('linkedinTab.enrich.applying')}
+      {applyState === 'applied' &&
+        applyResult &&
+        t('linkedinTab.enrich.applied', {
+          created: applyResult.created,
+          conflicts: applyResult.conflicts,
+        })}
+      {applyState === 'error' && t('linkedinTab.enrich.applyError')}
+    </span>
+  </div>
+);
+
 export const LinkedInEnrichPanel: React.FC<LinkedInEnrichPanelProps> = ({
   enrich,
   t,
 }) => {
-  const { state, profile, provider, errorCode } = enrich;
+  const {
+    state,
+    profile,
+    provider,
+    errorCode,
+    applyState,
+    applyResult,
+    applyCareerHistory,
+  } = enrich;
   return (
     <div
       className="rounded-md border border-border p-3 space-y-3"
@@ -119,6 +163,13 @@ export const LinkedInEnrichPanel: React.FC<LinkedInEnrichPanelProps> = ({
                   </li>
                 ))}
               </ul>
+              {/* Story 56.3 — persist the extracted history as dated works_at */}
+              <ApplyHistoryControl
+                applyState={applyState}
+                applyResult={applyResult}
+                onApply={applyCareerHistory}
+                t={t}
+              />
             </section>
           )}
           {profile.skills.length > 0 && (

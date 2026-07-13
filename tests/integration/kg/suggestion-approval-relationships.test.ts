@@ -1933,4 +1933,67 @@ describe('Suggestion Approval — Relationships & Company Transitions (Real KG)'
       expect(counts.total).toBe(4);
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Story 56.3 — employment_conflict approval routing
+  // -------------------------------------------------------------------------
+  describe('Story 56.3: employment_conflict approval routing', () => {
+    const conflictPayload = {
+      kind: 'employment_conflict',
+      contact_id: 'jane',
+      extracted_company_id: 'co-globex',
+      extracted_company_name: 'Globex',
+      period_start: '2021',
+      period_end: '2021',
+    };
+
+    it('approving calls the employmentConflictApplier and marks the suggestion approved', async () => {
+      const applier = vi.fn().mockResolvedValue({ success: true });
+      const svc = new SuggestionApprovalService(approvalDbService, {
+        entityService: env.entityService,
+        relationshipService: env.relationshipService,
+        employmentConflictApplier: applier,
+      });
+      const suggestion = await repo.create({
+        suggestionType: 'relationship',
+        payload: conflictPayload,
+        confidence: 0.8,
+        sourceContext: 'career_history_backfill',
+      });
+
+      const result = await svc.approveSuggestion(suggestion.id, 'user-1');
+
+      expect(result.success).toBe(true);
+      expect(applier).toHaveBeenCalledTimes(1);
+      expect(applier.mock.calls[0][0]).toMatchObject({
+        kind: 'employment_conflict',
+        contact_id: 'jane',
+        extracted_company_id: 'co-globex',
+      });
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as { status: string };
+      expect(row.status).toBe('approved');
+    });
+
+    it('approving without an applier leaves the suggestion pending (data-safe)', async () => {
+      // approvalService (beforeEach) is wired WITHOUT an employmentConflictApplier.
+      const suggestion = await repo.create({
+        suggestionType: 'relationship',
+        payload: conflictPayload,
+        confidence: 0.8,
+      });
+
+      const result = await approvalService.approveSuggestion(
+        suggestion.id,
+        'user-1'
+      );
+
+      expect(result.success).toBe(false);
+      const row = env.db
+        .prepare('SELECT status FROM ai_suggestions WHERE id = ?')
+        .get(suggestion.id) as { status: string };
+      expect(row.status).toBe('pending');
+    });
+  });
 });

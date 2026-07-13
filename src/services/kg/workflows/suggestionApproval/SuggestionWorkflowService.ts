@@ -167,7 +167,12 @@ export class SuggestionWorkflowService {
     // mapSuggestionTypeToEntityType so no other suggestion type/flow is
     // touched by this guard.
     if (isLinkedInFieldConflictSuggestion(suggestion)) {
-      return this.approveFieldConflict(suggestion, suggestionId, userId);
+      return this.approveViaConflictApplier(suggestion, suggestionId, userId, {
+        applier: this.fieldConflictApplier,
+        applierName: 'fieldConflictApplier',
+        label: 'linkedin_field_conflict',
+        broadcastKey: 'entity_id',
+      });
     }
 
     // Story 56.3: approving an `employment_conflict` creates the extracted
@@ -176,7 +181,12 @@ export class SuggestionWorkflowService {
       suggestion.suggestionType === 'relationship' &&
       (suggestion.payload as { kind?: unknown }).kind === 'employment_conflict'
     ) {
-      return this.approveEmploymentConflict(suggestion, suggestionId, userId);
+      return this.approveViaConflictApplier(suggestion, suggestionId, userId, {
+        applier: this.employmentConflictApplier,
+        applierName: 'employmentConflictApplier',
+        label: 'employment_conflict',
+        broadcastKey: 'contact_id',
+      });
     }
 
     // Map suggestion type to entity type
@@ -428,75 +438,43 @@ export class SuggestionWorkflowService {
    * error, so the suggestion stays `pending` rather than being silently
    * marked approved with no effect — data-safe by construction.
    */
-  private async approveFieldConflict(
-    suggestion: AISuggestion,
-    suggestionId: string,
-    userId: string
-  ): Promise<ApprovalResult> {
-    if (!this.fieldConflictApplier) {
-      throw new Error(
-        'fieldConflictApplier is required to approve a linkedin_field_conflict suggestion'
-      );
-    }
-
-    const applyResult = await this.fieldConflictApplier(suggestion.payload);
-    if (!applyResult.success) {
-      throw new Error(
-        `Failed to apply linkedin_field_conflict: ${applyResult.error || 'Unknown error'}`
-      );
-    }
-
-    const approvedSuggestion = await this.suggestionRepo.approve(
-      suggestionId,
-      userId
-    );
-    if (!approvedSuggestion) {
-      throw new Error('Failed to update suggestion status');
-    }
-
-    // Project rule: every graph mutation broadcasts kg:change. The apply
-    // above rotated works_at / updated a contact scalar — tell the renderer
-    // to refresh. Fired only after the approval fully succeeded (never on
-    // the applier-failure or status-flip-failure throws above); broadcast is
-    // skipped when unwired (tests / non-electron callers).
-    const entityId = (suggestion.payload as { entity_id?: unknown }).entity_id;
-    if (this.fieldConflictBroadcaster && typeof entityId === 'string') {
-      this.fieldConflictBroadcaster(entityId);
-    }
-
-    // No extra 'entity_created' audit row — nothing is created (both the
-    // contact and, for a confirmed company change, the company already
-    // exist). The `approve()` call above already wrote the 'approved'
-    // audit entry; the applied-field provenance lives on the
-    // `linkedin_diff_applied` observation the engine wrote (prior/new
-    // value + source), per Story 50.5's decision to skip a duplicate
-    // provenance trail.
-    return { suggestion: approvedSuggestion };
-  }
-
   /**
-   * Story 56.3 — approve an `employment_conflict`: apply the extracted works_at
-   * (injected applier), then flip to `approved`. Symmetric with
-   * {@link approveFieldConflict} — applier-failure throws (stays `pending`,
-   * data-safe); broadcast fires only after full success.
+   * Shared approval path for the two injected-applier conflict suggestions —
+   * `linkedin_field_conflict` (Story 50.5) and `employment_conflict`
+   * (Story 56.3). Both confirm a value that disagreed with the graph and apply
+   * it through an injected applier rather than the generic create-entity path:
+   * apply → flip to `approved` → broadcast kg:change.
+   *
+   * Applier-failure or status-flip-failure throws, leaving the suggestion
+   * `pending` (data-safe). The broadcast fires only after full success and is
+   * skipped when the broadcaster is unwired (tests / non-electron callers).
+   *
+   * For the field-conflict case, no extra `entity_created` audit row is written
+   * — nothing is created (contact, and any confirmed company, already exist);
+   * `approve()` wrote the `approved` audit entry and the applied-field
+   * provenance lives on the `linkedin_diff_applied` observation (Story 50.5).
    */
-  private async approveEmploymentConflict(
+  private async approveViaConflictApplier(
     suggestion: AISuggestion,
     suggestionId: string,
-    userId: string
+    userId: string,
+    config: {
+      applier?: FieldConflictApplier | EmploymentConflictApplier;
+      applierName: string;
+      label: string;
+      broadcastKey: 'entity_id' | 'contact_id';
+    }
   ): Promise<ApprovalResult> {
-    if (!this.employmentConflictApplier) {
+    if (!config.applier) {
       throw new Error(
-        'employmentConflictApplier is required to approve an employment_conflict suggestion'
+        `${config.applierName} is required to approve a ${config.label} suggestion`
       );
     }
 
-    const applyResult = await this.employmentConflictApplier(
-      suggestion.payload
-    );
+    const applyResult = await config.applier(suggestion.payload);
     if (!applyResult.success) {
       throw new Error(
-        `Failed to apply employment_conflict: ${applyResult.error || 'Unknown error'}`
+        `Failed to apply ${config.label}: ${applyResult.error || 'Unknown error'}`
       );
     }
 
@@ -508,13 +486,13 @@ export class SuggestionWorkflowService {
       throw new Error('Failed to update suggestion status');
     }
 
-    // The applier created a works_at — broadcast kg:change so the contact's
-    // timeline refreshes. Reuses the generic entity-id broadcaster; skipped
-    // when unwired (tests / non-electron callers).
-    const contactId = (suggestion.payload as { contact_id?: unknown })
-      .contact_id;
-    if (this.fieldConflictBroadcaster && typeof contactId === 'string') {
-      this.fieldConflictBroadcaster(contactId);
+    // Project rule: every graph mutation broadcasts kg:change so the renderer
+    // refreshes (works_at rotation / contact-scalar update / created works_at).
+    const broadcastId = (suggestion.payload as Record<string, unknown>)[
+      config.broadcastKey
+    ];
+    if (this.fieldConflictBroadcaster && typeof broadcastId === 'string') {
+      this.fieldConflictBroadcaster(broadcastId);
     }
 
     return { suggestion: approvedSuggestion };

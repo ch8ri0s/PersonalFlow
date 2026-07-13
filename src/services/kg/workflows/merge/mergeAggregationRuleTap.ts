@@ -55,7 +55,9 @@ function recordKeepTogetherRules(
     // (survivor, missingId) rows that AggregateRecomputeService would later
     // union into a real cluster. If the entities table isn't queryable in this
     // context (isolated unit tests), the check is skipped. (Story 52.2 review)
-    let entityExists: ReturnType<IDatabaseAccess['prepare']> | null = null;
+    // Narrow to the only surface used (`.get`) — `ReturnType<prepare>` resolves
+    // to `any`, and `any | null` trips @typescript-eslint/no-redundant-type-constituents.
+    let entityExists: { get(id: string): unknown } | null = null;
     try {
       entityExists = dbAccess.prepare('SELECT 1 FROM entities WHERE id = ?');
     } catch {

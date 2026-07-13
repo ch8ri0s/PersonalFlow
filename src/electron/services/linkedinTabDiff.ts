@@ -250,6 +250,9 @@ export async function runApplyDiff(
 
   if (isNoChangesRequest(deltas)) {
     recordNoChangesObservation(deps, params.contactId, now, source);
+    // Story 55.1: a no-change check still verifies the contact against the
+    // source. Stamp inside the same transaction using the same `now`.
+    await deps.entityService.markVerified(params.contactId, now);
     return {
       success: true,
       data: {
@@ -296,6 +299,10 @@ export async function runApplyDiff(
     source
   );
   if (!contactOutcome.success) return contactOutcome;
+
+  // Story 55.1: an applied diff (relation and/or contact-scalar change) is a
+  // verification event. Stamp inside the same transaction using the same `now`.
+  await deps.entityService.markVerified(params.contactId, now);
 
   return {
     success: true,

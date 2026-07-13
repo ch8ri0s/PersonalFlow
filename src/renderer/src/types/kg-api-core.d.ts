@@ -68,6 +68,10 @@ export interface DeleteEntityResult {
 export interface EntityOperations {
   create: (params: { type: string; data: any }) => Promise<ServiceResult>;
   get: (params: { id: string }) => Promise<ServiceResult>;
+  // Story 55.1: stamp last_verified_at without a field change.
+  markVerified: (params: {
+    id: string;
+  }) => Promise<ServiceResult<{ lastVerifiedAt: string }>>;
   update: (params: { id: string; updates: any }) => Promise<ServiceResult>;
   delete: (params: {
     id: string;

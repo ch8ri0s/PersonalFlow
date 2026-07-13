@@ -69,6 +69,16 @@ export interface EntityWriteServiceLike extends EntityLookupLike {
     id: string,
     updates: EntityUpdateData
   ): Promise<ServiceResult<Entity>>;
+  /**
+   * Story 55.1: stamp `last_verified_at` via the dedicated verify write path
+   * (NOT `updateEntity`, which would bump `updated_at`). Called on every
+   * apply-diff success — both the no-change "checked" path and the applied
+   * path — so a profile checked with no changes still counts as verified.
+   */
+  markVerified(
+    id: string,
+    at?: string
+  ): Promise<ServiceResult<{ lastVerifiedAt: string }>>;
 }
 
 export interface ObservationWriteLike {

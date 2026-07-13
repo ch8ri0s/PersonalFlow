@@ -15,7 +15,10 @@ export type SuggestionType =
   | 'company'
   | 'relationship'
   | 'email'
-  | 'phone';
+  | 'phone'
+  // Story 55.6 — a "possible job change — verify on LinkedIn" hint emitted
+  // when an inbound corporate sender domain contradicts the recorded employer.
+  | 'job_change';
 
 /**
  * Status of a suggestion in the approval workflow

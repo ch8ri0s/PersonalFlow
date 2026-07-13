@@ -23,9 +23,9 @@ export interface EntityUpdateOptions {
 export class EntityUpdateService extends BaseServiceDB {
   constructor(
     db: IDatabaseAccess,
-    private validationService: EntityValidationService,
-    private transactionManager: TransactionManager,
-    private cacheService?: EntityCacheService
+    private readonly validationService: EntityValidationService,
+    private readonly transactionManager: TransactionManager,
+    private readonly cacheService?: EntityCacheService
   ) {
     super('EntityUpdateService', db as any);
   }
@@ -161,6 +161,30 @@ export class EntityUpdateService extends BaseServiceDB {
       updated_at: now,
       updated_by: options?.userId,
     };
+  }
+
+  /**
+   * Story 55.1: dedicated verification-timestamp write path.
+   *
+   * Writes ONLY `last_verified_at` — deliberately kept out of the generic
+   * update SET clause (`performUpdate`, which stamps `updated_at`). This is the
+   * structural guarantee that a real verification event moves
+   * `last_verified_at` while leaving `updated_at` untouched, and vice-versa.
+   * The only runtime writer of the column.
+   *
+   * @returns true if a live entity row was stamped, false if none matched.
+   */
+  markVerified(id: string, at: string): boolean {
+    const result = this.executeStatement(
+      `UPDATE entities
+       SET last_verified_at = ?
+       WHERE id = ? AND deleted_at IS NULL`,
+      [at, id]
+    );
+    if (result.changes > 0) {
+      this.invalidateCache(id);
+    }
+    return result.changes > 0;
   }
 
   /**

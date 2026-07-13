@@ -17,6 +17,7 @@ const Contacts = lazy(() => import('../pages/Contacts'));
 const ImportContacts = lazy(() => import('../pages/ImportContacts'));
 const Companies = lazy(() => import('../pages/Companies'));
 const Duplicates = lazy(() => import('../pages/Duplicates'));
+const ReCheckQueue = lazy(() => import('../pages/ReCheckQueue'));
 const Settings = lazy(() => import('../pages/Settings'));
 const NotFound = lazy(() => import('../pages/NotFound'));
 const ContactDetail = lazy(() =>
@@ -296,6 +297,18 @@ export const AppRoutes: React.FC = () => {
             <RouteErrorBoundary routeName="Duplicates">
               <Suspense fallback={<PageLoading />}>
                 <Duplicates />
+              </Suspense>
+            </RouteErrorBoundary>
+          </AppLayout>
+        }
+      />
+      <Route
+        path="/recheck-queue"
+        element={
+          <AppLayout>
+            <RouteErrorBoundary routeName="Re-check Queue">
+              <Suspense fallback={<PageLoading />}>
+                <ReCheckQueue />
               </Suspense>
             </RouteErrorBoundary>
           </AppLayout>

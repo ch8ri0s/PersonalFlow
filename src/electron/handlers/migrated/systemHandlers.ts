@@ -14,6 +14,25 @@ import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
 import { readStorageStats } from './storageStats';
 
+/**
+ * Story 55.3: build the `queryEntities` FILTER arg for `kg:entity:getByType`.
+ * The handler otherwise drops `params.filters`; the staleness filter must be
+ * explicitly forwarded (the generic `filters` bag is NOT auto-applied by
+ * queryEntities). Extracted to keep the handler under the cognitive-complexity
+ * budget.
+ */
+function buildGetByTypeFilter(params: any): Record<string, unknown> {
+  const filter: Record<string, unknown> = { type: params.type };
+  if (params.filters?.verification_stale === true) {
+    filter.verification_stale = true;
+    const before = params.filters.verification_stale_before;
+    if (typeof before === 'string') {
+      filter.verification_stale_before = before;
+    }
+  }
+  return filter;
+}
+
 export function registerSystemHandlers(
   factory: IPCHandlerFactory,
   services: SystemHandlerServices
@@ -232,9 +251,7 @@ export function registerSystemHandlers(
 
         // Use the entity service search method to get entities by type
         const result = await services.kgEntityService.queryEntities(
-          {
-            type: params.type,
-          },
+          buildGetByTypeFilter(params),
           {
             limit: params.limit || 5000,
             offset: params.offset || 0,

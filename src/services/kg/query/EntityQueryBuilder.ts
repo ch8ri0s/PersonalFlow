@@ -13,6 +13,7 @@ import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 import type {
   Entity,
   EntityType,
@@ -22,7 +23,7 @@ import type {
 } from '../../../types/kg';
 
 export class EntityQueryBuilder extends BaseServiceDB {
-  private statementCache: Map<string, any> = new Map();
+  private readonly statementCache: Map<string, any> = new Map();
 
   // Security allowlists
   private readonly ALLOWED_JSON_PATHS = new Set([
@@ -62,6 +63,16 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'updated_at',
     'confidence',
     'is_current',
+    // Story 55.3: verification-staleness sort. `last_verified_at` is the raw
+    // column; `verification_staleness` is a synthetic key handled by a
+    // dedicated branch in buildOrderClause (never-verified NULL first — most
+    // stale).
+    'last_verified_at',
+    'verification_staleness',
+    // Story 55.5: interaction-recency sort. `last_interaction` is a synthetic
+    // key handled by a dedicated branch in buildOrderClause (most-recent first,
+    // never-interacted NULL LAST — the mirror of verification_staleness).
+    'last_interaction',
   ]);
 
   // Maps sortable field names to SQL expressions for JSON properties
@@ -214,14 +225,57 @@ export class EntityQueryBuilder extends BaseServiceDB {
       params.push(filters.confidence_max);
     }
 
+    this.appendStalenessCondition(filters, conditions, params);
+
     const sql =
       conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     return { sql, params };
   }
 
+  /**
+   * Story 55.3: append the "unverified ≥ 6 months (incl. never-verified NULL)"
+   * predicate. The cutoff is a BOUND parameter (never interpolated); NULL
+   * `last_verified_at` = most-stale, so it is INCLUDED in the stale set.
+   * Extracted from buildWhereClause to keep that method under the complexity
+   * budget.
+   */
+  private appendStalenessCondition(
+    filters: EntityQueryFilter,
+    conditions: string[],
+    params: any[]
+  ): void {
+    if (!filters.verification_stale) return;
+    conditions.push('(last_verified_at IS NULL OR last_verified_at < ?)');
+    params.push(
+      filters.verification_stale_before ?? stalenessCutoffIso(new Date())
+    );
+  }
+
   private buildOrderClause(options?: EntityQueryOptions): string {
     if (!options?.order_by || !this.validateOrderColumn(options.order_by)) {
       return 'ORDER BY created_at DESC';
+    }
+
+    // Story 55.3: verification-staleness sort — stalest-first with
+    // never-verified (NULL) FIRST (most stale — consistent with the
+    // filter/tile/insight, which all treat NULL as most-stale), tie-broken by
+    // name. Dedicated branch (NOT a SORT_FIELD_MAP entry, which always appends
+    // a direction). The CASE form is version-safe — no reliance on `NULLS
+    // FIRST`. Direction is ignored: this ordering is inherently stalest-first
+    // regardless of the header toggle.
+    if (options.order_by === 'verification_staleness') {
+      return 'ORDER BY (CASE WHEN last_verified_at IS NULL THEN 0 ELSE 1 END), last_verified_at ASC, name ASC';
+    }
+
+    // Story 55.5: interaction-recency sort — most-recent first with
+    // never-interacted (NULL) LAST (least recent), tie-broken by name. The
+    // mirror of the verification_staleness branch, flipped: NULL sorts to the
+    // END and the timestamp is DESC. Dedicated branch (NOT a SORT_FIELD_MAP
+    // entry, which always appends a direction). Portable CASE form — no
+    // reliance on `NULLS LAST`. Direction is ignored: this ordering is
+    // inherently most-recent-first regardless of the header toggle.
+    if (options.order_by === 'last_interaction') {
+      return 'ORDER BY (CASE WHEN last_interaction_at IS NULL THEN 1 ELSE 0 END), last_interaction_at DESC, name ASC';
     }
 
     const dir = (options.order_direction ?? 'DESC').toUpperCase();
@@ -239,7 +293,7 @@ export class EntityQueryBuilder extends BaseServiceDB {
   }
 
   private validateJsonPath(path: string): boolean {
-    const basePath = path.replace(/\[\d+\]/g, '');
+    const basePath = path.replaceAll(/\[\d+\]/g, '');
     return this.ALLOWED_JSON_PATHS.has(basePath);
   }
 

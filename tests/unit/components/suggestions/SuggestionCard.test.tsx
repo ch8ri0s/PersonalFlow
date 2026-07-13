@@ -110,6 +110,33 @@ describe('SuggestionCard', () => {
       expect(screen.getByText('Relationship')).toBeInTheDocument();
     });
 
+    it('should render job_change hint with title, evidence, and type label (Story 55.6)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_domain_v1',
+        payload: {
+          contact_id: 'c-jane',
+          sender_domain: 'newco.com',
+          current_company: 'OldCo',
+          current_company_id: 'company-old',
+        },
+      });
+
+      expect(
+        screen.getByText('Possible job change — verify on LinkedIn')
+      ).toBeInTheDocument();
+      // Evidence: sender domain → vs current company (domain-only, no PII).
+      expect(screen.getByText('newco.com → OldCo')).toBeInTheDocument();
+      expect(screen.getByText('Job change')).toBeInTheDocument();
+      // Accept + dismiss controls carry accessible names.
+      expect(
+        screen.getByRole('button', { name: /approve/i })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /dismiss/i })
+      ).toBeInTheDocument();
+    });
+
     it('should not render source context when absent', () => {
       renderCard({ sourceContext: undefined });
 

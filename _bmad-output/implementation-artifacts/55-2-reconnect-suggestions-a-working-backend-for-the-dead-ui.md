@@ -1,6 +1,21 @@
+---
+status: done
+scope: backend-only
+baseline_revision: 01ae2795d801b99a7137df7abb67de7f92578db6
+review_loop_iteration: 0
+followup_review_recommended: false
+resolution: 'Unblocked by maintainer decision (2026-07-13): ship as backend-only groundwork; match app-wide convention (backend emits snake_case, renderer client camelCases, so the renderer EngagementSuggestion type is camelCase); use i18n — backend returns i18n keys + params, not prose. The absent reconnect UI is a later Epic 55 story.'
+---
+
 # Story 55.2: Reconnect Suggestions — a Working Backend for the Dead UI
 
-Status: ready-for-dev
+Status: in-progress
+
+<!-- Auto-run decisions (open questions resolved per Dev Notes recommendations):
+  1. Urgency: days_since_contact > 365 → high, > 180 → medium, else low.
+  2. Never-verified policy: EXCLUDE (policy 1) — no freshness signal ⇒ not a reconnect candidate.
+  3. Candidate source: contact_list_cache LEFT JOIN entities.last_verified_at (index-friendly).
+  4. Whitelist: exact-channel 'relationship:getEngagementSuggestions' entry (tighter than broad prefix). -->
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -135,11 +150,70 @@ UPDATE:
 3. **Candidate source.** Read from `contact_list_cache` (fast, denormalized name/interaction) joined to `entities.last_verified_at`, or straight from `entities`? Cache-join is recommended for the <200ms budget shared with 55.3 — confirm the cache is authoritative enough for this ranking.
 4. **Does `relationship:` stay a broad prefix or become an exact-channel whitelist entry?** Broad `relationship:*` opens the door for future methods (getConnectionRecommendations) but whitelists dead channels; an exact entry is tighter. Recommend exact-channel for now.
 
+## Review Triage Log
+
+### 2026-07-13 — Review pass
+
+- intent_gap: 1: (high 1)
+- bad_spec: 1: (high 1)
+- patch: 5: (medium 2, low 3)
+- defer: 3: (low 3)
+- reject: 2
+- addressed_findings:
+  - none — the intent_gap dominates the cascade; code was NOT patched or committed. All lower findings are moot until the intent decision lands.
+
+**intent_gap (HIGH):** Story premise invalid. `EngagementSuggestionsTab` / `ConnectionRecommendationsPanel` / `RecommendationCard` are **not on disk** (verified: `find src/renderer -iname '*EngagementSuggestion*'` → none; `useConnectionRecommendations` is imported by no component). The story exists to "resurrect a fully-built renderer with no backend," but that renderer has been removed. The backend has zero live consumers → zombie feature.
+
+**bad_spec (HIGH):** The spec's load-bearing constraint ("return snake_case because `relationshipClient` does NOT camel-transform") is false. `relationshipClient` = `createIPCClient('relationship', defaultConfig)` and `transformIPCResponse` runs `deepTransformKeysToCamel` on `result.data`. So the deliberately snake_case payload arrives camelCased; the tightened `ServiceResult<EngagementSuggestion[]>` (snake_case type) then misrepresents the runtime shape. Contract direction (snake vs camel) needs a decision.
+
+**patch (deferred behind the gate, NOT applied):**
+
+- `[medium]` Future-dated `last_verified_at`/`last_interaction_date` not clamped to `now` → `max()` picks the future value → genuinely-stale contact scores 1.0 and never surfaces. (`EngagementSuggestionService`)
+- `[medium]` `urgency` Zod `z.enum` hard-rejects an unknown value instead of ignoring the filter (`.catch(undefined)`).
+- `[low]` Description hardcodes "since your last **verified** contact" even when the signal is interaction-only.
+- `[low]` `context.last_interaction` is set to `recencyIso`, which may be a verification timestamp, not an interaction one.
+- `[low]` In-file `EngagementSuggestion` comment claims "mirrors the renderer contract EXACTLY" but it narrows `suggestion_type` and omits `context.trigger_event`/`relevant_content`.
+
+**i18n note (folds into intent):** the backend bakes user-facing English prose (`title`, `description`, action labels) into the payload — a CLAUDE.md i18n violation and a sign the backend shouldn't generate display strings for an absent UI. Reinforces that the render layer must be designed first.
+
+**defer (pre-existing, not this story):** OR-across-two-tables predicate can't use an index (the "index-friendly / <200ms" claim is unsupported at scale); cache-lag can exclude a just-verified contact not yet in `contact_list_cache`; the orphan hook requests `urgency:'medium'`, which would drop the most-urgent `high` tier if ever wired.
+
+**reject:** two-clock-read on sort-key vs displayed-days (harmless, frozen in tests); both-signals-unparseable row silently dropped (`last_interaction_date` is TEXT/ISO in practice, `last_verified_at` is ISO from 55.1 — misparse path not reachable with real data).
+
+## Auto Run Result
+
+### 2026-07-13 — Resolution (backend-only, convention + i18n)
+
+Maintainer resolved the intent gap: **ship as backend-only groundwork**, match the app-wide IPC convention, and localize via i18n. Re-derived accordingly:
+
+- **Convention:** the service still emits **snake_case** at the IPC boundary; the renderer `relationshipClient` applies the standard camelCase transform, so `EngagementSuggestion` in `connectionRecommendationTypes.ts` is now **camelCase** (`contactId`, `daysSinceContact`, …) and the operation return type follows. Type now matches runtime — the earlier snake/camel contradiction is gone.
+- **i18n:** no user-facing prose in the payload. The backend returns `title_key`, `description_key`, `description_params` (`{name, days}`), and per-action `action_key`; keys added to `en.json`/`fr.json` under `suggestions.reconnect.*` and `suggestions.action.*` (en/fr parity validated). Resolves the i18n finding.
+- **Patches folded in from the review:** future-dated freshness signals are now **rejected** (not clamped to now — clamping would still make a stale contact look fresh) so ranking falls back to the trustworthy signal; `context.recency_source` (`'verification'|'interaction'`) reports which signal drove the score; `context.last_interaction` now carries the **actual** interaction date (null when verification-only), not the recency signal; handler `urgency` uses `.catch(undefined)` so an unknown tier drops the filter instead of hard-failing.
+- **Deferred (unchanged):** the OR-across-two-tables candidate query is a scan (fine at personal-CRM scale); cache-lag exclusion; the orphan hook's `urgency:'medium'` request — all recorded below and irrelevant until a UI is (re)built.
+
+**Verification:** `npm run typecheck` clean (main + renderer); `eslint --max-warnings=0` clean on all changed production files; `validate-i18n` en/fr parity OK; tests green — service **10**, handler **3**, contract **7**. Contract snapshot diff still = only `relationship:getEngagementSuggestions`.
+
+### 2026-07-13 — Original blocker (now resolved)
+
+Status: **blocked** (superseded)
+
+**Blocking condition:** intent gap — Story 55.2 is specified as "a working backend for the dead UI," but the UI (`EngagementSuggestionsTab` and the connection-recommendations panel/cards) has been **removed from the codebase**. The backend was implemented and fully passes its own ACs, but it has no live consumer, and the spec's snake_case contract premise is contradicted by the renderer client's camelCase transform. Completing this meaningfully requires a human decision:
+
+1. Is Epic 55's reconnect UI being restored (and in which story), or is 55.2 intended as backend-only groundwork?
+2. Contract direction: emit snake_case + disable transform for this channel, OR emit snake_case + flip the renderer `EngagementSuggestion` type to camelCase (matching the app-wide transform convention)?
+3. Should the backend generate display prose at all, or return structured data for the (future) UI to render + localize?
+
+**Work preserved (NOT committed):** the full backend implementation (service + handler + narrow types + tests + whitelist + contract-snapshot update) is saved as a patch at `{CLAUDE_JOB_DIR}/tmp/story-55-2-backend-work.patch`. It typechecks clean, lints clean, and its 22 targeted tests pass in isolation. It was deliberately left uncommitted so PR #624 (Story 55.1) stays pristine and no zombie feature ships.
+
+**Verification performed:** `npm run typecheck` clean; `eslint --max-warnings=0` clean on the 6 production files; 28 affected tests green (service 8, handler 3, contract 7, registry 10); snapshot diff = only `relationship:getEngagementSuggestions`. UI-absence and camelCase-transform facts independently confirmed via `find`/`grep` and `createIPCClient.ts`.
+
+**Residual risk if shipped as-is:** a tested-but-unconsumed backend whose declared type (snake_case) disagrees with its runtime shape (camelCased by the client) — a trap for whoever later rebuilds the UI.
+
 ## Dev Agent Record
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-opus-4-8[1m] (implementation subagent: personalflow-backend; review: bmad-review-adversarial-general + bmad-review-edge-case-hunter)
 
 ### Debug Log References
 

@@ -223,7 +223,9 @@ describe('IPC Contract Integrity', () => {
         'intelligence:',
         'sync:',
         'migration:',
-        'relationship:',
+        // 'relationship:' removed (Story 55.2): the prefix now has a live
+        // handler (relationship:getEngagementSuggestions), so it must satisfy
+        // the "no dead preload prefixes" check rather than be exempted.
         'data:',
         'note:',
         'reminder:',

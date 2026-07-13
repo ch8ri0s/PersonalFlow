@@ -165,6 +165,10 @@ function makeMockDeps(
     createEntity,
     queryEntities,
     updateEntity,
+    markVerified: vi.fn().mockResolvedValue({
+      success: true,
+      data: { lastVerifiedAt: '2026-07-12T00:00:00.000Z' },
+    }),
   };
   const relationService: RelationshipServiceLike = {
     getContactRelations: vi.fn(),

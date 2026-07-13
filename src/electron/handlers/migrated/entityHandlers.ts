@@ -219,6 +219,37 @@ export function registerEntityHandlers(
     },
   });
 
+  // Entity Mark Verified (Story 55.1) — stamp last_verified_at without a
+  // field change. Reuses the already-whitelisted `kg:entity:` prefix.
+  factory.register({
+    channel: 'kg:entity:markVerified',
+    schema: schemas.entity.markVerified,
+    rateLimit: { maxRequests: 100, windowMs: 60000 },
+    handler: async (params) => {
+      if (!services.kgEntityService) {
+        return {
+          success: false,
+          error: 'Entity service not available',
+          code: 'SERVICE_UNAVAILABLE',
+        };
+      }
+
+      const result = await services.kgEntityService.markVerified(params.id);
+
+      // Broadcast so open list/detail views refresh the freshness state.
+      // Only on success — a not-found must not masquerade as a change.
+      if (result.success) {
+        broadcastKgChange({
+          entityType: 'Contact',
+          operation: 'updated',
+          entityId: params.id,
+        });
+      }
+
+      return result;
+    },
+  });
+
   // Entity Update
   factory.register({
     channel: 'kg:entity:update',

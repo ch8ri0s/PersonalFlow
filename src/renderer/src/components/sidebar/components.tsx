@@ -9,6 +9,7 @@ import {
   Copy,
   Lightbulb,
   Bookmark,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   tid,
@@ -108,6 +109,14 @@ export function buildNavItems(
       label: tNavigation('suggestions'),
       icon: <Lightbulb size={16} />,
       entityType: 'email',
+      section: 'smartLists',
+    },
+    {
+      // Story 55.3: stalest-contacts re-check queue.
+      path: '/recheck-queue',
+      label: tNavigation('recheckQueue'),
+      icon: <ShieldAlert size={16} />,
+      entityType: 'contact',
       section: 'smartLists',
     },
     {

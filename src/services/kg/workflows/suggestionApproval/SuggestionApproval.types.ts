@@ -11,6 +11,7 @@
 import type { Entity } from '../../EntityService.types';
 import type { Relation } from '../../RelationshipService.types';
 import type { AISuggestion } from '../../../../repositories/AISuggestionRepository';
+import type { JobChangeHintSuppressionWriterLike } from '../../../../repositories/JobChangeHintSuppressionRepository.types';
 
 /**
  * Result of approving a suggestion
@@ -111,4 +112,11 @@ export interface SuggestionApprovalDependencies {
    * on failure. `undefined` when unwired.
    */
   fieldConflictBroadcaster?: FieldConflictBroadcaster;
+  /**
+   * Story 55.6 — writes a permanent `(contact_id, sender_domain)` suppression
+   * when a `job_change` hint is dismissed, so the same mismatch never
+   * re-surfaces. `undefined` when unwired (tests / non-electron callers) → the
+   * dismiss still succeeds, just without persisting a suppression.
+   */
+  jobChangeHintSuppressionRepo?: JobChangeHintSuppressionWriterLike;
 }

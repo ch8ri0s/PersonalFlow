@@ -19,6 +19,7 @@ import {
   type TagEntityServiceLike,
   type SuggestionRepoLike,
 } from '../EmailMetadataTagWorkflow';
+import type { InteractionRecorderLike } from '../../../../repositories/ContactInteractionRepository.types';
 import {
   KgContactEmailResolver,
   KgTaggedWithChecker,
@@ -35,6 +36,11 @@ export interface EmailMetadataRunnerServices {
   /** RelationshipService slice — reverse `has_email` + `tagged_with` checks. */
   relations: RelationQueryLike;
   suggestionRepo: SuggestionRepoLike;
+  /**
+   * Story 55.4 — optional interaction store. When supplied, the Gmail pass
+   * records per-contact email interactions in the same single stream pass.
+   */
+  interactionRepo?: InteractionRecorderLike;
 }
 
 /**
@@ -71,6 +77,7 @@ export class EmailMetadataTagExtractionRunner {
         contactResolver,
         taggedWithChecker,
         suggestionRepo: services.suggestionRepo,
+        interactionRepo: services.interactionRepo,
       },
       options
     );

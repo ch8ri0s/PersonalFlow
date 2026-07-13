@@ -89,3 +89,10 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/50-2-linkedin-url-as-dedupe-hash-and-blocking-key.md`
   summary: No end-to-end test proves ContactCreationWorkflow carries linkedin_url from ctx.contactData into the stored linkedin_url_key.
   evidence: Only DedupeKeyService.generateKeys is unit-tested; the creation-workflow wiring (ContactCreationWorkflow.ts:510) is untested — the "partial-pick forwarding drops fields" failure class makes this gap real.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
+  summary: A later-cancelled/soft-deleted calendar meeting leaves its `contact_interactions` row behind, overstating last-interaction recency.
+  evidence: `CalendarSyncService.processEvent` soft-deletes the Meeting on cancellation but never removes the already-recorded interaction row; `getLatestInteraction` would still report the never-happened meeting. Same lifecycle gap the existing `participated_in` relation has; out of 55.4's "record interactions" scope.
+- source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
+  summary: Soft-deleted/merged contacts still surface interactions — FK CASCADE doesn't fire on soft-delete, merge doesn't re-parent losing-contact interaction rows, and `getLatestInteraction` has no `is_current` filter.
+  evidence: PersonalFlow deletes via `is_current=0` (never triggers `ON DELETE CASCADE`); a merged/soft-deleted contact keeps returning interactions to the 55.2 ranker / 55.5 cache. Merge re-parenting + `is_current` filtering is a broader lifecycle concern than 55.4's durable-records scope; downstream consumers (55.5 cache population) filter `is_current` anyway.

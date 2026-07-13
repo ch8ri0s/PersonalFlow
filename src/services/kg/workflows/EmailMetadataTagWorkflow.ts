@@ -36,6 +36,8 @@ import {
   type MatcherTagConfig,
   type TagHit,
 } from './email-metadata/SubjectTagMatcher';
+import { shouldRecordInteractions } from './email-metadata/interactionRecipientCap';
+import type { InteractionRecorderLike } from '../../../repositories/ContactInteractionRepository.types';
 import { logger } from '../../../utils/logger';
 
 const SOURCE_CONTEXT = 'email_metadata_v1';
@@ -72,6 +74,13 @@ export interface EmailMetadataTagWorkflowDeps {
   contactResolver: ContactResolverLike;
   taggedWithChecker: TaggedWithCheckerLike;
   suggestionRepo: SuggestionRepoLike;
+  /**
+   * Story 55.4 — optional interaction store. When present, each Gmail envelope
+   * (within the recipient cap) records a `('gmail','email')` interaction per
+   * resolved contact inside the same single `runBatch` pass. Absent in the
+   * pre-55.4 tag-only wiring, so the tag pipeline is unchanged when omitted.
+   */
+  interactionRepo?: InteractionRecorderLike;
 }
 
 export interface EmailMetadataTagWorkflowOptions {
@@ -181,6 +190,7 @@ export class EmailMetadataTagWorkflow extends BaseService {
   private readonly contactResolver: ContactResolverLike;
   private readonly taggedWithChecker: TaggedWithCheckerLike;
   private readonly suggestionRepo: SuggestionRepoLike;
+  private readonly interactionRepo?: InteractionRecorderLike;
   private readonly confidenceFloor: number;
   private readonly maxSuggestionsPerBatch: number;
   private readonly denylistPatterns: string[];
@@ -195,6 +205,7 @@ export class EmailMetadataTagWorkflow extends BaseService {
     this.contactResolver = deps.contactResolver;
     this.taggedWithChecker = deps.taggedWithChecker;
     this.suggestionRepo = deps.suggestionRepo;
+    this.interactionRepo = deps.interactionRepo;
     this.confidenceFloor = options.confidenceFloor ?? 0.7;
     this.maxSuggestionsPerBatch = options.maxSuggestionsPerBatch ?? 50;
     this.denylistPatterns = options.denylistPatterns ?? [
@@ -239,7 +250,11 @@ export class EmailMetadataTagWorkflow extends BaseService {
   ): Promise<RunStats> {
     const stats = createEmptyStats();
     const matcher = await this.prepareMatcher();
-    if (!matcher) return stats;
+    // With no eligible tags there are no tag suggestions to make. Story 55.4:
+    // when an interaction store is wired we STILL iterate the (single-pass)
+    // stream to record interactions — a user with zero Tags must not lose
+    // interaction recency. When neither applies, there is nothing to do.
+    if (!matcher && !this.interactionRepo) return stats;
 
     const candidates = new Map<string, Candidate>();
     // Cache email → contactId resolution for the whole batch.
@@ -247,20 +262,35 @@ export class EmailMetadataTagWorkflow extends BaseService {
 
     for await (const envelope of envelopes) {
       stats.envelopesProcessed++;
-      const hits = matcher.match(envelope);
-      if (hits.length === 0) continue;
+      const hits = matcher ? matcher.match(envelope) : [];
+      // Story 55.4 — interactions are recorded for EVERY envelope within the
+      // recipient cap, independent of whether the subject matched a tag. Only
+      // resolve participants (a per-email cost) when there is something to do:
+      // a tag hit OR an interaction to record.
+      const recordInteractions =
+        this.interactionRepo !== undefined &&
+        shouldRecordInteractions(envelope);
+      if (hits.length === 0 && !recordInteractions) continue;
+
       const contactIds = await this.resolveParticipants(
         envelope,
         resolved,
         stats
       );
       if (contactIds.length === 0) continue;
-      this.accumulateHits(candidates, hits, contactIds, stats, {
-        messageId: envelope.messageId,
-        subjectExcerpt: truncateSubject(envelope.subject),
-        sourcePlugin: envelope.sourcePlugin,
-        internalDate: envelope.internalDate,
-      });
+
+      if (recordInteractions) {
+        this.recordEmailInteractions(contactIds, envelope);
+      }
+
+      if (hits.length > 0) {
+        this.accumulateHits(candidates, hits, contactIds, stats, {
+          messageId: envelope.messageId,
+          subjectExcerpt: truncateSubject(envelope.subject),
+          sourcePlugin: envelope.sourcePlugin,
+          internalDate: envelope.internalDate,
+        });
+      }
     }
 
     return this.finalizeRun(candidates, stats);
@@ -347,6 +377,40 @@ export class EmailMetadataTagWorkflow extends BaseService {
       else stats.participantsUnresolved++;
     }
     return contactIds;
+  }
+
+  /**
+   * Story 55.4 — record one `('gmail','email')` interaction per resolved
+   * contact for this message. `contactIds` is already deduped per message by
+   * `resolveParticipants`, so a contact appearing as both sender and recipient
+   * is recorded once. Idempotent at the store level (ON CONFLICT DO NOTHING on
+   * `messageId`), so a re-scan of the same message is a no-op.
+   */
+  private recordEmailInteractions(
+    contactIds: string[],
+    envelope: EmailHeaderEnvelope
+  ): void {
+    if (!this.interactionRepo) return;
+    for (const contactId of contactIds) {
+      // Best-effort enrichment folded into the primary tag pass: a transient DB
+      // error recording ONE interaction must not abort the remaining
+      // messages/contacts. Log and continue.
+      try {
+        this.interactionRepo.recordInteraction({
+          contact_id: contactId,
+          source: 'gmail',
+          interaction_type: 'email',
+          occurred_at: envelope.internalDate,
+          source_ref: envelope.messageId,
+        });
+      } catch (error) {
+        logger.warn('email-metadata: interaction recording failed', {
+          workflow: 'email_metadata_tag',
+          messageId: envelope.messageId,
+          error: (error as Error).message,
+        });
+      }
+    }
   }
 
   private collectParticipants(envelope: EmailHeaderEnvelope): string[] {

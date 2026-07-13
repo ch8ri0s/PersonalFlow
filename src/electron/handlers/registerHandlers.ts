@@ -66,6 +66,7 @@ import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../repositories/FieldPinRepository';
+import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
@@ -320,10 +321,24 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  // Story 55.4 — the Gmail tag pass also records per-contact email
+  // interactions when the interaction store is available (null before the DB
+  // is ready, matching the sharedFieldPinRepo boot-time gating above).
+  const sharedContactInteractionRepo = services.db
+    ? new ContactInteractionRepository(services.db)
+    : null;
   registerAndLog(
     'Email/calendar tag workflow handlers',
     factory,
-    registerEmailTagWorkflowHandlers,
+    (f, s) =>
+      registerEmailTagWorkflowHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        kgSearchService: s.kgSearchService,
+        kgRelationshipService: s.kgRelationshipService,
+        suggestionRepository: s.suggestionRepository,
+        pluginRegistry: s.pluginRegistry,
+        contactInteractionRepository: sharedContactInteractionRepo,
+      }),
     services
   );
 

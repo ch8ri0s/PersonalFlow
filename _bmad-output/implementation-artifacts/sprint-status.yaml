@@ -522,7 +522,7 @@ development_status:
   55-3-staleness-everywhere-it-matters: blocked # needs human decision: cache-vs-live surfacing path (see bmad-dev-auto-result-55-3-*.md); ripples to 55-5
 
   55-4-interaction-timestamps-from-gmail-and-calendar: review
-  55-5-sort-by-last-interaction-becomes-real: ready-for-dev
+  55-5-sort-by-last-interaction-becomes-real: blocked # same cache-vs-live decision as 55-3 (surfacing path); unblock together
   55-6-job-change-hints-from-email-domains: ready-for-dev
   epic-55-retrospective: optional
 

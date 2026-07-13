@@ -103,6 +103,23 @@ const typeIcons: Record<SuggestionType, React.ReactNode> = {
       />
     </svg>
   ),
+  // Story 55.6 — briefcase-ish icon for a possible job change.
+  job_change: (
+    <svg
+      className="h-5 w-5"
+      fill="none"
+      stroke="currentColor"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+      />
+    </svg>
+  ),
 };
 
 /**
@@ -114,6 +131,7 @@ const typeLabelKeys: Record<SuggestionType, string> = {
   email: 'suggestions.email',
   phone: 'suggestions.phone',
   relationship: 'suggestions.relationship',
+  job_change: 'suggestions.jobChange',
 };
 
 export interface SuggestionCardProps {
@@ -179,42 +197,50 @@ const getDisplayName = (
     email: () => (payload.address as string) || t('suggestions.unknownEmail'),
     phone: () => (payload.number as string) || t('suggestions.unknownPhone'),
     relationship: () => t('suggestions.newRelationship'),
+    job_change: () => t('suggestions.jobChangeTitle'),
   };
 
   return handlers[suggestionType]?.() ?? t('suggestions.unknown');
 };
 
 /**
- * Get secondary info from suggestion payload
+ * Story 55.6 — evidence for a job-change hint: "newco.com → OldCo" (new sender
+ * domain vs the recorded current employer). Domain-only, never the full sender
+ * address (PII).
+ */
+const getJobChangeSecondaryInfo = (
+  payload: Record<string, unknown>
+): string | null => {
+  const domain = (payload.sender_domain as string) || '';
+  const company = (payload.current_company as string) || '';
+  if (!domain) return company || null;
+  return company ? `${domain} → ${company}` : domain;
+};
+
+/**
+ * Get secondary info from suggestion payload. Dispatch record (not a switch) so
+ * the per-type `||` fallback chains live in their own function scopes and don't
+ * inflate this function's complexity.
  */
 function getSecondaryInfo(suggestion: Suggestion): string | null {
   const { payload, suggestionType } = suggestion;
 
-  switch (suggestionType) {
-    case 'contact':
-      return (
-        (payload.email as string) ||
-        (payload.job_title as string) ||
-        (payload.jobTitle as string) ||
-        (payload.title as string) ||
-        (payload.company as string) ||
-        null
-      );
+  const handlers: Record<string, () => string | null> = {
+    contact: () =>
+      (payload.email as string) ||
+      (payload.job_title as string) ||
+      (payload.jobTitle as string) ||
+      (payload.title as string) ||
+      (payload.company as string) ||
+      null,
+    company: () =>
+      (payload.industry as string) || (payload.website as string) || null,
+    email: () => (payload.type as string) || 'email',
+    phone: () => (payload.type as string) || 'phone',
+    job_change: () => getJobChangeSecondaryInfo(payload),
+  };
 
-    case 'company':
-      return (
-        (payload.industry as string) || (payload.website as string) || null
-      );
-
-    case 'email':
-      return (payload.type as string) || 'email';
-
-    case 'phone':
-      return (payload.type as string) || 'phone';
-
-    default:
-      return null;
-  }
+  return handlers[suggestionType]?.() ?? null;
 }
 
 export const SuggestionCard = ({

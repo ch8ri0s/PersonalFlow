@@ -17,6 +17,7 @@
  */
 
 import type { ServiceResult } from '../createIPCClient';
+import type { EngagementSuggestion } from '../../components/intelligence/types/connectionRecommendationTypes';
 
 // =============================================================================
 // Intelligence Direct Operations (window.kg.intelligence.*)
@@ -229,7 +230,7 @@ export interface RelationshipIntelligenceOperations {
   getEngagementSuggestions: (params: {
     limit?: number;
     urgency?: string;
-  }) => Promise<ServiceResult<unknown>>;
+  }) => Promise<ServiceResult<EngagementSuggestion[]>>;
 
   /**
    * Update the status of a recommendation

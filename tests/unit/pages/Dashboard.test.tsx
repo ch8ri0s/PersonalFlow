@@ -29,6 +29,7 @@ vi.mock('../../../src/renderer/src/hooks/app/useTranslation', () => ({
         title: 'Dashboard',
         description: 'Overview of your CRM',
         totalContacts: 'Total Contacts',
+        unverifiedContacts: 'Unverified 6+ Months',
         recentActivity: 'Recent Activity',
       };
       return translations[key] || key;
@@ -52,6 +53,13 @@ const mockUseRecentEntities = vi.fn();
 
 vi.mock('../../../src/renderer/src/hooks/domain/useRecentEntities', () => ({
   useRecentEntities: (limit: number) => mockUseRecentEntities(limit),
+}));
+
+// Story 55.3: mock the stale-count hook feeding the "Unverified 6+ months" tile
+const mockUseStaleContactsCount = vi.fn();
+
+vi.mock('../../../src/renderer/src/hooks/domain/useStaleContactsCount', () => ({
+  useStaleContactsCount: () => mockUseStaleContactsCount(),
 }));
 
 // Mock components
@@ -152,6 +160,12 @@ describe('Dashboard', () => {
       totalContacts: mockAllContacts.length,
       totalCompanies: mockCompanies.length,
     });
+
+    mockUseStaleContactsCount.mockReturnValue({
+      count: 7,
+      loading: false,
+      error: null,
+    });
   });
 
   afterEach(() => {
@@ -250,6 +264,37 @@ describe('Dashboard', () => {
       render(<Dashboard />);
 
       expect(mockUseRecentEntities).toHaveBeenCalledWith(10);
+    });
+  });
+
+  describe('staleness tile (Story 55.3)', () => {
+    it('renders the "Unverified 6+ months" tile with the live stale count', () => {
+      render(<Dashboard />);
+
+      const tile = screen.getByTestId('stat-card-Unverified 6+ Months');
+      expect(tile).toBeInTheDocument();
+      const statValues = screen.getAllByTestId('stat-value');
+      // Order: contacts (5), companies (3), unverified (7)
+      expect(statValues[2]).toHaveTextContent('7');
+    });
+
+    it('navigates to the pre-filtered contact list when clicked', () => {
+      render(<Dashboard />);
+
+      fireEvent.click(screen.getByTestId('stat-card-Unverified 6+ Months'));
+      expect(mockNavigate).toHaveBeenCalledWith('/contacts?stale=1');
+    });
+
+    it('shows zero when no contacts are stale', () => {
+      mockUseStaleContactsCount.mockReturnValue({
+        count: 0,
+        loading: false,
+        error: null,
+      });
+
+      render(<Dashboard />);
+      const statValues = screen.getAllByTestId('stat-value');
+      expect(statValues[2]).toHaveTextContent('0');
     });
   });
 

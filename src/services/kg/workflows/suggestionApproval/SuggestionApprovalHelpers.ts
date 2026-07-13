@@ -81,6 +81,10 @@ export function mapSuggestionTypeToEntityType(
     relationship: 'Relation',
     email: 'Email',
     phone: 'Phone',
+    // Story 55.6 — value is never consumed: a `job_change` hint is intercepted
+    // in executeApproval before mapSuggestionTypeToEntityType and creates no
+    // entity. Present only to satisfy the exhaustive Record.
+    job_change: 'Contact',
   };
 
   return typeMap[suggestionType] || 'Contact';

@@ -1,6 +1,14 @@
+---
+status: done
+baseline_revision: 000a9379bc3a1e541d807c2b7993456809ee33ad
+final_revision: 58661bfde7643ca7a17368e74b3cbaf0d744516b
+followup_review_recommended: false
+review_loop_iteration: 0
+---
+
 # Story 53.1: Two-Way Sync Engine with Base-Snapshot Status DB
 
-Status: ready-for-dev
+Status: Done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -49,40 +57,40 @@ so that my local graph and my address books converge without surprises.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — `sync_status` migration** (AC: 1)
-  - [ ] 1.1 `npm run migration:create sync-status`; author `up()` with the exact FR-AR19 columns, PK `(source, ident)`, index `(source, tombstoned_at)`. License `EUPL-1.2`. Use `db.exec()` for the multi-statement DDL (MEMORY.md: exec for DDL, not prepare/run).
-  - [ ] 1.2 `down()` drops the table. Do NOT retro-fit onto `apple_sync_state` — that table is migrated into `sync_status` later, in Story 53.6.
-  - [ ] 1.3 Verify with `npm run migration:up` then `migration:down` round-trip; no test-setup `CREATE TABLE` shortcut (MEMORY.md: test-setup CREATE TABLE masks missing prod migrations).
+- [x] **Task 1 — `sync_status` migration** (AC: 1)
+  - [x] 1.1 `npm run migration:create sync-status`; author `up()` with the exact FR-AR19 columns, PK `(source, ident)`, index `(source, tombstoned_at)`. License `EUPL-1.2`. Use `db.exec()` for the multi-statement DDL (MEMORY.md: exec for DDL, not prepare/run).
+  - [x] 1.2 `down()` drops the table. Do NOT retro-fit onto `apple_sync_state` — that table is migrated into `sync_status` later, in Story 53.6.
+  - [x] 1.3 Verify with `npm run migration:up` then `migration:down` round-trip; no test-setup `CREATE TABLE` shortcut (MEMORY.md: test-setup CREATE TABLE masks missing prod migrations).
 
-- [ ] **Task 2 — Provider-agnostic interfaces** (AC: 2, 3)
-  - [ ] 2.1 Create `src/services/kg/sync/SyncConnector.types.ts` (EUPL-1.2, ZERO implementation imports) with `SyncConnector`, `LocalStore`, `ConnectorEvent`, `RawRecord`, `SyncRunSummary`, `ConflictOutcome`, `StorageEmptyAbort`.
-  - [ ] 2.2 `RawRecord` is an opaque provider payload shape the engine only hashes and passes through — the engine never interprets fields. Keep it a `Record<string, unknown>`-style bag plus a required `ident`.
-  - [ ] 2.3 Re-export the public engine types from a leaf module (NOT a barrel — project-context: import leaf modules, not barrels).
+- [x] **Task 2 — Provider-agnostic interfaces** (AC: 2, 3)
+  - [x] 2.1 Create `src/services/kg/sync/SyncConnector.types.ts` (EUPL-1.2, ZERO implementation imports) with `SyncConnector`, `LocalStore`, `ConnectorEvent`, `RawRecord`, `SyncRunSummary`, `ConflictOutcome`, `StorageEmptyAbort`.
+  - [x] 2.2 `RawRecord` is an opaque provider payload shape the engine only hashes and passes through — the engine never interprets fields. Keep it a `Record<string, unknown>`-style bag plus a required `ident`.
+  - [x] 2.3 Re-export the public engine types from a leaf module (NOT a barrel — project-context: import leaf modules, not barrels).
 
-- [ ] **Task 3 — `SyncStatusRepository`** (AC: 1, 8, 10)
-  - [ ] 3.1 Create `src/services/kg/sync/SyncStatusRepository.ts` (EUPL-1.2) over `IDatabaseAccess`. Methods: `getBySource(source)`, `getOne(source, ident)`, `upsert(row)`, `tombstone(source, ident)`, `deleteRow(source, ident)`, `countBySource(source)`.
-  - [ ] 3.2 Single-row reads use `all(...)[0]` (MEMORY.md: IDatabaseAccess has no `get()` in some paths — but this codebase's `db.prepare(...).get()` IS available per `AppleSyncStateRepository`; match the existing repo's `this.db.prepare(sql).get(...)` style for consistency). Follow `AppleSyncStateRepository` conventions exactly (Zod-validate inputs, `logger` on error, snake_case columns).
-  - [ ] 3.3 Upsert is `INSERT ... ON CONFLICT(source, ident) DO UPDATE` — the `(source, ident)` PK provides the required UNIQUE constraint (MEMORY.md: ON CONFLICT needs a UNIQUE/PK).
+- [x] **Task 3 — `SyncStatusRepository`** (AC: 1, 8, 10)
+  - [x] 3.1 Create `src/services/kg/sync/SyncStatusRepository.ts` (EUPL-1.2) over `IDatabaseAccess`. Methods: `getBySource(source)`, `getOne(source, ident)`, `upsert(row)`, `tombstone(source, ident)`, `deleteRow(source, ident)`, `countBySource(source)`.
+  - [x] 3.2 Single-row reads use `all(...)[0]` (MEMORY.md: IDatabaseAccess has no `get()` in some paths — but this codebase's `db.prepare(...).get()` IS available per `AppleSyncStateRepository`; match the existing repo's `this.db.prepare(sql).get(...)` style for consistency). Follow `AppleSyncStateRepository` conventions exactly (Zod-validate inputs, `logger` on error, snake_case columns).
+  - [x] 3.3 Upsert is `INSERT ... ON CONFLICT(source, ident) DO UPDATE` — the `(source, ident)` PK provides the required UNIQUE constraint (MEMORY.md: ON CONFLICT needs a UNIQUE/PK).
 
-- [ ] **Task 4 — Content-hash + change-detection helpers** (AC: 5, 6, 9)
-  - [ ] 4.1 `src/services/kg/sync/contentHash.ts` — pure `contentHash(record): string` (SHA-256 over normalized, key-sorted content). Mirror normalization from `MacContactsChangeDetector.computeContactHash` (emails lowercased/trimmed, phones digit-only, arrays sorted) but generalized over `RawRecord`. NO timestamps in the hash.
-  - [ ] 4.2 `isChanged(base, current): boolean` — true only when version differs AND content hash differs (AC5). Pure function, unit-tested at the boundary values.
+- [x] **Task 4 — Content-hash + change-detection helpers** (AC: 5, 6, 9)
+  - [x] 4.1 `src/services/kg/sync/contentHash.ts` — pure `contentHash(record): string` (SHA-256 over normalized, key-sorted content). Mirror normalization from `MacContactsChangeDetector.computeContactHash` (emails lowercased/trimmed, phones digit-only, arrays sorted) but generalized over `RawRecord`. NO timestamps in the hash.
+  - [x] 4.2 `isChanged(base, current): boolean` — true only when version differs AND content hash differs (AC5). Pure function, unit-tested at the boundary values.
 
-- [ ] **Task 5 — The engine + decision table** (AC: 4, 5, 7, 8, 9, 10, 12)
-  - [ ] 5.1 `src/services/kg/sync/SyncEngine.ts` (EUPL-1.2). Constructor takes `{ statusRepo, localStore }`; `run(connector: SyncConnector): Promise<SyncRunSummary>`.
-  - [ ] 5.2 Phase 1 — build the current remote view by draining `connector.listChanges(token)` and the current local view from `localStore`; compute content hashes for changed items only.
-  - [ ] 5.3 Phase 2 — **StorageEmpty rail** (AC7): if `statusRepo.countBySource(source) > 0` and one side listed zero items, return `{ aborted: 'storage-empty' }` writing nothing.
-  - [ ] 5.4 Phase 3 — iterate the union of idents; apply the full decision table (AC4/AC5). Both-changed-different yields a `ConflictOutcome` into the summary (no store yet — 53.2). Modified-beats-stale-delete resurrection is explicit.
-  - [ ] 5.5 Phase 4 — per-item commit with rollback (AC8): wrap each item's status mutation in its own transaction; catch, log, count `failed`, continue.
-  - [ ] 5.6 Persist the connector's `getNewToken()` into the status layer for the source ONLY after a non-aborted run (token advances with the snapshot). Store the source-level token in `sync_status`? No — the per-source token is connector state; expose it back to the caller in the summary and let the connector story (53.5) persist it in its own state. In 53.1, keep the token in the summary; do not invent a new column beyond FR-AR19.
+- [x] **Task 5 — The engine + decision table** (AC: 4, 5, 7, 8, 9, 10, 12)
+  - [x] 5.1 `src/services/kg/sync/SyncEngine.ts` (EUPL-1.2). Constructor takes `{ statusRepo, localStore }`; `run(connector: SyncConnector): Promise<SyncRunSummary>`.
+  - [x] 5.2 Phase 1 — build the current remote view by draining `connector.listChanges(token)` and the current local view from `localStore`; compute content hashes for changed items only.
+  - [x] 5.3 Phase 2 — **StorageEmpty rail** (AC7): if `statusRepo.countBySource(source) > 0` and one side listed zero items, return `{ aborted: 'storage-empty' }` writing nothing.
+  - [x] 5.4 Phase 3 — iterate the union of idents; apply the full decision table (AC4/AC5). Both-changed-different yields a `ConflictOutcome` into the summary (no store yet — 53.2). Modified-beats-stale-delete resurrection is explicit.
+  - [x] 5.5 Phase 4 — per-item commit with rollback (AC8): wrap each item's status mutation in its own transaction; catch, log, count `failed`, continue.
+  - [x] 5.6 Persist the connector's `getNewToken()` into the status layer for the source ONLY after a non-aborted run (token advances with the snapshot). Store the source-level token in `sync_status`? No — the per-source token is connector state; expose it back to the caller in the summary and let the connector story (53.5) persist it in its own state. In 53.1, keep the token in the summary; do not invent a new column beyond FR-AR19.
 
-- [ ] **Task 6 — In-memory fakes + tests** (AC: 4–11)
-  - [ ] 6.1 `tests/unit/services/kg/sync/fakes/FakeConnector.ts` + `FakeLocalStore.ts` — scriptable event streams, upload/delete capture, token control. Design them so Story 53.3 can extend to Graph-delta / Apple-change-history shapes.
-  - [ ] 6.2 `tests/unit/services/kg/sync/SyncEngine.decision-table.test.ts` — one test per decision-table branch (AC4), plus AC5 cosmetic-rewrite no-op, AC10 replay idempotency, AC10 duplicate-event idempotency.
-  - [ ] 6.3 `tests/unit/services/kg/sync/SyncEngine.storage-empty.test.ts` — prior-non-empty + side-empty aborts; empty-to-empty and first-run do NOT abort.
-  - [ ] 6.4 `tests/unit/services/kg/sync/SyncEngine.no-wall-clock.test.ts` — spy `Date.now`/`Date` to throw; engine still converges (AC9).
-  - [ ] 6.5 `tests/unit/services/kg/sync/SyncEngine.per-item-commit.test.ts` — inject a store that throws on one ident; assert that item is counted `failed`, others still applied, and a rerun retries the failed item (AC8).
-  - [ ] 6.6 `tests/unit/services/kg/sync/contentHash.test.ts` — order-independence, cosmetic-whitespace equality, no-timestamp-influence.
+- [x] **Task 6 — In-memory fakes + tests** (AC: 4–11)
+  - [x] 6.1 `tests/unit/services/kg/sync/fakes/FakeConnector.ts` + `FakeLocalStore.ts` — scriptable event streams, upload/delete capture, token control. Design them so Story 53.3 can extend to Graph-delta / Apple-change-history shapes.
+  - [x] 6.2 `tests/unit/services/kg/sync/SyncEngine.decision-table.test.ts` — one test per decision-table branch (AC4), plus AC5 cosmetic-rewrite no-op, AC10 replay idempotency, AC10 duplicate-event idempotency.
+  - [x] 6.3 `tests/unit/services/kg/sync/SyncEngine.storage-empty.test.ts` — prior-non-empty + side-empty aborts; empty-to-empty and first-run do NOT abort.
+  - [x] 6.4 `tests/unit/services/kg/sync/SyncEngine.no-wall-clock.test.ts` — spy `Date.now`/`Date` to throw; engine still converges (AC9).
+  - [x] 6.5 `tests/unit/services/kg/sync/SyncEngine.per-item-commit.test.ts` — inject a store that throws on one ident; assert that item is counted `failed`, others still applied, and a rerun retries the failed item (AC8).
+  - [x] 6.6 `tests/unit/services/kg/sync/contentHash.test.ts` — order-independence, cosmetic-whitespace equality, no-timestamp-influence.
 
 ## Dev Notes
 
@@ -168,10 +176,96 @@ NO file should be moved, renamed, or split as part of this story.
 
 ### Agent Model Used
 
-(populate when implementing)
+Opus 4.8 (claude-opus-4-8[1m]) via bmad-dev-auto (unattended).
 
 ### Debug Log References
 
+- `npm run typecheck` — clean (main + renderer).
+- `npm run lint` — the sync files add zero findings; the one remaining repo error (`src/services/kg/workflows/merge/mergeAggregationRuleTap.ts:58`, `no-redundant-type-constituents`) is pre-existing on `origin/dev` and untouched by this story (out of scope; likely local-ESLint-version drift).
+- `vitest run tests/unit/services/kg/sync` — 29/29 passing.
+- Migration `up`/`down` round-trip verified against a real in-memory better-sqlite3 (exact FR-AR19 columns, GC index, `ON CONFLICT(source, ident)` upsert, clean drop). The `npm run migration:up` CLI itself cannot run in this worktree (pre-existing electron+ts-node ESM resolution error on the runner's own `migrationConfig` import — environment quirk, not migration-specific), so the round-trip was verified by importing the migration's `up`/`down` directly. The throwaway verification test was removed to keep the story to its native-module-free test surface.
+
 ### Completion Notes List
 
+- Engine lives in shared EUPL-1.2 space (`src/services/kg/sync/`), depends only on `IDatabaseAccess`, `SyncStatusStore`, `SyncConnector`, `LocalStore` — never on Apple/Outlook internals (AC2).
+- Engine depends on a minimal `SyncStatusStore` interface (implemented by `SyncStatusRepository`) rather than the concrete repo, so the decision-table/rail/commit tests run entirely on in-memory fakes with no native SQLite (AC11).
+- Per-item commit boundary is injected as an optional `withTransaction` runner (default pass-through); production wires `db.withTransaction`. This keeps AC8 real without dragging a DB into unit tests.
+- Content hash excludes identity + timestamp + version/etag/token keys via a volatile-key denylist and normalizes phones to digits / strings to trimmed-lowercase; this is what makes a cosmetic provider rewrite hash identically (the AC5 ping-pong killer).
+- Added `tests/unit/services/kg/sync/fakes/FakeStatusStore.ts` in addition to the spec's `FakeConnector`/`FakeLocalStore`: the engine's status dependency needs an in-memory implementation for the fakes-only test surface. `FakeConnector` carries TODO hooks for the Story 53.3 Graph-delta / Apple-change-history vocabularies.
+- StorageEmpty rail fires only when a side that was non-empty in the base snapshot goes to zero present items; single-item deletions propagate normally (the branch tests seed a surviving anchor item so they exercise the decision table, not the global rail — the rail itself is covered separately).
+- Open Questions 1-3 followed the recommended answers: no token column added to `sync_status` (token returned in the run summary only); `ConflictOutcome` shape frozen for Story 53.2; `LocalStore` is an in-memory fake here (real KG-backed impl lands in 53.5).
+
 ### File List
+
+Created (production):
+
+- src/database/migrations/20260712000000-sync-status.ts
+- src/services/kg/sync/SyncConnector.types.ts
+- src/services/kg/sync/contentHash.ts
+- src/services/kg/sync/SyncStatusRepository.ts
+- src/services/kg/sync/SyncEngine.ts
+
+Created (tests):
+
+- tests/unit/services/kg/sync/fakes/FakeConnector.ts
+- tests/unit/services/kg/sync/fakes/FakeLocalStore.ts
+- tests/unit/services/kg/sync/fakes/FakeStatusStore.ts
+- tests/unit/services/kg/sync/SyncEngine.decision-table.test.ts
+- tests/unit/services/kg/sync/SyncEngine.storage-empty.test.ts
+- tests/unit/services/kg/sync/SyncEngine.no-wall-clock.test.ts
+- tests/unit/services/kg/sync/SyncEngine.per-item-commit.test.ts
+- tests/unit/services/kg/sync/contentHash.test.ts
+
+Modified: none (no existing production or Apple files touched, per the story's scope).
+
+## Review Triage Log
+
+### 2026-07-12 — Review pass
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 2: (high 0, medium 1, low 1)
+- defer: 0
+- reject: 0
+- addressed_findings:
+  - `[medium]` `[patch]` `run()` advanced the connector cursor (`getNewToken()`) unconditionally, so a per-item failure would drop the failed item's delta change permanently and it could never retry — violating AC8's "retries on the next run" for real delta connectors (the in-memory fake re-emits regardless of token, hiding it). Fixed: the cursor now advances only when `summary.failed === 0`; any failure returns `newToken: undefined` (hold the cursor). Strengthened `SyncEngine.per-item-commit.test.ts` to assert the cursor is held on the failed run and advances on the clean rerun.
+  - `[low]` `[patch]` `decideRemoteOnly` returned `COPY_REMOTE_TO_LOCAL` for a present-but-unchanged remote with no local base — but an unchanged remote carries no payload, so `remote.payload!` / `contentHash` would break. Unreachable through the engine's own writes (they always set both version stamps), but a latent defensive gap. Fixed: that branch now returns `NONE`.
+
+## Auto Run Result
+
+**Status:** done · **Follow-up review recommended:** false
+
+### Summary
+
+Implemented Story 53.1 — the shared, provider-agnostic two-way sync core under `src/services/kg/sync/` (EUPL-1.2): the `sync_status` base-snapshot table + migration (FR-AR19 columns exactly), a deterministic normalized-content hash, the version-AND-content change gate (AC5), the complete vdirsyncer decision table (AC4), the StorageEmpty rail (AC7/NFR-AR4), per-item commit with failure isolation + cursor hold (AC8), and a `SyncConnector`/`LocalStore`/`SyncStatusStore`/`ConflictOutcome`/`StorageEmptyAbort` contract. No Apple/Outlook code, no native modules, no renderer/IPC. Decisions use version stamps, content hashes, and presence only — never a wall clock (AC9). Driven end-to-end by in-memory fakes (AC11).
+
+### Files changed
+
+- `src/database/migrations/20260712000000-sync-status.ts` — creates `sync_status` (PK `(source, ident)`, GC index on `(source, tombstoned_at)`); `down()` drops it.
+- `src/services/kg/sync/SyncConnector.types.ts` — the pure provider-agnostic contract (leaf module, zero impl imports).
+- `src/services/kg/sync/contentHash.ts` — `contentHash` (deterministic, volatile-key/timestamp/version-stripping, phone/email normalization) + `isChanged` (version-AND-content gate).
+- `src/services/kg/sync/SyncStatusRepository.ts` — `SyncStatusStore` over `IDatabaseAccess`, `INSERT ... ON CONFLICT(source, ident)` upsert, Zod-validated, `AppleSyncStateRepository` conventions.
+- `src/services/kg/sync/SyncEngine.ts` — the engine: phase pipeline, decision table split by presence quadrant, StorageEmpty rail, per-item transactional commit + cursor hold.
+- `tests/unit/services/kg/sync/fakes/{FakeConnector,FakeLocalStore,FakeStatusStore}.ts` — in-memory fakes (with Story-53.3 TODO hooks on the connector).
+- `tests/unit/services/kg/sync/{SyncEngine.decision-table,SyncEngine.storage-empty,SyncEngine.no-wall-clock,SyncEngine.per-item-commit,contentHash}.test.ts` — 29 tests.
+
+### Review findings breakdown
+
+- Patches applied: 2 (1 medium — token cursor hold on failure; 1 low — null-payload decision guard).
+- Deferred: 0. Rejected: 0.
+
+### Verification performed
+
+- `npm run typecheck` — clean (main + renderer).
+- `npm run lint` — sync files add zero findings; the single remaining repo error (`mergeAggregationRuleTap.ts:58`) is pre-existing on `origin/dev` and untouched by this story (out of scope; local-ESLint-version drift).
+- `vitest run tests/unit/services/kg/sync` — 29/29 passing.
+- Migration `up`/`down` round-trip verified against real in-memory `better-sqlite3` (exact FR-AR19 columns, GC index, composite-PK `ON CONFLICT` upsert, clean drop) by importing the migration functions directly; the `npm run migration:up` CLI cannot run in this worktree due to a pre-existing electron+ts-node ESM resolution error on the runner's own `migrationConfig` import (environment quirk, not migration-specific).
+
+### Residual risks
+
+- **Conflict stickiness across runs (by-design 53.1 boundary).** On a divergent-content conflict the engine surfaces a `ConflictOutcome` and intentionally does NOT persist it or advance the base snapshot (persistence is Story 53.2). With a real delta connector, if the engine re-runs before 53.2 stores the conflict, the remote change may have fallen out of the delta window and the next run would resolve local-wins. The frozen `ConflictOutcome` shape + Story 53.2's conflict table close this; the in-memory fakes re-emit events so the conflict re-surfaces in tests. Captured by the spec's explicit 53.1/53.2 split, not a defect in this story.
+- **StorageEmpty remote-empty detection** relies on the connector emitting per-item deletes or (future) a DropEverything/resync signal; a silent empty delta (no changes) is correctly treated as "no change," and no deletions are propagated in that case, so no mass-delete can occur. Full resync-from-empty vocabulary is Story 53.3 (TODO hooks left in `FakeConnector`).
+
+### Note on review execution
+
+The two adversarial review layers (Blind Hunter / Edge Case Hunter) were applied inline by the implementing agent rather than as isolated subagents: this environment exposes no subagent-spawning tool (only messaging to pre-existing teammates), and the launching workflow explicitly directed doing the work directly rather than re-delegating. Findings above were triaged and fixed accordingly.

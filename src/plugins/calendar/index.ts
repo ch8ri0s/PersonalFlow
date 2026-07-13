@@ -32,6 +32,10 @@ import {
 
 import { CalendarSyncService } from '../calendar-core/CalendarSyncService';
 import { SqliteCalendarSyncStateStore } from '../calendar-core/SqliteCalendarSyncStateStore';
+// Story 55.4 — relative import (not the blocked `**/src/repositories/**`
+// absolute form) so the plugin can construct the shared interaction store from
+// ctx.db and inject it into the sync service.
+import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
 import { ConnectorRegistry } from '../calendar-core/ConnectorRegistry';
 import { CalendarAccountResolver } from '../calendar-core/CalendarAccountResolver';
 import { CalendarSyncCoordinator } from '../calendar-core/CalendarSyncCoordinator';
@@ -56,6 +60,7 @@ export class CalendarPlugin implements Plugin {
   private _resolver: CalendarAccountResolver | null = null;
   private _coordinator: CalendarSyncCoordinator | null = null;
   private _stateStore: SqliteCalendarSyncStateStore | null = null;
+  private _interactionRepo: ContactInteractionRepository | null = null;
   private readonly _syncServices = new Map<
     CalendarProviderId,
     CalendarSyncService
@@ -94,6 +99,9 @@ export class CalendarPlugin implements Plugin {
       //    better-sqlite3 handle variants are structurally identical, so the
       //    raw handle from IDatabaseAccess.db passes without a cast.
       this._stateStore = new SqliteCalendarSyncStateStore(ctx.db.db);
+
+      // Story 55.4 — interaction store fed alongside `participated_in` writes.
+      this._interactionRepo = new ContactInteractionRepository(ctx.db);
 
       // 3. Provider registry — Google in v1. The connector honours whatever
       //    accountId it is handed; account discovery is the resolver's job.
@@ -202,6 +210,7 @@ export class CalendarPlugin implements Plugin {
     this._resolver = null;
     this._coordinator = null;
     this._stateStore = null;
+    this._interactionRepo = null;
     this._syncServices.clear();
     this.registeredChannels = [];
     this.context = null;
@@ -246,6 +255,7 @@ export class CalendarPlugin implements Plugin {
       searchService: this.context.searchService,
       syncStateStore: this._stateStore,
       connector,
+      interactionRepo: this._interactionRepo ?? undefined,
     });
     this._syncServices.set(provider, service);
     return service;

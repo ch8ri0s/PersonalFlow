@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React, { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Users, Building2 } from 'lucide-react';
+import { Users, Building2, ShieldAlert } from 'lucide-react';
 import { useTranslation } from '../hooks';
 import { analyticsService } from '../services/AnalyticsService';
 import { useRecentEntities } from '../hooks/domain/useRecentEntities';
+import { useStaleContactsCount } from '../hooks/domain/useStaleContactsCount';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { RecentEntitiesList } from '../components/Recent/RecentEntitiesList';
@@ -33,6 +34,12 @@ export const Dashboard: React.FC = () => {
     totalContacts,
     totalCompanies,
   } = useRecentEntities(10);
+
+  // Story 55.3: live count of contacts unverified 6+ months (incl. never).
+  // On error, `count` falls back to 0 — which would read as a misleading
+  // "no stale contacts". Surface the error so the tile shows a neutral "—".
+  const { count: staleContactsCount, error: staleContactsError } =
+    useStaleContactsCount();
 
   const metrics: DashboardMetrics = {
     totalContacts,
@@ -63,6 +70,24 @@ export const Dashboard: React.FC = () => {
           label={tNavigation('companies')}
           onClick={() => navigate('/companies')}
           data-testid="stat-companies"
+        />
+        <StatCard
+          icon={<ShieldAlert className="h-6 w-6" aria-hidden="true" />}
+          value={
+            staleContactsError ? (
+              <span
+                role="img"
+                aria-label={tDashboard('unverifiedContactsUnavailable')}
+              >
+                —
+              </span>
+            ) : (
+              staleContactsCount
+            )
+          }
+          label={tDashboard('unverifiedContacts')}
+          onClick={() => navigate('/contacts?stale=1')}
+          data-testid="stat-unverified-contacts"
         />
       </div>
 

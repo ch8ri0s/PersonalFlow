@@ -27,6 +27,7 @@ import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers'
 import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
 import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
 import { registerContactIntelligenceHandlers } from './migrated/contactIntelligenceHandlers';
+import { registerRelationshipHandlers } from './migrated/relationshipHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
 // LinkedIn handlers are registered by LinkedInPlugin via PluginRegistry (Story 35.1)
@@ -65,6 +66,10 @@ import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../repositories/FieldPinRepository';
+import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
+import { JobChangeHintSuppressionRepository } from '../../repositories/JobChangeHintSuppressionRepository';
+import { JobChangeHintService } from '../../services/kg/workflows/JobChangeHintService';
+import { KgJobChangeContextReader } from '../../services/kg/workflows/email-metadata/KgJobChangeContextReader';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
 import { SurvivorshipService } from '../../services/kg/workflows/survivorship/SurvivorshipService';
 import { registerLinkedInTabHandlers } from './migrated/linkedinTabHandlers';
@@ -202,6 +207,14 @@ function registerIntelligenceHandlersGroup(
     services
   );
   registerAndLog('User handlers', factory, registerUserHandlers, services);
+  // Story 55.2 (Epic 55) — reconnect suggestions
+  // (relationship:getEngagementSuggestions).
+  registerAndLog(
+    'Relationship handlers',
+    factory,
+    registerRelationshipHandlers,
+    services
+  );
 }
 
 /**
@@ -311,10 +324,37 @@ function registerIntegrationHandlers(
     services
   );
   registerAndLog('Tag handlers', factory, registerTagHandlers, services);
+  // Story 55.4 — the Gmail tag pass also records per-contact email
+  // interactions when the interaction store is available (null before the DB
+  // is ready, matching the sharedFieldPinRepo boot-time gating above).
+  const sharedContactInteractionRepo = services.db
+    ? new ContactInteractionRepository(services.db)
+    : null;
+  // Story 55.6 — the same Gmail pass also evaluates inbound senders for a
+  // new-corporate-domain job-change mismatch and emits a `job_change` hint.
+  // Null before the DB / suggestion repo are ready (boot-time gating), matching
+  // the interaction-repo gating above.
+  const jobChangeHintService =
+    services.db && services.suggestionRepository
+      ? new JobChangeHintService({
+          contextReader: new KgJobChangeContextReader(services.db),
+          suggestionRepo: services.suggestionRepository,
+          suppression: new JobChangeHintSuppressionRepository(services.db),
+        })
+      : null;
   registerAndLog(
     'Email/calendar tag workflow handlers',
     factory,
-    registerEmailTagWorkflowHandlers,
+    (f, s) =>
+      registerEmailTagWorkflowHandlers(f, {
+        kgEntityService: s.kgEntityService,
+        kgSearchService: s.kgSearchService,
+        kgRelationshipService: s.kgRelationshipService,
+        suggestionRepository: s.suggestionRepository,
+        pluginRegistry: s.pluginRegistry,
+        contactInteractionRepository: sharedContactInteractionRepo,
+        jobChangeHintService,
+      }),
     services
   );
 

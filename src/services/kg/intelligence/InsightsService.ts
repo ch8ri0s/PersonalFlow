@@ -21,14 +21,15 @@ import { safeExecute } from '../../../utils/modernErrorHandling';
 import * as crypto from 'node:crypto';
 import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import { isCompany, isContact, isMeeting } from '../entityType';
+import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 
 export class InsightsService extends BaseService {
   private readonly observationRepo: ObservationRepository;
 
   constructor(
     db: IDatabaseAccess,
-    private entityService: any, // Will be injected
-    private searchService: any // Will be injected
+    private readonly entityService: any, // Will be injected
+    private readonly searchService: any // Will be injected
   ) {
     super('InsightsService', db as any);
     this.observationRepo = new ObservationRepository(db);
@@ -72,7 +73,13 @@ export class InsightsService extends BaseService {
 
         // Generate general insights
         this.generateDataCompletenessInsight(entity_id, entity, insights);
-        this.generateOutdatedInfoInsight(entity_id, entity, insights);
+
+        // Story 55.3: verification-staleness is a CONTACT concept — only
+        // contacts carry `last_verified_at`. Companies/meetings would all
+        // wrongly emit "never verified", so gate on the contact predicate.
+        if (isContact(entity)) {
+          this.generateOutdatedInfoInsight(entity_id, entity, insights);
+        }
 
         return insights;
       },
@@ -373,30 +380,64 @@ export class InsightsService extends BaseService {
   }
 
   /**
-   * Generate outdated information insights
+   * Generate outdated (unverified) information insights.
+   *
+   * Story 55.3: keyed off `last_verified_at` (verification recency), NOT
+   * `updated_at` ("last touched" — reset by any edit). A contact edited
+   * recently but verified long ago (or never) still flags. Called only for
+   * contacts (gated at the call site). Uses the SHARED cutoff
+   * (`stalenessCutoffIso`) so this insight agrees exactly with the filter/tile.
+   *
+   * A brand-new never-verified contact is NOT flagged: it only becomes
+   * "overdue" once it has existed past the staleness window without
+   * verification (guards against spamming an insight on every fresh contact).
    */
   private generateOutdatedInfoInsight(
     entity_id: string,
     entity: any,
     insights: InsightGeneration[]
   ): void {
-    if (!entity.updated_at) return;
+    const cutoffMs = new Date(stalenessCutoffIso(new Date())).getTime();
 
-    const daysSinceUpdate = Math.floor(
-      (Date.now() - new Date(entity.updated_at).getTime()) /
-        (1000 * 60 * 60 * 24)
-    );
-
-    if (daysSinceUpdate > 365) {
+    // Never verified. Only flag once the contact is older than the staleness
+    // window — a contact created within the window is not overdue yet.
+    if (!entity.last_verified_at) {
+      const createdMs = entity.created_at
+        ? new Date(entity.created_at).getTime()
+        : Number.NaN;
+      if (!Number.isNaN(createdMs) && createdMs >= cutoffMs) {
+        return; // brand-new contact — not stale yet
+      }
       insights.push({
         entity_id,
         insight_type: 'anomaly',
-        description: `Information not updated for ${daysSinceUpdate} days`,
+        description: 'Information has never been verified',
         confidence: 1.0,
-        evidence: [{ last_updated: entity.updated_at }],
+        evidence: [{ last_verified: null }],
         actionable: true,
         recommendations: [
-          'Review and update contact information',
+          'Review and verify contact information',
+          'Verify current employment status',
+        ],
+      });
+      return;
+    }
+
+    const verifiedMs = new Date(entity.last_verified_at).getTime();
+
+    if (verifiedMs < cutoffMs) {
+      const daysSinceVerified = Math.floor(
+        (Date.now() - verifiedMs) / (1000 * 60 * 60 * 24)
+      );
+      insights.push({
+        entity_id,
+        insight_type: 'anomaly',
+        description: `Information not verified for ${daysSinceVerified} days`,
+        confidence: 1.0,
+        evidence: [{ last_verified: entity.last_verified_at }],
+        actionable: true,
+        recommendations: [
+          'Review and verify contact information',
           'Verify current employment status',
         ],
       });

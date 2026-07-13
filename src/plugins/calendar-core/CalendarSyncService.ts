@@ -36,6 +36,8 @@ import {
   MEETING_ATTENDED_BY_RELATION,
   type MeetingProperties,
 } from './meetingEntity';
+import type { InteractionRecorderLike } from '../../repositories/ContactInteractionRepository.types';
+import { logger } from '../../utils/logger';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -47,6 +49,13 @@ export interface CalendarSyncServiceDeps {
   searchService: SearchService;
   syncStateStore: CalendarSyncStateStore;
   connector: ICalendarConnector;
+  /**
+   * Story 55.4 — optional interaction store. When present, each linked
+   * attendee-contact records a `('calendar','meeting')` interaction alongside
+   * (and independent of) the existing `participated_in` relation write. Absent
+   * in pre-55.4 wiring, leaving the relation-only behavior unchanged.
+   */
+  interactionRepo?: InteractionRecorderLike;
 }
 
 export interface SyncCalendarOptions {
@@ -224,6 +233,46 @@ export class CalendarSyncService {
         source: meetingInput.source,
       });
       outcome.attendeesLinked += 1;
+    }
+
+    this.recordAttendeeInteractions(event, linkResult.linked);
+  }
+
+  /**
+   * Story 55.4 — record a `('calendar','meeting')` interaction per linked
+   * attendee-contact, reusing the attendee-link results already computed for
+   * `participated_in`. Intentionally independent of that relation's idempotency
+   * guard: interactions dedup on `(contact_id, source, source_ref)` via
+   * ON CONFLICT DO NOTHING, so every linked attendee is recorded on every pass
+   * and re-syncs are no-ops — even for attendees whose relation already
+   * existed. `event.startAt` is the meeting timestamp; `event.externalId` the
+   * stable idempotency ref. No-op when no interaction store is wired.
+   */
+  private recordAttendeeInteractions(
+    event: CalendarEvent,
+    linked: Array<{ contactEntityId: string }>
+  ): void {
+    const repo = this.deps.interactionRepo;
+    if (!repo) return;
+    for (const link of linked) {
+      // Best-effort enrichment folded into the primary calendar pass: a
+      // transient DB error recording ONE interaction must not abort the
+      // remaining attendees/events. Log and continue.
+      try {
+        repo.recordInteraction({
+          contact_id: link.contactEntityId,
+          source: 'calendar',
+          interaction_type: 'meeting',
+          occurred_at: event.startAt,
+          source_ref: event.externalId,
+        });
+      } catch (error) {
+        logger.warn('CalendarSyncService: interaction recording failed', {
+          externalId: event.externalId,
+          contactId: link.contactEntityId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 

@@ -74,7 +74,8 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         deleted_at DATETIME,
         created_by TEXT,
-        updated_by TEXT
+        updated_by TEXT,
+        last_verified_at DATETIME
       );
 
       CREATE INDEX idx_entities_type ON entities(type);
@@ -1399,6 +1400,97 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
         expect(facade).toHaveProperty(method);
         expect(typeof (facade as any)[method]).toBe('function');
       }
+    });
+  });
+
+  // ==================== STORY 55.1: last_verified_at INDEPENDENCE ====================
+
+  describe('markVerified — last_verified_at independence (Story 55.1 AC6)', () => {
+    function readTimestamps(id: string): {
+      updated_at: string | null;
+      last_verified_at: string | null;
+    } {
+      return db
+        .prepare(
+          `SELECT updated_at, last_verified_at FROM entities WHERE id = ?`
+        )
+        .get(id) as {
+        updated_at: string | null;
+        last_verified_at: string | null;
+      };
+    }
+
+    it('a generic property update does NOT touch last_verified_at', async () => {
+      const created = await facade.createEntity('Contact', {
+        first_name: 'Ada',
+        last_name: 'Lovelace',
+      });
+      expect(created.success).toBe(true);
+      const id = created.data!.id;
+
+      expect(readTimestamps(id).last_verified_at).toBeNull();
+
+      const updated = await facade.updateEntity(id, {
+        properties: { first_name: 'Ada', last_name: 'Byron' },
+      });
+      expect(updated.success).toBe(true);
+
+      // The whole point of the epic: editing a field is "last touched",
+      // never "last verified".
+      expect(readTimestamps(id).last_verified_at).toBeNull();
+    });
+
+    it('markVerified sets last_verified_at without bumping updated_at', async () => {
+      const created = await facade.createEntity('Contact', {
+        first_name: 'Grace',
+        last_name: 'Hopper',
+      });
+      const id = created.data!.id;
+
+      const beforeVerify = readTimestamps(id);
+      expect(beforeVerify.last_verified_at).toBeNull();
+
+      const at = '2026-07-12T09:00:00.000Z';
+      const result = await facade.markVerified(id, at);
+      expect(result.success).toBe(true);
+      expect(result.data?.lastVerifiedAt).toBe(at);
+
+      const afterVerify = readTimestamps(id);
+      // last_verified_at moved to the verification time...
+      expect(afterVerify.last_verified_at).toBe(at);
+      // ...and updated_at stayed exactly where it was (verify is not an edit).
+      expect(afterVerify.updated_at).toBe(beforeVerify.updated_at);
+    });
+
+    it('the two timestamps can hold different values on the same row', async () => {
+      const created = await facade.createEntity('Contact', {
+        first_name: 'Katherine',
+        last_name: 'Johnson',
+      });
+      const id = created.data!.id;
+
+      // Edit a field (moves updated_at, not last_verified_at)...
+      await facade.updateEntity(id, {
+        properties: { first_name: 'Katherine', last_name: 'Goble' },
+      });
+      const afterEdit = readTimestamps(id);
+
+      // ...then verify at a distinct timestamp.
+      const verifyAt = '2027-01-01T00:00:00.000Z';
+      await facade.markVerified(id, verifyAt);
+      const afterVerify = readTimestamps(id);
+
+      expect(afterVerify.updated_at).toBe(afterEdit.updated_at);
+      expect(afterVerify.last_verified_at).toBe(verifyAt);
+      expect(afterVerify.last_verified_at).not.toBe(afterVerify.updated_at);
+    });
+
+    it('markVerified on a missing entity returns ENTITY_NOT_FOUND', async () => {
+      const result = await facade.markVerified(
+        '00000000-0000-0000-0000-000000000000'
+      );
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('ENTITY_NOT_FOUND');
     });
   });
 });

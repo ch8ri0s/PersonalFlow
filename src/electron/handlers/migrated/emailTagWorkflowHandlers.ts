@@ -31,6 +31,21 @@ export interface EmailTagWorkflowHandlerServices {
   kgSearchService: EmailMetadataRunnerServices['search'] | null;
   kgRelationshipService: EmailMetadataRunnerServices['relations'] | null;
   suggestionRepository: EmailMetadataRunnerServices['suggestionRepo'] | null;
+  /**
+   * Story 55.4 — interaction store fed by the same Gmail pass. Null before the
+   * DB is ready (boot-time gating); the runner then records tags only.
+   */
+  contactInteractionRepository?: NonNullable<
+    EmailMetadataRunnerServices['interactionRepo']
+  > | null;
+  /**
+   * Story 55.6 — inbound-only job-change hint evaluator fed by the same Gmail
+   * pass. Null before the DB is ready (boot-time gating); the runner then runs
+   * tags/interactions only.
+   */
+  jobChangeHintService?: NonNullable<
+    EmailMetadataRunnerServices['jobChangeHintService']
+  > | null;
   pluginRegistry: {
     getPlugin(
       name: string
@@ -81,7 +96,7 @@ async function runGmail(
   limit?: number
 ): Promise<RunStats> {
   const entry = services.pluginRegistry?.getPlugin('gmail');
-  if (!entry || entry.status !== 'loaded') return zeroStats();
+  if (entry?.status !== 'loaded') return zeroStats();
   if (!isEmailHeaderEmitter(entry.plugin)) return zeroStats();
   const envelopes = entry.plugin.emitHeaders(limit ? { limit } : undefined);
   return runner.run(envelopes);
@@ -115,6 +130,8 @@ export function registerEmailTagWorkflowHandlers(
           search: kgSearchService,
           relations: kgRelationshipService,
           suggestionRepo: services.suggestionRepository,
+          interactionRepo: services.contactInteractionRepository ?? undefined,
+          jobChangeHintService: services.jobChangeHintService ?? undefined,
         },
         {
           confidenceFloor: params.confidenceFloor,

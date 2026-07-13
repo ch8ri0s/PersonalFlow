@@ -58,17 +58,17 @@ import { EntityRepository } from '../../repositories/EntityRepository';
  */
 
 export class EntityServiceFacade extends BaseService implements EntityService {
-  private entityRepository: EntityRepository;
+  private readonly entityRepository: EntityRepository;
   private readonly entityEventEmitter: EntityEventEmitter;
 
   // eslint-disable-next-line max-params -- Facade pattern requires multiple specialized services
   constructor(
     db: IDatabaseAccess,
-    private entityCRUD: EntityCRUDFacade,
-    private entityBatch: EntityBatchService,
-    private entityQuery: EntityQueryBuilder,
-    private entityCache: EntityCacheService,
-    private contactList: ContactListService,
+    private readonly entityCRUD: EntityCRUDFacade,
+    private readonly entityBatch: EntityBatchService,
+    private readonly entityQuery: EntityQueryBuilder,
+    private readonly entityCache: EntityCacheService,
+    private readonly contactList: ContactListService,
     private readonly entityValidation: EntityValidationService,
     entityEventEmitter: EntityEventEmitter = new EntityEventEmitter()
   ) {
@@ -266,6 +266,29 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     }
 
     return result;
+  }
+
+  /**
+   * Story 55.1: mark an entity verified — stamp `last_verified_at = at`
+   * (defaults to now) via the dedicated write path, leaving `updated_at`
+   * untouched. Used by explicit "mark verified" actions and by the LinkedIn
+   * embedded-tab/capture apply paths. Does NOT emit an edit event or write an
+   * audit observation of an edit — verification is not a field change.
+   */
+  async markVerified(
+    id: string,
+    at?: string
+  ): Promise<ServiceResult<{ lastVerifiedAt: string }>> {
+    const when = at ?? new Date().toISOString();
+    const changed = this.entityCRUD.markVerified(id, when);
+    if (!changed) {
+      return {
+        success: false,
+        error: `Entity ${id} not found`,
+        code: 'ENTITY_NOT_FOUND',
+      };
+    }
+    return { success: true, data: { lastVerifiedAt: when } };
   }
 
   async deleteEntity(

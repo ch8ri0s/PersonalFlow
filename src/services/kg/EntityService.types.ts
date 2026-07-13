@@ -147,6 +147,14 @@ export interface EntityService {
     data: EntityUpdateData;
     userId?: string;
   }): Promise<ServiceResult<Entity>>;
+  /**
+   * Story 55.1: stamp `last_verified_at` (defaults to now) via the dedicated
+   * verify write path, independent of `updated_at`.
+   */
+  markVerified(
+    id: string,
+    at?: string
+  ): Promise<ServiceResult<{ lastVerifiedAt: string }>>;
   deleteEntity(
     id: string,
     userId?: string

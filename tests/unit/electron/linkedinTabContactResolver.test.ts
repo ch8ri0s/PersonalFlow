@@ -12,6 +12,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   CONTACT_NOT_FOUND,
+  readCurrentEmployment,
   resolveLinkedInNavigationTarget,
   type LinkedInTabResolverDeps,
 } from '../../../src/electron/services/linkedinTabContactResolver';
@@ -181,6 +182,61 @@ describe('resolveLinkedInNavigationTarget', () => {
 
   it('exports the contact-not-found error code', () => {
     expect(CONTACT_NOT_FOUND).toBe('LINKEDIN_TAB_CONTACT_NOT_FOUND');
+  });
+
+  describe('readCurrentEmployment — tiebreak (Story 56.1)', () => {
+    it('picks the works_at row with the newer properties.start_date', async () => {
+      // Two ACTIVE works_at relations (rare but valid). The tiebreak key is now
+      // derived from properties.$.start_date — NOT the dropped valid_from
+      // column — so the row started in 2023 must win over the 2019 row.
+      const relations = [
+        {
+          id: 'rel-old',
+          from_entity_id: 'contact-1',
+          to_entity_id: 'co-old',
+          relation_type: 'works_at',
+          is_current: true,
+          created_at: '2024-01-01T00:00:00Z',
+          properties: { start_date: '2019-03-01', job_title: 'Old Role' },
+        },
+        {
+          id: 'rel-new',
+          from_entity_id: 'contact-1',
+          to_entity_id: 'co-new',
+          relation_type: 'works_at',
+          is_current: true,
+          created_at: '2020-01-01T00:00:00Z',
+          properties: { start_date: '2023-08-15', job_title: 'New Role' },
+        },
+      ];
+
+      const deps = {
+        entityService: {
+          async getEntity(id: string) {
+            const names: Record<string, string> = {
+              'co-old': 'Old Company',
+              'co-new': 'New Company',
+            };
+            return {
+              success: true,
+              data: { id, name: names[id], properties: { name: names[id] } },
+            } as never;
+          },
+        },
+        relationService: {
+          async queryRelations() {
+            return { success: true, data: relations } as never;
+          },
+        },
+      };
+
+      const result = await readCurrentEmployment('contact-1', deps);
+      expect(result).toEqual({
+        relationId: 'rel-new',
+        company: { id: 'co-new', name: 'New Company' },
+        jobTitle: 'New Role',
+      });
+    });
   });
 
   describe('with forceSearch: true', () => {

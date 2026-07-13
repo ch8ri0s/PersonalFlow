@@ -25,7 +25,6 @@ export class SearchQueryBuilder {
     'name',
     'type',
     'id',
-    'valid_from',
     'rank',
     'similarity',
     'depth',
@@ -33,10 +32,10 @@ export class SearchQueryBuilder {
 
   private static readonly VALID_ALIASES = new Set(['e', 'r', 'fts', 'o', 'n']);
 
-  private whereClauses: WhereClause[] = [];
+  private readonly whereClauses: WhereClause[] = [];
   private baseQuery: string = '';
   private orderBy: string = '';
-  private orderByParams: any[] = [];
+  private readonly orderByParams: any[] = [];
   private limitValue: number | null = null;
   private offsetValue: number | null = null;
 
@@ -302,11 +301,14 @@ export class SearchQueryBuilder {
   }
 
   buildEntityHistoryQuery(entityId: string): SearchQuery {
+    // Ordered by created_at, not the dropped `valid_from` column (Story 56.1 /
+    // ADR-015 removed the dead entities.valid_from). `created_at` is the honest
+    // row-birth timestamp used elsewhere for temporal ordering.
     const sql = `
       SELECT *
       FROM entities
       WHERE id = ?
-      ORDER BY valid_from DESC
+      ORDER BY created_at DESC
     `;
     return { sql, params: [entityId] };
   }

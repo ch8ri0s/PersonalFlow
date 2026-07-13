@@ -39,7 +39,7 @@ export interface BatchDeleteResult {
 }
 
 export class EntityBatchService extends BaseDatabaseService {
-  private validationService: ValidationService;
+  private readonly validationService: ValidationService;
   private readonly entityEventEmitter: EntityEventEmitter;
   /**
    * Cheap, absence-tolerant handle used only to keep vec_entities.is_current
@@ -430,7 +430,7 @@ export class EntityBatchService extends BaseDatabaseService {
           embedding: row.embedding,
           confidence: row.confidence,
           source: row.source,
-          valid_from: row.valid_from,
+          // valid_from column dropped by migration 20260712000000 (Story 56.1).
           valid_to: row.valid_to,
           is_current: row.is_current,
           created_at: row.created_at,

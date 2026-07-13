@@ -51,6 +51,12 @@ export interface Relation {
   source?: string;
 
   // Temporal
+  /**
+   * @deprecated Column dropped by migration 20260712000000 (Story 56.1 /
+   * ADR-015) — always `undefined`. Kept on the type only because several
+   * legacy row mappers still assign it; do not read it. Employment start
+   * lives in `properties.start_date` (see `works_at_start_date`).
+   */
   valid_from?: Date;
   valid_to?: Date;
   is_current?: boolean;

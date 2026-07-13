@@ -54,6 +54,11 @@ export interface Entity {
   encryption_key_id?: string;
 
   // Temporal
+  /**
+   * @deprecated Column dropped by migration 20260712000000 (Story 56.1 /
+   * ADR-015) — always `undefined`. Kept on the type only because several
+   * legacy row mappers still assign it; do not read it.
+   */
   valid_from?: string;
   valid_to?: string;
   is_current: number;

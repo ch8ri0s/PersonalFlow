@@ -55,12 +55,22 @@ const KNOWN_PIERCED_FILES: ReadonlyArray<string> = [
   'CompanyDeduplicationStrategy.test.ts',
   'ContactDeduplicationStrategy.helper.test.ts',
   'ContactDeduplicationStrategy.test.ts',
+  // Baseline-sync (Epic 52 landings on dev): these facade-piercing test
+  // files arrived with Stories 52.3 (FellegiSunterMatcher), 52.4
+  // (UnifiedDedupMatcher), 52.7 (HistoricalDedupSweep) and PR 620
+  // (thresholdSingleSource) without the allowlist being updated. They are
+  // pre-existing violations to shrink later, not new ones — the gate still
+  // fails on any further additions.
+  'HistoricalDedupSweep.test.ts',
   'orchestration/BlockingService.test.ts',
   'orchestration/ClusteringService.test.ts',
   'orchestration/ComparisonService.test.ts',
   'orchestration/DeduplicationOrchestrator.test.ts',
   'orchestration/MatchingService.test.ts',
   'orchestration/PreprocessingService.test.ts',
+  'scoring/FellegiSunterMatcher.test.ts',
+  'scoring/UnifiedDedupMatcher.test.ts',
+  'thresholdSingleSource.test.ts',
 ];
 
 function fileImportsForbidden(filePath: string): boolean {

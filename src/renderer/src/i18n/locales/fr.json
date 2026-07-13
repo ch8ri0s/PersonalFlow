@@ -211,6 +211,16 @@
   "suggestions": {
     "title": "Suggestions IA",
     "description": "Examinez et approuvez les entités extraites par l'IA avant de les ajouter à votre Knowledge Graph",
+    "reconnect": {
+      "title": "Reprendre contact avec {{name}}",
+      "description": "Cela fait {{days}} jours depuis votre dernier contact avec {{name}}."
+    },
+    "action": {
+      "email": "Envoyer un e-mail de suivi",
+      "phone": "Passer un appel",
+      "linkedin": "Envoyer un message sur LinkedIn",
+      "meeting": "Planifier une réunion"
+    },
     "inbox": "Boîte de suggestions",
     "scanForTags": "Rechercher des tags",
     "scanningForTags": "Analyse…",

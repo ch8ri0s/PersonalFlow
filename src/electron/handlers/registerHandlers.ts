@@ -27,6 +27,7 @@ import { registerMergeWorkflowHandlers } from './migrated/mergeWorkflowHandlers'
 import { registerImportWorkflowHandlers } from './migrated/importWorkflowHandlers';
 import { registerIntelligenceHandlers } from './migrated/intelligenceHandlers';
 import { registerContactIntelligenceHandlers } from './migrated/contactIntelligenceHandlers';
+import { registerRelationshipHandlers } from './migrated/relationshipHandlers';
 import { registerUserHandlers } from './migrated/userHandlers';
 import { registerAnalyticsHandlers } from './migrated/analyticsHandlers';
 // LinkedIn handlers are registered by LinkedInPlugin via PluginRegistry (Story 35.1)
@@ -202,6 +203,14 @@ function registerIntelligenceHandlersGroup(
     services
   );
   registerAndLog('User handlers', factory, registerUserHandlers, services);
+  // Story 55.2 (Epic 55) — reconnect suggestions
+  // (relationship:getEngagementSuggestions).
+  registerAndLog(
+    'Relationship handlers',
+    factory,
+    registerRelationshipHandlers,
+    services
+  );
 }
 
 /**

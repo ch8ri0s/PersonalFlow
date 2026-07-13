@@ -50,29 +50,43 @@ export interface ConnectionRecommendation {
 }
 
 /**
- * Engagement suggestion data
+ * Engagement suggestion data.
+ *
+ * camelCase — the backend emits snake_case, and `relationshipClient` applies the
+ * standard camelCase response transform (Story 55.2, app-wide convention). No
+ * localized prose: the backend supplies i18n keys + params (`titleKey`,
+ * `descriptionKey`, `descriptionParams`, `actionKey`) and the renderer
+ * localizes them via `useTranslation()`.
  */
 export interface EngagementSuggestion {
   id: string;
-  contact_id: string;
-  contact_name: string;
-  suggestion_type:
+  contactId: string;
+  contactName: string | null;
+  suggestionType:
     | 'follow_up'
     | 'reconnect'
     | 'introduction'
     | 'event_invite'
     | 'content_share';
   urgency: 'high' | 'medium' | 'low';
-  title: string;
-  description: string;
+  /** i18n key for the title; interpolate with {@link descriptionParams}. */
+  titleKey: string;
+  /** i18n key for the body. */
+  descriptionKey: string;
+  /** Interpolation params shared by the title/description keys. */
+  descriptionParams: { name: string | null; days: number };
   context: {
-    last_interaction?: string;
-    days_since_contact?: number;
-    trigger_event?: string;
-    relevant_content?: string;
+    /** Actual last interaction timestamp (ISO); null when never interacted. */
+    lastInteraction?: string | null;
+    daysSinceContact?: number;
+    /** Which signal drove the score ('verification' | 'interaction'). */
+    recencySource?: 'verification' | 'interaction';
+    triggerEvent?: string;
+    relevantContent?: string;
   };
-  recommended_actions: Array<{
-    action: string;
+  recommendedActions: Array<{
+    /** i18n key for the action label. */
+    actionKey: string;
     channel: 'email' | 'phone' | 'linkedin' | 'meeting';
     template?: string;
   }>;

@@ -320,6 +320,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "navigation:getRecent",
   "navigation:removeEntry",
   "navigation:trackVisit",
+  "relationship:getEngagementSuggestions",
   "suggestion:approve",
   "suggestion:auditHistory",
   "suggestion:blockedEmails",

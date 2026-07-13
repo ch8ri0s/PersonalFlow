@@ -7,20 +7,30 @@
  * forks a new relation-insert path.
  *
  * Rules:
- *  - ENDED positions only. An `is_current` experience is SKIPPED here — the
- *    single current role stays governed by the existing rotation machinery, so
- *    backfill never creates a second current `works_at` (AC6).
+ *  - ENDED positions become dated historical `works_at`. An `is_current`
+ *    experience is RECONCILED, not skipped (AC6): if it names a different
+ *    current employer than the graph already has, the canonical writer's
+ *    rotation (`closePreviousEmployment`) runs so exactly one current
+ *    `works_at` remains; if it already matches the current employer it is a
+ *    no-op skip (idempotent).
  *  - Company + overlapping-period dedupe (AC2): same company + overlap → skip
  *    (idempotency, AC5); different company + overlapping window → a conflict
  *    card in the existing Review Inbox, never an overwrite (AC4).
  *  - Provenance on every created relation (AC3): source + confidence + an
  *    observation, reusing the diff/apply observation shape.
- *  - The whole per-contact backfill runs in ONE transaction (AC5 atomicity).
+ *  - Persistence is PER-WRITE, not one enclosing transaction. Production wires
+ *    no `transactionManager` (see IntelligenceServiceFacade): each
+ *    company-resolve + `works_at` write is individually atomic (the writer
+ *    holds the TransactionManager), and the whole run is idempotent-retry-safe
+ *    — a re-run dedupes already-written stints (AC5) rather than relying on
+ *    all-or-nothing rollback. A `transactionManager` may be injected (tests) to
+ *    wrap the run, but that is optional wiring, not the production path.
  */
 import { randomUUID } from 'node:crypto';
 import {
   normalizeExperienceDate,
   toStorableDate,
+  coarsenStoredDate,
 } from './experienceDateNormalizer';
 import type { Period } from './employmentOverlap';
 import {
@@ -137,7 +147,16 @@ export const BACKFILL_SOURCE_CONTEXT = 'career_history_backfill';
 const OBSERVATION_TYPE = 'career_history_backfilled';
 const OBSERVATION_CATEGORY = 'integration';
 
-/** Read a works_at relation's period, honoring both JSON date vocabularies. */
+/**
+ * Read a works_at relation's period, honoring both JSON date vocabularies.
+ *
+ * Stored dates are full-ISO (the writer padded year/month-only backfill dates to
+ * day precision for the validator). `coarsenStoredDate` recovers the coarse
+ * granularity they were padded from so a re-extracted year-only candidate
+ * dedupes against them on re-apply (AC5) instead of duplicating — see
+ * {@link coarsenStoredDate} for why plain normalization collapses "2019" →
+ * "2019-01" and breaks the round-trip.
+ */
 function relationPeriod(
   props: Record<string, unknown> | null | undefined
 ): Period {
@@ -145,8 +164,8 @@ function relationPeriod(
   const start = (p.start_date ?? p.valid_from) as string | undefined;
   const end = (p.end_date ?? p.valid_to) as string | undefined;
   return {
-    start: normalizeExperienceDate(start),
-    end: normalizeExperienceDate(end),
+    start: coarsenStoredDate(start, 'start'),
+    end: coarsenStoredDate(end, 'end'),
   };
 }
 
@@ -181,16 +200,17 @@ export class CareerHistoryBackfillService {
     const existing = await this.loadExistingEmployment(contactId);
 
     for (const exp of profile.experiences) {
-      if (exp.is_current === true) {
-        // Current role stays with the existing rotation machinery (AC6).
-        result.skippedCurrent++;
-        continue;
-      }
       if (!exp.company || exp.company.trim().length === 0) {
         result.skippedNoCompany++;
         continue;
       }
 
+      // Eager company resolution — BEFORE classification, so a conflicted /
+      // rejected / current experience still persists (or reuses) the Company
+      // entity. Intentional side effect (review): company names are deduped and
+      // cheap to create, and a conflict card's evidence needs the resolved
+      // company id/name. Not a leak — do not "optimize" this to only run on the
+      // create path.
       const company =
         await this.deps.companyRelationManager.findOrCreateCompany(
           exp.company,
@@ -202,68 +222,163 @@ export class CareerHistoryBackfillService {
         continue;
       }
 
-      const period: Period = {
-        start: normalizeExperienceDate(exp.start_date),
-        end: normalizeExperienceDate(exp.end_date),
-      };
-      const classification = classifyEmployment(
-        { companyId: company.id, period },
-        existing
-      );
-
-      if (classification.kind === 'identical') {
-        result.skipped++;
-        continue;
-      }
-
-      if (classification.kind === 'conflict') {
-        await this.queueConflict({
+      if (exp.is_current === true) {
+        await this.reconcileCurrentExperience(
           contactId,
           exp,
           company,
-          period,
-          conflictsWith: classification.conflictsWith,
+          existing,
           options,
-        });
-        result.conflicts++;
+          result
+        );
         continue;
       }
 
-      // new → create the ended historical relation + provenance.
-      const created =
-        await this.deps.companyRelationManager.createWorksAtRelation(
-          { id: contactId },
-          { id: company.id },
-          {
-            jobTitle: exp.title,
-            // Pad the comparison-form date to full YYYY-MM-DD for persistence:
-            // the relation validator rejects "2020"/"2020-06", so a year/
-            // month-only backfill would silently never write. null (dateless)
-            // stays null → NULL start (review D2). Start pads to the period's
-            // first day, end to its last (review follow-up: validation blocker).
-            startDate: toStorableDate(period.start, 'start'),
-            endDate: toStorableDate(period.end, 'end') ?? undefined,
-            isCurrent: false,
-            userId: options.userId,
-            // Relation-level provenance (review D3).
-            source: options.source,
-            confidence: options.confidence,
-          }
-        );
-      this.writeProvenance(contactId, exp, company, options);
-      // Track the new relation so later experiences dedupe against it. Use the
-      // real created id when available (review P5 — no synthetic `pending-*` id
-      // leaks into a conflict payload).
-      existing.push({
-        relationId: created?.id ?? '',
-        companyId: company.id,
-        companyName: company.name ?? exp.company,
-        period,
-      });
-      result.created++;
+      await this.applyEndedExperience(
+        contactId,
+        exp,
+        company,
+        existing,
+        options,
+        result
+      );
     }
 
     return result;
+  }
+
+  /**
+   * ENDED experience → dedupe / conflict / create the dated historical
+   * `works_at` (+ provenance). A null writer result is a FAILED write (review):
+   * do not write provenance, count it created, or push a phantom dedup entry.
+   */
+  // eslint-disable-next-line max-params
+  private async applyEndedExperience(
+    contactId: string,
+    exp: BackfillExperience,
+    company: CompanyEntity,
+    existing: ExistingEmployment[],
+    options: BackfillOptions,
+    result: BackfillResult
+  ): Promise<void> {
+    const period: Period = {
+      start: normalizeExperienceDate(exp.start_date),
+      end: normalizeExperienceDate(exp.end_date),
+    };
+    const classification = classifyEmployment(
+      { companyId: company.id, period },
+      existing
+    );
+
+    if (classification.kind === 'identical') {
+      result.skipped++;
+      return;
+    }
+    if (classification.kind === 'conflict') {
+      await this.queueConflict({
+        contactId,
+        exp,
+        company,
+        period,
+        conflictsWith: classification.conflictsWith,
+        options,
+      });
+      result.conflicts++;
+      return;
+    }
+
+    const created =
+      await this.deps.companyRelationManager.createWorksAtRelation(
+        { id: contactId },
+        { id: company.id },
+        {
+          jobTitle: exp.title,
+          // Pad the comparison-form date to full YYYY-MM-DD for persistence:
+          // the relation validator rejects "2020"/"2020-06", so a year/
+          // month-only backfill would silently never write. null (dateless)
+          // stays null → NULL start (review D2). Start pads to the period's
+          // first day, end to its last (review follow-up: validation blocker).
+          startDate: toStorableDate(period.start, 'start'),
+          endDate: toStorableDate(period.end, 'end') ?? undefined,
+          isCurrent: false,
+          userId: options.userId,
+          // Relation-level provenance (review D3).
+          source: options.source,
+          confidence: options.confidence,
+        }
+      );
+    if (!created) {
+      // Failed write — surface it as a non-creation, never a silent success.
+      result.skipped++;
+      return;
+    }
+    this.writeProvenance(contactId, exp, company, options);
+    // Track the new relation so later experiences dedupe against it. Use the
+    // real created id when available (review P5 — no synthetic `pending-*` id
+    // leaks into a conflict payload).
+    existing.push({
+      relationId: created.id ?? '',
+      companyId: company.id,
+      companyName: company.name ?? exp.company,
+      period,
+    });
+    result.created++;
+  }
+
+  /**
+   * CURRENT experience (AC6) → reconcile the single current employer by
+   * rotation instead of skipping. If the graph's current employer is already
+   * this company, it is a no-op skip (idempotent). Otherwise the canonical
+   * writer creates an `is_current` `works_at`, whose `closePreviousEmployment`
+   * ends any prior current role — so exactly one current relation remains.
+   */
+  // eslint-disable-next-line max-params
+  private async reconcileCurrentExperience(
+    contactId: string,
+    exp: BackfillExperience,
+    company: CompanyEntity,
+    existing: ExistingEmployment[],
+    options: BackfillOptions,
+    result: BackfillResult
+  ): Promise<void> {
+    if (existing.some((e) => e.isCurrent && e.companyId === company.id)) {
+      // Already the current employer for this company — genuine skip.
+      result.skippedCurrent++;
+      return;
+    }
+    const created =
+      await this.deps.companyRelationManager.createWorksAtRelation(
+        { id: contactId },
+        { id: company.id },
+        {
+          jobTitle: exp.title,
+          startDate: toStorableDate(
+            normalizeExperienceDate(exp.start_date),
+            'start'
+          ),
+          isCurrent: true,
+          userId: options.userId,
+          source: options.source,
+          confidence: options.confidence,
+        }
+      );
+    if (!created) {
+      // Failed write — not a genuine skip; do not claim provenance/creation.
+      result.skipped++;
+      return;
+    }
+    this.writeProvenance(contactId, exp, company, options);
+    // The writer rotated any prior current role to ended; mirror that in-memory
+    // so a later experience in this run sees exactly one current employer.
+    for (const e of existing) e.isCurrent = false;
+    existing.push({
+      relationId: created.id ?? '',
+      companyId: company.id,
+      companyName: company.name ?? exp.company,
+      period: { start: normalizeExperienceDate(exp.start_date), end: null },
+      isCurrent: true,
+    });
+    result.created++;
   }
 
   private async loadExistingEmployment(
@@ -284,6 +399,7 @@ export class CareerHistoryBackfillService {
         companyId: r.to_entity_id,
         companyName: await this.resolveCompanyName(r.to_entity_id),
         period: relationPeriod(r.properties),
+        isCurrent: r.properties?.is_current === true,
       }))
     );
   }
@@ -335,17 +451,17 @@ export class CareerHistoryBackfillService {
     options: BackfillOptions;
   }): Promise<void> {
     const { contactId, exp, company, period, conflictsWith, options } = args;
-    // Idempotency (AC5): don't re-queue an already-pending/deferred conflict for
-    // the same contact + company + period. NOTE (review P1): do NOT pass
-    // `entityId` — the repo compiles it to `json_extract(payload,'$.entity_id')`,
-    // a key this payload does not have (it uses `contact_id`), so the filter
-    // would match zero rows and every re-apply would duplicate the card. Scan by
-    // sourceContext and match `contact_id` in JS below instead.
+    // Idempotency (AC5): don't re-queue a conflict already decided or waiting for
+    // the same contact + company + period. The payload now carries `entity_id`
+    // (review P1), so the repo can compile `entityId` to
+    // `json_extract(payload,'$.entity_id')` and scope the scan to THIS contact in
+    // SQL — no global page cap needed. `rejected` is included (review) so a
+    // user's decline is not silently re-created on the next enrichment run.
     const existingCards = await this.deps.suggestionRepo.findWithOptions({
-      status: ['pending', 'deferred'],
+      status: ['pending', 'deferred', 'rejected'],
       suggestionType: 'relationship',
       sourceContext: BACKFILL_SOURCE_CONTEXT,
-      limit: 200,
+      entityId: contactId,
     });
     const already = existingCards.some((card) => {
       const payload =
@@ -354,7 +470,7 @@ export class CareerHistoryBackfillService {
           : card.payload;
       return (
         payload.kind === EMPLOYMENT_CONFLICT_KIND &&
-        payload.contact_id === contactId &&
+        (payload.entity_id === contactId || payload.contact_id === contactId) &&
         payload.extracted_company_id === company.id &&
         payload.period_start === period.start &&
         payload.period_end === period.end
@@ -368,6 +484,9 @@ export class CareerHistoryBackfillService {
       sourceContext: BACKFILL_SOURCE_CONTEXT,
       payload: {
         kind: EMPLOYMENT_CONFLICT_KIND,
+        // Per-contact filter key (review P1): the repo's `entityId` option
+        // reads `$.entity_id`. `contact_id` is kept for existing readers.
+        entity_id: contactId,
         contact_id: contactId,
         extracted_company_id: company.id,
         extracted_company_name: company.name ?? exp.company,

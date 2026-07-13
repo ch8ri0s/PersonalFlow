@@ -114,6 +114,21 @@ export interface IntelligenceOperations {
 
   // Natural language KG query (Story 29.3)
   nlQuery: (query: string) => Promise<ServiceResult>;
+
+  // Story 56.3 — persist a rich-profile's experiences[] as dated works_at history.
+  backfillCareerHistory: (params: {
+    contact_id: string;
+    experiences: Array<{
+      company: string;
+      title?: string;
+      start_date?: string;
+      end_date?: string;
+      is_current?: boolean;
+      location?: string;
+    }>;
+    source?: string;
+    confidence?: number;
+  }) => Promise<ServiceResult>;
 }
 
 // Settings operations

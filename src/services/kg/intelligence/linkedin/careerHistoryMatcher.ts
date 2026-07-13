@@ -20,6 +20,11 @@ export interface ExistingEmployment {
   companyId: string;
   companyName?: string | null;
   period: Period;
+  /** Story 56.3 (AC6) — whether this works_at is the contact's CURRENT role.
+   *  Used by the backfill to decide whether an `is_current` experience needs a
+   *  rotation (new current employer) or is already satisfied (idempotent skip).
+   *  Absent on candidates and irrelevant to {@link classifyEmployment}. */
+  isCurrent?: boolean;
 }
 
 export interface CandidateEmployment {

@@ -56,6 +56,10 @@ export const intelligenceBackfillCareerHistorySchema = z.object({
     )
     .max(200),
   source: z.string().optional().default('linkedin_enrichment'),
+  // Code-review fix (renderer/IPC layer, Story 56.3): the renderer's
+  // useLinkedInEnrich now always sends an explicit extraction confidence —
+  // this default(1) is a last-resort fallback for other/future callers, not
+  // the everyday path. Do not treat "1" as a meaningful default signal.
   confidence: z.number().min(0).max(1).optional().default(1),
 });
 

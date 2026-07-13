@@ -89,18 +89,43 @@ describe('SuggestionCard', () => {
       expect(screen.getByText('Email')).toBeInTheDocument();
     });
 
-    it('should render an employment-conflict relationship with extracted vs existing (Story 56.3)', () => {
+    it('should render an employment-conflict relationship with extracted vs existing, including periods (Story 56.3)', () => {
       renderCard({
         suggestionType: 'relationship',
         payload: {
           kind: 'employment_conflict',
           extracted_company_name: 'Globex',
           existing_company_name: 'Acme',
+          period_start: '2021-03',
+          period_end: '2021-11',
+          existing_period_start: '2020-01',
+          existing_period_end: '2022-06',
         },
       });
 
       expect(screen.getByText('Globex')).toBeInTheDocument();
-      expect(screen.getByText('Globex ↔ Acme')).toBeInTheDocument();
+      expect(
+        screen.getByText('Globex (2021–2021) ↔ Acme (2020–2022)')
+      ).toBeInTheDocument();
+    });
+
+    it('should render "Present" for an open (null) employment-conflict end date (Story 56.3)', () => {
+      renderCard({
+        suggestionType: 'relationship',
+        payload: {
+          kind: 'employment_conflict',
+          extracted_company_name: 'Globex',
+          existing_company_name: 'Acme',
+          period_start: '2021-03',
+          period_end: null,
+          existing_period_start: '2020-01',
+          existing_period_end: '2022-06',
+        },
+      });
+
+      expect(
+        screen.getByText('Globex (2021–Present) ↔ Acme (2020–2022)')
+      ).toBeInTheDocument();
     });
 
     it('should render phone suggestion with number and type', () => {

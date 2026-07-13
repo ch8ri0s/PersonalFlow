@@ -288,4 +288,60 @@ describe('Story 56.3: career-history backfill (real services)', () => {
     });
     expect(rels.data).toHaveLength(2);
   });
+
+  it('AC6: a current experience at a new employer rotates the existing current role (exactly one current remains)', async () => {
+    const eve = await seedContact('Eve');
+    const opts = { source: 'linkedin_enrichment', confidence: 0.9 };
+
+    // Graph already has Eve currently at OldCo.
+    await backfill.backfill(
+      eve,
+      {
+        experiences: [
+          { company: 'OldCo', start_date: '2015', is_current: true },
+        ],
+      },
+      opts
+    );
+
+    // A new enrichment says Eve is now (currently) at NewCo.
+    const result = await backfill.backfill(
+      eve,
+      {
+        experiences: [
+          { company: 'NewCo', start_date: '2022', is_current: true },
+        ],
+      },
+      opts
+    );
+    expect(result.created).toBe(1);
+    expect(result.skippedCurrent).toBe(0);
+
+    const rels = await relationshipService.queryRelations({
+      from_entity_id: eve,
+      relation_type: 'works_at',
+    });
+    // Two works_at rows (OldCo + NewCo), but the canonical writer's
+    // closePreviousEmployment left exactly ONE current after rotation.
+    expect(rels.data).toHaveLength(2);
+    const currents = (rels.data ?? []).filter(
+      (r) =>
+        (r as { properties?: Record<string, unknown> }).properties
+          ?.is_current === true
+    );
+    expect(currents).toHaveLength(1);
+
+    // Re-applying the same current role is a no-op skip (idempotent, no rotation).
+    const again = await backfill.backfill(
+      eve,
+      {
+        experiences: [
+          { company: 'NewCo', start_date: '2022', is_current: true },
+        ],
+      },
+      opts
+    );
+    expect(again.created).toBe(0);
+    expect(again.skippedCurrent).toBe(1);
+  });
 });

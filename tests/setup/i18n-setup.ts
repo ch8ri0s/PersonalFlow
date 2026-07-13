@@ -138,6 +138,9 @@ i18n.use(initReactI18next).init({
           newRelationship: 'New Relationship',
           jobChange: 'Job change',
           jobChangeTitle: 'Possible job change — verify on LinkedIn',
+          present: 'Present',
+          employmentConflictEvidence:
+            '{{extractedCompany}} ({{extractedPeriod}}) ↔ {{existingCompany}} ({{existingPeriod}})',
           unknown: 'Unknown',
           emptyPendingTitle: 'No pending suggestions',
           emptyPendingDescription:

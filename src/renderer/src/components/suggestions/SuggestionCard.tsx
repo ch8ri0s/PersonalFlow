@@ -226,7 +226,10 @@ const getJobChangeSecondaryInfo = (
  * the per-type `||` fallback chains live in their own function scopes and don't
  * inflate this function's complexity.
  */
-function getSecondaryInfo(suggestion: Suggestion): string | null {
+function getSecondaryInfo(
+  suggestion: Suggestion,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string | null {
   const { payload, suggestionType } = suggestion;
 
   const handlers: Record<string, () => string | null> = {
@@ -241,10 +244,10 @@ function getSecondaryInfo(suggestion: Suggestion): string | null {
       (payload.industry as string) || (payload.website as string) || null,
     email: () => (payload.type as string) || 'email',
     phone: () => (payload.type as string) || 'phone',
-    // Story 56.3 — employment conflict: show extracted vs existing company.
+    // Story 56.3 — employment conflict: show extracted vs existing company + periods.
     relationship: () =>
       payload.kind === 'employment_conflict'
-        ? employmentConflictSecondary(payload)
+        ? employmentConflictSecondary(payload, t)
         : null,
     job_change: () => getJobChangeSecondaryInfo(payload),
   };
@@ -252,11 +255,55 @@ function getSecondaryInfo(suggestion: Suggestion): string | null {
   return handlers[suggestionType]?.() ?? null;
 }
 
-/** Story 56.3 — "extracted ↔ existing" evidence line for an employment conflict. */
-function employmentConflictSecondary(payload: Record<string, unknown>): string {
-  const extracted = (payload.extracted_company_name as string) || '?';
-  const existing = (payload.existing_company_name as string) || '?';
-  return `${extracted} ↔ ${existing}`;
+/**
+ * Story 56.3 — display year (or "Present" for an open/null end) from an
+ * ISO-ish "YYYY" / "YYYY-MM" period boundary. Backend semantics (see
+ * `employmentOverlap.ts`): a null `start` is unbounded past, a null `end`
+ * is "open / still current".
+ */
+function displayPeriodBound(
+  value: unknown,
+  isEnd: boolean,
+  t: (key: string) => string
+): string {
+  if (typeof value === 'string' && value.length >= 4) return value.slice(0, 4);
+  return isEnd ? t('suggestions.present') : '?';
+}
+
+function formatPeriod(
+  start: unknown,
+  end: unknown,
+  t: (key: string) => string
+): string {
+  return `${displayPeriodBound(start, false, t)}–${displayPeriodBound(end, true, t)}`;
+}
+
+/**
+ * Story 56.3 — "extracted (period) ↔ existing (period)" evidence line for an
+ * employment conflict, so AC4 shows the overlapping windows, not just names.
+ */
+function employmentConflictSecondary(
+  payload: Record<string, unknown>,
+  t: (key: string, options?: Record<string, unknown>) => string
+): string {
+  const extractedCompany = (payload.extracted_company_name as string) || '?';
+  const existingCompany = (payload.existing_company_name as string) || '?';
+  const extractedPeriod = formatPeriod(
+    payload.period_start,
+    payload.period_end,
+    t
+  );
+  const existingPeriod = formatPeriod(
+    payload.existing_period_start,
+    payload.existing_period_end,
+    t
+  );
+  return t('suggestions.employmentConflictEvidence', {
+    extractedCompany,
+    extractedPeriod,
+    existingCompany,
+    existingPeriod,
+  });
 }
 
 export const SuggestionCard = ({
@@ -271,7 +318,7 @@ export const SuggestionCard = ({
 }: SuggestionCardProps) => {
   const { t } = useTranslation();
   const displayName = getDisplayName(suggestion, t);
-  const secondaryInfo = getSecondaryInfo(suggestion);
+  const secondaryInfo = getSecondaryInfo(suggestion, t);
   const icon = typeIcons[suggestion.suggestionType];
   const typeLabel = t(typeLabelKeys[suggestion.suggestionType]);
   const classificationLabelKey =

@@ -6,82 +6,212 @@
  * Implements human-in-the-loop pattern for AI actions.
  */
 
+import { randomUUID } from 'node:crypto';
 import { IPCHandlerFactory } from '../ipcHandlerFactory';
 import type { SuggestionHandlerServices } from './suggestion-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { SuggestionApprovalService } from '../../../services/kg/workflows/SuggestionApprovalService';
 import { type SuggestionQueryOptions } from '../../../repositories/AISuggestionRepository';
-import { ObservationRepository } from '../../../repositories/ObservationRepository';
+import {
+  ObservationRepository,
+  type ObservationCreateData,
+} from '../../../repositories/ObservationRepository';
 import { JobChangeHintSuppressionRepository } from '../../../repositories/JobChangeHintSuppressionRepository';
 import { TransactionManager } from '../../../services/kg/TransactionManager';
+import { CompanyRelationManager } from '../../../services/kg/workflows/contactRelation/company/CompanyRelationManager';
+import {
+  normalizeExperienceDate,
+  toStorableDate,
+  coarsenStoredDate,
+} from '../../../services/kg/intelligence/linkedin/experienceDateNormalizer';
+import {
+  periodsOverlap,
+  samePeriod,
+  periodContains,
+  type Period,
+} from '../../../services/kg/intelligence/linkedin/employmentOverlap';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 let suggestionService: SuggestionApprovalService | null = null;
 
-/** Minimal relation surface an employment-conflict apply needs. */
-interface RelationCreator {
-  createRelation(options: {
-    from: string;
-    to: string;
-    type: string;
-    properties?: Record<string, unknown>;
-    source?: string;
-  }): Promise<{ success: boolean; error?: string }>;
+/** Narrow relation-query surface the employment-conflict idempotency check needs. */
+interface RelationQuerier {
   queryRelations(options: {
     from_entity_id: string;
     relation_type: string;
-  }): Promise<{ data?: Array<{ to_entity_id: string }> }>;
+  }): Promise<{
+    data?: Array<{
+      to_entity_id: string;
+      properties?: Record<string, unknown> | null;
+    }>;
+  }>;
+}
+
+/** Narrow works_at writer surface — the canonical CompanyRelationManager method. */
+interface WorksAtWriter {
+  createWorksAtRelation(
+    contact: { id: string },
+    company: { id: string },
+    options: {
+      jobTitle?: string;
+      startDate?: string | null;
+      endDate?: string;
+      isCurrent?: boolean;
+      source?: string;
+      confidence?: number;
+      userId?: string;
+    }
+  ): Promise<{ id?: string } | null>;
+}
+
+interface EmploymentConflictApplyDeps {
+  companyRelationManager: WorksAtWriter | null | undefined;
+  relationService: RelationQuerier | null | undefined;
+  observationRepo: { create(observation: ObservationCreateData): void };
+}
+
+const CAREER_BACKFILL_OBSERVATION_TYPE = 'career_history_backfilled';
+const CAREER_BACKFILL_OBSERVATION_CATEGORY = 'integration';
+
+function stringOrUndefined(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * Same-company dedupe test used by the backfill's classifier (overlap OR equal
+ * OR contains, either direction), so the accept path and the backfill agree on
+ * what "the same stint" means (review) — a genuinely different-period stint at
+ * the same company is NOT matched and still gets created.
+ */
+function periodsMatch(candidate: Period, existing: Period): boolean {
+  return (
+    periodsOverlap(candidate, existing) ||
+    samePeriod(candidate, existing) ||
+    periodContains(existing, candidate) ||
+    periodContains(candidate, existing)
+  );
+}
+
+/** Write the AC3 provenance observation the backfill writes, on the accept path. */
+function writeConflictProvenance(
+  observationRepo: { create(observation: ObservationCreateData): void },
+  contactId: string,
+  companyId: string,
+  payload: Record<string, unknown>
+): void {
+  const companyName = stringOrUndefined(payload.extracted_company_name);
+  const title = stringOrUndefined(payload.extracted_title);
+  observationRepo.create({
+    id: randomUUID(),
+    entity_id: contactId,
+    observation_type: CAREER_BACKFILL_OBSERVATION_TYPE,
+    category: CAREER_BACKFILL_OBSERVATION_CATEGORY,
+    content: `career_history backfilled: ${companyName ?? companyId}${
+      title ? ` — ${title}` : ''
+    }`,
+    properties: {
+      company_id: companyId,
+      company_name: companyName ?? null,
+      title: title ?? null,
+      start_date: normalizeExperienceDate(
+        stringOrUndefined(payload.period_start)
+      ),
+      end_date: normalizeExperienceDate(stringOrUndefined(payload.period_end)),
+    },
+    confidence:
+      typeof payload.confidence === 'number' ? payload.confidence : 0.5,
+    source: stringOrUndefined(payload.source) ?? 'linkedin_enrichment',
+  });
 }
 
 /**
  * Story 56.3 — apply a confirmed `employment_conflict` suggestion: create the
  * extracted ended historical works_at (the user chose it over the existing
- * overlapping value). Company was resolved when the conflict was queued, so its
- * id is in the payload.
+ * overlapping value) through the CANONICAL CompanyRelationManager writer. This
+ * gives full-day date padding (the validator rejects "2020"/"2020-06"),
+ * close-previous semantics, relation-level provenance (D2/D3), AND an AC3
+ * provenance observation — the raw `createRelation` path skipped all of these.
+ * Company was resolved when the conflict was queued, so its id is in the payload.
  */
-async function applyEmploymentConflict(
+export async function applyEmploymentConflict(
   payload: Record<string, unknown>,
-  relationService: RelationCreator | null | undefined
+  deps: EmploymentConflictApplyDeps
 ): Promise<{ success: boolean; error?: string }> {
-  const contactId = payload.contact_id;
-  const companyId = payload.extracted_company_id;
-  if (typeof contactId !== 'string' || typeof companyId !== 'string') {
+  const contactId =
+    stringOrUndefined(payload.contact_id) ??
+    stringOrUndefined(payload.entity_id);
+  const companyId = stringOrUndefined(payload.extracted_company_id);
+  if (!contactId || !companyId) {
     return {
       success: false,
       error:
         'employment_conflict payload missing contact_id / extracted_company_id',
     };
   }
-  if (!relationService) {
+  const { companyRelationManager, relationService, observationRepo } = deps;
+  if (!companyRelationManager || !relationService) {
     return { success: false, error: 'relationship service unavailable' };
   }
-  // Idempotency (review P9): if the contact already has a works_at at this
-  // company (e.g. a re-run created it, or the card was approved twice), don't
-  // create a duplicate — approving the (stale) card is a no-op success.
+
+  const startNorm = normalizeExperienceDate(
+    stringOrUndefined(payload.period_start)
+  );
+  const endNorm = normalizeExperienceDate(
+    stringOrUndefined(payload.period_end)
+  );
+  const candidatePeriod: Period = { start: startNorm, end: endNorm };
+
+  // Idempotency (review P9 + period): a works_at at this company whose period
+  // overlaps/equals the extracted one is the same stint → approving a stale card
+  // is a no-op success. Company-ONLY matching would silently swallow a genuine
+  // second stint at the same company, so the period must match too.
   const existing = await relationService.queryRelations({
     from_entity_id: contactId,
     relation_type: 'works_at',
   });
-  if ((existing.data ?? []).some((r) => r.to_entity_id === companyId)) {
-    return { success: true };
-  }
-  const start = payload.period_start;
-  const end = payload.period_end;
-  const res = await relationService.createRelation({
-    from: contactId,
-    to: companyId,
-    type: 'works_at',
-    properties: {
-      title: (payload.extracted_title as string) ?? '',
-      start_date: typeof start === 'string' ? start : undefined,
-      end_date: typeof end === 'string' ? end : undefined,
-      is_current: false,
-    },
-    source: (payload.source as string) ?? 'linkedin_enrichment',
+  const duplicate = (existing.data ?? []).some((r) => {
+    if (r.to_entity_id !== companyId) return false;
+    const props = r.properties ?? {};
+    const period: Period = {
+      start: coarsenStoredDate(stringOrUndefined(props.start_date), 'start'),
+      end: coarsenStoredDate(stringOrUndefined(props.end_date), 'end'),
+    };
+    return periodsMatch(candidatePeriod, period);
   });
-  return { success: res.success, error: res.error };
+  if (duplicate) return { success: true };
+
+  try {
+    const created = await companyRelationManager.createWorksAtRelation(
+      { id: contactId },
+      { id: companyId },
+      {
+        jobTitle: stringOrUndefined(payload.extracted_title),
+        startDate: toStorableDate(startNorm, 'start'),
+        endDate: toStorableDate(endNorm, 'end') ?? undefined,
+        isCurrent: false,
+        source: stringOrUndefined(payload.source) ?? 'linkedin_enrichment',
+        confidence:
+          typeof payload.confidence === 'number'
+            ? payload.confidence
+            : undefined,
+      }
+    );
+    if (!created) {
+      return { success: false, error: 'failed to create works_at relation' };
+    }
+    writeConflictProvenance(observationRepo, contactId, companyId, payload);
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : 'failed to create works_at relation',
+    };
+  }
 }
 
 /**
@@ -121,9 +251,21 @@ function getSuggestionService(
       jobChangeHintSuppressionRepo: new JobChangeHintSuppressionRepository(db),
       // Story 56.3: approving an `employment_conflict` suggestion creates the
       // extracted historical works_at the user chose over the graph's existing
-      // overlapping value.
+      // overlapping value — through the canonical CompanyRelationManager writer
+      // (date padding + close-previous + provenance), plus an AC3 observation.
       employmentConflictApplier: (payload) =>
-        applyEmploymentConflict(payload, services.kgRelationshipService),
+        applyEmploymentConflict(payload, {
+          companyRelationManager: new CompanyRelationManager({
+            entityService: services.kgEntityService,
+            relationshipService: services.kgRelationshipService,
+            // Not used on the accept path: the company is already resolved
+            // (its id is in the payload), so no name search runs.
+            searchService: undefined,
+            transactionManager: new TransactionManager(db),
+          }),
+          relationService: services.kgRelationshipService,
+          observationRepo: new ObservationRepository(db),
+        }),
     });
   }
   return suggestionService;

@@ -1,6 +1,6 @@
 # Story 56.1: Temporal Columns Decided and Enforced
 
-Status: review
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 

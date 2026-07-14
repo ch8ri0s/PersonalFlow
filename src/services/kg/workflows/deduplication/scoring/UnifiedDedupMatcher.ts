@@ -213,7 +213,12 @@ export class UnifiedDedupMatcher {
    *     band, never upgrades one — see `FellegiSunterMatcher.classify`).
    */
   private resolveSameSource(ids: ScorePairIds): boolean {
-    if (ids.aSource !== undefined && ids.bSource !== undefined) {
+    // Guard `!= null` (not `!== undefined`): a scanned entity with no source
+    // column yields a runtime `null` (e.g. DuplicateScanService reads
+    // `entity.source`), and `null.trim()` would throw and abort the whole
+    // scan. A missing source on either side falls through to the source-record
+    // repo / conservative `false` (not same-source) path below.
+    if (ids.aSource != null && ids.bSource != null) {
       // Normalize casing/whitespace before comparing — every other field is
       // normalized, so 'LinkedIn' vs 'linkedin' (or a trailing space from an
       // import) must not read as different sources and defeat the

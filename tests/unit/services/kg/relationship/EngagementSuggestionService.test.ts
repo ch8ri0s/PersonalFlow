@@ -170,13 +170,13 @@ describe('EngagementSuggestionService', () => {
     expect(byId.get('V')!.context.last_interaction).toBeNull();
   });
 
-  it('clamps a future-dated signal to now (corruption/clock-skew defense)', async () => {
+  it('rejects a future-dated signal (corruption/clock-skew defense)', async () => {
     // A future last_verified_at must NOT make a stale contact look fresh.
     seed({ id: 'future', verifiedDaysAgo: -30, interactionDaysAgo: 250 });
 
     const [s] = await service.getReconnectSuggestions();
 
-    // The future verification is clamped to now, so interaction (250d) wins.
+    // The future verification is rejected, so interaction (250d) wins.
     expect(s.context.days_since_contact).toBe(250);
     expect(s.context.recency_source).toBe('interaction');
     expect(s.urgency).toBe('medium');
@@ -192,6 +192,21 @@ describe('EngagementSuggestionService', () => {
     expect(result.map((s) => s.contact_id)).toEqual(['older', 'newer']);
     expect(result[0].context.days_since_contact).toBe(500);
     expect(result[1].context.days_since_contact).toBe(100);
+  });
+
+  it('breaks score ties deterministically by contact_id, independent of row order (AC7)', async () => {
+    // Identical recency → identical score. Insertion order is reverse-sorted,
+    // so a missing/no-op tiebreaker would leave them reversed (SQLite row order).
+    seed({ id: 'zeta', verifiedDaysAgo: 100 });
+    seed({ id: 'alpha', verifiedDaysAgo: 100 });
+
+    const result = await service.getReconnectSuggestions();
+
+    // Tie on score → ascending contact_id order, not the seeded row order.
+    expect(result.map((s) => s.contact_id)).toEqual(['alpha', 'zeta']);
+    expect(result[0].context.days_since_contact).toBe(
+      result[1].context.days_since_contact
+    );
   });
 
   it('excludes never-verified contacts (both signals NULL — EXCLUDE policy)', async () => {

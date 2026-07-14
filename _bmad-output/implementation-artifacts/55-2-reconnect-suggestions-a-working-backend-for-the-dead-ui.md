@@ -261,3 +261,15 @@ claude-opus-4-8[1m] (implementation subagent: personalflow-backend; review: bmad
 ### Completion Notes List
 
 ### File List
+
+## Review Findings
+
+### 2026-07-14 — Code review (PR #639, Sonnet layers: Blind Hunter + Edge Case Hunter + Acceptance Auditor)
+
+Reviewed the PR #639 code delta (Story 55.2 AC7 tiebreaker + doc-block; `UnifiedDedupMatcher` null-source guard; handler-test schema fix). Triage: 0 decision-needed, 4 patch, 1 defer, 0 dismissed. The merged code is correct for real data; findings are test-coverage + robustness/terminology polish.
+
+- [x] [Review][Patch] `[medium]` No null-source regression test for the dedup guard — the `null.trim()` crash-fix has no test asserting null `aSource`/`bSource` does not throw; a future revert to `!== undefined` would silently reintroduce the scan-aborting crash [tests/unit/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher.test.ts]
+- [x] [Review][Patch] `[medium]` No tie-ordering test for the AC7 tiebreaker — every existing ranking test uses distinct scores, so the `|| contact_id` branch is never exercised [tests/unit/services/kg/relationship/EngagementSuggestionService.test.ts]
+- [x] [Review][Patch] `[low]` Tiebreaker uses locale-dependent `localeCompare` (contradicts the "fully deterministic (AC7)" doc claim across ICU/locale variants; also a throw-path if `contact_id` were null). Use a locale-independent primitive compare (`a < b ? -1 : a > b ? 1 : 0`) [src/services/kg/relationship/EngagementSuggestionService.ts:173]
+- [x] [Review][Patch] `[low]` Sibling test still titled/commented "clamps a future-dated signal to now" while the code (and the corrected doc-block) _rejects_ future signals [tests/unit/services/kg/relationship/EngagementSuggestionService.test.ts:173]
+- [x] [Review][Defer] `[low]` Empty/whitespace-only `source` treated as same-source (`'' != null` passes the guard); pre-existing under the prior `!== undefined` too, and only ever downgrades a match band (conservative) [src/services/kg/workflows/deduplication/scoring/UnifiedDedupMatcher.ts:221] — deferred, pre-existing

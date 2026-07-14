@@ -56,15 +56,98 @@
  * re-cutover isn't skipped.
  */
 import type Database from 'better-sqlite3-multiple-ciphers';
-import { randomUUID } from 'node:crypto';
-import { contentHash } from '../../services/kg/sync/contentHash';
+import { randomUUID, createHash } from 'node:crypto';
 import type { RawRecord } from '../../services/kg/sync/SyncConnector.types';
-import {
-  APPLE_SYNC_ENGINE_TOKEN_KEY,
-  APPLE_SYNC_LAST_COMPLETED_AT_KEY,
-  APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY,
-} from '../../plugins/apple-contacts/sync/AppleSyncTokenStore';
-import { APPLE_SYNC_IDENT_MAP_KEY } from '../../plugins/apple-contacts/sync/AppleIdentMapStore';
+
+// ---------------------------------------------------------------------------
+// Self-contained inlines. Migrations are loaded by the app via native ESM
+// `import('file://…ts')`, whose resolver cannot follow an extensionless
+// relative *value* import (e.g. `../../services/kg/sync/contentHash`) — so a
+// migration must not import runtime values from sibling modules (only
+// `import type`, which is erased). The symbols below are verbatim,
+// dependency-free copies of what this migration previously imported. Embedding
+// them also makes the migration a stable snapshot, independent of later
+// evolution of the source modules.
+// ---------------------------------------------------------------------------
+
+// Engine setting keys — copied from AppleSyncTokenStore / AppleIdentMapStore.
+const APPLE_SYNC_ENGINE_TOKEN_KEY = 'appleSync.engine.historyToken';
+const APPLE_SYNC_LAST_COMPLETED_AT_KEY = 'appleSync.engine.lastSyncCompletedAt';
+const APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY = 'appleSync.engine.cutoverResyncDone';
+const APPLE_SYNC_IDENT_MAP_KEY = 'appleSync.engine.identMap';
+
+// contentHash + helpers — verbatim copy of src/services/kg/sync/contentHash.ts
+// (must stay byte-identical in behaviour: the engine later compares hashes it
+// computes with the live contentHash against the ones seeded here).
+const VOLATILE_KEY_IDENTITY = /^(?:ident|id)$/i;
+const VOLATILE_KEY_TIME_AT =
+  /^(?:updated?_?at|created?_?at|modified?(?:_?at)?)$/i;
+const VOLATILE_KEY_TIME_SIMPLE =
+  /^(?:last_?modified|last_?synced|timestamp|mtime|ctime)$/i;
+const VOLATILE_KEY_VERSION =
+  /^(?:version|_?rev|etag|remote_?version|local_?version)$/i;
+const VOLATILE_KEY_TOKEN_REF = /^(?:remote_?ref|change_?token|sync_?token)$/i;
+
+function isVolatileKey(key: string): boolean {
+  return (
+    VOLATILE_KEY_IDENTITY.test(key) ||
+    VOLATILE_KEY_TIME_AT.test(key) ||
+    VOLATILE_KEY_TIME_SIMPLE.test(key) ||
+    VOLATILE_KEY_VERSION.test(key) ||
+    VOLATILE_KEY_TOKEN_REF.test(key)
+  );
+}
+
+const PHONE_KEY = /(phone|mobile|^tel$|telephone|fax)/i;
+
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function normalizeValue(key: string, value: unknown): unknown {
+  if (Array.isArray(value)) {
+    const items = value.map((entry) => {
+      const normalized = normalizeValue(key, entry);
+      return normalized === undefined ? null : normalized;
+    });
+    items.sort((a, b) =>
+      byCodeUnit(JSON.stringify(a) ?? 'null', JSON.stringify(b) ?? 'null')
+    );
+    return items;
+  }
+  if (value !== null && typeof value === 'object') {
+    return normalizeObject(value as Record<string, unknown>);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (PHONE_KEY.test(key)) {
+      return trimmed.replaceAll(/\D/g, '');
+    }
+    return trimmed.toLowerCase();
+  }
+  return value;
+}
+
+function normalizeObject(
+  obj: Record<string, unknown>
+): Record<string, unknown> {
+  const entries = Object.entries(obj)
+    .filter(([key]) => !isVolatileKey(key))
+    .sort(([a], [b]) => byCodeUnit(a, b))
+    .map(
+      ([key, value]) => [key, normalizeValue(key, value)] as [string, unknown]
+    )
+    .filter(([, value]) => value !== undefined);
+  return Object.fromEntries(entries) as Record<string, unknown>;
+}
+
+function contentHash(record: RawRecord): string {
+  const normalized = normalizeObject(record);
+  const json = JSON.stringify(normalized);
+  return createHash('sha256').update(json).digest('hex');
+}
 
 const CUTOVER_PROVENANCE_METHOD = 'cutover-migration';
 const CUTOVER_TOMBSTONE_PROVENANCE_METHOD = 'cutover-migration-tombstone';

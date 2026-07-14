@@ -516,15 +516,15 @@ development_status:
   epic-54-retrospective: optional
 
   # Epic 55: Freshness Cockpit (6 stories)
-  epic-55: in-progress
-  55-1-last-verified-at-a-real-verification-timestamp: review
+  epic-55: done # all 6 stories merged (PR #624 + 55.2 re-review PR #639); status reconciled 2026-07-14
+  55-1-last-verified-at-a-real-verification-timestamp: done # merged in PR #624 (status reconciled 2026-07-14)
   55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui: done # backend shipped in PR #624; re-review pass 2026-07-13 (fixed RED handler test, AC7 tiebreaker)
-  55-3-staleness-everywhere-it-matters: review # Option A (live path) chosen by user; implemented + shipped to PR #624
+  55-3-staleness-everywhere-it-matters: done # Option A (live path) chosen by user; implemented + shipped to PR #624
 
-  55-4-interaction-timestamps-from-gmail-and-calendar: review
-  55-5-sort-by-last-interaction-becomes-real: review # Option A (live path) implemented + shipped to PR #624
+  55-4-interaction-timestamps-from-gmail-and-calendar: done # merged in PR #624 (status reconciled 2026-07-14)
+  55-5-sort-by-last-interaction-becomes-real: done # Option A (live path) implemented + shipped to PR #624
 
-  55-6-job-change-hints-from-email-domains: review # shipped (PR #624); heuristic upgraded to company→domain matching (product decision resolved)
+  55-6-job-change-hints-from-email-domains: done # shipped (PR #624); heuristic upgraded to company→domain matching (product decision resolved)
 
   epic-55-retrospective: optional
 

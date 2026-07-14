@@ -24,6 +24,11 @@
 import { logger } from '../../../utils/logger';
 import { contentHash, isChanged } from './contentHash';
 import type { SideStamp } from './contentHash';
+import {
+  decide,
+  isOverwriteDecision,
+  type Decision,
+} from './syncDecisionTable';
 import type {
   ConflictOutcome,
   ConflictSink,
@@ -52,10 +57,16 @@ interface SideState {
 /** Remote adds a locator ref on top of the common side state. */
 interface RemoteState extends SideState {
   ref: string | null;
+  /**
+   * A created/updated event arrived without a payload (connector-contract
+   * violation). Set so `applyItem` fails the item loudly instead of
+   * synthesizing a stub that would overwrite a full local record.
+   */
+  invalid?: boolean;
 }
 
 /** Everything the decision table needs for one ident. */
-interface IdentState {
+export interface IdentState {
   ident: string;
   base: SyncStatusRow | null;
   basePresentRemote: boolean;
@@ -63,17 +74,6 @@ interface IdentState {
   remote: RemoteState;
   local: SideState;
 }
-
-/** The action the decision table picks for one ident. */
-type Decision =
-  | 'COPY_REMOTE_TO_LOCAL'
-  | 'COPY_LOCAL_TO_REMOTE'
-  | 'DELETE_LOCAL'
-  | 'DELETE_REMOTE'
-  | 'REFRESH'
-  | 'CONFLICT'
-  | 'GC'
-  | 'NONE';
 
 /** Constructor dependencies (options object — never positional). */
 export interface SyncEngineDeps {
@@ -191,11 +191,18 @@ export class SyncEngine {
       return summary;
     }
 
+    // Idents with an unresolved open conflict are HELD from any silent
+    // one-sided overwrite/delete (see applyItem). Read once per run from the
+    // durable conflict store so a conflict recorded on an earlier run survives
+    // the connector cursor advancing past its remote event.
+    const openConflicts =
+      (await this.sink?.openIdents?.(source)) ?? new Set<string>();
+
     // Phase 3/4 — decision table + per-item commit with rollback (AC4/AC8).
     for (const ident of idents) {
       const state = states.get(ident)!;
       try {
-        await this.applyItem(connector, source, state, summary);
+        await this.applyItem(connector, source, state, summary, openConflicts);
       } catch (error) {
         summary.failed += 1;
         const failure: SyncItemFailure = {
@@ -249,9 +256,10 @@ export class SyncEngine {
     connector: SyncConnector,
     source: string,
     state: IdentState,
-    summary: SyncRunSummary
+    summary: SyncRunSummary,
+    openConflicts: Set<string>
   ): Promise<void> {
-    const decision = decide(state);
+    const decision = this.guardedDecision(state, source, openConflicts);
     const { remote, local, base } = state;
 
     switch (decision) {
@@ -349,6 +357,41 @@ export class SyncEngine {
         return;
       }
     }
+  }
+
+  /**
+   * Pre-switch guards, kept out of `applyItem` for the cyclomatic budget:
+   *  - a payload-less created/updated event is a connector-contract violation;
+   *    throw so run()'s per-item handler counts it failed, holds the cursor,
+   *    and retries -- rather than overwriting a full local record with a stub.
+   *  - an ident with an UNRESOLVED open conflict is downgraded to NONE (held):
+   *    once the cursor advanced past its remote event the base is stale and
+   *    `decide` would pick a silent one-sided COPY, destroying the
+   *    un-redelivered side. Holding preserves both sides + the stored conflict
+   *    until it is resolved by policy/user; a fresh CONFLICT/REFRESH/GC/NONE
+   *    falls through.
+   */
+  private guardedDecision(
+    state: IdentState,
+    source: string,
+    openConflicts: Set<string>
+  ): Decision {
+    if (state.remote.invalid) {
+      throw new Error(
+        `Connector emitted a created/updated event with no payload for ` +
+          `ident "${state.ident}" (SyncConnector contract violation).`
+      );
+    }
+    const decision = decide(state);
+    if (openConflicts.has(state.ident) && isOverwriteDecision(decision)) {
+      logger.debug('Sync item held: unresolved conflict pending resolution', {
+        source,
+        ident: state.ident,
+        decision,
+      });
+      return 'NONE';
+    }
+    return decision;
   }
 
   /**
@@ -457,7 +500,24 @@ function remoteFromEvent(
   event: ConnectorEvent,
   base: SyncStatusRow | null
 ): RemoteState {
-  const payload = event.payload ?? { ident: event.ident };
+  // A created/updated event MUST carry a payload (SyncConnector contract). A
+  // missing one is a connector bug: synthesizing `{ ident }` would hash as
+  // real content and, once treated as "changed", COPY_REMOTE_TO_LOCAL would
+  // overwrite a full local record with a near-empty stub. Flag it invalid and
+  // mirror base (no phantom change); `applyItem` fails the item loudly so the
+  // cursor holds and it retries, rather than losing local data.
+  if (event.payload == null) {
+    return {
+      present: true,
+      changed: false,
+      contentHash: base?.content_hash_remote ?? null,
+      version: event.remoteVersion ?? base?.remote_version ?? null,
+      ref: event.remoteRef ?? base?.remote_ref ?? null,
+      payload: null,
+      invalid: true,
+    };
+  }
+  const payload = event.payload;
   const hash = contentHash(payload);
   const version = event.remoteVersion ?? null;
   return {
@@ -575,47 +635,4 @@ function countStatesPresent(states: Map<string, IdentState>): {
     if (state.local.present) local += 1;
   }
   return { remote, local };
-}
-
-/** Remote present, local absent (deleted or never seeded). */
-function decideRemoteOnly(state: IdentState): Decision {
-  if (state.remote.changed) return 'COPY_REMOTE_TO_LOCAL'; // modified beats stale delete
-  if (state.basePresentLocal) return 'DELETE_REMOTE'; // propagate local deletion
-  // Remote present-but-unchanged with no local ever recorded: the payload is
-  // NOT in hand this run (the change is not in the delta), so we cannot seed
-  // the local side. Leave it for a run that carries the payload. (Unreachable
-  // via the engine's own writes, which always set both version stamps.)
-  return 'NONE';
-}
-
-/** Local present, remote absent (deleted or never seeded). */
-function decideLocalOnly(state: IdentState): Decision {
-  if (state.local.changed) return 'COPY_LOCAL_TO_REMOTE'; // resurrection
-  if (state.basePresentRemote) return 'DELETE_LOCAL'; // propagate remote deletion
-  return 'COPY_LOCAL_TO_REMOTE'; // local-only item — seed remote
-}
-
-/** Both sides present now. */
-function decideBothPresent(state: IdentState): Decision {
-  const { remote, local } = state;
-  if (!remote.changed && !local.changed) return 'REFRESH';
-  if (remote.changed && !local.changed) return 'COPY_REMOTE_TO_LOCAL';
-  if (!remote.changed && local.changed) return 'COPY_LOCAL_TO_REMOTE';
-  // Both changed: converged content is a no-op; divergent content conflicts.
-  if (remote.contentHash === local.contentHash) return 'REFRESH';
-  return 'CONFLICT';
-}
-
-/**
- * The complete vdirsyncer decision table (AC4). A = remote, B = local.
- * Pure: decides purely from presence + version/content-hash comparison,
- * never from a wall clock (AC9). Split by presence quadrant to keep each
- * function within the cyclomatic-complexity budget.
- */
-function decide(state: IdentState): Decision {
-  const { remote, local, base } = state;
-  if (remote.present && local.present) return decideBothPresent(state);
-  if (remote.present) return decideRemoteOnly(state);
-  if (local.present) return decideLocalOnly(state);
-  return base ? 'GC' : 'NONE'; // both absent
 }

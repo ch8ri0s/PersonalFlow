@@ -198,6 +198,17 @@ export interface ConflictSink {
    * exists for `(source, ident)`.
    */
   supersede(source: string, ident: string): Promise<void>;
+  /**
+   * Idents that currently have an OPEN conflict for `source`. The engine
+   * consults this at run start and HOLDS any such ident from a one-sided
+   * overwrite/delete on a later run (Story 53.2 data-loss guard): once a
+   * conflict is recorded, the connector's cursor may advance past the remote
+   * event, leaving the base snapshot stale -- a later run would otherwise
+   * recompute a silent COPY and destroy the un-redelivered side. An open
+   * conflict is resolved only by policy/user, never by a silent overwrite.
+   * Optional so minimal sinks without conflict querying still conform.
+   */
+  openIdents?(source: string): Promise<Set<string>>;
 }
 
 /**

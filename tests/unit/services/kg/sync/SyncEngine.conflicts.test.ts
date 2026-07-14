@@ -267,4 +267,79 @@ describe('SyncEngine ConflictSink wiring (Story 53.2, AC2/AC6)', () => {
     expect(local.read('y')?.payload).toEqual(otherRemoteNew);
     expect(sink.isOpen(SOURCE, 'd')).toBe(true);
   });
+
+  it('HOLDS an ident with an unresolved open conflict from a silent one-sided overwrite when the remote event is NOT redelivered (data-loss guard)', async () => {
+    const old: RawRecord = { ident: 'd', name: 'dave' };
+    const localNew: RawRecord = { ident: 'd', name: 'dave grohl' };
+    const remoteNew: RawRecord = { ident: 'd', name: 'dave matthews' };
+    status.seed([
+      baseRow({
+        ident: 'd',
+        remote_version: 'rv1',
+        local_version: 'lv1',
+        content_hash_remote: h(old),
+        content_hash_local: h(old),
+      }),
+    ]);
+    local.seed([{ ident: 'd', version: 'lv2', payload: localNew }]);
+
+    // Run 1: both changed to different content -> conflict recorded (open).
+    const connector = new FakeConnector(SOURCE, {
+      events: [
+        {
+          kind: 'updated',
+          ident: 'd',
+          remoteVersion: 'rv2',
+          payload: remoteNew,
+        },
+      ],
+    });
+    await engine.run(connector);
+    expect(sink.isOpen(SOURCE, 'd')).toBe(true);
+
+    // Run 2: the delta cursor advanced past the remote change, so it is NOT
+    // redelivered. Local is unchanged (still lv2). Against the stale base the
+    // engine would pick COPY_LOCAL_TO_REMOTE and overwrite the server -- the
+    // pre-fix data-loss bug. The open-conflict guard must HOLD it instead.
+    connector.setEvents([]);
+    const summary = await engine.run(connector);
+
+    // No upload happened for 'd' -> the divergent remote content is preserved.
+    expect(connector.uploads.map((u) => u.ident)).not.toContain('d');
+    expect(summary.applied).toBe(0);
+    // The conflict is still open, awaiting policy/user resolution.
+    expect(sink.isOpen(SOURCE, 'd')).toBe(true);
+  });
+
+  it('fails a created/updated event that carries no payload instead of overwriting local with a stub', async () => {
+    const localOld: RawRecord = {
+      ident: 'p',
+      name: 'priya sharma',
+      email: 'p@x.io',
+    };
+    status.seed([
+      baseRow({
+        ident: 'p',
+        remote_version: 'rv1',
+        local_version: 'lv1',
+        content_hash_remote: h(localOld),
+        content_hash_local: h(localOld),
+      }),
+    ]);
+    local.seed([{ ident: 'p', version: 'lv1', payload: localOld }]);
+
+    // Connector-contract violation: an 'updated' event with no payload.
+    const connector = new FakeConnector(SOURCE, {
+      events: [{ kind: 'updated', ident: 'p', remoteVersion: 'rv2' }],
+    });
+
+    const summary = await engine.run(connector);
+
+    // The malformed event is a per-item failure (cursor held, retried), NOT a
+    // COPY_REMOTE_TO_LOCAL that wipes the full local record with `{ ident }`.
+    expect(summary.failed).toBe(1);
+    expect(summary.failures[0].ident).toBe('p');
+    expect(summary.newToken).toBeUndefined();
+    expect(local.read('p')?.payload).toEqual(localOld);
+  });
 });

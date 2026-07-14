@@ -157,4 +157,26 @@ describe('PolicyDrivenConflictSink (Story 53.2, AC3)', () => {
     await sink.supersede('apple:default', 'e1');
     expect(conflictRepo.getOpen('apple:default', 'e1')).toBeUndefined();
   });
+
+  it('an auto-resolution failure leaves the conflict OPEN and does not throw (no whole-source cursor stall)', async () => {
+    // A prefer_local outcome whose local side carries no resolvable fields (only
+    // the identity key) makes applyResolution throw EmptyResolutionChoicesError.
+    // The sink must swallow it and leave the conflict open for manual review --
+    // if the throw propagated, the engine would miscount this as a failed item
+    // and hold the ENTIRE source's cursor, forcing every ident to redeliver
+    // every run (a permanent stall).
+    const sink = new PolicyDrivenConflictSink({
+      conflictRepo,
+      resolutionService: service,
+      policyConfig: { 'apple:default': 'prefer_local' },
+    });
+
+    await expect(
+      sink.record(outcome({ local: { ident: 'e1' } }))
+    ).resolves.toBeUndefined();
+
+    const conflict = conflictRepo.getOpen('apple:default', 'e1');
+    expect(conflict).toBeDefined();
+    expect(conflict!.status).toBe('open');
+  });
 });

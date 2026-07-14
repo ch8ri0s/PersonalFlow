@@ -19,6 +19,16 @@ describe('contentHash (AC6)', () => {
     expect(contentHash(a)).toBe(contentHash(b));
   });
 
+  it('is deterministic for arrays containing undefined elements, regardless of position', () => {
+    // `undefined` array elements normalize to null (matching the array's own
+    // JSON serialization) and must never break the sort comparator: two
+    // logically-identical arrays differing only in where `undefined` sits
+    // must hash identically.
+    const a: RawRecord = { ident: 'p', tags: ['x', undefined, 'a'] };
+    const b: RawRecord = { ident: 'p', tags: [undefined, 'a', 'x'] };
+    expect(contentHash(a)).toBe(contentHash(b));
+  });
+
   it('is independent of array order', () => {
     const a: RawRecord = { ident: 'p', emails: ['b@x.com', 'a@x.com'] };
     const b: RawRecord = { ident: 'p', emails: ['a@x.com', 'b@x.com'] };

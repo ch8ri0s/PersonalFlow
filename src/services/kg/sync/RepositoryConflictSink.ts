@@ -23,4 +23,8 @@ export class RepositoryConflictSink implements ConflictSink {
   async supersede(source: string, ident: string): Promise<void> {
     this.repo.supersedeOpen(source, ident);
   }
+
+  async openIdents(source: string): Promise<Set<string>> {
+    return new Set(this.repo.listOpen({ source }).map((c) => c.ident));
+  }
 }

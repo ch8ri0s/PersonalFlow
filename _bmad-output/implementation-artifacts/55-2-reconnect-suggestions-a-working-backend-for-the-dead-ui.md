@@ -4,6 +4,7 @@ scope: backend-only
 baseline_revision: 01ae2795d801b99a7137df7abb67de7f92578db6
 review_loop_iteration: 0
 followup_review_recommended: false
+final_revision: 7a5430e035c5acedf1a8aa7e725e6024bf1e52d0
 resolution: 'Unblocked by maintainer decision (2026-07-13): ship as backend-only groundwork; match app-wide convention (backend emits snake_case, renderer client camelCases, so the renderer EngagementSuggestion type is camelCase); use i18n — backend returns i18n keys + params, not prose. The absent reconnect UI is a later Epic 55 story.'
 ---
 
@@ -180,7 +181,47 @@ UPDATE:
 
 **reject:** two-clock-read on sort-key vs displayed-days (harmless, frozen in tests); both-signals-unparseable row silently dropped (`last_interaction_date` is TEXT/ISO in practice, `last_verified_at` is ISO from 55.1 — misparse path not reachable with real data).
 
+### 2026-07-13 — Review pass (follow-up on done spec)
+
+- intent_gap: 0
+- bad_spec: 0
+- patch: 3: (medium 1, low 2)
+- defer: 7: (medium 3, low 4)
+- reject: 3
+- addressed_findings:
+  - `[medium]` `[patch]` **Handler happy-path test was RED on the branch.** 55.5's repoint of the candidate query to `entities.last_interaction_at` was never mirrored into `relationshipHandlers.test.ts`'s hand-rolled `entities` schema (only `last_verified_at`), so the SELECT errored and the handler returned `success:false`. Added `last_interaction_at DATETIME` to the test's `CREATE TABLE`; 3/3 handler tests now pass. (Verified pre-existing at clean HEAD — not introduced by this pass.)
+  - `[low]` `[patch]` **AC7 determinism gap.** The recency-score sort had no tiebreaker, so equal-score contacts ordered by arbitrary SQLite row order at the `limit` boundary. Added a `contact_id` secondary sort key.
+  - `[low]` `[patch]` **Doc-block inaccuracy.** The header claimed future signals are "clamped to now" but the code _rejects_ them (`rejectFuture` → null). Corrected the comment and documented the tiebreaker.
+
 ## Auto Run Result
+
+### 2026-07-13 — Follow-up review pass (re-review of `done` spec)
+
+Triggered by a `/bmad-dev-auto 55-2` invocation. Reviewed Story 55.2's own contribution (commit `b13a6e0ad`) with Blind Hunter (`bmad-review-adversarial-general`) and Edge Case Hunter (`bmad-review-edge-case-hunter`) at Opus capability, then reconciled every finding against the CURRENT on-disk code (which 55.5 had further modified). Note: `sprint-status.yaml` listed 55.2 as `ready-for-dev`, but the code is committed and already merged into `dev` — that tracker line was stale.
+
+**Key reconciliation:** the reviewers' single HIGH finding — the interaction axis reading the dead `contact_list_cache.last_interaction_date` — was already fixed in-tree by 55.5's repoint to `entities.last_interaction_at`. Not a live defect.
+
+**Patches applied (3):**
+
+- Fixed a genuinely-RED test: `relationshipHandlers.test.ts`'s synthetic `entities` schema was missing `last_interaction_at`, so the happy-path test errored on the branch. Added the column.
+- Added a `contact_id` sort tiebreaker so equal-score ordering is deterministic (AC7).
+- Corrected the service doc-block ("clamped" → "rejected") and documented the tiebreaker.
+
+**Files changed:**
+
+- `src/services/kg/relationship/EngagementSuggestionService.ts` — sort tiebreaker + doc-block accuracy (behavior unchanged except deterministic tie ordering).
+- `tests/unit/handlers/relationshipHandlers.test.ts` — added `last_interaction_at` to synthetic schema (test fix).
+- `_bmad-output/implementation-artifacts/deferred-work.md` — 7 deferred findings recorded.
+
+**Deferred (7):** verification-vs-interaction ranking semantics; silent drop of future/unparseable-signal candidates (no log); synthetic-schema test fidelity (migration-backed fixtures); non-ISO local-time parse in `toMs`; no minimum-staleness floor; OR-across-two-columns index defeat + score-before-limit; over-wide renderer `EngagementSuggestion` type. See `deferred-work.md`.
+
+**Rejected (3):** interaction-column HIGH (already fixed by 55.5); two-clock read on sort-key vs displayed-days (harmless, frozen in tests); backend/renderer type-mirror drift (accepted backend-only-groundwork risk, subsumed by the over-wide-type defer).
+
+**Verification:** all 21 targeted tests green (service 11, handler 3, contract 7); `EngagementSuggestionService.ts` typecheck + `eslint --max-warnings=0` clean; contract snapshot unchanged (still the single `relationship:getEngagementSuggestions` channel). Pre-existing branch-wide type errors in unrelated files (`entityToContact.test.ts` `deleted_at`, `SuggestionCard.test.tsx` jest-dom, encrypted-SQLite fork type split) are not caused by this pass.
+
+**Residual risk:** low. Changes are localized; behavior is unchanged except deterministic tie-ordering. The substantive design questions (verification-vs-interaction weighting, staleness floor) are deferred product decisions with no live UI consumer today.
+
+**Follow-up review recommended:** false — three localized, verified fixes; no independent re-review warranted.
 
 ### 2026-07-13 — Resolution (backend-only, convention + i18n)
 

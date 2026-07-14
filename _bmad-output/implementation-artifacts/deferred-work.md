@@ -162,3 +162,25 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/spec-55-6-job-change-hints-from-email-domains.md`
   summary: RESOLVED (2026-07-13) — the 55.6 job-change heuristic-efficacy decision (above) was resolved to company→domain matching and implemented. Residual: recall depends on companies having domain/website; co-worker-email-domain inference of a company's domain remains a possible future recall boost (not built — no existing utility).
   evidence: JobChangeHintService now anchors on the employer's known domain (properties.domain → website fallback); see spec-55-6 Spec Change Log 2026-07-13.
+
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: Ranking treats an automated `last_verified_at` (a background LinkedIn profile-diff check) as equivalent to a human interaction, so a contact auto-verified days ago but not actually contacted for a year scores fresh / low-urgency and is buried.
+  evidence: `scoreCandidate` uses `max(verified, interaction)` as the recency signal (AC2-mandated) and `context.recency_source` reports the winner, but the reconnect ranking/urgency does not weight a human touch above an automated verification. Product decision on whether verification should count as a "reconnect" touch — no live UI consumer yet.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: A candidate whose only freshness signals are both future-dated (clock skew) or both unparseable is silently dropped from suggestions with no diagnostic log — a genuinely stale contact vanishes even though the SQL WHERE admitted it.
+  evidence: `rejectFuture`/`toMs` return null and `scoreCandidate` returns null when neither signal is trustworthy; the drop is intentional but unlogged, so data corruption is invisible. A debug-level log (or created_at fallback) would surface it.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: Both 55.2 unit tests hand-roll synthetic `entities`/`contact_list_cache` schemas instead of running the real migrations, so a query/column drift (like 55.5's `last_interaction_at` repoint) can ship green — which is exactly how the handler happy-path test broke.
+  evidence: `relationshipHandlers.test.ts` CREATE TABLE omitted `last_interaction_at` until this review pass patched it (MEMORY: "Test CREATE TABLE masks migration gap"). Migration-backed fixtures would fail closed on column drift.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: `toMs` parses timestamps with `new Date(value)`; a SQLite-native `YYYY-MM-DD HH:MM:SS` string (space separator, no `Z`) is read as local time, shifting `days_since_contact` by the UTC offset and mis-flagging near-boundary signals as "future".
+  evidence: The columns are `DATETIME`/`TEXT`; current writers use `toISOString()` (UTC), so it's latent, but any non-ISO writer corrupts the ranking. Tests only exercise ISO/`Z` strings.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: No minimum-staleness floor — a contact interacted with yesterday (days_since_contact 0–1) is still emitted as a low-urgency `reconnect` suggestion, adding noise relative to "reconnect before relationships go cold".
+  evidence: `getReconnectSuggestions` returns every candidate with any signal; `urgencyFor` maps all days ≤ 180 to low with no floor. A configurable "stale after N days" threshold is a product decision.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: The candidate query `WHERE e.last_verified_at IS NOT NULL OR e.last_interaction_at IS NOT NULL` can't use a single-column index (OR across two columns) and scores/maps every candidate before applying `limit` — a full scan at scale.
+  evidence: MEMORY "Multi-column OR defeats index". Fine at personal-CRM scale; a covering index or UNION-of-two-indexed-queries + early cutoff would be needed at volume.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: The renderer camelCase `EngagementSuggestion` type declares fields the backend never emits (`template`, `context.triggerEvent`, `context.relevantContent`, a 5-member `suggestionType` union) — a future-UI trap where those read as permanent `undefined`.
+  evidence: Backend only ever emits `suggestion_type:'reconnect'` with no template/trigger fields; no compile-time or test link guards the two type mirrors, and there is no live consumer today.

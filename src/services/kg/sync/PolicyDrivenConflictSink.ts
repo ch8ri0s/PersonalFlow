@@ -17,6 +17,7 @@
  * @module sync/PolicyDrivenConflictSink
  */
 
+import { logger } from '../../../utils/logger';
 import type { ConflictOutcome, ConflictSink } from './SyncConnector.types';
 import type { SyncConflictRepository } from './SyncConflictRepository';
 import type {
@@ -72,13 +73,39 @@ export class PolicyDrivenConflictSink implements ConflictSink {
         ? conflict.localPayload
         : conflict.remotePayload;
 
-    this.deps.resolutionService.applyResolution(conflict.id, {
-      perFieldChoices: wholeSideChoices(payload, choice),
-      resolution: policy,
-    });
+    try {
+      this.deps.resolutionService.applyResolution(conflict.id, {
+        perFieldChoices: wholeSideChoices(payload, choice),
+        resolution: policy,
+      });
+    } catch (error) {
+      // Auto-resolution failed (e.g. empty per-field choices, unmapped
+      // source, missing target entity). The conflict is already persisted
+      // OPEN (upsertOpen above), so leave it for manual review instead of
+      // letting the throw propagate out of the engine's per-item path -- there
+      // it would be miscounted as a sync *failure* and pin the ENTIRE source's
+      // cursor, forcing every other ident to redeliver every run (a permanent
+      // stall). Failing soft here keeps the batch moving; the open conflict
+      // still surfaces in the Review Inbox.
+      logger.warn(
+        'Auto-resolution failed; leaving conflict open for manual review',
+        {
+          source: outcome.source,
+          ident: outcome.ident,
+          policy,
+          error: error instanceof Error ? error.message : String(error),
+        }
+      );
+    }
   }
 
   async supersede(source: string, ident: string): Promise<void> {
     this.deps.conflictRepo.supersedeOpen(source, ident);
+  }
+
+  async openIdents(source: string): Promise<Set<string>> {
+    return new Set(
+      this.deps.conflictRepo.listOpen({ source }).map((c) => c.ident)
+    );
   }
 }

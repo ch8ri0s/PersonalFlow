@@ -49,6 +49,17 @@ export class FakeConflictSink implements ConflictSink {
     );
   }
 
+  // eslint-disable-next-line @typescript-eslint/require-await -- matches the real (async) ConflictSink signature.
+  async openIdents(source: string): Promise<Set<string>> {
+    const idents = new Set<string>();
+    for (const [k, outcome] of this.open) {
+      if (outcome.source === source && !this.superseded.has(k)) {
+        idents.add(outcome.ident);
+      }
+    }
+    return idents;
+  }
+
   /**
    * Count of currently-open (never-superseded) conflicts for a source
    * (AC6: exactly ONE open conflict under provider replay, not N). This is

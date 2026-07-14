@@ -70,9 +70,21 @@ function byCodeUnit(a: string, b: string): number {
  */
 function normalizeValue(key: string, value: unknown): unknown {
   if (Array.isArray(value)) {
-    const items = value.map((entry) => normalizeValue(key, entry));
+    // Normalize each element; coalesce `undefined` -> null so the array matches
+    // its own JSON serialization (`JSON.stringify([undefined])` === "[null]")
+    // AND the sort comparator below always receives a string key. Without this,
+    // `JSON.stringify(undefined)` is `undefined`, `byCodeUnit(undefined, x)`
+    // returns 0 for every pair, and the (stable) sort leaves order untouched --
+    // so two logically-identical payloads that differ only in where `undefined`
+    // sits in an array would hash differently (non-deterministic hash).
+    const items = value.map((entry) => {
+      const normalized = normalizeValue(key, entry);
+      return normalized === undefined ? null : normalized;
+    });
     // Sort by a stable serialized form so array order never affects the hash.
-    items.sort((a, b) => byCodeUnit(JSON.stringify(a), JSON.stringify(b)));
+    items.sort((a, b) =>
+      byCodeUnit(JSON.stringify(a) ?? 'null', JSON.stringify(b) ?? 'null')
+    );
     return items;
   }
   if (value !== null && typeof value === 'object') {

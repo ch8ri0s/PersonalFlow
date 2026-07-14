@@ -317,15 +317,14 @@ function rejectFuture(ms: number | null, now: number): number | null {
 }
 
 /**
- * Locale-independent, null-safe comparison for the score tiebreaker. Uses raw
- * code-unit order (not `localeCompare`) so tie ordering is identical across
- * hosts/ICU builds; a null id sorts as empty string rather than throwing.
+ * Locale-independent comparison for the score tiebreaker. Uses raw code-unit
+ * order (not `localeCompare`), so tie ordering is identical across hosts / ICU
+ * builds. Primitive `<`/`>` also cannot throw on an unexpected null (unlike a
+ * method call), keeping the ranker crash-safe.
  */
-function compareIds(a: string | null, b: string | null): number {
-  const x = a ?? '';
-  const y = b ?? '';
-  if (x < y) return -1;
-  if (x > y) return 1;
+function compareIds(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
   return 0;
 }
 

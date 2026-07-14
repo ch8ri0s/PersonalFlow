@@ -179,3 +179,34 @@ Files to UPDATE:
 ### Completion Notes List
 
 ### File List
+
+### Review Findings
+
+_Code review 2026-07-13 (Fable adversarial layers: Blind Hunter + Edge-Case Hunter + Acceptance Auditor), on the re-cut `feature/56-3` vs `dev`. Severities are the triage's, not the subagents'. Findings triple-corroborated except where noted._
+
+**Decisions (need your intent):**
+
+- [x] [Review][Decision] **AC6 — `is_current` experiences are skipped, never reconciled (HIGH).** `CareerHistoryBackfillService.runBackfill` does `if (exp.is_current) { skippedCurrent++; continue; }` with no rotation call. AC6/Task 3.4 require routing a current role through the existing `linkedinTabDiff`/`closePreviousEmployment` rotation so exactly one current `works_at` remains. As-is, an extracted current role is silently lost (not even a conflict card) when the graph has no/different current employer. Options: (a) implement rotation reconciliation; (b) accept backfill=ended-only and amend AC6/document the scope.
+- [x] [Review][Decision] **Accept path forks a raw `createRelation`, dropping provenance + confidence (HIGH).** `applyEmploymentConflict` (`suggestionHandlers.ts`) calls `createRelation` directly instead of `CompanyRelationManager.createWorksAtRelation` — no provenance observation (AC3), no `confidence` on the relation (D3), ~64 lines of business logic in the handler (Task 5.1). Options: (a) route through the canonical writer + write the observation; (b) minimal — pad dates + forward confidence, accept no observation on the accept path.
+- [x] [Review][Decision] **Backfill is not transactional in production (MEDIUM).** Header + unit test claim single-transaction atomicity, but `IntelligenceServiceFacade.backfillCareerHistory` deliberately wires no `transactionManager`, so a mid-batch failure leaves partial writes. Options: (a) wire a real transaction; (b) fix the misleading doc/test.
+- [x] [Review][Decision] **`findOrCreateCompany` runs before classification (MEDIUM).** A conflict-classified or later-rejected experience still persists a new Company entity, so rejecting a card does not leave the graph untouched (AC4). Options: (a) resolve the company lazily; (b) accept eager creation (deduped/cheap) and document.
+- [x] [Review][Decision] **Extraction confidence never reaches the backend — everything stored at 1.0 (LOW/MED).** Renderer sends no `confidence`; the schema defaults it to `1`. Options: (a) thread the real extraction confidence through `applyCareerHistory`; (b) accept 1.0 as the apply confidence.
+
+**Patches (unambiguous):**
+
+- [x] [Review][Patch] **Accept-path dates fail the validator — conflict cards permanently unapprovable (HIGH).** `applyEmploymentConflict` writes `start_date: payload.period_start` (year/month-only, e.g. `"2021"`) → `isValidDate` rejects → approval throws → card stuck `pending`. Pad via `toStorableDate(period_start,'start')` / `toStorableDate(period_end,'end')`. [`suggestionHandlers.ts:78`]
+- [x] [Review][Patch] **AC5 idempotency regresses for single-year positions (HIGH).** Stored padded `2019-01-01` is re-normalized to `2019-01` on re-apply while the candidate is `2019` → no overlap/contains match → duplicate relation + observation every re-run. Make dedup comparison granularity-consistent (compare `toStorableDate`-padded bounds on both sides). [`careerHistoryMatcher.ts`, `CareerHistoryBackfillService.relationPeriod`]
+- [x] [Review][Patch] **Silent failure: `createWorksAtRelation` result unchecked (MED).** `runBackfill` writes provenance, does `created++`, and pushes a `relationId: ''` dedup entry even when the write returns null. Guard on the result before those side effects. [`CareerHistoryBackfillService.ts:~247`]
+- [x] [Review][Patch] **Accept-path P9 guard is company-only → silent no-op for a second stint (MED).** `.some(r => r.to_entity_id === companyId)` marks approval a success without writing when any works_at at that company exists, ignoring period. Match company AND period. [`suggestionHandlers.ts:67`]
+- [x] [Review][Patch] **Rejected conflicts re-queue on the next run (MED).** `queueConflict` scans only `['pending','deferred']`; a rejected card is re-created. Include `'rejected'` (or a suppression). [`CareerHistoryBackfillService.ts:~339`]
+- [x] [Review][Patch] **Conflict payload uses `contact_id`, invisible to per-contact suggestion filters (MED).** The repo filters `entityId → json_extract('$.entity_id')`; add `entity_id` to the payload so per-contact queries + the idempotency scan work without the global `limit:200` workaround. [`CareerHistoryBackfillService.queueConflict`]
+- [x] [Review][Patch] **Renderer dual IPC type-decl drift (LOW).** `kg-api-domains.d.ts` (`window.kg.intelligence`) lacks `backfillCareerHistory`; only the client interface was updated. [`kg-api-domains.d.ts`]
+- [x] [Review][Patch] **Conflict card omits dates (LOW, AC4).** `SuggestionCard` renders `"Globex ↔ Acme"` only; the payload's periods are never shown. [`SuggestionCard.tsx`]
+- [x] [Review][Patch] **Skip counts computed, transported, never shown; i18n parenthetical plurals; apply-button dead-end (LOW).** `skipped/skippedCurrent/skippedNoCompany` unused in the panel; `"position(s)"` should use i18next `_one`/`_other`; no path to the Review Inbox after conflicts are queued. [`LinkedInEnrichPanel.tsx`, i18n]
+
+**Deferred / dismissed:**
+
+- [x] [Review][Defer] `relationPeriod` `valid_from` fallback — mostly dead on dev (valid_from not written to properties); revisit if legacy rows surface. — deferred, pre-existing
+- [x] [Review][Defer] Third `periodsOverlap` definition (strict `<`) diverges from AC2's inclusive formula — defensible product choice (abutting jobs shouldn't conflict); align wording later. — deferred
+- [x] [Review][Defer] Broadcast fires on no-op backfill; newly-created companies not broadcast. — deferred, minor
+- [x] [Review][Dismiss] snake_case IPC payload keys — mitigated: sibling intelligence channels do the same, transform layer handles it, result is camelCase.

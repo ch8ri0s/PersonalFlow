@@ -21,6 +21,19 @@ import type { CareerBackfillResult } from '../../../ipc/operations/intelligenceO
 export type EnrichState = 'idle' | 'loading' | 'success' | 'error';
 export type ApplyState = 'idle' | 'applying' | 'applied' | 'error';
 
+/**
+ * Story 56.3 code-review fix (AC3) — the LLM rich-profile extraction
+ * (`LinkedInProfileLLMExtractor`) is schema-validated JSON extraction, not a
+ * scored/probabilistic output: there is no real per-experience or
+ * per-profile confidence anywhere in the `kg:linkedin-tab:enrich` response to
+ * thread through. Sending no `confidence` let the IPC schema's `.default(1)`
+ * silently claim full certainty for every backfilled relation, observation,
+ * and conflict suggestion. Send an explicit "unverified LLM extraction"
+ * value instead, so the schema default is only ever a last-resort fallback
+ * (e.g. for other, non-enrichment callers) — not the everyday behavior.
+ */
+const LLM_EXTRACTION_CONFIDENCE = 0.75;
+
 export interface UseLinkedInEnrich {
   state: EnrichState;
   profile: EnrichedLinkedInProfile | null;
@@ -80,6 +93,7 @@ export function useLinkedInEnrich(contactId: string): UseLinkedInEnrich {
         contact_id: contactId,
         experiences: profile.experiences,
         source: 'linkedin_enrichment',
+        confidence: LLM_EXTRACTION_CONFIDENCE,
       });
       if (result.success) {
         setApplyResult(result.data ?? null);

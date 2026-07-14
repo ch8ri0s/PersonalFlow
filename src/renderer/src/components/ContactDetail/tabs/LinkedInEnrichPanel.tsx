@@ -8,9 +8,11 @@
  */
 import React from 'react';
 import type { TFunction } from 'i18next';
+import { Link } from 'react-router-dom';
 import { Button } from '../../../ui';
 import type { UseLinkedInEnrich } from './useLinkedInEnrich';
 import type { EnrichedLinkedInExperience } from '../../../ipc/operations/linkedinTabOperations';
+import type { CareerBackfillResult } from '../../../ipc/operations/intelligenceOperations';
 
 interface LinkedInEnrichPanelProps {
   enrich: UseLinkedInEnrich;
@@ -42,41 +44,102 @@ function experienceLine(
   );
 }
 
+/**
+ * Story 56.3 code-review fix — build the applied-result status line from
+ * proper i18next `_one`/`_other` plural forms (correct verb agreement)
+ * instead of a single hardcoded "position(s)" string, and surface the
+ * skipped/skippedCurrent/skippedNoCompany counts (computed + IPC-transported
+ * but previously never shown) so a "0 positions added" result is
+ * explainable rather than silent.
+ */
+function buildAppliedSummaryParts(
+  result: CareerBackfillResult,
+  t: TFunction
+): string[] {
+  const parts: string[] = [
+    t('linkedinTab.enrich.appliedCreated', { count: result.created }),
+  ];
+  if (result.conflicts > 0) {
+    parts.push(
+      t('linkedinTab.enrich.appliedConflicts', { count: result.conflicts })
+    );
+  }
+  if (result.skipped > 0) {
+    parts.push(
+      t('linkedinTab.enrich.appliedSkipped', { count: result.skipped })
+    );
+  }
+  if (result.skippedCurrent > 0) {
+    parts.push(
+      t('linkedinTab.enrich.appliedSkippedCurrent', {
+        count: result.skippedCurrent,
+      })
+    );
+  }
+  if (result.skippedNoCompany > 0) {
+    parts.push(
+      t('linkedinTab.enrich.appliedSkippedNoCompany', {
+        count: result.skippedNoCompany,
+      })
+    );
+  }
+  return parts;
+}
+
 /** Story 56.3 — "add to career history" button + status line. */
 const ApplyHistoryControl: React.FC<{
   applyState: UseLinkedInEnrich['applyState'];
   applyResult: UseLinkedInEnrich['applyResult'];
   onApply: () => Promise<void>;
   t: TFunction;
-}> = ({ applyState, applyResult, onApply, t }) => (
-  <div className="mt-2 flex items-center gap-2">
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => {
-        onApply().catch(() => {});
-      }}
-      disabled={applyState === 'applying' || applyState === 'applied'}
-      data-testid="linkedin-enrich-apply-history"
-    >
-      {t('linkedinTab.enrich.applyHistory')}
-    </Button>
-    <span
-      className="text-xs text-muted-foreground"
-      aria-live="polite"
-      data-testid="linkedin-enrich-apply-status"
-    >
-      {applyState === 'applying' && t('linkedinTab.enrich.applying')}
-      {applyState === 'applied' &&
-        applyResult &&
-        t('linkedinTab.enrich.applied', {
-          created: applyResult.created,
-          conflicts: applyResult.conflicts,
-        })}
-      {applyState === 'error' && t('linkedinTab.enrich.applyError')}
-    </span>
-  </div>
-);
+}> = ({ applyState, applyResult, onApply, t }) => {
+  // Code-review fix — once conflicts are queued the button stays disabled
+  // (re-applying the same profile isn't useful) but that used to dead-end
+  // the flow: nothing told the user where to go next. Surface a minimal
+  // link to the Suggestions Inbox when there's something to review there.
+  const hasConflictsToReview =
+    applyState === 'applied' && (applyResult?.conflicts ?? 0) > 0;
+
+  return (
+    <div className="mt-2 flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          // Fire-and-forget: the hook owns error handling (sets applyState to
+          // 'error' on failure), so the panel neither awaits nor catches here.
+          onClick={() => {
+            onApply();
+          }}
+          disabled={applyState === 'applying' || applyState === 'applied'}
+          data-testid="linkedin-enrich-apply-history"
+        >
+          {t('linkedinTab.enrich.applyHistory')}
+        </Button>
+        <span
+          className="text-xs text-muted-foreground"
+          aria-live="polite"
+          data-testid="linkedin-enrich-apply-status"
+        >
+          {applyState === 'applying' && t('linkedinTab.enrich.applying')}
+          {applyState === 'applied' &&
+            applyResult &&
+            buildAppliedSummaryParts(applyResult, t).join('; ')}
+          {applyState === 'error' && t('linkedinTab.enrich.applyError')}
+        </span>
+      </div>
+      {hasConflictsToReview && (
+        <Link
+          to="/suggestions"
+          className="text-xs text-primary underline w-fit"
+          data-testid="linkedin-enrich-review-conflicts-link"
+        >
+          {t('linkedinTab.enrich.reviewConflictsHint')}
+        </Link>
+      )}
+    </div>
+  );
+};
 
 export const LinkedInEnrichPanel: React.FC<LinkedInEnrichPanelProps> = ({
   enrich,

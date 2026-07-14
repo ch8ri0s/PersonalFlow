@@ -115,3 +115,44 @@ export function toStorableDate(
   ).getUTCDate();
   return `${yearStr}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
 }
+
+/**
+ * Reverse of {@link toStorableDate} for COMPARISON only (Story 56.3 AC5
+ * round-trip). A backfilled year-only stint is PERSISTED at full day precision
+ * ("2019" start → "2019-01-01", end → "2019-12-31") so the relation validator
+ * accepts it. On a later run the dedup path re-reads those stored dates; if it
+ * simply ran them through {@link normalizeExperienceDate} they collapse to MONTH
+ * granularity ("2019-01" / "2019-12") while a freshly re-extracted candidate is
+ * still YEAR ("2019"). A zero-width "2019".."2019" candidate then neither
+ * overlaps nor equals "2019-01".."2019-12", so the same stint is duplicated.
+ *
+ * This helper recovers the coarse granularity a stored boundary was PADDED from,
+ * so both sides compare at the same granularity:
+ *   - a stored value equal to the boundary-pad of its own YEAR → "YYYY"
+ *     ("2019-01-01" as a start, "2019-12-31" as an end)
+ *   - otherwise the normalized "YYYY-MM" / "YYYY" form is kept
+ *
+ * Year-granularity abut semantics (A ends "2020", B starts "2020" = sequential,
+ * not concurrent) are preserved because both bounds coarsen back to the shared
+ * year and half-open overlap treats "2020" < "2020" as false. `null` (dateless)
+ * stays null. A genuine Jan-1 / Dec-31 day-precision value is coarsened to its
+ * year, which only ever makes same-company dedup *more* lenient (a skip), never
+ * fabricates a match across companies.
+ */
+export function coarsenStoredDate(
+  raw: string | null | undefined,
+  boundary: DateBoundary
+): string | null {
+  const normalized = normalizeExperienceDate(raw ?? undefined);
+  if (normalized === null) return null;
+  // Only "YYYY-MM" can hide a coarser year origin; "YYYY" is already coarse.
+  if (!/^\d{4}-\d{2}$/.test(normalized)) return normalized;
+  const year = normalized.slice(0, 4);
+  if (
+    typeof raw === 'string' &&
+    raw.slice(0, 10) === toStorableDate(year, boundary)
+  ) {
+    return year;
+  }
+  return normalized;
+}

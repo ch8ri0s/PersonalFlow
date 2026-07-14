@@ -145,7 +145,31 @@ describe('useLinkedInEnrich', () => {
         contact_id: 'c-1',
         experiences: PROFILE.experiences,
         source: 'linkedin_enrichment',
+        confidence: 0.75,
       });
+    });
+
+    it('forwards an explicit LLM-extraction confidence rather than relying on the IPC schema default of 1 (Story 56.3 code review)', async () => {
+      mockBackfill.mockResolvedValue({
+        success: true,
+        data: {
+          created: 1,
+          skipped: 0,
+          conflicts: 0,
+          skippedCurrent: 0,
+          skippedNoCompany: 0,
+        },
+      });
+      const { result } = await enrichToSuccess();
+
+      await act(async () => {
+        await result.current.applyCareerHistory();
+      });
+
+      const call = mockBackfill.mock.calls[0][0];
+      expect(call.confidence).toBeTypeOf('number');
+      expect(call.confidence).toBeGreaterThan(0);
+      expect(call.confidence).toBeLessThan(1);
     });
 
     it('is a no-op before a profile is loaded', async () => {

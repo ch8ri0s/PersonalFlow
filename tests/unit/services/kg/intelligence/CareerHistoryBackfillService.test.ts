@@ -19,7 +19,10 @@ interface RelationRow {
 
 function makeDeps(seedRelations: RelationRow[] = []) {
   const relations: RelationRow[] = [...seedRelations];
-  const suggestions: Array<{ payload: Record<string, unknown> }> = [];
+  const suggestions: Array<{
+    payload: Record<string, unknown>;
+    status: string;
+  }> = [];
   const observations: Array<Record<string, unknown>> = [];
   const companyIds = new Map<string, string>();
 
@@ -32,8 +35,19 @@ function makeDeps(seedRelations: RelationRow[] = []) {
     async (
       _contact: { id: string },
       company: { id: string },
-      options: { startDate?: string; endDate?: string; isCurrent?: boolean }
+      options: {
+        startDate?: string | null;
+        endDate?: string;
+        isCurrent?: boolean;
+      }
     ) => {
+      // Simulate closePreviousEmployment: creating a NEW current role ends any
+      // prior current works_at (rotation), so exactly one current can remain.
+      if (options.isCurrent) {
+        for (const r of relations) {
+          if (r.properties) r.properties.is_current = false;
+        }
+      }
       // Simulate persistence so a later run / experience dedupes against it.
       const id = `rel-${relations.length}`;
       relations.push({
@@ -56,11 +70,20 @@ function makeDeps(seedRelations: RelationRow[] = []) {
     },
     suggestionRepo: {
       create: vi.fn(async (input) => {
-        suggestions.push({ payload: input.payload });
+        suggestions.push({ payload: input.payload, status: 'pending' });
         return {};
       }),
-      findWithOptions: vi.fn(async () =>
-        suggestions.map((s) => ({ payload: s.payload }))
+      findWithOptions: vi.fn(
+        async (opts: { status?: string[]; entityId?: string }) =>
+          suggestions
+            .filter((s) => !opts?.status || opts.status.includes(s.status))
+            .filter(
+              (s) =>
+                !opts?.entityId ||
+                s.payload.entity_id === opts.entityId ||
+                s.payload.contact_id === opts.entityId
+            )
+            .map((s) => ({ payload: s.payload }))
       ),
     },
     observationRepo: {
@@ -91,7 +114,7 @@ beforeEach(() => {
 });
 
 describe('CareerHistoryBackfillService.backfill', () => {
-  it('AC1: creates ended historical relations for each new past position; skips the current one', async () => {
+  it('AC1 + AC6: creates ended historical relations for each past position and reconciles the current one via rotation', async () => {
     const profile: BackfillProfile = {
       experiences: [
         {
@@ -119,17 +142,21 @@ describe('CareerHistoryBackfillService.backfill', () => {
 
     const res = await svc.backfill('jane', profile, OPTS);
 
-    expect(res.created).toBe(2);
-    expect(res.skippedCurrent).toBe(1);
-    expect(ctx.createWorksAtRelation).toHaveBeenCalledTimes(2);
-    // AC6: the current role is never created as a second current works_at.
+    // Two ended positions + the current role reconciled (no existing current
+    // employer in the graph → the current role is CREATED, not skipped).
+    expect(res.created).toBe(3);
+    expect(res.skippedCurrent).toBe(0);
+    expect(ctx.createWorksAtRelation).toHaveBeenCalledTimes(3);
+    // AC6: exactly one current works_at exists after the run.
+    const currentCalls = ctx.createWorksAtRelation.mock.calls.filter(
+      (c) => c[2].isCurrent === true
+    );
+    expect(currentCalls).toHaveLength(1);
     expect(
-      ctx.createWorksAtRelation.mock.calls.every(
-        (c) => c[2].isCurrent === false
-      )
-    ).toBe(true);
+      ctx.relations.filter((r) => r.properties?.is_current === true)
+    ).toHaveLength(1);
     // AC3: provenance observation per created relation.
-    expect(ctx.observations).toHaveLength(2);
+    expect(ctx.observations).toHaveLength(3);
     expect(ctx.observations[0].source).toBe('linkedin_enrichment');
   });
 
@@ -260,7 +287,11 @@ describe('CareerHistoryBackfillService.backfill', () => {
     expect(res.created).toBe(1);
   });
 
-  it('runs the whole backfill in a single transaction when a manager is present', async () => {
+  it('wraps the run in an injected transactionManager when one is provided (optional wiring, not the production path)', async () => {
+    // NOTE: production (IntelligenceServiceFacade) wires NO transactionManager —
+    // persistence is per-write + idempotent-retry-safe. This asserts only that
+    // an injected manager, when present, wraps the run once; it is not evidence
+    // of production single-transaction atomicity.
     const withTransaction = vi.fn(<T>(fn: () => Promise<T>) => fn());
     const deps = { ...ctx.deps, transactionManager: { withTransaction } };
     const s = new CareerHistoryBackfillService(deps as BackfillDeps);
@@ -278,5 +309,163 @@ describe('CareerHistoryBackfillService.backfill', () => {
 
     expect(withTransaction).toHaveBeenCalledTimes(1);
     expect(ctx.createWorksAtRelation).toHaveBeenCalledTimes(2);
+  });
+
+  it('AC5 round-trip: re-applying a single-year stint dedupes against the padded stored dates (created:1 the second run)', async () => {
+    // Regression (review): the first run persists "2019" as full-ISO
+    // "2019-01-01".."2019-12-31" (validator padding). On re-apply the candidate
+    // normalizes back to year "2019"; without granularity-consistent comparison
+    // the zero-width year neither overlaps nor equals the stored month-collapsed
+    // form and the stint is duplicated.
+    const profile: BackfillProfile = {
+      experiences: [{ company: 'Acme', start_date: '2019', end_date: '2019' }],
+    };
+
+    const first = await svc.backfill('jane', profile, OPTS);
+    expect(first.created).toBe(1);
+
+    const second = await svc.backfill('jane', profile, OPTS);
+    expect(second.created).toBe(0);
+    expect(second.skipped).toBe(1);
+    // Exactly one relation persisted across both runs.
+    expect(ctx.relations).toHaveLength(1);
+  });
+
+  it('AC6: a current role at a different company rotates the existing current employer (exactly one current remains)', async () => {
+    ctx = makeDeps([
+      {
+        id: 'existing-oldco',
+        to_entity_id: 'co-oldco',
+        properties: { start_date: '2015-01-01', is_current: true },
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+
+    const res = await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          {
+            company: 'Newco',
+            title: 'CTO',
+            start_date: '2022',
+            is_current: true,
+          },
+        ],
+      },
+      OPTS
+    );
+
+    expect(res.created).toBe(1);
+    expect(res.skippedCurrent).toBe(0);
+    // Exactly one current works_at after rotation, and it is the new employer.
+    const currents = ctx.relations.filter(
+      (r) => r.properties?.is_current === true
+    );
+    expect(currents).toHaveLength(1);
+    expect(currents[0].to_entity_id).toBe('co-newco');
+  });
+
+  it('AC6: a current role that already matches the graph current employer is a no-op skip (idempotent)', async () => {
+    ctx = makeDeps([
+      {
+        id: 'existing-newco',
+        to_entity_id: 'co-newco',
+        properties: { start_date: '2022-01-01', is_current: true },
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+
+    const res = await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          {
+            company: 'Newco',
+            title: 'CTO',
+            start_date: '2022',
+            is_current: true,
+          },
+        ],
+      },
+      OPTS
+    );
+
+    expect(res.skippedCurrent).toBe(1);
+    expect(res.created).toBe(0);
+    expect(ctx.createWorksAtRelation).not.toHaveBeenCalled();
+    expect(ctx.observations).toHaveLength(0);
+  });
+
+  it('review: a failed (null) writer result is not a silent success — no provenance, created not incremented', async () => {
+    ctx.createWorksAtRelation.mockResolvedValueOnce(null);
+
+    const res = await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Acme', start_date: '2018', end_date: '2020' },
+        ],
+      },
+      OPTS
+    );
+
+    expect(res.created).toBe(0);
+    // No provenance observation and no phantom dedup entry for a write that
+    // never persisted.
+    expect(ctx.observations).toHaveLength(0);
+    expect(ctx.relations).toHaveLength(0);
+  });
+
+  it('review P1: the conflict payload carries entity_id for the per-contact idempotency scan', async () => {
+    ctx = makeDeps([
+      {
+        id: 'existing-acme',
+        to_entity_id: 'co-acme',
+        properties: { start_date: '2020', end_date: '2022' },
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+
+    await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2021', end_date: '2021' },
+        ],
+      },
+      OPTS
+    );
+
+    expect(ctx.suggestions).toHaveLength(1);
+    expect(ctx.suggestions[0].payload.entity_id).toBe('jane');
+    // contact_id kept for existing readers.
+    expect(ctx.suggestions[0].payload.contact_id).toBe('jane');
+  });
+
+  it('review: a REJECTED conflict is not re-queued on the next run (decided-once)', async () => {
+    ctx = makeDeps([
+      {
+        id: 'existing-acme',
+        to_entity_id: 'co-acme',
+        properties: { start_date: '2020', end_date: '2022' },
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+    const profile: BackfillProfile = {
+      experiences: [
+        { company: 'Globex', start_date: '2021', end_date: '2021' },
+      ],
+    };
+
+    await svc.backfill('jane', profile, OPTS);
+    expect(ctx.suggestions).toHaveLength(1);
+
+    // The user rejects the conflict card.
+    ctx.suggestions[0].status = 'rejected';
+
+    // A later enrichment run must NOT re-create the declined conflict.
+    await svc.backfill('jane', profile, OPTS);
+    expect(ctx.suggestions).toHaveLength(1);
   });
 });

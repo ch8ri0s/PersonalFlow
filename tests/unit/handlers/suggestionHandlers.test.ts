@@ -368,4 +368,73 @@ describe('applyEmploymentConflict (Story 56.3 accept path)', () => {
     expect(result.success).toBe(true);
     expect(createWorksAtRelation).not.toHaveBeenCalled();
   });
+
+  it('review #3: reads the valid_to COLUMN for an ended stint with no JSON end_date — a later, non-overlapping stint is NOT deduped', async () => {
+    // Ended via endRelation: properties carries NO end_date; the real tenure end
+    // lives only in the valid_to column (2020-12-31). A conflict for a LATER,
+    // non-overlapping period (2022–2023) must be CREATED. BEFORE the fix the
+    // stint read as open-ended (+infinity) and this genuine new stint was
+    // silently swallowed as a duplicate.
+    const queryRelations = vi.fn().mockResolvedValue({
+      data: [
+        {
+          to_entity_id: 'co-globex',
+          properties: { start_date: '2018-01-01', is_current: true },
+          valid_to: '2020-12-31',
+        },
+      ],
+    });
+    const createWorksAtRelation = vi.fn().mockResolvedValue({ id: 'rel-2' });
+
+    const result = await applyEmploymentConflict(
+      {
+        kind: 'employment_conflict',
+        contact_id: 'jane',
+        extracted_company_id: 'co-globex',
+        period_start: '2022',
+        period_end: '2023',
+      },
+      {
+        companyRelationManager: { createWorksAtRelation },
+        relationService: { queryRelations },
+        observationRepo: { create: vi.fn() },
+      }
+    );
+
+    expect(result.success).toBe(true);
+    expect(createWorksAtRelation).toHaveBeenCalledTimes(1);
+  });
+
+  it('review #3: dedupes against an ended stint (valid_to column) when the approved period is WITHIN the real tenure', async () => {
+    // Same ended stint (real end = valid_to 2020-12-31), but the conflict period
+    // 2019 falls inside [2018, 2020] → still the same stint → no duplicate.
+    const queryRelations = vi.fn().mockResolvedValue({
+      data: [
+        {
+          to_entity_id: 'co-globex',
+          properties: { start_date: '2018-01-01', is_current: true },
+          valid_to: '2020-12-31',
+        },
+      ],
+    });
+    const createWorksAtRelation = vi.fn().mockResolvedValue({ id: 'rel-3' });
+
+    const result = await applyEmploymentConflict(
+      {
+        kind: 'employment_conflict',
+        contact_id: 'jane',
+        extracted_company_id: 'co-globex',
+        period_start: '2019',
+        period_end: '2019',
+      },
+      {
+        companyRelationManager: { createWorksAtRelation },
+        relationService: { queryRelations },
+        observationRepo: { create: vi.fn() },
+      }
+    );
+
+    expect(result.success).toBe(true);
+    expect(createWorksAtRelation).not.toHaveBeenCalled();
+  });
 });

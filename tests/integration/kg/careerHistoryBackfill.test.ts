@@ -332,6 +332,53 @@ describe('Story 56.3: career-history backfill (real services)', () => {
     expect(total.n).toBe(1);
   });
 
+  it('review #3 (reproduced): a stint ended via endRelation is NOT a false conflict for a later, non-overlapping job at a DIFFERENT company', async () => {
+    const grace = await seedContact('Grace');
+    const opts = { source: 'linkedin_enrichment', confidence: 0.9 };
+
+    // Grace is CURRENTLY at Acme — a current works_at carries NO properties
+    // end_date (the real tenure end will live only in the valid_to column).
+    await backfill.backfill(
+      grace,
+      {
+        experiences: [
+          { company: 'Acme', start_date: '2015', is_current: true },
+        ],
+      },
+      opts
+    );
+
+    // She leaves Acme the COLUMN way (LinkedIn job-change rotation / Apple sync):
+    // endRelation stamps valid_to + flips is_current, leaving properties.end_date
+    // NULL. The dedup matcher must read the valid_to column for the real end.
+    const acmeRels = await relationshipService.queryRelations({
+      from_entity_id: grace,
+      relation_type: 'works_at',
+    });
+    expect(acmeRels.data).toHaveLength(1);
+    await relationshipService.endRelation(
+      (acmeRels.data![0] as { id: string }).id,
+      '2019-12-31'
+    );
+
+    // Now backfill a genuinely-new, non-overlapping job at Globex (2020–2022).
+    // BEFORE the fix: Acme read as open-ended (+infinity) because properties had
+    // no end_date, so Globex 2020–2022 "overlapped" it → conflicts:1, created:0.
+    // AFTER: Acme's effective end = valid_to (2019-12-31) → no overlap → created.
+    const result = await backfill.backfill(
+      grace,
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2020', end_date: '2022' },
+        ],
+      },
+      opts
+    );
+
+    expect(result.created).toBe(1);
+    expect(result.conflicts).toBe(0);
+  });
+
   it('AC6: a current experience at a new employer rotates the existing current role (exactly one current remains)', async () => {
     const eve = await seedContact('Eve');
     const opts = { source: 'linkedin_enrichment', confidence: 0.9 };

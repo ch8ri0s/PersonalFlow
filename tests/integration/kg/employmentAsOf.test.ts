@@ -21,6 +21,7 @@ import type BetterSqlite3 from 'better-sqlite3';
 import { createMigrator } from '../../../src/database/migrationConfig';
 import { createRelationshipServiceFacade } from '../../helpers/facade-factory';
 import type { RelationshipServiceFacade } from '../../../src/services/kg/RelationshipServiceFacade';
+import { EMPLOYMENT_ASOF_PREDICATE } from '../../../src/services/kg/relationship/RelationshipQueryService';
 
 type DatabaseInstance = BetterSqlite3.Database;
 
@@ -228,18 +229,19 @@ describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
       is_current: true,
     });
 
-    // EXPLAIN the relations access of the employerAsOf shape.
+    // EXPLAIN the relations access of the employerAsOf shape — using the REAL
+    // shipped predicate constant so the pinned plan tracks the actual query
+    // (not a hand-copied, pre-COALESCE WHERE string that can silently drift).
     const plan = db
       .prepare(
         `EXPLAIN QUERY PLAN
          SELECT r.id FROM relations r
          WHERE r.from_entity_id = ?
-           AND r.relation_type = 'works_at'
-           AND r.deleted_at IS NULL
-           AND r.works_at_start_date <= ?
-           AND (r.works_at_end_date IS NULL OR r.works_at_end_date >= ?)`
+           AND ${EMPLOYMENT_ASOF_PREDICATE}`
       )
-      .all('jane', '2021-01-01', '2021-01-01') as Array<{ detail: string }>;
+      .all('jane', '2021-01-01', '2021-01-01', '2021-01-01') as Array<{
+      detail: string;
+    }>;
     const detail = plan.map((p) => p.detail).join(' | ');
     expect(detail).toMatch(/USING INDEX/);
     // Must not be a bare full-table scan of relations.
@@ -259,12 +261,11 @@ describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
         `EXPLAIN QUERY PLAN
          SELECT r.id FROM relations r
          WHERE r.to_entity_id = ?
-           AND r.relation_type = 'works_at'
-           AND r.deleted_at IS NULL
-           AND r.works_at_start_date <= ?
-           AND (r.works_at_end_date IS NULL OR r.works_at_end_date >= ?)`
+           AND ${EMPLOYMENT_ASOF_PREDICATE}`
       )
-      .all('acme', '2021-01-01', '2021-01-01') as Array<{ detail: string }>;
+      .all('acme', '2021-01-01', '2021-01-01', '2021-01-01') as Array<{
+      detail: string;
+    }>;
     const detail = plan.map((p) => p.detail).join(' | ');
     expect(detail).toMatch(/USING INDEX/);
     expect(detail).not.toMatch(/SCAN relations(?! USING)/);
@@ -292,6 +293,11 @@ describe('Story 56.2: review fixes (D1 is_current guard, D4 date boundaries)', (
     const during = await facade.employerAsOf('jane', '2021-06-01');
     expect(during.success).toBe(true);
     expect(during.data!.map((e) => e.company_name)).toEqual(['Acme']);
+    // And it is labelled with its REAL end (the valid_to column, surfaced via
+    // the SELECT's COALESCE) and is_current:false — not the misleading
+    // "ongoing" (end_date null / is_current true) the raw JSON column gave.
+    expect(during.data![0].end_date).toBe('2022-06-30');
+    expect(during.data![0].is_current).toBe(false);
 
     // After the lifecycle end (valid_to) → excluded, despite JSON end = NULL.
     const after = await facade.employerAsOf('jane', '2023-01-01');

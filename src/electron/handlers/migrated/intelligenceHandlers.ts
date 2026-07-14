@@ -487,6 +487,16 @@ export function registerIntelligenceHandlers(
           operation: 'updated',
           entityId: params.contact_id,
         });
+        // A backfill can mint new Company entities for previously-unknown
+        // employers — broadcast each so live company-list / graph views refresh
+        // too (a single Contact `updated` event left them stale).
+        for (const companyId of result.data?.createdCompanyIds ?? []) {
+          broadcastKgChange({
+            entityType: 'Company',
+            operation: 'created',
+            entityId: companyId,
+          });
+        }
       }
       return result;
     },

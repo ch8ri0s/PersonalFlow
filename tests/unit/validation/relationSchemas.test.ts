@@ -14,36 +14,30 @@ import {
 const VALID_UUID = '11111111-1111-4111-8111-111111111111';
 
 describe('relationSchemas: employment query date validation', () => {
-  it('rejects a bare year "2024" (sub-day precision)', () => {
+  it.each([
+    ['a full YYYY-MM-DD date', '2024-06-01'],
+    ['a full ISO datetime', '2024-06-01T09:12:34.567Z'],
+    [
+      'a full ISO datetime with a UTC offset suffix',
+      '2024-06-15T09:12:34+02:00',
+    ],
+  ])('accepts %s', (_label, date) => {
     const result = employerAsOfSchema.safeParse({
       contact_id: VALID_UUID,
-      date: '2024',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects a bare year-month "2024-06"', () => {
-    const result = employerAsOfSchema.safeParse({
-      contact_id: VALID_UUID,
-      date: '2024-06',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('accepts a full YYYY-MM-DD date', () => {
-    const result = employerAsOfSchema.safeParse({
-      contact_id: VALID_UUID,
-      date: '2024-06-01',
+      date,
     });
     expect(result.success).toBe(true);
   });
 
-  it('accepts a full ISO datetime', () => {
+  it.each([
+    ['a bare year (sub-day precision)', '2024'],
+    ['a bare year-month', '2024-06'],
+  ])('rejects %s', (_label, date) => {
     const result = employerAsOfSchema.safeParse({
       contact_id: VALID_UUID,
-      date: '2024-06-01T09:12:34.567Z',
+      date,
     });
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
   });
 
   it('rejects a bare-year period_end on contactsAtCompany', () => {
@@ -60,14 +54,6 @@ describe('relationSchemas: employment query date validation', () => {
       company_id: VALID_UUID,
       date: '2024-01-01',
       period_end: '2024-12-31',
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it('accepts a full ISO datetime with a UTC offset suffix', () => {
-    const result = employerAsOfSchema.safeParse({
-      contact_id: VALID_UUID,
-      date: '2024-06-15T09:12:34+02:00',
     });
     expect(result.success).toBe(true);
   });

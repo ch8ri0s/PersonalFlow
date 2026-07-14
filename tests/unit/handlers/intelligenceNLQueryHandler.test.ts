@@ -159,6 +159,7 @@ describe('kg:intelligence:nlQuery handler', () => {
         'kg:intelligence:embedding:coverage',
         'kg:intelligence:embedding:backfill',
         'kg:intelligence:nlQuery',
+        'kg:intelligence:backfillCareerHistory',
       ]);
     });
   });

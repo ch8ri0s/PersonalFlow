@@ -213,7 +213,7 @@ export class UnifiedDedupMatcher {
    *     band, never upgrades one — see `FellegiSunterMatcher.classify`).
    */
   private resolveSameSource(ids: ScorePairIds): boolean {
-    if (ids.aSource !== undefined && ids.bSource !== undefined) {
+    if (ids.aSource != null && ids.bSource != null) {
       // Normalize casing/whitespace before comparing — every other field is
       // normalized, so 'LinkedIn' vs 'linkedin' (or a trailing space from an
       // import) must not read as different sources and defeat the

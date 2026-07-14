@@ -46,6 +46,9 @@ interface RelationQuerier {
     data?: Array<{
       to_entity_id: string;
       properties?: Record<string, unknown> | null;
+      // valid_to COLUMN — the real tenure end of a stint rotated away by
+      // endRelation (its properties JSON carries no end_date).
+      valid_to?: Date | string | null;
     }>;
   }>;
 }
@@ -78,6 +81,16 @@ const CAREER_BACKFILL_OBSERVATION_CATEGORY = 'integration';
 
 function stringOrUndefined(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
+}
+
+/** Normalize a `valid_to` COLUMN value (Date | ISO string | null) to a plain
+ *  `YYYY-MM-DD` string for period comparison; undefined when unset. */
+function validToColumnToString(
+  validTo: Date | string | null | undefined
+): string | undefined {
+  if (validTo == null) return undefined;
+  if (validTo instanceof Date) return validTo.toISOString().slice(0, 10);
+  return validTo;
 }
 
 /**
@@ -178,9 +191,15 @@ export async function applyEmploymentConflict(
   const duplicate = (existing.data ?? []).some((r) => {
     if (r.to_entity_id !== companyId) return false;
     const props = r.properties ?? {};
+    // Effective end = JSON end_date, else the valid_to COLUMN (a stint ended via
+    // endRelation has no properties.end_date — its real end lives only there).
+    // Without this, a rotated-away stint reads as open-ended and a genuine
+    // second stint at the same company is wrongly matched as a duplicate.
+    const end =
+      stringOrUndefined(props.end_date) ?? validToColumnToString(r.valid_to);
     const period: Period = {
       start: coarsenStoredDate(stringOrUndefined(props.start_date), 'start'),
-      end: coarsenStoredDate(stringOrUndefined(props.end_date), 'end'),
+      end: coarsenStoredDate(end, 'end'),
     };
     return periodsMatch(candidatePeriod, period);
   });

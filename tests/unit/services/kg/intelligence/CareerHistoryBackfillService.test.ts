@@ -15,6 +15,11 @@ interface RelationRow {
   id: string;
   to_entity_id: string;
   properties?: Record<string, unknown> | null;
+  // COLUMN fields carried by the `SELECT *` queryRelations result. A stint
+  // rotated away by endRelation has is_current=false + valid_to stamped while
+  // its properties JSON keeps a STALE is_current / no end_date.
+  is_current?: boolean;
+  valid_to?: Date | string | null;
 }
 
 function makeDeps(seedRelations: RelationRow[] = []) {
@@ -489,6 +494,66 @@ describe('CareerHistoryBackfillService.backfill', () => {
         includeEnded: true,
       })
     );
+  });
+
+  it('review #3 (reproduced): a stint ended via endRelation (valid_to column, no JSON end_date) is NOT a false conflict for a later, non-overlapping DIFFERENT-company job', async () => {
+    // Existing Acme rotated away by endRelation: is_current COLUMN 0 + valid_to
+    // stamped, properties has NO end_date and a STALE is_current: true.
+    ctx = makeDeps([
+      {
+        id: 'ended-acme',
+        to_entity_id: 'co-acme',
+        properties: { start_date: '2015-01-01', is_current: true },
+        is_current: false,
+        valid_to: '2019-12-31',
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+
+    const res = await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2020', end_date: '2022' },
+        ],
+      },
+      OPTS
+    );
+
+    // Effective end = valid_to (2019) → Globex 2020–2022 does NOT overlap → new.
+    // Pre-fix Acme read open-ended (+inf) → conflict:1, created:0.
+    expect(res.created).toBe(1);
+    expect(res.conflicts).toBe(0);
+    expect(ctx.suggestions).toHaveLength(0);
+  });
+
+  it('review #3: a SAME-company rejoin after a real (column) end is classified NEW, not dedup-skipped (no silent data loss)', async () => {
+    // Same ended Acme (valid_to 2019, no JSON end_date). A later, non-overlapping
+    // rejoin at the SAME company must NOT be swallowed as `identical`. Pre-fix
+    // the open-ended read made it overlap → skipped (silent data loss).
+    ctx = makeDeps([
+      {
+        id: 'ended-acme',
+        to_entity_id: 'co-acme',
+        properties: { start_date: '2015-01-01', is_current: true },
+        is_current: false,
+        valid_to: '2019-12-31',
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+
+    const res = await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Acme', start_date: '2021', end_date: '2023' },
+        ],
+      },
+      OPTS
+    );
+
+    expect(res.skipped).toBe(0);
+    expect(res.created).toBe(1);
   });
 
   it('review #3: the conflict payload carries the extraction confidence for the accept path', async () => {

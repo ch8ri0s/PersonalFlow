@@ -63,6 +63,14 @@ export interface BackfillResult {
   conflicts: number;
   skippedCurrent: number;
   skippedNoCompany: number;
+  /**
+   * Ids of Company entities the run NEWLY created (via `findOrCreateCompany`)
+   * so the IPC handler can broadcast a `kg:change` for each — a backfill that
+   * mints a new employer otherwise only refreshed the Contact, leaving live
+   * company-list / graph views stale. Empty when every employer already existed
+   * (or the wired company manager can't report creation).
+   */
+  createdCompanyIds: string[];
 }
 
 // ── Narrow collaborator interfaces (decoupled from the concrete facades) ──────
@@ -76,6 +84,19 @@ interface RelationRow {
   id: string;
   to_entity_id: string;
   properties?: Record<string, unknown> | null;
+  /**
+   * `is_current` COLUMN (from the `SELECT *` queryRelations row), flipped to
+   * false by `endRelation`. NOT `properties.is_current` — a role rotated away
+   * via the lifecycle path keeps a stale `properties.is_current: true`.
+   */
+  is_current?: boolean;
+  /**
+   * `valid_to` COLUMN — the genuine tenure end stamped by `endRelation` when a
+   * `works_at` is rotated away (LinkedIn job change / Apple-Contacts sync). The
+   * `properties` JSON `end_date` is never written on that path, so this column
+   * is the only place the real end lives.
+   */
+  valid_to?: Date | string | null;
 }
 
 export interface BackfillDeps {
@@ -85,6 +106,17 @@ export interface BackfillDeps {
       industry?: string,
       userId?: string
     ): Promise<CompanyEntity | null>;
+    /**
+     * Optional — like {@link findOrCreateCompany} but also reports whether the
+     * company was CREATED (vs found), so the backfill can collect created ids
+     * for a `kg:change` broadcast. When unwired, the run falls back to
+     * `findOrCreateCompany` and reports no created companies.
+     */
+    findOrCreateCompanyDetailed?(
+      name: string,
+      industry?: string,
+      userId?: string
+    ): Promise<{ entity: CompanyEntity | null; created: boolean }>;
     createWorksAtRelation(
       contact: { id: string },
       company: { id: string },
@@ -148,8 +180,26 @@ export const BACKFILL_SOURCE_CONTEXT = 'career_history_backfill';
 const OBSERVATION_TYPE = 'career_history_backfilled';
 const OBSERVATION_CATEGORY = 'integration';
 
+/** Normalize a `valid_to` COLUMN value (Date | ISO string | null) to a plain
+ *  `YYYY-MM-DD` string for period comparison; undefined when unset. */
+function validToColumnToDateString(
+  validTo: Date | string | null | undefined
+): string | undefined {
+  if (validTo == null) return undefined;
+  if (validTo instanceof Date) return validTo.toISOString().slice(0, 10);
+  return validTo;
+}
+
 /**
- * Read a works_at relation's period, honoring both JSON date vocabularies.
+ * Read a works_at relation's period, honoring both JSON date vocabularies AND
+ * the `valid_to` COLUMN.
+ *
+ * Effective end = `COALESCE(json end_date, valid_to column)`: a role rotated
+ * away by `endRelation` (LinkedIn job change / Apple sync) carries NO
+ * `properties.end_date` — its real tenure end lives only in the `valid_to`
+ * COLUMN. Reading JSON alone made such a stint look open-ended (+infinity), so a
+ * later, genuinely-new, non-overlapping job mis-classified as a conflict, and a
+ * same-company rejoin as identical (silent data loss).
  *
  * Stored dates are full-ISO (the writer padded year/month-only backfill dates to
  * day precision for the validator). `coarsenStoredDate` recovers the coarse
@@ -159,11 +209,13 @@ const OBSERVATION_CATEGORY = 'integration';
  * "2019-01" and breaks the round-trip.
  */
 function relationPeriod(
-  props: Record<string, unknown> | null | undefined
+  props: Record<string, unknown> | null | undefined,
+  validToColumn?: Date | string | null
 ): Period {
   const p = props ?? {};
   const start = (p.start_date ?? p.valid_from) as string | undefined;
-  const end = (p.end_date ?? p.valid_to) as string | undefined;
+  const jsonEnd = (p.end_date ?? p.valid_to) as string | undefined;
+  const end = jsonEnd ?? validToColumnToDateString(validToColumn);
   return {
     start: coarsenStoredDate(start, 'start'),
     end: coarsenStoredDate(end, 'end'),
@@ -195,6 +247,7 @@ export class CareerHistoryBackfillService {
       conflicts: 0,
       skippedCurrent: 0,
       skippedNoCompany: 0,
+      createdCompanyIds: [],
     };
 
     // Existing employment for dedup — loaded once, updated as we create.
@@ -212,12 +265,7 @@ export class CareerHistoryBackfillService {
       // cheap to create, and a conflict card's evidence needs the resolved
       // company id/name. Not a leak — do not "optimize" this to only run on the
       // create path.
-      const company =
-        await this.deps.companyRelationManager.findOrCreateCompany(
-          exp.company,
-          undefined,
-          options.userId
-        );
+      const company = await this.resolveCompany(exp.company, options, result);
       if (!company) {
         result.skippedNoCompany++;
         continue;
@@ -382,6 +430,33 @@ export class CareerHistoryBackfillService {
     result.created++;
   }
 
+  /**
+   * Resolve (find-or-create) the Company entity, recording its id in
+   * `result.createdCompanyIds` when it was NEWLY created — deduped, so the same
+   * new company named by two experiences is broadcast once. Prefers the
+   * `findOrCreateCompanyDetailed` reporting variant; falls back to plain
+   * `findOrCreateCompany` (no creation reporting) when it is not wired.
+   */
+  private async resolveCompany(
+    companyName: string,
+    options: BackfillOptions,
+    result: BackfillResult
+  ): Promise<CompanyEntity | null> {
+    const mgr = this.deps.companyRelationManager;
+    if (mgr.findOrCreateCompanyDetailed) {
+      const { entity, created } = await mgr.findOrCreateCompanyDetailed(
+        companyName,
+        undefined,
+        options.userId
+      );
+      if (entity && created && !result.createdCompanyIds.includes(entity.id)) {
+        result.createdCompanyIds.push(entity.id);
+      }
+      return entity;
+    }
+    return mgr.findOrCreateCompany(companyName, undefined, options.userId);
+  }
+
   private async loadExistingEmployment(
     contactId: string
   ): Promise<ExistingEmployment[]> {
@@ -403,8 +478,18 @@ export class CareerHistoryBackfillService {
         relationId: r.id,
         companyId: r.to_entity_id,
         companyName: await this.resolveCompanyName(r.to_entity_id),
-        period: relationPeriod(r.properties),
-        isCurrent: r.properties?.is_current === true,
+        // Effective end reads the valid_to COLUMN when the JSON has no end_date
+        // (a stint rotated away by endRelation).
+        period: relationPeriod(r.properties, r.valid_to),
+        // A relation is CURRENT only when it was NOT lifecycle-ended: endRelation
+        // stamps valid_to + flips the is_current COLUMN to 0 while leaving a stale
+        // `properties.is_current: true`. So gate on the COLUMN/valid_to first,
+        // then honor the JSON flag (the column is otherwise always 1 for a
+        // freshly-written works_at — its employment-current state lives in JSON).
+        isCurrent:
+          r.valid_to == null &&
+          r.is_current !== false &&
+          r.properties?.is_current === true,
       }))
     );
   }

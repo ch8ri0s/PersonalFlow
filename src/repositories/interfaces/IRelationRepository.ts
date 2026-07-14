@@ -21,6 +21,13 @@ export interface RelationData {
 export interface Relation extends Required<Omit<RelationData, 'id'>> {
   id: string;
   is_current: boolean;
+  /**
+   * Lifecycle-end / tombstone timestamp COLUMN (set by
+   * `RelationshipCRUDService.endRelation`). Undefined while the relation is
+   * still current. Not mirrored into `properties` JSON — read it here for a
+   * relation's genuine tenure end (career-history dedup, asOf).
+   */
+  valid_to?: Date;
   created_at: Date;
   updated_at: Date;
 }

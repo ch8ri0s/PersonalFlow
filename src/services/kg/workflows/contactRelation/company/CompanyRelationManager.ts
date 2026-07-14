@@ -111,9 +111,32 @@ export class CompanyRelationManager {
     industry?: string,
     userId?: string
   ): Promise<Entity | null> {
+    const { entity } = await this.findOrCreateCompanyDetailed(
+      companyName,
+      industry,
+      userId
+    );
+    return entity;
+  }
+
+  /**
+   * Like {@link findOrCreateCompany} but also reports whether the company was
+   * NEWLY created (vs an existing exact match was reused). Callers that need to
+   * broadcast a `kg:change` for a freshly-minted Company entity (e.g. the
+   * career-history backfill) read the `created` flag; the plain
+   * `findOrCreateCompany` wrapper preserves the original entity-only contract.
+   */
+  async findOrCreateCompanyDetailed(
+    companyName: string,
+    industry?: string,
+    userId?: string
+  ): Promise<{ entity: Entity | null; created: boolean }> {
     const normalized = this.normalizeCompanyName(companyName);
 
-    const findOrCreate = async (): Promise<Entity | null> => {
+    const findOrCreate = async (): Promise<{
+      entity: Entity | null;
+      created: boolean;
+    }> => {
       const searchResult = await this.searchService.searchByName(
         normalized,
         'Company'
@@ -138,7 +161,7 @@ export class CompanyRelationManager {
               companyId: exactMatches[0].id,
             });
           }
-          return exactMatches[0];
+          return { entity: exactMatches[0], created: false };
         }
 
         logger.info('No exact company match found, creating new', {
@@ -161,14 +184,14 @@ export class CompanyRelationManager {
           companyName: normalized,
           companyId: result.data.id,
         });
-        return result.data;
+        return { entity: result.data, created: true };
       }
 
       logger.error('Failed to create company', {
         companyName: normalized,
         error: result.error,
       });
-      return null;
+      return { entity: null, created: false };
     };
 
     // Wrap in transaction to prevent TOCTOU duplicate creation

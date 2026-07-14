@@ -19,6 +19,12 @@ import {
   makeMockFactory,
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
+import { broadcastKgChange } from '../../../src/electron/handlers/utils/kgChangeBroadcast';
+
+// Capture kg:change broadcasts (no BrowserWindow in unit tests otherwise).
+vi.mock('../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
 
 describe('Intelligence IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -1202,6 +1208,52 @@ describe('Intelligence IPC Handlers', () => {
       expect(result).toMatchObject({
         success: false,
         code: 'SERVICE_UNAVAILABLE',
+      });
+    });
+
+    it('broadcasts a Company `created` kg:change for each newly-created employer (plus the Contact update)', async () => {
+      vi.mocked(broadcastKgChange).mockClear();
+      mockServices.kgIntelligenceService!.backfillCareerHistory = vi
+        .fn()
+        .mockResolvedValue({
+          success: true,
+          data: {
+            created: 2,
+            skipped: 0,
+            conflicts: 0,
+            skippedCurrent: 0,
+            skippedNoCompany: 0,
+            createdCompanyIds: ['co-1', 'co-2'],
+          },
+        });
+
+      const handlerConfig = registeredHandlers.get(
+        'kg:intelligence:backfillCareerHistory'
+      );
+      await handlerConfig.handler({
+        contact_id: 'jane',
+        experiences: [
+          { company: 'Acme', start_date: '2018', end_date: '2020' },
+        ],
+        source: 'linkedin_enrichment',
+        confidence: 0.9,
+      });
+
+      // The Contact refresh + one Company `created` per newly-minted employer.
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'updated',
+        entityId: 'jane',
+      });
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'Company',
+        operation: 'created',
+        entityId: 'co-1',
+      });
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'Company',
+        operation: 'created',
+        entityId: 'co-2',
       });
     });
   });

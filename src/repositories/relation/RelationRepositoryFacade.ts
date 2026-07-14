@@ -118,6 +118,10 @@ export class RelationRepositoryFacade
     to_entity_id?: string;
     relation_type?: string;
     is_current?: boolean;
+    // Mirror the layer below (RelationQueryRepository): return current AND
+    // lifecycle-ended rows (is_current column 0) so career-history dedup sees a
+    // stint rotated away by endRelation.
+    includeEnded?: boolean;
     limit?: number;
     offset?: number;
   }): Relation[] {

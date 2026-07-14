@@ -35,13 +35,20 @@ import type {
  *   month-only `works_at_end_date` is compared at its own granularity so a job
  *   ending "2022" stays active through all of 2022. The granularity branch reads
  *   the JSON column directly (not the COALESCE): `valid_to` from `endRelation` is
- *   always full-ISO, so only the JSON `works_at_end_date` is ever coarse.
+ *   always full-ISO, so only the JSON `works_at_end_date` is ever coarse. The
+ *   `works_at_end_date != ''` guard keeps a malformed empty-string end (no
+ *   writer persists one today) from reading as active-forever in this branch.
+ *
+ * The SELECT projects `COALESCE(works_at_end_date, valid_to) AS end_date` (not
+ * the raw JSON column) so a row INCLUDED via the coalesced tenure end is
+ * labelled with its real end date, and `is_current` derives false from it — a
+ * lifecycle-ended role is never mislabelled "ongoing" (end_date null / current).
  *
  * Placeholders (in order): startUpper, date, date. The queries are driven by the
  * from/to_entity_id index; the date columns are post-filters, so this stays
  * index-backed, not a json_extract scan (NFR-AR5).
  */
-const EMPLOYMENT_ASOF_PREDICATE = `
+export const EMPLOYMENT_ASOF_PREDICATE = `
   r.relation_type = 'works_at'
   AND r.deleted_at IS NULL
   AND r.works_at_start_date <= ?
@@ -49,7 +56,8 @@ const EMPLOYMENT_ASOF_PREDICATE = `
     COALESCE(r.works_at_end_date, r.valid_to) IS NULL
     OR COALESCE(r.works_at_end_date, r.valid_to) >= ?
     OR (
-      length(r.works_at_end_date) <= 7
+      r.works_at_end_date != ''
+      AND length(r.works_at_end_date) <= 7
       AND r.works_at_end_date >= substr(?, 1, length(r.works_at_end_date))
     )
   )
@@ -422,7 +430,7 @@ export class RelationshipQueryService extends BaseService {
             e.name AS entity_name,
             r.properties AS properties,
             r.works_at_start_date AS start_date,
-            r.works_at_end_date AS end_date
+            COALESCE(r.works_at_end_date, r.valid_to) AS end_date
           FROM relations r
           JOIN entities e ON e.id = r.to_entity_id
             AND e.is_current = 1 AND e.deleted_at IS NULL
@@ -476,7 +484,7 @@ export class RelationshipQueryService extends BaseService {
             e.name AS entity_name,
             r.properties AS properties,
             r.works_at_start_date AS start_date,
-            r.works_at_end_date AS end_date
+            COALESCE(r.works_at_end_date, r.valid_to) AS end_date
           FROM relations r
           JOIN entities e ON e.id = r.from_entity_id
             AND e.is_current = 1 AND e.deleted_at IS NULL

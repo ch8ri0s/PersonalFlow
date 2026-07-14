@@ -167,10 +167,12 @@ export class EngagementSuggestionService {
 
     // Stalest first = ascending recency score (lowest = oldest touch). The
     // `contact_id` tiebreaker keeps ordering deterministic for equal scores
-    // (AC7) regardless of SQLite row order at the `limit` boundary.
+    // (AC7) regardless of SQLite row order at the `limit` boundary. Compare by
+    // raw code-unit order (not `localeCompare`), so ordering is independent of
+    // the host locale / ICU build and never throws on a null id.
     scored.sort(
       (a, b) =>
-        a.score - b.score || a.row.contact_id.localeCompare(b.row.contact_id)
+        a.score - b.score || compareIds(a.row.contact_id, b.row.contact_id)
     );
 
     const suggestions = scored.map((entry) => this.toSuggestion(entry));
@@ -312,6 +314,19 @@ function toMs(value: string | null): number | null {
 /** Reject a future signal (a freshness signal can never be after `now`). */
 function rejectFuture(ms: number | null, now: number): number | null {
   return ms === null || ms > now ? null : ms;
+}
+
+/**
+ * Locale-independent, null-safe comparison for the score tiebreaker. Uses raw
+ * code-unit order (not `localeCompare`) so tie ordering is identical across
+ * hosts/ICU builds; a null id sorts as empty string rather than throwing.
+ */
+function compareIds(a: string | null, b: string | null): number {
+  const x = a ?? '';
+  const y = b ?? '';
+  if (x < y) return -1;
+  if (x > y) return 1;
+  return 0;
 }
 
 /** Map days-since-contact to an urgency tier (documented cutoffs). */

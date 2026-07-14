@@ -143,3 +143,7 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
   summary: The renderer camelCase `EngagementSuggestion` type declares fields the backend never emits (`template`, `context.triggerEvent`, `context.relevantContent`, a 5-member `suggestionType` union) — a future-UI trap where those read as permanent `undefined`.
   evidence: Backend only ever emits `suggestion_type:'reconnect'` with no template/trigger fields; no compile-time or test link guards the two type mirrors, and there is no live consumer today.
+
+## Deferred from: code review of 55-2-reconnect-suggestions (2026-07-14)
+
+- Empty/whitespace-only entity `source` is treated as "same source" by `UnifiedDedupMatcher.resolveSameSource` (`'' != null` passes the guard, then `''.trim() === ''.trim()` is true). Pre-existing under the prior `!== undefined` guard as well; consequence is conservative (sameSource only ever downgrades a Fellegi-Sunter band, never upgrades), so two genuinely-different-source entities with blank sources get a suppressed auto-merge, not a false merge. A future tightening could treat blank/whitespace source as unknown (fall through) rather than same.

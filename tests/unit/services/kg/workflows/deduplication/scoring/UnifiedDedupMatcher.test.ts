@@ -168,6 +168,23 @@ describe('UnifiedDedupMatcher', () => {
       expect(result.band).toBe('review');
     });
 
+    it('resolves sameSource=false without throwing when a source is null (regression: null.trim crash)', () => {
+      // A scanned entity with no `source` yields a runtime null (the field is
+      // typed string|undefined). The guard must not call null.trim() and abort
+      // the whole dedup scan; it falls through to the conservative
+      // not-same-source path. See DuplicateScanService.scoreContactPair.
+      const matcher = new UnifiedDedupMatcher();
+      const a = record({ email: 'x@example.com' });
+      const b = record({ ...a, entityId: 'b' });
+
+      const result = matcher.scorePair(a, b, {
+        aSource: null,
+        bSource: null,
+      } as unknown as Parameters<typeof matcher.scorePair>[2]);
+
+      expect(result.sameSource).toBe(false);
+    });
+
     it('sameSource resolves via ContactSourceRecordRepository when ids are given', () => {
       const sourceRecordRepo = fakeSourceRecordRepo({
         a: ['linkedin'],

@@ -106,10 +106,11 @@ const ApplyHistoryControl: React.FC<{
         <Button
           variant="outline"
           size="sm"
-          // The hook owns error handling (sets applyState to 'error' on
-          // failure) — a `.catch(() => {})` here was a redundant
-          // silent-swallow on top of that.
-          onClick={() => void onApply()}
+          // Fire-and-forget: the hook owns error handling (sets applyState to
+          // 'error' on failure), so the panel neither awaits nor catches here.
+          onClick={() => {
+            onApply();
+          }}
           disabled={applyState === 'applying' || applyState === 'applied'}
           data-testid="linkedin-enrich-apply-history"
         >

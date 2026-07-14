@@ -79,8 +79,26 @@ export const relationGraphEdgesSchema = z.object({
 
 // ── Point-in-time employment queries (Story 56.2) ──────────────────────────
 
-/** ISO date or timestamp string (e.g. "2024-01-01" or a full ISO datetime). */
-const isoDateSchema = z.string().min(4).max(40);
+/**
+ * Full ISO date or timestamp string: a complete `YYYY-MM-DD`, optionally with a
+ * time suffix (e.g. "2024-01-01" or "2024-01-01T09:12:34.567Z").
+ *
+ * MUST be day-precision: a bare year ("2024") or year-month ("2024-06") is
+ * REJECTED at the IPC boundary. `RelationshipQueryService.endOfDay` only pads
+ * exactly-10-char strings to end-of-day, so a sub-day query date would skip that
+ * padding and silently produce wrong/empty asOf results — better to reject it
+ * here than mishandle it downstream.
+ */
+const isoDateSchema = z
+  .string()
+  .regex(
+    // Strict day-precision date; optional time suffix validated as a flat
+    // char class (digits/`:`/`.`/`Z`/`+`/`-`) rather than nested alternating
+    // groups — same accepted set, far lower regex complexity (Sonar S5843).
+    /^\d{4}-\d{2}-\d{2}(T[\d:.+Z-]+)?$/,
+    'must be a full YYYY-MM-DD date (optionally with a time suffix)'
+  )
+  .max(40);
 
 export const employerAsOfSchema = z.object({
   contact_id: uuidSchema,

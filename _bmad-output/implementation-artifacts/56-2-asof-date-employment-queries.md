@@ -173,3 +173,19 @@ Files to UPDATE:
 ### Completion Notes List
 
 ### File List
+
+### Review Findings — Epic 56 whole-epic pass (2026-07-14, Sonnet layers)
+
+_Cross-story review of the merged epic (Blind Hunter + Edge-Case Hunter + Acceptance Auditor on Sonnet). Triple-corroborated HIGH; verified against code._
+
+- [x] [Review][Patch] **HIGH — `asOf` drops jobs ended via the column-only lifecycle.** `EMPLOYMENT_ASOF_PREDICATE`'s `AND r.is_current = 1` (the D1 fix) over-excludes: a `works_at` ended via `endRelation` (LinkedIn job-change rotation `linkedinTabDiffRelationApply.ts:99`, Apple-Contacts sync) flips only the `is_current`/`valid_to` COLUMNS — JSON `end_date` stays null, so `works_at_end_date` is NULL and the row is excluded from EVERY asOf result, even for dates in its real tenure. Data-loss-from-query, live on dev (via merged 56.2). Fix: effective end = `COALESCE(works_at_end_date, valid_to)`, drop the unconditional `is_current=1`; + rotation regression test. [`RelationshipQueryService.ts:39`]
+- [x] [Review][Patch] **HIGH — dedup reads miss ended stints (same root).** `loadExistingEmployment` + `applyEmploymentConflict` use `queryRelations` (defaults is_current=true) → ended stints invisible → re-apply / conflict-accept duplicates. Fix: include non-current works_at in both dedup reads. [`CareerHistoryBackfillService.ts`, `suggestionHandlers.ts`]
+- [x] [Review][Patch] **MED — conflict-accept loses confidence.** `queueConflict` omits `confidence` from the payload but `applyEmploymentConflict` reads it. Add it. [`CareerHistoryBackfillService.queueConflict`]
+- [x] [Review][Patch] **MED — `kg-api-domains.d.ts` types backfillCareerHistory as `Promise<ServiceResult>`** vs client's `ServiceResult<CareerBackfillResult>`. Align. [`kg-api-domains.d.ts`]
+- [x] [Review][Patch] **MED — `isoDateSchema`/`endOfDay` accept bare `YYYY`/`YYYY-MM`** that skip end-of-day padding → silently wrong. Tighten to full date. [`relationSchemas.ts`]
+- [x] [Review][Patch] **LOW — `no-dead-columns.test` comment says STORED; columns are VIRTUAL.** Fix comment.
+- [x] [Review][Patch] **LOW — orphaned i18n key `linkedinTab.enrich.applied`** (superseded by `_one`/`_other` keys). Remove.
+- [x] [Review][Patch] **LOW — ADR-015 never records the null-start_date rule** that 56.2/56.3 cite. Add it.
+- [x] [Review][Dismiss] Eager company creation on conflict / non-transactional backfill / confidence=0.75 constant — all prior accepted decisions, re-flagged as documented trade-offs. No change.
+- [x] [Review][Defer] `periodsOverlap` strict-`<` is a 3rd overlap definition vs AC2's inclusive — deliberate abut-semantics choice; align AC wording later.
+- [x] [Review][Defer] Migration hardening (json_valid pre-CREATE-INDEX, DROP-COLUMN dependency guard, SQLite version guard), sequential 200-experience backfill, entity soft-delete inner JOIN drops rows — pre-existing/edge; migration already shipped. Track separately.

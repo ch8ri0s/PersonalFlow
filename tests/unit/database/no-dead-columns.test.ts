@@ -73,7 +73,7 @@ const READ_ONLY_OR_DEFAULTED: Record<string, Record<string, string>> = {
     created_at: 'DB default CURRENT_TIMESTAMP',
     valid_to:
       'LIVE: written by EntityLifecycleService.softDelete/restore, EntityBatchService (soft-delete tombstone)',
-    // STORED generated columns — self-populating from properties JSON:
+    // VIRTUAL generated columns — self-populating from properties JSON:
     email_extracted: 'generated column (json_extract properties.address)',
     phone_extracted: 'generated column (json_extract properties.number)',
     category_extracted: 'generated column (json_extract properties.category)',
@@ -83,7 +83,9 @@ const READ_ONLY_OR_DEFAULTED: Record<string, Record<string, string>> = {
   relations: {
     id: 'PK, written positionally in INSERT column lists (uuid)',
     created_at: 'DB default CURRENT_TIMESTAMP',
-    // STORED generated columns added by Story 56.1 — derived from properties JSON:
+    // VIRTUAL generated columns added by Story 56.1 — derived from properties
+    // JSON (VIRTUAL, not STORED: SQLite rejects STORED generated columns via
+    // ALTER TABLE ADD COLUMN; VIRTUAL + an index seeks identically):
     works_at_start_date:
       'generated column (json_extract properties.start_date)',
     works_at_end_date: 'generated column (json_extract properties.end_date)',

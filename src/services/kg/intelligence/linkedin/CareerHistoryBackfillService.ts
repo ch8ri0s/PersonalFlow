@@ -103,6 +103,7 @@ export interface BackfillDeps {
     queryRelations(opts: {
       from_entity_id: string;
       relation_type: string;
+      includeEnded?: boolean;
     }): Promise<{ success?: boolean; data?: RelationRow[] }>;
   };
   /** Optional — resolves a company entity's display name for conflict evidence
@@ -387,6 +388,10 @@ export class CareerHistoryBackfillService {
     const res = await this.deps.relationshipService.queryRelations({
       from_entity_id: contactId,
       relation_type: 'works_at',
+      // Include stints rotated away by endRelation (is_current column 0): the
+      // default query hides them, so a re-applied backfill would recreate a
+      // duplicate of an already-ended stint.
+      includeEnded: true,
     });
     // Don't let a failed read masquerade as "no existing employment" — that
     // would silently disable dedup and create duplicates (review, edge finding).
@@ -493,6 +498,10 @@ export class CareerHistoryBackfillService {
         extracted_title: exp.title ?? null,
         period_start: period.start,
         period_end: period.end,
+        // Carry the extraction confidence so the accept path
+        // (applyEmploymentConflict) stamps the created works_at with the real
+        // confidence instead of falling back to undefined/hardcoded.
+        confidence: options.confidence,
         // Evidence: what the graph already has for the overlapping window.
         // Null (not a synthetic id) when the conflict is against a relation
         // created earlier in this same run and no real id was returned (P5).

@@ -141,15 +141,24 @@ export class RelationQueryRepository extends BaseRelationSliceRepository {
     to_entity_id?: string;
     relation_type?: string;
     is_current?: boolean;
+    includeEnded?: boolean;
     limit?: number;
     offset?: number;
   }): Relation[] {
     let sql = 'SELECT * FROM relations WHERE 1=1';
     const params: any[] = [];
 
-    const isCurrent = options.is_current ?? true;
-    sql += ' AND is_current = ?';
-    params.push(isCurrent ? 1 : 0);
+    if (options.includeEnded) {
+      // Return current AND lifecycle-ended rows (is_current column 0/1) so
+      // career-history dedup sees a stint rotated away by endRelation. Still
+      // exclude tombstones (deleted_at set) so a user-deleted relation is not
+      // resurrected — mirrors the asOf predicate's `deleted_at IS NULL`.
+      sql += ' AND deleted_at IS NULL';
+    } else {
+      const isCurrent = options.is_current ?? true;
+      sql += ' AND is_current = ?';
+      params.push(isCurrent ? 1 : 0);
+    }
 
     if (options.from_entity_id) {
       sql += ' AND from_entity_id = ?';

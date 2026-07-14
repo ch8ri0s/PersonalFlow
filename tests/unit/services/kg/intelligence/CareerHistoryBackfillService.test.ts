@@ -468,4 +468,52 @@ describe('CareerHistoryBackfillService.backfill', () => {
     await svc.backfill('jane', profile, OPTS);
     expect(ctx.suggestions).toHaveLength(1);
   });
+
+  it('review #2: the dedup read requests ended stints too (includeEnded) so a rotated-away stint is not duplicated', async () => {
+    await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Acme', start_date: '2018', end_date: '2020' },
+        ],
+      },
+      OPTS
+    );
+
+    // loadExistingEmployment must query with includeEnded so a works_at ended
+    // via endRelation (is_current column 0) still feeds dedup.
+    expect(ctx.deps.relationshipService.queryRelations).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from_entity_id: 'jane',
+        relation_type: 'works_at',
+        includeEnded: true,
+      })
+    );
+  });
+
+  it('review #3: the conflict payload carries the extraction confidence for the accept path', async () => {
+    ctx = makeDeps([
+      {
+        id: 'existing-acme',
+        to_entity_id: 'co-acme',
+        properties: { start_date: '2020', end_date: '2022' },
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+
+    await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Globex', start_date: '2021', end_date: '2021' },
+        ],
+      },
+      { source: 'linkedin_enrichment', confidence: 0.77 }
+    );
+
+    expect(ctx.suggestions).toHaveLength(1);
+    // Without this, applyEmploymentConflict reads payload.confidence as undefined
+    // and the accepted works_at loses the extraction's confidence.
+    expect(ctx.suggestions[0].payload.confidence).toBe(0.77);
+  });
 });

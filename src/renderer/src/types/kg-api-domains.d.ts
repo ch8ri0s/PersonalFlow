@@ -8,6 +8,7 @@
  */
 
 import type { ServiceResult, UnsubscribeFunction } from './kg-api-core';
+import type { CareerBackfillResult } from '../ipc/operations/intelligenceOperations';
 
 // Extraction queue status
 export interface ExtractionQueueStatus {
@@ -128,7 +129,7 @@ export interface IntelligenceOperations {
     }>;
     source?: string;
     confidence?: number;
-  }) => Promise<ServiceResult>;
+  }) => Promise<ServiceResult<CareerBackfillResult>>;
 }
 
 // Settings operations

@@ -41,6 +41,7 @@ interface RelationQuerier {
   queryRelations(options: {
     from_entity_id: string;
     relation_type: string;
+    includeEnded?: boolean;
   }): Promise<{
     data?: Array<{
       to_entity_id: string;
@@ -170,6 +171,9 @@ export async function applyEmploymentConflict(
   const existing = await relationService.queryRelations({
     from_entity_id: contactId,
     relation_type: 'works_at',
+    // Include stints rotated away by endRelation (is_current column 0) so
+    // approving a conflict card does not create a duplicate of an ended stint.
+    includeEnded: true,
   });
   const duplicate = (existing.data ?? []).some((r) => {
     if (r.to_entity_id !== companyId) return false;

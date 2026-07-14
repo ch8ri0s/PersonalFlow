@@ -289,6 +289,49 @@ describe('Story 56.3: career-history backfill (real services)', () => {
     expect(rels.data).toHaveLength(2);
   });
 
+  it('review #2: a stint ended via endRelation (rotation) is still deduped on re-apply (no duplicate)', async () => {
+    const frank = await seedContact('Frank');
+    const profile = {
+      experiences: [{ company: 'Acme', start_date: '2016', end_date: '2019' }],
+    };
+    const opts = { source: 'linkedin_enrichment', confidence: 0.9 };
+
+    const first = await backfill.backfill(frank, profile, opts);
+    expect(first.created).toBe(1);
+
+    // End the created works_at the COLUMN way — the LinkedIn job-change /
+    // Apple-sync rotation path: flips is_current→0 + stamps valid_to, leaving
+    // the properties JSON untouched. The DEFAULT queryRelations then hides it.
+    const before = await relationshipService.queryRelations({
+      from_entity_id: frank,
+      relation_type: 'works_at',
+    });
+    expect(before.data).toHaveLength(1);
+    const relId = (before.data![0] as { id: string }).id;
+    await relationshipService.endRelation(relId, '2019-12-31');
+
+    // The default (is_current=1) read no longer sees the rotated-away stint...
+    const afterEnd = await relationshipService.queryRelations({
+      from_entity_id: frank,
+      relation_type: 'works_at',
+    });
+    expect(afterEnd.data).toHaveLength(0);
+
+    // ...but re-applying the same profile must NOT create a duplicate: the dedup
+    // read now includes ended stints (includeEnded), so it dedupes → created:0.
+    const second = await backfill.backfill(frank, profile, opts);
+    expect(second.created).toBe(0);
+    expect(second.skipped).toBe(1);
+
+    // Exactly ONE works_at row exists in total (the ended one), not a duplicate.
+    const total = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM relations WHERE from_entity_id = ? AND relation_type = 'works_at'"
+      )
+      .get(frank) as { n: number };
+    expect(total.n).toBe(1);
+  });
+
   it('AC6: a current experience at a new employer rotates the existing current role (exactly one current remains)', async () => {
     const eve = await seedContact('Eve');
     const opts = { source: 'linkedin_enrichment', confidence: 0.9 };

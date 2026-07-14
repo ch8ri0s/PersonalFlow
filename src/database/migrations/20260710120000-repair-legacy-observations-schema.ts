@@ -85,7 +85,7 @@ export async function up(db: Database): Promise<void> {
   if (!cols.has('type') || !cols.has('created_at')) {
     throw new Error(
       `${TABLE} is missing the legacy columns needed to remap it to the ` +
-        `canonical schema (found: ${[...cols].sort().join(', ')}). Manual ` +
+        `canonical schema (found: ${[...cols].sort((a, b) => a.localeCompare(b)).join(', ')}). Manual ` +
         `intervention required.`
     );
   }

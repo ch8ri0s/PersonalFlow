@@ -4,7 +4,10 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { registerSuggestionHandlers } from '../../../src/electron/handlers/migrated/suggestionHandlers';
+import {
+  registerSuggestionHandlers,
+  applyEmploymentConflict,
+} from '../../../src/electron/handlers/migrated/suggestionHandlers';
 import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFactory';
 import type { Services } from '../../../src/types/serviceManager';
 import {
@@ -291,5 +294,78 @@ describe('Suggestion IPC Handlers', () => {
       // Should succeed because the mock constructor returns our mock instance
       expect(result).toBeDefined();
     });
+  });
+});
+
+describe('applyEmploymentConflict (Story 56.3 accept path)', () => {
+  it('review #2/#3: reads ended stints for dedup (includeEnded) and stamps the payload confidence on the created works_at', async () => {
+    const queryRelations = vi.fn().mockResolvedValue({ data: [] });
+    const createWorksAtRelation = vi.fn().mockResolvedValue({ id: 'rel-1' });
+    const observationRepo = { create: vi.fn() };
+
+    const result = await applyEmploymentConflict(
+      {
+        kind: 'employment_conflict',
+        contact_id: 'jane',
+        extracted_company_id: 'co-globex',
+        extracted_company_name: 'Globex',
+        extracted_title: 'Engineer',
+        period_start: '2021',
+        period_end: '2021',
+        source: 'linkedin_enrichment',
+        confidence: 0.83,
+      },
+      {
+        companyRelationManager: { createWorksAtRelation },
+        relationService: { queryRelations },
+        observationRepo,
+      }
+    );
+
+    expect(result.success).toBe(true);
+    // Dedup read must include lifecycle-ended stints (is_current column 0) so an
+    // already-ended stint at this company is not duplicated on approval.
+    expect(queryRelations).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from_entity_id: 'jane',
+        relation_type: 'works_at',
+        includeEnded: true,
+      })
+    );
+    // The created relation carries the extraction confidence, not undefined.
+    expect(createWorksAtRelation).toHaveBeenCalledTimes(1);
+    expect(createWorksAtRelation.mock.calls[0][2].confidence).toBe(0.83);
+  });
+
+  it('dedupes against an ended stint at the same company + overlapping period (no duplicate create)', async () => {
+    // An ended stint returned by the includeEnded read (its JSON dates survive
+    // the endRelation column flip) must dedupe the approved conflict.
+    const queryRelations = vi.fn().mockResolvedValue({
+      data: [
+        {
+          to_entity_id: 'co-globex',
+          properties: { start_date: '2021-01-01', end_date: '2021-12-31' },
+        },
+      ],
+    });
+    const createWorksAtRelation = vi.fn().mockResolvedValue({ id: 'rel-1' });
+
+    const result = await applyEmploymentConflict(
+      {
+        kind: 'employment_conflict',
+        contact_id: 'jane',
+        extracted_company_id: 'co-globex',
+        period_start: '2021',
+        period_end: '2021',
+      },
+      {
+        companyRelationManager: { createWorksAtRelation },
+        relationService: { queryRelations },
+        observationRepo: { create: vi.fn() },
+      }
+    );
+
+    expect(result.success).toBe(true);
+    expect(createWorksAtRelation).not.toHaveBeenCalled();
   });
 });

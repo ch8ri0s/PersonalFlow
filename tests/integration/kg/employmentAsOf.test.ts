@@ -196,6 +196,27 @@ describe('Story 56.2: contactsAtCompany', () => {
     );
     expect(straddle.data!.map((c) => c.contact_name)).toEqual(['Jane']);
   });
+
+  it('D1: a contact whose works_at was ended via endRelation (column) is still listed within tenure', async () => {
+    insertEntity('acme', 'Company', 'CompanyA');
+    insertEntity('jane', 'Contact', 'Jane');
+    const created = await facade.createRelation({
+      from: 'jane',
+      to: 'acme',
+      type: 'works_at',
+      properties: { start_date: '2020-01-01', is_current: true },
+    });
+    // Column-only lifecycle end (works_at_end_date stays NULL, valid_to set).
+    await facade.endRelation(created.data!.id, '2022-06-30');
+
+    // Within tenure → Jane is listed (COALESCE(end, valid_to) covers her).
+    const during = await facade.contactsAtCompany('acme', '2021-06-01');
+    expect(during.data!.map((c) => c.contact_name)).toEqual(['Jane']);
+
+    // After valid_to → not listed.
+    const after = await facade.contactsAtCompany('acme', '2023-01-01');
+    expect(after.data).toEqual([]);
+  });
 });
 
 describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
@@ -251,7 +272,7 @@ describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
 });
 
 describe('Story 56.2: review fixes (D1 is_current guard, D4 date boundaries)', () => {
-  it('D1: a works_at ended via endRelation (column) is not returned as active', async () => {
+  it('D1: a works_at ended via endRelation (column) is active within [start, valid_to] and excluded after', async () => {
     insertEntity('jane', 'Contact', 'Jane');
     insertEntity('acme', 'Company', 'Acme');
     const created = await facade.createRelation({
@@ -260,13 +281,22 @@ describe('Story 56.2: review fixes (D1 is_current guard, D4 date boundaries)', (
       type: 'works_at',
       properties: { start_date: '2020-01-01', is_current: true },
     });
-    // End it the generic-lifecycle way: sets the valid_to + is_current COLUMNS,
-    // never the properties JSON the generated works_at_end_date reads.
+    // End it the generic-lifecycle way (the LinkedIn/Apple rotation path): sets
+    // the valid_to + is_current COLUMNS, never the properties JSON the generated
+    // works_at_end_date reads — so works_at_end_date stays NULL. The predicate
+    // coalesces to valid_to to recover the genuine tenure end.
     await facade.endRelation(created.data!.id, '2022-06-30');
 
-    const res = await facade.employerAsOf('jane', '2023-01-01');
-    expect(res.success).toBe(true);
-    expect(res.data).toEqual([]); // excluded despite JSON end = NULL
+    // Within tenure → returned (previously dropped from EVERY asOf answer by
+    // the unconditional is_current = 1 guard — the data-loss-from-query bug).
+    const during = await facade.employerAsOf('jane', '2021-06-01');
+    expect(during.success).toBe(true);
+    expect(during.data!.map((e) => e.company_name)).toEqual(['Acme']);
+
+    // After the lifecycle end (valid_to) → excluded, despite JSON end = NULL.
+    const after = await facade.employerAsOf('jane', '2023-01-01');
+    expect(after.success).toBe(true);
+    expect(after.data).toEqual([]);
   });
 
   it('D4: a year-only end keeps the job active through its final year (legacy data)', async () => {

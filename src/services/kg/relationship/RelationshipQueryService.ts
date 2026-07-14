@@ -19,15 +19,23 @@ import type {
  * indexed generated columns `works_at_start_date` / `works_at_end_date`
  * (json_extract of `$.start_date` / `$.end_date`; ADR-015).
  *
- * - `is_current = 1` guard (review D1): a relation ended via the generic
- *   lifecycle sets the `is_current`/`valid_to` COLUMNS, never the JSON the
- *   generated `works_at_end_date` reads — without this guard those rotated-away
- *   roles would show active forever.
+ * - Effective end = `COALESCE(works_at_end_date, valid_to)` (review D1): a role
+ *   ended via the generic lifecycle (`RelationshipCRUDService.endRelation`, used
+ *   by the LinkedIn job-change rotation and Apple-Contacts sync) sets the
+ *   `valid_to`/`is_current` COLUMNS ONLY — the JSON `properties.end_date` the
+ *   generated `works_at_end_date` reads stays unset (NULL). Coalescing to
+ *   `valid_to` recovers that genuine tenure end, so the relation is INCLUDED for
+ *   dates within `[start, valid_to]` and EXCLUDED after it. There is NO
+ *   unconditional `is_current = 1` guard: that dropped such rows from EVERY asOf
+ *   answer, even dates during their real tenure (data-loss-from-query). A truly
+ *   soft-deleted row is still excluded by `deleted_at IS NULL`.
  * - Null `works_at_start_date` rows (dateless) are EXCLUDED (ADR-015 rule).
  * - Boundary params (review D4): the start bound is padded to end-of-day so a
  *   full-ISO start captured today is visible on its own date; a year- or
  *   month-only `works_at_end_date` is compared at its own granularity so a job
- *   ending "2022" stays active through all of 2022.
+ *   ending "2022" stays active through all of 2022. The granularity branch reads
+ *   the JSON column directly (not the COALESCE): `valid_to` from `endRelation` is
+ *   always full-ISO, so only the JSON `works_at_end_date` is ever coarse.
  *
  * Placeholders (in order): startUpper, date, date. The queries are driven by the
  * from/to_entity_id index; the date columns are post-filters, so this stays
@@ -36,11 +44,10 @@ import type {
 const EMPLOYMENT_ASOF_PREDICATE = `
   r.relation_type = 'works_at'
   AND r.deleted_at IS NULL
-  AND r.is_current = 1
   AND r.works_at_start_date <= ?
   AND (
-    r.works_at_end_date IS NULL
-    OR r.works_at_end_date >= ?
+    COALESCE(r.works_at_end_date, r.valid_to) IS NULL
+    OR COALESCE(r.works_at_end_date, r.valid_to) >= ?
     OR (
       length(r.works_at_end_date) <= 7
       AND r.works_at_end_date >= substr(?, 1, length(r.works_at_end_date))

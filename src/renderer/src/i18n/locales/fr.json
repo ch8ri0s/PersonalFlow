@@ -3536,7 +3536,6 @@
       "present": "Actuel",
       "applyHistory": "Ajouter à l'historique de carrière",
       "applying": "Enregistrement…",
-      "applied": "{{created}} poste(s) ajouté(s) ; {{conflicts}} à vérifier",
       "appliedCreated_one": "{{count}} poste ajouté",
       "appliedCreated_other": "{{count}} postes ajoutés",
       "appliedConflicts_one": "{{count}} à vérifier",

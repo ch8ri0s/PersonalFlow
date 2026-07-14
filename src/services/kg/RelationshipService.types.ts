@@ -83,6 +83,15 @@ export interface QueryRelationOptions {
   to_entity_id?: string;
   relation_type?: RelationType | string;
   is_current?: boolean;
+  /**
+   * When true, return BOTH current AND lifecycle-ended relations (rows whose
+   * `is_current` COLUMN was flipped to 0 by `endRelation` — e.g. a `works_at`
+   * rotated away by a LinkedIn job change or Apple-Contacts sync). Hard/soft
+   * tombstones (`deleted_at` set) are still excluded. Career-history dedup needs
+   * this so an ended stint remains visible and is not recreated as a duplicate.
+   * Takes precedence over `is_current`.
+   */
+  includeEnded?: boolean;
   limit?: number;
   offset?: number;
 }

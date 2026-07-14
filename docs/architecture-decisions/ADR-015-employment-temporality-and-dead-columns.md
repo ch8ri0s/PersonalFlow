@@ -99,6 +99,27 @@ range queries.
    (the JSON). Story 56.2 reads the columns for indexed range scans but treats
    JSON as authoritative for display.
 
+## Null/dateless `start_date` handling (referenced by 56.2 and 56.3)
+
+Neither the audit nor the numbered decisions above state this explicitly, so
+recording it here since 56.2's query code and 56.3 AC7 both cite "the 56.1
+null-start_date rule":
+
+- **Point-in-time (`asOf(date)`) queries exclude dateless rows.** A `works_at`
+  relation with a NULL `works_at_start_date` fails the `start_date <= date`
+  range predicate by construction — there is no special-case filter for it;
+  the same generated-column comparison from Decision item 3 excludes it
+  naturally. A position with no known start date is treated as "cannot be
+  proven active at `date`," not as "always active."
+- **Dateless backfilled experiences store an explicit NULL, not a fabricated
+  date.** When Story 56.3 backfills `experiences[]` extracted from a LinkedIn
+  profile and a position has no start date, the inserted `works_at` row omits
+  `properties.start_date` (NULL through to the generated
+  `works_at_start_date` column) rather than substituting a placeholder or
+  inferred date. JSON stays honest about what was actually observed (per the
+  "JSON is canonical" decision above), and NULL keeps its single meaning
+  everywhere: "not written."
+
 ## Options considered (indexed employment representation)
 
 - **Option 1 — VIRTUAL generated columns from JSON (CHOSEN).** Zero write-path

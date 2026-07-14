@@ -3536,7 +3536,6 @@
       "present": "Present",
       "applyHistory": "Add to career history",
       "applying": "Saving history…",
-      "applied": "Added {{created}} position(s); {{conflicts}} need review",
       "appliedCreated_one": "Added {{count}} position",
       "appliedCreated_other": "Added {{count}} positions",
       "appliedConflicts_one": "{{count}} needs review",

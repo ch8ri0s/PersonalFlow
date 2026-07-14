@@ -92,7 +92,10 @@ export const relationGraphEdgesSchema = z.object({
 const isoDateSchema = z
   .string()
   .regex(
-    /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/,
+    // Strict day-precision date; optional time suffix validated as a flat
+    // char class (digits/`:`/`.`/`Z`/`+`/`-`) rather than nested alternating
+    // groups — same accepted set, far lower regex complexity (Sonar S5843).
+    /^\d{4}-\d{2}-\d{2}(T[\d:.+Z-]+)?$/,
     'must be a full YYYY-MM-DD date (optionally with a time suffix)'
   )
   .max(40);

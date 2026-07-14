@@ -1163,6 +1163,16 @@
         "resetFailed": "Failed to remove imported contacts",
         "autoSyncLabel": "Auto-sync",
         "autoSyncDescription": "Automatically detect changes from Apple Contacts",
+        "syncHealth": {
+          "title": "Sync Health",
+          "lastSync": "Last sync: {{time}}",
+          "lastSyncNever": "Last sync: never",
+          "tokenStatePresent": "Up to date",
+          "tokenStateResyncPending": "Full resync pending",
+          "pendingConflicts": "{{count}} conflict needs review",
+          "pendingConflicts_other": "{{count}} conflicts need review",
+          "noConflicts": "No conflicts"
+        },
         "conflict": {
           "title": "Resolve Sync Conflicts",
           "description": "Review and resolve conflicts between PersonalFLOW and Apple Contacts",
@@ -3548,5 +3558,29 @@
       "label": "Imported before provenance log",
       "ariaLabel": "No source recorded — entity predates provenance log"
     }
+  },
+  "syncConflicts": {
+    "title": "Sync Conflicts",
+    "description": "Both sides changed the same item differently. Choose which value to keep for each field.",
+    "emptyTitle": "No sync conflicts",
+    "emptyDescription": "Conflicts appear here when a connector and PersonalFlow both changed the same contact differently.",
+    "cardAriaLabel": "Sync conflict for {{source}}",
+    "sourceLabel": "Source",
+    "fieldLabel": "Field",
+    "baseValue": "Base",
+    "localValue": "PersonalFlow",
+    "remoteValue": "{{source}}",
+    "emptyValue": "(empty)",
+    "acceptLocal": "Keep PersonalFlow value",
+    "acceptRemote": "Keep {{source}} value",
+    "fieldChoiceAriaLabel": "Choose value for {{field}}",
+    "applyResolution": "Apply Resolution",
+    "resolving": "Applying…",
+    "chooseAtLeastOneField": "Choose a value for at least one field before applying",
+    "resolveSuccess": "Conflict resolved",
+    "resolveError": "Failed to resolve conflict",
+    "alreadyResolved": "This conflict was already resolved",
+    "loadError": "Failed to load sync conflicts",
+    "tryAgain": "Try again"
   }
 }

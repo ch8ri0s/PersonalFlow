@@ -25,6 +25,13 @@ export interface FakeConnectorOptions {
     ident: string,
     payload: RawRecord
   ) => { remoteRef: string; remoteVersion: string };
+  /**
+   * Scripts `isFullResync()` (Story 53.3 AC4/AC5 seam). Defaults to `false`
+   * so existing 53.1/53.2 tests are unaffected -- this generic fake stays a
+   * plain incremental-delta connector; the Graph/Apple specializations in
+   * `tests/unit/services/kg/sync/fixtures/` script it faithfully.
+   */
+  isFullResync?: boolean;
 }
 
 export class FakeConnector implements SyncConnector {
@@ -40,6 +47,7 @@ export class FakeConnector implements SyncConnector {
   private newToken: string | undefined;
   private uploadCounter = 0;
   private readonly uploadResult: FakeConnectorOptions['uploadResult'];
+  private fullResync: boolean;
 
   readonly uploads: Array<{ ident: string; payload: RawRecord }> = [];
   readonly deletes: string[] = [];
@@ -50,6 +58,7 @@ export class FakeConnector implements SyncConnector {
     this.newToken = options.newToken;
     this.capabilities = options.capabilities;
     this.uploadResult = options.uploadResult;
+    this.fullResync = options.isFullResync ?? false;
   }
 
   /** Replace the scripted change stream (e.g. between runs). */
@@ -61,15 +70,24 @@ export class FakeConnector implements SyncConnector {
     this.newToken = token;
   }
 
+  /** Script the value `isFullResync()` returns on the next drain. */
+  setFullResync(value: boolean): void {
+    this.fullResync = value;
+  }
+
   // eslint-disable-next-line @typescript-eslint/require-await
   async *listChanges(): AsyncIterable<ConnectorEvent> {
     for (const event of this.events) {
       yield event;
     }
-    // Multi-page delta (@odata.nextLink), @removed tombstones, 410 Gone /
-    // expired-token resync, Apple DropEverything and coalesced batches are
-    // modeled by Story 53.3's dedicated fixtures in
-    // tests/unit/services/kg/sync/fixtures/, keeping this driver minimal.
+    // Provider-shape scenarios (multi-page delta, @removed, 410/DropEverything,
+    // coalesced add/update/delete) live in the specialized fixtures:
+    // tests/unit/services/kg/sync/fixtures/FakeGraphDeltaConnector.ts and
+    // FakeAppleChangeHistoryConnector.ts (Story 53.3).
+  }
+
+  isFullResync(): boolean {
+    return this.fullResync;
   }
 
   // eslint-disable-next-line @typescript-eslint/require-await

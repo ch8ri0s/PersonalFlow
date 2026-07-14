@@ -14,6 +14,7 @@ import { BrowserWindow } from 'electron';
 import { IPCHandlerFactory } from './ipcHandlerFactory';
 import { Services } from '../../types/serviceManager';
 import { logger } from '../../utils/logger';
+import type { IDatabaseAccess } from '../../types/IDatabaseAccess';
 import { userSessionManager } from '../../utils/userSessionManager';
 
 // Import all migrated handler modules (Factory Pattern)
@@ -64,6 +65,10 @@ import { registerTagHandlers } from './migrated/tagHandlers';
 import { registerEmailTagWorkflowHandlers } from './migrated/emailTagWorkflowHandlers';
 import { registerChatHandlers } from './migrated/chatHandlers';
 import { registerProvenanceHandlers } from './migrated/provenanceHandlers';
+import { registerSyncConflictHandlers } from './migrated/syncConflictHandlers';
+import { SyncConflictRepository } from '../../services/kg/sync/SyncConflictRepository';
+import { SyncStatusRepository } from '../../services/kg/sync/SyncStatusRepository';
+import { ConflictResolutionService } from '../../services/kg/sync/ConflictResolutionService';
 import { FieldProvenanceRepository } from '../../repositories/FieldProvenanceRepository';
 import { FieldPinRepository } from '../../repositories/FieldPinRepository';
 import { ContactInteractionRepository } from '../../repositories/ContactInteractionRepository';
@@ -382,7 +387,38 @@ function registerIntegrationHandlers(
     registerProvenanceHandlers(factory, {});
   }
 
+  registerSyncConflictHandlerGroup(factory, services.db);
+
   registerPrivacyAndExportHandlers(factory, services);
+}
+
+/**
+ * Register the Story 53.2 sync_conflicts Review Inbox handlers (list + resolve).
+ * Extracted from registerIntegrationHandlers to keep it within the
+ * max-lines-per-function limit after the Epic 53 + Epic 55 merge.
+ */
+function registerSyncConflictHandlerGroup(
+  factory: IPCHandlerFactory,
+  db: IDatabaseAccess | null
+): void {
+  const before = factory.getMetrics().totalHandlers;
+  if (db) {
+    const syncConflictRepo = new SyncConflictRepository(db);
+    registerSyncConflictHandlers(factory, {
+      syncConflictRepository: syncConflictRepo,
+      conflictResolutionService: new ConflictResolutionService({
+        conflictRepo: syncConflictRepo,
+        statusRepo: new SyncStatusRepository(db),
+        sourceRecordRepo: new ContactSourceRecordRepository(db),
+        observationRepo: new ObservationRepository(db),
+        db,
+      }),
+    });
+  } else {
+    registerSyncConflictHandlers(factory, {});
+  }
+  const count = factory.getMetrics().totalHandlers - before;
+  logger.info(`  ✓ Sync conflict handlers: ${count} channels registered`);
 }
 
 /**

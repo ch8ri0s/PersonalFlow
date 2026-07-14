@@ -80,7 +80,6 @@ export function toLegacyServices(electron: ElectronServices): Services {
     // Handlers that previously read services.appleSyncService will get null,
     // which they already handle gracefully with null-checks.
     appleSyncService: null,
-    macContactsChangeService: null,
     autoSyncScheduler: null,
     writeBackQueueService: null,
     conflictDetectionService: null,

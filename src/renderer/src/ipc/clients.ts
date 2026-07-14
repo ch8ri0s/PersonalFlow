@@ -97,6 +97,7 @@ import type {
   GmailScanOperations,
 } from './operations/gmailOperations';
 import type { LinkedInOperations } from './operations/linkedinOperations';
+import type { SyncConflictOperations } from './operations/syncConflictOperations';
 
 /**
  * Default configuration for all clients
@@ -428,6 +429,18 @@ export const kgRelationClient = createIPCClient<
 export const kgEntityClient = createIPCClient<{
   getBatch: (params: { ids: string[] }) => Promise<ServiceResult<any[]>>;
 }>('kg:entity', defaultConfig);
+
+/**
+ * Sync Conflict Client
+ *
+ * Uses invoke pattern for kg:sync:conflict:* channels (Story 53.2).
+ * Backs the Review Inbox's sync-conflict card: list open conflicts and
+ * apply a per-field resolution.
+ */
+export const syncConflictClient = createIPCClient<SyncConflictOperations>(
+  'kg:sync:conflict',
+  defaultConfig
+);
 
 /**
  * Navigation Direct Client
@@ -777,7 +790,7 @@ const integrationConfig: IPCClientConfig = {
  * ```typescript
  * const status = await appleSyncClient.getStatus();
  * const result = await appleSyncClient.import({ direction: 'from_apple', auto_deduplicate: true });
- * await appleSyncClient.acceptChange({ changeId: 'uuid-1' });
+ * const health = await appleSyncClient.getSyncHealth();
  * ```
  */
 export const appleSyncClient = createIPCClient<AppleSyncOperations>(

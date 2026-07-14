@@ -16,6 +16,9 @@ import type {
   WriteBackQueueRepository,
   WriteBackQueueStats,
 } from '../repositories/WriteBackQueueRepository';
+import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import type { RawRecord } from '../../../services/kg/sync/SyncConnector.types';
+import { isAppleSourceRecordTombstoned } from '../sync/AppleLocalStore';
 import { logger } from '../../../utils/logger';
 
 /** KG snake_case field → Apple contact field mapping */
@@ -29,12 +32,51 @@ export const FIELD_MAP: Record<string, string> = {
   bio: 'note',
 };
 
+/**
+ * The engine's write-side port (Story 53.6, Task 3): the SAME
+ * `AppleSyncConnector.upload`/`deleteRemote` the engine itself calls, which
+ * tags every write `transactionAuthor: 'PersonalFLOW'` (echo suppression).
+ * A narrow structural type — never a concrete `AppleSyncConnector` import
+ * here — so unit tests inject a plain fake.
+ */
+export interface AppleSyncUploadPort {
+  upload(
+    ident: string,
+    payload: RawRecord
+  ): Promise<{ remoteRef: string; remoteVersion: string }>;
+  deleteRemote(ident: string): Promise<void>;
+}
+
 /** Dependencies required by write-back operations */
 export interface WriteBackDeps {
   entityService: EntityService;
   syncStateRepo: AppleSyncStateRepository;
+  /** 52.1 raw layer — resolves the live per-container Apple ident for a
+   * contact synced via the engine (Story 53.6 AC3); falls back to
+   * `syncStateRepo`'s legacy `apple_identifier` when absent. */
+  sourceRecordRepo: ContactSourceRecordRepository;
   writeBackRepo: WriteBackQueueRepository;
+  /** The engine's upload/delete port. Null when the engine composition
+   * hasn't been wired yet (e.g. non-macOS) — write-back then falls back to
+   * writing directly through `MacContactsBridge`, same as pre-cutover. */
+  connector: AppleSyncUploadPort | null;
   isMacOS: () => boolean;
+}
+
+/** Resolve the ident to write back to: prefer the engine's live
+ * per-container record (Story 53.6 AC3) so a contact synced only through
+ * the engine (never had an `apple_sync_state` row) is still reachable;
+ * fall back to the legacy unified `apple_identifier` when no source record
+ * exists yet (pre-cutover contact whose first engine resync hasn't run). */
+function resolveWriteBackIdent(
+  deps: Pick<WriteBackDeps, 'sourceRecordRepo'>,
+  contactId: string,
+  legacyAppleIdentifier: string | undefined
+): string | undefined {
+  const sourceRecord = deps.sourceRecordRepo
+    .getByEntity(contactId)
+    .find((r) => r.connector === 'apple' && !isAppleSourceRecordTombstoned(r));
+  return sourceRecord?.remoteId ?? legacyAppleIdentifier;
 }
 
 /** Check if an error indicates Apple Contacts permission was revoked */
@@ -70,7 +112,10 @@ export function computeFieldDiff(
 
 /** Core sync logic for a single contact write-back */
 async function executeSyncToApple(
-  deps: Pick<WriteBackDeps, 'entityService' | 'syncStateRepo'>,
+  deps: Pick<
+    WriteBackDeps,
+    'entityService' | 'syncStateRepo' | 'sourceRecordRepo' | 'connector'
+  >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
   const entityResult = await deps.entityService.getEntity(contactId);
@@ -79,20 +124,28 @@ async function executeSyncToApple(
   }
   const props = entityResult.data.properties || {};
 
+  // Story 53.6 AC3: a contact synced only through the engine never gets an
+  // `apple_sync_state` row — `syncState` is now advisory (legacy fallback +
+  // bookkeeping), never required for the ident lookup itself.
   const syncState = await deps.syncStateRepo.findByContactId(contactId);
-  if (!syncState) {
+  const ident = resolveWriteBackIdent(
+    deps,
+    contactId,
+    syncState?.apple_identifier
+  );
+  if (!ident) {
     return {
       success: false,
-      error: `No sync state found for contact ${contactId}`,
+      error: `No Apple sync record found for contact ${contactId}`,
     };
   }
 
   const bridge = MacContactsBridge.getInstance();
-  const appleContact = await bridge.getById(syncState.apple_identifier);
+  const appleContact = await bridge.getById(ident);
   if (!appleContact) {
     return {
       success: false,
-      error: `Apple contact not found: ${syncState.apple_identifier}`,
+      error: `Apple contact not found: ${ident}`,
     };
   }
 
@@ -105,9 +158,28 @@ async function executeSyncToApple(
     return { success: true, data: { synced_fields: [] } };
   }
 
-  const result = await bridge.update(syncState.apple_identifier, changedFields);
-  if (!result) {
-    return { success: false, error: 'Failed to update Apple contact' };
+  // Story 53.6 AC3: drain through the engine's upload path when wired (sets
+  // transactionAuthor: 'PersonalFLOW' for echo suppression) — falls back to
+  // the direct bridge write only when the engine composition isn't live yet
+  // (e.g. non-macOS test doubles).
+  if (deps.connector) {
+    await deps.connector.upload(ident, {
+      ident,
+      ...changedFields,
+    } as RawRecord);
+  } else {
+    const result = await bridge.update(ident, changedFields);
+    if (!result) {
+      return { success: false, error: 'Failed to update Apple contact' };
+    }
+  }
+
+  if (!syncState) {
+    logger.info('Contact synced to Apple Contacts (no legacy sync state)', {
+      contactId,
+      syncedFields: syncedFieldNames,
+    });
+    return { success: true, data: { synced_fields: syncedFieldNames } };
   }
 
   await deps.syncStateRepo.save({
@@ -130,7 +202,14 @@ async function executeSyncToApple(
  * Performs field-level diff and writes only changed fields.
  */
 export async function syncContactToApple(
-  deps: Pick<WriteBackDeps, 'entityService' | 'syncStateRepo' | 'isMacOS'>,
+  deps: Pick<
+    WriteBackDeps,
+    | 'entityService'
+    | 'syncStateRepo'
+    | 'sourceRecordRepo'
+    | 'connector'
+    | 'isMacOS'
+  >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
   if (!deps.isMacOS()) {
@@ -174,7 +253,12 @@ async function failRemainingEntries(
 async function processQueueEntries(
   deps: Pick<
     WriteBackDeps,
-    'entityService' | 'syncStateRepo' | 'writeBackRepo' | 'isMacOS'
+    | 'entityService'
+    | 'syncStateRepo'
+    | 'sourceRecordRepo'
+    | 'connector'
+    | 'writeBackRepo'
+    | 'isMacOS'
   >,
   entries: Array<{ id: string; contact_id: string }>
 ): Promise<{ succeeded: number; failed: number }> {

@@ -175,6 +175,31 @@ describe('ContactSourceRecordRepository', () => {
     });
   });
 
+  describe('getBySourceConnector (Story 53.5 Task 2)', () => {
+    it('returns every row for the connector, across entities', () => {
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'apple', remoteId: 'a1' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e2', connector: 'apple', remoteId: 'a2' }),
+        'apple'
+      );
+      repo.upsert(
+        makeInput({ entityId: 'e1', connector: 'linkedin', remoteId: 'l1' }),
+        'linkedin'
+      );
+
+      const appleRows = repo.getBySourceConnector('apple');
+      expect(appleRows.map((r) => r.remoteId).sort()).toEqual(['a1', 'a2']);
+      expect(appleRows.every((r) => r.connector === 'apple')).toBe(true);
+    });
+
+    it('returns an empty array when the connector has no rows', () => {
+      expect(repo.getBySourceConnector('apple')).toEqual([]);
+    });
+  });
+
   describe('cross-connector write guard (AC5)', () => {
     it('throws CrossConnectorWriteError when connector does not match expectedConnector', () => {
       expect(() =>
@@ -200,9 +225,15 @@ describe('ContactSourceRecordRepository', () => {
 
   describe('cross-entity key guard (52.1 review)', () => {
     it('refuses to repoint an existing (connector, remote_id) row to a different entity', () => {
-      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'shared-url' }), 'linkedin');
+      repo.upsert(
+        makeInput({ entityId: 'e1', remoteId: 'shared-url' }),
+        'linkedin'
+      );
       expect(() =>
-        repo.upsert(makeInput({ entityId: 'e2', remoteId: 'shared-url' }), 'linkedin')
+        repo.upsert(
+          makeInput({ entityId: 'e2', remoteId: 'shared-url' }),
+          'linkedin'
+        )
       ).toThrow(SourceRecordEntityConflictError);
       // e1 keeps its record; e2 never stole the key.
       expect(repo.getByEntity('e1')).toHaveLength(1);
@@ -210,9 +241,15 @@ describe('ContactSourceRecordRepository', () => {
     });
 
     it('still allows a same-entity re-capture to update the row in place', () => {
-      repo.upsert(makeInput({ entityId: 'e1', remoteId: 'u', payload: { a: 1 } }), 'linkedin');
+      repo.upsert(
+        makeInput({ entityId: 'e1', remoteId: 'u', payload: { a: 1 } }),
+        'linkedin'
+      );
       expect(() =>
-        repo.upsert(makeInput({ entityId: 'e1', remoteId: 'u', payload: { a: 2 } }), 'linkedin')
+        repo.upsert(
+          makeInput({ entityId: 'e1', remoteId: 'u', payload: { a: 2 } }),
+          'linkedin'
+        )
       ).not.toThrow();
       const rows = repo.getByEntity('e1');
       expect(rows).toHaveLength(1);

@@ -150,6 +150,25 @@ describe('AppleContactsAutoSyncScheduler', () => {
     expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
   });
 
+  it('triggerSyncNow() fires an immediate tick when the scheduler is running (Story 53.5 Task 3.2)', async () => {
+    await scheduler.start();
+    expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
+
+    scheduler.triggerSyncNow();
+    await vi.advanceTimersByTimeAsync(0); // let the fire-and-forget tick() settle
+
+    expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it('triggerSyncNow() is a no-op when the scheduler is not running', async () => {
+    expect(scheduler.isRunning()).toBe(false);
+
+    scheduler.triggerSyncNow();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
+  });
+
   it('constructor accepts custom poll_ms', () => {
     const customScheduler = new AppleContactsAutoSyncScheduler(deps, {
       poll_ms: 60_000,

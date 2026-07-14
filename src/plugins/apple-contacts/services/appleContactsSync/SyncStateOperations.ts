@@ -18,6 +18,10 @@ import type { TransactionManager } from '../../../../services/kg/TransactionMana
 import type { SettingsService } from '../../../../services/kg/SettingsService';
 import type { SyncState } from '../../../../types/sync';
 import type { AppleSyncStateRepository } from '../../repositories/AppleSyncStateRepository';
+import type { SyncStatusRepository } from '../../../../services/kg/sync/SyncStatusRepository';
+import type { ContactSourceRecordRepository } from '../../../../repositories/ContactSourceRecordRepository';
+import type { AppleSyncTokenStore } from '../../sync/AppleSyncTokenStore';
+import type { AppleIdentMapStore } from '../../sync/AppleIdentMapStore';
 import { logger } from '../../../../utils/logger';
 
 /** Dependencies required by sync-state operations */
@@ -27,6 +31,40 @@ export interface SyncStateOperationsDeps {
   transactionManager: TransactionManager;
   syncStateRepo: AppleSyncStateRepository;
   settingsService?: SettingsService;
+  /**
+   * Story 53.6 Patch F (AC6): the engine's own operational state, cleared
+   * ALONGSIDE the legacy `apple_sync_state` rows so reset/disconnect
+   * actually resets post-cutover state instead of leaving `sync_status`,
+   * the token, the ident-rekey map, and the apple `contact_source_records`
+   * to resurrect or mis-key the next engine run. Optional so pre-53.6
+   * callers/tests that don't wire these keep working unchanged.
+   */
+  syncStatusRepo?: SyncStatusRepository;
+  sourceRecordRepo?: ContactSourceRecordRepository;
+  tokenStore?: AppleSyncTokenStore;
+  identMapStore?: AppleIdentMapStore;
+}
+
+/**
+ * Story 53.6 Patch F (AC6): clear every piece of engine-owned Apple sync
+ * state — `sync_status` rows for `source = 'apple'`, the apple
+ * `contact_source_records`, the persisted history token, and the ident-rekey
+ * map. Shared by `resetAllImports` and `clearSyncStateOnDisconnect` so both
+ * "reset" paths actually reset the engine, not just the legacy
+ * `apple_sync_state` table. A no-op for any dep not supplied (pre-53.6
+ * callers/tests).
+ */
+async function clearEngineState(deps: SyncStateOperationsDeps): Promise<void> {
+  if (deps.syncStatusRepo) {
+    for (const row of deps.syncStatusRepo.getBySource('apple')) {
+      deps.syncStatusRepo.deleteRow('apple', row.ident);
+    }
+  }
+  deps.sourceRecordRepo?.deleteBySourceConnector('apple');
+  await Promise.allSettled([
+    deps.tokenStore?.clear(),
+    deps.identMapStore?.clear(),
+  ]);
 }
 
 /**
@@ -171,6 +209,12 @@ export async function resetAllImports(deps: SyncStateOperationsDeps): Promise<
           clear('macContacts.lastImportStats'),
         ]);
       }
+
+      // Story 53.6 Patch F (AC6): also clear the engine's own state, or a
+      // "reset" leaves sync_status/token/ident-map/apple source records to
+      // resurrect or mis-key the next engine run.
+      await clearEngineState(deps);
+
       const count = deleted_contacts + deleted_orphan_companies;
       logger.info('Apple Contacts import reset', {
         deleted_contacts,
@@ -206,6 +250,11 @@ export async function clearSyncStateOnDisconnect(
   deps: SyncStateOperationsDeps
 ): Promise<void> {
   await deps.syncStateRepo.deleteAll();
+
+  // Story 53.6 Patch F (AC6): also clear the engine's own state — disconnect
+  // must forget sync_status/token/ident-map/apple source records too, or a
+  // later reconnect resumes against stale engine bookkeeping.
+  await clearEngineState(deps);
 
   if (!deps.settingsService) return;
   const settingsService = deps.settingsService;

@@ -34,6 +34,18 @@ import type {
   WriteBackQueueRepository,
   WriteBackQueueStats,
 } from '../repositories/WriteBackQueueRepository';
+import { SyncStatusRepository } from '../../../services/kg/sync/SyncStatusRepository';
+import {
+  SyncConflictRepository,
+  type SyncConflict,
+} from '../../../services/kg/sync/SyncConflictRepository';
+import {
+  AppleSyncTokenStore,
+  type AppleSyncTokenSettingsPort,
+} from '../sync/AppleSyncTokenStore';
+import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
+import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
 import * as writeBack from './AppleContactsWriteBack';
 import * as contactMethodSync from './AppleContactsContactMethodSync';
@@ -57,9 +69,16 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private readonly transactionManager: TransactionManager;
   private readonly platformChecker: IPlatformChecker;
   private readonly syncStateRepo: AppleSyncStateRepository;
+  private readonly syncStatusRepo: SyncStatusRepository;
+  private readonly syncConflictRepo: SyncConflictRepository;
+  private readonly sourceRecordRepo: ContactSourceRecordRepository;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
+  /** The engine's live upload/delete port (Story 53.6 Task 3) — set once
+   * `buildEngineSyncComposition` constructs the `AppleSyncConnector`. Null
+   * until then (or on non-macOS), in which case write-back drains no-op. */
+  private syncConnector?: AppleSyncUploadPort;
   protected initialized: boolean = false;
 
   /** Cached status snapshot — invalidated after permission/import changes */
@@ -87,6 +106,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
     // ARCHITECTURE: Sync state repository for operational metadata
     // See: /docs/architecture-decisions/ADR-003-apple-sync-state-storage.md
     this.syncStateRepo = new AppleSyncStateRepository(db);
+    // Story 53.6: engine-backed sync-status/conflict reads + the 52.1 raw
+    // source-record layer, for the health readout and write-back re-routing.
+    this.syncStatusRepo = new SyncStatusRepository(db);
+    this.syncConflictRepo = new SyncConflictRepository(db);
+    this.sourceRecordRepo = new ContactSourceRecordRepository(db);
   }
 
   /**
@@ -109,6 +133,16 @@ export class AppleContactsSyncService extends BaseServiceDB {
    */
   setWriteBackRepo(repo: WriteBackQueueRepository): void {
     this.writeBackRepo = repo;
+  }
+
+  /**
+   * Set the live engine upload/delete port (Story 53.6, Task 3) so
+   * write-back drains through `AppleSyncConnector` instead of the bridge
+   * directly. Set once by `AppleContactsPlugin.onLoad()` after
+   * `buildEngineSyncComposition` constructs the connector.
+   */
+  setSyncConnector(connector: AppleSyncUploadPort): void {
+    this.syncConnector = connector;
   }
 
   /** Attempt to enable bridge with exponential backoff retries */
@@ -419,6 +453,14 @@ export class AppleContactsSyncService extends BaseServiceDB {
       transactionManager: this.transactionManager,
       syncStateRepo: this.syncStateRepo,
       settingsService: this.settingsService,
+      // Story 53.6 Patch F (AC6): reset/disconnect must ALSO clear the
+      // engine's own state, or post-cutover sync_status/token/ident-map/
+      // apple contact_source_records survive a "reset" and resurrect/mis-key
+      // the next engine run.
+      syncStatusRepo: this.syncStatusRepo,
+      sourceRecordRepo: this.sourceRecordRepo,
+      tokenStore: new AppleSyncTokenStore(this.settingsAsTokenPort()),
+      identMapStore: new AppleIdentMapStore(this.settingsAsTokenPort()),
     };
   }
 
@@ -471,7 +513,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
     return {
       entityService: this.entityService,
       syncStateRepo: this.syncStateRepo,
+      sourceRecordRepo: this.sourceRecordRepo,
       writeBackRepo: this.writeBackRepo!,
+      connector: this.syncConnector ?? null,
       isMacOS: () => this.isMacOS(),
     };
   }
@@ -500,5 +544,98 @@ export class AppleContactsSyncService extends BaseServiceDB {
       };
     }
     return writeBack.getWriteBackQueueStats(this.writeBackRepo);
+  }
+
+  // ============================================================
+  // SYNC-HEALTH READOUT (Story 53.6, AC4 — seed of UX-DR5)
+  // ============================================================
+
+  /**
+   * Minimal per-connector sync-health readout: last sync (display-only —
+   * never fed back into a sync decision), token state, and the open
+   * `sync_conflicts` count (Story 53.2's `SyncConflictRepository`, reused
+   * — no new conflict plumbing). `token_state` is 'present' once the
+   * engine connector has persisted a cursor, else 'resync-pending' (the
+   * next run will be a full resync — this store cannot distinguish
+   * "never synced" from "cleared after an expired-token resync", both of
+   * which correctly resolve to the same next action).
+   *
+   * Story 53.6 Patch J (health honesty): `last_sync` is now the
+   * `AppleSyncTokenStore`'s own "last fully successful run" completion
+   * marker, NOT `MAX(sync_status.updated_at)` — that column is stamped by
+   * the cutover MIGRATION itself (and by every base-snapshot write), so
+   * before any real engine run it wrongly reported "just synced" for a
+   * connector that has never actually run.
+   */
+  async getSyncHealth(): Promise<
+    ServiceResult<{
+      last_sync: string | null;
+      token_state: 'present' | 'resync-pending';
+      pending_conflicts: number;
+    }>
+  > {
+    try {
+      const tokenStore = new AppleSyncTokenStore(this.settingsAsTokenPort());
+      const token = await tokenStore.load();
+      const lastSync = await tokenStore.loadLastSyncCompletedAt();
+      const pendingConflicts = this.syncConflictRepo.listOpen({
+        source: 'apple',
+      }).length;
+
+      return {
+        success: true,
+        data: {
+          last_sync: lastSync,
+          token_state: token ? 'present' : 'resync-pending',
+          pending_conflicts: pendingConflicts,
+        },
+      };
+    } catch (error) {
+      logger.error('Failed to compute Apple sync health', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * Open Apple `sync_conflicts` (Story 53.2's `SyncConflictRepository`),
+   * for the conflict-review UI. Story 53.6 Patch G (AC4/AC6): the health
+   * readout counts these same `sync_conflicts` rows, but
+   * `macContacts:getConflicts` previously read `apple_sync_state` rows with
+   * `status = 'conflict'` — a status only the deleted
+   * `MacContactsChangeDetector` ever wrote, so the review list was always
+   * empty while the readout showed a non-zero count. Re-pointed to the same
+   * source of truth the readout uses.
+   */
+  async getOpenSyncConflicts(): Promise<ServiceResult<SyncConflict[]>> {
+    try {
+      const conflicts = this.syncConflictRepo.listOpen({ source: 'apple' });
+      return { success: true, data: conflicts };
+    } catch (error) {
+      logger.error('Failed to load open Apple sync conflicts', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /** Narrow settings port for `AppleSyncTokenStore` — degrades to "no
+   * token" when settingsService hasn't been injected (never throws). */
+  private settingsAsTokenPort(): AppleSyncTokenSettingsPort {
+    const settings = this.settingsService;
+    if (!settings) {
+      return {
+        getSetting: async () => ({ success: false }),
+        setSetting: async () => ({ success: false }),
+      };
+    }
+    return settings as unknown as AppleSyncTokenSettingsPort;
   }
 }

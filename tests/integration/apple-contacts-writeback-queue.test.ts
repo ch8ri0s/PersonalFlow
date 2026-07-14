@@ -53,13 +53,6 @@ vi.mock('../../src/plugins/apple-contacts/native/MacContactsBridge', () => ({
   },
 }));
 
-vi.mock(
-  '../../src/plugins/apple-contacts/native/MacContactsBridgeAppleScript',
-  () => ({
-    getMacContactsBridge: vi.fn(),
-  })
-);
-
 vi.mock('../../src/utils/PlatformChecker', () => ({
   PlatformChecker: class {
     isDarwin() {

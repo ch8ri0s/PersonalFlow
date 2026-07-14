@@ -12,6 +12,12 @@
  * 2026-07-02-reference-implementations-contact-sync.md §2. FR-AR19 renames the
  * per-side status columns (remote_ref / content_hash_* / remote|local_version).
  *
+ * Provider contract (ADR-E2, Story 53.3): `tests/unit/services/kg/sync/contract/`
+ * proves this engine against fake Graph-delta and Apple-change-history
+ * connector fixtures (`tests/unit/services/kg/sync/fixtures/`). Real
+ * connectors (Apple 53.5, Outlook Epic 54) MUST pass that scenario matrix
+ * without modifying this file.
+ *
  * @module sync/SyncEngine
  */
 
@@ -20,6 +26,7 @@ import { contentHash, isChanged } from './contentHash';
 import type { SideStamp } from './contentHash';
 import type {
   ConflictOutcome,
+  ConflictSink,
   ConnectorEvent,
   LocalRecord,
   LocalStore,
@@ -78,6 +85,13 @@ export interface SyncEngineDeps {
    * keeps unit tests native-module-free.
    */
   withTransaction?: TransactionRunner;
+  /**
+   * Where both-changed-different outcomes are persisted (Story 53.2, AC2).
+   * Optional so 53.1-era construction sites and tests that don't care about
+   * conflict persistence keep working unchanged; production always wires
+   * `RepositoryConflictSink`.
+   */
+  sink?: ConflictSink;
 }
 
 /** Byte-stable ident ordering for deterministic runs. */
@@ -104,11 +118,13 @@ export class SyncEngine {
   private readonly statusRepo: SyncStatusStore;
   private readonly localStore: LocalStore;
   private readonly withTransaction: TransactionRunner;
+  private readonly sink: ConflictSink | undefined;
 
   constructor(deps: SyncEngineDeps) {
     this.statusRepo = deps.statusRepo;
     this.localStore = deps.localStore;
     this.withTransaction = deps.withTransaction ?? ((fn) => fn());
+    this.sink = deps.sink;
   }
 
   /** Run one full two-way reconciliation for a connector's source. */
@@ -122,6 +138,11 @@ export class SyncEngine {
 
     const remoteEvents = await drainRemote(connector);
     const localByIdent = await listLocal(this.localStore);
+    // Provider-neutral resync seam (AC4/AC5): read AFTER draining, mirroring
+    // getNewToken(). True for a Graph 410-then-empty-token or Apple
+    // DropEverything/expired-token run -- an authoritative full enumeration,
+    // not an incremental delta.
+    const isFullResync = connector.isFullResync?.() ?? false;
 
     const idents = Array.from(
       new Set<string>([
@@ -140,6 +161,7 @@ export class SyncEngine {
           base: baseByIdent.get(ident) ?? null,
           event: remoteEvents.get(ident),
           local: localByIdent.get(ident),
+          isFullResync,
         })
       );
     }
@@ -158,7 +180,12 @@ export class SyncEngine {
 
     // Phase 2 — StorageEmpty rail (AC7). Abort writing nothing when a side
     // that was non-empty in the base snapshot suddenly lists zero items.
-    const abort = this.checkStorageEmpty(source, baseRows, states);
+    const abort = this.checkStorageEmpty(
+      source,
+      baseRows,
+      states,
+      isFullResync
+    );
     if (abort) {
       summary.aborted = abort;
       return summary;
@@ -197,12 +224,18 @@ export class SyncEngine {
   private checkStorageEmpty(
     source: string,
     baseRows: SyncStatusRow[],
-    states: Map<string, IdentState>
+    states: Map<string, IdentState>,
+    isFullResync: boolean
   ): StorageEmptyAbort | null {
     if (this.statusRepo.countBySource(source) === 0) return null; // first-ever run
     const base = countBasePresent(baseRows);
     const now = countStatesPresent(states);
-    if (base.remote > 0 && now.remote === 0) {
+    // A legitimate resync-from-empty-token authoritatively re-enumerates the
+    // remote side; a remote count dropping to zero there is the connector's
+    // own guarded mark-and-sweep, not the StorageEmpty glitch (AC5). The
+    // local side is never resync-authoritative here, so its check is
+    // unaffected.
+    if (!isFullResync && base.remote > 0 && now.remote === 0) {
       return { reason: 'storage-empty', source, side: 'remote' };
     }
     if (base.local > 0 && now.local === 0) {
@@ -286,6 +319,7 @@ export class SyncEngine {
         if (!base || !rowsEqual(base, target)) {
           this.commit(() => this.statusRepo.upsert(target));
         }
+        await this.supersedeIfConverged(source, state);
         summary.skipped += 1;
         return;
       }
@@ -299,6 +333,7 @@ export class SyncEngine {
           localVersion: local.version,
           remoteVersion: remote.version,
         };
+        await this.recordConflict(outcome);
         summary.conflictOutcomes.push(outcome);
         summary.conflicts += 1;
         return;
@@ -314,6 +349,28 @@ export class SyncEngine {
         return;
       }
     }
+  }
+
+  /**
+   * Both sides changed AND converged to identical content (AC6): if this
+   * ident had an open conflict, the disagreement resolved itself externally
+   * -- supersede it (a no-op via the sink when none was open). Extracted out
+   * of `applyItem`'s REFRESH branch to keep its cyclomatic complexity in
+   * budget.
+   */
+  private async supersedeIfConverged(
+    source: string,
+    state: IdentState
+  ): Promise<void> {
+    if (!this.sink || !state.remote.changed || !state.local.changed) return;
+    await this.sink.supersede(source, state.ident);
+  }
+
+  /** Persist a both-changed-different outcome via the sink (AC2). Extracted
+   * out of `applyItem`'s CONFLICT branch to keep its complexity in budget. */
+  private async recordConflict(outcome: ConflictOutcome): Promise<void> {
+    if (!this.sink) return;
+    await this.sink.record(outcome);
   }
 
   /** Run a synchronous status mutation inside its own transaction (AC8). */
@@ -348,11 +405,12 @@ interface BuildArgs {
   base: SyncStatusRow | null;
   event: ConnectorEvent | undefined;
   local: LocalRecord | undefined;
+  isFullResync: boolean;
 }
 
 /** Compute the remote + local side states for one ident against the base. */
 function buildIdentState(args: BuildArgs): IdentState {
-  const { ident, base, event, local } = args;
+  const { ident, base, event, local, isFullResync } = args;
 
   const basePresentRemote =
     base !== null &&
@@ -361,7 +419,12 @@ function buildIdentState(args: BuildArgs): IdentState {
   const basePresentLocal =
     base !== null && base.tombstoned_at === null && base.local_version !== null;
 
-  const remote = buildRemoteState({ base, event, basePresentRemote });
+  const remote = buildRemoteState({
+    base,
+    event,
+    basePresentRemote,
+    isFullResync,
+  });
   const localState = buildLocalState({ base, local, basePresentLocal });
 
   return {
@@ -411,8 +474,9 @@ function buildRemoteState(args: {
   base: SyncStatusRow | null;
   event: ConnectorEvent | undefined;
   basePresentRemote: boolean;
+  isFullResync: boolean;
 }): RemoteState {
-  const { base, event, basePresentRemote } = args;
+  const { base, event, basePresentRemote, isFullResync } = args;
 
   if (event?.kind === 'deleted') {
     return {
@@ -426,6 +490,23 @@ function buildRemoteState(args: {
   }
 
   if (event) return remoteFromEvent(event, base);
+
+  // No event this run. During a resync-from-empty-token/DropEverything run
+  // (AC4/AC5), the connector's stream is an AUTHORITATIVE full listing: a
+  // previously-synced ident the fresh enumeration does not reassert is
+  // GONE, not merely unreported -- guarded mark-and-sweep (only idents this
+  // source's base snapshot claims to own are ever swept). Outside a resync,
+  // absence of an event means "no change" and the remote side mirrors base.
+  if (isFullResync && basePresentRemote) {
+    return {
+      present: false,
+      changed: true,
+      contentHash: null,
+      version: null,
+      ref: null,
+      payload: null,
+    };
+  }
 
   // No event: the remote side equals the base snapshot (unchanged).
   return {

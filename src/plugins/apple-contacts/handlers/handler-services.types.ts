@@ -16,7 +16,6 @@
 
 import type { SettingsService } from '../../../services/kg/SettingsService';
 import type { AppleContactsSyncService } from '../services/AppleContactsSyncService';
-import type { MacContactsChangeService } from '../services/MacContactsChangeService';
 import type { WriteBackQueueService } from '../services/WriteBackQueueService';
 import type { ConflictDetectionService } from '../services/ConflictDetectionService';
 import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAutoSyncScheduler';
@@ -24,8 +23,6 @@ import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAu
 export interface MacContactHandlerServices {
   /** Apple Contacts sync facade — getStatus/import/sync/disconnect/etc. */
   appleSyncService: AppleContactsSyncService | null;
-  /** Change-detection service — Story 9-2 (incoming changes from macOS). */
-  macContactsChangeService: MacContactsChangeService | null;
   /** Write-back queue service — Story 9-3 (PersonalFLOW → macOS Contacts). */
   writeBackQueueService: WriteBackQueueService | null;
   /** Conflict-resolution service — Story 9-3 (concurrent edits). */

@@ -9,7 +9,10 @@
 import React from 'react';
 import { useTranslation } from '../hooks';
 import { PageHeader } from '../components/molecules/PageHeader';
-import { SuggestionsInbox } from '../components/suggestions';
+import {
+  SuggestionsInbox,
+  SyncConflictsSection,
+} from '../components/suggestions';
 
 export const Suggestions: React.FC = () => {
   const { tSuggestions } = useTranslation();
@@ -21,6 +24,9 @@ export const Suggestions: React.FC = () => {
         description={tSuggestions('description')}
       />
 
+      {/* Story 53.2: sync conflicts land in this same Review Inbox page as
+          another typed card section -- not a new bespoke inbox (UX-DR7). */}
+      <SyncConflictsSection className="mt-6" />
       <SuggestionsInbox className="mt-6" />
     </div>
   );

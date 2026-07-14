@@ -407,8 +407,7 @@ export class MacContactsBridge {
   async getById(id: string): Promise<MacContactRecord | null> {
     if (!(await this.getStatus()).authorized) return null;
     try {
-      const rec = await this.call<MacContactRecord>('getById', { id });
-      return rec || null;
+      return (await this.call<MacContactRecord>('getById', { id })) || null;
     } catch {
       return null;
     }
@@ -446,46 +445,65 @@ export class MacContactsBridge {
     return parseHelperChangeResult(raw);
   }
 
-  // New write capabilities for two-way sync
-  async create(
-    contact: Omit<MacContactRecord, 'id'>
-  ): Promise<MacContactRecord | null> {
+  // New write capabilities for two-way sync. `options.transactionAuthor`
+  // (Story 53.5 AC3) is forwarded to the Swift helper, which sets
+  // `CNSaveRequest.transactionAuthor` when present -- write-side echo
+  // suppression, paired with the 53.4 fetch-side
+  // `excludedTransactionAuthors`. Optional/additive: existing callers that
+  // don't pass it keep the prior (untagged) behavior.
+  // Shared authorized-guard + RPC + error-logging for the write methods; null
+  // on unauthorized/failure so each caller maps its own fallback. DRYs the
+  // triplicated boilerplate to keep this file within max-lines after the merge.
+  private async authorizedWrite<T>(
+    method: RpcRequest['method'],
+    params: Record<string, unknown>,
+    failMessage: string,
+    logContext: Record<string, unknown> = {}
+  ): Promise<T | null> {
     if (!(await this.getStatus()).authorized) return null;
     try {
-      const created = await this.call<MacContactRecord>('create', { contact });
-      return created || null;
+      return (await this.call<T>(method, params)) || null;
     } catch (error) {
-      logger.error('Failed to create Apple Contact', { error });
+      logger.error(failMessage, { ...logContext, error });
       return null;
     }
+  }
+
+  async create(
+    contact: Omit<MacContactRecord, 'id'>,
+    options?: { transactionAuthor?: string }
+  ): Promise<MacContactRecord | null> {
+    return this.authorizedWrite<MacContactRecord>(
+      'create',
+      { contact, transactionAuthor: options?.transactionAuthor },
+      'Failed to create Apple Contact'
+    );
   }
 
   async update(
     id: string,
-    contact: Partial<MacContactRecord>
+    contact: Partial<MacContactRecord>,
+    options?: { transactionAuthor?: string }
   ): Promise<MacContactRecord | null> {
-    if (!(await this.getStatus()).authorized) return null;
-    try {
-      const updated = await this.call<MacContactRecord>('update', {
-        id,
-        fields: contact,
-      });
-      return updated || null;
-    } catch (error) {
-      logger.error('Failed to update Apple Contact', { id, error });
-      return null;
-    }
+    return this.authorizedWrite<MacContactRecord>(
+      'update',
+      { id, fields: contact, transactionAuthor: options?.transactionAuthor },
+      'Failed to update Apple Contact',
+      { id }
+    );
   }
 
-  async delete(id: string): Promise<boolean> {
-    if (!(await this.getStatus()).authorized) return false;
-    try {
-      const result = await this.call<{ success: boolean }>('delete', { id });
-      return result?.success || false;
-    } catch (error) {
-      logger.error('Failed to delete Apple Contact', { id, error });
-      return false;
-    }
+  async delete(
+    id: string,
+    options?: { transactionAuthor?: string }
+  ): Promise<boolean> {
+    const result = await this.authorizedWrite<{ success: boolean }>(
+      'delete',
+      { id, transactionAuthor: options?.transactionAuthor },
+      'Failed to delete Apple Contact',
+      { id }
+    );
+    return result?.success || false;
   }
 
   async bulkImport(params?: {

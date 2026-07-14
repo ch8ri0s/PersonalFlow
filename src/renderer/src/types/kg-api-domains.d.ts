@@ -431,16 +431,6 @@ export interface ActivityProgressEvent {
   errorMessage: string | null;
 }
 
-// Mac Contacts Change Detection operations (Epic 9)
-export interface MacContactsOperations {
-  detectChanges: () => Promise<ServiceResult>;
-  getDetectedChanges: () => Promise<ServiceResult>;
-  acceptChange: (params: { changeId: string }) => Promise<ServiceResult>;
-  ignoreChange: (params: { changeId: string }) => Promise<ServiceResult>;
-  acceptAllChanges: (params: { contactId: string }) => Promise<ServiceResult>;
-  getChangeStats: () => Promise<ServiceResult>;
-}
-
 // Activity operations (Stories 15.1, 15.3)
 export interface ActivitySummary {
   id: string;

@@ -125,31 +125,6 @@ export interface ContactSnapshot {
 }
 
 /**
- * Single field difference between local and Apple contact
- */
-export interface FieldDiff {
-  field_name: string;
-  old_value: string | string[] | null;
-  new_value: string | string[] | null;
-  is_company_change: boolean;
-}
-
-/**
- * Detected change for a contact from Apple Contacts
- */
-export interface DetectedChange {
-  id: string;
-  sync_state_id: string;
-  contact_id: string;
-  contact_name: string;
-  change_type: 'field_update' | 'company_change' | 'new_fields' | 'deleted';
-  field_diffs: FieldDiff[];
-  status: 'pending' | 'accepted' | 'ignored' | 'applied';
-  detected_at: string;
-  resolved_at?: string;
-}
-
-/**
  * Sync operation options
  */
 export interface SyncOptions {

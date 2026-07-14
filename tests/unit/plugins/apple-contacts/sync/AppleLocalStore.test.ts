@@ -1,0 +1,223 @@
+/**
+ * Story 53.5 Task 5.5 -- AppleLocalStore over the real 52.1 raw layer
+ * (in-memory sqlite, same pattern as
+ * tests/unit/repositories/ContactSourceRecordRepository.test.ts).
+ *
+ * Proves AC4: per-container write (container_id + container_identifier),
+ * no cross-connector mutation, no spread-merge, and tombstone-not-delete.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+vi.unmock('better-sqlite3');
+
+import Database from 'better-sqlite3';
+import { ContactSourceRecordRepository } from '../../../../../src/repositories/ContactSourceRecordRepository';
+import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
+import {
+  AppleLocalStore,
+  isAppleSourceRecordTombstoned,
+  type AppleEntityResolver,
+} from '../../../../../src/plugins/apple-contacts/sync/AppleLocalStore';
+
+function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
+  return {
+    db: rawDb,
+    prepare: (sql: string) => rawDb.prepare(sql),
+    all: async (sql, params) =>
+      rawDb.prepare(sql).all(...(params ?? [])) as any[],
+    get: async (sql, params) => rawDb.prepare(sql).get(...(params ?? [])),
+    run: async (sql, params) =>
+      rawDb.prepare(sql).run(...(params ?? [])) as any,
+    exec: (sql: string) => rawDb.exec(sql),
+    withTransaction: (cb) => rawDb.transaction(cb as any)(),
+    beginTransaction: () => rawDb.prepare('BEGIN').run(),
+    commit: () => rawDb.prepare('COMMIT').run(),
+    commitTransaction: () => rawDb.prepare('COMMIT').run(),
+    rollback: () => rawDb.prepare('ROLLBACK').run(),
+    rollbackTransaction: () => rawDb.prepare('ROLLBACK').run(),
+    isConnected: () => true,
+    initialize: async () => {},
+  } as IDatabaseAccess;
+}
+
+/** A resolver that mints a fresh, deterministic entity row per never-seen ident. */
+function makeFakeEntityResolver(rawDb: Database.Database): AppleEntityResolver {
+  let counter = 0;
+  return {
+    async resolveEntityId(ident) {
+      counter += 1;
+      const entityId = `entity-${counter}-${ident}`;
+      rawDb
+        .prepare("INSERT INTO entities VALUES (?, 'Contact', 1)")
+        .run(entityId);
+      return entityId;
+    },
+  };
+}
+
+describe('AppleLocalStore (Story 53.5 Task 2, AC4)', () => {
+  let rawDb: Database.Database;
+  let repo: ContactSourceRecordRepository;
+  let store: AppleLocalStore;
+
+  beforeEach(() => {
+    rawDb = new Database(':memory:');
+    rawDb.pragma('foreign_keys = ON');
+    rawDb.exec(`
+      CREATE TABLE entities (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        is_current INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE TABLE contact_source_records (
+        id           TEXT PRIMARY KEY,
+        entity_id    TEXT NOT NULL,
+        connector    TEXT NOT NULL,
+        remote_id    TEXT,
+        payload      TEXT NOT NULL,
+        provenance   TEXT NOT NULL,
+        observed_at  INTEGER NOT NULL,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL,
+        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
+        UNIQUE (connector, remote_id)
+      );
+      CREATE INDEX idx_contact_source_records_entity ON contact_source_records(entity_id);
+      CREATE INDEX idx_contact_source_records_conn_remote ON contact_source_records(connector, remote_id);
+    `);
+    repo = new ContactSourceRecordRepository(makeDbAccess(rawDb));
+    store = new AppleLocalStore(repo, makeFakeEntityResolver(rawDb));
+  });
+
+  afterEach(() => {
+    rawDb.close();
+  });
+
+  it('write() stores container_id + container_identifier on the apple raw record', async () => {
+    const written = await store.write({
+      ident: 'c1',
+      payload: {
+        ident: 'c1',
+        container_id: 'container-A',
+        container_identifier: 'c1',
+        first_name: 'Ann',
+      },
+    });
+
+    expect(written.ident).toBe('c1');
+    const row = repo.getByConnectorRemoteId('apple', 'c1');
+    expect(row).not.toBeNull();
+    expect(row?.connector).toBe('apple');
+    expect(row?.payload).toMatchObject({
+      container_id: 'container-A',
+      container_identifier: 'c1',
+    });
+  });
+
+  it('list() returns every non-tombstoned apple record, keyed by ident', async () => {
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    await store.write({
+      ident: 'c2',
+      payload: { ident: 'c2', first_name: 'Bob' },
+    });
+
+    const records = store.list().sort((a, b) => (a.ident < b.ident ? -1 : 1));
+    expect(records.map((r) => r.ident)).toEqual(['c1', 'c2']);
+  });
+
+  it('a second write() for the same ident replaces the payload in place (no duplicate row)', async () => {
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Annie' },
+    });
+
+    const rows = rawDb
+      .prepare("SELECT * FROM contact_source_records WHERE connector = 'apple'")
+      .all() as any[];
+    expect(rows).toHaveLength(1);
+    expect(store.read('c1')?.payload).toMatchObject({ first_name: 'Annie' });
+  });
+
+  it('never spread-merges an update onto the existing payload -- a write fully replaces it', async () => {
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann', last_name: 'Lee' },
+    });
+    // The incoming payload omits last_name -- a correct connector translation
+    // (Apple's per-container record IS the full current state) must not
+    // resurrect the old last_name via `{...incoming, ...existing}`.
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+
+    expect(store.read('c1')?.payload).toEqual({
+      ident: 'c1',
+      first_name: 'Ann',
+    });
+  });
+
+  it('tombstone() marks the row deleted without removing it (no silent row removal)', async () => {
+    await store.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+    await store.tombstone('c1');
+
+    expect(store.read('c1')).toBeUndefined();
+    expect(store.list()).toEqual([]);
+
+    const row = repo.getByConnectorRemoteId('apple', 'c1');
+    expect(row).not.toBeNull(); // still physically present
+    expect(isAppleSourceRecordTombstoned(row!)).toBe(true);
+    expect(row?.payload).toMatchObject({ first_name: 'Ann' }); // last-known payload kept
+  });
+
+  it('tombstone() on a never-written ident is a no-op (never fabricates a row)', async () => {
+    await store.tombstone('never-existed');
+    expect(repo.getByConnectorRemoteId('apple', 'never-existed')).toBeNull();
+  });
+
+  it("writing the apple connector never mutates another connector's row for the same entity (AC4 non-mutation)", async () => {
+    const entityId = 'shared-entity';
+    rawDb
+      .prepare("INSERT INTO entities VALUES (?, 'Contact', 1)")
+      .run(entityId);
+    repo.upsert(
+      {
+        entityId,
+        connector: 'linkedin',
+        remoteId: 'li-1',
+        payload: { linkedin_url: 'https://linkedin.com/in/x' },
+        provenance: { source: 'linkedin' },
+        observedAt: Date.now(),
+      },
+      'linkedin'
+    );
+
+    // Route the apple write to the SAME entity by pre-seeding its resolver
+    // -- simulate a prior sighting.
+    const sharedResolver: AppleEntityResolver = {
+      async resolveEntityId() {
+        return entityId;
+      },
+    };
+    const sharedStore = new AppleLocalStore(repo, sharedResolver);
+    await sharedStore.write({
+      ident: 'c1',
+      payload: { ident: 'c1', first_name: 'Ann' },
+    });
+
+    const linkedinRow = repo.getByConnectorRemoteId('linkedin', 'li-1');
+    expect(linkedinRow?.payload).toEqual({
+      linkedin_url: 'https://linkedin.com/in/x',
+    });
+  });
+});

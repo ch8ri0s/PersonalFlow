@@ -90,6 +90,47 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
   summary: No end-to-end test proves ContactCreationWorkflow carries linkedin_url from ctx.contactData into the stored linkedin_url_key.
   evidence: Only DedupeKeyService.generateKeys is unit-tested; the creation-workflow wiring (ContactCreationWorkflow.ts:510) is untested — the "partial-pick forwarding drops fields" failure class makes this gap real.
 
+## Deferred from: code review of 53-2-conflicts-as-first-class-data (2026-07-13)
+
+- source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
+  summary: Neither ConflictSink implementation is wired into any composition root -- registerHandlers.ts never constructs a SyncEngine, so conflicts never actually get produced/resolved at sync time yet.
+  evidence: No real connector exists until Stories 53.4/53.5 (Apple) and Epic 54 (Outlook). Story 53.5 MUST wire a real SyncEngine with PolicyDrivenConflictSink/RepositoryConflictSink into its composition root, and should treat "conflicts actually resolve at sync time" as an explicit acceptance criterion rather than an assumption.
+- source_spec: `_bmad-output/implementation-artifacts/53-2-conflicts-as-first-class-data.md`
+  summary: tests/setup/i18n-setup.ts's provenance block sits as a sibling of translation instead of nested inside it, so any test rendering SourceProvenanceBadge/PreAuditMarker with real i18n gets raw keys instead of translated text.
+  evidence: Pre-existing Epic 39 bug, not caused by this story -- confirmed by diffing against the unmodified 53.1 baseline. Only the new syncConflicts.\* fixture keys added by this story were placed correctly (nested inside translation); the pre-existing provenance block's placement was deliberately left untouched to keep this PR's diff scoped to Story 53.2.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
+  summary: SyncEngine trusts the `isFullResync` signal unconditionally — a connector reporting a full resync while transiently returning zero remote items would mass-sweep/tombstone every previously-synced ident with the StorageEmpty rail intentionally disabled.
+  evidence: Story 53.3 Edge Case Hunter finding #1. AC5 deliberately disables the StorageEmpty abort under `isFullResync`; there is no secondary guard (e.g. a connector `confirmsGenuineEmpty()` capability, or a "base was large but resync returned empty → require confirmation" heuristic). Out of 53.3's spec'd scope (resync is authoritative by design) but a real data-loss vector against a mis-behaving/flaky connector — worth a small provider-neutral hardening story before Epic 54 ships a real connector.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-3-provider-contract-fixtures-engine-proven-against-both-shapes.md`
+  summary: FakeAppleChangeHistoryConnector does not re-enter full_sync when a persisted token is empty/undefined on the next run — the reference doc's "empty token -> full enumeration" invariant is only modeled via explicit dropEverything()/expireToken(), not via an organically-empty persisted token round-trip.
+  evidence: Story 53.3 Edge Case Hunter finding #5. Minor fixture-fidelity gap; the real Apple bridge treats an empty anchor as full_sync. Story 53.5's real connector should assert this round-trip directly.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
+  summary: MockAppleChangeHistoryBridge coalesces multiple events per contact_id (last-write-wins, matching the 53.3 fixture); the real Swift CNChangeHistory enumeration may emit events un-coalesced and in order. Story 53.5's real connector must be validated against real (possibly un-coalesced) streams on macOS.
+  evidence: Story 53.4 Edge Case Hunter finding. The mock/53.3-fixture froze a coalesced model; if real Apple differs, 53.5's connector (verified only against the mock) could mishandle add-then-delete-same-id within one batch.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
+  summary: The mock models dropEverything only at batch start; real Swift can emit dropEverything mid-stream. 53.5's "flush the batch accumulated before the drop" path is never exercised against the mock.
+  evidence: Story 53.4 Edge Case Hunter finding. Validate 53.5's inline-dropEverything handling against real Contacts on macOS.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-4-cnchangehistory-native-addon.md`
+  summary: AC6 CNContactStoreDidChange observer delivery is unverified in the headless sandbox (no TCC access) and depends on a run loop added on a dedicated thread; confirm the wake-up ping actually delivers on real macOS hardware/CI before relying on it as the 53.5 sync trigger.
+  evidence: Story 53.4 Blind Hunter finding — the Swift subprocess blocks in readLine() with no main run loop; a dedicated-thread run loop was added but real delivery could not be exercised here.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-5-apple-connector-on-the-engine-o-changes-sync.md`
+  summary: The Apple connector's default entity resolver mints a fresh Contact entity for every never-seen per-container ident with no dedup against pre-existing KG Apple entities established by the legacy AppleContactsImportSync path. On the 53.6 cutover's first DropEverything resync over an existing address book this risks double-entities.
+  evidence: Story 53.5 Blind Hunter finding. Ships dark (52.5 golden view recomputes at read), acceptable for 53.5, but Story 53.6's cutover + state migration MUST reconcile pre-existing Apple entities rather than let the first engine resync fork them. Blocking prerequisite for wiring the engine path live.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-6-retire-the-applescript-scan-cutover-and-state-migration.md`
+  summary: The cutover migration's fabricated content_hash_local (from KG entity properties) omits emails/phones/addresses, so a legacy contact with no prior source record produces a hash that diverges from the real Apple payload → a one-time spurious "changed" refresh on the first resync (self-corrects, wasted work).
+  evidence: Story 53.6 Edge Case Hunter finding (lowest severity, acknowledged in-comment). Consider building the hash from a fuller field set at migration or accepting the one-time refresh.
+
+- source_spec: `_bmad-output/implementation-artifacts/53-6-retire-the-applescript-scan-cutover-and-state-migration.md`
+  summary: apple_sync_state is retained post-cutover (live consumers getSyncStates/resetAllImports/ConflictDetectionService still read it) alongside the now-authoritative sync_status — a two-store transition. Write-back status bookkeeping is thinner for engine-only contacts, and the two stores can drift until apple_sync_state's remaining consumers are retired in a follow-up.
+  evidence: Story 53.6 Blind Hunter/Edge Case findings. Retire apple_sync_state's remaining consumers and drop the table in a follow-up cleanup.
+
 - source_spec: `_bmad-output/implementation-artifacts/spec-55-4-interaction-timestamps-from-gmail-and-calendar.md`
   summary: A later-cancelled/soft-deleted calendar meeting leaves its `contact_interactions` row behind, overstating last-interaction recency.
   evidence: `CalendarSyncService.processEvent` soft-deletes the Meeting on cancellation but never removes the already-recorded interaction row; `getLatestInteraction` would still report the never-happened meeting. Same lifecycle gap the existing `participated_in` relation has; out of 55.4's "record interactions" scope.
@@ -121,3 +162,25 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/spec-55-6-job-change-hints-from-email-domains.md`
   summary: RESOLVED (2026-07-13) — the 55.6 job-change heuristic-efficacy decision (above) was resolved to company→domain matching and implemented. Residual: recall depends on companies having domain/website; co-worker-email-domain inference of a company's domain remains a possible future recall boost (not built — no existing utility).
   evidence: JobChangeHintService now anchors on the employer's known domain (properties.domain → website fallback); see spec-55-6 Spec Change Log 2026-07-13.
+
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: Ranking treats an automated `last_verified_at` (a background LinkedIn profile-diff check) as equivalent to a human interaction, so a contact auto-verified days ago but not actually contacted for a year scores fresh / low-urgency and is buried.
+  evidence: `scoreCandidate` uses `max(verified, interaction)` as the recency signal (AC2-mandated) and `context.recency_source` reports the winner, but the reconnect ranking/urgency does not weight a human touch above an automated verification. Product decision on whether verification should count as a "reconnect" touch — no live UI consumer yet.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: A candidate whose only freshness signals are both future-dated (clock skew) or both unparseable is silently dropped from suggestions with no diagnostic log — a genuinely stale contact vanishes even though the SQL WHERE admitted it.
+  evidence: `rejectFuture`/`toMs` return null and `scoreCandidate` returns null when neither signal is trustworthy; the drop is intentional but unlogged, so data corruption is invisible. A debug-level log (or created_at fallback) would surface it.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: Both 55.2 unit tests hand-roll synthetic `entities`/`contact_list_cache` schemas instead of running the real migrations, so a query/column drift (like 55.5's `last_interaction_at` repoint) can ship green — which is exactly how the handler happy-path test broke.
+  evidence: `relationshipHandlers.test.ts` CREATE TABLE omitted `last_interaction_at` until this review pass patched it (MEMORY: "Test CREATE TABLE masks migration gap"). Migration-backed fixtures would fail closed on column drift.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: `toMs` parses timestamps with `new Date(value)`; a SQLite-native `YYYY-MM-DD HH:MM:SS` string (space separator, no `Z`) is read as local time, shifting `days_since_contact` by the UTC offset and mis-flagging near-boundary signals as "future".
+  evidence: The columns are `DATETIME`/`TEXT`; current writers use `toISOString()` (UTC), so it's latent, but any non-ISO writer corrupts the ranking. Tests only exercise ISO/`Z` strings.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: No minimum-staleness floor — a contact interacted with yesterday (days_since_contact 0–1) is still emitted as a low-urgency `reconnect` suggestion, adding noise relative to "reconnect before relationships go cold".
+  evidence: `getReconnectSuggestions` returns every candidate with any signal; `urgencyFor` maps all days ≤ 180 to low with no floor. A configurable "stale after N days" threshold is a product decision.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: The candidate query `WHERE e.last_verified_at IS NOT NULL OR e.last_interaction_at IS NOT NULL` can't use a single-column index (OR across two columns) and scores/maps every candidate before applying `limit` — a full scan at scale.
+  evidence: MEMORY "Multi-column OR defeats index". Fine at personal-CRM scale; a covering index or UNION-of-two-indexed-queries + early cutoff would be needed at volume.
+- source_spec: `_bmad-output/implementation-artifacts/55-2-reconnect-suggestions-a-working-backend-for-the-dead-ui.md`
+  summary: The renderer camelCase `EngagementSuggestion` type declares fields the backend never emits (`template`, `context.triggerEvent`, `context.relevantContent`, a 5-member `suggestionType` union) — a future-UI trap where those read as permanent `undefined`.
+  evidence: Backend only ever emits `suggestion_type:'reconnect'` with no template/trigger fields; no compile-time or test link guards the two type mirrors, and there is no live consumer today.

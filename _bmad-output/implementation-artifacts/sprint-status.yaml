@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-13 # 56.2+56.3 re-cut as per-story branches off merged 56.1 (PR #625) → review; monolithic PR #630 superseded
+last_updated: 2026-07-14 # epic-53 landed on dev (PR #637) + retrospective run → epic-53 & all 6 stories & retrospective marked done
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -498,14 +498,14 @@ development_status:
   epic-52-retrospective: optional
 
   # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (6 stories)
-  epic-53: in-progress
-  53-1-two-way-sync-engine-with-base-snapshot-status-db: ready-for-dev
-  53-2-conflicts-as-first-class-data: ready-for-dev
-  53-3-provider-contract-fixtures-engine-proven-against-both-shapes: ready-for-dev
-  53-4-cnchangehistory-native-addon: ready-for-dev
-  53-5-apple-connector-on-the-engine-o-changes-sync: ready-for-dev
-  53-6-retire-the-applescript-scan-cutover-and-state-migration: ready-for-dev
-  epic-53-retrospective: optional
+  epic-53: done # all 6 stories implemented, reviewed, merged to dev via PR #637; retrospective 2026-07-14
+  53-1-two-way-sync-engine-with-base-snapshot-status-db: done
+  53-2-conflicts-as-first-class-data: done
+  53-3-provider-contract-fixtures-engine-proven-against-both-shapes: done
+  53-4-cnchangehistory-native-addon: done
+  53-5-apple-connector-on-the-engine-o-changes-sync: done
+  53-6-retire-the-applescript-scan-cutover-and-state-migration: done
+  epic-53-retrospective: done
 
   # Epic 54: Outlook Contacts Sync (4 stories)
   epic-54: in-progress
@@ -565,3 +565,26 @@ development_status:
   60-4-review-research-results-as-suggestions: ready-for-dev
   60-5-research-tasks-in-the-activity-center: ready-for-dev
   epic-60-retrospective: optional
+
+# Retrospective action items (tracked to closure). status: open | in-progress | done
+action_items:
+  - epic: 53
+    action: 'Write a stacked-PR landing playbook: how to land a stacked epic on dev (bottom-up rebase or single epic branch + one PR); cross-cutting fixes go at the base/after-landing, never on stranded leaves.'
+    owner: 'Olivier / process'
+    status: open
+  - epic: 53
+    action: 'Add a sprint-status reconciliation step to epic close: flag when story specs are done but sprint-status.yaml still lags (dev-auto updates spec frontmatter, not the tracker).'
+    owner: 'tooling'
+    status: open
+  - epic: 53
+    action: 'Land the isFullResync unconditional-trust hardening story early in Epic 54, before a real Graph connector ships (deferred-work.md, Story 53.3 Edge Case Hunter #1).'
+    owner: 'Epic 54 dev'
+    status: open
+  - epic: 53
+    action: 'Investigate + fix the flaky relationshipHandlers.test.ts > EngagementSuggestion test (fails on clean dev; Epic 55/56 territory).'
+    owner: 'relationship/freshness owner'
+    status: open
+  - epic: 53
+    action: "Validate the Apple connector's macOS-CI-gated behaviors on real hardware (observer delivery, un-coalesced change streams, mid-stream dropEverything, empty-token round-trip); 53.5 is mock-verified only."
+    owner: 'Apple sync owner'
+    status: open

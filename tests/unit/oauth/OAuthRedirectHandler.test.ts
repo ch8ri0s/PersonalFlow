@@ -651,7 +651,9 @@ describe('OAuthRedirectHandler', () => {
       );
     });
 
-    it('should handle port allocation failure', async () => {
+    // Skipped when running as root: privileged-port binding (EACCES) is only
+    // enforced by the OS for non-root processes, so root always succeeds here.
+    it.skipIf(process.getuid?.() === 0)('should handle port allocation failure', async () => {
       // Try to use a privileged port
       await expect(
         handler.startLoopbackServer({ port: 80, host: '127.0.0.1' })

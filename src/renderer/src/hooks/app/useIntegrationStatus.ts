@@ -427,12 +427,18 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         logger.info('Gmail OAuth completed (loopback) — refreshing status', {
           hasEmail: Boolean(data?.email),
         });
-        void loadGmailStatus().then(() => {
-          toast.success(
-            t('companies.integrationConnected', { service: 'Gmail' }),
-            { description: t('companies.integrationSetupSuccess') }
-          );
-        });
+        loadGmailStatus()
+          .then(() => {
+            toast.success(
+              t('companies.integrationConnected', { service: 'Gmail' }),
+              { description: t('companies.integrationSetupSuccess') }
+            );
+          })
+          .catch((error) => {
+            logger.error('Failed to refresh Gmail status after OAuth:', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
       }
     );
     return () => {

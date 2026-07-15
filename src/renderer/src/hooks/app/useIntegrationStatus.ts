@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { logger } from '../../utils/logger';
 import { useToast } from './useToast';
@@ -316,10 +316,17 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
           );
         }
         await reloadStatusFor(serviceId);
-        toast.success(
-          t('companies.integrationConnected', { service: serviceId }),
-          { description: t('companies.integrationSetupSuccess') }
-        );
+        // Gmail authorizes asynchronously via the RFC 8252 loopback flow: at
+        // this point the browser has only just opened and the account is still
+        // "pending", so a success toast here would be premature and misleading.
+        // The `gmail:oauth:completed` subscription fires the real success toast
+        // once authorization actually lands.
+        if (serviceId !== 'gmail') {
+          toast.success(
+            t('companies.integrationConnected', { service: serviceId }),
+            { description: t('companies.integrationSetupSuccess') }
+          );
+        }
       } catch (error) {
         logger.error(`Failed to connect ${serviceId}:`, {
           error: error instanceof Error ? error.message : String(error),
@@ -406,6 +413,32 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     },
     [invokeRefreshChannel, reloadStatusFor, handleGmailReauth, toast, t]
   );
+
+  // The Gmail OAuth loopback flow completes in the main process (RFC 8252),
+  // so clicking "Connect" only opens the browser — the real completion lands
+  // ~seconds later with no return value the renderer can await. Subscribe to
+  // the main-process `gmail:oauth:completed` bridge so the status refreshes
+  // (and the success toast fires) the moment authorization actually succeeds,
+  // instead of staying stuck on the stale "not connected" snapshot.
+  useEffect(() => {
+    const unsubscribe = globalThis.kg?.on?.(
+      'gmail:oauth:completed',
+      (data?: { integration_id?: string; email?: string }) => {
+        logger.info('Gmail OAuth completed (loopback) — refreshing status', {
+          hasEmail: Boolean(data?.email),
+        });
+        void loadGmailStatus().then(() => {
+          toast.success(
+            t('companies.integrationConnected', { service: 'Gmail' }),
+            { description: t('companies.integrationSetupSuccess') }
+          );
+        });
+      }
+    );
+    return () => {
+      unsubscribe?.();
+    };
+  }, [loadGmailStatus, toast, t]);
 
   return {
     gmailStatus,

@@ -82,6 +82,7 @@ export const VALID_EVENT_CHANNELS = new Set<string>([
   'kg:change',
   'gmail:scan:progress',
   'gmail:scan:suggestionsCreated',
+  'gmail:oauth:completed',
   'export:progress',
   'app:networkStatusChanged',
   'activity:progress',

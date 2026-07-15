@@ -710,4 +710,114 @@ describe('GmailOAuthService', () => {
       );
     });
   });
+
+  // ──────────────────────────────────────────────────────────────────────
+  // onOAuthCompleted — RFC 8252 loopback completion bridge.
+  //
+  // Regression: the loopback flow exchanges the OAuth code entirely in the
+  // main process, so the renderer never learned authorization succeeded and
+  // its cached status stayed "not connected" after a real browser approval.
+  // The IPC layer subscribes to this signal to forward it to the renderer.
+  // ──────────────────────────────────────────────────────────────────────
+  describe('onOAuthCompleted (loopback completion bridge)', () => {
+    /**
+     * Run startOAuthFlow (which registers the loopback callback), then invoke
+     * the captured callback with the given data — mirroring what the real
+     * OAuthRedirectHandler does when Google redirects to the loopback server.
+     */
+    async function driveLoopbackCallback(
+      service: GmailOAuthService,
+      callbackData: { code: string; state: string; error?: string }
+    ): Promise<void> {
+      const redirectHandler = (service as unknown as { redirectHandler: any })
+        .redirectHandler;
+      (
+        redirectHandler.startLoopbackServer as ReturnType<typeof vi.fn>
+      ).mockResolvedValue('http://127.0.0.1:54321/callback');
+      let captured: ((d: unknown) => Promise<void>) | undefined;
+      (
+        redirectHandler.registerCallback as ReturnType<typeof vi.fn>
+      ).mockImplementation(
+        (_state: string, cb: (d: unknown) => Promise<void>) => {
+          captured = cb;
+        }
+      );
+
+      await service.startOAuthFlow({
+        client_id: 'cid',
+        client_secret: 'secret',
+      });
+      if (!captured) throw new Error('registerCallback was never invoked');
+      await captured(callbackData);
+    }
+
+    it('notifies listeners after a successful loopback token exchange', async () => {
+      const { service } = buildHarness();
+      vi.spyOn(service, 'handleCallback').mockResolvedValue({
+        success: true,
+        data: { email: 'oschaer@gmail.com', integration_id: INTEGRATION_ID },
+      });
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener);
+
+      await driveLoopbackCallback(service, { code: 'auth-code', state: 'st' });
+
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(listener).toHaveBeenCalledWith({
+        integration_id: INTEGRATION_ID,
+        email: 'oschaer@gmail.com',
+      });
+    });
+
+    it('does not notify when the token exchange fails', async () => {
+      const { service } = buildHarness();
+      vi.spyOn(service, 'handleCallback').mockResolvedValue({
+        success: false,
+        error: 'token exchange failed',
+      });
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener);
+
+      await driveLoopbackCallback(service, { code: 'auth-code', state: 'st' });
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('neither exchanges nor notifies when the callback carries an OAuth error', async () => {
+      const { service } = buildHarness();
+      const handleSpy = vi.spyOn(service, 'handleCallback');
+      const listener = vi.fn();
+      service.onOAuthCompleted(listener);
+
+      await driveLoopbackCallback(service, {
+        code: '',
+        state: 'st',
+        error: 'access_denied',
+      });
+
+      expect(handleSpy).not.toHaveBeenCalled();
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it('stops notifying after unsubscribe', () => {
+      const { service } = buildHarness();
+      const listener = vi.fn();
+      const unsubscribe = service.onOAuthCompleted(listener);
+      unsubscribe();
+
+      (
+        service as unknown as {
+          emitOAuthCompleted: (d: {
+            integration_id: string;
+            email: string;
+          }) => void;
+        }
+      ).emitOAuthCompleted({
+        integration_id: INTEGRATION_ID,
+        email: 'oschaer@gmail.com',
+      });
+
+      expect(listener).not.toHaveBeenCalled();
+    });
+  });
 });

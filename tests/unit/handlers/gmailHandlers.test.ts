@@ -7,6 +7,7 @@ import { IPCHandlerFactory } from '../../../src/electron/handlers/ipcHandlerFact
 import { registerGmailHandlers } from '../../../src/plugins/gmail/handlers/gmailHandlers';
 import type { GmailHandlerServices } from '../../../src/plugins/gmail/handlers/handler-services.types';
 import { logger } from '../../../src/utils/logger';
+import { getMainWindow } from '../../../src/electron/windowManager';
 import {
   makeMockFactory,
   expectRegisteredChannels,
@@ -125,6 +126,82 @@ describe('Gmail IPC Handlers - Factory Pattern', () => {
         'gmail:refresh',
         'gmail:scan:last-timestamp',
       ]);
+    });
+  });
+
+  describe('gmail:oauth:completed bridge (loopback → renderer)', () => {
+    afterEach(() => {
+      // Restore the default window mock so the override below cannot leak.
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        webContents: {},
+      });
+    });
+
+    it('forwards a service OAuth completion to the renderer via webContents.send', () => {
+      let capturedListener:
+        | ((d: { integration_id: string; email: string }) => void)
+        | undefined;
+      mockServices.gmailService!.onOAuthCompleted = vi.fn(
+        (cb: (d: { integration_id: string; email: string }) => void) => {
+          capturedListener = cb;
+          return () => {};
+        }
+      ) as any;
+
+      const send = vi.fn();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        isDestroyed: () => false,
+        webContents: { send },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+
+      expect(mockServices.gmailService!.onOAuthCompleted).toHaveBeenCalledTimes(
+        1
+      );
+      expect(capturedListener).toBeDefined();
+
+      capturedListener!({
+        integration_id: 'int-1',
+        email: 'oschaer@gmail.com',
+      });
+
+      expect(send).toHaveBeenCalledWith('gmail:oauth:completed', {
+        integration_id: 'int-1',
+        email: 'oschaer@gmail.com',
+      });
+    });
+
+    it('does not send when the main window is destroyed', () => {
+      let capturedListener:
+        | ((d: { integration_id: string; email: string }) => void)
+        | undefined;
+      mockServices.gmailService!.onOAuthCompleted = vi.fn(
+        (cb: (d: { integration_id: string; email: string }) => void) => {
+          capturedListener = cb;
+          return () => {};
+        }
+      ) as any;
+
+      const send = vi.fn();
+      (getMainWindow as ReturnType<typeof vi.fn>).mockReturnValue({
+        id: 1,
+        isDestroyed: () => true,
+        webContents: { send },
+      });
+
+      registerGmailHandlers(factory, mockServices);
+      capturedListener!({ integration_id: 'int-1', email: 'e@x.com' });
+
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('does not subscribe when the service lacks onOAuthCompleted', () => {
+      // Default mock gmailService has no onOAuthCompleted — must be a no-op,
+      // not a crash, so pre-loopback service builds keep working.
+      expect(() => registerGmailHandlers(factory, mockServices)).not.toThrow();
     });
   });
 

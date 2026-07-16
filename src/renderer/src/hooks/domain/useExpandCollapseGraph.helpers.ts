@@ -89,9 +89,36 @@ export function networkEdgeToGraphEdge(
     type: ne.relationType,
     label: ne.relationType.replaceAll('_', ' '),
     data: {
-      isCurrent: ne.isCurrent,
+      // Derive from properties when present (see relationEdgeIsCurrent);
+      // otherwise pass the wire value through untouched.
+      isCurrent: ne.properties
+        ? relationEdgeIsCurrent({
+            is_current: ne.isCurrent,
+            properties: ne.properties,
+          })
+        : ne.isCurrent,
     },
   };
+}
+
+/**
+ * Employment currency for a relation edge.
+ *
+ * For `works_at`, currency lives in the relation's properties JSON
+ * (`is_current`, arriving as `isCurrent` when the IPC deep transform has
+ * camelCased it) — NOT in the row-level `is_current` column. That column is
+ * the soft-delete flag and is always true for rows the graph queries return
+ * (they filter on it), so reading it would render every former job as
+ * current. The property wins; the row flag is only a fallback for relation
+ * types that never carry the property.
+ */
+export function relationEdgeIsCurrent(rel: {
+  is_current?: boolean;
+  properties?: Record<string, unknown>;
+}): boolean {
+  const propValue = rel.properties?.is_current ?? rel.properties?.isCurrent;
+  if (typeof propValue === 'boolean') return propValue;
+  return rel.is_current ?? true;
 }
 
 /** Compute deterministic position for a new node around its parent. */

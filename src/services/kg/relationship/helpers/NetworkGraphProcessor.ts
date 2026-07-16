@@ -90,17 +90,26 @@ function processEdgeFromRow(
     return null;
   }
 
+  const properties = row.relation_properties
+    ? JSON.parse(row.relation_properties)
+    : undefined;
+
   return {
     from: row.from_entity_id,
     to: row.to_entity_id,
     relationType: row.relation_type,
+    // Employment currency lives in the properties JSON (`is_current`), NOT
+    // in the row-level relation_is_current column — that column is the
+    // soft-delete flag and is always 1 for rows the network CTE returns
+    // (it filters on it). Property wins; the column is only a fallback for
+    // relation types that never carry the property.
     isCurrent:
-      row.relation_is_current !== undefined
-        ? Boolean(row.relation_is_current)
-        : undefined,
-    properties: row.relation_properties
-      ? JSON.parse(row.relation_properties)
-      : undefined,
+      typeof properties?.is_current === 'boolean'
+        ? properties.is_current
+        : row.relation_is_current !== undefined
+          ? Boolean(row.relation_is_current)
+          : undefined,
+    properties,
   };
 }
 

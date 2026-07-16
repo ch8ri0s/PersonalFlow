@@ -14,6 +14,7 @@ import {
   countVisibleEdges,
   networkNodeToGraphNode,
   networkEdgeToGraphEdge,
+  relationEdgeIsCurrent,
   computeInitialPosition,
   bfsReachableFromSeeds,
   collectExpandedNodeIds,
@@ -550,6 +551,82 @@ describe('networkEdgeToGraphEdge', () => {
     );
     expect(ge.data?.isCurrent).toBeUndefined();
     expect(ge.label).toBe('knows');
+  });
+
+  it('derives former employment from properties.is_current, overriding the row flag', () => {
+    // The wire isCurrent mirrors the row-level soft-delete column, which is
+    // always true for fetched rows — properties.is_current is the real
+    // employment currency and must win.
+    const ge = networkEdgeToGraphEdge(
+      {
+        from: 'contact-1',
+        to: 'company-1',
+        relationType: 'works_at',
+        isCurrent: true,
+        properties: { title: 'CTO', is_current: false, end_date: '2024-01-01' },
+      },
+      0
+    );
+    expect(ge.data?.isCurrent).toBe(false);
+  });
+
+  it('accepts camelCased properties.isCurrent from the IPC deep transform', () => {
+    const ge = networkEdgeToGraphEdge(
+      {
+        from: 'contact-1',
+        to: 'company-1',
+        relationType: 'works_at',
+        isCurrent: true,
+        properties: { title: 'CTO', isCurrent: false },
+      },
+      0
+    );
+    expect(ge.data?.isCurrent).toBe(false);
+  });
+});
+
+// ── relationEdgeIsCurrent ───────────────────────────────────────────────────
+
+describe('relationEdgeIsCurrent', () => {
+  it('returns false when properties.is_current is false, even if the row flag is true', () => {
+    expect(
+      relationEdgeIsCurrent({
+        is_current: true,
+        properties: { is_current: false, title: 'CTO' },
+      })
+    ).toBe(false);
+  });
+
+  it('returns true when properties.is_current is true', () => {
+    expect(
+      relationEdgeIsCurrent({
+        is_current: true,
+        properties: { is_current: true },
+      })
+    ).toBe(true);
+  });
+
+  it('reads camelCased properties.isCurrent (IPC deep transform)', () => {
+    expect(
+      relationEdgeIsCurrent({
+        is_current: true,
+        properties: { isCurrent: false },
+      })
+    ).toBe(false);
+  });
+
+  it('falls back to the row flag when the property is absent', () => {
+    expect(
+      relationEdgeIsCurrent({ is_current: true, properties: { title: 'x' } })
+    ).toBe(true);
+    expect(relationEdgeIsCurrent({ is_current: false })).toBe(false);
+  });
+
+  it('ignores non-boolean property values and defaults to current', () => {
+    expect(relationEdgeIsCurrent({ properties: { is_current: 'yes' } })).toBe(
+      true
+    );
+    expect(relationEdgeIsCurrent({})).toBe(true);
   });
 });
 

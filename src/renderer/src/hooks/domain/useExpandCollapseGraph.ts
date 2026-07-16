@@ -34,6 +34,7 @@ import {
   resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
 import { kgRelationClient, relationDirectClient } from '../../ipc/clients';
+import { useTagLayoutResize } from './useTagLayoutResize';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -358,6 +359,10 @@ export function useExpandCollapseGraph({
     detectCommunities(graph);
     syncMirror(undefined, undefined, true);
   }, [isTagsMode, graph, syncMirror]);
+
+  // Resize-responsive tag layout: refit the layered bands to the new
+  // viewport aspect when the window resizes (see useTagLayoutResize).
+  useTagLayoutResize(graph, filterOptionsRef, syncMirror);
 
   // ── Seed Edge Population ───────────────────────────────────────────────────
   // Fetch all relations for seed nodes in a single batch call, then add only

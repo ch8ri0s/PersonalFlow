@@ -188,28 +188,58 @@ export class GraphModePage extends BasePage {
       .toBeGreaterThanOrEqual(count);
   }
 
-  /** Center the camera on a node and return its screen coordinates. */
+  /** Center the camera on a node and return its screen coordinates once
+   * centering HOLDS. Late layoutVersion bumps (seed-edge load, resize
+   * re-layout) reset the camera to the whole-graph fit — where a top-band
+   * node can sit underneath the floating graph controls — so each attempt
+   * re-centers, then verifies the camera kept the requested zoom AND the
+   * position is stable across two consecutive readings. */
   async nodeScreenPosition(nodeId: string): Promise<{ x: number; y: number }> {
-    await this.page.evaluate((id) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const sigma = (window as any).__pfSigma;
-      const dd = sigma.getNodeDisplayData(id);
-      sigma.getCamera().setState({ x: dd.x, y: dd.y, ratio: 0.08 });
-    }, nodeId);
-    // graphToViewport reads a per-frame matrix — wait for a render frame.
-    await this.page.waitForTimeout(600);
-    return this.page.evaluate((id) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const sigma = (window as any).__pfSigma;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const graph = (window as any).__pfGraph;
-      const attrs = graph.getNodeAttributes(id);
-      const vp = sigma.graphToViewport({ x: attrs.x, y: attrs.y });
-      const rect = document
-        .querySelector('[data-testid="sigma-canvas-container"]')!
-        .getBoundingClientRect();
-      return { x: rect.left + vp.x, y: rect.top + vp.y };
-    }, nodeId);
+    const CLICK_RATIO = 0.08;
+
+    const center = () =>
+      this.page.evaluate(
+        ({ id, ratio }) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const sigma = (window as any).__pfSigma;
+          const dd = sigma.getNodeDisplayData(id);
+          sigma.getCamera().setState({ x: dd.x, y: dd.y, ratio });
+        },
+        { id: nodeId, ratio: CLICK_RATIO }
+      );
+
+    const measure = () =>
+      this.page.evaluate((id) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const sigma = (window as any).__pfSigma;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const graph = (window as any).__pfGraph;
+        const attrs = graph.getNodeAttributes(id);
+        const vp = sigma.graphToViewport({ x: attrs.x, y: attrs.y });
+        const rect = document
+          .querySelector('[data-testid="sigma-canvas-container"]')!
+          .getBoundingClientRect();
+        return {
+          x: rect.left + vp.x,
+          y: rect.top + vp.y,
+          ratio: sigma.getCamera().getState().ratio as number,
+        };
+      }, nodeId);
+
+    let last = { x: 0, y: 0 };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await center();
+      // graphToViewport reads a per-frame matrix — wait for a render frame.
+      await this.page.waitForTimeout(400);
+      const m1 = await measure();
+      await this.page.waitForTimeout(300);
+      const m2 = await measure();
+      last = m2;
+      const stable = Math.abs(m1.x - m2.x) < 1 && Math.abs(m1.y - m2.y) < 1;
+      const centeringHeld = Math.abs(m2.ratio - CLICK_RATIO) < 0.001;
+      if (stable && centeringHeld) return { x: m2.x, y: m2.y };
+    }
+    return last;
   }
 
   /** Double-click a node with a fast (real-user) click cadence — the first

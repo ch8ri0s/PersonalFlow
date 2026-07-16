@@ -573,6 +573,23 @@ export function registerGmailHandlers(
   // Scan-related handlers are in gmailScanSuggestions.ts
   channels.push(...registerGmailScanHandlers(factory, services));
 
+  // Bridge the main-process loopback OAuth completion to the renderer. The RFC
+  // 8252 flow exchanges the code entirely in the main process, so the renderer
+  // never learns authorization succeeded and its cached status stays "not
+  // connected" until a manual refresh. Forward the service's completion signal
+  // as a `gmail:oauth:completed` event so status hooks can refetch immediately.
+  const gmailService = services.gmailService;
+  if (gmailService && typeof gmailService.onOAuthCompleted === 'function') {
+    gmailService.onOAuthCompleted(
+      (data: { integration_id: string; email: string }) => {
+        const mainWindow = getMainWindow();
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('gmail:oauth:completed', data);
+        }
+      }
+    );
+  }
+
   logger.info('Gmail handlers registered with factory');
   return channels;
 }

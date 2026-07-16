@@ -60,6 +60,19 @@ export class GmailOAuthService {
     Promise<ServiceResult<OAuthTokens>>
   > = new Map();
 
+  /**
+   * Listeners notified after the RFC 8252 loopback callback completes a token
+   * exchange and flips the Integration entity to `status:'connected'`. The
+   * loopback flow finishes entirely in the main process (the renderer never
+   * sees the OAuth `code`), so without this signal the renderer has no way to
+   * know authorization succeeded and its cached status stays stale. The Gmail
+   * plugin's IPC layer subscribes and forwards to the renderer as a
+   * `gmail:oauth:completed` event.
+   */
+  private readonly oauthCompletedListeners = new Set<
+    (data: { integration_id: string; email: string }) => void
+  >();
+
   constructor(
     entityService: EntityService,
     settingsService: SettingsService,
@@ -78,6 +91,34 @@ export class GmailOAuthService {
       settingsService
     );
     this.tokenStore = new GmailOAuthTokenStore(secureStorage);
+  }
+
+  /**
+   * Subscribe to successful OAuth completions driven by the loopback callback.
+   * Returns an unsubscribe function. Fires only after the token exchange
+   * succeeds and the Integration entity is marked `connected`.
+   */
+  onOAuthCompleted(
+    listener: (data: { integration_id: string; email: string }) => void
+  ): () => void {
+    this.oauthCompletedListeners.add(listener);
+    return () => {
+      this.oauthCompletedListeners.delete(listener);
+    };
+  }
+
+  /** Notify subscribers that a loopback OAuth flow finished successfully. */
+  private emitOAuthCompleted(data: {
+    integration_id: string;
+    email: string;
+  }): void {
+    for (const listener of this.oauthCompletedListeners) {
+      try {
+        listener(data);
+      } catch (error) {
+        logger.warn('Gmail onOAuthCompleted listener threw:', error as Error);
+      }
+    }
   }
 
   /**
@@ -152,7 +193,19 @@ export class GmailOAuthService {
           });
           return;
         }
-        await this.handleCallback(callbackData.code, callbackData.state);
+        const result = await this.handleCallback(
+          callbackData.code,
+          callbackData.state
+        );
+        // The renderer never sees the loopback `code`, so this emit is the
+        // only signal that authorization succeeded — the IPC layer forwards it
+        // so the UI can refresh its (now stale) "not connected" status.
+        if (result.success && result.data) {
+          this.emitOAuthCompleted({
+            integration_id: result.data.integration_id,
+            email: result.data.email,
+          });
+        }
       });
 
       // Update config with RFC 8252 compliant redirect URI

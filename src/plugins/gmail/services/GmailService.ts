@@ -49,8 +49,8 @@ export interface GmailDisconnectSuggestionRepoLike {
 }
 
 export class GmailService {
-  private entityService: EntityService;
-  private oauth: GmailOAuthService;
+  private readonly entityService: EntityService;
+  private readonly oauth: GmailOAuthService;
 
   constructor(
     entityService: EntityService,
@@ -96,6 +96,17 @@ export class GmailService {
     }>
   > {
     return this.oauth.handleCallback(code, state);
+  }
+
+  /**
+   * Subscribe to successful loopback OAuth completions. The IPC layer uses this
+   * to forward a `gmail:oauth:completed` event to the renderer so the UI can
+   * refresh its status once the main-process token exchange finishes.
+   */
+  onOAuthCompleted(
+    listener: (data: { integration_id: string; email: string }) => void
+  ): () => void {
+    return this.oauth.onOAuthCompleted(listener);
   }
 
   refreshTokens(integration_id: string): Promise<ServiceResult<OAuthTokens>> {

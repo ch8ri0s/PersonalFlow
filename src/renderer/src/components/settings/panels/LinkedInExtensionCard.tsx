@@ -4,7 +4,7 @@ import { CheckCircle, FolderOpen, HelpCircle } from 'lucide-react';
 import { Badge, Button } from '../../../ui';
 import { IntegrationService } from '../types';
 import { useTranslation } from '../../../hooks';
-import { useLinkedInExtensionStatus } from '../../../hooks/app/useLinkedInExtensionStatus';
+import { useLinkedInExtensionConnected } from '../../../hooks/app/useLinkedInExtensionConnected';
 import { useOpenLinkedInExtensionFolder } from '../../../hooks/app/useOpenLinkedInExtensionFolder';
 
 /** LinkedIn extension card — sideloading UI with help link */
@@ -13,7 +13,7 @@ const LinkedInExtensionCard: FC<{
 }> = ({ service }) => {
   const { tSettings } = useTranslation();
   const { icon: Icon, name } = service;
-  const { isServerReady } = useLinkedInExtensionStatus();
+  const { isExtensionConnected } = useLinkedInExtensionConnected();
   const handleOpenExtensionFolder = useOpenLinkedInExtensionFolder(
     'settings.linkedinExtension'
   );
@@ -36,7 +36,7 @@ const LinkedInExtensionCard: FC<{
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {isServerReady && (
+        {isExtensionConnected && (
           <Badge
             className="btn-action"
             data-testid="linkedin-extension-connected-badge"

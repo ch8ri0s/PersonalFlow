@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 3
     outputs:
       should_run_tests: ${{ steps.decide.outputs.should_run_tests }}
+      should_run_e2e: ${{ steps.decide.outputs.should_run_e2e }}
       should_build: ${{ steps.decide.outputs.should_build }}
       should_security_scan: ${{ steps.decide.outputs.should_security_scan }}
     steps:
@@ -59,6 +60,10 @@ jobs:
           echo "src=$(echo "$CHANGED" | grep -cE '^src/.*\.(ts|tsx|js|jsx)$' || true)" >> $GITHUB_OUTPUT
           echo "tests=$(echo "$CHANGED" | grep -cE '\.(test|spec)\.(ts|tsx)$' || true)" >> $GITHUB_OUTPUT
           echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite' || true)" >> $GITHUB_OUTPUT
+          # Extension + e2e-suite changes don't match ^src/ but must run e2e —
+          # an extensions/-only PR previously ran NO tests at all.
+          echo "extension=$(echo "$CHANGED" | grep -cE '^extensions/' || true)" >> $GITHUB_OUTPUT
+          echo "e2e=$(echo "$CHANGED" | grep -cE '^tests/e2e|^playwright\.config' || true)" >> $GITHUB_OUTPUT
 
       - name: Decide strategy
         id: decide
@@ -66,6 +71,8 @@ jobs:
           SRC=${{ steps.changes.outputs.src }}
           TESTS=${{ steps.changes.outputs.tests }}
           CONFIG=${{ steps.changes.outputs.config }}
+          EXTENSION=${{ steps.changes.outputs.extension }}
+          E2E=${{ steps.changes.outputs.e2e }}
           SKIP=${{ github.event.inputs.skip_tests || 'false' }}
           FORCE=${{ github.event.inputs.force_build || 'false' }}
 
@@ -75,6 +82,14 @@ jobs:
             echo "should_run_tests=true" >> $GITHUB_OUTPUT
           else
             echo "should_run_tests=false" >> $GITHUB_OUTPUT
+          fi
+
+          if [ "$SKIP" = "true" ]; then
+            echo "should_run_e2e=false" >> $GITHUB_OUTPUT
+          elif [ "$SRC" -gt 0 ] || [ "$TESTS" -gt 0 ] || [ "$CONFIG" -gt 0 ] || [ "$EXTENSION" -gt 0 ] || [ "$E2E" -gt 0 ]; then
+            echo "should_run_e2e=true" >> $GITHUB_OUTPUT
+          else
+            echo "should_run_e2e=false" >> $GITHUB_OUTPUT
           fi
 
           if [ "$FORCE" = "true" ] || [ "${{ github.event_name }}" = "release" ] || [ "$SRC" -gt 0 ] || [ "$CONFIG" -gt 0 ]; then
@@ -135,8 +150,18 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # node_modules (incl. node-ABI rebuilt natives) cached on the exact
+      # lockfile hash — a hit skips `npm ci` (~45s) AND `rebuild:node` (~3min).
+      - name: Cache node_modules (node ABI)
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run rebuild:node
+        if: steps.nm.outputs.cache-hit != 'true'
       - name: Run tests
         run: npm run test:ci:unit
         env:
@@ -166,16 +191,65 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - name: Cache node_modules (node ABI)
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run rebuild:node
-      - name: Unit tests with coverage (lcov only; failures tolerated)
+        if: steps.nm.outputs.cache-hit != 'true'
+
+      # FAST PATH (soundness argument): run only the unit tests RELATED (via
+      # the static module graph) to the PR's changed source files, with
+      # coverage. Related-test coverage is a strict SUBSET of full-suite
+      # coverage, so a PASS here is always legitimate — more tests can only
+      # add coverage. A FAIL proves nothing (a non-importing test can't cover
+      # the lines, but the graph may still miss dynamic imports), so any fail
+      # falls back to the full instrumented suite below before judging.
+      # Net effect: verdicts identical to the old always-full behavior; the
+      # common passing case drops from ~8min to ~1-3min.
+      - name: Changed source files
+        id: changed
+        run: |
+          git diff --name-only --diff-filter=ACMR \
+            "${{ github.event.pull_request.base.sha }}"...HEAD -- \
+            'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
+            | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
+          echo "count=$(grep -c . changed-src.txt || true)" >> "$GITHUB_OUTPUT"
+          echo "Changed product source files:"
+          cat changed-src.txt
+      - name: Unit tests with coverage — related fast path (failures tolerated)
+        if: steps.changed.outputs.count != '0'
+        run: |
+          xargs npx vitest related --run --passWithNoTests \
+            --project node --project happy-dom \
+            --coverage --retry=2 < changed-src.txt || true
+        env:
+          CI: true
+          NODE_ENV: test
+          NODE_OPTIONS: '--max-old-space-size=8192'
+          # Emit lcov without enforcing the dormant legacy per-glob thresholds.
+          SKIP_VITEST_THRESHOLDS: '1'
+      - name: New-code coverage gate (fast verdict)
+        id: fast_gate
+        continue-on-error: true
+        run: npm run coverage:diff
+        env:
+          DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
+          DIFF_COVERAGE_MIN: '80'
+          DIFF_COVERAGE_ENFORCE: '1'
+      - name: Unit tests with coverage — full-suite fallback (fast verdict failed)
+        if: steps.fast_gate.outcome == 'failure'
         run: npm run test:ci:unit -- --coverage --retry=2 || true
         env:
           CI: true
           NODE_ENV: test
-          # Emit lcov without enforcing the dormant legacy per-glob thresholds.
           SKIP_VITEST_THRESHOLDS: '1'
       - name: New-code coverage gate (enforce)
+        if: steps.fast_gate.outcome == 'failure'
         run: npm run coverage:diff
         env:
           DIFF_COVERAGE_BASE: ${{ github.event.pull_request.base.sha }}
@@ -215,6 +289,55 @@ jobs:
           MUTATION_DIFF_BASE: ${{ github.event.pull_request.base.sha }}
           # MUTATION_ENFORCE: '1'   # set to BLOCK PRs whose changed core logic has weak tests
 
+  # --- PR-scoped related integration tests — OBSERVE phase ---
+  # The integration suite (real SQLite, tests/integration/**) historically ran
+  # NIGHTLY ONLY, so a dedup/merge/sync change could merge with its own tests
+  # never executed on the PR. This job runs just the integration tests related
+  # (static module graph) to the PR's changed source files — typically minutes,
+  # not the full-suite cost. Observe-only for now, same ratchet pattern as the
+  # mutation gate: flip the `exit 0` to `exit 1` once signal/noise is proven.
+  integration-related:
+    name: Integration (related, observe)
+    runs-on: ubuntu-latest
+    needs: [preflight, quality]
+    if: always() && github.event_name == 'pull_request' && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history to diff against the PR base commit.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Cache node_modules (node ABI)
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-node-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
+      - run: npm ci --prefer-offline --ignore-scripts
+        if: steps.nm.outputs.cache-hit != 'true'
+      - run: npm run rebuild:node
+        if: steps.nm.outputs.cache-hit != 'true'
+      - name: Related integration tests (node-db project)
+        run: |
+          git diff --name-only --diff-filter=ACMR \
+            "${{ github.event.pull_request.base.sha }}"...HEAD -- \
+            'src/**/*.ts' 'src/**/*.tsx' 'src/**/*.js' 'src/**/*.jsx' \
+            | grep -vE '\.d\.ts$|\.(test|spec)\.' > changed-src.txt || true
+          if [ -s changed-src.txt ]; then
+            xargs npx vitest related --run --passWithNoTests --project node-db < changed-src.txt \
+              || { echo "::warning::Related integration tests FAILED — observe phase, not blocking yet. Reproduce locally with 'npm run test:integration'."; exit 0; }
+          else
+            echo "No changed product source — nothing related to run."
+          fi
+        env:
+          CI: true
+          NODE_ENV: test
+          NODE_OPTIONS: '--max-old-space-size=8192'
+
   # --- Build validation (macOS only — no Windows on push/PR) ---
   build:
     name: Build
@@ -228,7 +351,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - name: Cache node_modules (electron ABI)
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       - run: npm ci --prefer-offline
+        if: steps.nm.outputs.cache-hit != 'true'
       - run: npm run build:electron
       - name: Validate artifacts
         run: |
@@ -242,43 +372,95 @@ jobs:
   # --- Playwright e2e (macOS — full electron + chrome-extension projects) ---
   # Gates PR + dev merges so test-only regressions like the mockChannel
   # function-serialization bug in onboarding-gmail-error-paths can't ship
-  # silently again. Runs the same suite as `npm run test:e2e` locally.
-  e2e:
-    name: E2E
+  # silently again. Same suite as `npm run test:e2e` locally, but SHARDED:
+  # playwright.config.ts pins workers=1 (Electron apps need sequential
+  # execution per machine), so the ~26min suite is split ACROSS runners
+  # instead — 3 shards ≈ wall-clock ÷ 3. The `e2e` aggregator job below
+  # keeps the single "E2E" status check name stable for branch protection.
+  e2e-shards:
+    name: E2E Shard
     runs-on: macos-latest
     needs: [preflight, quality]
-    if: always() && needs.preflight.outputs.should_run_tests == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 30
+    if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      # node_modules with electron-ABI natives (built by postinstall) cached
+      # on the lockfile hash — a hit skips the ~3min scripted `npm ci`.
+      - name: Cache node_modules (electron ABI)
+        id: nm
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: nm-electron-${{ runner.os }}-node${{ env.NODE_VERSION }}-${{ hashFiles('package-lock.json') }}
       # `npm ci` (no --ignore-scripts) runs the project's postinstall:
       # `electron-builder install-app-deps && rebuild-native.cjs electron`.
       # Required so Playwright can launch the real electron binary.
       - run: npm ci --prefer-offline
-      - run: npx playwright install --with-deps chromium
+        if: steps.nm.outputs.cache-hit != 'true'
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ms-playwright
+          key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install chromium
       - run: npx electron-vite build
       # Visual-regression tests (@visual tag) are excluded from CI for now
       # because the toHaveScreenshot baselines were captured on local macOS
       # and don't match GitHub's `macos-latest` runner's pixel output
       # (font hinting, GPU, system theme). They still run locally via
       # `npm run test:e2e`. Tracked for refresh-from-CI follow-up.
-      - name: Run e2e
-        run: npm run test:e2e:ci
+      - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
+        run: |
+          node scripts/native-cache-manager.cjs ensure electron
+          npx playwright test --project=electron --grep-invert @visual --shard=${{ matrix.shard }}/3
+        env:
+          CI: true
+          NODE_ENV: test
+      # The chrome-extension project is a single spec — shard 1 only. It
+      # needs node-ABI natives (native-cache-manager switches them back).
+      - name: Run e2e (chrome-extension project)
+        if: matrix.shard == 1
+        run: |
+          node scripts/native-cache-manager.cjs ensure node
+          NODE_OPTIONS="--import ./tests/e2e-extension/helpers/register-electron-stub.mjs" \
+            npx playwright test --project=chrome-extension --grep-invert @visual
         env:
           CI: true
           NODE_ENV: test
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: e2e-results
+          name: e2e-results-shard-${{ matrix.shard }}
           path: |
             tests/e2e-results/
             playwright-report/
           retention-days: 7
+
+  # Aggregator: single stable "E2E" check over the shard matrix, so branch
+  # protection and the release job keep depending on one check name.
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    needs: [e2e-shards]
+    if: always()
+    timeout-minutes: 2
+    steps:
+      - name: Verdict
+        run: |
+          RESULT="${{ needs.e2e-shards.result }}"
+          echo "e2e shards: $RESULT"
+          if [ "$RESULT" != "success" ] && [ "$RESULT" != "skipped" ]; then
+            exit 1
+          fi
 
   # --- Release (only on published release) ---
   release:

@@ -556,6 +556,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     });
 
     sigmaRef.current = renderer;
+    // Expose the Sigma instance for E2E testing (mirrors __pfGraph below) —
+    // tests need graphToViewport/camera to click nodes at real coordinates.
+    (window as unknown as Record<string, unknown>).__pfSigma = renderer;
 
     // ── Hover events ──
     renderer.on('enterNode', ({ node }) => {
@@ -663,6 +666,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       renderer.off('afterRender', redrawOverlays);
       renderer.kill();
       sigmaRef.current = null;
+      delete (window as unknown as Record<string, unknown>).__pfSigma;
       if (cameraRef) cameraRef.current = null;
       logger.info('SigmaGraphCanvas: Sigma WebGL renderer killed');
     };

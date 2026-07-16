@@ -382,7 +382,16 @@ export function runLayeredLayout(graph: MultiGraph): void {
   const bands: Record<string, string[]> = { Tag: [], Contact: [], Company: [] };
 
   graph.forEachNode((id, attrs) => {
-    if (attrs.hidden) return;
+    if (attrs.hidden) {
+      // Park hidden nodes at the origin. Seed pre-positioning spreads ALL
+      // nodes across the band width before the tag-mode filter hides most of
+      // them; leaving hidden nodes at those far-flung coordinates inflates
+      // the camera extent so the visible bands compress below minCameraRatio
+      // and can never be zoomed apart.
+      graph.setNodeAttribute(id, 'x', 0);
+      graph.setNodeAttribute(id, 'y', 0);
+      return;
+    }
     const entityType = attrs.entityType as string;
     if (bands[entityType] !== undefined) {
       bands[entityType].push(id);

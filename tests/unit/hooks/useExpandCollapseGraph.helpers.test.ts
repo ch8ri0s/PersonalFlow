@@ -42,6 +42,26 @@ function addEdge(
 // ── runLayeredLayout ──────────────────────────────────────────────────────────
 
 describe('runLayeredLayout', () => {
+  it('parks hidden nodes at the origin so they cannot inflate the camera extent', () => {
+    const g = makeGraph();
+    addNode(g, 'tag1', 'Tag');
+    addNode(g, 'c1', 'Contact');
+    // Hidden contact stranded at a far-flung pre-filter position — must be
+    // parked, otherwise the camera extent includes it and the visible bands
+    // compress below minCameraRatio.
+    addNode(g, 'cHidden', 'Contact', true, true);
+    g.setNodeAttribute('cHidden', 'x', 70000);
+    g.setNodeAttribute('cHidden', 'y', 0);
+
+    runLayeredLayout(g);
+
+    expect(g.getNodeAttribute('cHidden', 'x')).toBe(0);
+    expect(g.getNodeAttribute('cHidden', 'y')).toBe(0);
+    // Visible nodes still get their band positions
+    expect(g.getNodeAttribute('tag1', 'y')).toBeGreaterThan(0);
+    expect(g.getNodeAttribute('c1', 'y')).toBe(0);
+  });
+
   it('places Tags at positive Y, Contacts at Y=0, Companies at negative Y', () => {
     const g = makeGraph();
     addNode(g, 'tag1', 'Tag');

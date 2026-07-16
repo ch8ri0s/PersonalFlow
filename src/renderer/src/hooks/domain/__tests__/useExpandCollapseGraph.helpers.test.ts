@@ -781,12 +781,15 @@ describe('runLayeredLayout', () => {
     expect(g.getNodeAttribute('weird', 'x')).toBe(0);
   });
 
-  it('skips hidden nodes', () => {
+  it('parks hidden nodes at the origin instead of laying them into bands', () => {
+    // Hidden nodes must not keep stale far-flung positions: they would
+    // inflate the camera extent so the visible bands compress below
+    // minCameraRatio and could never be zoomed apart.
     const g = new MultiGraph();
     g.addNode('hid', { entityType: 'Tag', hidden: true, x: 42, y: 42 });
     runLayeredLayout(g);
-    expect(g.getNodeAttribute('hid', 'x')).toBe(42);
-    expect(g.getNodeAttribute('hid', 'y')).toBe(42);
+    expect(g.getNodeAttribute('hid', 'x')).toBe(0);
+    expect(g.getNodeAttribute('hid', 'y')).toBe(0);
   });
 });
 

@@ -382,7 +382,7 @@ jobs:
     runs-on: macos-latest
     needs: [preflight, quality]
     if: always() && needs.preflight.outputs.should_run_e2e == 'true' && (needs.quality.result == 'success' || needs.quality.result == 'skipped')
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:

@@ -550,10 +550,10 @@ development_status:
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)
   epic-59: in-progress
-  59-1-validation-spike-and-consent-flow: ready-for-dev
-  59-2-connections-snapshot-into-source-records: ready-for-dev
-  59-3-snapshot-to-snapshot-job-change-diff: ready-for-dev
-  59-4-cadence-and-consent-lifecycle: ready-for-dev
+  59-1-validation-spike-and-consent-flow: in-progress # ACs 2-8 implemented + opus-reviewed (commit 80d0bc965); AC1 (live LinkedIn DMA API spike) blocked — needs human LinkedIn Developer Portal registration + live OAuth grant, see docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md
+  59-2-connections-snapshot-into-source-records: ready-for-dev # blocked on 59.1 AC1 human action — see bmad-dev-auto-result-59-2-connections-snapshot-into-source-records.md
+  59-3-snapshot-to-snapshot-job-change-diff: ready-for-dev # blocked transitively on 59.1 AC1 via 59.2 — see bmad-dev-auto-result-59-3-snapshot-to-snapshot-job-change-diff.md
+  59-4-cadence-and-consent-lifecycle: ready-for-dev # blocked transitively on 59.1 AC1 via 59.2/59.3 — see bmad-dev-auto-result-59-4-cadence-and-consent-lifecycle.md
   epic-59-retrospective: optional
 
   # Epic 60: Parallel Connector Plugin & On-Demand Contact Research (5 stories)

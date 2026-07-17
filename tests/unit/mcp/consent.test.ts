@@ -88,7 +88,7 @@ describe('MCP consent gate', () => {
     await gate.check('delete');
     await gate.check('delete');
 
-    expect(service.getSetting.mock.calls.length).toBe(initial_calls + 2);
+    expect(service.getSetting.mock.calls).toHaveLength(initial_calls + 2);
     expect(
       service.getSetting.mock.calls
         .slice(-2)

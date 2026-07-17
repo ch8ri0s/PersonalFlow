@@ -76,8 +76,9 @@ subscription.json
 .cache/
 .temp/
 
-# Coverage directory
+# Coverage directories
 coverage/
+coverage-*/
 
 # Mutation testing (Stryker)
 .stryker-tmp/

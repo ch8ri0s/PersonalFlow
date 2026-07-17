@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: EUPL-1.2
-import { DoubleMetaphone } from 'natural';
+// `natural` is CJS: a NAMED import works under bundlers/vitest (cjs-module-lexer)
+// but throws SyntaxError under plain Node ESM — which is exactly how the
+// chrome-extension e2e project loads this file (via register-electron-stub).
+// Default-import + destructure works under both loaders (same fix shape as
+// FellegiSunterMatcher.ts).
+import natural from 'natural';
+
+const { DoubleMetaphone } = natural;
 import {
   EmailNormalizer,
   PhoneNormalizer,

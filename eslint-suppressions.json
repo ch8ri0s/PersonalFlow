@@ -58,11 +58,6 @@
       "count": 1
     }
   },
-  "src/electron/handlers/migrated/emailTagWorkflowHandlers.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    }
-  },
   "src/electron/handlers/migrated/mergeFieldSelectionHandlers.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1
@@ -80,11 +75,6 @@
   },
   "src/electron/serviceInitialization.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    }
-  },
-  "src/electron/services/linkedinTabContactResolver.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
       "count": 1
     }
   },
@@ -124,50 +114,12 @@
       "count": 6
     }
   },
-  "src/plugins/apple-contacts/native/AppleScriptTemplates.ts": {
-    "unicorn/prefer-string-raw": {
-      "count": 1
-    }
-  },
-  "src/plugins/apple-contacts/native/MacContactsBridge.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/plugins/apple-contacts/native/MacContactsBridgeAppleScript.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/plugins/apple-contacts/native/helpers/applescript-executor.ts": {
-    "unicorn/prefer-string-raw": {
-      "count": 3
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 4
-    }
-  },
-  "src/plugins/apple-contacts/native/helpers/contact-parser.ts": {
-    "unicorn/prefer-string-raw": {
-      "count": 1
-    }
-  },
   "src/plugins/apple-contacts/repositories/AppleSyncStateRepository.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
-  "src/plugins/apple-contacts/repositories/ChangeQueueRepository.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
   "src/plugins/apple-contacts/repositories/WriteBackQueueRepository.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
@@ -182,11 +134,6 @@
       "count": 4
     }
   },
-  "src/plugins/apple-contacts/services/AppleContactsImportSync.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
-    }
-  },
   "src/plugins/apple-contacts/services/AppleContactsPerformance.ts": {
     "@typescript-eslint/prefer-optional-chain": {
       "count": 2
@@ -195,24 +142,6 @@
   "src/plugins/apple-contacts/services/ConflictDetectionService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 3
-    }
-  },
-  "src/plugins/apple-contacts/services/MacContactsChangeDetector.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 2
-    }
-  },
-  "src/plugins/apple-contacts/services/MacContactsChangeService.ts": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
-  "src/plugins/apple-contacts/services/WriteBackQueueService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
     }
   },
   "src/plugins/calendar-core/eventToMeeting.ts": {
@@ -246,11 +175,6 @@
   "src/plugins/gmail/services/GmailScanSkipCache.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
-    }
-  },
-  "src/plugins/gmail/services/GmailService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
     }
   },
   "src/plugins/gmail/services/gmailScan/messageProcessor.ts": {
@@ -556,14 +480,6 @@
       "count": 1
     }
   },
-  "src/renderer/src/pages/contacts/index.tsx": {
-    "@typescript-eslint/prefer-optional-chain": {
-      "count": 1
-    },
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/renderer/src/services/domain/utils.ts": {
     "unicorn/prefer-string-replace-all": {
       "count": 2
@@ -625,9 +541,6 @@
   "src/renderer/src/utils/relationshipTransformers.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 35
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 3
     }
   },
   "src/repositories/BaseRepository.ts": {
@@ -751,9 +664,6 @@
   "src/services/kg/EntityServiceFacade.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 6
     }
   },
   "src/services/kg/HTMLParserService.ts": {
@@ -792,9 +702,6 @@
   "src/services/kg/RelationshipServiceFacade.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 5
-    },
-    "@typescript-eslint/prefer-readonly": {
-      "count": 4
     }
   },
   "src/services/kg/SearchServiceFacade.ts": {
@@ -820,11 +727,6 @@
       "count": 1
     }
   },
-  "src/services/kg/batch/EntityBatchService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    }
-  },
   "src/services/kg/cache/EntityCacheService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
@@ -840,11 +742,6 @@
       "count": 1
     }
   },
-  "src/services/kg/crud/EntityCRUDFacade.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 4
-    }
-  },
   "src/services/kg/crud/EntityCreateService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
@@ -858,11 +755,6 @@
   "src/services/kg/crud/EntityReadService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 1
-    }
-  },
-  "src/services/kg/crud/EntityUpdateService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 3
     }
   },
   "src/services/kg/events/RelationshipEventEmitter.ts": {
@@ -965,11 +857,6 @@
       "count": 1
     }
   },
-  "src/services/kg/intelligence/InsightsService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
-    }
-  },
   "src/services/kg/intelligence/RelationshipInferenceService.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
@@ -1036,14 +923,6 @@
       "count": 4
     }
   },
-  "src/services/kg/query/EntityQueryBuilder.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 1
-    }
-  },
   "src/services/kg/relationship/RelationshipCRUDService.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
       "count": 1
@@ -1070,9 +949,6 @@
   },
   "src/services/kg/relationship/RelationshipQueryService.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 1
-    },
-    "@typescript-eslint/prefer-readonly": {
       "count": 1
     }
   },
@@ -1119,11 +995,6 @@
     }
   },
   "src/services/kg/search/NetworkSearchService.ts": {
-    "@typescript-eslint/prefer-readonly": {
-      "count": 2
-    }
-  },
-  "src/services/kg/search/SearchQueryBuilder.ts": {
     "@typescript-eslint/prefer-readonly": {
       "count": 2
     }
@@ -1316,7 +1187,7 @@
   },
   "src/types/serviceManager.ts": {
     "@typescript-eslint/no-redundant-type-constituents": {
-      "count": 36
+      "count": 35
     }
   },
   "src/types/services/monitoring.types.ts": {

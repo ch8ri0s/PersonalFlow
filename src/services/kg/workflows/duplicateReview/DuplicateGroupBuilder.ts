@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from '../../../../utils/logger';
 
 export class DuplicateGroupBuilder {
-  private duplicateGroupRepo: DuplicateGroupRepository;
+  private readonly duplicateGroupRepo: DuplicateGroupRepository;
 
   constructor(duplicateGroupRepo: DuplicateGroupRepository) {
     this.duplicateGroupRepo = duplicateGroupRepo;
@@ -37,10 +37,15 @@ export class DuplicateGroupBuilder {
     threshold: number,
     batch_id: string | null | undefined
   ): Promise<DuplicateGroup> {
-    const confidence_score = this.calculateConfidenceScore(
-      threshold,
-      cluster.size
-    );
+    // Prefer the cluster's REAL confidence (average intra-cluster pair score
+    // from ClusteringService; 1.0 for hash-matched clusters). The threshold
+    // formula is only a fallback for callers that build clusters without
+    // scores — persisting the scan threshold pinned every 2-entity group at
+    // reviewThreshold (0.65), below the duplicates page's default 0.7
+    // confidence filter, which hid all detected duplicates in the UI.
+    const confidence_score =
+      cluster.confidence ??
+      this.calculateConfidenceScore(threshold, cluster.size);
     const group_id = this.generateGroupId();
     return await this.duplicateGroupRepo.create({
       id: group_id,

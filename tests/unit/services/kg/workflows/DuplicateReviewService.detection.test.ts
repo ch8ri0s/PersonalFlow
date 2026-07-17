@@ -135,6 +135,46 @@ describe('DuplicateReviewService detection + decisions', () => {
     expect(contactHydrationService.hydrateContacts).not.toHaveBeenCalled();
   });
 
+  it("persists the cluster's real confidence when present (not the scan threshold)", async () => {
+    // Regression: groups stored min(threshold + (size-2)*0.05, 1) — for every
+    // 2-entity cluster that is exactly the review threshold (0.65), which sits
+    // BELOW the duplicates page's default confidence filter (0.7). Result:
+    // every detected duplicate was invisible in the UI. The cluster's actual
+    // average pair score (ClusteringService) must win when available.
+    const entities = [contactEntity('a'), contactEntity('b')];
+    entityService.searchEntities.mockResolvedValue({
+      success: true,
+      data: entities,
+    });
+    deduplicationService.findAllDuplicates.mockResolvedValue({
+      success: true,
+      data: {
+        clusters: [
+          {
+            size: 2,
+            entities,
+            entityIds: ['a', 'b'],
+            fieldScores: {},
+            confidence: 0.99,
+          },
+        ],
+        executionTime: 10,
+      },
+    });
+    duplicateGroupRepo.deletePendingGroups.mockResolvedValue(0);
+
+    const result = await service.detectDuplicates({
+      entity_type: 'Contact',
+      threshold: 0.65,
+      detection_method: 'fuzzy',
+    });
+
+    expect(result.success).toBe(true);
+    const createdArg = duplicateGroupRepo.create.mock.calls[0][0];
+    expect(createdArg.confidence_score).toBeCloseTo(0.99);
+    expect(createdArg.priority).toBe(99);
+  });
+
   it('creates groups from valid clusters with computed confidence/priority', async () => {
     const entities = [
       contactEntity('a'),

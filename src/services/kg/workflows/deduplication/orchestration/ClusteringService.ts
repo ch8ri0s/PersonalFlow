@@ -106,6 +106,13 @@ export class ClusteringService {
           size: entities.length,
           representative,
           fieldScores: fieldScoresMap,
+          // Real cluster confidence: average of the intra-cluster pair
+          // scores. Persisted as the duplicate group's confidence_score —
+          // it must reflect the actual match strength, NOT the scan
+          // threshold (the old behavior pinned every 2-entity group at
+          // reviewThreshold, below the duplicates page's 0.7 default
+          // confidence filter, hiding all detected duplicates).
+          confidence: this.averageIntraClusterScore(memberIds, duplicatePairs),
         });
       }
 
@@ -135,6 +142,26 @@ export class ClusteringService {
         code: 500,
       };
     }
+  }
+
+  /**
+   * Average similarity score across the duplicate pairs whose BOTH endpoints
+   * belong to the cluster. Undefined when no intra-cluster pair exists
+   * (defensive — union-find clusters are built from these pairs, so at
+   * least one always should).
+   */
+  private averageIntraClusterScore(
+    memberIds: Set<string>,
+    duplicatePairs: MatchResult[]
+  ): number | undefined {
+    const scores = duplicatePairs
+      .filter(
+        (match) =>
+          memberIds.has(match.pair[0].id) && memberIds.has(match.pair[1].id)
+      )
+      .map((match) => match.score);
+    if (scores.length === 0) return undefined;
+    return scores.reduce((sum, score) => sum + score, 0) / scores.length;
   }
 
   /**

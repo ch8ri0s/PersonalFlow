@@ -68,6 +68,22 @@ export const linkedInSearchWithManualSelectionSchema = z.object({
     .optional(),
 });
 
+// ===== LINKEDIN DMA OPERATION SCHEMAS (Story 59.1) =====
+// A SECOND, fully independent OAuth identity from the extension's
+// `linkedin:*` schemas above — channels live under `linkedin:dma*`.
+export const linkedInDmaGetStatusSchema = z.object({}).strict();
+export const linkedInDmaSetAttestationSchema = z
+  .object({
+    attested: z.boolean(),
+  })
+  .strict();
+export const linkedInDmaStartOAuthSchema = z.object({}).strict();
+export const linkedInDmaDisconnectSchema = z
+  .object({
+    delete_source_records: z.boolean().optional(),
+  })
+  .strict();
+
 // ===== LINKEDIN TAB OPERATION SCHEMAS (Story 44.1) =====
 // Embedded WebContentsView for inline LinkedIn profiles. Channels live
 // under `kg:linkedin-tab:*` and are intentionally separate from the
@@ -346,6 +362,10 @@ export const linkedInSchemas = {
   healthCheck: linkedInHealthCheckSchema,
   getExtensionPath: linkedInGetExtensionPathSchema,
   openExtensionFolder: linkedInOpenExtensionFolderSchema,
+  dmaGetStatus: linkedInDmaGetStatusSchema,
+  dmaSetAttestation: linkedInDmaSetAttestationSchema,
+  dmaStartOAuth: linkedInDmaStartOAuthSchema,
+  dmaDisconnect: linkedInDmaDisconnectSchema,
 };
 
 export const linkedInTabSchemas = {

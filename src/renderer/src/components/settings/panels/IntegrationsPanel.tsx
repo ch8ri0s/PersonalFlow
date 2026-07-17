@@ -23,6 +23,7 @@ import IntegrationDetailDialog from './IntegrationDetailDialog';
 import { AppleContactsWelcomeModal } from './AppleContactsWelcomeModal';
 import MCPSettingsSection from './MCPSettingsSection';
 import IntegrationCard from './IntegrationCard';
+import LinkedInDmaCard from './LinkedInDmaCard';
 import { appleSyncClient, settingsClient } from '../../../ipc/clients';
 
 const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
@@ -224,6 +225,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
               onViewDetails={handleViewDetails}
             />
           ))}
+          {/* LinkedIn Data Portability (DMA) — a second, independent LinkedIn
+              connection alongside the Chrome extension capture flow above. */}
+          <LinkedInDmaCard />
         </CardContent>
       </Card>
 

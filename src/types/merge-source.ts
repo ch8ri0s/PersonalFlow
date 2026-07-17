@@ -65,6 +65,11 @@ export type SourceConnector =
   | 'gmail'
   | 'apple'
   | 'manual'
+  // Story 59.1/59.2: the official LinkedIn Member Data Portability (DMA)
+  // API — a distinct connector from the browser-extension 'linkedin'
+  // above, since it's a separate OAuth identity producing its own raw
+  // records.
+  | 'linkedin_api'
   | 'unknown';
 
 const VALID_SOURCE_CONNECTORS = new Set<string>([
@@ -72,6 +77,7 @@ const VALID_SOURCE_CONNECTORS = new Set<string>([
   'gmail',
   'apple',
   'manual',
+  'linkedin_api',
   'unknown',
 ]);
 

@@ -41,11 +41,13 @@ import {
 // via a relative import. Apple-contacts precedent: src/plugins/apple-contacts/index.ts.
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import { LinkedInDmaSnapshotRepository } from '../../../repositories/LinkedInDmaSnapshotRepository';
+import { AISuggestionRepositoryFacade } from '../../../repositories/aiSuggestion/AISuggestionRepositoryFacade';
 import { LinkedInDmaSnapshotClient } from './LinkedInDmaSnapshotClient';
 import {
   LinkedInDmaSnapshotIngest,
   type PullConnectionsResult,
 } from './LinkedInDmaSnapshotIngest';
+import { LinkedInDmaJobChangeEmitter } from './LinkedInDmaJobChangeEmitter';
 
 export interface DmaOAuthConfig {
   provider: 'linkedin_dma';
@@ -481,6 +483,14 @@ export class LinkedInDmaService {
         sourceRecordRepo: new ContactSourceRecordRepository(this.ctx.db),
         entityService: this.ctx.entityService,
         searchService: this.ctx.searchService,
+        // Story 59.3: after a complete snapshot seals, diff it against each
+        // connection's last complete-snapshot observation and emit
+        // job-change review events. Relative-import precedent (this file,
+        // above): plugins may construct a repository over `ctx.db` via a
+        // relative import; they may not import repositories directly.
+        jobChangeEmitter: new LinkedInDmaJobChangeEmitter({
+          suggestionRepo: new AISuggestionRepositoryFacade(this.ctx.db),
+        }),
       });
 
       const result = await ingest.runPull(tokenResult.data);

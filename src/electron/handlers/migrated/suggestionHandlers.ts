@@ -32,6 +32,7 @@ import {
   type Period,
 } from '../../../services/kg/intelligence/linkedin/employmentOverlap';
 import { applyConfirmedConflict } from '../../services/linkedinCaptureReconcile';
+import { applyDmaJobChange } from '../../services/linkedinDmaJobChangeApply';
 import { broadcastKgChange } from '../utils/kgChangeBroadcast';
 
 let suggestionService: SuggestionApprovalService | null = null;
@@ -267,6 +268,18 @@ function getSuggestionService(
           entityType: 'Contact',
           operation: 'updated',
           entityId,
+        }),
+      // Story 59.3: approving a LinkedIn-DMA job-change suggestion (standalone
+      // or coalesced into a 55.6 hint) applies the observed company/position
+      // through the SAME shared diff/apply engine as the field-conflict
+      // applier above — works_at rotation + provenance stamped
+      // `source: 'linkedin_dma'`.
+      linkedInDmaJobChangeApplier: (payload) =>
+        applyDmaJobChange(payload, {
+          entityService: services.kgEntityService,
+          relationService: services.kgRelationshipService,
+          observationRepository: new ObservationRepository(db),
+          transactionManager: new TransactionManager(db),
         }),
       // Story 55.6: dismissing a `job_change` hint writes a permanent
       // `(contact_id, sender_domain)` suppression so the mismatch never nags

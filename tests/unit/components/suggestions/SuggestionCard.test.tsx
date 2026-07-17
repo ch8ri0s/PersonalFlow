@@ -176,6 +176,76 @@ describe('SuggestionCard', () => {
       ).toBeInTheDocument();
     });
 
+    it('should render a standalone LinkedIn-DMA job-change event with the company-change evidence line (Story 59.3)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_linkedin_dma_v1',
+        payload: {
+          kind: 'linkedin_dma_job_change',
+          entity_id: 'entity-1',
+          contact_id: 'entity-1',
+          current_company: 'OldCo',
+          linkedin_dma: {
+            old_company: 'OldCo',
+            new_company: 'NewCo',
+            old_position: 'Engineer',
+            new_position: 'Engineer',
+          },
+        },
+      });
+
+      expect(
+        screen.getByText('Possible job change — verify on LinkedIn')
+      ).toBeInTheDocument();
+      expect(screen.getByText('LinkedIn: OldCo → NewCo')).toBeInTheDocument();
+    });
+
+    it('should render the position-only evidence variant when only the title changed (Story 59.3)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_linkedin_dma_v1',
+        payload: {
+          kind: 'linkedin_dma_job_change',
+          entity_id: 'entity-1',
+          contact_id: 'entity-1',
+          current_company: 'Acme',
+          linkedin_dma: {
+            old_company: 'Acme',
+            new_company: 'Acme',
+            old_position: 'Engineer',
+            new_position: 'Senior Engineer',
+          },
+        },
+      });
+
+      expect(
+        screen.getByText('LinkedIn: Engineer → Senior Engineer')
+      ).toBeInTheDocument();
+    });
+
+    it('should render BOTH the domain evidence and the LinkedIn-DMA evidence for a coalesced job_change item (Story 59.3 AC5)', () => {
+      renderCard({
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_domain_v1',
+        payload: {
+          contact_id: 'c-jane',
+          sender_domain: 'newco.com',
+          current_company: 'OldCo',
+          current_company_id: 'company-old',
+          linkedin_dma: {
+            old_company: 'OldCo',
+            new_company: 'NewCo',
+            old_position: 'Engineer',
+            new_position: 'Engineer',
+          },
+        },
+      });
+
+      expect(
+        screen.getByText('newco.com → OldCo · LinkedIn: OldCo → NewCo')
+      ).toBeInTheDocument();
+    });
+
     it('should not render source context when absent', () => {
       renderCard({ sourceContext: undefined });
 

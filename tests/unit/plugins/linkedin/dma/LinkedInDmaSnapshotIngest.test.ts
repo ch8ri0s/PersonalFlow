@@ -396,4 +396,151 @@ describe('LinkedInDmaSnapshotIngest', () => {
       expect(snapshotRepo.getById(stale.id)?.status).toBe('failed');
     });
   });
+
+  describe('job-change diff trigger (Story 59.3)', () => {
+    function makeIngestWithEmitter(client: any, emit: any) {
+      return new LinkedInDmaSnapshotIngest({
+        client: client as any,
+        snapshotRepo,
+        sourceRecordRepo,
+        entityService,
+        searchService,
+        jobChangeEmitter: { emit },
+      });
+    }
+
+    it('invokes the emitter with the correct JobChange when a prior complete snapshot observed the connection', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+
+      // Baseline pull — no prior complete snapshot -> emitter not called.
+      const first = makeIngestWithEmitter(
+        makeClient([[connection({ Company: 'OldCo', Position: 'Engineer' })]]),
+        emit
+      );
+      await first.runPull('token');
+      expect(emit).not.toHaveBeenCalled();
+
+      // Second pull observes a company change on the SAME connection.
+      const second = makeIngestWithEmitter(
+        makeClient([[connection({ Company: 'NewCo', Position: 'Engineer' })]]),
+        emit
+      );
+      await second.runPull('token');
+
+      expect(emit).toHaveBeenCalledTimes(1);
+      const changes = emit.mock.calls[0][0];
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        oldCompany: 'OldCo',
+        newCompany: 'NewCo',
+      });
+    });
+
+    it('excludes a prev entry whose observing snapshot is failed', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+
+      // Snapshot A (complete): observes the connection at OldCo.
+      const first = makeIngestWithEmitter(
+        makeClient([[connection({ Company: 'OldCo' })]]),
+        emit
+      );
+      await first.runPull('token');
+
+      // Snapshot B: re-observes the SAME connection (now MidCo) but the run
+      // itself fails afterward (simulated via a throwing client after the
+      // record has already been persisted — "persist and forget").
+      const failingClient = makeThrowingClient(
+        [connection({ Company: 'MidCo' })],
+        'network dropped'
+      );
+      const second = makeIngestWithEmitter(failingClient, emit);
+      const secondResult = await second.runPull('token');
+      expect(secondResult.status).toBe('failed');
+      expect(emit).not.toHaveBeenCalled(); // failed pull never runs the diff
+
+      // Snapshot C (complete): the connection's provenance now points at
+      // snapshot B, which is 'failed' — its prev entry must be EXCLUDED.
+      const third = makeIngestWithEmitter(
+        makeClient([[connection({ Company: 'NewCo' })]]),
+        emit
+      );
+      await third.runPull('token');
+
+      // Excluded prev -> the only prev entry available is filtered out ->
+      // prevMap is empty -> AC6 baseline-only -> emitter not called.
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('does not call the emitter when no prior complete snapshot exists (AC6)', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+      const ingest = makeIngestWithEmitter(makeClient([[connection()]]), emit);
+
+      await ingest.runPull('token');
+
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('never calls the emitter for a failed pull', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+      // Seed a prior complete snapshot so a diff would otherwise be possible.
+      const seed = makeIngestWithEmitter(makeClient([[connection()]]), emit);
+      await seed.runPull('token');
+      emit.mockClear();
+
+      const failing = makeIngestWithEmitter(
+        makeThrowingClient([connection({ 'First Name': 'Partial' })], 'boom'),
+        emit
+      );
+      const result = await failing.runPull('token');
+
+      expect(result.status).toBe('failed');
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('a throwing emitter never fails the pull — pull still returns status complete', async () => {
+      const emit = vi.fn().mockRejectedValue(new Error('emit boom'));
+      const seed = makeIngestWithEmitter(makeClient([[connection()]]), emit);
+      await seed.runPull('token');
+
+      const second = makeIngestWithEmitter(
+        makeClient([[connection({ Company: 'NewCo' })]]),
+        emit
+      );
+      const result = await second.runPull('token');
+
+      expect(result.status).toBe('complete');
+    });
+
+    it('a dropped connection is never included in an emitted diff and never touches a relation port', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+      // Snapshot A observes TWO connections.
+      const first = makeIngestWithEmitter(
+        makeClient([
+          [
+            connection({ 'First Name': 'Alice', 'Last Name': 'A' }),
+            connection({ 'First Name': 'Bob', 'Last Name': 'B' }),
+          ],
+        ]),
+        emit
+      );
+      await first.runPull('token');
+
+      // Snapshot B only re-observes Alice (with a company change) — Bob is
+      // dropped from this snapshot entirely.
+      const second = makeIngestWithEmitter(
+        makeClient([
+          [connection({ 'First Name': 'Alice', 'Last Name': 'A', Company: 'NewCo' })],
+        ]),
+        emit
+      );
+      await second.runPull('token');
+
+      expect(emit).toHaveBeenCalledTimes(1);
+      const changes = emit.mock.calls[0][0];
+      expect(changes).toHaveLength(1);
+      // No entity/relation service method beyond what entity resolution
+      // already needs was ever asked to touch Bob's works_at.
+      expect(entityService.createEntity).toHaveBeenCalledTimes(2); // Alice + Bob, both first-seen in snapshot A
+    });
+  });
 });

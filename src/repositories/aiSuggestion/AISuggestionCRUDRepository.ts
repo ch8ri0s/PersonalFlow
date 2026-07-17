@@ -194,6 +194,26 @@ export class AISuggestionCRUDRepository extends BaseRepository<
   }
 
   /**
+   * Replace a suggestion's JSON `payload` in place — no status transition,
+   * no audit row. Story 59.3: appends a `linkedin_dma` evidence block onto
+   * an existing pending 55.6 hint when a LinkedIn-DMA snapshot diff
+   * coalesces into it (AC5). Distinct from {@link update}, which only ever
+   * touches `status`/`reviewed_at`/`reviewed_by`.
+   */
+  async updatePayload(
+    id: string,
+    payload: Record<string, unknown>
+  ): Promise<AISuggestionRow | null> {
+    const sql = `UPDATE ai_suggestions SET payload = ?, updated_at = ? WHERE id = ?`;
+    this.executeStatement(sql, [
+      JSON.stringify(payload),
+      new Date().toISOString(),
+      id,
+    ]);
+    return this.findById(id);
+  }
+
+  /**
    * Delete suggestion (hard delete)
    */
   async delete(id: string): Promise<boolean> {

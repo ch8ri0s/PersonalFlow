@@ -24,6 +24,15 @@
  *      candidate matches — same "ambiguous name match is never trusted"
  *      rule as Apple's resolver),
  *   4. else a brand-new minimal `Contact` entity.
+ *
+ * Story 59.3 addendum: `contact_source_records.upsert` OVERWRITES the
+ * previous payload per (connector, remote_id) — by the time a snapshot
+ * seals, a post-hoc reader over "the latest two complete snapshots" can no
+ * longer see the PRIOR values at all. `ingestOne` already reads `existing`
+ * before upserting, so 59.3 captures each connection's prior value in
+ * memory right there, and `runPull` diffs it against this run's values
+ * immediately after `sealComplete` (in-process, same call) — see
+ * `runJobChangeDiff` below and `LinkedInDmaSnapshotDiff.ts`'s module doc.
  */
 import { logger } from '../../../utils/logger';
 import type { EntityService } from '../../../services/kg/EntityService.types';
@@ -37,6 +46,11 @@ import { normalizeLinkedInUrlOrNull } from '../../../shared/linkedin/normalizeUr
 import { generateDedupeKey } from '../../../utils/hashUtils';
 import { DMA_SOURCE_CONNECTOR } from './dmaConstants';
 import { DMA_CONNECTIONS_FIELD_KEYS } from './dmaSnapshotConstants';
+import {
+  diffSnapshots,
+  type DmaConnectionView,
+  type JobChange,
+} from './LinkedInDmaSnapshotDiff';
 import type {
   DmaBackoffEvent,
   LinkedInDmaSnapshotClient,
@@ -66,6 +80,51 @@ export interface LinkedInDmaSnapshotIngestDeps {
   sourceRecordRepo: ContactSourceRecordRepository;
   entityService: EntityService;
   searchService: SearchService;
+  /**
+   * Story 59.3 — optional port that turns detected job changes into Review
+   * Inbox events. `undefined` in 59.2-only callers/tests — the diff is
+   * purely additive; a pull with no emitter wired behaves exactly as before.
+   */
+  jobChangeEmitter?: {
+    emit(changes: JobChange[]): Promise<unknown>;
+  };
+}
+
+/** A connection's PRIOR observation, captured in memory before this run's
+ * upsert overwrites it. `null` when the connection is brand-new (first time
+ * seen — nothing to diff against). */
+interface PrevConnectionEntry {
+  remoteId: string;
+  entityId: string;
+  payload: unknown;
+  /** `provenance.snapshot_id` of the pre-overwrite record — the snapshot
+   * that last observed this connection BEFORE this run's upsert replaced
+   * it. `null` when the existing record's provenance doesn't carry one. */
+  prevSnapshotId: string | null;
+}
+
+/** A connection's value as observed by THIS run, before it's known whether
+ * the overall pull will reach `complete`. */
+interface NextConnectionEntry {
+  remoteId: string;
+  entityId: string;
+  payload: RawDmaConnection;
+}
+
+function extractSnapshotId(provenance: unknown): string | null {
+  if (typeof provenance !== 'object' || provenance === null) return null;
+  const value = (provenance as Record<string, unknown>).snapshot_id;
+  return typeof value === 'string' ? value : null;
+}
+
+/** Read a string field off a raw connection payload (prev — persisted JSON,
+ * parsed to `unknown`; or next — a `RawDmaConnection`) via the one
+ * recognized-field-keys object (`DMA_CONNECTIONS_FIELD_KEYS`). Empty string
+ * counts as absent, matching `computeProfileDiff`'s "missing read" stance. */
+function readConnectionField(payload: unknown, key: string): string | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const value = (payload as Record<string, unknown>)[key];
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 /**
@@ -114,6 +173,8 @@ export class LinkedInDmaSnapshotIngest {
     let connectionsSeen = 0;
     let recordsInserted = 0;
     let recordsUpdated = 0;
+    const prevEntries: PrevConnectionEntry[] = [];
+    const nextEntries: NextConnectionEntry[] = [];
 
     const onBackoff = (event: DmaBackoffEvent): void => {
       quotaState.backoffEvents += 1;
@@ -131,9 +192,14 @@ export class LinkedInDmaSnapshotIngest {
         { onBackoff }
       )) {
         connectionsSeen++;
-        const inserted = await this.ingestOne(connection, snapshot.id);
+        const { inserted, prevEntry, nextEntry } = await this.ingestOne(
+          connection,
+          snapshot.id
+        );
         if (inserted) recordsInserted++;
         else recordsUpdated++;
+        if (prevEntry) prevEntries.push(prevEntry);
+        nextEntries.push(nextEntry);
       }
     } catch (error) {
       // Never let an exception propagate uncaught out of the top-level pull
@@ -174,6 +240,21 @@ export class LinkedInDmaSnapshotIngest {
       records_updated: recordsUpdated,
     });
 
+    // Story 59.3: diff this snapshot against each connection's PRIOR
+    // complete-snapshot observation and emit job-change review events. Runs
+    // only on this (complete) path, AFTER the seal above. Judgment call: a
+    // diff/emit failure NEVER fails the pull — the raw-layer pull already
+    // succeeded and sealed by this point, and a downstream review-event bug
+    // must not turn that success into a reported failure. Logged, swallowed.
+    try {
+      await this.runJobChangeDiff(snapshot, prevEntries, nextEntries);
+    } catch (error) {
+      logger.error('LinkedIn DMA job-change diff failed after snapshot seal', {
+        snapshot_id: snapshot.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
     return {
       snapshotId: snapshot.id,
       status: 'complete',
@@ -194,13 +275,18 @@ export class LinkedInDmaSnapshotIngest {
     }
   }
 
-  /** Upsert one connection as a `linkedin_api` source record. Returns `true`
-   * when this was a brand-new row (insert), `false` when it updated an
-   * existing one (AC5 idempotency). */
+  /** Upsert one connection as a `linkedin_api` source record. Returns
+   * whether this was a brand-new row (AC5 idempotency), plus the Story 59.3
+   * prev/next observation entries (`prevEntry` is `null` for a brand-new
+   * connection — nothing to diff against). */
   private async ingestOne(
     connection: RawDmaConnection,
     snapshotId: string
-  ): Promise<boolean> {
+  ): Promise<{
+    inserted: boolean;
+    prevEntry: PrevConnectionEntry | null;
+    nextEntry: NextConnectionEntry;
+  }> {
     const remoteId = deriveRemoteId(connection);
     const existing = this.deps.sourceRecordRepo.getByConnectorRemoteId(
       DMA_SOURCE_CONNECTOR,
@@ -234,7 +320,96 @@ export class LinkedInDmaSnapshotIngest {
       DMA_SOURCE_CONNECTOR
     );
 
-    return existing === null;
+    return {
+      inserted: existing === null,
+      // Story 59.3: `existing` was read BEFORE the upsert above overwrote
+      // the row — this is the ONLY place the connection's prior payload can
+      // ever be read (see this file's module doc, "Story 59.3 addendum").
+      prevEntry: existing
+        ? {
+            remoteId,
+            entityId: existing.entityId,
+            payload: existing.payload,
+            prevSnapshotId: extractSnapshotId(existing.provenance),
+          }
+        : null,
+      nextEntry: { remoteId, entityId, payload: connection },
+    };
+  }
+
+  /**
+   * Story 59.3: build prev/next `DmaConnectionView` maps and diff them.
+   *
+   * "prev" for a connection is its payload as last observed by a PRIOR
+   * snapshot that is ITSELF `complete` (AC1) — resolved via each prev
+   * entry's `prevSnapshotId`. A prev entry whose snapshot is missing or not
+   * `complete` (e.g. it was last touched by a since-failed run) is EXCLUDED
+   * from the diff entirely — never treated as absent-and-therefore-new. An
+   * empty resulting prev set means no trustworthy prior observation exists
+   * at all -> baseline only, no diff (AC6).
+   *
+   * No wall-clock comparisons: ordering/identity comes only from snapshot
+   * ids + `pulled_at` (NFR-AR3) — never a comparison against "now".
+   */
+  private async runJobChangeDiff(
+    snapshot: LinkedInDmaSnapshot,
+    prevEntries: PrevConnectionEntry[],
+    nextEntries: NextConnectionEntry[]
+  ): Promise<void> {
+    if (!this.deps.jobChangeEmitter) return;
+
+    const snapshotCache = new Map<string, LinkedInDmaSnapshot | null>();
+    const resolveSnapshot = (id: string): LinkedInDmaSnapshot | null => {
+      if (!snapshotCache.has(id)) {
+        snapshotCache.set(id, this.deps.snapshotRepo.getById(id));
+      }
+      return snapshotCache.get(id) ?? null;
+    };
+
+    const prevMap = new Map<string, DmaConnectionView>();
+    for (const entry of prevEntries) {
+      if (!entry.prevSnapshotId) continue;
+      const prevSnapshot = resolveSnapshot(entry.prevSnapshotId);
+      if (prevSnapshot?.status !== 'complete') continue;
+      prevMap.set(entry.remoteId, {
+        remoteId: entry.remoteId,
+        entityId: entry.entityId,
+        company: readConnectionField(
+          entry.payload,
+          DMA_CONNECTIONS_FIELD_KEYS.company
+        ),
+        position: readConnectionField(
+          entry.payload,
+          DMA_CONNECTIONS_FIELD_KEYS.position
+        ),
+        snapshotDate: new Date(prevSnapshot.pulledAt).toISOString(),
+      });
+    }
+
+    if (prevMap.size === 0) return; // AC6: no trustworthy prior observation.
+
+    const nextSnapshotDate = new Date(snapshot.pulledAt).toISOString();
+    const nextMap = new Map<string, DmaConnectionView>();
+    for (const entry of nextEntries) {
+      nextMap.set(entry.remoteId, {
+        remoteId: entry.remoteId,
+        entityId: entry.entityId,
+        company: readConnectionField(
+          entry.payload,
+          DMA_CONNECTIONS_FIELD_KEYS.company
+        ),
+        position: readConnectionField(
+          entry.payload,
+          DMA_CONNECTIONS_FIELD_KEYS.position
+        ),
+        snapshotDate: nextSnapshotDate,
+      });
+    }
+
+    const changes = diffSnapshots(prevMap, nextMap);
+    if (changes.length === 0) return;
+
+    await this.deps.jobChangeEmitter.emit(changes);
   }
 
   /**

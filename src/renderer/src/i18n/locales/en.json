@@ -252,6 +252,8 @@
     "relationship": "Relationship",
     "jobChange": "Job change",
     "jobChangeTitle": "Possible job change — verify on LinkedIn",
+    "jobChangeLinkedInEvidence": "LinkedIn: {{oldCompany}} → {{newCompany}}",
+    "jobChangeLinkedInEvidencePosition": "LinkedIn: {{oldPosition}} → {{newPosition}}",
     "present": "Present",
     "employmentConflictEvidence": "{{extractedCompany}} ({{extractedPeriod}}) ↔ {{existingCompany}} ({{existingPeriod}})",
     "highConfidence": "High (>80%)",

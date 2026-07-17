@@ -117,3 +117,124 @@ describe('SuggestionWorkflowService — job_change (Story 55.6)', () => {
     expect(m.addToBlocklist).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Story 59.3 — DMA job-change routing. A `job_change` suggestion carrying
+ * `payload.linkedin_dma` (standalone OR coalesced into a 55.6 hint) must
+ * route through the injected `linkedInDmaJobChangeApplier`, NOT the plain
+ * 55.6 no-op path above.
+ */
+function dmaJobChangeSuggestion(): AISuggestion {
+  return {
+    id: 's-dma',
+    suggestionType: 'job_change',
+    payload: {
+      kind: 'linkedin_dma_job_change',
+      entity_id: 'entity-1',
+      contact_id: 'entity-1',
+      current_company: 'OldCo',
+      linkedin_dma: {
+        old_company: 'OldCo',
+        new_company: 'NewCo',
+        old_position: 'Engineer',
+        new_position: 'Senior Engineer',
+        prev_snapshot_date: '2026-01-01T00:00:00.000Z',
+        next_snapshot_date: '2026-02-01T00:00:00.000Z',
+        remote_id: 'url:linkedin.com/in/jane',
+        source: 'linkedin_dma',
+        dedup_key: 'entity-1|newco|senior engineer',
+      },
+    },
+    confidence: 0.9,
+    status: 'pending',
+    sourceContext: 'job_change_linkedin_dma_v1',
+    createdAt: '',
+    updatedAt: '',
+  } as AISuggestion;
+}
+
+describe('SuggestionWorkflowService — linkedin_dma job_change (Story 59.3)', () => {
+  it('routes a standalone DMA job-change suggestion through the injected applier', async () => {
+    const suggestion = dmaJobChangeSuggestion();
+    const applier = vi.fn(async () => ({ success: true }));
+    const approve = vi.fn(async () => ({ ...suggestion, status: 'approved' }));
+    const suggestionRepo = {
+      findByIdAsEntity: vi.fn(async () => suggestion),
+      approve,
+      createAuditEntry: vi.fn(async () => undefined),
+    } as never;
+    const broadcaster = vi.fn();
+
+    const service = new SuggestionWorkflowService(
+      undefined,
+      suggestionRepo,
+      { addToBlocklist: vi.fn() } as never,
+      {
+        entityService: { createEntity: vi.fn() },
+        linkedInDmaJobChangeApplier: applier,
+        fieldConflictBroadcaster: broadcaster,
+      }
+    );
+
+    const result = await service.approveSuggestion('s-dma', 'user-1');
+
+    expect(result.success).toBe(true);
+    expect(applier).toHaveBeenCalledWith(suggestion.payload);
+    expect(approve).toHaveBeenCalledWith('s-dma', 'user-1');
+    expect(result.data?.suggestion.status).toBe('approved');
+    // Standalone payload carries a top-level entity_id -> broadcast fires.
+    expect(broadcaster).toHaveBeenCalledWith('entity-1');
+  });
+
+  it('a plain 55.6 hint (no linkedin_dma evidence) still no-ops through the old path, never the DMA applier', async () => {
+    const suggestion = jobChangeSuggestion();
+    const applier = vi.fn(async () => ({ success: true }));
+    const approve = vi.fn(async () => ({ ...suggestion, status: 'approved' }));
+    const suggestionRepo = {
+      findByIdAsEntity: vi.fn(async () => suggestion),
+      approve,
+      createAuditEntry: vi.fn(async () => undefined),
+    } as never;
+
+    const service = new SuggestionWorkflowService(
+      undefined,
+      suggestionRepo,
+      { addToBlocklist: vi.fn() } as never,
+      {
+        entityService: { createEntity: vi.fn() },
+        linkedInDmaJobChangeApplier: applier,
+      }
+    );
+
+    const result = await service.approveSuggestion('s-jc', 'user-1');
+
+    expect(result.success).toBe(true);
+    expect(applier).not.toHaveBeenCalled();
+    expect(approve).toHaveBeenCalledWith('s-jc', 'user-1');
+  });
+
+  it('throws (leaving the suggestion pending) when the DMA applier is unwired', async () => {
+    const suggestion = dmaJobChangeSuggestion();
+    const approve = vi.fn();
+    const suggestionRepo = {
+      findByIdAsEntity: vi.fn(async () => suggestion),
+      approve,
+      createAuditEntry: vi.fn(async () => undefined),
+    } as never;
+
+    const service = new SuggestionWorkflowService(
+      undefined,
+      suggestionRepo,
+      { addToBlocklist: vi.fn() } as never,
+      {
+        entityService: { createEntity: vi.fn() },
+        // linkedInDmaJobChangeApplier intentionally omitted.
+      }
+    );
+
+    const result = await service.approveSuggestion('s-dma', 'user-1');
+
+    expect(result.success).toBe(false);
+    expect(approve).not.toHaveBeenCalled();
+  });
+});

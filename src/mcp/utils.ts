@@ -72,3 +72,18 @@ export function mapEntityToContact(
   addOptionalFields(contact, entity, opts);
   return contact;
 }
+
+/**
+ * Map any entity to a compact summary. Contacts get the full contact shape;
+ * other entity types (Company, Tag, Note, …) get id/type/name.
+ */
+export function mapEntitySummary(entity: any): Record<string, any> {
+  if (entity?.type === 'Contact') {
+    return { type: 'Contact', ...mapEntityToContact(entity) };
+  }
+  return {
+    id: entity?.id,
+    type: entity?.type || null,
+    name: entity?.name || entity?.properties?.name || null,
+  };
+}

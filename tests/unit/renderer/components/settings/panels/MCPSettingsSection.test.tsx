@@ -214,7 +214,7 @@ describe('MCPSettingsSection', () => {
       'Allow AI agents to read and write your contact data'
     );
     expect(section).toHaveTextContent(
-      'AI agents can create, read, update, and search'
+      'AI agents can search, read, create, and update'
     );
   });
 

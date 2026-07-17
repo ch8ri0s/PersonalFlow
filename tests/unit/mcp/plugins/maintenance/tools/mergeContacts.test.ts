@@ -9,7 +9,15 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 }));
 
 import { registerMergeContacts } from '../../../../../../src/mcp/plugins/maintenance/tools/mergeContacts';
-import type { ServiceContainer } from '../../../../../../src/mcp/types';
+import type {
+  ServiceContainer,
+  ToolGate,
+} from '../../../../../../src/mcp/types';
+
+const allow_gate: ToolGate = {
+  allows: () => true,
+  check: async () => true,
+};
 
 describe('merge-contacts tool', () => {
   let mock_server: any;
@@ -34,7 +42,11 @@ describe('merge-contacts tool', () => {
         mergeEntities: vi.fn(),
       } as any,
     };
-    registerMergeContacts(mock_server, mock_services as ServiceContainer);
+    registerMergeContacts(
+      mock_server,
+      mock_services as ServiceContainer,
+      allow_gate
+    );
   });
 
   it('returns preview without merging', async () => {

@@ -7,6 +7,8 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { checkGate } from '../../../consent';
+import type { ToolGate } from '../../../consent';
 import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
@@ -20,7 +22,8 @@ const inputSchema = {
 
 export function registerAddNote(
   server: McpServer,
-  services: ServiceContainer
+  services: ServiceContainer,
+  gate: ToolGate
 ): void {
   server.registerTool(
     'add-note',
@@ -32,6 +35,9 @@ export function registerAddNote(
     },
     async (args) => {
       try {
+        const denied = await checkGate(gate, 'write');
+        if (denied) return denied;
+
         const { contact_id, content, heading } = args;
 
         // Verify contact exists and get name

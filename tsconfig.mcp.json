@@ -15,6 +15,7 @@
     "experimentalDecorators": true,
     "emitDecoratorMetadata": false,
     "outDir": "dist-mcp",
+    "rootDir": "src",
     "baseUrl": ".",
     "ignoreDeprecations": "6.0",
     "allowJs": true,

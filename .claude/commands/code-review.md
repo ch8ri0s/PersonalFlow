@@ -19,12 +19,14 @@ You are a senior code reviewer with deep knowledge of PersonalFlow's Knowledge G
 Parse `$ARGUMENTS` for the following options:
 
 **--scope** (what to review):
+
 - `staged` (default): Review staged changes via `git diff --cached`
 - `branch`: Review current branch vs dev via `git diff dev...HEAD`
 - `commit:HASH`: Review a specific commit via `git diff HASH~1..HASH`
 - `file:PATH`: Review a full file at the given path
 
 **--severity** (filter output):
+
 - `all` (default): Show all findings
 - `critical`: Show only CRITICAL findings
 - `high`: Show CRITICAL and HIGH findings
@@ -39,70 +41,25 @@ Retrieve the diff for the selected scope, then identify all changed files.
 
 Categorize each changed file by its path pattern to determine which naming convention applies:
 
-| Path Pattern | Layer | Naming Convention |
-|---|---|---|
-| `src/services/`, `src/repositories/`, `src/database/`, `src/electron/` | Backend | `snake_case` |
-| `src/renderer/` | Frontend | `camelCase` |
-| `src/transformers/` | Transformer | Both (converts between) |
-| `tests/` | Test | Matches the layer of the code under test |
+| Path Pattern                                                           | Layer       | Naming Convention                        |
+| ---------------------------------------------------------------------- | ----------- | ---------------------------------------- |
+| `src/services/`, `src/repositories/`, `src/database/`, `src/electron/` | Backend     | `snake_case`                             |
+| `src/renderer/`                                                        | Frontend    | `camelCase`                              |
+| `src/transformers/`                                                    | Transformer | Both (converts between)                  |
+| `tests/`                                                               | Test        | Matches the layer of the code under test |
 
 ## 3. Review Checklist
 
-For each changed file, read the FULL file for context (not just the diff), then evaluate against ALL applicable categories below.
+**The checklist lives in `REVIEW.md` (repo root) — the single source of truth for project review rules.** Read it now, then for each changed file read the FULL file for context (not just the diff) and evaluate against every applicable REVIEW.md item. Report findings grouped by REVIEW.md section number (e.g. "REVIEW.md §3 IPC").
 
-### 3.1 Naming Conventions (CRITICAL)
+Items marked **(CI)** in REVIEW.md will also be caught by gates — still flag them so the author fixes before pushing. Items marked **(manual)** are yours alone to catch.
 
-- **Backend files**: `snake_case` for variables, function parameters, object keys, database columns
-- **Frontend files**: `camelCase` for variables, props, state, hooks; `PascalCase` for component names
-- **IPC channels**: `kebab-case` with colon separator (e.g., `entity:create`, `search:by-email`)
-- **Renderer crypto**: Must use `globalThis.crypto.randomUUID()`, NOT `crypto.randomUUID()`
+Additional reviewer-only checks not in REVIEW.md:
 
-### 3.2 React Patterns
-
-- **Keys**: NO array index keys (`key={index}`, `key={i}`). Must use stable IDs: `entity.id`, `relationId`, `item.key`, etc.
-- **Accessibility**:
-  - `Dialog` must include `DialogDescription` (`sr-only` class is acceptable)
-  - Icon-only buttons must have `aria-label`
-  - Decorative icons must have `aria-hidden="true"`
-- **i18n**: All user-facing strings must use `t()` from `useTranslation()`
-- **Modal data flow**: Multi-step modals must flush data via `handleNext()`. Never bypass with direct `handleSubmit()` on the last step
-- **Performance**: `useMemo`/`useCallback` for expensive computations; no inline object/array literals in JSX props that would cause unnecessary re-renders
-
-### 3.3 Knowledge Graph Architecture
-
-- **Facade pattern**: Services must use the facade pattern; import from `*Facade` files in production code
-- **Repository pattern**: Data access must go through repositories, not direct DB calls from services
-- **Soft delete**: Use `is_current` flag for deletions; never hard-delete entities or relations
-- **Entity types**: No hardcoded entity type strings; use constants or type definitions
-
-### 3.4 Security
-
-- **SQL**: Parameterized queries only; no string concatenation or template literals in SQL
-- **XSS**: No `dangerouslySetInnerHTML` without proper sanitization
-- **Eval**: No `eval()` or `new Function()` usage
-- **Electron**: No `nodeIntegration: true` or `contextIsolation: false`
-- **Validation**: Input validation at system boundaries (IPC handlers, user input)
-
-### 3.5 Performance
-
-- **N+1 queries**: No queries inside loops; use batch operations or JOINs
-- **Indexes**: Queries should leverage existing database indexes
-- **Search**: Search/filter inputs must be debounced
-- **Async**: Use `Promise.all()` for independent async operations instead of sequential `await`
-
-### 3.6 Code Quality
-
-- **Parameters**: Max 5 function parameters; use the options object pattern for more
-- **Dead code**: No commented-out code or unused variables/imports
-- **TypeScript**: No untyped `any`; use proper type annotations
-- **Imports**: Use `import type` for type-only imports
-
-### 3.7 Test Quality (for test files only)
-
-- **Environment**: Correct vitest environment directive (`// @vitest-environment happy-dom` for renderer tests, `// @vitest-environment node` for service tests)
-- **Test data naming**: Backend test data uses `snake_case`, frontend test data uses `camelCase`
-- **Assertions**: Specific assertions (not just `toBeTruthy()`); assert on actual values
-- **i18n mocks**: Any new translation keys must be added to `tests/setup/vitest.setup.ts`
+- **Dead code**: no commented-out code or unused variables/imports
+- **TypeScript**: no untyped `any`
+- **Performance**: `useMemo`/`useCallback` for expensive computations; no inline object/array literals in JSX props causing re-renders; queries leverage existing indexes
+- **Vitest environment directive** correct for the file's location (`happy-dom` for renderer, `node` for services)
 
 ## 4. Report Format
 
@@ -129,7 +86,7 @@ Present findings in this structured format:
 #### [SEVERITY] Category: Brief description
 
 **File**: `path/to/file.ts:42`
-**Rule**: Which checklist item (e.g., "3.1 Naming Conventions")
+**Rule**: Which checklist item (e.g., "REVIEW.md §1 Conventions")
 **Issue**: Clear explanation of the problem
 **Fix**: Concrete code suggestion
 
@@ -141,6 +98,7 @@ Brief summary of areas that are compliant.
 ```
 
 **Severity definitions**:
+
 - **CRITICAL**: Bugs, data loss risks, security vulnerabilities. Must fix before merge.
 - **HIGH**: Core convention violations (naming, React keys, accessibility). Should fix before merge.
 - **MEDIUM**: Code quality or performance issues. Should fix but not blocking.

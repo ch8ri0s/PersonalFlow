@@ -11,27 +11,27 @@
  * No profile/email/REST calls happen here — the DMA access token only
  * carries the DMA scope, so `/v2/me` and friends would fail. Snapshot
  * pulls arrive in Story 59.2.
+ *
+ * PKCE/loopback plumbing is shared with the extension identity via
+ * `../services/pkceOAuthHelpers.ts` (SonarCloud dedup) — the two OAuth
+ * identities stay fully independent at runtime (separate state key
+ * prefixes, scopes, and keychain entries), only the mechanics are shared.
  */
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../services/kg/EntityService.types';
 import type { PluginContext } from '../../core/types';
 import {
+  runPkceLoopbackFlow,
+  retrieveOAuthStateSetting,
+  deleteOAuthStateSetting,
+  exchangePkceCodeForTokens,
+} from '../services/pkceOAuthHelpers';
+import {
   storeDmaTokensInKeychain,
   deleteDmaTokensFromKeychain,
   getValidDmaAccessToken,
 } from './dmaKeychain';
-import {
-  buildDmaAuthUrl,
-  deleteDmaOAuthState,
-  exchangeDmaCodeForTokens,
-  generateCodeChallenge,
-  generateCodeVerifier,
-  generateSecureToken,
-  retrieveDmaOAuthState,
-  storeDmaOAuthState,
-  type DmaOAuthConfig,
-} from './dmaOAuthHelpers';
 import {
   createDmaConsentEntity,
   getDmaConsent,
@@ -62,7 +62,22 @@ import {
 } from './LinkedInDmaSnapshotIngest';
 import { LinkedInDmaJobChangeEmitter } from './LinkedInDmaJobChangeEmitter';
 
-export type { DmaOAuthConfig } from './dmaOAuthHelpers';
+export interface DmaOAuthConfig {
+  provider: 'linkedin_dma';
+  client_id: string;
+  client_secret?: string;
+  redirect_uri: string;
+  scopes: string[];
+  auth_url: string;
+  token_url: string;
+}
+
+/**
+ * Settings key prefix for DMA OAuth state — distinct from the extension
+ * identity's 'oauth_state_' prefix so the two flows never collide.
+ */
+const DMA_OAUTH_STATE_KEY_PREFIX = 'dma_oauth_state_';
+
 export type { DmaConsentStatus, DmaStatus } from './dmaStatusService';
 
 export interface DisconnectDmaOptions {
@@ -166,47 +181,21 @@ export class LinkedInDmaService {
 
       const config = await this.getDmaOAuthConfig();
       const integration = await this.createDmaIntegrationEntity(config);
-      const state = generateSecureToken();
-      const codeVerifier = generateCodeVerifier();
-      const codeChallenge = await generateCodeChallenge(codeVerifier);
 
-      await storeDmaOAuthState(this.ctx.settingsService, state, {
+      const { auth_url, state } = await runPkceLoopbackFlow({
+        ctx: this.ctx,
+        config,
         integration_id: integration.id,
-        code_verifier: codeVerifier,
-        initiated_at: new Date(),
-        expires_at: new Date(Date.now() + 10 * 60 * 1000),
+        state_key_prefix: DMA_OAUTH_STATE_KEY_PREFIX,
+        callback_error_label: 'DMA OAuth callback error:',
+        open_log_message:
+          'LinkedIn DMA OAuth URL opened in system browser (RFC 8252)',
+        onCallback: (code, cbState) => this.handleDmaCallback(code, cbState),
       });
-
-      const redirectUri = await this.ctx.oauth.startLoopbackServer({
-        port: 0,
-        host: '127.0.0.1',
-      });
-
-      this.ctx.oauth.registerCallback(state, async (callbackData) => {
-        if (callbackData.error) {
-          logger.error('DMA OAuth callback error:', {
-            error: callbackData.error,
-            description: callbackData.error_description,
-          });
-          return;
-        }
-        await this.handleDmaCallback(callbackData.code, callbackData.state);
-      });
-
-      const rfc8252Config = { ...config, redirect_uri: redirectUri };
-      const authUrl = buildDmaAuthUrl(rfc8252Config, state, codeChallenge);
-      await this.ctx.electron.openExternalUrl(authUrl);
-      logger.info(
-        'LinkedIn DMA OAuth URL opened in system browser (RFC 8252)',
-        {
-          authUrl: authUrl.substring(0, 100) + '...',
-          redirectUri,
-        }
-      );
 
       return {
         success: true,
-        data: { auth_url: authUrl, state, integration_id: integration.id },
+        data: { auth_url, state, integration_id: integration.id },
       };
     } catch (error) {
       logger.error('LinkedIn DMA OAuth flow start error:', {
@@ -232,8 +221,9 @@ export class LinkedInDmaService {
     }>
   > {
     try {
-      const stateData = await retrieveDmaOAuthState(
+      const stateData = await retrieveOAuthStateSetting(
         this.ctx.settingsService,
+        DMA_OAUTH_STATE_KEY_PREFIX,
         state
       );
       if (!stateData) throw new Error('Invalid or expired DMA OAuth state');
@@ -245,11 +235,12 @@ export class LinkedInDmaService {
         throw new Error('DMA integration not found');
 
       const config = await this.getDmaOAuthConfig();
-      const tokens = await exchangeDmaCodeForTokens(
+      const tokens = await exchangePkceCodeForTokens({
         code,
         config,
-        stateData.code_verifier
-      );
+        code_verifier: stateData.code_verifier,
+        error_prefix: 'DMA token exchange failed',
+      });
 
       await storeDmaTokensInKeychain(
         stateData.integration_id,
@@ -267,7 +258,11 @@ export class LinkedInDmaService {
       await createDmaConsentEntity(this.ctx.entityService, {
         grantedScopes: config.scopes,
       });
-      await deleteDmaOAuthState(this.ctx.settingsService, state);
+      await deleteOAuthStateSetting(
+        this.ctx.settingsService,
+        DMA_OAUTH_STATE_KEY_PREFIX,
+        state
+      );
 
       // Story 59.4 (Task 6): arm the scheduler for a connect that happens
       // mid-session (no restart needed) — a no-op when nothing is listening
@@ -558,5 +553,4 @@ export class LinkedInDmaService {
       throw new Error('Failed to create DMA integration entity');
     return result.data;
   }
-
 }

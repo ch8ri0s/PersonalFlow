@@ -2,9 +2,9 @@
 
 Local traps for `src/services/kg/**`. General backend conventions: `../CLAUDE.md`.
 
-## ⚠️ Dedup/merge tests do NOT run on PR CI
+## ⚠️ Dedup/merge tests do NOT gate PR CI
 
-`workflows/deduplication/**` and `workflows/merge/**` have no colocated tests — their tests are integration tests in `tests/integration/deduplication/` (+ fixtures in `tests/fixtures/dedup/`), which the PR gate (`test:ci:unit`) **excludes**. They run nightly only. A green PR does not prove your dedup change works:
+`workflows/deduplication/**` and `workflows/merge/**` have no colocated tests — their tests are integration tests in `tests/integration/deduplication/` (+ fixtures in `tests/fixtures/dedup/`), which the PR gate (`test:ci:unit`) **excludes**. PRs run a _related_ subset in the "Integration (related, observe)" job, but it is **observe-only (warns, never blocks)**; the full suite runs nightly. A green PR does not prove your dedup change works:
 
 ```bash
 npm run test:integration   # run locally before opening a PR that touches this dir

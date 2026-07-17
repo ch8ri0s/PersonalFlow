@@ -21,7 +21,10 @@ import {
   LinkedInDmaSnapshotIngest,
   deriveRemoteId,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest';
-import type { RawDmaConnection } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
+import {
+  DmaAuthRevokedError,
+  type RawDmaConnection,
+} from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
@@ -120,7 +123,8 @@ describe('LinkedInDmaSnapshotIngest', () => {
         finished_at       INTEGER,
         connections_seen  INTEGER,
         records_inserted  INTEGER,
-        records_updated   INTEGER
+        records_updated   INTEGER,
+        "trigger"         TEXT    NOT NULL DEFAULT 'manual'
       );
     `);
 
@@ -541,6 +545,60 @@ describe('LinkedInDmaSnapshotIngest', () => {
       // No entity/relation service method beyond what entity resolution
       // already needs was ever asked to touch Bob's works_at.
       expect(entityService.createEntity).toHaveBeenCalledTimes(2); // Alice + Bob, both first-seen in snapshot A
+    });
+  });
+
+  describe('errorKind classification (Story 59.4, AC6)', () => {
+    it('sets errorKind "auth_revoked" when the client throws DmaAuthRevokedError', async () => {
+      const throwingClient = {
+        pullConnections: async function* () {
+          throw new DmaAuthRevokedError(401, 'auth failure');
+        },
+      };
+      const ingest = makeIngest(throwingClient);
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('failed');
+      expect(result.errorKind).toBe('auth_revoked');
+    });
+
+    it('sets errorKind "other" for a generic mid-run failure (network error)', async () => {
+      const ingest = makeIngest(
+        makeThrowingClient([connection()], 'network dropped')
+      );
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('failed');
+      expect(result.errorKind).toBe('other');
+    });
+
+    it('leaves errorKind undefined on a complete result', async () => {
+      const ingest = makeIngest(makeClient([[connection()]]));
+
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('complete');
+      expect(result.errorKind).toBeUndefined();
+    });
+  });
+
+  describe('trigger threading (Story 59.4, AC8)', () => {
+    it('defaults to manual when no options are passed', async () => {
+      const ingest = makeIngest(makeClient([[connection()]]));
+      const result = await ingest.runPull('token');
+
+      expect(snapshotRepo.getById(result.snapshotId)?.trigger).toBe('manual');
+    });
+
+    it('records scheduled when passed via options', async () => {
+      const ingest = makeIngest(makeClient([[connection()]]));
+      const result = await ingest.runPull('token', { trigger: 'scheduled' });
+
+      expect(snapshotRepo.getById(result.snapshotId)?.trigger).toBe(
+        'scheduled'
+      );
     });
   });
 });

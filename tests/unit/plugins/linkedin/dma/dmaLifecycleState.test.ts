@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
+/**
+ * computeDmaLifecycleState — Story 59.4 (Task 5.1).
+ *
+ * Pure function table test pinning the priority order: consent_revoked >
+ * consent_expired > disconnected > paused > consent_expiring > connected.
+ * `error` is never produced by this function (reserved for callers that
+ * detect a genuinely unrepresentable state).
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  computeDmaLifecycleState,
+  type DmaLifecycleStateInput,
+} from '../../../../../src/plugins/linkedin/dma/dmaLifecycleState';
+
+function input(
+  overrides: Partial<DmaLifecycleStateInput> = {}
+): DmaLifecycleStateInput {
+  return {
+    status: 'connected',
+    consentExpiringSoon: false,
+    autoSyncEnabled: true,
+    ...overrides,
+  };
+}
+
+describe('computeDmaLifecycleState', () => {
+  it('returns consent_revoked when status is consent_revoked, regardless of other flags', () => {
+    expect(
+      computeDmaLifecycleState(
+        input({
+          status: 'consent_revoked',
+          consentExpiringSoon: true,
+          autoSyncEnabled: false,
+        })
+      )
+    ).toBe('consent_revoked');
+  });
+
+  it('returns consent_expired when status is expired, regardless of other flags', () => {
+    expect(
+      computeDmaLifecycleState(
+        input({
+          status: 'expired',
+          consentExpiringSoon: true,
+          autoSyncEnabled: false,
+        })
+      )
+    ).toBe('consent_expired');
+  });
+
+  it('returns disconnected when status is disconnected, regardless of other flags', () => {
+    expect(
+      computeDmaLifecycleState(
+        input({
+          status: 'disconnected',
+          consentExpiringSoon: true,
+          autoSyncEnabled: false,
+        })
+      )
+    ).toBe('disconnected');
+  });
+
+  it('returns paused when connected but auto-sync is disabled (takes priority over expiring)', () => {
+    expect(
+      computeDmaLifecycleState(
+        input({
+          status: 'connected',
+          autoSyncEnabled: false,
+          consentExpiringSoon: true,
+        })
+      )
+    ).toBe('paused');
+  });
+
+  it('returns consent_expiring when connected, auto-sync enabled, and expiring soon', () => {
+    expect(
+      computeDmaLifecycleState(
+        input({
+          status: 'connected',
+          autoSyncEnabled: true,
+          consentExpiringSoon: true,
+        })
+      )
+    ).toBe('consent_expiring');
+  });
+
+  it('returns connected when connected, auto-sync enabled, and not expiring', () => {
+    expect(
+      computeDmaLifecycleState(
+        input({
+          status: 'connected',
+          autoSyncEnabled: true,
+          consentExpiringSoon: false,
+        })
+      )
+    ).toBe('connected');
+  });
+
+  it('never produces error', () => {
+    const statuses: DmaLifecycleStateInput['status'][] = [
+      'disconnected',
+      'connected',
+      'expired',
+      'consent_revoked',
+    ];
+    for (const status of statuses) {
+      for (const consentExpiringSoon of [true, false]) {
+        for (const autoSyncEnabled of [true, false]) {
+          expect(
+            computeDmaLifecycleState({
+              status,
+              consentExpiringSoon,
+              autoSyncEnabled,
+            })
+          ).not.toBe('error');
+        }
+      }
+    }
+  });
+});

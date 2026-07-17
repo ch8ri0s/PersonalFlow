@@ -19,6 +19,11 @@ import type { IDatabaseAccess } from '../types/IDatabaseAccess';
 
 export type LinkedInDmaSnapshotStatus = 'in_progress' | 'complete' | 'failed';
 
+/** Story 59.4 (AC8): audit-continuity trigger reason — `'scheduled'` for a
+ * `LinkedInDmaSnapshotScheduler` tick, `'manual'` for every on-demand pull
+ * (the default, preserving 59.2's original behavior for existing callers). */
+export type LinkedInDmaSnapshotTrigger = 'manual' | 'scheduled';
+
 interface LinkedInDmaSnapshotRow {
   id: string;
   pulled_at: number;
@@ -31,6 +36,7 @@ interface LinkedInDmaSnapshotRow {
   connections_seen: number | null;
   records_inserted: number | null;
   records_updated: number | null;
+  trigger: LinkedInDmaSnapshotTrigger;
 }
 
 export interface LinkedInDmaSnapshot {
@@ -45,6 +51,7 @@ export interface LinkedInDmaSnapshot {
   connectionsSeen: number | null;
   recordsInserted: number | null;
   recordsUpdated: number | null;
+  trigger: LinkedInDmaSnapshotTrigger;
 }
 
 export interface SealCompleteInput {
@@ -70,8 +77,15 @@ function safeJsonParse(raw: string | null): unknown {
 export class LinkedInDmaSnapshotRepository {
   constructor(private readonly db: IDatabaseAccess) {}
 
-  /** Insert a new `in_progress` run and return it. The FIRST write of a run. */
-  createInProgress(): LinkedInDmaSnapshot {
+  /**
+   * Insert a new `in_progress` run and return it. The FIRST write of a run.
+   * Story 59.4 (AC8): `trigger` records whether this run was triggered by an
+   * on-demand pull (`'manual'`, the default — every 59.2 caller keeps its
+   * prior behavior) or `LinkedInDmaSnapshotScheduler` (`'scheduled'`).
+   */
+  createInProgress(
+    trigger: LinkedInDmaSnapshotTrigger = 'manual'
+  ): LinkedInDmaSnapshot {
     const now = Date.now();
     const id = randomUUID();
 
@@ -79,11 +93,11 @@ export class LinkedInDmaSnapshotRepository {
       .prepare(
         `
       INSERT INTO linkedin_dma_snapshots
-        (id, pulled_at, status, connection_count, quota_state, created_at, started_at, finished_at, connections_seen, records_inserted, records_updated)
-      VALUES (?, ?, 'in_progress', NULL, NULL, ?, ?, NULL, NULL, NULL, NULL)
+        (id, pulled_at, status, connection_count, quota_state, created_at, started_at, finished_at, connections_seen, records_inserted, records_updated, "trigger")
+      VALUES (?, ?, 'in_progress', NULL, NULL, ?, ?, NULL, NULL, NULL, NULL, ?)
     `
       )
-      .run(id, now, now, now);
+      .run(id, now, now, now, trigger);
 
     const created = this.getById(id);
     if (!created) {
@@ -198,6 +212,9 @@ export class LinkedInDmaSnapshotRepository {
       connectionsSeen: row.connections_seen,
       recordsInserted: row.records_inserted,
       recordsUpdated: row.records_updated,
+      // Defensive default: a pre-59.4 row (or a test fixture without the
+      // migration applied) has no `trigger` column value at all.
+      trigger: row.trigger ?? 'manual',
     };
   }
 }

@@ -13,7 +13,20 @@ export interface LinkedInDmaConsent {
 export type LinkedInDmaConnectionStatus =
   | 'disconnected'
   | 'connected'
-  | 'expired';
+  | 'expired'
+  | 'consent_revoked';
+
+/** Story 59.4: the full honest lifecycle state — `computeDmaLifecycleState`
+ * on the backend is the ONE place this is derived; the renderer only ever
+ * reflects whatever `linkedin:dmaGetStatus` reports. */
+export type LinkedInDmaLifecycleState =
+  | 'disconnected'
+  | 'connected'
+  | 'paused'
+  | 'consent_expiring'
+  | 'consent_expired'
+  | 'consent_revoked'
+  | 'error';
 
 export interface LinkedInDmaStatus {
   connected: boolean;
@@ -23,6 +36,9 @@ export interface LinkedInDmaStatus {
   timezone_hint: boolean;
   consent: LinkedInDmaConsent | null;
   integration_id?: string;
+  lifecycle_state: LinkedInDmaLifecycleState;
+  auto_sync_enabled: boolean;
+  cadence_days: number;
 }
 
 interface InvokeResult<T> {
@@ -39,6 +55,10 @@ export interface UseLinkedInDmaStatusReturn {
   setAttestation: (attested: boolean) => Promise<boolean>;
   startOAuth: () => Promise<boolean>;
   disconnect: (deleteSourceRecords: boolean) => Promise<boolean>;
+  /** Story 59.4 (AC2): pause/resume the scheduled cadence pull. */
+  setAutoSync: (enabled: boolean) => Promise<boolean>;
+  /** Story 59.4 (AC1): user-adjustable cadence, 14-30 days. */
+  setCadence: (cadenceDays: number) => Promise<boolean>;
 }
 
 const errorMessage = (err: unknown): string => {
@@ -79,6 +99,79 @@ async function invokeDmaMutation<TParams, TResult>(
     helpers.setError(errorMessage(err));
     return false;
   }
+}
+
+interface DmaMutations {
+  setAttestation: (attested: boolean) => Promise<boolean>;
+  startOAuth: () => Promise<boolean>;
+  disconnect: (deleteSourceRecords: boolean) => Promise<boolean>;
+  setAutoSync: (enabled: boolean) => Promise<boolean>;
+  setCadence: (cadenceDays: number) => Promise<boolean>;
+}
+
+/**
+ * All `linkedin:dma*` mutation callbacks, built via `invokeDmaMutation`.
+ * Extracted from `useLinkedInDmaStatus` purely to keep that hook's function
+ * body under `check:components`'s per-function line budget (Story 59.4
+ * added the scheduler pause/resume + cadence mutations) — same behavior,
+ * called unconditionally at `useLinkedInDmaStatus`'s top level like any
+ * other hook.
+ */
+function useDmaMutations(
+  refresh: () => Promise<void>,
+  setError: (message: string | null) => void
+): DmaMutations {
+  const setAttestation = useCallback(
+    (attested: boolean) =>
+      invokeDmaMutation(
+        'linkedin:dmaSetAttestation',
+        { attested },
+        { refresh, setError, label: 'update LinkedIn DMA attestation' }
+      ),
+    [refresh, setError]
+  );
+
+  const startOAuth = useCallback(
+    () =>
+      invokeDmaMutation(
+        'linkedin:dmaStartOAuth',
+        {},
+        { refresh, setError, label: 'start LinkedIn DMA OAuth flow' }
+      ),
+    [refresh, setError]
+  );
+
+  const disconnect = useCallback(
+    (deleteSourceRecords: boolean) =>
+      invokeDmaMutation(
+        'linkedin:dmaDisconnect',
+        { delete_source_records: deleteSourceRecords },
+        { refresh, setError, label: 'disconnect LinkedIn DMA' }
+      ),
+    [refresh, setError]
+  );
+
+  const setAutoSync = useCallback(
+    (enabled: boolean) =>
+      invokeDmaMutation(
+        'linkedin:dmaSetAutoSync',
+        { enabled },
+        { refresh, setError, label: 'update LinkedIn DMA auto-sync setting' }
+      ),
+    [refresh, setError]
+  );
+
+  const setCadence = useCallback(
+    (cadenceDays: number) =>
+      invokeDmaMutation(
+        'linkedin:dmaSetCadence',
+        { cadence_days: cadenceDays },
+        { refresh, setError, label: 'update LinkedIn DMA cadence setting' }
+      ),
+    [refresh, setError]
+  );
+
+  return { setAttestation, startOAuth, disconnect, setAutoSync, setCadence };
 }
 
 /**
@@ -132,39 +225,8 @@ export function useLinkedInDmaStatus(): UseLinkedInDmaStatusReturn {
     });
   }, [refresh]);
 
-  const setAttestation = useCallback(
-    (attested: boolean) =>
-      invokeDmaMutation(
-        'linkedin:dmaSetAttestation',
-        { attested },
-        {
-          refresh,
-          setError,
-          label: 'update LinkedIn DMA attestation',
-        }
-      ),
-    [refresh]
-  );
-
-  const startOAuth = useCallback(
-    () =>
-      invokeDmaMutation(
-        'linkedin:dmaStartOAuth',
-        {},
-        { refresh, setError, label: 'start LinkedIn DMA OAuth flow' }
-      ),
-    [refresh]
-  );
-
-  const disconnect = useCallback(
-    (deleteSourceRecords: boolean) =>
-      invokeDmaMutation(
-        'linkedin:dmaDisconnect',
-        { delete_source_records: deleteSourceRecords },
-        { refresh, setError, label: 'disconnect LinkedIn DMA' }
-      ),
-    [refresh]
-  );
+  const { setAttestation, startOAuth, disconnect, setAutoSync, setCadence } =
+    useDmaMutations(refresh, setError);
 
   return {
     status,
@@ -174,5 +236,7 @@ export function useLinkedInDmaStatus(): UseLinkedInDmaStatusReturn {
     setAttestation,
     startOAuth,
     disconnect,
+    setAutoSync,
+    setCadence,
   };
 }

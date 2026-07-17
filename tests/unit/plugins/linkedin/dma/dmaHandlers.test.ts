@@ -21,6 +21,11 @@ describe('LinkedIn DMA IPC Handlers', () => {
   let mockCtx: PluginContext;
   let registeredHandlers: Map<string, any>;
 
+  let mockScheduler: {
+    enable: ReturnType<typeof vi.fn>;
+    disable: ReturnType<typeof vi.fn>;
+  };
+
   beforeEach(() => {
     ({ factory, registeredHandlers } = makeMockFactory());
 
@@ -33,24 +38,37 @@ describe('LinkedIn DMA IPC Handlers', () => {
       pullConnectionsSnapshot: vi.fn(),
     } as any;
 
+    mockScheduler = {
+      enable: vi.fn().mockResolvedValue(undefined),
+      disable: vi.fn(),
+    };
+
     mockCtx = {
       settingsService: {
         getSetting: vi.fn().mockResolvedValue({ success: true, data: false }),
         setSetting: vi.fn().mockResolvedValue({ success: true }),
       },
+      db: null,
     } as any;
 
-    registerLinkedInDmaHandlers(factory, mockDmaService, mockCtx);
+    registerLinkedInDmaHandlers(
+      factory,
+      mockDmaService,
+      mockCtx,
+      mockScheduler as any
+    );
   });
 
   describe('Handler Registration', () => {
-    it('registers exactly the 5 DMA channels', () => {
+    it('registers exactly the 7 DMA channels', () => {
       expectRegisteredChannels(factory, [
         'linkedin:dmaGetStatus',
         'linkedin:dmaSetAttestation',
         'linkedin:dmaStartOAuth',
         'linkedin:dmaDisconnect',
         'linkedin:dmaPullConnections',
+        'linkedin:dmaSetAutoSync',
+        'linkedin:dmaSetCadence',
       ]);
     });
   });
@@ -197,6 +215,61 @@ describe('LinkedIn DMA IPC Handlers', () => {
 
       expect(result.success).toBe(false);
       expect(result.code).toBe('not_connected');
+    });
+  });
+
+  describe('linkedin:dmaSetAutoSync handler (Story 59.4)', () => {
+    it('persists the setting and calls scheduler.enable() when enabling', async () => {
+      const handler = registeredHandlers.get('linkedin:dmaSetAutoSync');
+      const result = await handler.handler({ enabled: true });
+
+      expect(result.success).toBe(true);
+      expect(result.data.enabled).toBe(true);
+      expect((mockCtx as any).settingsService.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'dma_auto_sync_enabled', value: true })
+      );
+      expect(mockScheduler.enable).toHaveBeenCalledTimes(1);
+      expect(mockScheduler.disable).not.toHaveBeenCalled();
+    });
+
+    it('persists the setting and calls scheduler.disable() when disabling', async () => {
+      const handler = registeredHandlers.get('linkedin:dmaSetAutoSync');
+      const result = await handler.handler({ enabled: false });
+
+      expect(result.success).toBe(true);
+      expect(result.data.enabled).toBe(false);
+      expect((mockCtx as any).settingsService.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'dma_auto_sync_enabled', value: false })
+      );
+      expect(mockScheduler.disable).toHaveBeenCalledTimes(1);
+      expect(mockScheduler.enable).not.toHaveBeenCalled();
+    });
+
+    it('does not throw when no scheduler is wired (db-gated feature absent)', async () => {
+      const { factory: soloFactory, registeredHandlers: soloHandlers } =
+        makeMockFactory();
+      registerLinkedInDmaHandlers(
+        soloFactory,
+        mockDmaService,
+        mockCtx,
+        null
+      );
+      const handler = soloHandlers.get('linkedin:dmaSetAutoSync')!;
+      const result = await handler.handler({ enabled: true });
+      expect(result.success).toBe(true);
+    });
+  });
+
+  describe('linkedin:dmaSetCadence handler (Story 59.4)', () => {
+    it('persists the cadence setting', async () => {
+      const handler = registeredHandlers.get('linkedin:dmaSetCadence');
+      const result = await handler.handler({ cadence_days: 14 });
+
+      expect(result.success).toBe(true);
+      expect(result.data.cadence_days).toBe(14);
+      expect((mockCtx as any).settingsService.setSetting).toHaveBeenCalledWith(
+        expect.objectContaining({ key: 'dma_cadence_days', value: 14 })
+      );
     });
   });
 });

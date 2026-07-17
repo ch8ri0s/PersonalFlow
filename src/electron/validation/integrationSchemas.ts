@@ -89,6 +89,19 @@ export const linkedInDmaDisconnectSchema = z
 // server-side inside LinkedInDmaService.pullConnectionsSnapshot.
 export const linkedInDmaPullConnectionsSchema = z.object({}).strict();
 
+// Story 59.4 — cadence + consent lifecycle.
+export const linkedInDmaSetAutoSyncSchema = z
+  .object({
+    enabled: z.boolean(),
+  })
+  .strict();
+
+export const linkedInDmaSetCadenceSchema = z
+  .object({
+    cadence_days: z.number().int().min(14).max(30),
+  })
+  .strict();
+
 // ===== LINKEDIN TAB OPERATION SCHEMAS (Story 44.1) =====
 // Embedded WebContentsView for inline LinkedIn profiles. Channels live
 // under `kg:linkedin-tab:*` and are intentionally separate from the
@@ -372,6 +385,8 @@ export const linkedInSchemas = {
   dmaStartOAuth: linkedInDmaStartOAuthSchema,
   dmaDisconnect: linkedInDmaDisconnectSchema,
   dmaPullConnections: linkedInDmaPullConnectionsSchema,
+  dmaSetAutoSync: linkedInDmaSetAutoSyncSchema,
+  dmaSetCadence: linkedInDmaSetCadenceSchema,
 };
 
 export const linkedInTabSchemas = {

@@ -65,6 +65,25 @@ export interface DmaBackoffEvent {
   retryAfterHeader: string | null;
 }
 
+/**
+ * Story 59.4 (AC6/Task 4.1): thrown when a page fetch returns a 401/403 that
+ * is NOT the documented "no data found" terminal condition — the signal a
+ * revoked DMA consent is detected via API auth failure. Distinct from the
+ * generic `Error` thrown for other non-ok statuses (which stay in 59.2's
+ * transient/other-failure classification) so the ingest orchestrator and,
+ * ultimately, the scheduler can tell "your consent was revoked, stop" apart
+ * from "something went wrong, retry next cadence".
+ */
+export class DmaAuthRevokedError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'DmaAuthRevokedError';
+    this.status = status;
+  }
+}
+
 export interface PullConnectionsOptions {
   /** Fired on every 429 backoff — the caller (ingest orchestrator) uses this
    * to accumulate `quota_state` and log the event (AC2: "backoff state is
@@ -107,6 +126,26 @@ async function safeText(response: Response): Promise<string> {
   } catch {
     return '';
   }
+}
+
+/**
+ * Classify + throw for a non-2xx, non-429, non-"no data found" page
+ * response. Split out of `fetchPage` purely to keep that method's cognitive
+ * complexity under the ESLint budget (Story 59.4 added the 401/403
+ * revocation branch) — behavior is unchanged. Story 59.4 (AC6): a 401/403
+ * is the auth-failure signal a revoked consent is detected via; every other
+ * status stays the generic transient/other failure 59.2 already handles.
+ */
+function throwForFailedPage(response: Response, bodyText: string): never {
+  if (response.status === 401 || response.status === 403) {
+    throw new DmaAuthRevokedError(
+      response.status,
+      `LinkedIn DMA snapshot pull: auth failure (HTTP ${response.status}) — consent likely revoked`
+    );
+  }
+  throw new Error(
+    `LinkedIn DMA snapshot pull failed: HTTP ${response.status} ${bodyText.slice(0, 200)}`
+  );
 }
 
 /** Exponential backoff + jitter, honoring `Retry-After` (seconds or an
@@ -237,9 +276,7 @@ export class LinkedInDmaSnapshotClient {
         if (isNoDataFoundError(bodyText)) {
           return null; // documented terminal condition
         }
-        throw new Error(
-          `LinkedIn DMA snapshot pull failed: HTTP ${response.status} ${bodyText.slice(0, 200)}`
-        );
+        throwForFailedPage(response, bodyText);
       }
 
       const body = (await response.json()) as MemberSnapshotResponseBody;

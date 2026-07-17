@@ -51,10 +51,11 @@ import {
   type DmaConnectionView,
   type JobChange,
 } from './LinkedInDmaSnapshotDiff';
-import type {
-  DmaBackoffEvent,
-  LinkedInDmaSnapshotClient,
-  RawDmaConnection,
+import {
+  DmaAuthRevokedError,
+  type DmaBackoffEvent,
+  type LinkedInDmaSnapshotClient,
+  type RawDmaConnection,
 } from './LinkedInDmaSnapshotClient';
 
 /** Audit shape stored in `linkedin_dma_snapshots.quota_state` (AC2/AC7:
@@ -72,6 +73,17 @@ export interface PullConnectionsResult {
   recordsUpdated: number;
   quotaState: DmaQuotaState;
   error?: string;
+  /**
+   * Story 59.4 (AC6): classifies a `failed` result. `'auth_revoked'` iff the
+   * failure was a {@link DmaAuthRevokedError} (a 401/403 auth failure that
+   * is NOT the "no data found" terminal condition) — the signal the
+   * scheduler treats as "stop immediately, mark revoked, do not retry".
+   * `'other'` covers every other mid-run failure (network errors, exhausted
+   * 429 backoff, etc.) — 59.2's existing transient-failure domain, where the
+   * scheduler just logs and lets the next cadence-due tick retry naturally.
+   * `undefined` on a `complete` result.
+   */
+  errorKind?: 'auth_revoked' | 'other';
 }
 
 export interface LinkedInDmaSnapshotIngestDeps {
@@ -152,6 +164,14 @@ export function deriveRemoteId(connection: RawDmaConnection): string {
   return `hash:${hash || `${first}-${last}-${connectedOn}`}`;
 }
 
+export interface RunPullOptions {
+  /** Story 59.4 (AC8): audit-continuity trigger reason, threaded through to
+   * `snapshotRepo.createInProgress`. Defaults to `'manual'` — every 59.2
+   * on-demand caller and every existing test keeps its prior behavior; only
+   * `LinkedInDmaSnapshotScheduler` ever passes `'scheduled'`. */
+  trigger?: 'manual' | 'scheduled';
+}
+
 export class LinkedInDmaSnapshotIngest {
   constructor(private readonly deps: LinkedInDmaSnapshotIngestDeps) {}
 
@@ -165,10 +185,14 @@ export class LinkedInDmaSnapshotIngest {
    * safe because `contact_source_records` upserts are idempotent by
    * `(connector, remote_id)`, so nothing is lost, only re-observed.
    */
-  async runPull(accessToken: string): Promise<PullConnectionsResult> {
+  async runPull(
+    accessToken: string,
+    options: RunPullOptions = {}
+  ): Promise<PullConnectionsResult> {
     this.failStaleInProgressRuns();
 
-    const snapshot = this.deps.snapshotRepo.createInProgress();
+    const trigger = options.trigger ?? 'manual';
+    const snapshot = this.deps.snapshotRepo.createInProgress(trigger);
     const quotaState: DmaQuotaState = { backoffEvents: 0 };
     let connectionsSeen = 0;
     let recordsInserted = 0;
@@ -207,10 +231,13 @@ export class LinkedInDmaSnapshotIngest {
       this.deps.snapshotRepo.markFailed(snapshot.id, quotaState);
       const message =
         error instanceof Error ? error.message : 'LinkedIn DMA pull failed';
+      const errorKind: 'auth_revoked' | 'other' =
+        error instanceof DmaAuthRevokedError ? 'auth_revoked' : 'other';
       logger.error('LinkedIn DMA connections pull failed mid-run', {
         snapshot_id: snapshot.id,
         connections_seen: connectionsSeen,
         error: message,
+        error_kind: errorKind,
       });
       return {
         snapshotId: snapshot.id,
@@ -220,6 +247,7 @@ export class LinkedInDmaSnapshotIngest {
         recordsUpdated,
         quotaState,
         error: message,
+        errorKind,
       };
     }
 

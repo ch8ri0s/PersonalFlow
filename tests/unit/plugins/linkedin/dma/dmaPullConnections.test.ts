@@ -23,8 +23,8 @@ vi.mock(
       constructor(deps: any) {
         ingestConstructorSpy(deps);
       }
-      runPull(token: string) {
-        return runPullMock(token);
+      runPull(token: string, options?: unknown) {
+        return runPullMock(token, options);
       }
     },
   })
@@ -270,7 +270,9 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
     expect(result.data?.status).toBe('complete');
     expect(result.data?.snapshotId).toBe('snap-1');
     expect(ingestConstructorSpy).toHaveBeenCalledTimes(1);
-    expect(runPullMock).toHaveBeenCalledWith('valid-dma-token');
+    expect(runPullMock).toHaveBeenCalledWith('valid-dma-token', {
+      trigger: 'manual',
+    });
   });
 
   it('returns a well-formed result (not a throw) when the pull itself fails mid-run', async () => {
@@ -307,5 +309,157 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
     // OWN status is 'failed' — callers distinguish via `data.status`.
     expect(result.success).toBe(true);
     expect(result.data?.status).toBe('failed');
+  });
+
+  describe('trigger threading (Story 59.4, AC8)', () => {
+    it('defaults to trigger "manual" when no options are passed', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-manual',
+        status: 'complete',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 0 },
+      });
+
+      const { entityService } = createFakeEntityStore();
+      await entityService.createEntity('Integration', {
+        provider: 'linkedin_dma',
+        integration_type: 'linkedin_dma',
+        status: 'connected',
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_dma',
+        granted: true,
+        granted_at: new Date(),
+        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+      });
+
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+
+      await service.pullConnectionsSnapshot();
+
+      expect(runPullMock).toHaveBeenCalledWith('valid-dma-token', {
+        trigger: 'manual',
+      });
+    });
+
+    it('threads trigger "scheduled" through to runPull', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-scheduled',
+        status: 'complete',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 0 },
+      });
+
+      const { entityService } = createFakeEntityStore();
+      await entityService.createEntity('Integration', {
+        provider: 'linkedin_dma',
+        integration_type: 'linkedin_dma',
+        status: 'connected',
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_dma',
+        granted: true,
+        granted_at: new Date(),
+        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+      });
+
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+
+      await service.pullConnectionsSnapshot({ trigger: 'scheduled' });
+
+      expect(runPullMock).toHaveBeenCalledWith('valid-dma-token', {
+        trigger: 'scheduled',
+      });
+    });
+  });
+
+  describe('revocation handling (Story 59.4, AC6)', () => {
+    it('marks the Integration consent_revoked and revokes the Consent entity when errorKind is auth_revoked', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-revoked',
+        status: 'failed',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 0 },
+        error: 'HTTP 401',
+        errorKind: 'auth_revoked',
+      });
+
+      const { entityService, entities } = createFakeEntityStore();
+      const integration = await entityService.createEntity('Integration', {
+        provider: 'linkedin_dma',
+        integration_type: 'linkedin_dma',
+        status: 'connected',
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_dma',
+        granted: true,
+        granted_at: new Date(),
+        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+      });
+
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+
+      const result = await service.pullConnectionsSnapshot();
+
+      expect(result.success).toBe(true);
+      expect(result.data?.status).toBe('failed');
+      expect(result.data?.errorKind).toBe('auth_revoked');
+
+      const updatedIntegration = entities.find(
+        (e) => e.id === integration.data.id
+      );
+      expect(updatedIntegration?.properties.status).toBe('consent_revoked');
+      expect(updatedIntegration?.properties.revoked_detected_at).toBeDefined();
+
+      const consent = entities.find((e) => e.type === 'Consent');
+      expect(consent?.properties.granted).toBe(false);
+    });
+
+    it('does NOT mark revoked on a transient failure (errorKind "other")', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-transient',
+        status: 'failed',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 3 },
+        error: 'network error',
+        errorKind: 'other',
+      });
+
+      const { entityService, entities } = createFakeEntityStore();
+      const integration = await entityService.createEntity('Integration', {
+        provider: 'linkedin_dma',
+        integration_type: 'linkedin_dma',
+        status: 'connected',
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_dma',
+        granted: true,
+        granted_at: new Date(),
+        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+      });
+
+      const ctx = createMockDmaContext(entityService);
+      const service = new LinkedInDmaService(ctx);
+
+      await service.pullConnectionsSnapshot();
+
+      const updatedIntegration = entities.find(
+        (e) => e.id === integration.data.id
+      );
+      expect(updatedIntegration?.properties.status).toBe('connected');
+      const consent = entities.find((e) => e.type === 'Consent');
+      expect(consent?.properties.granted).toBe(true);
+    });
   });
 });

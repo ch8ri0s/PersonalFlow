@@ -45,7 +45,8 @@ describe('LinkedInDmaSnapshotRepository', () => {
         finished_at       INTEGER,
         connections_seen  INTEGER,
         records_inserted  INTEGER,
-        records_updated   INTEGER
+        records_updated   INTEGER,
+        "trigger"         TEXT    NOT NULL DEFAULT 'manual'
       );
     `);
     repo = new LinkedInDmaSnapshotRepository(makeDbAccess(rawDb));
@@ -195,6 +196,20 @@ describe('LinkedInDmaSnapshotRepository', () => {
 
       const latest = repo.getLatestComplete();
       expect(latest?.id).toBe(goodRun.id);
+    });
+  });
+
+  describe('trigger (Story 59.4)', () => {
+    it('defaults to manual when no trigger is passed', () => {
+      const snapshot = repo.createInProgress();
+      expect(snapshot.trigger).toBe('manual');
+      expect(repo.getById(snapshot.id)?.trigger).toBe('manual');
+    });
+
+    it('records scheduled when passed explicitly', () => {
+      const snapshot = repo.createInProgress('scheduled');
+      expect(snapshot.trigger).toBe('scheduled');
+      expect(repo.getById(snapshot.id)?.trigger).toBe('scheduled');
     });
   });
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PersonalFLOW-Commercial
 import { describe, it, expect, vi } from 'vitest';
 import {
+  DmaAuthRevokedError,
   LinkedInDmaSnapshotClient,
   type RawDmaConnection,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
@@ -243,6 +244,112 @@ describe('LinkedInDmaSnapshotClient', () => {
           // drain
         }
       }).rejects.toThrow(/exhausted/i);
+    });
+  });
+
+  describe('revocation classification (Story 59.4, AC6)', () => {
+    function authFailureResponse(status: 401 | 403) {
+      return {
+        status,
+        ok: false,
+        headers: { get: () => null },
+        json: async () => ({}),
+        text: async () => 'Invalid access token',
+      } as unknown as Response;
+    }
+
+    it('throws a typed DmaAuthRevokedError on a 401 that is not the "no data found" terminal', async () => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce(authFailureResponse(401));
+      const client = new LinkedInDmaSnapshotClient({ fetchImpl });
+
+      let caught: unknown;
+      try {
+        for await (const _c of client.pullConnections('token')) {
+          // drain
+        }
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(DmaAuthRevokedError);
+      expect((caught as InstanceType<typeof DmaAuthRevokedError>).status).toBe(
+        401
+      );
+    });
+
+    it('throws a typed DmaAuthRevokedError on a 403 that is not the "no data found" terminal', async () => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce(authFailureResponse(403));
+      const client = new LinkedInDmaSnapshotClient({ fetchImpl });
+
+      await expect(async () => {
+        for await (const _c of client.pullConnections('token')) {
+          // drain
+        }
+      }).rejects.toBeInstanceOf(DmaAuthRevokedError);
+    });
+
+    it('treats a 401/403 "no data found" body as the terminal condition, NOT a revocation', async () => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce({
+        status: 401,
+        ok: false,
+        headers: { get: () => null },
+        json: async () => ({}),
+        text: async () => 'No data found for this memberId',
+      } as unknown as Response);
+      const client = new LinkedInDmaSnapshotClient({ fetchImpl });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token')) {
+        results.push(connection);
+      }
+      expect(results).toHaveLength(0);
+    });
+
+    it('keeps a 500 as a generic Error, NOT DmaAuthRevokedError', async () => {
+      const fetchImpl = vi.fn().mockResolvedValueOnce({
+        status: 500,
+        ok: false,
+        headers: { get: () => null },
+        json: async () => ({}),
+        text: async () => 'Internal Server Error',
+      } as unknown as Response);
+      const client = new LinkedInDmaSnapshotClient({ fetchImpl });
+
+      let caught: unknown;
+      try {
+        for await (const _c of client.pullConnections('token')) {
+          // drain
+        }
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect(caught).not.toBeInstanceOf(DmaAuthRevokedError);
+    });
+
+    it('keeps the 429 backoff path untouched — a 429 never becomes DmaAuthRevokedError', async () => {
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(rateLimitedResponse('0'))
+        .mockResolvedValueOnce(jsonResponse(snapshotBody([])));
+      const sleep = vi.fn().mockResolvedValue(undefined);
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        sleep,
+        pullConfig: {
+          pageSize: 1,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      const results: RawDmaConnection[] = [];
+      for await (const connection of client.pullConnections('token')) {
+        results.push(connection);
+      }
+      expect(results).toHaveLength(0);
+      expect(sleep).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1056,12 +1056,17 @@
       "statusConnectedUntil": "Connecté — accès valable jusqu'au {{date}}",
       "statusExpiringSoon": "Votre consentement expire bientôt. Renouvelez-le pour conserver cette connexion active.",
       "statusExpired": "Consentement expiré. Renouvelez-le pour vous reconnecter.",
+      "statusPaused": "La synchronisation automatique est en pause. Réactivez-la pour garder cette connexion à jour.",
+      "statusRevoked": "L'accès a été révoqué du côté de LinkedIn. Reconnectez-vous pour le rétablir.",
       "disconnect": "Déconnecter",
       "confirmDisconnectTitle": "Déconnecter la portabilité des données LinkedIn ?",
       "confirmDisconnectDescription": "Cette action révoque l'accès de PersonalFLOW à votre export de portabilité des données LinkedIn. Vous pouvez vous reconnecter à tout moment.",
       "confirmDisconnectConfirm": "Déconnecter",
       "deleteSourceRecordsLabel": "Supprimer aussi les données de contact importées par cette connexion",
-      "genericError": "Une erreur s'est produite. Veuillez réessayer."
+      "genericError": "Une erreur s'est produite. Veuillez réessayer.",
+      "autoSyncLabel": "Synchroniser automatiquement les connexions",
+      "cadenceLabel": "Fréquence de synchronisation",
+      "cadenceDaysOption": "Tous les {{days}} jours"
     },
     "gmailHelp": "Guide de connexion Gmail",
     "connected": "Connecté",

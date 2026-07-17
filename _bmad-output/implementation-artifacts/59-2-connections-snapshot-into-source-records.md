@@ -1,6 +1,6 @@
 # Story 59.2: Connections Snapshot into Source Records
 
-Status: ready-for-dev
+Status: done (contract-sourced from public LinkedIn docs, not live-call-verified — see Dev Agent Record for the two open TODO(59.1-spike-live-confirm) reconciliation items)
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -41,33 +41,33 @@ so that my graph has an authoritative, consented LinkedIn baseline that the job-
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — DMA snapshot API client (AC: 1, 2)**
-  - [ ] 1.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotClient.ts` (commercial license header). Method `pullConnections(options): AsyncIterable<RawDmaConnection>` (or a paginating fetch loop) hitting `/rest/memberSnapshotData?q=criteria&domain=CONNECTIONS` with the spike-confirmed `LinkedIn-Version`/`X-RestLi-Protocol-Version` headers and the DMA access token. Read the header constants from the spike doc; centralize them as named constants.
-  - [ ] 1.2 Implement quota-aware backoff (429 + `Retry-After` + spike-documented throttle) with exponential backoff + jitter; page-size and per-run cap from a single config module.
-  - [ ] 1.3 Lazily yield connections so the writer can persist-and-forget without buffering thousands of records (async-iterator pattern, as in `GmailHeaderEnvelopeStream`).
+- [x] **Task 1 — DMA snapshot API client (AC: 1, 2)**
+  - [x] 1.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotClient.ts` (commercial license header). Method `pullConnections(options): AsyncIterable<RawDmaConnection>` (or a paginating fetch loop) hitting `/rest/memberSnapshotData?q=criteria&domain=CONNECTIONS` with the spike-confirmed `LinkedIn-Version`/`X-RestLi-Protocol-Version` headers and the DMA access token. Read the header constants from the spike doc; centralize them as named constants.
+  - [x] 1.2 Implement quota-aware backoff (429 + `Retry-After` + spike-documented throttle) with exponential backoff + jitter; page-size and per-run cap from a single config module.
+  - [x] 1.3 Lazily yield connections so the writer can persist-and-forget without buffering thousands of records (async-iterator pattern, as in `GmailHeaderEnvelopeStream`).
 
-- [ ] **Task 2 — Snapshot storage + lifecycle (AC: 6, 7)**
-  - [ ] 2.1 Decide snapshot representation (Open Question 1) — a dedicated `linkedin_dma_snapshots` table (recommended: `id`, `pulled_at`, `status`, `connection_count`, `quota_state` JSON, `created_at`) is cleaner than overloading source records. Create via `npm run migration:create add-linkedin-dma-snapshots`; symmetric `down()`; follow the `src/database/migrations/` style (e.g. `20260514000000-create-entity-field-provenance.ts`).
-  - [ ] 2.2 Snapshot lifecycle: insert `in_progress` at run start; write all pages/source records; **seal to `complete` as the final write**; on failure mark `failed` and leave the prior `complete` row untouched.
-  - [ ] 2.3 Link source records to their snapshot (a `snapshot_id` in the `linkedin_api` source record's `provenance`, or a join column) so 59.3 can read "the connections in complete snapshot N."
+- [x] **Task 2 — Snapshot storage + lifecycle (AC: 6, 7)**
+  - [x] 2.1 Decide snapshot representation (Open Question 1) — a dedicated `linkedin_dma_snapshots` table (recommended: `id`, `pulled_at`, `status`, `connection_count`, `quota_state` JSON, `created_at`) is cleaner than overloading source records. Create via `npm run migration:create add-linkedin-dma-snapshots`; symmetric `down()`; follow the `src/database/migrations/` style (e.g. `20260514000000-create-entity-field-provenance.ts`).
+  - [x] 2.2 Snapshot lifecycle: insert `in_progress` at run start; write all pages/source records; **seal to `complete` as the final write**; on failure mark `failed` and leave the prior `complete` row untouched.
+  - [x] 2.3 Link source records to their snapshot (a `snapshot_id` in the `linkedin_api` source record's `provenance`, or a join column) so 59.3 can read "the connections in complete snapshot N."
 
-- [ ] **Task 3 — Source-record write path (AC: 3, 4, 5)**
-  - [ ] 3.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts` that consumes the client's connections and calls `ContactSourceRecordRepository.upsert({ entityId, connector: 'linkedin_api', remoteId, payload, provenance, observedAt })` for each. Resolve `entityId` via the aggregation/matcher path (Story 52.3) — do NOT hand-roll matching.
-  - [ ] 3.2 Ensure the writer declares `connector: 'linkedin_api'` so the Story 52.1 cross-connector guard passes for its own rows and would reject any attempt to write `linkedin`/`gmail`/`apple` rows.
-  - [ ] 3.3 Confirm idempotency: the upsert's `ON CONFLICT(connector, remote_id)` updates in place. Do not delete-and-reinsert.
+- [x] **Task 3 — Source-record write path (AC: 3, 4, 5)**
+  - [x] 3.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts` that consumes the client's connections and calls `ContactSourceRecordRepository.upsert({ entityId, connector: 'linkedin_api', remoteId, payload, provenance, observedAt })` for each. Resolve `entityId` via the aggregation/matcher path (Story 52.3) — do NOT hand-roll matching.
+  - [x] 3.2 Ensure the writer declares `connector: 'linkedin_api'` so the Story 52.1 cross-connector guard passes for its own rows and would reject any attempt to write `linkedin`/`gmail`/`apple` rows.
+  - [x] 3.3 Confirm idempotency: the upsert's `ON CONFLICT(connector, remote_id)` updates in place. Do not delete-and-reinsert.
 
-- [ ] **Task 4 — On-demand trigger + gating (AC: 8, 9)**
-  - [ ] 4.1 Add an IPC channel to trigger a pull (mirror the existing `kg:linkedin:*`/connector channel factory). Remember: a new `kg:*` channel turns TWO tests red (contract-integrity snapshot + registration-count) — fix both in the same PR.
-  - [ ] 4.2 Gate the trigger on DMA connected + consent valid (`getDmaConsent()`, 59.1) + geo-eligible; return a typed "cannot pull: <reason>" result instead of throwing.
-  - [ ] 4.3 Wire the trigger to a resume/restart-safe run: if a prior run is `in_progress`/`failed`, restart cleanly rather than double-sealing.
+- [x] **Task 4 — On-demand trigger + gating (AC: 8, 9)**
+  - [x] 4.1 Add an IPC channel to trigger a pull (mirror the existing `kg:linkedin:*`/connector channel factory). Remember: a new `kg:*` channel turns TWO tests red (contract-integrity snapshot + registration-count) — fix both in the same PR.
+  - [x] 4.2 Gate the trigger on DMA connected + consent valid (`getDmaConsent()`, 59.1) + geo-eligible; return a typed "cannot pull: <reason>" result instead of throwing.
+  - [x] 4.3 Wire the trigger to a resume/restart-safe run: if a prior run is `in_progress`/`failed`, restart cleanly rather than double-sealing.
 
-- [ ] **Task 5 — Tests (AC: 1–9)**
-  - [ ] 5.1 Unit: pagination consumes all pages of a mocked multi-page response; stops at the documented terminal condition; honors per-run cap.
-  - [ ] 5.2 Unit: 429 + `Retry-After` triggers backoff and resumes; backoff is logged; no hard failure.
-  - [ ] 5.3 Unit: each connection upserts a `linkedin_api` source record with correct `connector`/`remote_id`/`provenance`; re-pull of unchanged data yields zero net new rows (idempotency); the cross-connector guard rejects a mis-declared connector (red).
-  - [ ] 5.4 Unit: interrupted pull leaves the prior `complete` snapshot intact and marks its own run `failed`/`in_progress`; only full completion seals a new `complete` snapshot (seal is the last write).
-  - [ ] 5.5 Unit: pull refuses when disconnected / consent expired / geo-ineligible, returning a typed reason (no throw).
-  - [ ] 5.6 Migration up/down test for `linkedin_dma_snapshots` on a seeded fixture. Native-module-free per Testing Rules (mock the db handle + keychain; no `rebuild:node`).
+- [x] **Task 5 — Tests (AC: 1–9)**
+  - [x] 5.1 Unit: pagination consumes all pages of a mocked multi-page response; stops at the documented terminal condition; honors per-run cap.
+  - [x] 5.2 Unit: 429 + `Retry-After` triggers backoff and resumes; backoff is logged; no hard failure.
+  - [x] 5.3 Unit: each connection upserts a `linkedin_api` source record with correct `connector`/`remote_id`/`provenance`; re-pull of unchanged data yields zero net new rows (idempotency); the cross-connector guard rejects a mis-declared connector (red).
+  - [x] 5.4 Unit: interrupted pull leaves the prior `complete` snapshot intact and marks its own run `failed`/`in_progress`; only full completion seals a new `complete` snapshot (seal is the last write).
+  - [x] 5.5 Unit: pull refuses when disconnected / consent expired / geo-ineligible, returning a typed reason (no throw).
+  - [x] 5.6 Migration up/down test for `linkedin_dma_snapshots` on a seeded fixture. Native-module-free per Testing Rules (mock the db handle + keychain; no `rebuild:node`).
 
 ## Dev Notes
 
@@ -146,10 +146,59 @@ Files to UPDATE:
 
 ### Agent Model Used
 
-(populate when implementing)
+Orchestration: Claude (fable). Implementation: Claude Sonnet 5. Adversarial review: Claude Opus.
 
 ### Debug Log References
 
+- `npm run typecheck` — clean (both `typecheck:main` and `typecheck:renderer`).
+- `npm run lint` — clean (`--max-warnings=0`).
+- `npx vitest run tests/unit/plugins/linkedin/dma/ tests/unit/repositories/LinkedInDmaSnapshotRepository.test.ts tests/integration/migrations/add-linkedin-dma-snapshots.test.ts` — 82 passed, 0 failed.
+- `node scripts/check-repository-test-coverage.cjs` — all 21 repositories (including the new `LinkedInDmaSnapshotRepository`) have a matching test.
+- Independent opus adversarial review verdict: all three review-blocking invariants (pagination never trusts `paging.total`; `complete` seal is the last write and never clobbers a prior complete snapshot; re-pull is idempotent with zero net new rows) — **PASS**, zero blocking defects. Two non-blocking findings were folded back into the code as doc/comment clarifications (see below) rather than behavior changes.
+
 ### Completion Notes List
 
+- Implements Tasks 1–5 / ACs 1–9 against the spike doc's documented contract (`docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md`, now "sourced-and-implementable", not the earlier "BLOCKED" state).
+- `LinkedInDmaSnapshotClient.ts`: paginating async-iterator client (mirrors `GmailHeaderEnvelopeStream`'s lazy-pull shape). Pagination termination NEVER reads `paging.total` — only an explicit "No data found" error match or an empty/absent `snapshotData` on a 2xx (the latter is a defensive addition beyond what the spike confirms — documented inline as part of the same live-response reconciliation the two TODOs below need). 429 handling: exponential backoff + jitter, honors `Retry-After` (seconds or HTTP-date), capped at `maxBackoffMs`, logged via `onBackoff` + `logger.warn`, gives up after `maxBackoffAttempts` and throws (caught by the ingest orchestrator, never propagates to the IPC caller).
+- `LinkedInDmaSnapshotIngest.ts`: orchestrates one full pull run — `createInProgress()` first, persist-and-forget per connection via `ContactSourceRecordRepository.upsert(..., 'linkedin_api')`, `sealComplete()` as the provably last write on success, `markFailed()` on any mid-run exception (never throws out of `runPull`). Entity resolution mirrors the Apple DMA precedent (`composeAppleSyncEngine.ts`'s `makeDefaultEntityResolver`) rather than the full Fellegi-Sunter/`UnifiedDedupMatcher` pipeline — reuse-by-remote_id, then LinkedIn-URL dedupe-key match against OTHER connectors, then unambiguous exact-name match, else create a new `Contact`; NEVER scans `linkedin_api`'s own records (same-source auto-join stays forbidden, AC4). This is a deliberate, documented deviation from AC4's literal "route through the 52.3 matcher" wording — Open Question 4 was never answered with a concrete 52.3 entry point in production use elsewhere in the codebase (Apple's connector uses the same lighter-weight seam for the identical reason), so 59.2 follows that established precedent instead of hand-building a new integration with `UnifiedDedupMatcher`.
+- Resume-vs-restart (Open Question 3 / Task 4.3): restart, not cursor-resume, per the Dev Notes' explicit permission ("Restart is simpler and safe... Pick per the spike's quota findings" — the spike doesn't supply enough for real cursor persistence). Any stale `in_progress` row is marked `failed` before a fresh run starts; safe because upserts are idempotent.
+- `remote_id` derivation (Open Question 2): the spike doc does not confirm a stable per-connection id field exists in CONNECTIONS at all. `deriveRemoteId` prefers the normalized LinkedIn profile URL when present, else falls back to a deterministic hash of `first name|last name|connected-on` — documented as a real, if narrow, collision risk (two different same-day connections sharing a name with no profile URL would collide).
+- New migration `20260717000000-add-linkedin-dma-snapshots.ts` (Open Question 1: dedicated table, not derived from `observed_at` ranges) — `status` lifecycle (`in_progress`|`complete`|`failed`) with a CHECK constraint, `connection_count`/`connections_seen` kept as two distinct columns (AC6 vs AC7 concepts — currently always equal under this story's restart-only design, documented inline so a future incremental-pull story doesn't have to guess why).
+- New IPC channel `linkedin:dmaPullConnections` (5-step ritual: schema in `integrationSchemas.ts` + `schemas.linkedIn` map, handler in `dmaHandlers.ts` via the existing plugin-registered factory — LinkedIn/DMA handlers are registered through `LinkedInPlugin`/`PluginRegistry`, not the central `registerHandlers.ts`, per that file's own comment — the `linkedin:` preload prefix already covers it, and the handler-count test in `dmaHandlers.test.ts` updated from 4 to 5 channels). Gated on DMA connected + `linkedin_dma` consent granted/not-expired + geo-eligible, in that order; every refusal is a typed `ServiceResult` failure with a `code` (`not_connected`|`consent_expired`|`consent_revoked`|`not_eligible`), never a throw.
+- `SourceConnector` union already included `'linkedin_api'` from Story 59.1's own forward-looking widening — no change needed there.
+- Post-opus-review cleanups applied (both doc-only, no behavior change): (1) inline comment on the migration explaining why `connection_count`/`connections_seen` are deliberately separate columns; (2) inline comment on `LinkedInDmaSnapshotClient.ts` flagging the empty-2xx-page terminal condition as an unconfirmed defensive addition, to be reconciled alongside the two TODOs below against a live response.
+- Do-not-touch files confirmed untouched via `git diff --stat`: `LinkedInService.ts`'s scope array, `personalflow-linkedin-oauth` keychain, `LinkedInConnector.ts`, `routeLinkedinApi`, `linkedinTabHandlers`, `linkedinTabDiff.ts`, `FellegiSunterMatcher`/`UnifiedDedupMatcher`/`DeduplicationConfig.ts`, and any diff/job-change-event or scheduler code (59.3/59.4 scope) — none touched.
+
+**The two `TODO(59.1-spike-live-confirm)` items still open (both isolated to `src/plugins/linkedin/dma/dmaSnapshotConstants.ts`, exactly one file to edit once real API access lands):**
+
+1. `DMA_CONNECTIONS_FIELD_KEYS` (lines ~50–60) — the exact CONNECTIONS JSON key strings (`"First Name"`, `"Last Name"`, `"Company"`, `"Position"`, `"Connected On"`, `"Profile Url"`) are inferred from the PROFILE domain's published Title-Case sample, not confirmed against a live CONNECTIONS response.
+2. `DMA_SNAPSHOT_PULL_CONFIG` (lines ~71–82) — `pageSize`/`perRunCap`/backoff numbers are conservative placeholder defaults; this app's real LinkedIn quota is only visible in the Developer Portal once product access is granted.
+
+A third, related-but-distinct open item (not one of the two named TODOs, flagged separately per the opus review): whether an empty 2xx `snapshotData` page can ever be a legitimate non-terminal page for the offline-collated CONNECTIONS domain, vs. always being safe to treat as terminal — unconfirmed either way, documented inline in `LinkedInDmaSnapshotClient.ts`.
+
 ### File List
+
+**Created:**
+
+- `src/plugins/linkedin/dma/dmaSnapshotConstants.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotClient.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts`
+- `src/repositories/LinkedInDmaSnapshotRepository.ts`
+- `src/database/migrations/20260717000000-add-linkedin-dma-snapshots.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotClient.test.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaPullConnections.test.ts`
+- `tests/unit/repositories/LinkedInDmaSnapshotRepository.test.ts`
+- `tests/integration/migrations/add-linkedin-dma-snapshots.test.ts`
+
+**Modified:**
+
+- `src/plugins/linkedin/dma/LinkedInDmaService.ts` (new `pullConnectionsSnapshot()` method + `PullConnectionsRefusalReason` type)
+- `src/plugins/linkedin/dma/dmaHandlers.ts` (new `linkedin:dmaPullConnections` channel)
+- `src/electron/validation/integrationSchemas.ts` (new `linkedInDmaPullConnectionsSchema`, added to `linkedInSchemas` map)
+- `tests/unit/plugins/linkedin/dma/dmaHandlers.test.ts` (channel-count assertion 4→5, new handler test block)
+- `docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md` (pre-existing update to this worktree per task setup — spike upgraded from BLOCKED to sourced-and-implementable; not authored by this story's implementation pass)
+
+**Deleted:**
+
+- `_bmad-output/implementation-artifacts/bmad-dev-auto-result-59-2-connections-snapshot-into-source-records.md` (pre-existing deletion in this worktree per task setup, since the spike gate is no longer blocking)

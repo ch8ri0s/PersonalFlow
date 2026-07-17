@@ -115,6 +115,36 @@ export function registerLinkedInDmaHandlers(
     },
   });
 
+  // LinkedIn DMA: Pull Connections Snapshot (Story 59.2, AC8 — the only
+  // trigger for this story is an on-demand pull). Tightly rate-limited: an
+  // expensive paginating network call, unlike the status-check channels
+  // above. The gate (connected/consent/eligibility) is enforced inside
+  // `pullConnectionsSnapshot` itself — this handler surfaces whatever the
+  // service returns verbatim, including a typed refusal.
+  reg({
+    channel: 'linkedin:dmaPullConnections',
+    schema: schemas.linkedIn.dmaPullConnections,
+    rateLimit: { maxRequests: 2, windowMs: 60000 },
+    handler: async () => {
+      const result = await dmaService.pullConnectionsSnapshot();
+
+      if (result.success && result.data) {
+        logger.info('LinkedIn DMA connections pull finished', {
+          snapshot_id: result.data.snapshotId,
+          status: result.data.status,
+          connections_seen: result.data.connectionsSeen,
+        });
+        return { success: true, data: result.data };
+      }
+
+      return {
+        success: false,
+        error: result.error || 'Failed to pull LinkedIn DMA connections',
+        code: result.code,
+      };
+    },
+  });
+
   logger.info('LinkedIn DMA handlers registered with factory');
   return registeredChannels;
 }

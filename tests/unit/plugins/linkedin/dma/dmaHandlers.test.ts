@@ -30,6 +30,7 @@ describe('LinkedIn DMA IPC Handlers', () => {
       handleDmaCallback: vi.fn(),
       disconnectDma: vi.fn(),
       getDmaOAuthConfig: vi.fn(),
+      pullConnectionsSnapshot: vi.fn(),
     } as any;
 
     mockCtx = {
@@ -43,12 +44,13 @@ describe('LinkedIn DMA IPC Handlers', () => {
   });
 
   describe('Handler Registration', () => {
-    it('registers exactly the 4 DMA channels', () => {
+    it('registers exactly the 5 DMA channels', () => {
       expectRegisteredChannels(factory, [
         'linkedin:dmaGetStatus',
         'linkedin:dmaSetAttestation',
         'linkedin:dmaStartOAuth',
         'linkedin:dmaDisconnect',
+        'linkedin:dmaPullConnections',
       ]);
     });
   });
@@ -158,6 +160,43 @@ describe('LinkedIn DMA IPC Handlers', () => {
       expect(mockDmaService.disconnectDma).toHaveBeenCalledWith({
         deleteSourceRecords: false,
       });
+    });
+  });
+
+  describe('linkedin:dmaPullConnections handler', () => {
+    it('returns the pull result verbatim on success', async () => {
+      (mockDmaService.pullConnectionsSnapshot as any).mockResolvedValue({
+        success: true,
+        data: {
+          snapshotId: 'snap-1',
+          status: 'complete',
+          connectionsSeen: 3,
+          recordsInserted: 3,
+          recordsUpdated: 0,
+          quotaState: { backoffEvents: 0 },
+        },
+      });
+
+      const handler = registeredHandlers.get('linkedin:dmaPullConnections');
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(true);
+      expect(result.data.snapshotId).toBe('snap-1');
+      expect(result.data.status).toBe('complete');
+    });
+
+    it('surfaces a typed refusal without throwing', async () => {
+      (mockDmaService.pullConnectionsSnapshot as any).mockResolvedValue({
+        success: false,
+        error: 'LinkedIn DMA is not connected.',
+        code: 'not_connected',
+      });
+
+      const handler = registeredHandlers.get('linkedin:dmaPullConnections');
+      const result = await handler.handler({});
+
+      expect(result.success).toBe(false);
+      expect(result.code).toBe('not_connected');
     });
   });
 });

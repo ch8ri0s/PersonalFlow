@@ -84,6 +84,11 @@ export const linkedInDmaDisconnectSchema = z
   })
   .strict();
 
+// Story 59.2: on-demand CONNECTIONS snapshot pull trigger. No params — the
+// gate (connected/consent/eligibility) and the access token are resolved
+// server-side inside LinkedInDmaService.pullConnectionsSnapshot.
+export const linkedInDmaPullConnectionsSchema = z.object({}).strict();
+
 // ===== LINKEDIN TAB OPERATION SCHEMAS (Story 44.1) =====
 // Embedded WebContentsView for inline LinkedIn profiles. Channels live
 // under `kg:linkedin-tab:*` and are intentionally separate from the
@@ -366,6 +371,7 @@ export const linkedInSchemas = {
   dmaSetAttestation: linkedInDmaSetAttestationSchema,
   dmaStartOAuth: linkedInDmaStartOAuthSchema,
   dmaDisconnect: linkedInDmaDisconnectSchema,
+  dmaPullConnections: linkedInDmaPullConnectionsSchema,
 };
 
 export const linkedInTabSchemas = {

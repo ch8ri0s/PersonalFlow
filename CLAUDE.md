@@ -181,7 +181,7 @@ npm run format                     # Prettier
 npm test                           # All 13,400+ tests
 npm run test:dev                   # Fast local runs (SKIP_REBUILD=true)
 npm run test:unit                  # Unit tests only
-npm run test:integration           # Integration tests — NOT run by PR CI (nightly only); run locally
+npm run test:integration           # Integration tests — PR CI runs only a related, observe-only subset; run locally
 npm run test:e2e                   # Playwright e2e
 npm run test:coverage              # Coverage run
 npm run build / rebuild            # Production build / rebuild native modules

@@ -109,6 +109,6 @@ PlantUML diagrams: system context, service architecture, data model, security, i
 
 ---
 
-**Tech Stack**: Electron 38 | React 19 | TypeScript 5.9 | SQLite (KG) | Tailwind CSS v4 | Vite 7
+**Tech Stack**: Electron + React + TypeScript + SQLite (KG) + Tailwind + Vite — version truth is `package.json`, never prose
 
-**Architecture**: Knowledge Graph (3 tables) → 7 Service Facades → 20+ Specialized Services → Factory IPC Handlers → 150+ Channels
+**Architecture**: Knowledge Graph (entities/relations/observations + satellite tables) → service facades → specialized services → factory IPC handlers (enumerate the dirs — don't trust counts)

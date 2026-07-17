@@ -1,5 +1,7 @@
 # Agent Instructions
 
+> For architecture, conventions, commands, and git flow, see **`CLAUDE.md`** (and its nested guides under `src/**`); the review checklist is **`REVIEW.md`**. This file covers only issue tracking (beads) and session completion.
+
 This project uses **bd** (beads) for issue tracking. Run `bd onboard` to get started.
 
 ## Quick Reference

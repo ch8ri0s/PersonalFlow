@@ -115,6 +115,43 @@ export function resetLinkedinApiToken(): void {
   sessionToken = randomUUID();
 }
 
+// --- Extension liveness ---
+//
+// Tracks the last time a genuine Chrome-extension request reached this server.
+// This is the real "the extension is installed and actively talking to us"
+// signal — distinct from "our local server is up" (which is always true while
+// the app runs, so the /health self-ping cannot tell the two apart).
+//
+// The extension pings every ~60s (chrome.alarms 'healthCheck') and, on each
+// success, refreshes its token via GET /api/linkedin/auth — a cross-origin
+// request that carries a `chrome-extension://` Origin. The app's own
+// main-process self-ping to /health has no Origin, so it never counts here.
+let lastExtensionContactAt: number | null = null;
+
+/**
+ * Extension is considered connected if it contacted within this window. The
+ * heartbeat is ~60s, so 120s tolerates one missed beat without flickering.
+ */
+export const EXTENSION_CONTACT_WINDOW_MS = 120_000;
+
+/** Stamp that a genuine extension request just reached the server. */
+export function recordExtensionContact(): void {
+  lastExtensionContactAt = Date.now();
+}
+
+/** Epoch ms of the last extension contact, or null if never seen this launch. */
+export function getLastExtensionContactAt(): number | null {
+  return lastExtensionContactAt;
+}
+
+/** Whether the extension has contacted the server within the freshness window. */
+export function isExtensionConnected(now: number = Date.now()): boolean {
+  return (
+    lastExtensionContactAt !== null &&
+    now - lastExtensionContactAt < EXTENSION_CONTACT_WINDOW_MS
+  );
+}
+
 /**
  * Parse JSON body from incoming HTTP request
  */
@@ -430,6 +467,13 @@ export function routeLinkedinApi(
 
   if (!url.pathname.startsWith('/api/linkedin/')) {
     return false;
+  }
+
+  // Genuine extension traffic carries a chrome-extension:// Origin (the app's
+  // own main-process self-ping does not). Stamp liveness before routing so the
+  // health poll can report whether the extension is actually installed/active.
+  if (isAllowedExtensionOrigin(origin)) {
+    recordExtensionContact();
   }
 
   if (handleUnauthenticatedRoute(req, res, url, origin)) {

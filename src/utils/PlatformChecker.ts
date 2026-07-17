@@ -132,3 +132,5 @@ export function createPlatformChecker(
   }
   return new PlatformChecker();
 }
+
+// CI pipeline exercise marker — temporary, reverted before merge.

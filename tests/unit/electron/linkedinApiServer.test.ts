@@ -17,6 +17,10 @@ import {
   routeLinkedinApi,
   getLinkedinApiToken,
   resetLinkedinApiToken,
+  recordExtensionContact,
+  getLastExtensionContactAt,
+  isExtensionConnected,
+  EXTENSION_CONTACT_WINDOW_MS,
 } from '../../../src/plugins/linkedin/server/linkedinApiServer';
 
 describe('linkedinApiServer', () => {
@@ -850,6 +854,99 @@ describe('linkedinApiServer', () => {
       const newToken = getLinkedinApiToken();
       expect(newToken).not.toBe(oldToken);
     });
+  });
+});
+
+describe('extension liveness', () => {
+  function makeReq(
+    method: string,
+    urlStr: string,
+    origin?: string,
+    extraHeaders?: Record<string, string>
+  ) {
+    return {
+      method,
+      url: urlStr,
+      headers: { origin: origin || '', ...extraHeaders },
+      on: vi.fn(),
+      socket: { remoteAddress: '127.0.0.1' },
+    };
+  }
+
+  function makeRes() {
+    return {
+      setHeader: vi.fn(),
+      writeHead: vi.fn(),
+      end: vi.fn(),
+    };
+  }
+
+  const handlers = {
+    createContact: mockCreateContact,
+    searchByLinkedinUrl: mockSearchByLinkedinUrl,
+    searchByName: mockSearchByName,
+    updateContact: mockUpdateContact,
+  };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('recordExtensionContact makes isExtensionConnected true within the window', () => {
+    recordExtensionContact();
+    const t = getLastExtensionContactAt();
+    expect(t).not.toBeNull();
+    expect(isExtensionConnected(t!)).toBe(true);
+    expect(isExtensionConnected(t! + EXTENSION_CONTACT_WINDOW_MS - 1)).toBe(
+      true
+    );
+  });
+
+  it('isExtensionConnected goes false once the window elapses', () => {
+    recordExtensionContact();
+    const t = getLastExtensionContactAt()!;
+    expect(isExtensionConnected(t + EXTENSION_CONTACT_WINDOW_MS + 1)).toBe(
+      false
+    );
+  });
+
+  it('stamps liveness for a genuine chrome-extension request', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+    const req = makeReq(
+      'GET',
+      '/api/linkedin/health',
+      'chrome-extension://abc'
+    );
+    const url = new URL('http://localhost:8080/api/linkedin/health');
+    routeLinkedinApi(req as any, makeRes() as any, url, handlers);
+
+    expect(getLastExtensionContactAt()).toBe(Date.now());
+    expect(isExtensionConnected()).toBe(true);
+  });
+
+  it('does NOT stamp liveness for the app self-ping (no Origin)', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+    // Extension contact first — establishes a known timestamp.
+    const extReq = makeReq(
+      'GET',
+      '/api/linkedin/health',
+      'chrome-extension://abc'
+    );
+    const url = new URL('http://localhost:8080/api/linkedin/health');
+    routeLinkedinApi(extReq as any, makeRes() as any, url, handlers);
+    const stampedAt = getLastExtensionContactAt();
+
+    // Advance time, then a no-Origin self-ping (as the main process issues).
+    vi.advanceTimersByTime(30_000);
+    const selfPing = makeReq('GET', '/api/linkedin/health');
+    routeLinkedinApi(selfPing as any, makeRes() as any, url, handlers);
+
+    // Timestamp is unchanged — the self-ping did not count as extension contact.
+    expect(getLastExtensionContactAt()).toBe(stampedAt);
   });
 });
 

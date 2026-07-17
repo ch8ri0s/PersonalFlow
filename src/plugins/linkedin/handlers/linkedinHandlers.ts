@@ -10,6 +10,10 @@ import { schemas } from '../../../electron/validation/schemas';
 import { logger } from '../../../utils/logger';
 import type { LinkedInService } from '../services/LinkedInService';
 import type { PluginContext } from '../../core/types';
+import {
+  getLastExtensionContactAt,
+  isExtensionConnected,
+} from '../server/linkedinApiServer';
 
 export function registerLinkedInHandlers(
   factory: IPCHandlerFactory,
@@ -362,7 +366,19 @@ export function registerLinkedInHandlers(
         );
         if (response.ok) {
           const data = await response.json();
-          return { success: true, data };
+          // Enrich the server's "am I up" answer with the real extension
+          // liveness signal (tracked in the same process by routeLinkedinApi).
+          // `status:'ok'` alone is always true while the app runs, so the badge
+          // must key off `extensionConnected` to mean "extension installed &
+          // actively talking to us".
+          return {
+            success: true,
+            data: {
+              ...data,
+              extensionConnected: isExtensionConnected(),
+              lastExtensionContactAt: getLastExtensionContactAt(),
+            },
+          };
         }
         return {
           success: false,

@@ -135,12 +135,16 @@ export function registerSettingsHandlers(
         }
 
         // Audit log for MCP consent changes (Story 32.6)
-        if (params.key === 'mcp_enabled') {
+        const MCP_CONSENT_KEYS = [
+          'mcp_enabled',
+          'mcp_allow_read',
+          'mcp_allow_write',
+          'mcp_allow_delete',
+        ];
+        if (MCP_CONSENT_KEYS.includes(params.key)) {
           try {
             const auditService = getSharedAuditLogService()();
-            const description = params.value
-              ? 'MCP server access enabled by user'
-              : 'MCP server access disabled by user';
+            const description = `MCP consent setting "${params.key}" ${params.value ? 'enabled' : 'disabled'} by user`;
             await auditService.logEvent('consent_change', description, {
               integration: 'mcp',
               processed_locally: true,

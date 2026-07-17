@@ -127,6 +127,42 @@ The three are orthogonal. A future "MCP-served calendar tool" is *one tool insid
 - **Don't name the layer; just keep ADR-008's `McpAdapter` entry.** Rejected — ADR-008 describes `McpAdapter` as an approved construction site, not as a layer with boundary properties. Architecture tests need a layer concept to assert against (e.g. "no MCP tool imports a repository"); a composition-root entry can't carry that semantics.
 - **Defer naming until a second port exists.** Rejected — the discovery doc is asking for product-level commitment to this surface. Architectural debt left until product commits is debt with no exit condition.
 
+## Amendment (2026-07-17): per-category consent implemented
+
+The "per-tool consent" requirement of §4 is implemented as per-**category** consent — three
+user-configurable settings gating tool registration and (for mutating tools) call-time execution:
+
+| Setting | Category | Default | Tools |
+|---|---|---|---|
+| `mcp_allow_read` | read | on | `find-contacts`, `get-contact`, `get-network`, `crm-summary`, `find-duplicates`, `search-graph`, `query-entities`, `get-relations`, `find-path`, `common-connections` |
+| `mcp_allow_write` | write | on | `add-contact`, `update-contact`, `add-note`, `link-contacts`, `merge-contacts` |
+| `mcp_allow_delete` | delete | **off** | `delete-contact`, `remove-relation` |
+
+Decisions recorded:
+
+- **Category granularity over per-tool flags.** Three toggles match the user's mental model
+  (read / change / delete); fifteen switches would not. The `ToolGate` abstraction
+  (`src/mcp/consent.ts`) keeps a per-tool escalation path open without a schema change.
+- **`merge-contacts` is classified write, not delete.** It soft-deletes the loser but has the
+  merge-snapshot undo path; its reversibility story is the undo window, not the delete consent.
+- **Write default stays ON in this release.** The §Compatibility "default off within one release"
+  exit condition is NOT closed by this amendment: flipping `mcp_allow_write` to default-off is a
+  deliberate follow-up release (deprecation path per §Consequences). The gate mechanism it
+  requires now exists.
+- **Asymmetric propagation.** Revoking a category takes effect at the next tool call
+  (write/delete handlers re-check consent against SQLite); granting one requires restarting the
+  MCP server because tools are registered at startup. Registration-time-only gating applies to
+  read tools (no per-call settings read on the hot search path).
+- **New tools under this amendment.** The read surface gains the curated graph tools listed
+  above (`src/mcp/plugins/graph/`); `search-graph` consumes `SearchServiceFacade.hybridSearch`,
+  satisfying §5. The delete surface (`delete-contact`, `remove-relation`) honors §4's
+  reversibility requirement: both are soft operations (`is_current`/`valid_to`), `delete-contact`
+  previews cascade impact and requires `confirm: true`, and `remove-relation` distinguishes
+  temporal ending (`endRelation`) from correction (`deleteRelation`).
+- All four consent settings are audit-logged as `consent_change` events
+  (`settingsHandlers.ts`), and the Settings → AI Agent Access panel exposes the three
+  category toggles (`MCPPermissionToggles.tsx`).
+
 ## References
 
 - Discovery doc: `docs/00-vision/2026-05-19-mcp-exposed-kg-discovery.md`

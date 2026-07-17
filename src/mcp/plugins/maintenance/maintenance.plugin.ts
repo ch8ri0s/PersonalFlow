@@ -8,7 +8,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { BasePlugin } from '../base.plugin';
-import type { ServiceKey } from '../../types';
+import type { ServiceKey, ToolGate } from '../../types';
 
 import { registerFindDuplicates } from './tools/findDuplicates';
 import { registerMergeContacts } from './tools/mergeContacts';
@@ -26,12 +26,18 @@ export class MaintenancePlugin extends BasePlugin {
     'db',
   ];
 
-  register(server: McpServer): void {
-    registerFindDuplicates(server, this.services);
-    registerMergeContacts(server, this.services);
-    registerCrmSummary(server, this.services);
+  register(server: McpServer, gate: ToolGate): void {
+    if (gate.allows('read')) {
+      registerFindDuplicates(server, this.services);
+      registerCrmSummary(server, this.services);
+    }
+    // merge-contacts soft-deletes the loser but has the merge-snapshot undo
+    // path — classified write, not delete (ADR-013 amendment).
+    if (gate.allows('write')) {
+      registerMergeContacts(server, this.services, gate);
+    }
 
-    // Prompts
+    // Prompts are ungated — they only produce text
     registerWeeklyReview(server);
   }
 }

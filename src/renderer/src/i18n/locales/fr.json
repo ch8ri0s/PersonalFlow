@@ -434,8 +434,6 @@
     "loadingNotes": "Chargement des notes...",
     "tags": "Étiquettes",
     "lastContacted": "Dernier Contact",
-    "lastVerified": "Dernière vérification",
-    "neverVerified": "Jamais vérifié",
     "verifiedOn": "Vérifié le {{date}}",
     "verifiedStaleOn": "Vérifié le {{date}} — à revérifier",
     "filterUnverified": "Non vérifiés 6+ mois",
@@ -905,7 +903,7 @@
       "mcp": {
         "title": "Accès Agent IA (MCP)",
         "description": "Permettre aux agents IA de lire et écrire vos données de contact via le Model Context Protocol.",
-        "dataAccess": "Les agents IA peuvent créer, lire, mettre à jour et rechercher des contacts, entreprises, relations et observations dans votre graphe de connaissances.",
+        "dataAccess": "Les agents IA peuvent rechercher, lire, créer et mettre à jour des contacts, entreprises, relations et observations dans votre graphe de connaissances. La suppression est une autorisation distincte, désactivée par défaut.",
         "enableConfirmation": "Les agents IA peuvent maintenant lire et écrire les données de contact via MCP. Démarrez le serveur MCP pour connecter les outils IA.",
         "disableNote": "L'accès MCP a été révoqué. Tout processus serveur MCP en cours doit être redémarré pour que cela prenne effet.",
         "configTitle": "Configuration MCP",
@@ -917,7 +915,22 @@
         "copiedMessage": "Copié dans le presse-papiers",
         "enabled": "Activé",
         "disabled": "Désactivé",
-        "toggleLabel": "Activer l'accès agent IA via MCP"
+        "toggleLabel": "Activer l'accès agent IA via MCP",
+        "permissionsTitle": "Autorisations",
+        "allowRead": {
+          "label": "Lecture du graphe",
+          "description": "Rechercher et interroger les contacts, entreprises et relations"
+        },
+        "allowWrite": {
+          "label": "Création & mise à jour",
+          "description": "Ajouter ou modifier des contacts, notes, liens et fusionner les doublons"
+        },
+        "allowDelete": {
+          "label": "Suppression",
+          "description": "Supprimer des contacts et retirer des relations (désactivé par défaut)"
+        },
+        "permissionEnabledNote": "Redémarrez le serveur MCP dans votre client IA pour que les nouvelles autorisations prennent effet.",
+        "permissionDisabledNote": "Révoqué immédiatement — un serveur MCP en cours d'exécution refusera désormais cette action."
       }
     },
     "privacy": "Confidentialité",

@@ -29,6 +29,7 @@ import {
 } from '../../../ui';
 import { useTranslation } from '../../../hooks';
 import { settingsClient } from '../../../ipc/clients';
+import MCPPermissionToggles from './MCPPermissionToggles';
 
 const MCPSettingsSection: FC = () => {
   const { tSettings } = useTranslation();
@@ -180,6 +181,8 @@ const MCPSettingsSection: FC = () => {
         >
           {tSettings('integrations.mcp.dataAccess')}
         </p>
+
+        <MCPPermissionToggles mcpEnabled={mcpEnabled} />
 
         {statusMessage && (
           <p

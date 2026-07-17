@@ -10,7 +10,15 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 }));
 
 import { registerAddNote } from '../../../../../../src/mcp/plugins/contacts/tools/addNote';
-import type { ServiceContainer } from '../../../../../../src/mcp/types';
+import type {
+  ServiceContainer,
+  ToolGate,
+} from '../../../../../../src/mcp/types';
+
+const allow_gate: ToolGate = {
+  allows: () => true,
+  check: async () => true,
+};
 
 describe('add-note tool', () => {
   let mock_server: any;
@@ -35,7 +43,7 @@ describe('add-note tool', () => {
       } as any,
     };
 
-    registerAddNote(mock_server, mock_services as ServiceContainer);
+    registerAddNote(mock_server, mock_services as ServiceContainer, allow_gate);
   });
 
   it('registers tool with name "add-note"', () => {

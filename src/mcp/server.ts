@@ -20,12 +20,15 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { headlessInit } from './headlessInit';
+import { loadToolGate } from './consent';
+import type { ToolCategory, ToolGate } from './consent';
 import type { MCPPlugin, ServiceContainer, ServiceKey } from './types';
 
 // Import plugins
 import { ContactsPlugin } from './plugins/contacts/contacts.plugin';
 import { RelationshipsPlugin } from './plugins/relationships/relationships.plugin';
 import { MaintenancePlugin } from './plugins/maintenance/maintenance.plugin';
+import { GraphPlugin } from './plugins/graph/graph.plugin';
 
 /** Parse --db-path from CLI args. */
 function parseCliDbPath(): string | undefined {
@@ -50,12 +53,14 @@ function hasRequiredServices(
 /** Load and register all plugins. */
 async function loadPlugins(
   server: McpServer,
-  services: ServiceContainer
+  services: ServiceContainer,
+  gate: ToolGate
 ): Promise<MCPPlugin[]> {
   const allPlugins: MCPPlugin[] = [
     new ContactsPlugin(),
     new RelationshipsPlugin(),
     new MaintenancePlugin(),
+    new GraphPlugin(),
   ];
 
   const loaded: MCPPlugin[] = [];
@@ -71,7 +76,7 @@ async function loadPlugins(
 
     try {
       await plugin.initialize(services);
-      plugin.register(server);
+      plugin.register(server, gate);
       loaded.push(plugin);
     } catch (err) {
       console.error(
@@ -95,7 +100,7 @@ async function main(): Promise<void> {
   // Phase 1.5: Check mcp_enabled setting
   try {
     const settings = await (services.settingsService as any).loadSettings();
-    if (settings && settings.mcp_enabled === false) {
+    if (settings?.mcp_enabled === false) {
       console.error(
         'PersonalFLOW MCP server is disabled. Enable it in Settings → Integrations → AI Agent Access.'
       );
@@ -105,6 +110,11 @@ async function main(): Promise<void> {
     // If settings can't be read (e.g., first run), default to enabled
   }
 
+  // Phase 1.6: Load per-category tool consent (Settings → AI Agent Access)
+  const gate = await loadToolGate(services.settingsService);
+  const categories: ToolCategory[] = ['read', 'write', 'delete'];
+  const enabledCategories = categories.filter((c) => gate.allows(c));
+
   // Phase 2: Create MCP server
   const server = new McpServer({
     name: 'personalflow',
@@ -112,10 +122,10 @@ async function main(): Promise<void> {
   });
 
   // Phase 3: Load plugins
-  const plugins = await loadPlugins(server, services);
+  const plugins = await loadPlugins(server, services, gate);
 
   console.error(
-    `PersonalFLOW MCP Server ready — ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')})`
+    `PersonalFLOW MCP Server ready — ${plugins.length} plugins loaded (${plugins.map((p) => p.name).join(', ')}); tool categories enabled: ${enabledCategories.join(', ') || 'none'}`
   );
 
   // Phase 4: Connect via stdio transport

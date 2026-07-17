@@ -161,7 +161,8 @@ export function deriveRemoteId(connection: RawDmaConnection): string {
   const last = connection[DMA_CONNECTIONS_FIELD_KEYS.lastName] ?? '';
   const connectedOn = connection[DMA_CONNECTIONS_FIELD_KEYS.connectedOn] ?? '';
   const hash = generateDedupeKey(`${first}|${last}|${connectedOn}`);
-  return `hash:${hash || `${first}-${last}-${connectedOn}`}`;
+  const fallbackKey = `${first}-${last}-${connectedOn}`;
+  return `hash:${hash || fallbackKey}`;
 }
 
 export interface RunPullOptions {

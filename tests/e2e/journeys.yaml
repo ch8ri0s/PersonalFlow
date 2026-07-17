@@ -285,3 +285,46 @@
   spec: tests/e2e/workflows/onboarding-gmail-path-entry.spec.ts
   added: 2026-04-21
   last_verified: null
+
+- id: graph-company-expansion-employment-edges
+  title: Graph work view expands a company to its employees with current vs former employment edges
+  area: navigation
+  priority: 2
+  steps:
+    - Seed a contact with a current and a former works_at relation
+    - Switch to graph mode, Work Relationships view
+    - Click a company node to expand it
+    - Assert the employee node appears
+    - Assert the former-job edge carries isCurrent=false and the current-job edge isCurrent=true
+  spec: tests/e2e/graph-interactions.spec.ts
+  added: 2026-07-16
+  last_verified: null
+
+- id: graph-double-click-company-detail-and-back
+  title: Double-clicking a company node opens its classic detail page and the toggle returns to the graph
+  area: navigation
+  priority: 2
+  steps:
+    - Switch to graph mode, Work Relationships view
+    - Double-click a company node
+    - Assert the classic company detail page renders at /companies/:id
+    - Click the Graph toggle
+    - Assert the graph canvas is back
+  spec: tests/e2e/graph-interactions.spec.ts
+  added: 2026-07-16
+  last_verified: null
+
+- id: graph-tag-view-layers-and-tag-card
+  title: Tag view layers tags above tagged contacts, hides companies, and double-clicking a tag opens its in-graph detail card
+  area: navigation
+  priority: 2
+  steps:
+    - Seed tags with tagged contacts plus one untagged contact
+    - Switch to graph mode, Tag Linked view
+    - Assert tags render above tagged contacts and companies/untagged contacts are hidden
+    - Double-click a tag node
+    - Assert the in-graph detail card shows the Tag badge and its tagged contacts
+    - Press Escape and assert the card closes with the graph still shown
+  spec: tests/e2e/graph-interactions.spec.ts
+  added: 2026-07-16
+  last_verified: null

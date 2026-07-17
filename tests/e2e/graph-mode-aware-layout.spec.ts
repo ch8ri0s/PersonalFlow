@@ -81,12 +81,18 @@ async function createTestRelation(
 }
 
 async function navigateToGraphMode(page: Page): Promise<void> {
-  // Click the "Graph" toggle button in the top bar (Classic | Graph toggle)
-  const graphToggle = page
-    .locator('[data-testid="graph-mode-toggle"]')
-    .or(page.locator('button:has-text("Graph")').first());
-  await graphToggle.click({ timeout: 10000 });
-  // Wait for Sigma canvas to mount and seed edges to load
+  // Click the "Graph" side of the Classic | Graph toggle in the top bar
+  const graphToggle = page.locator('[data-testid="view-mode-graph"]');
+  await graphToggle.waitFor({ state: 'visible', timeout: 10000 });
+  if ((await graphToggle.getAttribute('aria-checked')) !== 'true') {
+    await graphToggle.click();
+  }
+  await page
+    .locator('[data-testid="graph-mode-canvas"]')
+    .waitFor({ timeout: 15000 });
+  // Show all seed nodes regardless of connection count
+  await page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
+  // Wait for seed edges to load
   await page.waitForTimeout(5000);
 }
 
@@ -125,21 +131,19 @@ async function switchToFilterMode(
   page: Page,
   mode: 'all' | 'work' | 'tags'
 ): Promise<void> {
-  // The sidebar filter buttons have data-testid or text labels
-  const filterMap: Record<string, string> = {
-    all: 'All Relationships',
-    work: 'Work Relationships',
-    tags: 'Tags',
+  // GraphSidebar view-mode buttons (see ViewModeSelector testids)
+  const testIdMap: Record<string, string> = {
+    all: 'allRelationships',
+    work: 'workRelationships',
+    tags: 'tagLinked',
   };
-  const filterButton = page
-    .locator(`[data-testid="graph-filter-${mode}"]`)
-    .or(page.locator(`button:has-text("${filterMap[mode]}")`).first());
-
-  if (await filterButton.isVisible({ timeout: 3000 })) {
-    await filterButton.click();
-    // Wait for layout to settle
-    await page.waitForTimeout(2000);
-  }
+  const filterButton = page.locator(
+    `[data-testid="graph-sidebar-viewmode-${testIdMap[mode]}"]`
+  );
+  await filterButton.waitFor({ state: 'visible', timeout: 5000 });
+  await filterButton.click();
+  // Wait for layout to settle
+  await page.waitForTimeout(2000);
 }
 
 // ── Test Suite ──────────────────────────────────────────────────────────────────
@@ -212,7 +216,10 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     const acmeNode = visibleNodes.find((n) => n.label === 'Acme Corp');
     const startupNode = visibleNodes.find((n) => n.label === 'StartupXYZ');
 
-    if (!acmeNode || !startupNode) return;
+    // Both companies are seeded — no silent skip.
+    expect(acmeNode).toBeDefined();
+    expect(startupNode).toBeDefined();
+    if (!acmeNode || !startupNode) return; // type narrowing only
 
     const acmeContacts = visibleNodes.filter(
       (n) =>
@@ -233,7 +240,7 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     }
   });
 
-  test('TAGS mode: layered Y-positioning (Tags top, Contacts middle, Companies bottom)', async ({
+  test('TAGS mode: layered Y-positioning (Tags top, Contacts below, Companies hidden)', async ({
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
@@ -246,17 +253,17 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     const contacts = visibleNodes.filter((n) => n.entityType === 'Contact');
     const companies = visibleNodes.filter((n) => n.entityType === 'Company');
 
-    if (tags.length === 0 || contacts.length === 0 || companies.length === 0)
-      return;
+    // Seeded data guarantees tags and tagged contacts exist — no silent skip.
+    expect(tags.length).toBeGreaterThanOrEqual(2);
+    expect(contacts.length).toBeGreaterThanOrEqual(3);
+    // Companies are always hidden in tag mode (camera-extent fix).
+    expect(companies).toHaveLength(0);
 
     const avgTagY = tags.reduce((sum, n) => sum + n.y, 0) / tags.length;
     const avgContactY =
       contacts.reduce((sum, n) => sum + n.y, 0) / contacts.length;
-    const avgCompanyY =
-      companies.reduce((sum, n) => sum + n.y, 0) / companies.length;
 
     expect(avgTagY).toBeGreaterThan(avgContactY);
-    expect(avgContactY).toBeGreaterThan(avgCompanyY);
   });
 
   test('TAGS mode: entities within same type are horizontally spread', async ({
@@ -269,7 +276,8 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     const visibleNodes = nodes.filter((n) => !n.hidden);
     const tags = visibleNodes.filter((n) => n.entityType === 'Tag');
 
-    if (tags.length < 2) return;
+    // Two tags are seeded — no silent skip.
+    expect(tags.length).toBeGreaterThanOrEqual(2);
 
     const tagXPositions = tags.map((n) => n.x);
     const xRange = Math.max(...tagXPositions) - Math.min(...tagXPositions);
@@ -295,32 +303,30 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     expect(allVisibleCount).toBeGreaterThanOrEqual(tagVisibleCount);
   });
 
-  test('visual snapshot: ALL/WORK mode layout', async ({ mainWindow }) => {
-    await switchToFilterMode(mainWindow, 'all');
-    await mainWindow.waitForTimeout(3000);
+  // NOTE: the former pixel-snapshot tests here matched a `.sigma-container`
+  // locator that never existed, so they silently skipped on every run — and
+  // ForceAtlas2 layouts are nondeterministic, so pixel baselines would flake.
+  // Layout correctness is asserted numerically above; this test only checks
+  // the WebGL canvas actually mounted and renders at a real size.
+  test('sigma canvas mounts with real dimensions in both modes', async ({
+    mainWindow,
+  }) => {
+    for (const mode of ['all', 'tags'] as const) {
+      await switchToFilterMode(mainWindow, mode);
+      await mainWindow.waitForTimeout(2000);
 
-    const graphContainer = mainWindow.locator('.sigma-container').first();
-    if (await graphContainer.isVisible({ timeout: 3000 })) {
-      await expect(graphContainer).toHaveScreenshot(
-        'graph-all-work-layout.png',
-        {
-          maxDiffPixelRatio: 0.15,
-          threshold: 0.3,
-        }
+      const container = mainWindow.locator(
+        '[data-testid="sigma-canvas-container"]'
       );
-    }
-  });
-
-  test('visual snapshot: TAGS mode layout', async ({ mainWindow }) => {
-    await switchToFilterMode(mainWindow, 'tags');
-    await mainWindow.waitForTimeout(3000);
-
-    const graphContainer = mainWindow.locator('.sigma-container').first();
-    if (await graphContainer.isVisible({ timeout: 3000 })) {
-      await expect(graphContainer).toHaveScreenshot('graph-tags-layout.png', {
-        maxDiffPixelRatio: 0.15,
-        threshold: 0.3,
-      });
+      await expect(container).toBeVisible();
+      const box = await container.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeGreaterThan(300);
+      expect(box!.height).toBeGreaterThan(300);
+      // Sigma mounts its WebGL layers as child canvases.
+      expect(await container.locator('canvas').count()).toBeGreaterThanOrEqual(
+        1
+      );
     }
   });
 });

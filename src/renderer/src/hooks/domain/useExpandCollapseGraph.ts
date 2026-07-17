@@ -24,6 +24,7 @@ import {
   countVisibleNodes,
   applyMinConnectionsFilter,
   collectExpandedNodeIds,
+  relationEdgeIsCurrent,
   runLayeredLayout,
   runForceLayoutOnVisibleNodes,
   detectCommunities,
@@ -33,6 +34,7 @@ import {
   resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
 import { kgRelationClient, relationDirectClient } from '../../ipc/clients';
+import { useTagLayoutResize } from './useTagLayoutResize';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -50,6 +52,7 @@ type RelationRow = {
   to_entity_id: string;
   relation_type: string;
   is_current?: boolean;
+  properties?: Record<string, unknown>;
 };
 
 /**
@@ -63,6 +66,10 @@ function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
     to_entity_id: (raw.to_entity_id ?? raw.toEntityId ?? '') as string,
     relation_type: (raw.relation_type ?? raw.relationType ?? '') as string,
     is_current: (raw.is_current ?? raw.isCurrent) as boolean | undefined,
+    properties:
+      raw.properties && typeof raw.properties === 'object'
+        ? (raw.properties as Record<string, unknown>)
+        : undefined,
   };
 }
 
@@ -139,7 +146,7 @@ function mergeSeedEdges(
           relationType: rel.relation_type,
           label: rel.relation_type.replaceAll('_', ' '),
           hidden: false,
-          isCurrent: rel.is_current ?? true,
+          isCurrent: relationEdgeIsCurrent(rel),
         });
       } catch {
         // duplicate edge in multigraph — ignore
@@ -352,6 +359,10 @@ export function useExpandCollapseGraph({
     detectCommunities(graph);
     syncMirror(undefined, undefined, true);
   }, [isTagsMode, graph, syncMirror]);
+
+  // Resize-responsive tag layout: refit the layered bands to the new
+  // viewport aspect when the window resizes (see useTagLayoutResize).
+  useTagLayoutResize(graph, filterOptionsRef, syncMirror);
 
   // ── Seed Edge Population ───────────────────────────────────────────────────
   // Fetch all relations for seed nodes in a single batch call, then add only

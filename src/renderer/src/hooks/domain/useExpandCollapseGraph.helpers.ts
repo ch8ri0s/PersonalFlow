@@ -89,9 +89,36 @@ export function networkEdgeToGraphEdge(
     type: ne.relationType,
     label: ne.relationType.replaceAll('_', ' '),
     data: {
-      isCurrent: ne.isCurrent,
+      // Derive from properties when present (see relationEdgeIsCurrent);
+      // otherwise pass the wire value through untouched.
+      isCurrent: ne.properties
+        ? relationEdgeIsCurrent({
+            is_current: ne.isCurrent,
+            properties: ne.properties,
+          })
+        : ne.isCurrent,
     },
   };
+}
+
+/**
+ * Employment currency for a relation edge.
+ *
+ * For `works_at`, currency lives in the relation's properties JSON
+ * (`is_current`, arriving as `isCurrent` when the IPC deep transform has
+ * camelCased it) — NOT in the row-level `is_current` column. That column is
+ * the soft-delete flag and is always true for rows the graph queries return
+ * (they filter on it), so reading it would render every former job as
+ * current. The property wins; the row flag is only a fallback for relation
+ * types that never carry the property.
+ */
+export function relationEdgeIsCurrent(rel: {
+  is_current?: boolean;
+  properties?: Record<string, unknown>;
+}): boolean {
+  const propValue = rel.properties?.is_current ?? rel.properties?.isCurrent;
+  if (typeof propValue === 'boolean') return propValue;
+  return rel.is_current ?? true;
 }
 
 /** Compute deterministic position for a new node around its parent. */
@@ -343,19 +370,52 @@ export function spreadHorizontally(graph: MultiGraph, nodeIds: string[]): void {
   }
 }
 
+/** Fallback when the canvas cannot be measured (unit tests, pre-mount). */
+const DEFAULT_VIEWPORT_ASPECT = 16 / 9;
+
+/**
+ * Width/height ratio of the graph canvas. The layered layout shapes its
+ * bounding box to this ratio so Sigma's aspect-preserving zoom-to-fit fills
+ * the screen in BOTH dimensions instead of leaving empty side margins.
+ */
+export function measureViewportAspect(): number {
+  if (typeof document === 'undefined') return DEFAULT_VIEWPORT_ASPECT;
+  const rect = document
+    .querySelector('[data-testid="sigma-canvas-container"]')
+    ?.getBoundingClientRect();
+  if (!rect || rect.width < 50 || rect.height < 50) {
+    return DEFAULT_VIEWPORT_ASPECT;
+  }
+  return rect.width / rect.height;
+}
+
 /**
  * Layered layout for Tags mode:
- * 1. Assign fixed Y coordinates by entity type band (Tag=0, Contact=10, Company=20)
+ * 1. Assign fixed Y coordinates by entity type band
+ *    (Tags top, Contacts middle, Companies bottom)
  * 2. Distribute nodes evenly across X within each band
- *
- * Y values are absolute (not fractions of spread) so band separation is
- * consistent regardless of node count or current camera zoom.
+ * 3. Choose the band separation so the layout's bounding box matches the
+ *    viewport aspect ratio — the camera's zoom-to-fit preserves aspect, so
+ *    a matching box renders full-width AND full-height, centered, at any
+ *    screen size.
  */
-export function runLayeredLayout(graph: MultiGraph): void {
+export function runLayeredLayout(
+  graph: MultiGraph,
+  viewportAspect: number = measureViewportAspect()
+): void {
   const bands: Record<string, string[]> = { Tag: [], Contact: [], Company: [] };
 
   graph.forEachNode((id, attrs) => {
-    if (attrs.hidden) return;
+    if (attrs.hidden) {
+      // Park hidden nodes at the origin. Seed pre-positioning spreads ALL
+      // nodes across the band width before the tag-mode filter hides most of
+      // them; leaving hidden nodes at those far-flung coordinates inflates
+      // the camera extent so the visible bands compress below minCameraRatio
+      // and can never be zoomed apart.
+      graph.setNodeAttribute(id, 'x', 0);
+      graph.setNodeAttribute(id, 'y', 0);
+      return;
+    }
     const entityType = attrs.entityType as string;
     if (bands[entityType] !== undefined) {
       bands[entityType].push(id);
@@ -393,10 +453,33 @@ export function runLayeredLayout(graph: MultiGraph): void {
     computedBandWidths.push(totalWidth);
   }
 
-  // Y separation: 1.5× the widest band width so bands don't visually merge, min 2000.
+  // Y separation: derived from the viewport aspect so the layout's bounding
+  // box (width × height) matches the screen's shape. Height in band-level
+  // units is the span between the highest and lowest OCCUPIED level (+1
+  // Tags / 0 Contacts / −1 Companies — usually 1, since companies are hidden
+  // in tag mode). A fixed separation (the old `max(width×1.5, 2000)`) made
+  // the graph portrait-shaped, so on landscape screens the fit left huge
+  // empty side margins.
   // Sigma uses math coordinates (Y-up): positive Y = top of screen.
-  // Layout: Tags top (+Y), Contacts middle (0), Companies bottom (−Y).
-  const ySeparation = Math.max(Math.max(...computedBandWidths) * 1.5, 2000);
+  // The camera fits the ACTUAL node extent, so the aspect must be computed
+  // from the real widest band — a virtual floor here would reshape the box
+  // without moving any node and reintroduce empty side margins. The 600
+  // fallback only applies when every band is a single node (zero width).
+  const measuredWidth = Math.max(...computedBandWidths);
+  const layoutWidth = measuredWidth > 0 ? measuredWidth : 600;
+  const occupiedLevels: number[] = [];
+  if (bands.Tag.length > 0) occupiedLevels.push(1);
+  if (bands.Contact.length > 0) occupiedLevels.push(0);
+  if (bands.Company.length > 0) occupiedLevels.push(-1);
+  const levelSpan =
+    occupiedLevels.length > 1
+      ? Math.max(...occupiedLevels) - Math.min(...occupiedLevels)
+      : 1;
+  const safeAspect =
+    Number.isFinite(viewportAspect) && viewportAspect > 0.1
+      ? viewportAspect
+      : DEFAULT_VIEWPORT_ASPECT;
+  const ySeparation = layoutWidth / safeAspect / levelSpan;
 
   const yBands: Record<string, number> = {
     Tag: ySeparation,

@@ -56,30 +56,28 @@
  * re-cutover isn't skipped.
  */
 import type Database from 'better-sqlite3-multiple-ciphers';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import type { RawRecord } from '../../services/kg/sync/SyncConnector.types';
 
-// ─── Inlined app constants + contentHash (self-containment fix) ──────────
-//
-// Migrations MUST NOT value-import app code: the Electron runtime loads
-// migrations under a native-ESM loader where extensionless relative imports
-// (`../../services/kg/sync/contentHash`) throw ERR_MODULE_NOT_FOUND. That
-// crashed database initialization on every FRESH database (app showed
-// "Critical services could not be initialized"; every e2e test timed out
-// waiting for a window). The `migration:up` CLI resolved them (transpile-only
-// CommonJS loader), which is why this shipped unnoticed. Type-only imports
-// (like `RawRecord` above) are erased at build time and are safe.
-//
-// The constants and `contentHash` below are frozen verbatim copies of
-// `AppleSyncTokenStore.ts` / `AppleIdentMapStore.ts` /
-// `services/kg/sync/contentHash.ts` at the time this migration shipped —
-// keep them frozen; the live engine's copies stay canonical for new code.
+// ─── Inlined dependencies ────────────────────────────────────────────────────
+// Migrations MUST be self-contained (node builtins + type-only imports only):
+// they are loaded at runtime with native ESM against a fresh database, where
+// cross-tree value imports (`../../services/...`) do not resolve — a fresh
+// install crashes at startup with "Critical services could not be
+// initialized". Everything below is inlined verbatim from its canonical
+// module; a value change there needs a NEW migration, never an edit here.
 
+// Settings keys — canonical source: plugins/apple-contacts/sync/
+// AppleSyncTokenStore.ts and AppleIdentMapStore.ts. Frozen persisted keys.
 const APPLE_SYNC_ENGINE_TOKEN_KEY = 'appleSync.engine.historyToken';
 const APPLE_SYNC_LAST_COMPLETED_AT_KEY = 'appleSync.engine.lastSyncCompletedAt';
 const APPLE_SYNC_CUTOVER_RESYNC_FLAG_KEY = 'appleSync.engine.cutoverResyncDone';
 const APPLE_SYNC_IDENT_MAP_KEY = 'appleSync.engine.identMap';
 
+// contentHash — inlined verbatim from services/kg/sync/contentHash.ts. The
+// seeded sync_status hashes MUST match what the live engine computes for the
+// same payload, or the first post-cutover sync misreads every contact as
+// changed — keep this behaviorally identical to the canonical module.
 const VOLATILE_KEY_IDENTITY = /^(?:ident|id)$/i;
 const VOLATILE_KEY_TIME_AT =
   /^(?:updated?_?at|created?_?at|modified?(?:_?at)?)$/i;
@@ -149,7 +147,7 @@ function contentHash(record: RawRecord): string {
   const json = JSON.stringify(normalized);
   return createHash('sha256').update(json).digest('hex');
 }
-// ─── End inlined block ────────────────────────────────────────────────────
+// ─── End inlined dependencies ────────────────────────────────────────────────
 
 const CUTOVER_PROVENANCE_METHOD = 'cutover-migration';
 const CUTOVER_TOMBSTONE_PROVENANCE_METHOD = 'cutover-migration-tombstone';

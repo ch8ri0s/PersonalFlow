@@ -35,6 +35,45 @@ const PROJECT_ROOT = process.cwd();
 const ELECTRON_MAIN = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
 
 /**
+ * Close the Electron app with a hard deadline.
+ *
+ * On CI (macos-latest), `app.close()` can hang indefinitely when the main
+ * process keeps handles open (local HTTP server, timers) and never exits —
+ * every test then eats Playwright's full 60s worker-teardown budget, gets
+ * marked FAILED by the teardown timeout, and leaves orphan Electron
+ * processes behind (visible as "Terminate orphan process" in runner
+ * cleanup). This turned the whole e2e suite unfinishable on CI.
+ *
+ * Give graceful close a short window, then SIGKILL the process so teardown
+ * stays bounded and the test's own verdict is preserved.
+ */
+async function closeAppBounded(
+  app: ElectronApplication,
+  graceMs = 10_000
+): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      app.close(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`app.close() exceeded ${graceMs}ms`)),
+          graceMs
+        );
+      }),
+    ]);
+  } catch {
+    try {
+      app.process().kill('SIGKILL');
+    } catch {
+      // already dead
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
  * Create an isolated userData directory for a single Electron launch.
  * Each E2E test run gets its own directory so tests never touch the
  * user's real PersonalFLOW database or collide with Electron's default
@@ -234,11 +273,7 @@ export const electronFixture = {
       networkMonitor,
       logCapture,
       cleanup: async () => {
-        try {
-          await app.close();
-        } catch {
-          // already closed
-        }
+        await closeAppBounded(app);
         try {
           fs.rmSync(userDataDir, { recursive: true, force: true });
         } catch {
@@ -280,11 +315,7 @@ export const test = base.extend<E2EFixtures>({
 
     await use(app);
 
-    try {
-      await app.close();
-    } catch {
-      // already closed
-    }
+    await closeAppBounded(app);
     try {
       fs.rmSync(userDataDir, { recursive: true, force: true });
     } catch {

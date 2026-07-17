@@ -19,7 +19,8 @@ PersonalFlow-specific backend scaffolding with correct IPC Factory Pattern, Serv
 ### IPC Handler (Factory Pattern)
 
 ```typescript
-// 1. Contract types in /src/electron/contracts/myFeature.ts
+// 1. Contract types in specs/NNN-feature/contracts/myFeature.contract.ts (or src/contracts/<domain>/)
+//    NOTE: /src/electron/contracts/ does NOT exist
 import { z } from 'zod';
 
 export interface MyFeatureRequest {
@@ -49,7 +50,7 @@ import {
   MyFeatureRequestSchema,
   MyFeatureRequest,
   MyFeatureResponse,
-} from '../../contracts/myFeature';
+} from '../../../../specs/NNN-feature/contracts/myFeature.contract';
 
 export function registerMyFeatureHandlers(
   factory: IPCHandlerFactory,
@@ -306,20 +307,23 @@ const stmt = this.db.prepare('SELECT * FROM entities WHERE id = ?');
 
 ## IPC Handler Checklist
 
-- [ ] Contract types in `/src/electron/contracts/`
+- [ ] Contract types in `specs/NNN-feature/contracts/` or `src/contracts/<domain>/` (NOT `/src/electron/contracts/` — it doesn't exist)
 - [ ] Zod schema for request validation
 - [ ] Handler uses `factory.register<TReq, TRes>(...)`
 - [ ] Registered in `registerHandlers.ts`
-- [ ] Channel prefix in `src/main/preload.ts` allowlist
+- [ ] Exposed in preload — BOTH `src/main/preload.ts` allowlist AND the matching channel module in `src/main/preload/`
+- [ ] Handler-count assertion updated in the registration test
 - [ ] Returns `ServiceResult<T>`
 - [ ] Uses `snake_case` for all parameters
 
 ## File Structure
 
 ```
+specs/NNN-feature/
+└── contracts/            # IPC request/response types (spec-kit layout)
 src/
+├── contracts/            # Shared contract types (e.g. dedup/)
 ├── electron/
-│   ├── contracts/        # IPC request/response types
 │   └── handlers/
 │       └── migrated/     # Factory-pattern handlers
 ├── services/kg/          # Business logic
@@ -345,4 +349,4 @@ For complex handlers (multi-step workflows, batch operations, AI integration):
 
 ## Full Reference
 
-→ [backend/CLAUDE.md](backend/CLAUDE.md) - Complete backend documentation
+→ `src/services/CLAUDE.md` + `src/electron/CLAUDE.md` - Backend & IPC guides (auto-loaded when editing those dirs)

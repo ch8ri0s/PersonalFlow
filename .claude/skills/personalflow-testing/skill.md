@@ -23,19 +23,18 @@ PersonalFlow-specific test scaffolding with correct patterns, providers, and env
  * @vitest-environment happy-dom
  */
 import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
-import { renderWithProviders } from '@tests/helpers/renderWithProviders';
+import { render, screen, fireEvent } from '@utils/test-utils'; // customRender + RTL re-exports (@renderer/test-utils/render also works)
 import { MyComponent } from './MyComponent';
 
 describe('MyComponent', () => {
   it('should render correctly', () => {
-    renderWithProviders(<MyComponent />);
+    render(<MyComponent />);
     expect(screen.getByRole('button')).toBeInTheDocument();
   });
 
   it('should handle user interaction', () => {
     const onAction = vi.fn();
-    renderWithProviders(<MyComponent onAction={onAction} />);
+    render(<MyComponent onAction={onAction} />);
 
     fireEvent.click(screen.getByRole('button'));
     expect(onAction).toHaveBeenCalled();
@@ -47,7 +46,12 @@ describe('MyComponent', () => {
 
 ```typescript
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { TestDatabase } from '@tests/setup/test-utilities';
+// Real helper: tests/helpers/test-database.ts — NOT the smaller twin testDatabase.ts,
+// and NOT '@tests/setup/test-utilities' (does not exist)
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '@tests/helpers/test-database';
 import { MyService } from '@services/kg/MyService';
 
 describe('MyService', () => {
@@ -55,8 +59,8 @@ describe('MyService', () => {
   let service: MyService;
 
   beforeEach(async () => {
-    db = await TestDatabase.create();
-    service = new MyService(db);
+    db = await createTestDatabase(); // in-memory by default; db.instance = raw better-sqlite3
+    service = new MyService(db.instance);
   });
 
   afterEach(async () => {
@@ -88,23 +92,20 @@ describe('MyService', () => {
  */
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { createProviderWrapper } from '@tests/helpers/renderWithProviders';
+// There is no shared provider-wrapper helper. If the hook needs providers,
+// build a local wrapper (see src/renderer/src/test-utils/render.tsx for the provider set).
 import { useMyHook } from './useMyHook';
 
 describe('useMyHook', () => {
   it('should return initial state', () => {
-    const { result } = renderHook(() => useMyHook(), {
-      wrapper: createProviderWrapper({ route: '/contacts' }),
-    });
+    const { result } = renderHook(() => useMyHook());
 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.data).toBeNull();
   });
 
   it('should update state on action', async () => {
-    const { result } = renderHook(() => useMyHook(), {
-      wrapper: createProviderWrapper(),
-    });
+    const { result } = renderHook(() => useMyHook());
 
     act(() => {
       result.current.doAction();
@@ -121,7 +122,10 @@ describe('useMyHook', () => {
 
 ```typescript
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { TestDatabase } from '@tests/setup/test-utilities';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '@tests/helpers/test-database';
 import { EntityService } from '@services/kg/EntityServiceFacade';
 
 describe('Entity Integration', () => {
@@ -129,8 +133,8 @@ describe('Entity Integration', () => {
   let entityService: EntityService;
 
   beforeAll(async () => {
-    db = await TestDatabase.create();
-    entityService = new EntityService(db);
+    db = await createTestDatabase();
+    entityService = new EntityService(db.instance);
   });
 
   afterAll(async () => {

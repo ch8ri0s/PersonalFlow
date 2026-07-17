@@ -82,10 +82,10 @@ Entities and relations use `is_current` flag (1=active, 0=deleted) + `valid_to` 
 
 When adding a new handler file, you must do ALL of these:
 
-1. Create contract types in `/src/electron/contracts/`
+1. Create contract types in `specs/NNN-feature/contracts/` or `src/contracts/<domain>/` (NOT `/src/electron/contracts/` — it doesn't exist)
 2. Create handler in `/src/electron/handlers/migrated/`
 3. Register in `registerHandlers.ts` via `registerAndLog()`
-4. Add channel prefix to `src/main/preload.ts` allowlist
+4. Expose in preload — BOTH the `src/main/preload.ts` allowlist AND the matching channel module in `src/main/preload/`
 5. Update the handler count in the corresponding registration test
 
 Missing any step causes silent failures — the handler registers but the renderer can't call it.

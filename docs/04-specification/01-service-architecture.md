@@ -1,5 +1,7 @@
 # PersonalFLOW - Knowledge Graph Service Architecture
 
+> **⚠️ SUPERSEDED (2026-07).** This document describes the original "7 services / 3 tables" design, which is NOT what was built. The implemented architecture is **service facades + factory IPC handlers + repositories** — enumerate `src/services/kg/`, `src/electron/handlers/migrated/`, and `src/repositories/` for the truth, and see root `CLAUDE.md` (Source-of-Truth Map). Kept for historical context; do not implement from it.
+
 ## Overview
 
 PersonalFLOW adopts a **Knowledge Graph-first architecture** with a streamlined service architecture. The core business logic is organized into primary services with supporting utilities for specialized functionality like AI/ML processing, HTML parsing, and validation.

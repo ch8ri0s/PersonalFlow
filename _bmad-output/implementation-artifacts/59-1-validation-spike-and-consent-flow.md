@@ -1,6 +1,6 @@
 # Story 59.1: Validation Spike + Consent Flow
 
-Status: ready-for-dev
+Status: partially-complete — AC1/Task 1 (live spike) BLOCKED pending human execution; ACs 2-8/Tasks 2-6 implemented and reviewed
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -99,7 +99,7 @@ The existing `src/plugins/linkedin/` integration is the browser-extension/embedd
 
 ### Geo-gating — decide the signal in the spike
 
-No geo-gating infra exists today (grep found only `calendar-core/types.ts` mentions). Candidate signals: `Intl.DateTimeFormat().resolvedOptions().timeZone` (Europe/* + Zurich), OS locale/region, or an explicit "I am in the EEA/Switzerland" attestation checkbox. The compliant-but-simple default is **explicit user attestation** (the DMA right is the user's; they assert eligibility) combined with a soft locale hint. Record the decision in AC1's doc. Enforce in the main process so hiding the button in the renderer is not the only gate.
+No geo-gating infra exists today (grep found only `calendar-core/types.ts` mentions). Candidate signals: `Intl.DateTimeFormat().resolvedOptions().timeZone` (Europe/\* + Zurich), OS locale/region, or an explicit "I am in the EEA/Switzerland" attestation checkbox. The compliant-but-simple default is **explicit user attestation** (the DMA right is the user's; they assert eligibility) combined with a soft locale hint. Record the decision in AC1's doc. Enforce in the main process so hiding the button in the renderer is not the only gate.
 
 ### Naming conventions
 
@@ -155,10 +155,55 @@ NO file from the extension capture path is moved, renamed, or has its behavior c
 
 ### Agent Model Used
 
-(populate when implementing)
+Orchestrated by Claude (fable, orchestrator role) with implementation subagents on Sonnet 5 (backend + renderer, parallel) and an adversarial review pass on Opus.
 
 ### Debug Log References
 
+N/A — no debug-log-worthy issues; typecheck/lint/tests were clean on first full verification pass after the two parallel implementation subagents landed.
+
 ### Completion Notes List
 
+- **AC1 / Task 1 is BLOCKED, not completed.** No LinkedIn developer credentials exist in this environment and a live OAuth consent grant is an inherently human action. `docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md` was written honestly as "BLOCKED — pending human execution" with every empirical field (working `LinkedIn-Version` header, CONNECTIONS field coverage, quota/rate-limit behavior, consent lifetime, self-serve-vs-review) marked `_pending_` — no fabricated go/no-go verdict. A human must: register the "Member Data Portability API (3rd Party)" product, complete a live OAuth grant, call `memberSnapshotData` once, and fill in the Findings table. Stories 59.2–59.4 remain gated on that doc per Epic 47/52.1 discipline.
+- **ACs 2–8 (Tasks 2–6) implemented** as consent-flow scaffolding that does not depend on unconfirmed API facts, per the story's own Dev Notes allowance. New module: `src/plugins/linkedin/dma/` — `dmaConstants.ts`, `dmaConsent.ts`, `dmaKeychain.ts`, `dmaGeoGate.ts`, `LinkedInDmaService.ts`, `LinkedInDmaConnector.ts`, `dmaHandlers.ts`.
+- **Geo-gate (AC5) decision, implemented per Dev Notes' recommended default:** explicit user attestation (checkbox "I am in the EEA or Switzerland", persisted via settings key `linkedin_dma_geo_attestation`) is the sole enforcement signal, checked in `LinkedInDmaService.startDmaOAuthFlow()` — i.e. in the **main process**, before any DMA Integration entity is created or browser opened, so a direct IPC invocation bypassing the disabled renderer button is still blocked. A soft timezone hint (`Intl.DateTimeFormat().resolvedOptions().timeZone` starting with `Europe/`) is surfaced in the renderer as a pre-fill/hint only and never auto-attests. Documented as provisional in the findings doc, to be confirmed once the real spike runs.
+- **Consent expiry (AC3):** `expires_at = min(reportedLifetime, granted_at + 365d)`; since LinkedIn's real lifetime is unconfirmed, the reported-lifetime input is currently always `undefined` so the computation resolves to `granted_at + 365d`. A `TODO(59.1-spike)` comment in `dmaConsent.ts` marks where the real lifetime plugs in once the spike records it.
+- **No validation ping (AC8):** omitted entirely rather than exercised against a fake token — see findings doc rationale (a hardcoded, unverified `LinkedIn-Version` header would otherwise masquerade as a tested constant). No `memberSnapshotData` call exists anywhere in the new code; `LinkedInDmaConnector.fetchData()` returns an honest not-implemented result pointing at Story 59.2.
+- **Extension capture path verified untouched** via `git diff` against the do-not-touch list: `LinkedInService.ts`, `LinkedInApiHelpers.ts`, `LinkedInConnector.ts`, `server/linkedinApiServer.ts`, `linkedinTabHandlers.ts`, `linkedinTabDiff.ts`, and all preload files show zero changes. DMA uses a fully separate scope (`r_dma_portability_3rd_party` only, built as a fresh array per call), keychain account (`personalflow-linkedin-dma-oauth`), `Integration`/`Consent` markers (`linkedin_dma`), connector name (`linkedin_dma`), and source-record connector (`linkedin_api`, added additively to `SourceConnector`).
+- **Disconnect (AC6):** deletes DMA-only keychain tokens, flips the DMA connector to disconnected, revokes the `linkedin_dma` Consent (never the extension's `linkedin_integration` consent), and only calls `ContactSourceRecordRepository.deleteBySourceConnector('linkedin_api')` when the caller explicitly passes `delete_source_records: true` — never by default. Verified with negative-assertion tests.
+- **Independent adversarial review (Opus)** found zero CRITICAL/MAJOR issues; verdict SHIP. It flagged one MINOR gap (no direct test of `handleDmaCallback`, the OAuth-callback→consent-write path) which was closed with `tests/unit/plugins/linkedin/dma/dmaCallback.test.ts` (5 tests: success path incl. PKCE/no-client_secret assertions and DMA-only keychain write, no profile/email fetch, invalid-state rejection, missing-code_verifier rejection, failed-token-exchange rejection).
+- Verified before completion: `npm run typecheck` (clean), `npm run lint --max-warnings=0` (clean), targeted vitest run of all new/affected files — 124 tests passing, 0 failing. `git diff --stat` confirmed the do-not-touch scope.
+
 ### File List
+
+**Created:**
+
+- `docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md`
+- `src/plugins/linkedin/dma/dmaConstants.ts`
+- `src/plugins/linkedin/dma/dmaConsent.ts`
+- `src/plugins/linkedin/dma/dmaKeychain.ts`
+- `src/plugins/linkedin/dma/dmaGeoGate.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaService.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaConnector.ts`
+- `src/plugins/linkedin/dma/dmaHandlers.ts`
+- `src/renderer/src/components/settings/panels/LinkedInDmaCard.tsx`
+- `src/renderer/src/hooks/app/useLinkedInDmaStatus.ts`
+- `tests/unit/plugins/linkedin/dma/dmaConfig.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaConsent.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaGeoGate.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaDisconnect.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaHandlers.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaCallback.test.ts`
+- `tests/unit/components/settings/panels/LinkedInDmaCard.test.tsx`
+
+**Updated:**
+
+- `src/electron/validation/integrationSchemas.ts` (added `linkedInDma*` Zod schemas)
+- `src/electron/validation/schemas.ts` (wired `schemas.linkedIn.dma*`)
+- `src/plugins/linkedin/index.ts` (constructs/registers `LinkedInDmaService` + `LinkedInDmaConnector`, mirrors existing `_connector` field/unregister symmetry)
+- `src/types/merge-source.ts` (added `'linkedin_api'` to `SourceConnector` + `VALID_SOURCE_CONNECTORS`, additive only)
+- `src/renderer/src/components/settings/panels/IntegrationsPanel.tsx` (mounts `LinkedInDmaCard`)
+- `src/renderer/src/i18n/locales/en.json`, `src/renderer/src/i18n/locales/fr.json` (`settings.linkedinDma.*`, 18 keys each, real French translations)
+- `tests/unit/plugins/linkedin/index.test.ts` (connector-registration count 1→2, DMA unregister assertion)
+- `tests/unit/components/settings/IntegrationsPanel.test.tsx` (narrowed a role query that collided with the new card's Connect button)
+
+**Explicitly untouched (verified via `git diff`):** `src/plugins/linkedin/services/LinkedInService.ts`, `src/plugins/linkedin/services/LinkedInApiHelpers.ts`, `src/plugins/linkedin/LinkedInConnector.ts`, `src/plugins/linkedin/server/linkedinApiServer.ts`, `src/electron/handlers/migrated/linkedinTabHandlers.ts`, `src/electron/services/linkedinTabDiff.ts`, `src/main/preload.ts`, `src/main/preload/**`.

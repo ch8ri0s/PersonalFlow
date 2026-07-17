@@ -142,7 +142,9 @@ describe('LinkedInPlugin lifecycle', () => {
       '/api/linkedin/',
       expect.any(Function)
     );
-    expect(ctx.connectorRegistry.register).toHaveBeenCalledTimes(1);
+    // Story 59.1: the extension connector AND the independent DMA
+    // connector are both registered on load.
+    expect(ctx.connectorRegistry.register).toHaveBeenCalledTimes(2);
     expect(ctx.oauth.registerLinkedinImportHandler).toHaveBeenCalledTimes(1);
   });
 
@@ -178,6 +180,10 @@ describe('LinkedInPlugin lifecycle', () => {
     );
     expect(ctx.oauth.clearLinkedinImportHandler).toHaveBeenCalledTimes(1);
     expect(ctx.connectorRegistry.unregister).toHaveBeenCalledWith('linkedin');
+    // Story 59.1: the independent DMA connector is unregistered too.
+    expect(ctx.connectorRegistry.unregister).toHaveBeenCalledWith(
+      'linkedin_dma'
+    );
   });
 
   it('disable-then-re-enable does not resurrect the pre-unload token', async () => {

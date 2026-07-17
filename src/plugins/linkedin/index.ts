@@ -18,6 +18,9 @@ import {
 import { registerLinkedInHandlers } from './handlers/linkedinHandlers';
 import { normalizeLinkedInUrlOrNull } from '../../shared/linkedin/normalizeUrl';
 import { generateDedupeKey } from '../../utils/hashUtils';
+import { LinkedInDmaService } from './dma/LinkedInDmaService';
+import { LinkedInDmaConnector } from './dma/LinkedInDmaConnector';
+import { registerLinkedInDmaHandlers } from './dma/dmaHandlers';
 
 const LINKEDIN_HTTP_PREFIX = '/api/linkedin/';
 
@@ -31,6 +34,10 @@ export class LinkedInPlugin implements Plugin {
   private context: PluginContext | null = null;
   private _linkedInService: LinkedInService | null = null;
   private _connector: LinkedInConnector | null = null;
+  /** Story 59.1: the DMA connector is a SECOND, fully independent OAuth
+   * identity — see `./dma/LinkedInDmaService.ts`. */
+  private _dmaService: LinkedInDmaService | null = null;
+  private _dmaConnector: LinkedInDmaConnector | null = null;
   private registeredChannels: string[] = [];
 
   async onLoad(ctx: PluginContext): Promise<void> {
@@ -113,6 +120,19 @@ export class LinkedInPlugin implements Plugin {
     this._connector = new LinkedInConnector(ctx, this._linkedInService);
     ctx.connectorRegistry.register(this._connector);
 
+    // Story 59.1: LinkedIn DMA — a SECOND, fully independent OAuth identity.
+    // Zero behavioral change to the extension path above.
+    this._dmaService = new LinkedInDmaService(ctx);
+    const dmaChannels = registerLinkedInDmaHandlers(
+      ctx.ipcFactory,
+      this._dmaService,
+      ctx
+    );
+    this.registeredChannels.push(...dmaChannels);
+
+    this._dmaConnector = new LinkedInDmaConnector(ctx, this._dmaService);
+    ctx.connectorRegistry.register(this._dmaConnector);
+
     logger.info(
       `LinkedIn plugin loaded — ${this.registeredChannels.length} IPC channels registered`
     );
@@ -146,10 +166,20 @@ export class LinkedInPlugin implements Plugin {
           this._connector.metadata.name
         );
       }
+
+      // Story 59.1: mirror the extension connector's unregister-by-own-name
+      // symmetry for the DMA connector.
+      if (this._dmaConnector) {
+        this.context.connectorRegistry.unregister(
+          this._dmaConnector.metadata.name
+        );
+      }
     }
 
     this._linkedInService = null;
     this._connector = null;
+    this._dmaService = null;
+    this._dmaConnector = null;
     this.registeredChannels = [];
     this.context = null;
 

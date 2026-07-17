@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: EUPL-1.2
+import { FC, useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../ui';
+import { LinkedInIcon } from '../../icons/LinkedInIcon';
+import { useTranslation } from '../../../hooks';
+import {
+  useLinkedInDmaStatus,
+  type LinkedInDmaConnectionStatus,
+  type LinkedInDmaConsent,
+} from '../../../hooks/app/useLinkedInDmaStatus';
+import { formatShortDate } from '../../../utils/dateFormatters';
+
+type TFn = (key: string, options?: Record<string, unknown>) => string;
+
+/** Renders the "connected until / expiring soon / expired / disconnected" line. */
+const LinkedInDmaStatusLine: FC<{
+  connectionStatus: LinkedInDmaConnectionStatus;
+  consent: LinkedInDmaConsent | null;
+  tSettings: TFn;
+}> = ({ connectionStatus, consent, tSettings }) => {
+  if (connectionStatus === 'connected') {
+    return (
+      <>
+        <p
+          className="text-xs text-muted-foreground mt-1"
+          data-testid="linkedin-dma-status-line"
+        >
+          {tSettings('linkedinDma.statusConnectedUntil', {
+            date: formatShortDate(consent?.expires_at),
+          })}
+        </p>
+        {consent?.expiring_soon && (
+          <p
+            className="text-xs text-warning-600 flex items-center gap-1 mt-1"
+            data-testid="linkedin-dma-expiring-soon-notice"
+          >
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+            {tSettings('linkedinDma.statusExpiringSoon')}
+          </p>
+        )}
+      </>
+    );
+  }
+
+  if (connectionStatus === 'expired') {
+    return (
+      <p
+        className="text-xs text-warning-600 mt-1"
+        data-testid="linkedin-dma-status-line"
+      >
+        {tSettings('linkedinDma.statusExpired')}
+      </p>
+    );
+  }
+
+  return (
+    <p
+      className="text-xs text-muted-foreground mt-1"
+      data-testid="linkedin-dma-status-line"
+    >
+      {tSettings('linkedinDma.statusDisconnected')}
+    </p>
+  );
+};
+
+const LinkedInDmaDisconnectDialog: FC<{
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: (deleteSourceRecords: boolean) => void;
+  isProcessing: boolean;
+}> = ({ open, onOpenChange, onConfirm, isProcessing }) => {
+  const { tSettings, tCommon } = useTranslation();
+  const [deleteSourceRecords, setDeleteSourceRecords] = useState(false);
+
+  useEffect(() => {
+    if (!open) setDeleteSourceRecords(false);
+  }, [open]);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="linkedin-dma-disconnect-dialog">
+        <DialogHeader>
+          <DialogTitle>
+            {tSettings('linkedinDma.confirmDisconnectTitle')}
+          </DialogTitle>
+          <DialogDescription>
+            {tSettings('linkedinDma.confirmDisconnectDescription')}
+          </DialogDescription>
+        </DialogHeader>
+        <label className="flex items-start gap-2 text-sm">
+          <Checkbox
+            checked={deleteSourceRecords}
+            onCheckedChange={(checked) =>
+              setDeleteSourceRecords(checked === true)
+            }
+            data-testid="linkedin-dma-delete-source-records-checkbox"
+          />
+          {tSettings('linkedinDma.deleteSourceRecordsLabel')}
+        </label>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={isProcessing}
+            data-testid="linkedin-dma-disconnect-cancel"
+          >
+            {tCommon('cancel')}
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => onConfirm(deleteSourceRecords)}
+            disabled={isProcessing}
+            data-testid="linkedin-dma-disconnect-confirm"
+          >
+            {isProcessing ? (
+              <Loader2
+                className="h-4 w-4 animate-spin mr-2"
+                aria-hidden="true"
+              />
+            ) : null}
+            {tSettings('linkedinDma.confirmDisconnectConfirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+/**
+ * LinkedIn Data Portability (DMA) card — a SECOND, independent LinkedIn
+ * connection alongside the Chrome extension capture flow (see
+ * LinkedInExtensionCard). Opt-in, EEA/Switzerland-gated cloud connection
+ * built on the EU Digital Markets Act data-portability right: the user must
+ * explicitly self-attest EEA/Switzerland residency before "Connect" is
+ * enabled — the timezone hint is informational only and never auto-attests.
+ */
+const LinkedInDmaCard: FC = () => {
+  const { tSettings } = useTranslation();
+  const { status, error, setAttestation, startOAuth, disconnect } =
+    useLinkedInDmaStatus();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [isDisconnecting, setIsDisconnecting] = useState(false);
+  const [disconnectOpen, setDisconnectOpen] = useState(false);
+
+  const attested = status?.attested ?? false;
+  const consent = status?.consent ?? null;
+  const connectionStatus: LinkedInDmaConnectionStatus =
+    status?.status ?? 'disconnected';
+  const isConnected = connectionStatus === 'connected';
+  const isExpired = connectionStatus === 'expired';
+  const showTimezoneHint = Boolean(status?.timezone_hint) && !attested;
+  const showRenew =
+    isExpired || (isConnected && Boolean(consent?.expiring_soon));
+
+  const handleAttestationChange = useCallback(
+    async (checked: boolean) => {
+      setActionError(null);
+      const ok = await setAttestation(checked);
+      if (!ok) setActionError(tSettings('linkedinDma.genericError'));
+    },
+    [setAttestation, tSettings]
+  );
+
+  const handleStartOAuth = useCallback(async () => {
+    setActionError(null);
+    setIsConnecting(true);
+    try {
+      const ok = await startOAuth();
+      if (!ok) setActionError(tSettings('linkedinDma.genericError'));
+    } finally {
+      setIsConnecting(false);
+    }
+  }, [startOAuth, tSettings]);
+
+  const handleDisconnectConfirm = useCallback(
+    async (deleteSourceRecords: boolean) => {
+      setIsDisconnecting(true);
+      try {
+        const ok = await disconnect(deleteSourceRecords);
+        if (!ok) setActionError(tSettings('linkedinDma.genericError'));
+      } finally {
+        setIsDisconnecting(false);
+        setDisconnectOpen(false);
+      }
+    },
+    [disconnect, tSettings]
+  );
+
+  return (
+    <div
+      className="flex items-center justify-between p-3 border rounded-lg"
+      data-testid="linkedin-dma-integration-card"
+    >
+      <div className="flex items-center gap-3">
+        <LinkedInIcon
+          className="h-8 w-8 text-foreground shrink-0"
+          aria-hidden="true"
+        />
+        <div className="text-left">
+          <div className="flex items-center gap-2">
+            <h4 className="text-foreground font-medium">
+              {tSettings('linkedinDma.title')}
+            </h4>
+            <Badge variant="outline" data-testid="linkedin-dma-opt-in-badge">
+              {tSettings('linkedinDma.optInCloudLabel')}
+            </Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {tSettings('linkedinDma.description')}
+          </p>
+          <LinkedInDmaStatusLine
+            connectionStatus={connectionStatus}
+            consent={consent}
+            tSettings={tSettings}
+          />
+          <label className="flex items-center gap-2 text-sm mt-2">
+            <Checkbox
+              checked={attested}
+              onCheckedChange={(checked) =>
+                handleAttestationChange(checked === true)
+              }
+              data-testid="linkedin-dma-attestation-checkbox"
+            />
+            {tSettings('linkedinDma.attestationLabel')}
+          </label>
+          {showTimezoneHint && (
+            <p
+              className="text-xs text-muted-foreground mt-1"
+              data-testid="linkedin-dma-timezone-hint"
+            >
+              {tSettings('linkedinDma.timezoneHint')}
+            </p>
+          )}
+          {!attested && (
+            <p
+              className="text-xs text-muted-foreground mt-1"
+              data-testid="linkedin-dma-geo-gate-explanation"
+            >
+              {tSettings('linkedinDma.geoGateExplanation')}
+            </p>
+          )}
+          {(actionError || error) && (
+            <p
+              className="text-xs text-destructive mt-1"
+              data-testid="linkedin-dma-error"
+            >
+              {actionError || tSettings('linkedinDma.genericError')}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        {connectionStatus === 'disconnected' && (
+          <Button
+            onClick={handleStartOAuth}
+            variant="outline"
+            size="sm"
+            disabled={!attested || isConnecting}
+            className="border-action text-action hover:bg-action-accent"
+            aria-label={tSettings('linkedinDma.connect')}
+            data-testid="linkedin-dma-connect-button"
+          >
+            {isConnecting ? (
+              <Loader2
+                className="h-4 w-4 animate-spin mr-2"
+                aria-hidden="true"
+              />
+            ) : null}
+            {tSettings('linkedinDma.connect')}
+          </Button>
+        )}
+        {showRenew && (
+          <Button
+            onClick={handleStartOAuth}
+            variant="outline"
+            size="sm"
+            disabled={isConnecting}
+            className="border-action text-action hover:bg-action-accent"
+            aria-label={tSettings('linkedinDma.renewConsent')}
+            data-testid="linkedin-dma-renew-button"
+          >
+            {isConnecting ? (
+              <Loader2
+                className="h-4 w-4 animate-spin mr-2"
+                aria-hidden="true"
+              />
+            ) : null}
+            {tSettings('linkedinDma.renewConsent')}
+          </Button>
+        )}
+        {(isConnected || isExpired) && (
+          <Button
+            onClick={() => setDisconnectOpen(true)}
+            variant="ghost"
+            size="sm"
+            aria-label={tSettings('linkedinDma.disconnect')}
+            data-testid="linkedin-dma-disconnect-button"
+          >
+            {tSettings('linkedinDma.disconnect')}
+          </Button>
+        )}
+      </div>
+      {/* Only mounted once opened — avoids the Radix Presence/jsdom quirk
+          where Dialog.Content can still render while `open` is false (see
+          IntegrationDetailDialog's early-return for the same pattern). */}
+      {disconnectOpen && (
+        <LinkedInDmaDisconnectDialog
+          open={disconnectOpen}
+          onOpenChange={setDisconnectOpen}
+          onConfirm={handleDisconnectConfirm}
+          isProcessing={isDisconnecting}
+        />
+      )}
+    </div>
+  );
+};
+
+export default LinkedInDmaCard;

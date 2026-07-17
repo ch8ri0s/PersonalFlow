@@ -189,6 +189,23 @@ function getContactRows(entity: EntityData): InfoRow[] {
   return rows;
 }
 
+/** Append a "N — name, name, name +M" contacts row (companies list their
+ * employees, tags their tagged contacts). No-op when there are none. */
+function pushContactsRow(rows: InfoRow[], contacts: ContactSummary[]): void {
+  if (contacts.length === 0) return;
+  const preview = contacts.slice(0, 3).map((c) => {
+    const first = c.firstName ?? '';
+    const last = c.lastName ?? '';
+    return `${first} ${last}`.trim() || 'Unknown';
+  });
+  const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
+  rows.push({
+    icon: <Users size={13} />,
+    label: 'Contacts',
+    value: `${contacts.length} — ${preview.join(', ')}${more}`,
+  });
+}
+
 /** Build info rows for a company entity */
 function getCompanyRows(
   entity: EntityData,
@@ -204,19 +221,7 @@ function getCompanyRows(
   pushRow(rows, <Briefcase size={13} />, 'Sector', getProp(entity, 'sector'));
   pushRow(rows, <Globe size={13} />, 'Domain', getProp(entity, 'domain'));
   pushRow(rows, <Globe size={13} />, 'Website', getProp(entity, 'website'));
-  if (contacts.length > 0) {
-    const preview = contacts.slice(0, 3).map((c) => {
-      const first = c.firstName ?? '';
-      const last = c.lastName ?? '';
-      return `${first} ${last}`.trim() || 'Unknown';
-    });
-    const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
-    rows.push({
-      icon: <Users size={13} />,
-      label: 'Contacts',
-      value: `${contacts.length} — ${preview.join(', ')}${more}`,
-    });
-  }
+  pushContactsRow(rows, contacts);
   return rows;
 }
 
@@ -229,19 +234,7 @@ function getTagRows(entity: EntityData, contacts: ContactSummary[]): InfoRow[] {
     'Description',
     getProp(entity, 'description')
   );
-  if (contacts.length > 0) {
-    const preview = contacts.slice(0, 3).map((c) => {
-      const first = c.firstName ?? '';
-      const last = c.lastName ?? '';
-      return `${first} ${last}`.trim() || 'Unknown';
-    });
-    const more = contacts.length > 3 ? ` +${contacts.length - 3}` : '';
-    rows.push({
-      icon: <Users size={13} />,
-      label: 'Contacts',
-      value: `${contacts.length} — ${preview.join(', ')}${more}`,
-    });
-  }
+  pushContactsRow(rows, contacts);
   return rows;
 }
 

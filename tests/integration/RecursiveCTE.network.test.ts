@@ -115,6 +115,57 @@ describe('RecursiveCTE - Network Traversal Performance Optimization', () => {
   }
 
   describe('1. Basic Functionality Tests (10 tests)', () => {
+    it('traverses incoming edges: expanding a Company finds its employees', async () => {
+      // works_at is stored contact→company; the graph "expand company" flow
+      // queries the network FROM the company, so traversal must be
+      // bidirectional or company expansion returns nothing.
+      const contact = await createTestEntity('Contact', 'Jane Employee');
+      const company = await createTestEntity('Company', 'Acme AG', {
+        name: 'Acme AG',
+      });
+      const formerCompany = await createTestEntity('Company', 'OldCorp SA', {
+        name: 'OldCorp SA',
+      });
+
+      await createTestRelation(contact, company, 'works_at', {
+        title: 'CTO',
+        is_current: true,
+      });
+      await createTestRelation(contact, formerCompany, 'works_at', {
+        title: 'Engineer',
+        is_current: false,
+        end_date: '2024-01-31',
+      });
+
+      const result = await relationshipService.getEntityNetwork(company.id, 1);
+
+      expect(result.success).toBe(true);
+      const nodes = result.data!.nodes;
+      expect(nodes.some((n) => n.entity.id === contact.id)).toBe(true);
+
+      const edge = result.data!.edges.find(
+        (e: any) => e.relationType === 'works_at'
+      ) as any;
+      expect(edge).toBeDefined();
+      // Original orientation preserved: contact → company
+      expect(edge.from).toBe(contact.id);
+      expect(edge.to).toBe(company.id);
+      // Employment currency derived from properties JSON
+      expect(edge.isCurrent).toBe(true);
+
+      // And from the former company, the edge reports former employment
+      const formerResult = await relationshipService.getEntityNetwork(
+        formerCompany.id,
+        1
+      );
+      const formerEdge = formerResult.data!.edges.find(
+        (e: any) => e.relationType === 'works_at'
+      ) as any;
+      expect(formerEdge.from).toBe(contact.id);
+      expect(formerEdge.to).toBe(formerCompany.id);
+      expect(formerEdge.isCurrent).toBe(false);
+    });
+
     it('should return single-level network (depth 1)', async () => {
       // A -> B, A -> C
       const entityA = await createTestEntity('Contact', 'Person A');

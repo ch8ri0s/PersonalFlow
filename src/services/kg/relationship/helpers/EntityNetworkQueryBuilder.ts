@@ -52,19 +52,33 @@ function buildBasePart(): string {
 
         UNION ALL
 
-        -- Recursive case: traverse relationships
+        -- Recursive case: traverse relationships in BOTH directions.
+        -- Directed relations are stored one way (works_at: contact→company,
+        -- tagged_with: contact→tag), so expanding a Company or Tag node must
+        -- follow incoming edges too. The doubled UNION ALL subquery lets each
+        -- arm use its own index (from_entity_id / to_entity_id) instead of an
+        -- OR join that would defeat both. The original edge orientation
+        -- (from_entity_id/to_entity_id) is preserved for consumers.
         SELECT
-          r.to_entity_id as entity_id,
+          r.neighbor_id as entity_id,
           n.depth + 1 as depth,
-          json_insert(n.path, '$[#]', r.to_entity_id) as path,
+          json_insert(n.path, '$[#]', r.neighbor_id) as path,
           r.relation_type,
           r.from_entity_id,
           r.to_entity_id,
           r.properties as relation_properties,
           r.is_current as relation_is_current
         FROM network n
-        JOIN relations r ON r.from_entity_id = n.entity_id
-        JOIN entities e ON e.id = r.to_entity_id
+        JOIN (
+          SELECT from_entity_id AS anchor_id, to_entity_id AS neighbor_id,
+                 relation_type, properties, is_current, from_entity_id, to_entity_id
+          FROM relations
+          UNION ALL
+          SELECT to_entity_id AS anchor_id, from_entity_id AS neighbor_id,
+                 relation_type, properties, is_current, from_entity_id, to_entity_id
+          FROM relations
+        ) r ON r.anchor_id = n.entity_id
+        JOIN entities e ON e.id = r.neighbor_id
         WHERE
           n.depth < ?
           AND r.is_current = 1
@@ -72,7 +86,7 @@ function buildBasePart(): string {
           -- Cycle detection: prevent revisiting nodes in the current path
           AND NOT EXISTS (
             SELECT 1 FROM json_each(n.path)
-            WHERE value = r.to_entity_id
+            WHERE value = r.neighbor_id
           )
     `;
 }

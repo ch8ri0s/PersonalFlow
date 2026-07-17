@@ -12,12 +12,16 @@
  * carries the DMA scope, so `/v2/me` and friends would fail. Snapshot
  * pulls arrive in Story 59.2.
  */
-import * as crypto from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../services/kg/EntityService.types';
 import type { PluginContext } from '../../core/types';
-import type { OAuthTokens } from '../services/LinkedInApiHelpers';
+import {
+  runPkceLoopbackFlow,
+  retrieveOAuthStateSetting,
+  deleteOAuthStateSetting,
+  exchangePkceCodeForTokens,
+} from '../services/pkceOAuthHelpers';
 import {
   storeDmaTokensInKeychain,
   deleteDmaTokensFromKeychain,
@@ -50,12 +54,11 @@ export interface DmaOAuthConfig {
   token_url: string;
 }
 
-interface DmaOAuthState {
-  integration_id: string;
-  code_verifier?: string;
-  initiated_at: Date;
-  expires_at: Date;
-}
+/**
+ * Settings key prefix for DMA OAuth state — distinct from the extension
+ * identity's 'oauth_state_' prefix so the two flows never collide.
+ */
+const DMA_OAUTH_STATE_KEY_PREFIX = 'dma_oauth_state_';
 
 export interface DmaConsentStatus {
   granted: boolean;
@@ -137,47 +140,21 @@ export class LinkedInDmaService {
 
       const config = await this.getDmaOAuthConfig();
       const integration = await this.createDmaIntegrationEntity(config);
-      const state = this.generateSecureToken();
-      const codeVerifier = this.generateCodeVerifier();
-      const codeChallenge = await this.generateCodeChallenge(codeVerifier);
 
-      await this.storeOAuthState(state, {
+      const { auth_url, state } = await runPkceLoopbackFlow({
+        ctx: this.ctx,
+        config,
         integration_id: integration.id,
-        code_verifier: codeVerifier,
-        initiated_at: new Date(),
-        expires_at: new Date(Date.now() + 10 * 60 * 1000),
+        state_key_prefix: DMA_OAUTH_STATE_KEY_PREFIX,
+        callback_error_label: 'DMA OAuth callback error:',
+        open_log_message:
+          'LinkedIn DMA OAuth URL opened in system browser (RFC 8252)',
+        onCallback: (code, cbState) => this.handleDmaCallback(code, cbState),
       });
-
-      const redirectUri = await this.ctx.oauth.startLoopbackServer({
-        port: 0,
-        host: '127.0.0.1',
-      });
-
-      this.ctx.oauth.registerCallback(state, async (callbackData) => {
-        if (callbackData.error) {
-          logger.error('DMA OAuth callback error:', {
-            error: callbackData.error,
-            description: callbackData.error_description,
-          });
-          return;
-        }
-        await this.handleDmaCallback(callbackData.code, callbackData.state);
-      });
-
-      const rfc8252Config = { ...config, redirect_uri: redirectUri };
-      const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
-      await this.ctx.electron.openExternalUrl(authUrl);
-      logger.info(
-        'LinkedIn DMA OAuth URL opened in system browser (RFC 8252)',
-        {
-          authUrl: authUrl.substring(0, 100) + '...',
-          redirectUri,
-        }
-      );
 
       return {
         success: true,
-        data: { auth_url: authUrl, state, integration_id: integration.id },
+        data: { auth_url, state, integration_id: integration.id },
       };
     } catch (error) {
       logger.error('LinkedIn DMA OAuth flow start error:', {
@@ -203,7 +180,11 @@ export class LinkedInDmaService {
     }>
   > {
     try {
-      const stateData = await this.retrieveOAuthState(state);
+      const stateData = await retrieveOAuthStateSetting(
+        this.ctx.settingsService,
+        DMA_OAUTH_STATE_KEY_PREFIX,
+        state
+      );
       if (!stateData) throw new Error('Invalid or expired DMA OAuth state');
 
       const integration = await this.ctx.entityService.getEntity(
@@ -213,11 +194,12 @@ export class LinkedInDmaService {
         throw new Error('DMA integration not found');
 
       const config = await this.getDmaOAuthConfig();
-      const tokens = await this.exchangeCodeForTokens(
+      const tokens = await exchangePkceCodeForTokens({
         code,
         config,
-        stateData.code_verifier
-      );
+        code_verifier: stateData.code_verifier,
+        error_prefix: 'DMA token exchange failed',
+      });
 
       await storeDmaTokensInKeychain(
         stateData.integration_id,
@@ -235,7 +217,11 @@ export class LinkedInDmaService {
       await createDmaConsentEntity(this.ctx.entityService, {
         grantedScopes: config.scopes,
       });
-      await this.deleteOAuthState(state);
+      await deleteOAuthStateSetting(
+        this.ctx.settingsService,
+        DMA_OAUTH_STATE_KEY_PREFIX,
+        state
+      );
 
       return {
         success: true,
@@ -383,99 +369,5 @@ export class LinkedInDmaService {
     if (!result.success || !result.data)
       throw new Error('Failed to create DMA integration entity');
     return result.data;
-  }
-
-  private async storeOAuthState(
-    state: string,
-    data: DmaOAuthState
-  ): Promise<void> {
-    await this.ctx.settingsService.setSetting({
-      key: `dma_oauth_state_${state}`,
-      value: data,
-    });
-  }
-
-  private async retrieveOAuthState(
-    state: string
-  ): Promise<DmaOAuthState | null> {
-    const result = await this.ctx.settingsService.getSetting(
-      `dma_oauth_state_${state}`
-    );
-    if (!result.success || !result.data) return null;
-    const stateData = result.data as DmaOAuthState;
-    if (new Date() > new Date(stateData.expires_at)) return null;
-    return stateData;
-  }
-
-  private async deleteOAuthState(state: string): Promise<void> {
-    await this.ctx.settingsService.deleteSetting(`dma_oauth_state_${state}`);
-  }
-
-  private generateSecureToken(): string {
-    return crypto.randomBytes(32).toString('base64url');
-  }
-
-  private generateCodeVerifier(): string {
-    return crypto.randomBytes(64).toString('base64url');
-  }
-
-  private async generateCodeChallenge(verifier: string): Promise<string> {
-    return crypto.createHash('sha256').update(verifier).digest('base64url');
-  }
-
-  private buildAuthUrl(
-    config: DmaOAuthConfig,
-    state: string,
-    codeChallenge: string
-  ): string {
-    return `${config.auth_url}?${new URLSearchParams({
-      response_type: 'code',
-      client_id: config.client_id,
-      redirect_uri: config.redirect_uri,
-      state,
-      scope: config.scopes.join(' '),
-      code_challenge: codeChallenge,
-      code_challenge_method: 'S256',
-    }).toString()}`;
-  }
-
-  private async exchangeCodeForTokens(
-    code: string,
-    config: DmaOAuthConfig,
-    codeVerifier?: string
-  ): Promise<OAuthTokens> {
-    const params = new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      client_id: config.client_id,
-      redirect_uri: config.redirect_uri,
-    });
-
-    if (codeVerifier) {
-      params.append('code_verifier', codeVerifier);
-    } else {
-      throw new Error('PKCE code_verifier is required (RFC 8252)');
-    }
-
-    const response = await fetch(config.token_url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`DMA token exchange failed: ${error}`);
-    }
-
-    const tokens = await response.json();
-
-    return {
-      access_token: tokens.access_token,
-      token_type: 'Bearer',
-      expires_in: tokens.expires_in || 5184000,
-      expires_at: new Date(Date.now() + (tokens.expires_in || 5184000) * 1000),
-      scope: tokens.scope,
-    };
   }
 }

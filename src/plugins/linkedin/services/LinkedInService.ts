@@ -4,7 +4,6 @@
  * Handles OAuth2 authentication and LinkedIn API interactions
  * Stores all OAuth data as KG entities (Integration, Setting, Consent)
  */
-import * as crypto from 'node:crypto';
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { Entity } from '../../../services/kg/EntityService.types';
@@ -19,6 +18,12 @@ import {
   getValidAccessToken,
 } from './LinkedInApiHelpers';
 import type { OAuthTokens } from './LinkedInApiHelpers';
+import {
+  runPkceLoopbackFlow,
+  retrieveOAuthStateSetting,
+  deleteOAuthStateSetting,
+  exchangePkceCodeForTokens,
+} from './pkceOAuthHelpers';
 
 export interface OAuthConfig {
   provider: 'linkedin';
@@ -34,12 +39,8 @@ export interface OAuthConfig {
 // re-exported here for backward compatibility — see the import above.
 export type { OAuthTokens };
 
-interface OAuthState {
-  integration_id: string;
-  code_verifier?: string;
-  initiated_at: Date;
-  expires_at: Date;
-}
+/** Settings key prefix for this identity's OAuth state (distinct from DMA's). */
+const OAUTH_STATE_KEY_PREFIX = 'oauth_state_';
 
 export class LinkedInService {
   private readonly ctx: PluginContext;
@@ -69,44 +70,21 @@ export class LinkedInService {
     try {
       const config = await this.getOAuthConfig();
       const integration = await this.createIntegrationEntity(config);
-      const state = this.generateSecureToken();
-      const codeVerifier = this.generateCodeVerifier();
-      const codeChallenge = await this.generateCodeChallenge(codeVerifier);
 
-      await this.storeOAuthState(state, {
+      const { auth_url, state } = await runPkceLoopbackFlow({
+        ctx: this.ctx,
+        config,
         integration_id: integration.id,
-        code_verifier: codeVerifier,
-        initiated_at: new Date(),
-        expires_at: new Date(Date.now() + 10 * 60 * 1000),
-      });
-
-      const redirectUri = await this.ctx.oauth.startLoopbackServer({
-        port: 0,
-        host: '127.0.0.1',
-      });
-
-      this.ctx.oauth.registerCallback(state, async (callbackData) => {
-        if (callbackData.error) {
-          logger.error('OAuth callback error:', {
-            error: callbackData.error,
-            description: callbackData.error_description,
-          });
-          return;
-        }
-        await this.handleCallback(callbackData.code, callbackData.state);
-      });
-
-      const rfc8252Config = { ...config, redirect_uri: redirectUri };
-      const authUrl = this.buildAuthUrl(rfc8252Config, state, codeChallenge);
-      await this.ctx.electron.openExternalUrl(authUrl);
-      logger.info('LinkedIn OAuth URL opened in system browser (RFC 8252)', {
-        authUrl: authUrl.substring(0, 100) + '...',
-        redirectUri,
+        state_key_prefix: OAUTH_STATE_KEY_PREFIX,
+        callback_error_label: 'OAuth callback error:',
+        open_log_message:
+          'LinkedIn OAuth URL opened in system browser (RFC 8252)',
+        onCallback: (code, cbState) => this.handleCallback(code, cbState),
       });
 
       return {
         success: true,
-        data: { auth_url: authUrl, state, integration_id: integration.id },
+        data: { auth_url, state, integration_id: integration.id },
       };
     } catch (error) {
       logger.error('LinkedIn OAuth flow start error:', {
@@ -132,7 +110,11 @@ export class LinkedInService {
     }>
   > {
     try {
-      const stateData = await this.retrieveOAuthState(state);
+      const stateData = await retrieveOAuthStateSetting(
+        this.ctx.settingsService,
+        OAUTH_STATE_KEY_PREFIX,
+        state
+      );
       if (!stateData) throw new Error('Invalid or expired OAuth state');
 
       const integration = await this.ctx.entityService.getEntity(
@@ -142,11 +124,12 @@ export class LinkedInService {
         throw new Error('Integration not found');
 
       const config = await this.getOAuthConfig();
-      const tokens = await this.exchangeCodeForTokens(
+      const tokens = await exchangePkceCodeForTokens({
         code,
         config,
-        stateData.code_verifier
-      );
+        code_verifier: stateData.code_verifier,
+        error_prefix: 'Token exchange failed',
+      });
 
       await storeTokensInKeychain(
         stateData.integration_id,
@@ -163,7 +146,11 @@ export class LinkedInService {
       });
 
       await this.createConsentEntity(config.scopes);
-      await this.deleteOAuthState(state);
+      await deleteOAuthStateSetting(
+        this.ctx.settingsService,
+        OAUTH_STATE_KEY_PREFIX,
+        state
+      );
 
       return {
         success: true,
@@ -356,98 +343,6 @@ export class LinkedInService {
     if (!result.success || !result.data)
       throw new Error('Failed to create integration entity');
     return result.data;
-  }
-
-  private async storeOAuthState(
-    state: string,
-    data: OAuthState
-  ): Promise<void> {
-    await this.ctx.settingsService.setSetting({
-      key: `oauth_state_${state}`,
-      value: data,
-    });
-  }
-
-  private async retrieveOAuthState(state: string): Promise<OAuthState | null> {
-    const result = await this.ctx.settingsService.getSetting(
-      `oauth_state_${state}`
-    );
-    if (!result.success || !result.data) return null;
-    const stateData = result.data as OAuthState;
-    if (new Date() > new Date(stateData.expires_at)) return null;
-    return stateData;
-  }
-
-  private async deleteOAuthState(state: string): Promise<void> {
-    await this.ctx.settingsService.deleteSetting(`oauth_state_${state}`);
-  }
-
-  private generateSecureToken(): string {
-    return crypto.randomBytes(32).toString('base64url');
-  }
-
-  private generateCodeVerifier(): string {
-    return crypto.randomBytes(64).toString('base64url');
-  }
-
-  private async generateCodeChallenge(verifier: string): Promise<string> {
-    return crypto.createHash('sha256').update(verifier).digest('base64url');
-  }
-
-  private buildAuthUrl(
-    config: OAuthConfig,
-    state: string,
-    codeChallenge: string
-  ): string {
-    return `${config.auth_url}?${new URLSearchParams({
-      response_type: 'code',
-      client_id: config.client_id,
-      redirect_uri: config.redirect_uri,
-      state,
-      scope: config.scopes.join(' '),
-      code_challenge: codeChallenge,
-      code_challenge_method: 'S256',
-    }).toString()}`;
-  }
-
-  private async exchangeCodeForTokens(
-    code: string,
-    config: OAuthConfig,
-    codeVerifier?: string
-  ): Promise<OAuthTokens> {
-    const params = new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      client_id: config.client_id,
-      redirect_uri: config.redirect_uri,
-    });
-
-    if (codeVerifier) {
-      params.append('code_verifier', codeVerifier);
-    } else {
-      throw new Error('PKCE code_verifier is required (RFC 8252)');
-    }
-
-    const response = await fetch(config.token_url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: params.toString(),
-    });
-
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Token exchange failed: ${error}`);
-    }
-
-    const tokens = await response.json();
-
-    return {
-      access_token: tokens.access_token,
-      token_type: 'Bearer',
-      expires_in: tokens.expires_in || 5184000,
-      expires_at: new Date(Date.now() + (tokens.expires_in || 5184000) * 1000),
-      scope: tokens.scope,
-    };
   }
 
   private async getUserInfo(accessToken: string): Promise<{

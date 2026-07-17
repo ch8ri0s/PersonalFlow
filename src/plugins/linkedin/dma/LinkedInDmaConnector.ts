@@ -62,33 +62,10 @@ export class LinkedInDmaConnector extends BaseDataConnector {
   async authenticate(
     _credentials: Record<string, string>
   ): Promise<ServiceResult<AuthState>> {
-    try {
-      const result = await this.dmaService.startDmaOAuthFlow();
-      if (!result.success || !result.data) {
-        return {
-          success: false,
-          error: result.error || 'DMA OAuth flow failed',
-        };
-      }
-
-      return {
-        success: true,
-        data: {
-          authenticated: false, // Not fully authenticated until callback completes
-          metadata: {
-            auth_url: result.data.auth_url,
-            state: result.data.state,
-            integration_id: result.data.integration_id,
-          },
-        },
-      };
-    } catch (error) {
-      this.logError(error as Error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Authentication failed',
-      };
-    }
+    return this.authenticateViaOAuthStart(
+      () => this.dmaService.startDmaOAuthFlow(),
+      'DMA OAuth flow failed'
+    );
   }
 
   async isAuthenticated(_integrationId: string): Promise<boolean> {

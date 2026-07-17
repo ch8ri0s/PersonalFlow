@@ -236,14 +236,46 @@ export async function routeSingleCapture(
     return routeMatchedUpdate(match.id, contact_data, deps);
   }
 
-  // No match (or no URL to match on) — create. Under 'check', still request
-  // check_only so a non-URL duplicate (email/phone) short-circuits without
-  // persisting (AC3); the create actually goes through in every other mode.
+  // No match (or no URL to match on) — create. Under 'check', run the
+  // duplicate DRY-RUN first so a non-URL duplicate (email/phone)
+  // short-circuits without persisting (AC3). The workflow's `check_only`
+  // never persists anything — not even when the check comes back clean —
+  // so a clean dry-run MUST be followed by a real create: without it every
+  // fresh capture returned `{is_new:false, duplicates_found:[]}` and the
+  // extension popup rendered "Save failed".
+  if (duplicate_handling === 'check') {
+    const checkResult = await deps.createContact({
+      contact_data: normalizedContactData,
+      auto_deduplicate: true,
+      skip_deduplication: false,
+      check_only: true,
+      create_relations: true,
+    });
+    const foundDuplicates =
+      ((checkResult.data as any)?.duplicates_found?.length ?? 0) > 0;
+    if (
+      !checkResult.success ||
+      foundDuplicates ||
+      (checkResult.data as any)?.contact
+    ) {
+      // error, duplicates to review, or an auto-merge short-circuit —
+      // report it as-is.
+      return mapCreateResultToOutcome(checkResult);
+    }
+    // Clean check — create for real, skipping the dedup that just ran.
+    const created = await deps.createContact({
+      contact_data: normalizedContactData,
+      auto_deduplicate: false,
+      skip_deduplication: true,
+      create_relations: true,
+    });
+    return mapCreateResultToOutcome(created);
+  }
+
   const result = await deps.createContact({
     contact_data: normalizedContactData,
-    auto_deduplicate: duplicate_handling === 'check',
+    auto_deduplicate: false,
     skip_deduplication: false,
-    check_only: duplicate_handling === 'check',
     create_relations: true,
   });
   return mapCreateResultToOutcome(result);

@@ -53,9 +53,14 @@ describe('TransactionManager - Retry Logic', () => {
   beforeEach(() => {
     mockDb = new MockDatabaseService();
     transactionManager = new TransactionManager(mockDb as any);
+    // Fake timers so the real exponential backoff sleeps
+    // (Math.pow(2, attempts) * 100 ms) never elapse in wall-clock time.
+    // Each retrying call drains them via vi.runAllTimersAsync().
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -75,7 +80,9 @@ describe('TransactionManager - Retry Logic', () => {
       mockDb.commit.mockImplementation(() => {});
       mockDb.rollback.mockImplementation(() => {});
 
-      const result = await transactionManager.withTransaction(mockOperation);
+      const resultPromise = transactionManager.withTransaction(mockOperation);
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
 
       expect(result).toEqual({ success: true, data: 'result' });
       expect(attemptCount).toBe(2); // First failed, second succeeded
@@ -98,7 +105,9 @@ describe('TransactionManager - Retry Logic', () => {
       mockDb.commit.mockImplementation(() => {});
       mockDb.rollback.mockImplementation(() => {});
 
-      const result = await transactionManager.withTransaction(mockOperation);
+      const resultPromise = transactionManager.withTransaction(mockOperation);
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
 
       expect(result).toEqual({ success: true, data: 'result' });
       expect(attemptCount).toBe(3); // Two failures, third succeeded
@@ -127,7 +136,9 @@ describe('TransactionManager - Retry Logic', () => {
         mockDb.commit.mockImplementation(() => {});
         mockDb.rollback.mockImplementation(() => {});
 
-        const result = await transactionManager.withTransaction(mockOperation);
+        const resultPromise = transactionManager.withTransaction(mockOperation);
+        await vi.runAllTimersAsync();
+        const result = await resultPromise;
 
         expect(result).toEqual({ success: true, code: error.code });
         expect(attemptCount).toBe(2);
@@ -144,12 +155,20 @@ describe('TransactionManager - Retry Logic', () => {
       mockDb.beginTransaction.mockImplementation(() => {});
       mockDb.rollback.mockImplementation(() => {});
 
-      await expect(
-        transactionManager.withTransaction(mockOperation)
-      ).rejects.toThrow(DatabaseError);
-      await expect(
-        transactionManager.withTransaction(mockOperation)
-      ).rejects.toThrow(/Transaction failed after 3 attempts/);
+      // Attach the rejection expectation BEFORE draining timers so the
+      // promise never rejects without a handler (avoids unhandled-rejection
+      // noise while vi.runAllTimersAsync fires the backoff timers).
+      const p1 = transactionManager.withTransaction(mockOperation);
+      const a1 = expect(p1).rejects.toThrow(DatabaseError);
+      await vi.runAllTimersAsync();
+      await a1;
+
+      const p2 = transactionManager.withTransaction(mockOperation);
+      const a2 = expect(p2).rejects.toThrow(
+        /Transaction failed after 3 attempts/
+      );
+      await vi.runAllTimersAsync();
+      await a2;
     });
 
     it('should include attempts, code, and originalError in DatabaseError.details', async () => {
@@ -160,9 +179,19 @@ describe('TransactionManager - Retry Logic', () => {
       mockDb.beginTransaction.mockImplementation(() => {});
       mockDb.rollback.mockImplementation(() => {});
 
+      // Capture the rejection synchronously so it has a handler while the
+      // backoff timers drain (no unhandled-rejection noise).
+      const caught = transactionManager
+        .withTransaction(mockOperation)
+        .then(() => undefined)
+        .catch((e: unknown) => e);
+      await vi.runAllTimersAsync();
+      const settled = await caught;
       try {
-        await transactionManager.withTransaction(mockOperation);
-        expect.fail('Should have thrown DatabaseError');
+        if (settled === undefined) {
+          expect.fail('Should have thrown DatabaseError');
+        }
+        throw settled;
       } catch (error) {
         expect(error).toBeInstanceOf(DatabaseError);
         const dbError = error as DatabaseError;
@@ -242,9 +271,11 @@ describe('TransactionManager - Retry Logic', () => {
       mockDb.commit.mockImplementation(() => {});
       mockDb.rollback.mockImplementation(() => {});
 
-      const result = await transactionManager.withTransaction(mockOperation, {
+      const resultPromise = transactionManager.withTransaction(mockOperation, {
         maxRetries: 5,
       });
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
 
       expect(result).toEqual({ success: true, attempts: 5 });
       expect(attemptCount).toBe(5);
@@ -288,46 +319,45 @@ describe('TransactionManager - Retry Logic', () => {
       });
 
       // Should still complete despite rollback logging error
-      const result = await transactionManager.withTransaction(mockOperation);
+      const resultPromise = transactionManager.withTransaction(mockOperation);
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
       expect(result).toEqual({ success: true });
       expect(attemptCount).toBe(2);
     });
   });
 
   describe('Test Group 5: Exponential Backoff Timing', () => {
-    it('should use exponential backoff timing (100ms, 200ms, 400ms)', async () => {
-      const backoffTimes: number[] = [];
-      let lastTime = Date.now();
-      let attemptCount = 0;
+    it('schedules exponential backoff delays (Math.pow(2, attempts) * 100 ms)', async () => {
+      // Assert the SCHEDULED backoff delays under fake timers rather than
+      // measuring wall-clock deltas (flaky under load). This stays
+      // mutant-killable: changing the base (100) or multiplier (2) in
+      // TransactionManager changes these exact values.
+      const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
 
       const mockOperation = vi.fn(async () => {
-        attemptCount++;
-        const currentTime = Date.now();
-
-        // Record timing for 2nd and 3rd attempts (after backoff)
-        if (attemptCount > 1) {
-          backoffTimes.push(currentTime - lastTime);
-        }
-
-        lastTime = currentTime;
         throw RETRYABLE_ERRORS.SQLITE_BUSY;
       });
 
       mockDb.beginTransaction.mockImplementation(() => {});
       mockDb.rollback.mockImplementation(() => {});
 
-      try {
-        await transactionManager.withTransaction(mockOperation);
-      } catch {
-        // Expected to fail after max retries
-      }
+      const failingPromise = transactionManager.withTransaction(mockOperation);
+      const assertion = expect(failingPromise).rejects.toThrow(DatabaseError);
+      await vi.runAllTimersAsync();
+      await assertion;
 
-      // Verify exponential backoff exists (allowing timing tolerance for test overhead)
-      expect(backoffTimes.length).toBe(2); // 2 retries after first failure
-      expect(backoffTimes[0]).toBeGreaterThanOrEqual(90); // ~100ms backoff
-      expect(backoffTimes[0]).toBeLessThanOrEqual(300); // Allow overhead
-      expect(backoffTimes[1]).toBeGreaterThanOrEqual(180); // ~200ms backoff
-      expect(backoffTimes[1]).toBeLessThanOrEqual(500); // Allow extra overhead for rollback/setup
+      // Backoff scheduled between the 3 attempts:
+      //   after failure 1 (attempts=1): 2^1 * 100 = 200 ms
+      //   after failure 2 (attempts=2): 2^2 * 100 = 400 ms
+      // (No backoff after failure 3 — max retries reached.)
+      const backoffDelays = setTimeoutSpy.mock.calls
+        .map((call) => call[1])
+        .filter(
+          (delay): delay is number => typeof delay === 'number' && delay > 0
+        );
+
+      expect(backoffDelays).toEqual([200, 400]);
     });
   });
 });

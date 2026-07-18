@@ -147,6 +147,19 @@ export class AppleContactsPlugin implements Plugin {
             });
             return { success: false };
           }
+          // Project rule: mutations must broadcast. The engine writes
+          // contacts through AppleLocalStore (bypassing dataService.query),
+          // so open renderer views stay stale without an explicit kg:change.
+          // One broadcast per sync pass is sufficient -- the renderer clears
+          // the whole 'contact' type-level cache on any kg:change (mirrors
+          // the calendar plugin's buildSyncTrigger).
+          if (summary.applied > 0) {
+            await ctx.electron.sendToRenderer('kg:change', {
+              entityType: 'contact',
+              operation: 'updated',
+              entityId: 'apple-sync',
+            });
+          }
           return {
             success: true,
             data: { total: summary.applied + summary.conflicts },

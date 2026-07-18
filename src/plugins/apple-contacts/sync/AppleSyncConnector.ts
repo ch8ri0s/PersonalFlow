@@ -144,23 +144,33 @@ function resolveContactId(event: AppleChangeHistoryEvent): string | null {
 /**
  * Translate one 53.4 typed event into a `ConnectorEvent`, or `null` for an
  * event the caller handles separately (`dropEverything`/`group`, AC2) or a
- * delete/malformed event with no usable ident to key on (dropped, never
- * thrown -- the native bridge is untrusted input).
+ * malformed event with no usable ident to key on (dropped, never thrown --
+ * the native bridge is untrusted input).
  */
 function translateEvent(event: AppleChangeHistoryEvent): ConnectorEvent | null {
   if (event.type === 'dropEverything' || event.type === 'group') return null;
 
-  if (event.type === 'delete' || event.contact === null) {
-    // Identifier-only tombstone (AC2). A null-contact add/update is treated
-    // the same way (defensive: never deref a null contact -- 53.3 PATCH-E
-    // precedent) rather than thrown.
-    const contactId = resolveContactId(event);
-    if (!contactId) return null;
+  const contactId = resolveContactId(event);
+  if (!contactId) return null;
+
+  if (event.type === 'delete') {
+    // Identifier-only tombstone (AC2).
     return { kind: 'deleted', ident: contactId };
   }
 
-  const contactId = resolveContactId(event);
-  if (!contactId) return null;
+  if (event.contact === null) {
+    // An add/update whose fetched contact is null is a transient Swift-side
+    // fetch miss, NOT a deletion -- translating it into a tombstone (the
+    // pre-hardening behavior) destroyed a live contact's source record.
+    // Emit the created/updated event WITHOUT a payload instead: the engine's
+    // connector-contract guard (`SyncEngine.guardedDecision`) fails exactly
+    // that item, holds the cursor (`newToken` stays undefined), and retries
+    // it on the next run -- per-item failure isolation, no data loss.
+    return {
+      kind: event.type === 'add' ? 'created' : 'updated',
+      ident: contactId,
+    };
+  }
   const payload = appleContactToRawRecord(
     contactId,
     event.container_id,

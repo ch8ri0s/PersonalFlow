@@ -277,7 +277,9 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
         return globalThis.kg.invoke('macContacts:getStatus', {});
       }
 
-      return globalThis.kg.invoke(`${serviceId}:refresh`);
+      // The refresh schemas are `.strict()` empty objects — invoking with no
+      // payload fails Zod validation, so always pass `{}`.
+      return globalThis.kg.invoke(`${serviceId}:refresh`, {});
     },
     []
   );

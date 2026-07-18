@@ -328,3 +328,27 @@
   spec: tests/e2e/graph-interactions.spec.ts
   added: 2026-07-16
   last_verified: null
+
+- id: settings-calendar-integration
+  title: Calendar integration card connects and refreshes from settings
+  area: settings
+  priority: 2
+  steps:
+    - Open Settings > Integrations
+    - Assert calendar card renders (disconnected state with connect button)
+    - With a connected account, open the calendar detail dialog
+    - Click Refresh and assert the refresh IPC call succeeds
+  spec: tests/e2e/settings/settings-integrations-calendar.spec.ts
+  added: 2026-07-18
+
+- id: settings-apple-contacts-sync-panel
+  title: Apple Contacts detail dialog exposes the sync panel controls
+  area: settings
+  priority: 2
+  steps:
+    - Open Settings > Integrations (darwin)
+    - Open the Apple Contacts detail dialog from the connected card
+    - Assert sync-all button and auto-sync toggle render
+    - Toggle auto-sync and assert the switch state changes
+  spec: tests/e2e/settings/settings-integrations-apple-contacts.spec.ts
+  added: 2026-07-18

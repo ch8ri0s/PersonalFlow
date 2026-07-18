@@ -105,6 +105,7 @@ vi.mock('../../../../src/plugins/calendar/handlers/calendarHandlers', () => ({
 }));
 
 import { CalendarPlugin } from '../../../../src/plugins/calendar/index';
+import { registerCalendarHandlers } from '../../../../src/plugins/calendar/handlers/calendarHandlers';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
 const CALENDAR_CHANNELS = [
@@ -278,6 +279,30 @@ describe('CalendarPlugin', () => {
 
       expect(stopFn).toHaveBeenCalledTimes(1);
       expect(plugin.scheduler).toBeNull();
+    });
+  });
+
+  describe('handler services adapter', () => {
+    it('wires broadcastKgChange to ctx.electron.sendToRenderer("kg:change")', async () => {
+      const plugin = new CalendarPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      const services = vi.mocked(registerCalendarHandlers).mock.calls[0][1];
+      expect(services.broadcastKgChange).toBeTypeOf('function');
+
+      await services.broadcastKgChange?.({
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'calendar-sync',
+      });
+
+      expect(ctx.electron.sendToRenderer).toHaveBeenCalledWith('kg:change', {
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'calendar-sync',
+      });
     });
   });
 

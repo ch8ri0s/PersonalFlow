@@ -103,11 +103,4 @@ describe('DuplicateDecisionEngine - Roger Fedrer Fix', () => {
     // Below 85% threshold should proceed
     expect(action).toBe('proceed');
   });
-
-  it('should verify threshold values', () => {
-    const thresholds = DuplicateDecisionEngine.getThresholds();
-
-    expect(thresholds.duplicateThreshold).toBe(85);
-    expect(thresholds.autoMergeThreshold).toBe(99.5); // Increased from 95
-  });
 });

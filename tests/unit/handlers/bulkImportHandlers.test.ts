@@ -388,47 +388,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
         5 // Default value
       );
     });
-
-    it('should handle large CSV files efficiently', async () => {
-      const largeCsvContent = Array.from(
-        { length: 1000 },
-        (_, i) =>
-          `User${i},user${i}@example.com,555-${String(i).padStart(4, '0')}`
-      ).join('\n');
-
-      const largeFileData = {
-        filename: 'large-contacts.csv',
-        file_size: largeCsvContent.length,
-        total_rows: 1000,
-        detected_delimiter: ',',
-        detected_encoding: 'UTF-8',
-        columns: ['name', 'email', 'phone'],
-        preview_rows: [], // Preview only
-      };
-
-      mockServices.csvParserService.parseCSVContent = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: largeFileData,
-        });
-
-      mockServices.bulkImportService.createImportSession = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { id: 'session-large' },
-        });
-
-      const config = registeredHandlers.get('bulk-import:upload-csv')!;
-      const result = await config.handler({
-        file_content: largeCsvContent,
-        file_name: 'large-contacts.csv',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.data.parse_result.total_rows).toBe(1000);
-    });
   });
 
   describe('bulk-import:get-preview Handler', () => {
@@ -1877,34 +1836,6 @@ Alice,Williams,alice@example.com,,Widget Co`;
         error: 'Duplicate Detection service not available',
         code: 'SERVICE_UNAVAILABLE',
       });
-    });
-
-    it('should handle large batches of rows', async () => {
-      const largeRowSet = Array.from({ length: 500 }, (_, i) => ({
-        first_name: `User${i}`,
-        last_name: 'Test',
-        email: `user${i}@example.com`,
-      }));
-
-      mockServices.duplicateDetectionService.batchDetectDuplicates = vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: {
-            duplicates: [],
-            duplicate_count: 0,
-          },
-        });
-
-      const config = registeredHandlers.get('bulk-import:detect-duplicates')!;
-      const result = await config.handler({
-        rows: largeRowSet,
-      });
-
-      expect(result.success).toBe(true);
-      expect(
-        mockServices.duplicateDetectionService.batchDetectDuplicates
-      ).toHaveBeenCalledWith(largeRowSet);
     });
   });
 

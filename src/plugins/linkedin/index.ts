@@ -21,6 +21,14 @@ import { generateDedupeKey } from '../../utils/hashUtils';
 import { LinkedInDmaService } from './dma/LinkedInDmaService';
 import { LinkedInDmaConnector } from './dma/LinkedInDmaConnector';
 import { registerLinkedInDmaHandlers } from './dma/dmaHandlers';
+import { LinkedInDmaSnapshotScheduler } from './dma/LinkedInDmaSnapshotScheduler';
+import { getDmaConsent } from './dma/dmaConsent';
+import { checkDmaEligibility } from './dma/dmaGeoGate';
+// Story 59.4 — relative import precedent (LinkedInDmaService.ts, same
+// dir): plugins may construct a repository over `ctx.db` via a relative
+// import; they may not import repositories directly (ESLint boundary).
+import { LinkedInDmaSnapshotRepository } from '../../repositories/LinkedInDmaSnapshotRepository';
+import { LinkedInDmaLifecycleEventRepository } from '../../repositories/LinkedInDmaLifecycleEventRepository';
 
 const LINKEDIN_HTTP_PREFIX = '/api/linkedin/';
 
@@ -38,6 +46,11 @@ export class LinkedInPlugin implements Plugin {
    * identity — see `./dma/LinkedInDmaService.ts`. */
   private _dmaService: LinkedInDmaService | null = null;
   private _dmaConnector: LinkedInDmaConnector | null = null;
+  /** Story 59.4: cadence + consent lifecycle scheduler. `null` when
+   * `ctx.db` is unavailable (db-gated feature, mirrored from the calendar
+   * plugin's own db requirement) — the plugin still loads, just without
+   * automatic pulls. */
+  private _dmaScheduler: LinkedInDmaSnapshotScheduler | null = null;
   private registeredChannels: string[] = [];
 
   async onLoad(ctx: PluginContext): Promise<void> {
@@ -123,10 +136,54 @@ export class LinkedInPlugin implements Plugin {
     // Story 59.1: LinkedIn DMA — a SECOND, fully independent OAuth identity.
     // Zero behavioral change to the extension path above.
     this._dmaService = new LinkedInDmaService(ctx);
+
+    // Story 59.4: the cadence + consent lifecycle scheduler, db-gated like
+    // other repository-backed features (skip with a log, never throw, when
+    // ctx.db is unavailable — mirrors CalendarPlugin's requirement).
+    if (ctx.db) {
+      const dmaService = this._dmaService;
+      const snapshotRepo = new LinkedInDmaSnapshotRepository(ctx.db);
+      const lifecycleEventRepo = new LinkedInDmaLifecycleEventRepository(
+        ctx.db
+      );
+      const scheduler = new LinkedInDmaSnapshotScheduler({
+        pull: () => dmaService.pullConnectionsSnapshot({ trigger: 'scheduled' }),
+        getStatus: () => dmaService.getDmaStatus(),
+        getConsent: () => getDmaConsent(ctx.entityService),
+        checkEligibility: () => checkDmaEligibility(ctx.settingsService),
+        snapshotRepo,
+        settingsService: ctx.settingsService,
+        onRevoked: () => dmaService.handleConsentRevoked(),
+        recordLifecycleEvent: (event, detail) =>
+          lifecycleEventRepo.record(event, detail),
+      });
+      this._dmaScheduler = scheduler;
+
+      // Story 59.4 (Task 6): connect-mid-session / disconnect symmetry — a
+      // fresh OAuth connect arms the scheduler and a disconnect disarms it,
+      // without requiring an app restart either way.
+      dmaService.onDidConnect(() => {
+        void scheduler.start();
+      });
+      dmaService.onDidDisconnect(() => {
+        scheduler.stop();
+      });
+
+      // start() self-gates (disconnected/disabled -> logs and stays
+      // un-armed), mirroring CalendarAutoSyncScheduler's "not connected,
+      // not starting".
+      await scheduler.start();
+    } else {
+      logger.info(
+        'LinkedIn plugin: ctx.db unavailable, skipping DMA scheduler (db-gated feature)'
+      );
+    }
+
     const dmaChannels = registerLinkedInDmaHandlers(
       ctx.ipcFactory,
       this._dmaService,
-      ctx
+      ctx,
+      this._dmaScheduler
     );
     this.registeredChannels.push(...dmaChannels);
 
@@ -140,6 +197,10 @@ export class LinkedInPlugin implements Plugin {
 
   async onUnload(): Promise<void> {
     logger.info('LinkedIn plugin unloading...');
+
+    if (this._dmaScheduler) {
+      this._dmaScheduler.stop();
+    }
 
     if (this.context) {
       // Unregister HTTP routes
@@ -180,6 +241,7 @@ export class LinkedInPlugin implements Plugin {
     this._connector = null;
     this._dmaService = null;
     this._dmaConnector = null;
+    this._dmaScheduler = null;
     this.registeredChannels = [];
     this.context = null;
 

@@ -154,6 +154,60 @@ describe('AISuggestionRepository', () => {
     });
   });
 
+  describe('updatePayload', () => {
+    it('should replace the payload without touching status or reviewed_at (Story 59.3)', async () => {
+      const created = await repo.create({
+        suggestionType: 'job_change',
+        payload: { contact_id: 'c-1', sender_domain: 'newco.com' },
+        confidence: 0.6,
+        sourceContext: 'job_change_domain_v1',
+      });
+
+      const updated = await repo.updatePayload(created.id, {
+        contact_id: 'c-1',
+        sender_domain: 'newco.com',
+        linkedin_dma: { new_company: 'NewCo', dedup_key: 'k1' },
+      });
+
+      expect(updated).not.toBeNull();
+      expect(updated?.status).toBe('pending');
+      expect(updated?.reviewed_at).toBeNull();
+      expect(JSON.parse(updated!.payload)).toEqual({
+        contact_id: 'c-1',
+        sender_domain: 'newco.com',
+        linkedin_dma: { new_company: 'NewCo', dedup_key: 'k1' },
+      });
+
+      // Persisted — a fresh read sees the same replaced payload.
+      const reread = await repo.findById(created.id);
+      expect(JSON.parse(reread!.payload).linkedin_dma).toEqual({
+        new_company: 'NewCo',
+        dedup_key: 'k1',
+      });
+    });
+
+    it('should write no audit row (no status transition)', async () => {
+      const created = await repo.create({
+        suggestionType: 'job_change',
+        payload: { contact_id: 'c-1' },
+        confidence: 0.6,
+      });
+      const auditsBefore = await repo.getAuditHistory(created.id);
+
+      await repo.updatePayload(created.id, { contact_id: 'c-1', extra: true });
+
+      const auditsAfter = await repo.getAuditHistory(created.id);
+      expect(auditsAfter).toHaveLength(auditsBefore.length);
+    });
+
+    it('should return null for a non-existent id', async () => {
+      const result = await repo.updatePayload('non-existent-id', {
+        anything: true,
+      });
+      expect(result).toBeNull();
+    });
+  });
+
   describe('findPending', () => {
     it('should return pending suggestions sorted by confidence', async () => {
       // Create suggestions with different confidences

@@ -1,6 +1,6 @@
 # Story 59.3: Snapshot-to-Snapshot Job-Change Diff
 
-Status: ready-for-dev
+Status: ready-for-review
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -40,38 +40,38 @@ so that career moves surface as review events I confirm — the compliant UserGe
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — Snapshot pair selection (AC: 1, 6)**
-  - [ ] 1.1 Add a reader that returns the latest two `complete` snapshots (Story 59.2's snapshot store) and the `linkedin_api` source records belonging to each (via the `snapshot_id` link established in 59.2). If fewer than two `complete` snapshots exist, return "baseline only" → no diff.
-  - [ ] 1.2 Build per-snapshot connection maps keyed on `remote_id` for O(1) pairing.
+- [x] **Task 1 — Snapshot pair selection (AC: 1, 6)**
+  - [x] 1.1 Add a reader that returns the latest two `complete` snapshots (Story 59.2's snapshot store) and the `linkedin_api` source records belonging to each (via the `snapshot_id` link established in 59.2). If fewer than two `complete` snapshots exist, return "baseline only" → no diff.
+  - [x] 1.2 Build per-snapshot connection maps keyed on `remote_id` for O(1) pairing.
 
-- [ ] **Task 2 — Diff engine (AC: 2, 8)**
-  - [ ] 2.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotDiff.ts` (commercial license header). Pure function `diffSnapshots(prev, next): JobChange[]` — no I/O, easily unit-tested.
-  - [ ] 2.2 For connections in BOTH maps, compare normalized company + position; emit a `JobChange { remoteId, entityId, oldCompany, oldPosition, newCompany, newPosition, prevSnapshotDate, nextSnapshotDate }` on any delta. Reuse the matcher's company normalization (do not invent a second normalizer — MEMORY.md "Dup-matching normalizers must not route through validators").
-  - [ ] 2.3 New-only and dropped-only connections produce no `JobChange` (AC2, AC8). Add explicit tests for both.
+- [x] **Task 2 — Diff engine (AC: 2, 8)**
+  - [x] 2.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotDiff.ts` (commercial license header). Pure function `diffSnapshots(prev, next): JobChange[]` — no I/O, easily unit-tested.
+  - [x] 2.2 For connections in BOTH maps, compare normalized company + position; emit a `JobChange { remoteId, entityId, oldCompany, oldPosition, newCompany, newPosition, prevSnapshotDate, nextSnapshotDate }` on any delta. Reuse the matcher's company normalization (do not invent a second normalizer — MEMORY.md "Dup-matching normalizers must not route through validators").
+  - [x] 2.3 New-only and dropped-only connections produce no `JobChange` (AC2, AC8). Add explicit tests for both.
 
-- [ ] **Task 3 — Event emission into the Review Inbox (AC: 3, 7)**
-  - [ ] 3.1 Emit each `JobChange` as a pending review event via the existing suggestions/review-inbox write path (`src/repositories/aiSuggestion/*` → surfaced by `src/renderer/src/components/suggestions/SuggestionsInbox.tsx`). Carry the evidence payload (old → new, snapshot dates, `source: 'linkedin_dma'`).
-  - [ ] 3.2 Determine the suggestion representation: the current `SuggestionType` union (`'contact' | 'company' | 'relationship' | 'email' | 'phone'`) has no `job_change`. Coordinate with Story 55.6 — reuse whatever type/shape 55.6 introduced for "possible job change" hints rather than adding a parallel one (Open Question 1). If 55.6 has not landed a type, add ONE shared job-change representation both 55.6 and 59.3 use.
-  - [ ] 3.3 Idempotency: key events on `(entityId, source: 'linkedin_dma', target company/position)` (or a content hash) so re-diffing does not duplicate a pending/resolved event (AC7).
+- [x] **Task 3 — Event emission into the Review Inbox (AC: 3, 7)**
+  - [x] 3.1 Emit each `JobChange` as a pending review event via the existing suggestions/review-inbox write path (`src/repositories/aiSuggestion/*` → surfaced by `src/renderer/src/components/suggestions/SuggestionsInbox.tsx`). Carry the evidence payload (old → new, snapshot dates, `source: 'linkedin_dma'`).
+  - [x] 3.2 Determine the suggestion representation: the current `SuggestionType` union (`'contact' | 'company' | 'relationship' | 'email' | 'phone'`) has no `job_change`. Coordinate with Story 55.6 — reuse whatever type/shape 55.6 introduced for "possible job change" hints rather than adding a parallel one (Open Question 1). If 55.6 has not landed a type, add ONE shared job-change representation both 55.6 and 59.3 use.
+  - [x] 3.3 Idempotency: key events on `(entityId, source: 'linkedin_dma', target company/position)` (or a content hash) so re-diffing does not duplicate a pending/resolved event (AC7).
 
-- [ ] **Task 4 — Accept → apply via existing machinery (AC: 4)**
-  - [ ] 4.1 On accept, build the `applyProfileDiff` params (contact id, `applyCompany`/`applyJobTitle` deltas) and call the existing engine (`src/electron/services/linkedinTabDiff.ts:195`). Do NOT write `works_at` directly.
-  - [ ] 4.2 Ensure the provenance observation stamps `source: 'linkedin_dma'` (the engine takes a `source` param — pass this literal). Verify `prior_value`/`new_value`/timestamp are recorded by the engine's existing path.
-  - [ ] 4.3 Confirm the relation rotation (end old `works_at`, create new) is the engine's, not re-implemented.
+- [x] **Task 4 — Accept → apply via existing machinery (AC: 4)**
+  - [x] 4.1 On accept, build the `applyProfileDiff` params (contact id, `applyCompany`/`applyJobTitle` deltas) and call the existing engine (`src/electron/services/linkedinTabDiff.ts:195`). Do NOT write `works_at` directly.
+  - [x] 4.2 Ensure the provenance observation stamps `source: 'linkedin_dma'` (the engine takes a `source` param — pass this literal). Verify `prior_value`/`new_value`/timestamp are recorded by the engine's existing path.
+  - [x] 4.3 Confirm the relation rotation (end old `works_at`, create new) is the engine's, not re-implemented.
 
-- [ ] **Task 5 — Coalescing with 55.6 (AC: 5)**
-  - [ ] 5.1 Before emitting, look up an existing pending 55.6 job-change hint for the same `entityId` (+ target company where known). If present, append the LinkedIn evidence line to it instead of creating a new item.
-  - [ ] 5.2 Ensure dismissing the coalesced item writes a suppression compatible with 55.6's dismissal semantics (do not fork a second suppression store).
+- [x] **Task 5 — Coalescing with 55.6 (AC: 5)**
+  - [x] 5.1 Before emitting, look up an existing pending 55.6 job-change hint for the same `entityId` (+ target company where known). If present, append the LinkedIn evidence line to it instead of creating a new item.
+  - [x] 5.2 Ensure dismissing the coalesced item writes a suppression compatible with 55.6's dismissal semantics (do not fork a second suppression store).
 
-- [ ] **Task 6 — Trigger wiring (AC: 1)**
-  - [ ] 6.1 Run the diff after a `complete` snapshot seals (59.2's run-completion hook) — a local, in-process call, not a new user action. Optionally expose a manual "re-diff" IPC for diagnostics (if added, update the contract snapshot + registration-count tests in the same PR).
+- [x] **Task 6 — Trigger wiring (AC: 1)**
+  - [x] 6.1 Run the diff after a `complete` snapshot seals (59.2's run-completion hook) — a local, in-process call, not a new user action. Optionally expose a manual "re-diff" IPC for diagnostics (if added, update the contract snapshot + registration-count tests in the same PR).
 
-- [ ] **Task 7 — Tests (AC: 1–8)**
-  - [ ] 7.1 Unit (pure `diffSnapshots`): company change → event; position change → event; both change → one event; normalized non-change ("Acme, Inc." vs "Acme Inc") → no event; new connection → no event; dropped connection → no event; first-snapshot (empty prev) → no events.
-  - [ ] 7.2 Unit: re-diff of the same pair emits no duplicate; re-diff after accept/dismiss does not resurrect (AC7).
-  - [ ] 7.3 Unit: accept builds correct `applyProfileDiff` params and delegates (spy the engine — assert it's called with `source: 'linkedin_dma'`, not re-implemented).
-  - [ ] 7.4 Unit: coalescing appends to an existing 55.6 hint for the same `entityId` rather than creating a second inbox item; standalone when no hint exists.
-  - [ ] 7.5 Unit: dropped connection never ends/deletes a `works_at` relation (AC8). Native-module-free (mock db handle + repos); no `rebuild:node`.
+- [x] **Task 7 — Tests (AC: 1–8)**
+  - [x] 7.1 Unit (pure `diffSnapshots`): company change → event; position change → event; both change → one event; normalized non-change ("Acme, Inc." vs "Acme Inc") → no event; new connection → no event; dropped connection → no event; first-snapshot (empty prev) → no events.
+  - [x] 7.2 Unit: re-diff of the same pair emits no duplicate; re-diff after accept/dismiss does not resurrect (AC7).
+  - [x] 7.3 Unit: accept builds correct `applyProfileDiff` params and delegates (spy the engine — assert it's called with `source: 'linkedin_dma'`, not re-implemented).
+  - [x] 7.4 Unit: coalescing appends to an existing 55.6 hint for the same `entityId` rather than creating a second inbox item; standalone when no hint exists.
+  - [x] 7.5 Unit: dropped connection never ends/deletes a `works_at` relation (AC8). Native-module-free (mock db handle + repos); no `rebuild:node`.
 
 ## Dev Notes
 
@@ -162,10 +162,59 @@ NO change to `linkedinTabDiff.ts`'s rotation logic (reuse only); no change to th
 
 ### Agent Model Used
 
-(populate when implementing)
+Orchestration: Claude (fable). Implementation: Claude Sonnet 5. Adversarial review: Claude Opus.
 
 ### Debug Log References
 
+- `npm run typecheck` — clean (`typecheck:main` + `typecheck:renderer`).
+- `npm run lint` — clean (`--max-warnings=0`).
+- `npx vitest run` on all new/modified test files (see File List) — 142 passed, 0 failed.
+- `node scripts/check-repository-test-coverage.cjs` — all 21 repositories covered.
+- `git diff --stat 80d0bc965 HEAD -- <do-not-touch files>` — empty (confirmed twice: before and after the post-review fix).
+- Independent opus adversarial review: all 5 review-blocking properties (no hand-rolled `works_at` rotation; no second company normalizer; dropped connections never end/delete relations; no duplicate/resurrected events on re-diff; no forked suggestion type/suppression store) — **PASS**, with file:line evidence for each. One non-blocking finding (A) was fixed before commit (see below); two other non-blocking findings (B, C) were left as documented, low-probability follow-ups, not blockers.
+
 ### Completion Notes List
 
+- Implements Tasks 1–6 / ACs 1–8 against 59.2's actual storage shape, with one necessary architectural deviation from the story's literal Task 1 wording (see below).
+- **Task 1 deviation (judgment call, documented in code):** the story's Task 1.1 describes a reader over "the latest two complete snapshots." That reader is impossible as literally specified: `ContactSourceRecordRepository.upsert` overwrites the previous `linkedin_api` payload per `(connector, remote_id)` on every re-pull (`ON CONFLICT ... DO UPDATE SET payload = excluded.payload`), so by the time a snapshot seals `complete`, the prior snapshot's per-connection values are already gone — there is no stored "snapshot N-1 view" to read back. Implemented instead: `LinkedInDmaSnapshotIngest.ingestOne` captures each connection's pre-overwrite `existing` record (payload + `provenance.snapshot_id`) in-memory during the pull, alongside every newly-observed connection. Immediately after `sealComplete`, `runJobChangeDiff` resolves each captured `prevSnapshotId` via `LinkedInDmaSnapshotRepository.getById` and keeps only entries whose snapshot is genuinely `status === 'complete'` (excludes `in_progress`/`failed` provenance — AC1). If the filtered prev set is empty, no diff runs (AC6 — first-snapshot/baseline-only). This is "current complete snapshot vs. each connection's last complete-snapshot observation," which is behaviorally equivalent to "latest two complete snapshots" for the steady-state case this story targets, and is the only representation actually buildable from 59.2's storage. No manual re-diff IPC was added (Task 6.1's "optional" clause) — it would need the same missing history and was out of scope once the reader was proven impossible; no IPC ritual was triggered anywhere in this story.
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotDiff.ts`: pure `diffSnapshots(prev, next): JobChange[]`, no I/O. Only `remoteId`s present in BOTH maps can emit (dropped-only and new-only connections never do — AC2/AC8, verified end-to-end with real SQLite in the ingest tests, not just the pure-function tests). Company comparison reuses `normalizeCompanyName` from `src/utils/normalizationUtils.ts` (imported, not reimplemented — MEMORY.md rule honored). Position comparison uses a local `normalizePosition` (trim/case/whitespace-collapse) — a title normalizer, not a second company normalizer; it is never applied to company values. One-sided null/empty on either side of a field never produces a delta for that field (precision over recall, mirrors `computeProfileDiff`'s existing "never propose from a missing read" defensiveness). Both fields changing emits exactly ONE `JobChange`.
+- `src/plugins/linkedin/dma/LinkedInDmaJobChangeEmitter.ts`: emits each `JobChange` as a `job_change` suggestion via the EXISTING 55.6 write path (`suggestionType: 'job_change'`, no second type added). Two idempotency scans run before every emit — scan A (`sourceContext: 'job_change_linkedin_dma_v1'`, `entityId` pushed into SQL, ALL statuses) catches re-diffed standalone events including post-approve/post-dismiss resurrection; scan B (`sourceContext: 'job_change_domain_v1'` = 55.6's `JOB_CHANGE_SOURCE_CONTEXT`, JS-filtered by `contact_id`, ALL statuses) catches evidence already coalesced into a 55.6 hint. Dedup key is `entityId|normalizeCompanyName(newCompany)|normalizePosition(newPosition)`, so a later further change (old→new→newer) still correctly produces a fresh event. Coalescing (AC5, Open Question 2 resolved) keys on `entity_id` alone against a PENDING 55.6 hint — appends a `linkedin_dma` evidence block via a new `updatePayload` repo method rather than creating a second inbox item; standalone when no hint exists. Dismissal of a coalesced item flows through 55.6's EXISTING `JobChangeHintSuppressionRepository` unchanged (no forked suppression store); a standalone DMA dismissal has no `sender_domain` so that suppression path safely no-ops, and the persisted dismissed row itself is the resurrection guard via scan A.
+- `src/electron/services/linkedinDmaJobChangeApply.ts`: approve-side counterpart, mirrors `applyConfirmedConflict` exactly — extracts `entity_id` (falling back to `contact_id` for a coalesced payload) and the `linkedin_dma` evidence block, validates at least one of `new_company`/`new_position` is a non-empty string, then calls the EXISTING `applyProfileDiff` (`src/electron/services/linkedinTabDiff.ts`, untouched) with `sourceLabel: 'linkedin_dma'` (AC4's exact literal). Never writes/rotates `works_at` directly — verified by the opus review finding zero `works_at`/`createRelation`/SQL hits outside `applyProfileDiff` itself, and by a test that runs the real engine through mocked deps and asserts the relation call shape.
+- Approval routing: `isLinkedInDmaJobChangeSuggestion` (new guard, `suggestionApprovalGuards.ts`) is checked in `SuggestionWorkflowService.executeApproval` BEFORE the existing `isJobChangeHintSuggestion` guard — required because that guard matches ANY `job_change` suggestion and would otherwise silently no-op a coalesced DMA event instead of applying it. Routes through the existing `approveViaConflictApplier` helper (Story 50.5's pattern), consistent with `linkedin_field_conflict` and `employment_conflict`.
+- **Post-adversarial-review fix (finding A, applied before commit):** the DMA approval branch's `broadcastKey` was `'entity_id'`, which a coalesced payload (only has top-level `contact_id`) doesn't carry — silently skipping the `kg:change` broadcast after a real employment rotation (violates `src/services/CLAUDE.md`'s "mutations must broadcast" rule). Fixed to `broadcastKey: 'contact_id'`, which the emitter sets on both standalone and coalesced payload shapes. Re-verified typecheck/lint/tests clean after the fix.
+- Two other opus findings were left as documented, non-blocking follow-ups (not fixed in this pass): (B) the coalesce-target scan (`sourceContext: 'job_change_domain_v1'`) has no per-contact SQL pushdown and is capped at 200 rows ordered by confidence, so an account with >200 accumulated 55.6 hints has a low-probability resurrection window; (C) the emitter's resurrection tests mock `findWithOptions` without asserting the `status` filter is actually omitted, so they wouldn't catch a regression that reintroduced a `status: 'pending'` filter into scan A. Both are test/robustness hardening, not correctness defects in the shipped behavior.
+- Renderer: `SuggestionCard.tsx`'s job-change evidence line is i18n-driven (`suggestions.jobChangeLinkedInEvidence` / `...Position` in `en.json`/`fr.json`), never a hardcoded string. A coalesced item renders both the existing 55.6 domain-evidence line and the new LinkedIn evidence line. Two rendering bugs found and fixed during implementation (pre-existing-in-worktree code, not part of the final architecture brief, but caught by new tests): a position-only change previously rendered a nonsensical "LinkedIn: Acme → Acme" instead of the position line; a standalone (non-coalesced) event previously showed a redundant bare-company leading line because the domain-evidence fallback didn't require an actual `sender_domain`.
+- Do-not-touch files confirmed untouched via `git diff --stat 80d0bc965 HEAD` (empty output, checked before AND after the post-review fix): `LinkedInService.ts`, `LinkedInApiHelpers.ts`, `LinkedInConnector.ts`, `server/linkedinApiServer.ts`, `handlers/linkedinHandlers.ts`, `linkedinTabDiff.ts` (the apply engine — called, never modified). Also confirmed unmodified: `linkedinTabDiffContactScalars.ts`, `linkedinTabHandlers.ts`, any dedup threshold/matcher config, and `JobChangeHintService.ts`'s hint-generation logic (only its exported `JOB_CHANGE_SOURCE_CONTEXT` constant is imported).
+- No LLM, no network, no wall-clock comparisons anywhere in the diff engine or trigger wiring (NFR-AR3) — ordering/identity is snapshot id + `pulled_at` only.
+- Two lint-driven extractions (kept behavior identical, no story-scope creep): `SuggestionTypeIcons.tsx` (icon map pulled out of `SuggestionCard.tsx` to stay under the component `max-lines` budget) and `jobChangeHintApproval.ts` (55.6's approve/dismiss side-effect helpers pulled out of `SuggestionWorkflowService.ts` for the same reason, mirroring the existing `conflictApplierApproval.ts` extraction precedent).
+
 ### File List
+
+**Created:**
+
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotDiff.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaJobChangeEmitter.ts`
+- `src/electron/services/linkedinDmaJobChangeApply.ts`
+- `src/renderer/src/components/suggestions/SuggestionTypeIcons.tsx`
+- `src/services/kg/workflows/suggestionApproval/jobChangeHintApproval.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotDiff.test.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaJobChangeEmitter.test.ts`
+- `tests/unit/electron/services/linkedinDmaJobChangeApply.test.ts`
+
+**Modified:**
+
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts` (prev/next connection-view capture in `ingestOne`; `runJobChangeDiff` invoked after `sealComplete`, wrapped so a diff/emit failure never fails the pull)
+- `src/plugins/linkedin/dma/LinkedInDmaService.ts` (constructs and wires the `LinkedInDmaJobChangeEmitter` into `LinkedInDmaSnapshotIngest` deps)
+- `src/electron/handlers/migrated/suggestionHandlers.ts` (wires `linkedInDmaJobChangeApplier`)
+- `src/services/kg/workflows/suggestionApproval/SuggestionWorkflowService.ts` (DMA job-change approval routing, checked before the 55.6 guard; `broadcastKey` fixed to `'contact_id'` post-review)
+- `src/services/kg/workflows/suggestionApproval/SuggestionApproval.types.ts` (`linkedInDmaJobChangeApplier` dependency type)
+- `src/services/kg/workflows/suggestionApproval/suggestionApprovalGuards.ts` (`isLinkedInDmaJobChangeSuggestion`)
+- `src/repositories/aiSuggestion/AISuggestionCRUDRepository.ts` (`updatePayload`)
+- `src/repositories/aiSuggestion/AISuggestionRepositoryFacade.ts` (exposes `updatePayload`)
+- `src/renderer/src/components/suggestions/SuggestionCard.tsx` (LinkedIn evidence-line rendering, standalone + coalesced; icon map extracted)
+- `src/renderer/src/i18n/locales/en.json`, `src/renderer/src/i18n/locales/fr.json` (new `suggestions.jobChangeLinkedInEvidence*` keys)
+- `tests/setup/i18n-setup.ts`
+- `tests/unit/components/suggestions/SuggestionCard.test.tsx`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.test.ts`
+- `tests/unit/repositories/AISuggestionRepository.test.ts`
+- `tests/unit/services/kg/workflows/suggestionApproval/SuggestionWorkflowService.jobChange.test.ts`

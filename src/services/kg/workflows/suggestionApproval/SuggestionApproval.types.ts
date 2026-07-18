@@ -77,6 +77,18 @@ export type EmploymentConflictApplier = (
 ) => Promise<{ success: boolean; error?: string }>;
 
 /**
+ * Story 59.3 — applies a confirmed LinkedIn-DMA job-change suggestion
+ * (standalone `linkedin_dma_job_change`, or a 55.6 hint the diff coalesced
+ * evidence into) through the diff/apply engine. Same shape as
+ * {@link FieldConflictApplier}; kept as its own alias so the routing/guards
+ * read clearly. `undefined` when unwired → approving such a suggestion
+ * throws (leaving it `pending`, data-safe).
+ */
+export type LinkedInDmaJobChangeApplier = (
+  payload: Record<string, unknown>
+) => Promise<{ success: boolean; error?: string }>;
+
+/**
  * Story 50.6 patch — broadcast a `kg:change` event after a
  * `linkedin_field_conflict` approval mutates the graph (works_at rotation
  * / contact-scalar update). Kept as a minimal callback (rather than
@@ -122,6 +134,13 @@ export interface SuggestionApprovalDependencies {
    * unrelated flows) — approving such a suggestion throws, leaving it pending.
    */
   employmentConflictApplier?: EmploymentConflictApplier;
+  /**
+   * Story 59.3 — applies a confirmed LinkedIn-DMA job-change suggestion
+   * (works_at rotation + provenance via the shared diff/apply engine).
+   * `undefined` when unwired (tests / unrelated flows) — approving such a
+   * suggestion throws, leaving it pending.
+   */
+  linkedInDmaJobChangeApplier?: LinkedInDmaJobChangeApplier;
   /**
    * Story 50.6 patch — invoked with the contact's `entity_id` after a
    * successful `linkedin_field_conflict` approval so the renderer refreshes

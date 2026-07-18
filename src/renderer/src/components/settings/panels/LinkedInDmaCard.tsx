@@ -18,38 +18,30 @@ import {
   useLinkedInDmaStatus,
   type LinkedInDmaConnectionStatus,
   type LinkedInDmaConsent,
+  type LinkedInDmaLifecycleState,
 } from '../../../hooks/app/useLinkedInDmaStatus';
 import { formatShortDate } from '../../../utils/dateFormatters';
 
 type TFn = (key: string, options?: Record<string, unknown>) => string;
 
-/** Renders the "connected until / expiring soon / expired / disconnected" line. */
+/** Renders the "connected until / expiring soon / paused / expired /
+ * revoked / disconnected" line. Story 59.4: `lifecycle_state` never
+ * collapses paused/expired/revoked into a generic error — each gets its
+ * own honest, distinct copy. */
 const LinkedInDmaStatusLine: FC<{
   connectionStatus: LinkedInDmaConnectionStatus;
+  lifecycleState: LinkedInDmaLifecycleState;
   consent: LinkedInDmaConsent | null;
   tSettings: TFn;
-}> = ({ connectionStatus, consent, tSettings }) => {
-  if (connectionStatus === 'connected') {
+}> = ({ connectionStatus, lifecycleState, consent, tSettings }) => {
+  if (connectionStatus === 'consent_revoked') {
     return (
-      <>
-        <p
-          className="text-xs text-muted-foreground mt-1"
-          data-testid="linkedin-dma-status-line"
-        >
-          {tSettings('linkedinDma.statusConnectedUntil', {
-            date: formatShortDate(consent?.expires_at),
-          })}
-        </p>
-        {consent?.expiring_soon && (
-          <p
-            className="text-xs text-warning-600 flex items-center gap-1 mt-1"
-            data-testid="linkedin-dma-expiring-soon-notice"
-          >
-            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-            {tSettings('linkedinDma.statusExpiringSoon')}
-          </p>
-        )}
-      </>
+      <p
+        className="text-xs text-destructive mt-1"
+        data-testid="linkedin-dma-status-line"
+      >
+        {tSettings('linkedinDma.statusRevoked')}
+      </p>
     );
   }
 
@@ -64,6 +56,38 @@ const LinkedInDmaStatusLine: FC<{
     );
   }
 
+  if (connectionStatus === 'connected') {
+    return (
+      <>
+        <p
+          className="text-xs text-muted-foreground mt-1"
+          data-testid="linkedin-dma-status-line"
+        >
+          {tSettings('linkedinDma.statusConnectedUntil', {
+            date: formatShortDate(consent?.expires_at),
+          })}
+        </p>
+        {lifecycleState === 'paused' && (
+          <p
+            className="text-xs text-muted-foreground mt-1"
+            data-testid="linkedin-dma-paused-notice"
+          >
+            {tSettings('linkedinDma.statusPaused')}
+          </p>
+        )}
+        {consent?.expiring_soon && (
+          <p
+            className="text-xs text-warning-600 flex items-center gap-1 mt-1"
+            data-testid="linkedin-dma-expiring-soon-notice"
+          >
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+            {tSettings('linkedinDma.statusExpiringSoon')}
+          </p>
+        )}
+      </>
+    );
+  }
+
   return (
     <p
       className="text-xs text-muted-foreground mt-1"
@@ -73,6 +97,44 @@ const LinkedInDmaStatusLine: FC<{
     </p>
   );
 };
+
+/** Story 59.4: the auto-sync pause/resume control + the cadence selector.
+ * Extracted from the main card body to keep `LinkedInDmaCard` under
+ * `check:components`'s size limits (mirrors the disconnect dialog's own
+ * extraction below). */
+const LinkedInDmaSyncControls: FC<{
+  autoSyncEnabled: boolean;
+  cadenceDays: number;
+  onSetAutoSync: (enabled: boolean) => void;
+  onSetCadence: (days: number) => void;
+  tSettings: TFn;
+}> = ({ autoSyncEnabled, cadenceDays, onSetAutoSync, onSetCadence, tSettings }) => (
+  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
+    <label className="flex items-center gap-2 text-sm">
+      <Checkbox
+        checked={autoSyncEnabled}
+        onCheckedChange={(checked) => onSetAutoSync(checked === true)}
+        data-testid="linkedin-dma-autosync-checkbox"
+      />
+      {tSettings('linkedinDma.autoSyncLabel')}
+    </label>
+    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+      {tSettings('linkedinDma.cadenceLabel')}
+      <select
+        value={cadenceDays}
+        onChange={(e) => onSetCadence(Number(e.target.value))}
+        data-testid="linkedin-dma-cadence-select"
+        className="border rounded px-1 py-0.5 text-sm bg-background text-foreground"
+      >
+        {[14, 21, 30].map((days) => (
+          <option key={days} value={days}>
+            {tSettings('linkedinDma.cadenceDaysOption', { days })}
+          </option>
+        ))}
+      </select>
+    </label>
+  </div>
+);
 
 const LinkedInDmaDisconnectDialog: FC<{
   open: boolean;
@@ -147,8 +209,15 @@ const LinkedInDmaDisconnectDialog: FC<{
  */
 const LinkedInDmaCard: FC = () => {
   const { tSettings } = useTranslation();
-  const { status, error, setAttestation, startOAuth, disconnect } =
-    useLinkedInDmaStatus();
+  const {
+    status,
+    error,
+    setAttestation,
+    startOAuth,
+    disconnect,
+    setAutoSync,
+    setCadence,
+  } = useLinkedInDmaStatus();
   const [actionError, setActionError] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isDisconnecting, setIsDisconnecting] = useState(false);
@@ -158,11 +227,16 @@ const LinkedInDmaCard: FC = () => {
   const consent = status?.consent ?? null;
   const connectionStatus: LinkedInDmaConnectionStatus =
     status?.status ?? 'disconnected';
+  const lifecycleState: LinkedInDmaLifecycleState =
+    status?.lifecycle_state ?? 'disconnected';
   const isConnected = connectionStatus === 'connected';
   const isExpired = connectionStatus === 'expired';
+  const isRevoked = connectionStatus === 'consent_revoked';
   const showTimezoneHint = Boolean(status?.timezone_hint) && !attested;
   const showRenew =
-    isExpired || (isConnected && Boolean(consent?.expiring_soon));
+    isExpired ||
+    isRevoked ||
+    (isConnected && Boolean(consent?.expiring_soon));
 
   const handleAttestationChange = useCallback(
     async (checked: boolean) => {
@@ -198,6 +272,24 @@ const LinkedInDmaCard: FC = () => {
     [disconnect, tSettings]
   );
 
+  const handleSetAutoSync = useCallback(
+    async (enabled: boolean) => {
+      setActionError(null);
+      const ok = await setAutoSync(enabled);
+      if (!ok) setActionError(tSettings('linkedinDma.genericError'));
+    },
+    [setAutoSync, tSettings]
+  );
+
+  const handleSetCadence = useCallback(
+    async (cadenceDays: number) => {
+      setActionError(null);
+      const ok = await setCadence(cadenceDays);
+      if (!ok) setActionError(tSettings('linkedinDma.genericError'));
+    },
+    [setCadence, tSettings]
+  );
+
   return (
     <div
       className="flex items-center justify-between p-3 border rounded-lg"
@@ -222,9 +314,19 @@ const LinkedInDmaCard: FC = () => {
           </p>
           <LinkedInDmaStatusLine
             connectionStatus={connectionStatus}
+            lifecycleState={lifecycleState}
             consent={consent}
             tSettings={tSettings}
           />
+          {isConnected && (
+            <LinkedInDmaSyncControls
+              autoSyncEnabled={status?.auto_sync_enabled ?? true}
+              cadenceDays={status?.cadence_days ?? 21}
+              onSetAutoSync={handleSetAutoSync}
+              onSetCadence={handleSetCadence}
+              tSettings={tSettings}
+            />
+          )}
           <label className="flex items-center gap-2 text-sm mt-2">
             <Checkbox
               checked={attested}
@@ -300,7 +402,7 @@ const LinkedInDmaCard: FC = () => {
             {tSettings('linkedinDma.renewConsent')}
           </Button>
         )}
-        {(isConnected || isExpired) && (
+        {(isConnected || isExpired || isRevoked) && (
           <Button
             onClick={() => setDisconnectOpen(true)}
             variant="ghost"

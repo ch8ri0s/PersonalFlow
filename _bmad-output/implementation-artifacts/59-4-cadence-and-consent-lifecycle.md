@@ -1,6 +1,6 @@
 # Story 59.4: Cadence + Consent Lifecycle
 
-Status: ready-for-dev
+Status: done
 
 <!-- Note: Validation is optional. Run validate-create-story for quality check before dev-story. -->
 
@@ -40,39 +40,39 @@ so that freshness is automatic and never outlives my permission.
 
 ## Tasks / Subtasks
 
-- [ ] **Task 1 — DMA snapshot scheduler (AC: 1, 2, 7)**
-  - [ ] 1.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotScheduler.ts` (commercial license header), structurally mirroring `CalendarAutoSyncScheduler`: `start()`/`stop()`/`isRunning()`/`enable()`/`disable()`, a `poll_interval` + `poll_ms`, and a `tick()` that decides whether to pull.
-  - [ ] 1.2 Cadence decision: `tick()` reads the last `complete` snapshot's `pulled_at` (59.2 store) and pulls only if `now - pulled_at >= cadence`. Default cadence within 14–30 days from a single config constant; user-adjustable via a setting (persist like calendar auto-sync). This makes the schedule survive restarts (no fire-from-process-start drift).
-  - [ ] 1.3 Single-flight guard (AC7): a module-level "pull in progress" flag (or check for an `in_progress` snapshot from 59.2) makes a tick during an active pull a no-op.
-  - [ ] 1.4 Pause/resume via `enable()`/`disable()`; persist the enabled flag as a setting so pause survives restart.
+- [x] **Task 1 — DMA snapshot scheduler (AC: 1, 2, 7)**
+  - [x] 1.1 Create `src/plugins/linkedin/dma/LinkedInDmaSnapshotScheduler.ts` (commercial license header), structurally mirroring `CalendarAutoSyncScheduler`: `start()`/`stop()`/`isRunning()`/`enable()`/`disable()`, a `poll_interval` + `poll_ms`, and a `tick()` that decides whether to pull.
+  - [x] 1.2 Cadence decision: `tick()` reads the last `complete` snapshot's `pulled_at` (59.2 store) and pulls only if `now - pulled_at >= cadence`. Default cadence within 14–30 days from a single config constant; user-adjustable via a setting (persist like calendar auto-sync). This makes the schedule survive restarts (no fire-from-process-start drift).
+  - [x] 1.3 Single-flight guard (AC7): a module-level "pull in progress" flag (or check for an `in_progress` snapshot from 59.2) makes a tick during an active pull a no-op.
+  - [x] 1.4 Pause/resume via `enable()`/`disable()`; persist the enabled flag as a setting so pause survives restart.
 
-- [ ] **Task 2 — Self-gating (AC: 3)**
-  - [ ] 2.1 On `start()` and each `tick()`, check connected + `getDmaConsent()` granted/not-expired + geo-eligible (59.1 helpers). Any failing gate → skip silently (log at info), never throw. Mirror the calendar scheduler's `isConnected()` pre-check + "not connected, not starting" logging.
+- [x] **Task 2 — Self-gating (AC: 3)**
+  - [x] 2.1 On `start()` and each `tick()`, check connected + `getDmaConsent()` granted/not-expired + geo-eligible (59.1 helpers). Any failing gate → skip silently (log at info), never throw. Mirror the calendar scheduler's `isConnected()` pre-check + "not connected, not starting" logging.
 
-- [ ] **Task 3 — Consent-expiry warning + re-consent prompt (AC: 4, 5)**
-  - [ ] 3.1 Add a warning-window check (default 30 days, configurable) against `expires_at`. When approaching, surface the guided re-consent action (59.1 AC4) once — de-dupe so it's not re-emitted every tick (track "last warned at" / a warned flag reset on re-consent).
-  - [ ] 3.2 When `expires_at` has passed, transition the DMA connector to an explicit `consent expired` state, stop pulling, and surface re-consent as the remedy. Resuming pulls requires a successful re-consent that refreshes `expires_at`.
+- [x] **Task 3 — Consent-expiry warning + re-consent prompt (AC: 4, 5)**
+  - [x] 3.1 Add a warning-window check (default 30 days, configurable) against `expires_at`. When approaching, surface the guided re-consent action (59.1 AC4) once — de-dupe so it's not re-emitted every tick (track "last warned at" / a warned flag reset on re-consent).
+  - [x] 3.2 When `expires_at` has passed, transition the DMA connector to an explicit `consent expired` state, stop pulling, and surface re-consent as the remedy. Resuming pulls requires a successful re-consent that refreshes `expires_at`.
 
-- [ ] **Task 4 — Revocation detection (AC: 6)**
-  - [ ] 4.1 In the pull path (59.2 client), classify auth failures: a 401/403 / DMA revocation signal (per the spike doc) → propagate a typed "consent revoked" outcome (distinguish from transient network/quota errors, which 59.2 already backs off on).
-  - [ ] 4.2 On a revoked outcome: stop the scheduler immediately, mark the connector state honestly, update the `Consent` entity (reuse 59.1's `revokeConsent` pattern), and do NOT auto-delete source records (user-offered per 59.1 AC6). Do not retry-loop against a revoked grant.
+- [x] **Task 4 — Revocation detection (AC: 6)**
+  - [x] 4.1 In the pull path (59.2 client), classify auth failures: a 401/403 / DMA revocation signal (per the spike doc) → propagate a typed "consent revoked" outcome (distinguish from transient network/quota errors, which 59.2 already backs off on).
+  - [x] 4.2 On a revoked outcome: stop the scheduler immediately, mark the connector state honestly, update the `Consent` entity (reuse 59.1's `revokeConsent` pattern), and do NOT auto-delete source records (user-offered per 59.1 AC6). Do not retry-loop against a revoked grant.
 
-- [ ] **Task 5 — Lifecycle state + audit surface (AC: 5, 6, 8)**
-  - [ ] 5.1 Model the DMA connector's distinct states honestly: `disconnected`, `connected`, `paused`, `consent_expiring`, `consent_expired`, `consent_revoked`, `error` — each mapped to an honest user-facing status (i18n keys). Do not collapse expired/revoked into a generic `error`.
-  - [ ] 5.2 Record scheduled-pull audits with `trigger: 'scheduled'` and lifecycle transitions (paused/warned/expired/revoked) in 59.2's audit store so the diagnostics/connector panel is truthful.
-  - [ ] 5.3 Wire pause/resume/re-consent controls into the existing connector-settings surface (reuse; add i18n keys). If a new IPC channel is added for pause/resume, update the contract-integrity snapshot + registration-count tests in the same PR.
+- [x] **Task 5 — Lifecycle state + audit surface (AC: 5, 6, 8)**
+  - [x] 5.1 Model the DMA connector's distinct states honestly: `disconnected`, `connected`, `paused`, `consent_expiring`, `consent_expired`, `consent_revoked`, `error` — each mapped to an honest user-facing status (i18n keys). Do not collapse expired/revoked into a generic `error`.
+  - [x] 5.2 Record scheduled-pull audits with `trigger: 'scheduled'` and lifecycle transitions (paused/warned/expired/revoked) in 59.2's audit store so the diagnostics/connector panel is truthful.
+  - [x] 5.3 Wire pause/resume/re-consent controls into the existing connector-settings surface (reuse; add i18n keys). If a new IPC channel is added for pause/resume, update the contract-integrity snapshot + registration-count tests in the same PR.
 
-- [ ] **Task 6 — Lifecycle wiring (AC: 1–8)**
-  - [ ] 6.1 Start the scheduler when the DMA connector loads/connects (mirror where the calendar plugin starts its scheduler — `src/plugins/calendar/index.ts`); stop it on plugin unload / DMA disconnect (symmetry with 59.1's disconnect).
-  - [ ] 6.2 On a successful scheduled pull, let 59.3's diff run (59.3 already hooks the snapshot-seal); 59.4 does not re-implement the diff.
+- [x] **Task 6 — Lifecycle wiring (AC: 1–8)**
+  - [x] 6.1 Start the scheduler when the DMA connector loads/connects (mirror where the calendar plugin starts its scheduler — `src/plugins/calendar/index.ts`); stop it on plugin unload / DMA disconnect (symmetry with 59.1's disconnect).
+  - [x] 6.2 On a successful scheduled pull, let 59.3's diff run (59.3 already hooks the snapshot-seal); 59.4 does not re-implement the diff.
 
-- [ ] **Task 7 — Tests (AC: 1–8)**
-  - [ ] 7.1 Unit: `tick()` pulls when `now - lastPulledAt >= cadence`, skips when within cadence; uses last-snapshot time, not process-start (fake timers + a mocked snapshot store).
-  - [ ] 7.2 Unit: pause clears the interval and blocks pulls; resume restores; enabled flag persists via the settings mock. Mirror `CalendarAutoSyncScheduler` tests.
-  - [ ] 7.3 Unit: gate misses (disconnected / consent expired / geo-ineligible) skip the tick silently, no throw (AC3).
-  - [ ] 7.4 Unit: single-flight — a tick during an `in_progress` pull is a no-op (AC7).
-  - [ ] 7.5 Unit: approaching expiry surfaces the re-consent prompt once (de-duped); expired consent transitions to `consent_expired` and stops pulling (AC4/AC5).
-  - [ ] 7.6 Unit: a 401/403 revocation outcome stops the scheduler, marks `consent_revoked`, updates the Consent entity, and does not auto-delete source records or retry-loop (AC6). Transient network error does NOT trigger revocation (classified as retriable). Native-module-free (mock db handle, settings, keychain, `fetch`); fake timers for the interval.
+- [x] **Task 7 — Tests (AC: 1–8)**
+  - [x] 7.1 Unit: `tick()` pulls when `now - lastPulledAt >= cadence`, skips when within cadence; uses last-snapshot time, not process-start (fake timers + a mocked snapshot store).
+  - [x] 7.2 Unit: pause clears the interval and blocks pulls; resume restores; enabled flag persists via the settings mock. Mirror `CalendarAutoSyncScheduler` tests.
+  - [x] 7.3 Unit: gate misses (disconnected / consent expired / geo-ineligible) skip the tick silently, no throw (AC3).
+  - [x] 7.4 Unit: single-flight — a tick during an `in_progress` pull is a no-op (AC7).
+  - [x] 7.5 Unit: approaching expiry surfaces the re-consent prompt once (de-duped); expired consent transitions to `consent_expired` and stops pulling (AC4/AC5).
+  - [x] 7.6 Unit: a 401/403 revocation outcome stops the scheduler, marks `consent_revoked`, updates the Consent entity, and does not auto-delete source records or retry-loop (AC6). Transient network error does NOT trigger revocation (classified as retriable). Native-module-free (mock db handle, settings, keychain, `fetch`); fake timers for the interval.
 
 ## Dev Notes
 
@@ -167,10 +167,62 @@ NO change to the calendar scheduler (mirror only); no change to the extension ca
 
 ### Agent Model Used
 
-(populate when implementing)
+claude-sonnet-5, via an orchestrated implementation subagent.
 
 ### Debug Log References
 
+- `npm run typecheck` — clean (main + renderer projects).
+- `npm run lint` — clean (0 errors, 0 warnings) after two ESLint-driven extractions (see Completion Notes).
+- `npm run check:components` — clean; `useLinkedInDmaStatus` was refactored to stay under the per-function line budget.
+- `npm run check:repo-coverage` — 22/22 repositories covered (incl. the new `LinkedInDmaLifecycleEventRepository`).
+- `tests/unit/architecture/ipc-contract-integrity.test.ts` snapshot updated (`-u`) to include the two new `linkedin:dmaSetAutoSync`/`linkedin:dmaSetCadence` channels — the diff also surfaced that the five pre-existing DMA channels (59.1/59.2) were never in that snapshot; fixed as a side effect of the required update.
+- `npm run check:circular` and `node scripts/validate-ipc-contracts.cjs` both show pre-existing, unrelated failures (confirmed via `git stash` before/after comparison) — left untouched, out of this story's scope.
+- Full targeted test run: `tests/unit/plugins/linkedin/dma/**`, `tests/unit/repositories/LinkedInDmaSnapshotRepository.test.ts`, `tests/unit/repositories/LinkedInDmaLifecycleEventRepository.test.ts`, `tests/unit/plugins/linkedin/index.test.ts`, `tests/unit/components/settings/panels/LinkedInDmaCard.test.tsx`, `tests/unit/electron/services/linkedinDmaJobChangeApply.test.ts` → 177 passed, 0 failed. Integration migration tests (`tests/integration/migrations/add-linkedin-dma-snapshot*.test.ts`) → 12 passed, 0 failed.
+
 ### Completion Notes List
 
+- **Scheduler mirrors `CalendarAutoSyncScheduler` exactly** (`poll_interval`/`poll_ms` fields, `start()`/`stop()`/`isRunning()`/`enable()`/`disable()`), with the DMA-specific additions the story calls for: cadence-vs-poll separation (hourly poll, 14-30 day cadence read from `pulled_at`), consent/geo gating, expiry warning, expired/revoked terminal handling, and single-flight (in-memory flag + `getInProgress()` cross-check).
+- **`dma_auto_sync_enabled` defaults to enabled** (only an explicit `false` disables) — documented as a deliberate divergence from the calendar scheduler's opt-in flag, since connecting DMA is itself the opt-in.
+- **Revocation classification**: `LinkedInDmaSnapshotClient.fetchPage` now throws a typed `DmaAuthRevokedError` for a 401/403 that isn't the documented "no data found" terminal condition; all other non-ok statuses (incl. 429, handled separately) keep the existing generic-Error/backoff paths untouched. `LinkedInDmaSnapshotIngest.runPull` classifies its catch block's error into `errorKind: 'auth_revoked' | 'other'`. `LinkedInDmaService.handleConsentRevoked()` (called from both the on-demand pull path and the scheduler's `onRevoked` hook) marks every DMA Integration entity `consent_revoked` + `revoked_detected_at` and revokes the Consent entity — it never touches keychain tokens or source records.
+- **Lifecycle state**: `computeDmaLifecycleState` (new `dmaLifecycleState.ts`) is the ONE place the full 7-state union is derived, with the documented priority order; `error` is reserved and never produced by this function. `DmaStatus` gained `lifecycle_state`/`auto_sync_enabled`/`cadence_days`, surfaced by `linkedin:dmaGetStatus`.
+- **Audit continuity**: new migration `20260718000000-add-linkedin-dma-snapshot-trigger.ts` adds the quoted `"trigger"` column (SQLite reserved word) to `linkedin_dma_snapshots` plus the new `linkedin_dma_lifecycle_events` table. `LinkedInDmaSnapshotRepository.createInProgress` and `LinkedInDmaSnapshotIngest.runPull`/`LinkedInDmaService.pullConnectionsSnapshot` all gained an optional `trigger` (`'manual'` default, `'scheduled'` from the scheduler) threaded end-to-end. `LinkedInDmaLifecycleEventRepository` is a new, narrowly-scoped append+list repository — NOT registered in `RepositoryManager`/`index.ts` since the existing `LinkedInDmaSnapshotRepository` (59.2) isn't registered there either (mirrored, no more).
+- **IPC + renderer**: two new channels (`linkedin:dmaSetAutoSync`, `linkedin:dmaSetCadence`) with Zod schemas (cadence clamped 14-30 server-side); `registerLinkedInDmaHandlers` gained an optional `scheduler` parameter (defaults to `null` so every pre-59.4 call site/tests keep compiling) and now records `paused`/`resumed` lifecycle events itself (the scheduler never self-records those — only `expiry_warned`/`consent_expired`/`consent_revoked`, which are tick-detected). `LinkedInDmaCard.tsx` gained an auto-sync checkbox + a 14/21/30-day cadence `<select>` (visible only when connected) and honest status copy for `paused`/`consent_revoked` (revoked reuses the existing renew-button remedy) — all new copy in `en.json`/`fr.json` (real French, not copied English).
+- **Plugin wiring**: `LinkedInPlugin.onLoad` constructs the scheduler only when `ctx.db` exists (db-gated, like other repository-backed features — logs and skips otherwise), wires `LinkedInDmaService.onDidConnect`/`onDidDisconnect` callbacks to `scheduler.start()`/`scheduler.stop()` for connect/disconnect symmetry mid-session, and calls `await scheduler.start()` (which self-gates on disabled/disconnected, mirroring the calendar plugin). `onUnload` stops and nulls the scheduler.
+- **ESLint-driven extractions (no behavior change)**: `LinkedInDmaService.ts` exceeded `max-lines` (500) and `pullConnectionsSnapshot` exceeded the `complexity` budget (15) once the 59.4 surface area landed. Split into three new sibling files — `dmaOAuthHelpers.ts` (PKCE/token-exchange/state-storage, extracted from private methods), `dmaStatusService.ts` (`computeDmaStatus`/`handleDmaConsentRevoked`, extracted from `getDmaStatus`/`handleConsentRevoked` + their settings-reading helpers), and a new private `checkPullGates()` method (kept in-class, splits `pullConnectionsSnapshot`'s gate-checking branches out to cut its complexity). `DmaOAuthConfig`/`DmaStatus`/`DmaConsentStatus` are re-exported from `LinkedInDmaService.ts` so every existing import path keeps working. `LinkedInDmaSnapshotClient.ts`'s `fetchPage` similarly had its non-ok-response classification split into a `throwForFailedPage` helper to stay under the `sonarjs/cognitive-complexity` budget. `useLinkedInDmaStatus.ts`'s hook body was pushed over `check:components`'s per-function line budget by the two new mutations; extracted a `useDmaMutations` sub-hook (all five `linkedin:dma*` mutations) called from the top level of `useLinkedInDmaStatus`.
+- **Deviations from the brief**: none of substance. `registerLinkedInDmaHandlers`'s scheduler parameter defaults to `null` (brief said "extend its signature" without specifying optionality) — chosen so the pre-existing test call sites and any other caller that hasn't been updated to pass a scheduler keep compiling/working; the handler degrades gracefully (persists the setting, records the lifecycle event, skips `enable()`/`disable()`) when no scheduler is wired. `computeDmaStatus`/`handleDmaConsentRevoked` extraction into `dmaStatusService.ts` (not explicitly named in the brief) was necessary to satisfy the `max-lines`/`complexity` ESLint gates the brief's "Definition of done" requires be clean — a structural move only, zero behavior change, covered by the same tests that exercised the original class methods.
+
 ### File List
+
+**Created:**
+- `src/plugins/linkedin/dma/dmaSchedulerConstants.ts`
+- `src/plugins/linkedin/dma/dmaLifecycleState.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotScheduler.ts`
+- `src/plugins/linkedin/dma/dmaOAuthHelpers.ts`
+- `src/plugins/linkedin/dma/dmaStatusService.ts`
+- `src/database/migrations/20260718000000-add-linkedin-dma-snapshot-trigger.ts`
+- `src/repositories/LinkedInDmaLifecycleEventRepository.ts`
+- `tests/integration/migrations/add-linkedin-dma-snapshot-trigger.test.ts`
+- `tests/unit/repositories/LinkedInDmaLifecycleEventRepository.test.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotScheduler.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaLifecycleState.test.ts`
+
+**Modified:**
+- `src/plugins/linkedin/dma/LinkedInDmaService.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotClient.ts`
+- `src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.ts`
+- `src/plugins/linkedin/dma/dmaHandlers.ts`
+- `src/repositories/LinkedInDmaSnapshotRepository.ts`
+- `src/plugins/linkedin/index.ts`
+- `src/electron/validation/integrationSchemas.ts`
+- `src/renderer/src/hooks/app/useLinkedInDmaStatus.ts`
+- `src/renderer/src/components/settings/panels/LinkedInDmaCard.tsx`
+- `src/renderer/src/i18n/locales/en.json`
+- `src/renderer/src/i18n/locales/fr.json`
+- `tests/unit/plugins/linkedin/dma/dmaHandlers.test.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotClient.test.ts`
+- `tests/unit/plugins/linkedin/dma/LinkedInDmaSnapshotIngest.test.ts`
+- `tests/unit/plugins/linkedin/dma/dmaPullConnections.test.ts`
+- `tests/unit/repositories/LinkedInDmaSnapshotRepository.test.ts`
+- `tests/unit/plugins/linkedin/index.test.ts`
+- `tests/unit/components/settings/panels/LinkedInDmaCard.test.tsx`
+- `tests/unit/architecture/__snapshots__/ipc-contract-integrity.test.ts.snap`

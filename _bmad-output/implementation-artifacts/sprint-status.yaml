@@ -549,11 +549,11 @@ development_status:
   epic-58-retrospective: optional
 
   # Epic 59: LinkedIn DMA Connector (EEA/CH) (4 stories)
-  epic-59: in-progress
-  59-1-validation-spike-and-consent-flow: in-progress # ACs 2-8 implemented + opus-reviewed (commit 80d0bc965); AC1 (live LinkedIn DMA API spike) blocked — needs human LinkedIn Developer Portal registration + live OAuth grant, see docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md
-  59-2-connections-snapshot-into-source-records: ready-for-dev # blocked on 59.1 AC1 human action — see bmad-dev-auto-result-59-2-connections-snapshot-into-source-records.md
-  59-3-snapshot-to-snapshot-job-change-diff: ready-for-dev # blocked transitively on 59.1 AC1 via 59.2 — see bmad-dev-auto-result-59-3-snapshot-to-snapshot-job-change-diff.md
-  59-4-cadence-and-consent-lifecycle: ready-for-dev # blocked transitively on 59.1 AC1 via 59.2/59.3 — see bmad-dev-auto-result-59-4-cadence-and-consent-lifecycle.md
+  epic-59: review # all 4 stories implemented + opus-reviewed; AC1's live LinkedIn API spike remains human-owned, tracked via two isolated TODO(59.1-spike-live-confirm) constants
+  59-1-validation-spike-and-consent-flow: review # ACs 2-8 implemented + opus-reviewed (commit 80d0bc965); AC1 (live LinkedIn DMA API spike) contract-sourced from LinkedIn's official public Microsoft Learn docs (not a live call) — see docs/05-implementation/2026-07-06-linkedin-dma-spike-findings.md. Human action still needed: LinkedIn Developer Portal business-verification + live OAuth grant to fully close AC1.
+  59-2-connections-snapshot-into-source-records: review # implemented against sourced API contract + opus-reviewed (commit eb5a3824a), 82 tests. Two TODO(59.1-spike-live-confirm) constants in dmaSnapshotConstants.ts (exact CONNECTIONS field-key casing, quota numbers) pending live reconciliation.
+  59-3-snapshot-to-snapshot-job-change-diff: review # implemented + opus-reviewed (commit d3f60e9d3), 142 tests + 156 broader suggestions-suite regression tests, zero failures. Coalesces with 55.6's job_change suggestion type.
+  59-4-cadence-and-consent-lifecycle: review # implemented + opus-reviewed (commit 168cbc448), 178 tests. Cadence default 21 days; revocation via 401/403 classification; honest consent_expired/consent_revoked states (never collapsed to generic error).
   epic-59-retrospective: optional
 
   # Epic 60: Parallel Connector Plugin & On-Demand Contact Research (5 stories)

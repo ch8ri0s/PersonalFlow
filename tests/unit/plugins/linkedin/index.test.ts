@@ -102,13 +102,24 @@ function createMockElectronContext(
     clearLinkedinImportHandler: vi.fn(),
   };
   return {
-    entityService: {} as any,
+    // Story 59.4: LinkedInDmaService.getDmaStatus() and
+    // LinkedInDmaSnapshotScheduler.start() are now exercised during onLoad
+    // (the scheduler self-gates on `status.connected`, which requires a
+    // working queryEntities mock rather than an empty `{}`).
+    entityService: {
+      queryEntities: vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [] } }),
+    } as any,
     relationshipService: {} as any,
     searchService: {} as any,
     transactionManager: {} as any,
     settings: { get: vi.fn(), set: vi.fn() } as any,
     ipcFactory: ipcFactory as any,
-    settingsService: {} as any,
+    settingsService: {
+      getSetting: vi.fn().mockResolvedValue({ success: true, data: null }),
+      setSetting: vi.fn().mockResolvedValue({ success: true }),
+    } as any,
     suggestionRepository: {} as any,
     auditLogService: null,
     activityRegistryService: null,

@@ -46,10 +46,10 @@ const isDarwin = process.platform === 'darwin';
 describe.runIf(isDarwin)(
   'AppleChangeHistoryBridge (darwin harness, real ContactsHelper subprocess)',
   () => {
-    let AppleChangeHistoryBridge: typeof import('../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge').AppleChangeHistoryBridge;
-    let isAppleChangeHistoryTypedError: typeof import('../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types').isAppleChangeHistoryTypedError;
+    let AppleChangeHistoryBridge: typeof import('../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge').AppleChangeHistoryBridge;
+    let isAppleChangeHistoryTypedError: typeof import('../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types').isAppleChangeHistoryTypedError;
     let bridge: InstanceType<
-      typeof import('../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge').AppleChangeHistoryBridge
+      typeof import('../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge').AppleChangeHistoryBridge
     >;
     /** True only when the OS has genuinely granted Contacts access (per `authorize`'s own status, not inferred). */
     let permissionGranted = false;
@@ -64,9 +64,9 @@ describe.runIf(isDarwin)(
       // Dynamic import: this module spawns a REAL subprocess on darwin, so
       // it is never imported at module-load time on non-darwin CI.
       ({ AppleChangeHistoryBridge } =
-        await import('../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge'));
+        await import('../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge'));
       ({ isAppleChangeHistoryTypedError } =
-        await import('../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types'));
+        await import('../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types'));
       bridge = new AppleChangeHistoryBridge();
       try {
         // Query the real Contacts authorization status directly via the

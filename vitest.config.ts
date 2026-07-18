@@ -223,6 +223,12 @@ export default defineConfig({
             'src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
             // Only include React component integration tests (.tsx/.jsx)
             'tests/integration/**/*.{test,spec}.{jsx,tsx}',
+            // React-hook/component perf suites (.perf.test.{jsx,tsx}) — the
+            // node-db perf glob only matches .{js,ts} and runs in the node
+            // environment, which is wrong for a renderer hook. Collect the
+            // .tsx perf files here so `test:perf` / full runs still exercise
+            // them under happy-dom.
+            'tests/performance/**/*.perf.test.{jsx,tsx}',
           ],
           exclude: [
             // Graph component tests have unresolvable imports (React JSX transform not configured for happy-dom project)

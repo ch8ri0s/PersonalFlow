@@ -66,7 +66,7 @@ vi.mock('../../../../../src/renderer/src/hooks', () => ({
 
 interface DmaStatus {
   connected: boolean;
-  status: 'disconnected' | 'connected' | 'expired';
+  status: 'disconnected' | 'connected' | 'expired' | 'consent_revoked';
   eligible: boolean;
   attested: boolean;
   timezone_hint: boolean;
@@ -78,6 +78,16 @@ interface DmaStatus {
     expiring_soon: boolean;
   } | null;
   integration_id?: string;
+  lifecycle_state:
+    | 'disconnected'
+    | 'connected'
+    | 'paused'
+    | 'consent_expiring'
+    | 'consent_expired'
+    | 'consent_revoked'
+    | 'error';
+  auto_sync_enabled: boolean;
+  cadence_days: number;
 }
 
 const baseStatus = (overrides: Partial<DmaStatus> = {}): DmaStatus => ({
@@ -87,6 +97,9 @@ const baseStatus = (overrides: Partial<DmaStatus> = {}): DmaStatus => ({
   attested: false,
   timezone_hint: false,
   consent: null,
+  lifecycle_state: 'disconnected',
+  auto_sync_enabled: true,
+  cadence_days: 21,
   ...overrides,
 });
 
@@ -95,6 +108,8 @@ const dmaGetStatus = vi.fn();
 const dmaSetAttestation = vi.fn();
 const dmaStartOAuth = vi.fn();
 const dmaDisconnect = vi.fn();
+const dmaSetAutoSync = vi.fn();
+const dmaSetCadence = vi.fn();
 
 const mockInvoke = vi.fn((channel: string, params?: any) => {
   switch (channel) {
@@ -126,6 +141,27 @@ const mockInvoke = vi.fn((channel: string, params?: any) => {
           disconnected: true,
           source_records_deleted: Boolean(params?.delete_source_records),
         },
+      });
+    case 'linkedin:dmaSetAutoSync':
+      dmaSetAutoSync(params);
+      currentStatus = {
+        ...currentStatus,
+        auto_sync_enabled: Boolean(params?.enabled),
+        lifecycle_state: params?.enabled ? 'connected' : 'paused',
+      };
+      return Promise.resolve({
+        success: true,
+        data: { enabled: Boolean(params?.enabled) },
+      });
+    case 'linkedin:dmaSetCadence':
+      dmaSetCadence(params);
+      currentStatus = {
+        ...currentStatus,
+        cadence_days: Number(params?.cadence_days),
+      };
+      return Promise.resolve({
+        success: true,
+        data: { cadence_days: Number(params?.cadence_days) },
       });
     default:
       return Promise.resolve({ success: false });
@@ -259,6 +295,119 @@ describe('LinkedInDmaCard', () => {
       expect(dmaDisconnect).toHaveBeenCalledWith({
         delete_source_records: true,
       });
+    });
+  });
+
+  describe('Story 59.4 — cadence + consent lifecycle', () => {
+    const connectedStatus = (
+      overrides: Partial<DmaStatus> = {}
+    ): DmaStatus =>
+      baseStatus({
+        attested: true,
+        status: 'connected',
+        connected: true,
+        lifecycle_state: 'connected',
+        consent: {
+          granted: true,
+          granted_at: '2026-01-01T00:00:00.000Z',
+          expires_at: '2026-06-01T00:00:00.000Z',
+          expired: false,
+          expiring_soon: false,
+        },
+        ...overrides,
+      });
+
+    it('renders revoked consent honestly (not collapsed into expired/error) with a renew action', async () => {
+      currentStatus = baseStatus({
+        attested: true,
+        status: 'consent_revoked',
+        connected: false,
+        lifecycle_state: 'consent_revoked',
+        consent: null,
+      });
+      render(<LinkedInDmaCard />);
+
+      const statusLine = await screen.findByTestId('linkedin-dma-status-line');
+      expect(statusLine).toHaveTextContent('linkedinDma.statusRevoked');
+
+      const renewButton = screen.getByTestId('linkedin-dma-renew-button');
+      expect(renewButton).toBeInTheDocument();
+      const disconnectButton = screen.getByTestId(
+        'linkedin-dma-disconnect-button'
+      );
+      expect(disconnectButton).toBeInTheDocument();
+
+      fireEvent.click(renewButton);
+      await waitFor(() => {
+        expect(dmaStartOAuth).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('shows the paused notice when connected but auto-sync is disabled', async () => {
+      currentStatus = connectedStatus({
+        auto_sync_enabled: false,
+        lifecycle_state: 'paused',
+      });
+      render(<LinkedInDmaCard />);
+
+      expect(
+        await screen.findByTestId('linkedin-dma-paused-notice')
+      ).toHaveTextContent('linkedinDma.statusPaused');
+    });
+
+    it('does not show the paused notice when auto-sync is enabled', async () => {
+      currentStatus = connectedStatus({ auto_sync_enabled: true });
+      render(<LinkedInDmaCard />);
+
+      await screen.findByTestId('linkedin-dma-status-line');
+      expect(
+        screen.queryByTestId('linkedin-dma-paused-notice')
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders the auto-sync checkbox reflecting the current setting and toggles it', async () => {
+      currentStatus = connectedStatus({ auto_sync_enabled: true });
+      render(<LinkedInDmaCard />);
+
+      const checkbox = (await screen.findByTestId(
+        'linkedin-dma-autosync-checkbox'
+      )) as HTMLInputElement;
+      expect(checkbox.checked).toBe(true);
+
+      fireEvent.click(checkbox);
+
+      await waitFor(() => {
+        expect(dmaSetAutoSync).toHaveBeenCalledWith({ enabled: false });
+      });
+    });
+
+    it('renders the cadence select reflecting the current setting and changes it', async () => {
+      currentStatus = connectedStatus({ cadence_days: 21 });
+      render(<LinkedInDmaCard />);
+
+      const select = (await screen.findByTestId(
+        'linkedin-dma-cadence-select'
+      )) as HTMLSelectElement;
+      expect(select.value).toBe('21');
+
+      fireEvent.change(select, { target: { value: '30' } });
+
+      await waitFor(() => {
+        expect(dmaSetCadence).toHaveBeenCalledWith({ cadence_days: 30 });
+      });
+    });
+
+    it('does not render sync controls when disconnected', async () => {
+      currentStatus = baseStatus({ attested: true });
+      render(<LinkedInDmaCard />);
+
+      await screen.findByTestId('linkedin-dma-status-line');
+      expect(
+        screen.queryByTestId('linkedin-dma-autosync-checkbox')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('linkedin-dma-cadence-select')
+      ).not.toBeInTheDocument();
     });
   });
 });

@@ -11,6 +11,11 @@
  * No profile/email/REST calls happen here — the DMA access token only
  * carries the DMA scope, so `/v2/me` and friends would fail. Snapshot
  * pulls arrive in Story 59.2.
+ *
+ * PKCE/loopback plumbing is shared with the extension identity via
+ * `../services/pkceOAuthHelpers.ts` (SonarCloud dedup) — the two OAuth
+ * identities stay fully independent at runtime (separate state key
+ * prefixes, scopes, and keychain entries), only the mechanics are shared.
  */
 import { logger } from '../../../utils/logger';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
@@ -25,12 +30,12 @@ import {
 import {
   storeDmaTokensInKeychain,
   deleteDmaTokensFromKeychain,
+  getValidDmaAccessToken,
 } from './dmaKeychain';
 import {
   createDmaConsentEntity,
   getDmaConsent,
   isDmaConsentExpired,
-  isDmaConsentExpiringSoon,
   revokeDmaConsent,
 } from './dmaConsent';
 import { checkDmaEligibility } from './dmaGeoGate';
@@ -39,10 +44,23 @@ import {
   DMA_INTEGRATION_TYPE,
   DMA_SOURCE_CONNECTOR,
 } from './dmaConstants';
+import {
+  computeDmaStatus,
+  handleDmaConsentRevoked,
+  type DmaStatus,
+} from './dmaStatusService';
 // Relative import required — plugins may not import repositories directly
 // (ESLint plugin boundary), but MAY construct a repository over `ctx.db`
 // via a relative import. Apple-contacts precedent: src/plugins/apple-contacts/index.ts.
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import { LinkedInDmaSnapshotRepository } from '../../../repositories/LinkedInDmaSnapshotRepository';
+import { AISuggestionRepositoryFacade } from '../../../repositories/aiSuggestion/AISuggestionRepositoryFacade';
+import { LinkedInDmaSnapshotClient } from './LinkedInDmaSnapshotClient';
+import {
+  LinkedInDmaSnapshotIngest,
+  type PullConnectionsResult,
+} from './LinkedInDmaSnapshotIngest';
+import { LinkedInDmaJobChangeEmitter } from './LinkedInDmaJobChangeEmitter';
 
 export interface DmaOAuthConfig {
   provider: 'linkedin_dma';
@@ -60,20 +78,7 @@ export interface DmaOAuthConfig {
  */
 const DMA_OAUTH_STATE_KEY_PREFIX = 'dma_oauth_state_';
 
-export interface DmaConsentStatus {
-  granted: boolean;
-  granted_at: string | Date;
-  expires_at: string | Date;
-  expired: boolean;
-  expiring_soon: boolean;
-}
-
-export interface DmaStatus {
-  connected: boolean;
-  status: 'disconnected' | 'connected' | 'expired';
-  integration_id?: string;
-  consent: DmaConsentStatus | null;
-}
+export type { DmaConsentStatus, DmaStatus } from './dmaStatusService';
 
 export interface DisconnectDmaOptions {
   deleteSourceRecords: boolean;
@@ -84,13 +89,49 @@ export interface DisconnectDmaResult {
   source_records_deleted: boolean;
 }
 
+/** Typed refusal reasons for `pullConnectionsSnapshot` (AC9: "no error
+ * thrown to the user" — a refusal is always a `ServiceResult` failure with
+ * one of these reasons in `code`, never a throw). */
+export type PullConnectionsRefusalReason =
+  | 'not_connected'
+  | 'consent_expired'
+  | 'consent_revoked'
+  | 'not_eligible';
+
+/** Story 59.4 (AC8): `trigger` threads through to the audit row via
+ * `LinkedInDmaSnapshotIngest.runPull`. Defaults to `'manual'` — every 59.2
+ * on-demand caller keeps its prior behavior unchanged. */
+export interface PullConnectionsSnapshotOptions {
+  trigger?: 'manual' | 'scheduled';
+}
+
 export class LinkedInDmaService {
   private readonly ctx: PluginContext;
+  /** Story 59.4 (Task 6): plain listener slots, not an event emitter — one
+   * subscriber (the plugin's scheduler wiring) is all this ever needs.
+   * Wired by `LinkedInPlugin.onLoad` to `scheduler.start()`/`scheduler.stop()`
+   * so a mid-session connect/disconnect arms/disarms the scheduler without
+   * requiring an app restart, mirroring the plugin's own onLoad/onUnload
+   * symmetry. */
+  private onDidConnectCallback: (() => void) | null = null;
+  private onDidDisconnectCallback: (() => void) | null = null;
 
   constructor(ctx: PluginContext) {
     if (!ctx)
       throw new Error('PluginContext is required for LinkedInDmaService');
     this.ctx = ctx;
+  }
+
+  /** Register a callback fired at the end of a successful `handleDmaCallback`
+   * (i.e. after a fresh OAuth connect). Overwrites any previously-registered
+   * callback — this service expects exactly one subscriber. */
+  onDidConnect(callback: () => void): void {
+    this.onDidConnectCallback = callback;
+  }
+
+  /** Register a callback fired at the end of a successful `disconnectDma`. */
+  onDidDisconnect(callback: () => void): void {
+    this.onDidDisconnectCallback = callback;
   }
 
   /**
@@ -223,6 +264,11 @@ export class LinkedInDmaService {
         state
       );
 
+      // Story 59.4 (Task 6): arm the scheduler for a connect that happens
+      // mid-session (no restart needed) — a no-op when nothing is listening
+      // (e.g. tests, or a host that hasn't wired the scheduler).
+      this.onDidConnectCallback?.();
+
       return {
         success: true,
         data: { integration_id: stateData.integration_id, connected: true },
@@ -239,57 +285,20 @@ export class LinkedInDmaService {
     }
   }
 
+  /** Delegates to `computeDmaStatus` (Story 59.4 extraction — kept as a
+   * thin instance method so every existing caller/test importing
+   * `LinkedInDmaService.getDmaStatus` is unaffected). */
   async getDmaStatus(): Promise<DmaStatus> {
-    const integrationResult = await this.ctx.entityService.queryEntities({
-      type: 'Integration',
-      properties: { provider: DMA_INTEGRATION_TYPE },
+    return computeDmaStatus({
+      entityService: this.ctx.entityService,
+      settingsService: this.ctx.settingsService,
     });
+  }
 
-    const integrations =
-      integrationResult.success && integrationResult.data
-        ? integrationResult.data.entities
-        : [];
-
-    const connectedIntegration = integrations.find(
-      (entity) => entity.properties?.status === 'connected'
-    );
-    const integration = connectedIntegration ?? integrations[0];
-
-    const consentSnapshot = await getDmaConsent(this.ctx.entityService);
-    const consent: DmaConsentStatus | null = consentSnapshot
-      ? {
-          granted: consentSnapshot.granted,
-          granted_at: consentSnapshot.granted_at,
-          expires_at: consentSnapshot.expires_at,
-          expired: isDmaConsentExpired(consentSnapshot.expires_at),
-          expiring_soon: isDmaConsentExpiringSoon(consentSnapshot.expires_at),
-        }
-      : null;
-
-    if (!integration) {
-      return { connected: false, status: 'disconnected', consent };
-    }
-
-    if (consent?.expired) {
-      return {
-        connected: false,
-        status: 'expired',
-        integration_id: integration.id,
-        consent,
-      };
-    }
-
-    const status: DmaStatus['status'] =
-      integration.properties?.status === 'connected'
-        ? 'connected'
-        : 'disconnected';
-
-    return {
-      connected: status === 'connected',
-      status,
-      integration_id: integration.id,
-      consent,
-    };
+  /** Delegates to `handleDmaConsentRevoked` (Story 59.4 extraction — see
+   * that function's doc for the full rationale; unchanged behavior). */
+  async handleConsentRevoked(): Promise<void> {
+    return handleDmaConsentRevoked(this.ctx.entityService);
   }
 
   /**
@@ -334,6 +343,11 @@ export class LinkedInDmaService {
         sourceRecordsDeleted = true;
       }
 
+      // Story 59.4 (Task 6): disarm the scheduler symmetrically with
+      // onDidConnectCallback above — a disconnect mid-session must stop the
+      // scheduler without requiring an app restart.
+      this.onDidDisconnectCallback?.();
+
       return {
         success: true,
         data: {
@@ -353,6 +367,175 @@ export class LinkedInDmaService {
             : 'Failed to disconnect LinkedIn DMA',
       };
     }
+  }
+
+  /**
+   * Story 59.2 (AC1/AC8/AC9): pull the CONNECTIONS snapshot on demand and
+   * land it as `linkedin_api` source records. Gate order mirrors the story's
+   * Task 4.2: (1) DMA connected, (2) `linkedin_dma` consent granted + not
+   * expired, (3) geo-eligible. A refusal is ALWAYS a typed `ServiceResult`
+   * failure (`code` carries the machine-readable reason) — never a throw,
+   * so an IPC caller always gets a well-formed result even when the pull
+   * itself can't start. Once past the gate, the actual pull/ingest run
+   * (`LinkedInDmaSnapshotIngest.runPull`) already catches its own mid-run
+   * failures and returns a `status: 'failed'` result rather than throwing,
+   * so a successful `ServiceResult` here (`success: true`) can still carry
+   * `data.status === 'failed'` — that's an operational pull failure, not a
+   * gating refusal, and the caller inspects `data.status` to tell them apart.
+   */
+  async pullConnectionsSnapshot(
+    options: PullConnectionsSnapshotOptions = {}
+  ): Promise<ServiceResult<PullConnectionsResult>> {
+    const trigger = options.trigger ?? 'manual';
+    try {
+      const gate = await this.checkPullGates();
+      if (gate.refusal) return gate.refusal;
+
+      if (!this.ctx.db) {
+        return {
+          success: false,
+          error: 'Database not available for LinkedIn DMA connections pull',
+        };
+      }
+
+      const tokenResult = await getValidDmaAccessToken(
+        gate.integrationId as string,
+        (id) => this.ctx.entityService.getEntity(id),
+        this.ctx.secureStorage
+      );
+      if (!tokenResult.success || !tokenResult.data) {
+        return {
+          success: false,
+          error:
+            tokenResult.error ||
+            'Failed to get a valid LinkedIn DMA access token',
+          code: 'not_connected' as PullConnectionsRefusalReason,
+        };
+      }
+
+      const ingest = new LinkedInDmaSnapshotIngest({
+        client: new LinkedInDmaSnapshotClient(),
+        snapshotRepo: new LinkedInDmaSnapshotRepository(this.ctx.db),
+        sourceRecordRepo: new ContactSourceRecordRepository(this.ctx.db),
+        entityService: this.ctx.entityService,
+        searchService: this.ctx.searchService,
+        // Story 59.3: after a complete snapshot seals, diff it against each
+        // connection's last complete-snapshot observation and emit
+        // job-change review events. Relative-import precedent (this file,
+        // above): plugins may construct a repository over `ctx.db` via a
+        // relative import; they may not import repositories directly.
+        jobChangeEmitter: new LinkedInDmaJobChangeEmitter({
+          suggestionRepo: new AISuggestionRepositoryFacade(this.ctx.db),
+        }),
+      });
+
+      const result = await ingest.runPull(tokenResult.data, { trigger });
+
+      // Story 59.4 (AC6): a MANUAL pull can also detect revocation — mark
+      // state honestly regardless of who triggered the pull.
+      if (result.status === 'failed' && result.errorKind === 'auth_revoked') {
+        await this.handleConsentRevoked();
+      }
+
+      return { success: true, data: result };
+    } catch (error) {
+      logger.error('LinkedIn DMA pull connections snapshot error:', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Failed to pull LinkedIn DMA connections snapshot',
+      };
+    }
+  }
+
+  /**
+   * The gate-check portion of `pullConnectionsSnapshot` (Task 4.2 order:
+   * connected -> not-revoked -> not-expired -> consent granted/not-expired
+   * -> geo-eligible), split out into its own method purely to keep
+   * `pullConnectionsSnapshot`'s cyclomatic complexity under the ESLint
+   * budget — behavior is unchanged. Returns `{ refusal: null,
+   * integrationId }` when every gate passes, or `{ refusal: <ServiceResult
+   * failure> }` on the first gate that doesn't.
+   */
+  private async checkPullGates(): Promise<{
+    refusal: ServiceResult<PullConnectionsResult> | null;
+    integrationId?: string;
+  }> {
+    const status = await this.getDmaStatus();
+    if (status.status === 'disconnected') {
+      return {
+        refusal: {
+          success: false,
+          error:
+            'LinkedIn DMA is not connected. Connect LinkedIn Data Portability in settings first.',
+          code: 'not_connected' as PullConnectionsRefusalReason,
+        },
+      };
+    }
+    if (status.status === 'consent_revoked') {
+      return {
+        refusal: {
+          success: false,
+          error:
+            'LinkedIn DMA consent has been revoked. Reconnect to grant consent again.',
+          code: 'consent_revoked' as PullConnectionsRefusalReason,
+        },
+      };
+    }
+    if (status.status === 'expired') {
+      return {
+        refusal: {
+          success: false,
+          error:
+            'LinkedIn DMA consent has expired. Reconnect to renew consent.',
+          code: 'consent_expired' as PullConnectionsRefusalReason,
+        },
+      };
+    }
+
+    // status.status === 'connected' here, so integration_id is set — but
+    // re-check consent explicitly rather than trusting getDmaStatus's
+    // merged view (it can report `connected` with a null consent in the
+    // narrow race between revocation and integration-status update).
+    const consent = await getDmaConsent(this.ctx.entityService);
+    if (!consent?.granted) {
+      return {
+        refusal: {
+          success: false,
+          error:
+            'LinkedIn DMA consent has been revoked. Reconnect to grant consent again.',
+          code: 'consent_revoked' as PullConnectionsRefusalReason,
+        },
+      };
+    }
+    if (isDmaConsentExpired(consent.expires_at)) {
+      return {
+        refusal: {
+          success: false,
+          error:
+            'LinkedIn DMA consent has expired. Reconnect to renew consent.',
+          code: 'consent_expired' as PullConnectionsRefusalReason,
+        },
+      };
+    }
+
+    const eligibility = await checkDmaEligibility(this.ctx.settingsService);
+    if (!eligibility.eligible) {
+      return {
+        refusal: {
+          success: false,
+          error:
+            'LinkedIn DMA data portability is only available for EEA/CH users who have attested their location.',
+          code: 'not_eligible' as PullConnectionsRefusalReason,
+        },
+      };
+    }
+
+    return { refusal: null, integrationId: status.integration_id };
   }
 
   private async createDmaIntegrationEntity(

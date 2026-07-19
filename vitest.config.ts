@@ -192,8 +192,11 @@ export default defineConfig({
           environment: 'node',
           globals: true,
           setupFiles: ['./tests/setup/vitest.setup.node.ts'],
-          // Sequential: real SQLite databases, shared state possible
-          isolate: true,
+          // Sequential: real SQLite databases, shared state possible.
+          // isolate:false — each file still gets its own TestDatabase
+          // instance, so per-file DB state stays isolated; this only
+          // collapses the per-file fork/module-reimport cost.
+          isolate: false,
           fileParallelism: false,
           maxWorkers: 1,
           include: [
@@ -203,6 +206,32 @@ export default defineConfig({
           exclude: [
             // React component integration tests go to happy-dom project
             'tests/integration/**/*.{test,spec}.{jsx,tsx}',
+            // These two files both vi.mock() the same gmailApiClient module
+            // path with different factories. Under isolate:false the module
+            // registry is shared across files in the worker, so the second
+            // file's factory doesn't cleanly re-intercept the module and its
+            // fetchMessageList/fetchBatchMetadata call-tracking goes stale —
+            // see node-db-isolated below.
+            'tests/integration/gmail/onboarding-quick-scan.test.ts',
+            'tests/integration/gmail/ClassifierPerformance.test.ts',
+          ],
+        },
+      },
+      // Small carve-out for node-db files whose vi.mock() factories collide
+      // under isolate:false (shared module registry across files in the
+      // worker). Kept isolated so each file gets its own module graph.
+      {
+        test: {
+          name: 'node-db-isolated',
+          environment: 'node',
+          globals: true,
+          setupFiles: ['./tests/setup/vitest.setup.node.ts'],
+          isolate: true,
+          fileParallelism: false,
+          maxWorkers: 1,
+          include: [
+            'tests/integration/gmail/onboarding-quick-scan.test.ts',
+            'tests/integration/gmail/ClassifierPerformance.test.ts',
           ],
         },
       },

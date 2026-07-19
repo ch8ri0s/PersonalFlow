@@ -28,7 +28,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
-vi.mock('../../../src/renderer/src/ipc/clients', () => ({
+vi.mock('../../src/renderer/src/ipc/clients', () => ({
   searchClient: {
     hybrid: vi.fn(),
     fullText: vi.fn(),
@@ -40,8 +40,8 @@ vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   },
 }));
 
-import { searchClient } from '../../../src/renderer/src/ipc/clients';
-import { useNetworkSearch } from '../../../src/renderer/src/hooks/domain/useNetworkSearch';
+import { searchClient } from '../../src/renderer/src/ipc/clients';
+import { useNetworkSearch } from '../../src/renderer/src/hooks/domain/useNetworkSearch';
 
 // Simulated engine p95 (warm cache), from May 27 hybrid-search slice baseline.
 const ENGINE_P95_MS = 80;

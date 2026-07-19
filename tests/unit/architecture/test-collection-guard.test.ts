@@ -139,9 +139,11 @@ function isCollectedByVitest(rel: string): boolean {
   }
   // node-db project — integration (js/ts) + happy-dom (jsx/tsx, minus graph/)
   if (rel.startsWith('tests/integration/')) return isCollectedIntegration(rel);
-  // node-db project — performance suites must use the .perf.test.{js,ts} suffix
+  // performance suites use the .perf.test.* suffix — .{js,ts} run in the
+  // node-db project, .{jsx,tsx} (React hook/component perf) run in the
+  // happy-dom project (see vitest.config.ts).
   if (rel.startsWith('tests/performance/')) {
-    return /\.perf\.test\.(js|ts)$/.test(rel);
+    return /\.perf\.test\.(js|ts|jsx|tsx)$/.test(rel);
   }
   // node project — src/services, src/utils (js/ts)
   if (rel.startsWith('src/services/') || rel.startsWith('src/utils/')) {

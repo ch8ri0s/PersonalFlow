@@ -2,7 +2,7 @@
  * @vitest-environment happy-dom
  */
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   render,
   screen,
@@ -85,25 +85,30 @@ function resetKgMocks() {
 }
 
 /**
- * Drive the component through OAuth → discovery using real timers.
- * The 2s poll interval fires naturally; waitFor retries until the
- * discovery step appears (up to 5s timeout).
+ * Drive the component through OAuth → discovery.
+ *
+ * The component polls `gmail:getStatus` on a real `setInterval(..., 2000)`.
+ * Instead of waiting through a wall-clock 2s tick, install fake timers ONLY
+ * for the poll, advance past one tick, then restore real timers so the
+ * microtask-driven `waitFor` assertions in each test still work (RTL's
+ * waitFor does not auto-detect vitest fake timers).
  */
 async function driveToDiscovery() {
-  await act(async () => {
-    fireEvent.click(screen.getByTestId('gmail-connect-button'));
-  });
+  vi.useFakeTimers({ now: Date.now() });
+  try {
+    // Flush startOAuth → schedules the 2s status-poll interval.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('gmail-connect-button'));
+    });
+    // Fire one poll tick: getStatus resolves connected → discovery starts.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 
-  // Wait for the entire chain: startOAuth resolves → poll interval fires →
-  // getStatus returns connected → startDiscovery → onProgress subscribed
-  await waitFor(
-    () => {
-      expect(
-        screen.getByTestId('gmail-onboarding-discovery')
-      ).toBeInTheDocument();
-    },
-    { timeout: 5000 }
-  );
+  expect(screen.getByTestId('gmail-onboarding-discovery')).toBeInTheDocument();
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
@@ -112,6 +117,11 @@ describe('GmailOnboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetKgMocks();
+  });
+
+  afterEach(() => {
+    // Safety net: restore real timers even if a drive helper throws mid-flow.
+    vi.useRealTimers();
   });
 
   // ── AC1: Explanation screen with privacy info ────────────────────────────

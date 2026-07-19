@@ -707,15 +707,12 @@ describe('processWriteBackQueue', () => {
     expect(writeBackRepo.markCompleted).toHaveBeenCalledWith('q2');
   });
 
-  it('FINDING: the permission-revoked batch-abort fast path is unreachable — syncContactToApple never rethrows, so every entry is still attempted individually', async () => {
-    // processQueueEntries has a dedicated `catch` branch that calls
-    // failRemainingEntries() to bulk-fail the rest of the batch the moment
-    // isPermissionRevokedError(error) is true on a THROWN error. But
-    // syncContactToApple (see above) already catches permission-revoked
-    // failures internally and returns a normal falsy ServiceResult — it
-    // never rethrows. So from processQueueEntries' point of view this always
-    // lands in the `else { markFailed(...) }` branch, never the `catch`
-    // branch, and the bulk-abort code can never fire through this call path.
+  it('aborts the rest of the batch on a mid-batch permission revocation — later entries are never attempted against the bridge', async () => {
+    // Gap 3: a permission-revoked failure at entry N now bulk-fails entries
+    // N+1… instead of re-attempting each one. `attemptSyncToApple` classifies
+    // the revoked-permission error (permissionRevoked: true) rather than
+    // burying it in an ordinary falsy result, so processQueueEntries can react
+    // to the FIRST occurrence and short-circuit the remainder.
     const { deps, writeBackRepo, entityGetEntity } = makeDeps();
     const entries = [
       { id: 'q1', contact_id: 'c1' },
@@ -733,19 +730,29 @@ describe('processWriteBackQueue', () => {
 
     const result = await processWriteBackQueue(deps);
 
-    // All three entries were individually attempted (getEntity called for
-    // each) — none were skipped by a bulk "Permission revoked" abort.
-    expect(entityGetEntity).toHaveBeenCalledTimes(3);
+    // Only the first entry was actually attempted; the revocation short-circuits
+    // the rest (no getEntity, no bridge lookup for c2/c3).
+    expect(entityGetEntity).toHaveBeenCalledTimes(1);
+    expect(mockBridge.getById).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       success: true,
       data: { processed: 3, succeeded: 0, failed: 3 },
     });
-    for (const entry of entries) {
-      expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
-        entry.id,
-        'Permission revoked. Please re-authorize Apple Contacts access.'
-      );
-    }
+    // The offending entry carries the friendly re-authorize message…
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q1',
+      'Permission revoked. Please re-authorize Apple Contacts access.'
+    );
+    // …and the bulk-aborted remainder is marked with the batch reason.
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q2',
+      'Permission revoked'
+    );
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q3',
+      'Permission revoked'
+    );
+    expect(writeBackRepo.markFailed).toHaveBeenCalledTimes(3);
   });
 
   it('refuses the whole queue up front — never dequeuing — when the consent gate is disabled', async () => {

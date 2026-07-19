@@ -268,18 +268,62 @@ export async function syncContactToApple(
     return { success: false, error: 'Write-back is not enabled' };
   }
 
+  return (await attemptSyncToApple(deps, contactId)).result;
+}
+
+/** One write-back attempt plus a classification flag the batch loop uses to
+ * abort the remainder of a queue when Apple Contacts permission was revoked. */
+interface WriteBackAttempt {
+  result: ServiceResult<{ synced_fields: string[] }>;
+  /** True only when the underlying native/connector write failed with a
+   * permission-revoked error — the signal that revocation happened mid-batch
+   * and every remaining entry would fail the same way. */
+  permissionRevoked: boolean;
+}
+
+/**
+ * Core single-contact write-back. Runs the macOS guard and the write, and
+ * CLASSIFIES a permission-revoked failure (Gap 3) so callers can distinguish
+ * it from an ordinary business failure. Never throws — a revoked-permission
+ * error is caught here and surfaced as `{ permissionRevoked: true }` rather
+ * than rethrown, keeping the public `syncContactToApple` contract (a
+ * `ServiceResult`, never an exception) intact while still letting the batch
+ * loop react to it.
+ */
+async function attemptSyncToApple(
+  deps: Pick<
+    WriteBackDeps,
+    | 'entityService'
+    | 'syncStateRepo'
+    | 'sourceRecordRepo'
+    | 'connector'
+    | 'conflictRepo'
+    | 'isMacOS'
+  >,
+  contactId: string
+): Promise<WriteBackAttempt> {
   if (!deps.isMacOS()) {
-    return { success: false, error: 'Not running on macOS' };
+    return {
+      result: { success: false, error: 'Not running on macOS' },
+      permissionRevoked: false,
+    };
   }
 
   try {
-    return await executeSyncToApple(deps, contactId);
+    return {
+      result: await executeSyncToApple(deps, contactId),
+      permissionRevoked: false,
+    };
   } catch (error: any) {
     if (isPermissionRevokedError(error)) {
       logger.error('Apple Contacts permission revoked', { contactId });
       return {
-        success: false,
-        error: 'Permission revoked. Please re-authorize Apple Contacts access.',
+        result: {
+          success: false,
+          error:
+            'Permission revoked. Please re-authorize Apple Contacts access.',
+        },
+        permissionRevoked: true,
       };
     }
 
@@ -287,7 +331,10 @@ export async function syncContactToApple(
       contactId,
       error: error?.message || String(error),
     });
-    return { success: false, error: error?.message || 'Unknown error' };
+    return {
+      result: { success: false, error: error?.message || 'Unknown error' },
+      permissionRevoked: false,
+    };
   }
 }
 
@@ -305,7 +352,13 @@ async function failRemainingEntries(
   return count;
 }
 
-/** Process individual queue entries, halting on permission revocation */
+/** Process individual queue entries, halting on permission revocation.
+ *
+ * Gap 3: the batch consults each attempt's `permissionRevoked` classification
+ * (not a thrown error, which `attemptSyncToApple` never re-raises) so a
+ * revocation detected at entry N bulk-fails entries N+1… via
+ * `failRemainingEntries` instead of pointlessly re-attempting each against a
+ * bridge that will keep rejecting. */
 async function processQueueEntries(
   deps: Pick<
     WriteBackDeps,
@@ -315,7 +368,6 @@ async function processQueueEntries(
     | 'connector'
     | 'conflictRepo'
     | 'writeBackRepo'
-    | 'isWriteBackEnabled'
     | 'isMacOS'
   >,
   entries: Array<{ id: string; contact_id: string }>
@@ -325,33 +377,25 @@ async function processQueueEntries(
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    try {
-      const result = await syncContactToApple(deps, entry.contact_id);
-      if (result.success) {
-        await deps.writeBackRepo.markCompleted(entry.id);
-        succeeded++;
-      } else {
-        await deps.writeBackRepo.markFailed(
-          entry.id,
-          result.error || 'Unknown error'
-        );
-        failed++;
-      }
-    } catch (error: any) {
+    const { result, permissionRevoked } = await attemptSyncToApple(
+      deps,
+      entry.contact_id
+    );
+
+    if (result.success) {
+      await deps.writeBackRepo.markCompleted(entry.id);
+      succeeded++;
+    } else {
       await deps.writeBackRepo.markFailed(
         entry.id,
-        error?.message || 'Unknown error'
+        result.error || 'Unknown error'
       );
       failed++;
+    }
 
-      if (isPermissionRevokedError(error)) {
-        failed += await failRemainingEntries(
-          deps.writeBackRepo,
-          entries,
-          i + 1
-        );
-        break;
-      }
+    if (permissionRevoked) {
+      failed += await failRemainingEntries(deps.writeBackRepo, entries, i + 1);
+      break;
     }
   }
 

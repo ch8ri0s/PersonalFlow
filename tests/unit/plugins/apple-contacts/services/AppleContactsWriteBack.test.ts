@@ -99,6 +99,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   syncStateFindByContactId: ReturnType<typeof vi.fn>;
   syncStateSave: ReturnType<typeof vi.fn>;
   sourceRecordGetByEntity: ReturnType<typeof vi.fn>;
+  conflictGetOpen: ReturnType<typeof vi.fn>;
   writeBackRepo: {
     dequeue: ReturnType<typeof vi.fn>;
     markCompleted: ReturnType<typeof vi.fn>;
@@ -121,6 +122,8 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   const syncStateFindByContactId = vi.fn().mockResolvedValue(makeSyncState());
   const syncStateSave = vi.fn().mockResolvedValue(undefined);
   const sourceRecordGetByEntity = vi.fn().mockReturnValue([]);
+  // Gap 1: no open conflict by default.
+  const conflictGetOpen = vi.fn().mockReturnValue(undefined);
   const writeBackRepo = {
     dequeue: vi.fn().mockResolvedValue([]),
     markCompleted: vi.fn().mockResolvedValue(undefined),
@@ -147,6 +150,9 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     } as unknown as WriteBackDeps['sourceRecordRepo'],
     writeBackRepo: writeBackRepo as unknown as WriteBackDeps['writeBackRepo'],
     connector: null,
+    conflictRepo: {
+      getOpen: conflictGetOpen,
+    } as unknown as WriteBackDeps['conflictRepo'],
     isMacOS: () => true,
     ...overrides,
   };
@@ -157,6 +163,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     syncStateFindByContactId,
     syncStateSave,
     sourceRecordGetByEntity,
+    conflictGetOpen,
     writeBackRepo,
   };
 }
@@ -371,12 +378,10 @@ describe('syncContactToApple', () => {
   });
 
   it('routes the write through the engine connector.upload — not the direct bridge — when a connector is wired', async () => {
-    const upload = vi
-      .fn()
-      .mockResolvedValue({
-        remoteRef: `apple:${APPLE_IDENT}`,
-        remoteVersion: 'v1',
-      });
+    const upload = vi.fn().mockResolvedValue({
+      remoteRef: `apple:${APPLE_IDENT}`,
+      remoteVersion: 'v1',
+    });
     const deleteRemote = vi.fn();
     const connector: AppleSyncUploadPort = { upload, deleteRemote };
     const { deps } = makeDeps({ connector });
@@ -509,29 +514,55 @@ describe('syncContactToApple', () => {
     expect(syncStateSave).not.toHaveBeenCalled();
   });
 
-  it('FINDING: proceeds to overwrite the live Apple record with no re-check of any open sync conflict for this ident', async () => {
-    // WriteBackDeps carries no conflict repository / conflict-status input at
-    // all — executeSyncToApple's only "conflict" signal is a field diff
-    // against whatever the bridge returns as the CURRENT live Apple record.
-    // A contact with an open, unresolved `sync_conflicts` row (e.g. the
-    // engine detected the Apple side changed since the last synced base) is
-    // written over exactly like any other contact: nothing here queries
-    // SyncConflictRepository before calling connector.upload/bridge.update.
-    const upload = vi
-      .fn()
-      .mockResolvedValue({
-        remoteRef: `apple:${APPLE_IDENT}`,
-        remoteVersion: 'v2',
-      });
-    const { deps } = makeDeps({ connector: { upload, deleteRemote: vi.fn() } });
-    // Simulate "Apple side changed since our last snapshot" purely via a
-    // live bridge value that differs from KG props.
+  it('re-consults open sync conflicts and SKIPS the write — never touching the bridge — when the engine flagged this ident', async () => {
+    // Gap 1 (Story 53.2 re-consult): a contact with an OPEN, unresolved
+    // `sync_conflicts` row for its ident must NOT be blindly overwritten. The
+    // write-back queries the conflict repo for ('apple', ident) BEFORE any
+    // bridge access; an open conflict short-circuits to a clear skip status
+    // and the bridge/connector are never called.
+    const upload = vi.fn().mockResolvedValue({
+      remoteRef: `apple:${APPLE_IDENT}`,
+      remoteVersion: 'v2',
+    });
+    const { deps, conflictGetOpen } = makeDeps({
+      connector: { upload, deleteRemote: vi.fn() },
+    });
+    conflictGetOpen.mockReturnValue({ status: 'open' });
     mockBridge.getById.mockResolvedValue(
       makeAppleRecord({ first_name: 'Changed-On-Apple-Since-Last-Sync' })
     );
 
     const result = await syncContactToApple(deps, CONTACT_ID);
 
+    expect(conflictGetOpen).toHaveBeenCalledWith('apple', APPLE_IDENT);
+    expect(result).toEqual({
+      success: false,
+      error: `Open sync conflict for contact ${CONTACT_ID}; write-back skipped until resolved`,
+    });
+    // Hard boundary: the conflicted ident's live Apple record is never read
+    // or written.
+    expect(mockBridge.getById).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('proceeds with the write when the conflict lookup reports no open conflict for this ident', async () => {
+    // Complement to the skip case: getOpen → undefined (the makeDeps default)
+    // means the ident is clean, so the normal field-diff write runs.
+    const upload = vi.fn().mockResolvedValue({
+      remoteRef: `apple:${APPLE_IDENT}`,
+      remoteVersion: 'v2',
+    });
+    const { deps, conflictGetOpen } = makeDeps({
+      connector: { upload, deleteRemote: vi.fn() },
+    });
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    const result = await syncContactToApple(deps, CONTACT_ID);
+
+    expect(conflictGetOpen).toHaveBeenCalledWith('apple', APPLE_IDENT);
     expect(result.success).toBe(true);
     expect(upload).toHaveBeenCalledTimes(1);
   });

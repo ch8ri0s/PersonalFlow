@@ -18,7 +18,10 @@ import type {
 } from '../repositories/WriteBackQueueRepository';
 import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import type { RawRecord } from '../../../services/kg/sync/SyncConnector.types';
-import { isAppleSourceRecordTombstoned } from '../sync/AppleLocalStore';
+import {
+  APPLE_SOURCE_CONNECTOR,
+  isAppleSourceRecordTombstoned,
+} from '../sync/AppleLocalStore';
 import { logger } from '../../../utils/logger';
 
 /** KG snake_case field → Apple contact field mapping */
@@ -47,10 +50,26 @@ export interface AppleSyncUploadPort {
   deleteRemote(ident: string): Promise<void>;
 }
 
+/**
+ * Narrow read port over `SyncConflictRepository.getOpen` (Story 53.2). The
+ * write-back path re-consults the engine's OPEN `sync_conflicts` for a
+ * contact's resolved ident before overwriting the live Apple record, so a
+ * contact the engine already flagged as conflicted is never silently
+ * clobbered. A structural type — the concrete `SyncConflictRepository`
+ * satisfies it — so unit tests inject a plain fake.
+ */
+export interface OpenConflictLookupPort {
+  getOpen(source: string, ident: string): { status: string } | undefined;
+}
+
 /** Dependencies required by write-back operations */
 export interface WriteBackDeps {
   entityService: EntityService;
   syncStateRepo: AppleSyncStateRepository;
+  /** Re-consults the engine's OPEN `sync_conflicts` (Story 53.2) for the
+   * resolved Apple ident before writing: an open conflict SKIPS the write
+   * instead of clobbering the Apple side the engine already flagged. */
+  conflictRepo: OpenConflictLookupPort;
   /** 52.1 raw layer — resolves the live per-container Apple ident for a
    * contact synced via the engine (Story 53.6 AC3); falls back to
    * `syncStateRepo`'s legacy `apple_identifier` when absent. */
@@ -114,7 +133,11 @@ export function computeFieldDiff(
 async function executeSyncToApple(
   deps: Pick<
     WriteBackDeps,
-    'entityService' | 'syncStateRepo' | 'sourceRecordRepo' | 'connector'
+    | 'entityService'
+    | 'syncStateRepo'
+    | 'sourceRecordRepo'
+    | 'connector'
+    | 'conflictRepo'
   >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
@@ -137,6 +160,23 @@ async function executeSyncToApple(
     return {
       success: false,
       error: `No Apple sync record found for contact ${contactId}`,
+    };
+  }
+
+  // Gap 1 (Story 53.2 re-consult): the sync engine must re-check open
+  // conflicts before acting. If the engine already flagged this ident with an
+  // OPEN `sync_conflicts` row (the Apple side changed since our last synced
+  // base), SKIP the write entirely — the bridge is never touched — so the
+  // conflict resolution flow, not this blind field-diff, decides the outcome.
+  const openConflict = deps.conflictRepo.getOpen(APPLE_SOURCE_CONNECTOR, ident);
+  if (openConflict) {
+    logger.warn('Write-back skipped: open sync conflict for contact', {
+      contactId,
+      ident,
+    });
+    return {
+      success: false,
+      error: `Open sync conflict for contact ${contactId}; write-back skipped until resolved`,
     };
   }
 
@@ -208,6 +248,7 @@ export async function syncContactToApple(
     | 'syncStateRepo'
     | 'sourceRecordRepo'
     | 'connector'
+    | 'conflictRepo'
     | 'isMacOS'
   >,
   contactId: string
@@ -257,6 +298,7 @@ async function processQueueEntries(
     | 'syncStateRepo'
     | 'sourceRecordRepo'
     | 'connector'
+    | 'conflictRepo'
     | 'writeBackRepo'
     | 'isMacOS'
   >,

@@ -516,6 +516,8 @@ export class AppleContactsSyncService extends BaseServiceDB {
       sourceRecordRepo: this.sourceRecordRepo,
       writeBackRepo: this.writeBackRepo!,
       connector: this.syncConnector ?? null,
+      // Gap 1: re-consult the engine's open `sync_conflicts` before writing.
+      conflictRepo: this.syncConflictRepo,
       isMacOS: () => this.isMacOS(),
     };
   }

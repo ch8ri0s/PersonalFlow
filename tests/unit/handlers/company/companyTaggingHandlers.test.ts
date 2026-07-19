@@ -6,21 +6,26 @@
  * (tests/unit/handlers/companyHandlers.test.ts) only exercises this
  * behaviour indirectly through companyHandlers.ts.
  *
- * NOTE (finding, not a fix): this handler creates a Tag entity and
- * `tagged_with` relations but never calls a kg:change broadcast helper —
- * there is no such import anywhere in companyTaggingHandlers.ts. That
- * looks like a gap versus the project convention that mutations must
- * broadcast kg:change (see MEMORY.md `kg-change-broadcast-required`).
- * Not fixed here per task scope (tests only).
+ * This handler creates a Tag entity and `tagged_with` relations and MUST
+ * broadcast kg:change so live views (contact list, graph) refresh — see
+ * MEMORY.md `kg-change-broadcast-required`.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { registerCompanyTaggingHandlers } from '../../../../src/electron/handlers/migrated/company/companyTaggingHandlers';
 import { IPCHandlerFactory } from '../../../../src/electron/handlers/ipcHandlerFactory';
 import type { CompanyHandlerServices } from '../../../../src/electron/handlers/migrated/company-services.types';
+import { broadcastKgChange } from '../../../../src/electron/handlers/utils/kgChangeBroadcast';
 import {
   makeMockFactory,
   expectRegisteredChannels,
 } from '../helpers/handlerTestKit';
+
+// Replace the real broadcast (which needs a live BrowserWindow) with a spy so
+// we can assert the handler emits the correct kg:change payload — the
+// signal the renderer's cache invalidator relies on to refresh live views.
+vi.mock('../../../../src/electron/handlers/utils/kgChangeBroadcast', () => ({
+  broadcastKgChange: vi.fn(),
+}));
 
 describe('companyTaggingHandlers', () => {
   let factory: IPCHandlerFactory;
@@ -30,6 +35,7 @@ describe('companyTaggingHandlers', () => {
   const COMPANY_ID = 'company-123';
 
   beforeEach(() => {
+    vi.mocked(broadcastKgChange).mockClear();
     ({ factory, registeredHandlers } = makeMockFactory());
 
     services = {
@@ -383,6 +389,79 @@ describe('companyTaggingHandlers', () => {
 
       expect(result.data.taggedCount).toBe(0);
       expect(result.data.totalContacts).toBe(1);
+    });
+
+    it('broadcasts kg:change for each newly tagged contact', async () => {
+      services.kgRelationshipService.queryRelations
+        .mockResolvedValueOnce({
+          success: true,
+          data: [
+            { from_entity_id: 'contact-1', to_entity_id: COMPANY_ID },
+            { from_entity_id: 'contact-2', to_entity_id: COMPANY_ID },
+          ],
+        })
+        .mockResolvedValueOnce({
+          success: true,
+          data: [{ from_entity_id: 'contact-1', to_entity_id: 'tag-123' }],
+        })
+        .mockResolvedValueOnce({ success: true, data: [] });
+
+      services.kgRelationshipService.createRelation.mockResolvedValue({
+        success: true,
+        data: { id: 'relation-new' },
+      });
+
+      const config = registeredHandlers.get('company:autoTagContacts');
+      await config.handler({
+        company_id: COMPANY_ID,
+        tag_name: 'Tech Team',
+      });
+
+      // Only the newly-tagged contact (contact-2) should broadcast —
+      // contact-1 was already tagged and skipped.
+      expect(broadcastKgChange).toHaveBeenCalledTimes(1);
+      expect(broadcastKgChange).toHaveBeenCalledWith({
+        entityType: 'Contact',
+        operation: 'updated',
+        entityId: 'contact-2',
+      });
+    });
+
+    it('does not broadcast when createRelation fails', async () => {
+      services.kgRelationshipService.queryRelations
+        .mockResolvedValueOnce({
+          success: true,
+          data: [{ from_entity_id: 'contact-1', to_entity_id: COMPANY_ID }],
+        })
+        .mockResolvedValueOnce({ success: true, data: [] });
+
+      services.kgRelationshipService.createRelation.mockResolvedValue({
+        success: false,
+        error: 'insert failed',
+      });
+
+      const config = registeredHandlers.get('company:autoTagContacts');
+      await config.handler({
+        company_id: COMPANY_ID,
+        tag_name: 'Tech Team',
+      });
+
+      expect(broadcastKgChange).not.toHaveBeenCalled();
+    });
+
+    it('does not broadcast when there are no works_at relations', async () => {
+      services.kgRelationshipService.queryRelations.mockResolvedValue({
+        success: true,
+        data: [],
+      });
+
+      const config = registeredHandlers.get('company:autoTagContacts');
+      await config.handler({
+        company_id: COMPANY_ID,
+        tag_name: 'Tech Team',
+      });
+
+      expect(broadcastKgChange).not.toHaveBeenCalled();
     });
   });
 });

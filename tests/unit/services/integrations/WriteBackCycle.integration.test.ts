@@ -275,6 +275,13 @@ describe('Write-Back Full Cycle Integration (Story 9.3)', () => {
     syncService.setWriteBackRepo(
       trackingRepo as unknown as WriteBackQueueRepository
     );
+    // Grant write-back consent: the gate is now re-checked inside the service
+    // (fail-closed without a settings service). These cycle tests exercise
+    // the queue mechanics; the gate's refusal paths have their own coverage
+    // in tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts.
+    syncService.setSettingsService({
+      getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+    } as any);
   });
 
   // -----------------------------------------------------------------------

@@ -142,6 +142,14 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
       createMockTransactionManager()
     );
     service.setWriteBackRepo(mockWriteBackRepo);
+    // The write-back consent gate (`macContacts.writeBackEnabled`) is now
+    // re-checked inside the service (fail-closed when no settings service is
+    // injected). These Story 9.3 tests exercise the sync mechanics, so grant
+    // consent explicitly; the gate's own refusal paths are covered in
+    // tests/unit/plugins/apple-contacts/services/AppleContactsWriteBack.test.ts.
+    service.setSettingsService({
+      getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+    } as any);
   });
 
   describe('syncContactToApple', () => {

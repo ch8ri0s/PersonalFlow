@@ -79,6 +79,10 @@ export interface WriteBackDeps {
    * hasn't been wired yet (e.g. non-macOS) — write-back then falls back to
    * writing directly through `MacContactsBridge`, same as pre-cutover. */
   connector: AppleSyncUploadPort | null;
+  /** Main-process consent re-check (`macContacts.writeBackEnabled`) enforced
+   * in the service itself, not only the IPC handler. A false result refuses
+   * the write before any native macOS access. */
+  isWriteBackEnabled: () => Promise<boolean>;
   isMacOS: () => boolean;
 }
 
@@ -240,6 +244,12 @@ async function executeSyncToApple(
 /**
  * Sync a single contact's changes back to Apple Contacts.
  * Performs field-level diff and writes only changed fields.
+ *
+ * Gap 2 (consent gate): the `macContacts.writeBackEnabled` eligibility gate is
+ * re-checked here, first thing, in the main-process service — not only in the
+ * IPC handler — so any caller that reaches this function (a cron job, a
+ * different IPC channel, a test harness) cannot perform a live macOS write
+ * without consent.
  */
 export async function syncContactToApple(
   deps: Pick<
@@ -249,10 +259,15 @@ export async function syncContactToApple(
     | 'sourceRecordRepo'
     | 'connector'
     | 'conflictRepo'
+    | 'isWriteBackEnabled'
     | 'isMacOS'
   >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
+  if (!(await deps.isWriteBackEnabled())) {
+    return { success: false, error: 'Write-back is not enabled' };
+  }
+
   if (!deps.isMacOS()) {
     return { success: false, error: 'Not running on macOS' };
   }
@@ -300,6 +315,7 @@ async function processQueueEntries(
     | 'connector'
     | 'conflictRepo'
     | 'writeBackRepo'
+    | 'isWriteBackEnabled'
     | 'isMacOS'
   >,
   entries: Array<{ id: string; contact_id: string }>
@@ -351,6 +367,12 @@ export async function processWriteBackQueue(
 ): Promise<
   ServiceResult<{ processed: number; succeeded: number; failed: number }>
 > {
+  // Gap 2 (consent gate): enforce `macContacts.writeBackEnabled` in the
+  // main-process service, first thing, before dequeuing or touching macOS.
+  if (!(await deps.isWriteBackEnabled())) {
+    return { success: false, error: 'Write-back is not enabled' };
+  }
+
   const batchSize = options?.batch_size || 10;
 
   try {

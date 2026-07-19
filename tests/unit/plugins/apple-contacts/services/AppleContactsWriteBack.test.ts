@@ -100,6 +100,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   syncStateSave: ReturnType<typeof vi.fn>;
   sourceRecordGetByEntity: ReturnType<typeof vi.fn>;
   conflictGetOpen: ReturnType<typeof vi.fn>;
+  isWriteBackEnabled: ReturnType<typeof vi.fn>;
   writeBackRepo: {
     dequeue: ReturnType<typeof vi.fn>;
     markCompleted: ReturnType<typeof vi.fn>;
@@ -124,6 +125,8 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   const sourceRecordGetByEntity = vi.fn().mockReturnValue([]);
   // Gap 1: no open conflict by default.
   const conflictGetOpen = vi.fn().mockReturnValue(undefined);
+  // Gap 2: consent granted by default.
+  const isWriteBackEnabled = vi.fn().mockResolvedValue(true);
   const writeBackRepo = {
     dequeue: vi.fn().mockResolvedValue([]),
     markCompleted: vi.fn().mockResolvedValue(undefined),
@@ -153,6 +156,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     conflictRepo: {
       getOpen: conflictGetOpen,
     } as unknown as WriteBackDeps['conflictRepo'],
+    isWriteBackEnabled,
     isMacOS: () => true,
     ...overrides,
   };
@@ -164,6 +168,7 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     syncStateSave,
     sourceRecordGetByEntity,
     conflictGetOpen,
+    isWriteBackEnabled,
     writeBackRepo,
   };
 }
@@ -567,15 +572,13 @@ describe('syncContactToApple', () => {
     expect(upload).toHaveBeenCalledTimes(1);
   });
 
-  it('FINDING: has no eligibility/consent gate of its own — a direct call succeeds with no write-back-enabled check in this module', async () => {
-    // The `macContacts.writeBackEnabled` gate lives ONLY in the IPC handler
-    // (src/plugins/apple-contacts/handlers/macContactHandlers.ts,
-    // isWriteBackEnabled()), never inside AppleContactsWriteBack.ts. Any
-    // other caller of syncContactToApple/processWriteBackQueue that skips
-    // the handler (a future cron job, a test harness, a different IPC
-    // channel) gets a live macOS write with no consent re-check — WriteBackDeps
-    // has no settings-service field to enforce it structurally.
-    const { deps } = makeDeps();
+  it('enforces the write-back consent gate first thing — refusing before any entity or bridge access when disabled', async () => {
+    // Gap 2 (main-process consent gate): the `macContacts.writeBackEnabled`
+    // eligibility check now lives in the service entry point too, not only the
+    // IPC handler. A direct call with consent revoked is refused with a clear
+    // ServiceResult and never reaches the KG or the native bridge.
+    const { deps, entityGetEntity, isWriteBackEnabled } = makeDeps();
+    isWriteBackEnabled.mockResolvedValue(false);
     mockBridge.getById.mockResolvedValue(
       makeAppleRecord({ first_name: 'Old' })
     );
@@ -583,6 +586,28 @@ describe('syncContactToApple', () => {
 
     const result = await syncContactToApple(deps, CONTACT_ID);
 
+    expect(result).toEqual({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+    expect(isWriteBackEnabled).toHaveBeenCalledTimes(1);
+    expect(entityGetEntity).not.toHaveBeenCalled();
+    expect(mockBridge.getById).not.toHaveBeenCalled();
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('performs the write when the consent gate is enabled', async () => {
+    // Complement to the refusal case: with consent granted (makeDeps default)
+    // the live write proceeds normally.
+    const { deps, isWriteBackEnabled } = makeDeps();
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+    mockBridge.update.mockResolvedValue(makeAppleRecord({ first_name: 'Ada' }));
+
+    const result = await syncContactToApple(deps, CONTACT_ID);
+
+    expect(isWriteBackEnabled).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(true);
     expect(mockBridge.update).toHaveBeenCalled();
   });
@@ -721,6 +746,21 @@ describe('processWriteBackQueue', () => {
         'Permission revoked. Please re-authorize Apple Contacts access.'
       );
     }
+  });
+
+  it('refuses the whole queue up front — never dequeuing — when the consent gate is disabled', async () => {
+    // Gap 2 at the batch entry point: the consent gate is enforced before
+    // dequeue, so a disabled write-back never pulls or processes any entry.
+    const { deps, writeBackRepo, isWriteBackEnabled } = makeDeps();
+    isWriteBackEnabled.mockResolvedValue(false);
+
+    const result = await processWriteBackQueue(deps);
+
+    expect(result).toEqual({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+    expect(writeBackRepo.dequeue).not.toHaveBeenCalled();
   });
 
   it('returns a failure ServiceResult (not a throw) when dequeue itself fails', async () => {

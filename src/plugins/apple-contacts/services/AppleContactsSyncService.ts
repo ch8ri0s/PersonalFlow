@@ -518,8 +518,22 @@ export class AppleContactsSyncService extends BaseServiceDB {
       connector: this.syncConnector ?? null,
       // Gap 1: re-consult the engine's open `sync_conflicts` before writing.
       conflictRepo: this.syncConflictRepo,
+      // Gap 2: main-process consent re-check, mirroring the IPC handler gate.
+      isWriteBackEnabled: () => this.isWriteBackEnabled(),
       isMacOS: () => this.isMacOS(),
     };
+  }
+
+  /**
+   * Consent gate (`macContacts.writeBackEnabled`) re-checked inside the
+   * main-process service — the same setting the IPC handler consults — so a
+   * direct service call cannot perform a live macOS write without consent.
+   */
+  private async isWriteBackEnabled(): Promise<boolean> {
+    const result = await this.settingsService?.getSetting(
+      'macContacts.writeBackEnabled'
+    );
+    return result?.success === true && result?.data === true;
   }
 
   async syncContactToApple(

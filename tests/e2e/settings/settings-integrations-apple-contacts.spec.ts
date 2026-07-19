@@ -73,53 +73,56 @@ async function installAppleMocks(
   });
 }
 
-test.describe('Settings — Apple Contacts integration @regression @settings @integrations', () => {
-  test.skip(
-    process.platform !== 'darwin',
-    'macContacts card renders on darwin only'
-  );
+// The macContacts card exists only on macOS — on any other platform the
+// panel never renders and there is nothing to assert. Register the suite
+// conditionally instead of test.skip() so non-darwin runs collect zero
+// tests here rather than reporting perpetually-ignored ones (Sonar S1607).
+// CI runs the e2e project exclusively on macos-latest, so in CI this suite
+// always runs.
+if (process.platform === 'darwin') {
+  test.describe('Settings — Apple Contacts integration @regression @settings @integrations', () => {
+    test('connected card opens detail dialog with the Apple sync panel', async ({
+      electronApp,
+      mainWindow,
+    }) => {
+      await installAppleMocks(electronApp, mainWindow);
 
-  test('connected card opens detail dialog with the Apple sync panel', async ({
-    electronApp,
-    mainWindow,
-  }) => {
-    await installAppleMocks(electronApp, mainWindow);
+      const settings = new SettingsPage(mainWindow);
+      await settings.navigate();
+      await settings.assertLoaded();
+      await settings.clickTab('integrations');
 
-    const settings = new SettingsPage(mainWindow);
-    await settings.navigate();
-    await settings.assertLoaded();
-    await settings.clickTab('integrations');
+      const dialog = await settings.openIntegrationDetail('macContacts');
 
-    const dialog = await settings.openIntegrationDetail('macContacts');
+      // The sync UI lives inside the detail dialog, not on the card.
+      await expect(
+        dialog.locator('[data-testid="sync-all-button"]')
+      ).toBeVisible();
+      await expect(
+        dialog.locator('[data-testid="auto-sync-toggle"]')
+      ).toBeVisible();
+    });
 
-    // The sync UI lives inside the detail dialog, not on the card.
-    await expect(
-      dialog.locator('[data-testid="sync-all-button"]')
-    ).toBeVisible();
-    await expect(
-      dialog.locator('[data-testid="auto-sync-toggle"]')
-    ).toBeVisible();
+    test('auto-sync toggle reflects and persists the setting', async ({
+      electronApp,
+      mainWindow,
+    }) => {
+      await installAppleMocks(electronApp, mainWindow);
+
+      const settings = new SettingsPage(mainWindow);
+      await settings.navigate();
+      await settings.assertLoaded();
+      await settings.clickTab('integrations');
+
+      const dialog = await settings.openIntegrationDetail('macContacts');
+      const toggle = dialog.locator('[data-testid="auto-sync-toggle"]');
+      await expect(toggle).toBeVisible();
+
+      const before = await toggle.getAttribute('aria-checked');
+      await toggle.click();
+      await expect
+        .poll(async () => toggle.getAttribute('aria-checked'))
+        .not.toBe(before);
+    });
   });
-
-  test('auto-sync toggle reflects and persists the setting', async ({
-    electronApp,
-    mainWindow,
-  }) => {
-    await installAppleMocks(electronApp, mainWindow);
-
-    const settings = new SettingsPage(mainWindow);
-    await settings.navigate();
-    await settings.assertLoaded();
-    await settings.clickTab('integrations');
-
-    const dialog = await settings.openIntegrationDetail('macContacts');
-    const toggle = dialog.locator('[data-testid="auto-sync-toggle"]');
-    await expect(toggle).toBeVisible();
-
-    const before = await toggle.getAttribute('aria-checked');
-    await toggle.click();
-    await expect
-      .poll(async () => toggle.getAttribute('aria-checked'))
-      .not.toBe(before);
-  });
-});
+}

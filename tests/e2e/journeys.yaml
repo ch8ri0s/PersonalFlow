@@ -126,7 +126,7 @@
     - Fill name
     - Save
     - Assert company appears in list
-  spec: tests/e2e/companies/company-create-basic.spec.ts
+  spec: tests/e2e/companies/company-create.spec.ts
   added: 2026-04-20
   last_verified: null
 
@@ -179,18 +179,6 @@
     - Switch locale EN to FR
     - Assert sidebar and headings render in French
   spec: tests/e2e/i18n/locale-switching.spec.ts
-  added: 2026-04-20
-  last_verified: null
-
-- id: onboarding-first-run
-  title: First-run onboarding flow completes and lands on contacts
-  area: workflows
-  priority: 1
-  steps:
-    - Launch app without prior onboarding state
-    - Complete each onboarding step
-    - Assert landing page is contacts
-  spec: tests/e2e/workflows/onboarding.spec.ts
   added: 2026-04-20
   last_verified: null
 

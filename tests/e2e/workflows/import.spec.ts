@@ -20,10 +20,18 @@
  * and/or the file_content IPC path which is not yet exercised by
  * E2E fixtures):
  *   4. Full CSV upload → mapping → validation → execute flow,
- *      including post-import assertion that contacts have email
- *      and company graph relations (E2E regression guard for
- *      Story 10.1 C2). Tracked as `test.fixme` — unskip when
- *      Playwright file-upload infrastructure lands.
+ *      including post-import assertion that imported contacts have
+ *      `has_email` and `works_at` graph relations (E2E regression
+ *      guard for Story 10.1 C2 — currently verified only at the unit
+ *      test level). This was previously tracked here as a
+ *      `test.fixme` placeholder with an empty body; removed 2026-07
+ *      (e2e audit phase 1) since a `test.fixme` never executes and
+ *      the empty placeholder added no value. Needs either Playwright
+ *      file-upload infrastructure hooked into CSVUploadZone's hidden
+ *      `<input type="file">`, or a test-only path that posts
+ *      pre-baked CSV content directly via the bulk-import:upload-csv
+ *      IPC with `file_content` set — re-add as a real test when
+ *      either lands.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage } from '../pages';
@@ -118,22 +126,5 @@ test.describe('Import Workflow @regression @workflows', () => {
     await expect(
       mainWindow.locator('[data-testid="page-import-contacts-history-button"]')
     ).toBeVisible();
-  });
-
-  test.fixme('should handle CSV upload → mapping → execute flow end-to-end', async ({
-    mainWindow: _mainWindow,
-  }) => {
-    // Placeholder for the full wizard drive-through. Needs:
-    // - Playwright file-upload infrastructure hooked into the
-    //   CSVUploadZone's hidden <input type="file">
-    // - OR a test-only path that bypasses the file picker and
-    //   posts pre-baked CSV content directly via the
-    //   bulk-import:upload-csv IPC with `file_content` set
-    // - Post-import assertion that imported contacts have
-    //   `has_email` and `works_at` graph relations (this is the
-    //   E2E regression guard for Story 10.1 C2 — currently
-    //   verified only at the unit test level).
-    //
-    // Unskip when the file-upload fixture lands.
   });
 });

@@ -181,8 +181,6 @@
     "test:affected": "vitest run --changed origin/dev...HEAD",
     "test:quick": "npm run test:unit",
     "test:full": "npm run test:coverage && npm run test:e2e",
-    "db:check": "node --loader ts-node/esm src/utils/dbCheckAndFix.ts",
-    "db:fix": "node --loader ts-node/esm src/utils/dbCheckAndFix.ts --fix",
     "db:simple-fix": "node --loader ts-node/esm src/utils/db-fix.ts",
     "db:init": "node scripts/init-database.cjs",
     "db:copy-to-dev": "node scripts/db-copy-prod-to-dev.cjs",

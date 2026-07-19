@@ -181,140 +181,79 @@ describe('uiStore', () => {
   // Sidebar Panel Actions Tests
   // ===========================================================================
   describe('Sidebar Panel Actions', () => {
-    describe('setDetailsSidebarOpen', () => {
-      it('should set details sidebar to open', () => {
+    describe('boolean flag setters', () => {
+      it.each([
+        [
+          'setDetailsSidebarOpen',
+          (v: boolean) => useUIStore.getState().setDetailsSidebarOpen(v),
+          () => useUIStore.getState().detailsSidebarOpen,
+        ],
+        [
+          'setEnhancementSidebarOpen',
+          (v: boolean) => useUIStore.getState().setEnhancementSidebarOpen(v),
+          () => useUIStore.getState().enhancementSidebarOpen,
+        ],
+        [
+          'setAiSidebarOpen',
+          (v: boolean) => useUIStore.getState().setAiSidebarOpen(v),
+          () => useUIStore.getState().aiSidebarOpen,
+        ],
+        [
+          'setAiAssistantOpen',
+          (v: boolean) => useUIStore.getState().setAiAssistantOpen(v),
+          () => useUIStore.getState().aiAssistantOpen,
+        ],
+      ] as const)('%s opens and closes the flag', (_name, setFlag, getFlag) => {
         act(() => {
-          useUIStore.getState().setDetailsSidebarOpen(true);
+          setFlag(true);
         });
-        expect(useUIStore.getState().detailsSidebarOpen).toBe(true);
-      });
+        expect(getFlag()).toBe(true);
 
-      it('should set details sidebar to closed', () => {
-        // Open first
         act(() => {
-          useUIStore.getState().setDetailsSidebarOpen(true);
+          setFlag(false);
         });
-        // Close
-        act(() => {
-          useUIStore.getState().setDetailsSidebarOpen(false);
-        });
-        expect(useUIStore.getState().detailsSidebarOpen).toBe(false);
-      });
-    });
-
-    describe('setEnhancementSidebarOpen', () => {
-      it('should set enhancement sidebar to open', () => {
-        act(() => {
-          useUIStore.getState().setEnhancementSidebarOpen(true);
-        });
-        expect(useUIStore.getState().enhancementSidebarOpen).toBe(true);
-      });
-
-      it('should set enhancement sidebar to closed', () => {
-        act(() => {
-          useUIStore.getState().setEnhancementSidebarOpen(true);
-        });
-        act(() => {
-          useUIStore.getState().setEnhancementSidebarOpen(false);
-        });
-        expect(useUIStore.getState().enhancementSidebarOpen).toBe(false);
-      });
-    });
-
-    describe('setAiSidebarOpen', () => {
-      it('should set AI sidebar to open', () => {
-        act(() => {
-          useUIStore.getState().setAiSidebarOpen(true);
-        });
-        expect(useUIStore.getState().aiSidebarOpen).toBe(true);
-      });
-
-      it('should set AI sidebar to closed', () => {
-        act(() => {
-          useUIStore.getState().setAiSidebarOpen(true);
-        });
-        act(() => {
-          useUIStore.getState().setAiSidebarOpen(false);
-        });
-        expect(useUIStore.getState().aiSidebarOpen).toBe(false);
-      });
-    });
-
-    describe('setAiAssistantOpen', () => {
-      it('should set AI assistant to open', () => {
-        act(() => {
-          useUIStore.getState().setAiAssistantOpen(true);
-        });
-        expect(useUIStore.getState().aiAssistantOpen).toBe(true);
-      });
-
-      it('should set AI assistant to closed', () => {
-        act(() => {
-          useUIStore.getState().setAiAssistantOpen(true);
-        });
-        act(() => {
-          useUIStore.getState().setAiAssistantOpen(false);
-        });
-        expect(useUIStore.getState().aiAssistantOpen).toBe(false);
+        expect(getFlag()).toBe(false);
       });
     });
 
     describe('toggle actions', () => {
-      it('should toggle details sidebar', () => {
-        expect(useUIStore.getState().detailsSidebarOpen).toBe(false);
+      it.each([
+        [
+          'toggleDetailsSidebar',
+          () => useUIStore.getState().toggleDetailsSidebar(),
+          () => useUIStore.getState().detailsSidebarOpen,
+        ],
+        [
+          'toggleEnhancementSidebar',
+          () => useUIStore.getState().toggleEnhancementSidebar(),
+          () => useUIStore.getState().enhancementSidebarOpen,
+        ],
+        [
+          'toggleAiSidebar',
+          () => useUIStore.getState().toggleAiSidebar(),
+          () => useUIStore.getState().aiSidebarOpen,
+        ],
+        [
+          'toggleAiAssistant',
+          () => useUIStore.getState().toggleAiAssistant(),
+          () => useUIStore.getState().aiAssistantOpen,
+        ],
+      ] as const)(
+        '%s flips the flag on then off',
+        (_name, toggleFlag, getFlag) => {
+          expect(getFlag()).toBe(false);
 
-        act(() => {
-          useUIStore.getState().toggleDetailsSidebar();
-        });
-        expect(useUIStore.getState().detailsSidebarOpen).toBe(true);
+          act(() => {
+            toggleFlag();
+          });
+          expect(getFlag()).toBe(true);
 
-        act(() => {
-          useUIStore.getState().toggleDetailsSidebar();
-        });
-        expect(useUIStore.getState().detailsSidebarOpen).toBe(false);
-      });
-
-      it('should toggle enhancement sidebar', () => {
-        expect(useUIStore.getState().enhancementSidebarOpen).toBe(false);
-
-        act(() => {
-          useUIStore.getState().toggleEnhancementSidebar();
-        });
-        expect(useUIStore.getState().enhancementSidebarOpen).toBe(true);
-
-        act(() => {
-          useUIStore.getState().toggleEnhancementSidebar();
-        });
-        expect(useUIStore.getState().enhancementSidebarOpen).toBe(false);
-      });
-
-      it('should toggle AI sidebar', () => {
-        expect(useUIStore.getState().aiSidebarOpen).toBe(false);
-
-        act(() => {
-          useUIStore.getState().toggleAiSidebar();
-        });
-        expect(useUIStore.getState().aiSidebarOpen).toBe(true);
-
-        act(() => {
-          useUIStore.getState().toggleAiSidebar();
-        });
-        expect(useUIStore.getState().aiSidebarOpen).toBe(false);
-      });
-
-      it('should toggle AI assistant', () => {
-        expect(useUIStore.getState().aiAssistantOpen).toBe(false);
-
-        act(() => {
-          useUIStore.getState().toggleAiAssistant();
-        });
-        expect(useUIStore.getState().aiAssistantOpen).toBe(true);
-
-        act(() => {
-          useUIStore.getState().toggleAiAssistant();
-        });
-        expect(useUIStore.getState().aiAssistantOpen).toBe(false);
-      });
+          act(() => {
+            toggleFlag();
+          });
+          expect(getFlag()).toBe(false);
+        }
+      );
     });
 
     describe('multiple sidebars can be open simultaneously', () => {
@@ -337,42 +276,27 @@ describe('uiStore', () => {
   // Global Add Contact Modal Actions Tests
   // ===========================================================================
   describe('Global Add Contact Modal Actions', () => {
-    describe('setShowGlobalAddModal', () => {
-      it('should show global add modal', () => {
-        act(() => {
-          useUIStore.getState().setShowGlobalAddModal(true);
-        });
-        expect(useUIStore.getState().showGlobalAddModal).toBe(true);
+    it.each([
+      [
+        'setShowGlobalAddModal',
+        (v: boolean) => useUIStore.getState().setShowGlobalAddModal(v),
+        () => useUIStore.getState().showGlobalAddModal,
+      ],
+      [
+        'setSubmittingContact',
+        (v: boolean) => useUIStore.getState().setSubmittingContact(v),
+        () => useUIStore.getState().submittingContact,
+      ],
+    ] as const)('%s opens and closes the flag', (_name, setFlag, getFlag) => {
+      act(() => {
+        setFlag(true);
       });
+      expect(getFlag()).toBe(true);
 
-      it('should hide global add modal', () => {
-        act(() => {
-          useUIStore.getState().setShowGlobalAddModal(true);
-        });
-        act(() => {
-          useUIStore.getState().setShowGlobalAddModal(false);
-        });
-        expect(useUIStore.getState().showGlobalAddModal).toBe(false);
+      act(() => {
+        setFlag(false);
       });
-    });
-
-    describe('setSubmittingContact', () => {
-      it('should set submitting contact state', () => {
-        act(() => {
-          useUIStore.getState().setSubmittingContact(true);
-        });
-        expect(useUIStore.getState().submittingContact).toBe(true);
-      });
-
-      it('should unset submitting contact state', () => {
-        act(() => {
-          useUIStore.getState().setSubmittingContact(true);
-        });
-        act(() => {
-          useUIStore.getState().setSubmittingContact(false);
-        });
-        expect(useUIStore.getState().submittingContact).toBe(false);
-      });
+      expect(getFlag()).toBe(false);
     });
   });
 

@@ -262,73 +262,26 @@ describe('contactFormStore', () => {
   // ===========================================================================
   describe('Field Updates', () => {
     describe('updateField', () => {
-      it('should update firstName', () => {
-        act(() => {
-          useContactFormStore.getState().updateField('firstName', 'John');
-        });
-        expect(useContactFormStore.getState().formData.firstName).toBe('John');
-      });
+      it.each([
+        ['firstName', 'John'],
+        ['lastName', 'Doe'],
+        ['jobTitle', 'Software Engineer'],
+        ['companyName', 'Tech Corp'],
+        ['notes', 'Important contact'],
+        ['linkedInUrl', 'https://linkedin.com/in/johndoe'],
+      ] as const)(
+        'should update %s and set isDirty to true',
+        (field, value) => {
+          expect(useContactFormStore.getState().isDirty).toBe(false);
 
-      it('should update lastName', () => {
-        act(() => {
-          useContactFormStore.getState().updateField('lastName', 'Doe');
-        });
-        expect(useContactFormStore.getState().formData.lastName).toBe('Doe');
-      });
+          act(() => {
+            useContactFormStore.getState().updateField(field, value);
+          });
 
-      it('should update jobTitle', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateField('jobTitle', 'Software Engineer');
-        });
-        expect(useContactFormStore.getState().formData.jobTitle).toBe(
-          'Software Engineer'
-        );
-      });
-
-      it('should update companyName', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateField('companyName', 'Tech Corp');
-        });
-        expect(useContactFormStore.getState().formData.companyName).toBe(
-          'Tech Corp'
-        );
-      });
-
-      it('should update notes', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateField('notes', 'Important contact');
-        });
-        expect(useContactFormStore.getState().formData.notes).toBe(
-          'Important contact'
-        );
-      });
-
-      it('should update linkedInUrl', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateField('linkedInUrl', 'https://linkedin.com/in/johndoe');
-        });
-        expect(useContactFormStore.getState().formData.linkedInUrl).toBe(
-          'https://linkedin.com/in/johndoe'
-        );
-      });
-
-      it('should set isDirty to true after update', () => {
-        expect(useContactFormStore.getState().isDirty).toBe(false);
-
-        act(() => {
-          useContactFormStore.getState().updateField('firstName', 'John');
-        });
-
-        expect(useContactFormStore.getState().isDirty).toBe(true);
-      });
+          expect(useContactFormStore.getState().formData[field]).toBe(value);
+          expect(useContactFormStore.getState().isDirty).toBe(true);
+        }
+      );
 
       it('should clear validation error for updated field', () => {
         // Set error first
@@ -379,81 +332,22 @@ describe('contactFormStore', () => {
     });
 
     describe('updateWorkflowOption', () => {
-      it('should update backgroundMode', () => {
+      it.each([
+        ['backgroundMode', true],
+        ['skipDuplicateCheck', true],
+        ['skipCompanyExtraction', true],
+        ['skipEnrichment', true],
+        ['autoConfirm', true],
+        ['enableNotifications', false],
+        ['createMissingCompanies', false],
+      ] as const)('should update %s', (option, value) => {
         act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('backgroundMode', true);
+          useContactFormStore.getState().updateWorkflowOption(option, value);
         });
-        expect(
-          useContactFormStore.getState().workflowOptions.backgroundMode
-        ).toBe(true);
-      });
 
-      it('should update skipDuplicateCheck', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('skipDuplicateCheck', true);
-        });
-        expect(
-          useContactFormStore.getState().workflowOptions.skipDuplicateCheck
-        ).toBe(true);
-      });
-
-      it('should update skipCompanyExtraction', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('skipCompanyExtraction', true);
-        });
-        expect(
-          useContactFormStore.getState().workflowOptions.skipCompanyExtraction
-        ).toBe(true);
-      });
-
-      it('should update skipEnrichment', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('skipEnrichment', true);
-        });
-        expect(
-          useContactFormStore.getState().workflowOptions.skipEnrichment
-        ).toBe(true);
-      });
-
-      it('should update autoConfirm', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('autoConfirm', true);
-        });
-        expect(useContactFormStore.getState().workflowOptions.autoConfirm).toBe(
-          true
+        expect(useContactFormStore.getState().workflowOptions[option]).toBe(
+          value
         );
-      });
-
-      it('should update enableNotifications', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('enableNotifications', false);
-        });
-        expect(
-          useContactFormStore.getState().workflowOptions.enableNotifications
-        ).toBe(false);
-      });
-
-      it('should update createMissingCompanies', () => {
-        act(() => {
-          useContactFormStore
-            .getState()
-            .updateWorkflowOption('createMissingCompanies', false);
-        });
-        expect(
-          useContactFormStore.getState().workflowOptions.createMissingCompanies
-        ).toBe(false);
       });
 
       it('should update multiple options independently', () => {

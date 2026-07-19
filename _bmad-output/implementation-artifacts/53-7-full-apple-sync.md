@@ -121,6 +121,23 @@ This story completes those five, plus the settings-panel truthfulness items that
   - [x] 8.2 `npm run test:integration` locally — integration tests do NOT gate PR CI (observe-only); a green PR does not prove this story works
   - [x] 8.3 e2e settings folder; contract-integrity snapshot diff contains ONLY intentional channel changes; `.sentrux` ratchets hold (cycle cap 21)
 
+### Review Findings
+
+Adversarial review 2026-07-19 (Blind Hunter + Edge Case Hunter + Acceptance Auditor, Opus; triaged by orchestrator — severities re-rated by real reachability):
+
+- [ ] [Review][Decision] AC2 live path: emails/phones are NOT wired into the KG-edit tap — the widened diff (`computeContactMethodsDiff`) is reachable only via the caller-less `macContacts:syncContactToApple` channel or the never-fed write-back queue, and that path bypasses the decision table. Choose: (a) fix destructive merge semantics now + defer live multi-value wiring to a follow-up story (recommended — union-safe merge is a prerequisite), or (b) extend the tap projection to methods in this story.
+- [ ] [Review][Patch] HIGH Conflict-policy vocabulary mismatch: UI writes `prefer_personalflow|prefer_apple|always_ask`, engine accepts `prefer_local|prefer_remote|review` → every UI choice silently degrades to `review`; composition test used engine vocabulary (tautology) [src/plugins/apple-contacts/sync/composeAppleSyncEngine.ts:70-87, src/renderer/src/components/settings/panels/WriteBackSettings.tsx:16]
+- [ ] [Review][Patch] MED Destructive `mergeApple`: whole-array replace deletes Apple-only entries; successful-but-empty hydration wipes the family; same-value-different-label duplicates collapse. Dormant today (path dead) but must be union-safe before any live wiring [src/plugins/apple-contacts/services/AppleContactsWriteBack.ts:103-157]
+- [ ] [Review][Patch] MED Un-quarantine cannot recover a remote-origin dropped delta (cursor advanced past it): retry should also clear the sync token → next run is the proven full-resync path; toast text overstates [src/plugins/apple-contacts/services/AppleContactsSyncService.ts:634-666]
+- [ ] [Review][Patch] MED Auto-resolved conflicts don't broadcast `kg:change` (gate is `applied > 0`; policy resolution mutates KG with `applied === 0`) — latent behind the vocabulary fix [src/plugins/apple-contacts/index.ts:389-413]
+- [ ] [Review][Patch] MED Story bookkeeping honesty: AC7's "queue stats nonzero after an AC1 edit" clause is architecturally stale (tap feeds the engine local store, not the queue) and its Task 7.3 sub-claim was not implemented — correct the record
+- [ ] [Review][Patch] LOW Remove superseded dead channel `macContacts:syncContactToApple` (+ snapshot/count mirrors) [src/plugins/apple-contacts/handlers/macContactHandlers.ts]
+- [ ] [Review][Patch] LOW `''`/`null` sentinel disagreement can dirty untouched scalar fields (hash churn); also guard projection when the stored payload is null [src/plugins/apple-contacts/sync/AppleWriteBackTap.ts]
+- [ ] [Review][Patch] LOW `getSyncStates` sorts on `new Date(r.updatedAt)` without validity guard (NaN sort) [src/plugins/apple-contacts/services/appleContactsSync/SyncStateOperations.ts:146-159]
+- [ ] [Review][Patch] LOW `retryQuarantined(ident)` reports `cleared: 1` for a no-op ident — count actual UPDATE changes [src/plugins/apple-contacts/services/AppleContactsSyncService.ts]
+- [ ] [Review][Patch] LOW Entity-change fanout never removes its emitter-level subscriptions (latent leak on hypothetical plugin reload) + overstated doc comment [src/plugins/core/PluginContextFactory.ts:47-96]
+- [x] [Review][Defer] `legacyBridge.writeBackQueueService: null` stub retained [src/core/composition/legacyBridge.ts:84] — deferred, pre-existing pattern consistent with sibling fields; superseded by the write-back program (audit backlog item 1)
+
 ## Dev Notes
 
 ### The architectural spine (read this before writing any code)

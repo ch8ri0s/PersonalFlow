@@ -430,6 +430,124 @@ describe('AppleContactsSyncService - Write-Back (Story 9.3)', () => {
     });
   });
 
+  // Story 53.7 Task 7.0: prove `writeBackDeps` is composed with the REAL
+  // `ContactHydrationService` (not left unwired) -- a mock-echo would just
+  // assert `contactHydration` is present on the deps object; this instead
+  // drives an actual `syncContactToApple()` call through a SQL-shaped mock db
+  // so the assertion only passes if the real hydration query path ran.
+  describe('contactHydration composition (Story 53.7 Task 7.0)', () => {
+    function createSqlAwareMockDb(hydrationRows: unknown[]): any {
+      // `ContactRelationRepository` (via `BaseRepository.prepare()`) reaches
+      // through `db.db.prepare(...)` -- the raw better-sqlite3 handle, NOT
+      // `IDatabaseAccess.prepare()` -- while every other repo here
+      // (`ContactSourceRecordRepository`, `AppleSyncStateRepository`, ...)
+      // calls `db.prepare(...)` directly. Both must be wired for a real
+      // `ContactHydrationService` to actually run in this test.
+      const statementFor = (sql: string) => ({
+        run: vi.fn(),
+        get: vi.fn(),
+        all: vi.fn(() =>
+          sql.includes('FROM relations r') ? hydrationRows : []
+        ),
+      });
+      return {
+        prepare: vi.fn(statementFor),
+        db: { prepare: vi.fn(statementFor) },
+      };
+    }
+
+    it('diffs KG-hydrated emails against Apple through the real ContactHydrationService', async () => {
+      const hydrationRows = [
+        {
+          contact_id: 'contact-1',
+          relation_type: 'has_email',
+          relation_properties: JSON.stringify({
+            is_primary: true,
+            type: 'work',
+          }),
+          entity_id: 'email-1',
+          entity_name: null,
+          entity_properties: JSON.stringify({ address: 'jane@newco.com' }),
+        },
+      ];
+      const db = createSqlAwareMockDb(hydrationRows);
+      const entityService = createMockEntityService();
+      entityService.getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'contact-1', properties: {} },
+      });
+
+      const svc = new AppleContactsSyncService(
+        db,
+        entityService,
+        createMockRelationshipService(),
+        createMockSearchService(),
+        createMockTransactionManager()
+      );
+      svc.setWriteBackRepo(createMockWriteBackRepo());
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 'sync-1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-1',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      // No `first_name`/etc. fields -- keeps the scalar FIELD_MAP diff a
+      // no-op so the assertion below isolates the emails diff.
+      mockBridge.getById.mockResolvedValue({ id: 'APPLE-1', methods: [] });
+      mockBridge.update.mockResolvedValue({ id: 'APPLE-1' });
+
+      const result = await svc.syncContactToApple('contact-1');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.synced_fields).toContain('emails');
+      expect(mockBridge.update).toHaveBeenCalledWith(
+        'APPLE-1',
+        expect.objectContaining({
+          emails: [{ value: 'jane@newco.com', label: 'work' }],
+        })
+      );
+    });
+
+    it('is a no-op when the contact has no KG email/phone relations', async () => {
+      const db = createSqlAwareMockDb([]);
+      const entityService = createMockEntityService();
+      entityService.getEntity.mockResolvedValue({
+        success: true,
+        data: { id: 'contact-1', properties: {} },
+      });
+
+      const svc = new AppleContactsSyncService(
+        db,
+        entityService,
+        createMockRelationshipService(),
+        createMockSearchService(),
+        createMockTransactionManager()
+      );
+      svc.setWriteBackRepo(createMockWriteBackRepo());
+
+      mockSyncStateRepo.findByContactId.mockResolvedValue({
+        id: 'sync-1',
+        contact_id: 'contact-1',
+        apple_identifier: 'APPLE-1',
+        sync_status: 'synced',
+        sync_direction: 'from_apple',
+        last_synced: new Date(),
+        metadata: {},
+      });
+      mockBridge.getById.mockResolvedValue({ id: 'APPLE-1', methods: [] });
+
+      const result = await svc.syncContactToApple('contact-1');
+
+      expect(result.success).toBe(true);
+      expect(result.data?.synced_fields).toEqual([]);
+      expect(mockBridge.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getWriteBackQueueStats', () => {
     it('should return queue stats', async () => {
       const stats = {

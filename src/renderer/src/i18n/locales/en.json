@@ -1173,7 +1173,16 @@
           "tokenStateResyncPending": "Full resync pending",
           "pendingConflicts": "{{count}} conflict needs review",
           "pendingConflicts_other": "{{count}} conflicts need review",
-          "noConflicts": "No conflicts"
+          "noConflicts": "No conflicts",
+          "quarantinedTitle": "Skipped contacts",
+          "quarantinedCount": "{{count}} contact skipped after repeated failures",
+          "quarantinedCount_other": "{{count}} contacts skipped after repeated failures",
+          "noQuarantined": "None skipped",
+          "retryQuarantined": "Retry",
+          "retryingQuarantined": "Retrying…",
+          "retryQuarantinedSuccess": "{{count}} contact queued for retry",
+          "retryQuarantinedSuccess_other": "{{count}} contacts queued for retry",
+          "retryQuarantinedError": "Failed to retry skipped contacts"
         },
         "conflict": {
           "title": "Resolve Sync Conflicts",

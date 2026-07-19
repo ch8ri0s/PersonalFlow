@@ -45,6 +45,7 @@ import {
 } from '../sync/AppleSyncTokenStore';
 import { AppleIdentMapStore } from '../sync/AppleIdentMapStore';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import { ContactHydrationService } from '../../../services/kg/contacts/ContactHydrationService';
 import type { AppleSyncUploadPort } from './AppleContactsWriteBack';
 import * as perf from './AppleContactsPerformance';
 import * as writeBack from './AppleContactsWriteBack';
@@ -72,6 +73,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
   private readonly syncStatusRepo: SyncStatusRepository;
   private readonly syncConflictRepo: SyncConflictRepository;
   private readonly sourceRecordRepo: ContactSourceRecordRepository;
+  /** Story 53.7 Task 7.0: real hydration port so write-back's email/phone
+   * diff (AC2) actually runs in production, not just in tests that inject a
+   * fake. Composed here (not via `PluginContext`, which has no hydration
+   * seam) from the same `db` this service already receives. */
+  private readonly contactHydrationService: ContactHydrationService;
   private activityRegistryService?: ActivityRegistryService;
   private settingsService?: SettingsService;
   private writeBackRepo?: WriteBackQueueRepository;
@@ -111,6 +117,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
     this.syncStatusRepo = new SyncStatusRepository(db);
     this.syncConflictRepo = new SyncConflictRepository(db);
     this.sourceRecordRepo = new ContactSourceRecordRepository(db);
+    this.contactHydrationService = new ContactHydrationService(db);
   }
 
   /**
@@ -181,6 +188,15 @@ export class AppleContactsSyncService extends BaseServiceDB {
   }
 
   protected async initializeService(): Promise<void> {
+    // Story 53.7 Task 7.0: bring up the hydration port write-back consults on
+    // every syncContactToApple() call. Non-fatal on failure — write-back
+    // degrades to its pre-AC2 no-diff behavior (same as an unwired port).
+    await this.contactHydrationService.initialize().catch((error) => {
+      logger.warn('ContactHydrationService init failed (non-fatal)', {
+        error: (error as Error).message,
+      });
+    });
+
     // Auto-enable bridge on macOS if user previously connected successfully.
     // Fire-and-forget: store the promise so getStatus() can await it on first
     // call without blocking the entire app initialization sequence.
@@ -442,7 +458,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
     return {
       settingsService: this.settingsService,
       isMacOS: () => this.isMacOS(),
-      getSyncStates: () => this.getSyncStates(),
+      getLastSyncCompletedAt: () =>
+        new AppleSyncTokenStore(
+          this.settingsAsTokenPort()
+        ).loadLastSyncCompletedAt(),
     };
   }
 
@@ -461,6 +480,10 @@ export class AppleContactsSyncService extends BaseServiceDB {
       sourceRecordRepo: this.sourceRecordRepo,
       tokenStore: new AppleSyncTokenStore(this.settingsAsTokenPort()),
       identMapStore: new AppleIdentMapStore(this.settingsAsTokenPort()),
+      // Story 53.7 Task 7.1: getSyncStates()'s truthful readout consults
+      // sync_conflicts to mark a row 'conflict' -- same source getSyncHealth's
+      // pending_conflicts uses.
+      syncConflictRepo: this.syncConflictRepo,
     };
   }
 
@@ -517,6 +540,11 @@ export class AppleContactsSyncService extends BaseServiceDB {
       writeBackRepo: this.writeBackRepo!,
       connector: this.syncConnector ?? null,
       isMacOS: () => this.isMacOS(),
+      // Story 53.7 Task 7.0: the real hydration port -- the composition site
+      // for WriteBackDeps -- so computeContactMethodsDiff (AC2) actually
+      // diffs/pushes emails+phones in production instead of silently no-op'ing
+      // (the pre-Task-7.0 default of an unwired `undefined` port).
+      contactHydration: this.contactHydrationService,
     };
   }
 
@@ -572,6 +600,7 @@ export class AppleContactsSyncService extends BaseServiceDB {
       last_sync: string | null;
       token_state: 'present' | 'resync-pending';
       pending_conflicts: number;
+      quarantined_count: number;
     }>
   > {
     try {
@@ -581,6 +610,9 @@ export class AppleContactsSyncService extends BaseServiceDB {
       const pendingConflicts = this.syncConflictRepo.listOpen({
         source: 'apple',
       }).length;
+      // Story 53.7 Task 5.4: poison-item quarantine count (AC5) -- degrades to
+      // 0 pre-migration (SyncStatusRepository.countQuarantined()'s own guard).
+      const quarantinedCount = this.syncStatusRepo.countQuarantined('apple');
 
       return {
         success: true,
@@ -588,11 +620,44 @@ export class AppleContactsSyncService extends BaseServiceDB {
           last_sync: lastSync,
           token_state: token ? 'present' : 'resync-pending',
           pending_conflicts: pendingConflicts,
+          quarantined_count: quarantinedCount,
         },
       };
     } catch (error) {
       logger.error('Failed to compute Apple sync health', {
         error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+      };
+    }
+  }
+
+  /**
+   * Un-quarantine poison item(s) so the next engine run retries them (Story
+   * 53.7 Task 5.4). Clears `sync_status.quarantined_at`/`failure_count` via
+   * `SyncStatusRepository.clearQuarantine()` -- the SAME reset the engine's
+   * own success path uses (`resetFailure`) -- for one `ident`, or every
+   * currently-quarantined ident when none is given. This only lifts the
+   * quarantine flag; it does not itself trigger a sync run (the next poll /
+   * watch / manual sync picks the un-quarantined ident back up).
+   */
+  async retryQuarantined(
+    ident?: string
+  ): Promise<ServiceResult<{ cleared: number }>> {
+    try {
+      const targets = ident
+        ? [ident]
+        : [...this.syncStatusRepo.getQuarantined('apple')];
+      for (const target of targets) {
+        this.syncStatusRepo.clearQuarantine('apple', target);
+      }
+      return { success: true, data: { cleared: targets.length } };
+    } catch (error) {
+      logger.error('Failed to retry quarantined Apple sync item(s)', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        ident,
       });
       return {
         success: false,

@@ -309,4 +309,39 @@ describe('Graph-delta provider contract (Story 53.3, ADR-E2)', () => {
       'b',
     ]);
   });
+
+  it('AC5 (Story 53.7): a Graph poison item pins the deltaLink for its failing runs, then quarantines so the cursor advances', async () => {
+    // Seed an anchor via the connector's initial full-resync; the poison runs
+    // below are genuine INCREMENTAL deltas re-offering the same failing id.
+    connector.folder('inbox').page([{ id: 'a', name: 'Anchor' }]);
+    await engine.run(connector);
+    expect(connector.isFullResync()).toBe(true);
+
+    local.failWriteOn.add('p'); // 'p' can never be written locally
+
+    // Runs 1..5: Graph re-delivers 'p' each incremental page; every run fails
+    // and HOLDS the deltaLink (existing behaviour) until the cap is reached.
+    for (let run = 1; run <= 5; run += 1) {
+      connector
+        .folder('inbox')
+        .page([{ id: 'p', name: 'Poison', version: 'gv-p' }]);
+      const summary = await engine.run(connector);
+      expect(connector.isFullResync()).toBe(false);
+      expect(summary.failed).toBe(1);
+      expect(summary.newToken).toBeUndefined(); // deltaLink pinned
+    }
+    expect(status.getQuarantined(SOURCE)).toEqual(new Set(['p']));
+
+    // Post-quarantine: 'p' is excluded before per-item work, the anchor
+    // REFRESHes, and the deltaLink finally advances to the scripted token.
+    connector
+      .folder('inbox')
+      .page([{ id: 'p', name: 'Poison', version: 'gv-p' }])
+      .finalToken('deltaLink-post-quarantine');
+    const advanced = await engine.run(connector);
+    expect(advanced.failed).toBe(0);
+    expect(advanced.quarantinedSkipped).toBe(1);
+    expect(advanced.newToken).toBe('deltaLink-post-quarantine');
+    expect(local.tombstones).toHaveLength(0); // the poison item acked nothing
+  });
 });

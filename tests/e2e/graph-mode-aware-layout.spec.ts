@@ -90,37 +90,33 @@ async function navigateToGraphMode(page: Page): Promise<void> {
   await page
     .locator('[data-testid="graph-mode-canvas"]')
     .waitFor({ timeout: 15000 });
-  // Show all seed nodes regardless of connection count
+  // Wait for the seed nodes to ARRIVE before touching the min-connections
+  // filter: mirrorState.seedEdgesLoaded starts false on every graph
+  // instance, and the sidebar filter effect is a no-op until it flips — a
+  // click that lands too early is silently swallowed. (The pre-rewrite
+  // fixed 5s sleep happened to cover both the seed load and the late
+  // filter re-application; polling for a fixed visible-node count instead
+  // deadlocked on CI whenever the early click was swallowed.)
+  await waitForSeedNodes(page);
+  // Show all seed nodes regardless of connection count — the click now
+  // lands after the filter effect is live.
   await page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
-  // Wait for the seed nodes to finish loading (async IPC) and the initial
-  // layout to settle, instead of a fixed 5s guess. The beforeEach seeds 8
-  // entities (2 companies, 4 contacts, 2 tags), all shown at minconn 0.
-  await waitForVisibleNodes(page, 8);
   await waitForStableLayout(page);
 }
 
-/** Poll until the graphology graph has at least `minVisible` non-hidden nodes. */
-async function waitForVisibleNodes(
-  page: Page,
-  minVisible: number
-): Promise<void> {
+/** Poll until the graphology graph exists and has received its seed nodes. */
+async function waitForSeedNodes(page: Page): Promise<void> {
   await expect
     .poll(
       () =>
         page.evaluate(() => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const g = (window as any).__pfGraph;
-          if (!g || !g.forEachNode) return 0;
-          let n = 0;
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          g.forEachNode((_id: string, a: any) => {
-            if (!a.hidden) n++;
-          });
-          return n;
+          return g && typeof g.order === 'number' ? g.order : 0;
         }),
       { timeout: 15000, intervals: [100, 250, 500] }
     )
-    .toBeGreaterThanOrEqual(minVisible);
+    .toBeGreaterThan(0);
 }
 
 /**

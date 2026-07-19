@@ -29,6 +29,14 @@ vi.mock('electron', () => ({
     encryptString: vi.fn((str: string) => Buffer.from(str)),
     decryptString: vi.fn((buf: Buffer) => buf.toString()),
   },
+  // Complete-enough app export: under isolate:false this per-file mock is
+  // shared registry-wide, and electronLogger.ts calls app.isReady() at
+  // import (see PreloadAPI.test.ts for the full story).
+  app: {
+    isPackaged: false,
+    isReady: vi.fn(() => false),
+    getPath: vi.fn(() => '/mock-path'),
+  },
 }));
 
 vi.mock('../../src/electron/oauth/OAuthRedirectHandler', () => ({

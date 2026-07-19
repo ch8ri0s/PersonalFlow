@@ -482,8 +482,10 @@ export class RelationshipHelperService extends BaseService {
           relation_type: 'works_at',
         });
 
+        // A stint is current when properties.is_current is true or absent —
+        // only an explicit `false` marks it historical.
         const existingCurrent = existingResult.data?.find(
-          (r) => !r.properties?.is_current || r.properties?.is_current !== false
+          (r) => r.properties?.is_current !== false
         );
 
         // Same company: graceful no-op — update the position only if the

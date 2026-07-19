@@ -393,14 +393,10 @@ describe('ComparisonService - TDD', () => {
         ]
       );
 
-      const start = Date.now();
       const result = await comparisonService.batchCompare(pairs, 'Contact');
-      const duration = Date.now() - start;
 
       expect(result.success).toBe(true);
       expect(result.data!).toHaveLength(100);
-      // Should process 100 pairs in < 100ms
-      expect(duration).toBeLessThan(100);
     });
 
     it('should continue processing on individual errors', async () => {

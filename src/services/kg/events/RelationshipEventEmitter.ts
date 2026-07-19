@@ -74,7 +74,14 @@ export class RelationshipEventEmitter extends EventEmitter {
     event: RelationshipEventType,
     payload: RelationshipEventPayload
   ): Promise<void> {
-    const listeners = this.listeners(event);
+    // rawListeners() (not listeners()) is required: listeners() unwraps
+    // once() registrations to their bare inner function, which loses the
+    // self-removing wrapper EventEmitter builds. Invoking the wrapper
+    // (returned by rawListeners()) directly still runs it exactly like
+    // node's own emit() would — it removes itself before delegating to the
+    // real handler — so once() stays one-shot under this hand-rolled
+    // dispatch too.
+    const listeners = this.rawListeners(event);
 
     // Execute all listeners (support both sync and async)
     const results = listeners.map((listener) => {
@@ -200,7 +207,7 @@ export class CommonRelationshipHooks {
       `);
 
       const uuid = () =>
-        'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAll(/[xy]/g, (c) => {
           const r = (Math.random() * 16) | 0;
           const v = c === 'x' ? r : (r & 0x3) | 0x8;
           return v.toString(16);

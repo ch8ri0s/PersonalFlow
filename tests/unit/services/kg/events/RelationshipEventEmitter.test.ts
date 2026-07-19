@@ -130,15 +130,7 @@ describe('RelationshipEventEmitter.emitAsync', () => {
 });
 
 describe('RelationshipEventEmitter subscription management', () => {
-  // KNOWN LIMITATION (real behaviour, pinned deliberately): once() does NOT
-  // become one-shot when the event is delivered through emitAsync. emitAsync
-  // hand-rolls dispatch via this.listeners(event) instead of EventEmitter.emit,
-  // and the once-wrapper only removes itself inside emit(). Because emitAsync
-  // is the ONLY emission path the relationship services use, a once() hook here
-  // fires on every mutation. This test documents that trap so a future "fix"
-  // (or regression) is visible. If once() is ever made emitAsync-aware, flip
-  // this expectation to toHaveBeenCalledTimes(1).
-  it('once() is NOT one-shot under emitAsync (documents emit() bypass)', async () => {
+  it('once() is one-shot under emitAsync', async () => {
     const emitter = new RelationshipEventEmitter();
     const handler = vi.fn();
     emitter.once('afterCreate', handler);
@@ -146,7 +138,33 @@ describe('RelationshipEventEmitter subscription management', () => {
     await emitter.emitAsync('afterCreate', payload());
     await emitter.emitAsync('afterCreate', payload());
 
-    expect(handler).toHaveBeenCalledTimes(2);
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(emitter.getHandlerCount('afterCreate')).toBe(0);
+  });
+
+  it('once() handler still receives the exact payload on its single firing', async () => {
+    const emitter = new RelationshipEventEmitter();
+    const handler = vi.fn();
+    emitter.once('afterCreate', handler);
+
+    await emitter.emitAsync('afterCreate', payload());
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0][0].relation).toBe(sampleRelation);
+  });
+
+  it('a once() listener does not suppress sibling on() listeners on the same event', async () => {
+    const emitter = new RelationshipEventEmitter();
+    const onceHandler = vi.fn();
+    const onHandler = vi.fn();
+    emitter.once('afterCreate', onceHandler);
+    emitter.on('afterCreate', onHandler);
+
+    await emitter.emitAsync('afterCreate', payload());
+    await emitter.emitAsync('afterCreate', payload());
+
+    expect(onceHandler).toHaveBeenCalledTimes(1);
+    expect(onHandler).toHaveBeenCalledTimes(2);
   });
 
   it('off() unregisters a previously registered handler', async () => {

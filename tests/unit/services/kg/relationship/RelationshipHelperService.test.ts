@@ -371,34 +371,58 @@ describe('RelationshipHelperService', () => {
       expect(oldRow.is_current).toBe(1);
     });
 
-    // REAL BUG (pinned deliberately): when the contact ALREADY works at the
-    // target company, the same-company guard skips the historical step but the
-    // method still INSERTs a second active works_at row for the same
-    // (from, to, type) — which violates the live idx_relations_unique_active
-    // partial UNIQUE index (mirrored in this test schema from migration
-    // 20251108000000). Result: the whole call fails with a SQLITE constraint
-    // error instead of no-oping or updating the existing stint. If
-    // updateContactCompany ever learns to reuse/refresh the existing relation,
-    // flip this to expect success with `historical: undefined`.
-    it('fails on the unique-active index when the contact already works at the new company (documents real bug)', async () => {
+    // Updating to the contact's CURRENT company must be a graceful no-op —
+    // not an INSERT of a second active works_at row for the same
+    // (from, to, type), which would violate the live
+    // idx_relations_unique_active partial UNIQUE index (mirrored in this
+    // test schema from migration 20251108000000).
+    it('no-ops gracefully when the contact already works at the target company', async () => {
       db.prepare(
         `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
-         VALUES ('same-job', 'alice', 'globex', 'works_at', '{"is_current":true}', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+         VALUES ('same-job', 'alice', 'globex', 'works_at', '{"is_current":true,"position":"Engineer"}', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
       ).run();
 
       const result = await service.updateContactCompany('alice', 'globex');
 
-      expect(result.success).toBe(false);
-      // The underlying SQLITE_CONSTRAINT_UNIQUE is swallowed by
-      // updateContactCompany into this generic message (a second facet of the
-      // same bug — the root cause never reaches the caller).
-      expect(result.error).toBe('Failed to create new works_at relation');
-      // The pre-existing stint is untouched by the failed rotation.
-      const row = db
-        .prepare('SELECT * FROM relations WHERE id = ?')
-        .get('same-job') as any;
-      expect(row.is_current).toBe(1);
-      expect(JSON.parse(row.properties).is_current).toBe(true);
+      expect(result.success).toBe(true);
+      expect(result.data!.historical).toBeUndefined();
+      expect(result.data!.current.id).toBe('same-job');
+
+      // No duplicate INSERT — still exactly one active works_at row.
+      const rows = relationRows(
+        db,
+        "from_entity_id = 'alice' AND to_entity_id = 'globex' AND is_current = 1"
+      );
+      expect(rows).toHaveLength(1);
+      expect(JSON.parse(rows[0].properties).position).toBe('Engineer');
+    });
+
+    it('updates only the position property when the same-company payload carries a job title change', async () => {
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
+         VALUES ('same-job', 'alice', 'globex', 'works_at', '{"is_current":true,"position":"Engineer"}', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+      ).run();
+
+      const result = await service.updateContactCompany(
+        'alice',
+        'globex',
+        'Staff Engineer'
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.data!.historical).toBeUndefined();
+      expect(result.data!.current.id).toBe('same-job');
+      expect(result.data!.current.properties).toMatchObject({
+        position: 'Staff Engineer',
+        is_current: true,
+      });
+
+      // Still no duplicate row.
+      const rows = relationRows(
+        db,
+        "from_entity_id = 'alice' AND to_entity_id = 'globex' AND is_current = 1"
+      );
+      expect(rows).toHaveLength(1);
     });
 
     it('creates only the new current relation for a contact with no employment history', async () => {
@@ -414,14 +438,11 @@ describe('RelationshipHelperService', () => {
       });
     });
 
-    // KNOWN QUIRK (pinned deliberately): the "existing current" predicate
-    // `!p.is_current || p.is_current !== false` is a tautology — it matches
-    // EVERY works_at row, including already-historical ones. So rotating a
-    // contact whose only works_at is already historical re-stamps that stint
-    // (end_date/valid_to refresh) and reports it as `historical` again. If the
-    // predicate is ever fixed to only match truly-current stints, this
-    // expectation should flip to `historical: undefined`.
-    it('re-selects an already-historical stint as "existingCurrent" (documents predicate tautology)', async () => {
+    // The "existing current" predicate must treat a stint as current only
+    // when properties.is_current !== false (true or absent) — an
+    // already-historical stint must NOT be re-selected and re-stamped on a
+    // later employment rotation.
+    it('does not re-select an already-historical stint as "existingCurrent"', async () => {
       db.prepare(
         `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
          VALUES ('past-job', 'alice', 'acme', 'works_at', '{"is_current":false,"end_date":"2025-01-01T00:00:00.000Z"}', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
@@ -430,7 +451,27 @@ describe('RelationshipHelperService', () => {
       const result = await service.updateContactCompany('alice', 'globex');
 
       expect(result.success).toBe(true);
-      expect(result.data!.historical?.id).toBe('past-job');
+      expect(result.data!.historical).toBeUndefined();
+      expect(result.data!.current.to_entity_id).toBe('globex');
+
+      // The already-historical stint is left untouched — not re-stamped.
+      const pastJob = db
+        .prepare('SELECT * FROM relations WHERE id = ?')
+        .get('past-job') as any;
+      const pastJobProps = JSON.parse(pastJob.properties);
+      expect(pastJobProps.end_date).toBe('2025-01-01T00:00:00.000Z');
+    });
+
+    it('treats a stint with properties.is_current absent as current', async () => {
+      db.prepare(
+        `INSERT INTO relations (id, from_entity_id, to_entity_id, relation_type, properties, is_current, created_at, updated_at)
+         VALUES ('legacy-job', 'alice', 'acme', 'works_at', '{"position":"engineer"}', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`
+      ).run();
+
+      const result = await service.updateContactCompany('alice', 'globex');
+
+      expect(result.success).toBe(true);
+      expect(result.data!.historical?.id).toBe('legacy-job');
     });
   });
 

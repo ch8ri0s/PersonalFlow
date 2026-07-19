@@ -383,12 +383,10 @@ describe('processBatchItems', () => {
 
   it('defaults the broadcast entityType to "contact" when the entity has no type', async () => {
     const svc = {
-      approveSuggestion: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entity: { id: 'ent-3' } },
-        }),
+      approveSuggestion: vi.fn().mockResolvedValue({
+        success: true,
+        data: { entity: { id: 'ent-3' } },
+      }),
       dismissSuggestion: vi.fn(),
     };
 
@@ -758,22 +756,48 @@ describe('createTagRelations', () => {
     expect(createRelation).toHaveBeenCalledTimes(2);
   });
 
-  // Finding, not fixed here: unlike resolveSingleTag's Tag-ENTITY creation
-  // (which does broadcast kg:change, see resolveTagEntityIds tests above),
-  // this function creates tagged_with RELATIONS without ever calling
-  // broadcastKgChange — the same silent-drop bug class the audit flagged
-  // for company:autoTagContacts (tests/unit/handlers/company/
-  // companyTaggingHandlers.test.ts). Live views won't refresh their tag
-  // chips after a chat-created relation.
-  it('does not broadcast kg:change for the tagged_with relations it creates', async () => {
+  it('broadcasts kg:change once per entity that gained a tagged_with relation', async () => {
     const createRelation = vi.fn().mockResolvedValue({ success: true });
     const services = {
       kgRelationshipService: { createRelation },
     } as unknown as ChatHelperServices;
 
-    await createTagRelations(['ent-1'], ['tag-1'], services);
+    await createTagRelations(['ent-1', 'ent-2'], ['tag-1', 'tag-2'], services);
 
-    expect(broadcastKgChangeMock).not.toHaveBeenCalled();
+    // Per ENTITY, not per (entity, tag) pair: 2 entities × 2 tags = 4
+    // relations but only 2 invalidations.
+    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(2);
+    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
+      entityType: 'contact',
+      operation: 'updated',
+      entityId: 'ent-1',
+    });
+    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
+      entityType: 'contact',
+      operation: 'updated',
+      entityId: 'ent-2',
+    });
+  });
+
+  it('does not broadcast for an entity whose every relation creation failed', async () => {
+    const createRelation = vi
+      .fn()
+      .mockImplementation(async ({ from }: { from: string }) => {
+        if (from === 'ent-bad') throw new Error('constraint violation');
+        return { success: true };
+      });
+    const services = {
+      kgRelationshipService: { createRelation },
+    } as unknown as ChatHelperServices;
+
+    await createTagRelations(['ent-bad', 'ent-ok'], ['tag-1'], services);
+
+    expect(broadcastKgChangeMock).toHaveBeenCalledTimes(1);
+    expect(broadcastKgChangeMock).toHaveBeenCalledWith({
+      entityType: 'contact',
+      operation: 'updated',
+      entityId: 'ent-ok',
+    });
   });
 });
 
@@ -995,12 +1019,10 @@ describe('approveSuggestionWithBroadcast', () => {
 
   it('broadcasts the created entity, defaulting entityType to "contact" when missing', async () => {
     const svc = {
-      approveSuggestion: vi
-        .fn()
-        .mockResolvedValue({
-          success: true,
-          data: { entity: { id: 'ent-1' } },
-        }),
+      approveSuggestion: vi.fn().mockResolvedValue({
+        success: true,
+        data: { entity: { id: 'ent-1' } },
+      }),
     };
 
     const result = await approveSuggestionWithBroadcast(

@@ -202,7 +202,6 @@ export {
   macContactsRequestPermissionSchema,
   macContactsImportSchema,
   macContactsSyncSchema,
-  macContactsSyncContactToAppleSchema,
   macContactsGetSyncStatesSchema,
   macContactsDeleteSyncStateSchema,
   macContactsResetAllImportsSchema,

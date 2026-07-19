@@ -16,9 +16,11 @@
  *    record, this tap never creates one -- linking is sync/import's job
  *    (same-source dedup rule; the write path must never mint entities/records).
  *  - PER-FIELD reconciliation, never `{...incoming, ...existing}`. Only mapped
- *    fields are projected onto a COPY of the last-observed Apple payload, and
- *    unmanaged fields (methods/addresses/birthday/container ids) are preserved
- *    untouched -- never a whole-card overwrite.
+ *    scalar fields are projected onto a COPY of the last-observed Apple
+ *    payload; emails/phones are UNIONED into `methods` (F1/F2 -- additive,
+ *    Apple-only entries preserved); genuinely-unmanaged fields
+ *    (addresses/birthday/container ids) are preserved untouched -- never a
+ *    whole-card overwrite.
  *  - An edit that touches NO mapped field does NOT write (no spurious
  *    `local.changed` -> no spurious uploads).
  *  - Delete -> `AppleLocalStore.tombstone` (engine decides `DELETE_REMOTE`).
@@ -29,19 +31,34 @@
 import type { RawRecord } from '../../../services/kg/sync/SyncConnector.types';
 import type { ContactSourceRecord } from '../../../repositories/ContactSourceRecordRepository';
 import type { PluginEntityChange } from '../../core/types';
+import type { Entity } from '../../../services/kg/EntityService.types';
+import type {
+  ContactHydrationService,
+  HydratedEmail,
+  HydratedPhone,
+} from '../../../services/kg/contacts/ContactHydrationService';
+import type { AppleChangeHistoryMethodEntry } from '../native/AppleChangeHistoryBridge.types';
 import { logger } from '../../../utils/logger';
 import {
   APPLE_SOURCE_CONNECTOR,
   isAppleSourceRecordTombstoned,
 } from './AppleLocalStore';
+// Reuse the write-side family helpers so the tap projects the SAME union
+// normalization/labeling as the queue path (Story 53.7 F1/F2) -- a single
+// source of truth for "known-value" matching keeps the two paths from drifting.
+import {
+  mapKgTypeToAppleLabel,
+  normalizeEmailKey,
+  normalizePhoneKey,
+} from '../services/AppleContactsWriteBack';
 
 /**
  * KG snake_case field -> Apple `RawRecord` payload key (the shape
  * `AppleSyncConnector.translateEvent` stores and `AppleLocalStore` holds).
- * Deliberately scoped to the scalar name/org/note surface; multi-value
- * families (emails/phones/addresses) are widened separately (Story 53.7 AC2 /
- * `AppleContactsWriteBack.FIELD_MAP`). Declared locally rather than imported
- * so this tap does not couple to that concurrently-evolving module.
+ * Scoped to the SCALAR name/org/note surface; multi-value families
+ * (emails/phones) are unioned into `methods` separately by
+ * {@link projectContactMethodsUnion} (Story 53.7 F1/F2). Postal addresses have
+ * no KG source today, so they are only ever preserved, never projected.
  */
 export const APPLE_WRITE_BACK_FIELD_MAP: Readonly<Record<string, string>> = {
   first_name: 'first_name',
@@ -64,11 +81,38 @@ export interface AppleWriteBackTapLocalStore {
   tombstone(ident: string): Promise<void>;
 }
 
+/** Structural pick of `ContactHydrationService` (never a concrete import of
+ * the class) so unit tests inject a plain fake. Resolves a contact's
+ * `has_email`/`has_phone` KG relations into `properties.emails`/`.phones`
+ * (`HydratedEmail[]`/`HydratedPhone[]`) -- the SAME port shape the queue path
+ * (`AppleContactsWriteBack.ContactHydrationPort`) consumes. */
+export type AppleWriteBackTapHydration = Pick<
+  ContactHydrationService,
+  'hydrateContact'
+>;
+
 export interface AppleWriteBackTapDeps {
   sourceRecordRepo: AppleWriteBackTapSourceRecords;
   localStore: AppleWriteBackTapLocalStore;
   /** Debounced, single-flight engine-run trigger shared with the watch + poll. */
   triggerSync: () => void;
+  /** Story 53.7 F1: hydration port supplying a contact's `has_email`/`has_phone`
+   * KG relations so the tap can UNION them into the stored Apple payload's
+   * `methods` (emails/phones round-trip through the engine on the next run).
+   * `null`/`undefined` (composition root hasn't wired it) OR a hydration
+   * failure => the methods family is skipped ENTIRELY, never dirtied -- the
+   * same safe default the queue path uses. */
+  contactHydration?: AppleWriteBackTapHydration | null;
+}
+
+/** Hydrated emails/phones for one contact, or `null` when there is no source
+ * to consult (port unwired or hydration failed) -- `null` means "never touch
+ * the methods family". An empty (but non-null) family means the port WAS
+ * consulted and genuinely found zero KG entries (which, under union
+ * semantics, still never clears the Apple side). */
+interface TapHydratedMethods {
+  emails: HydratedEmail[];
+  phones: HydratedPhone[];
 }
 
 /** Normalize a KG property value to the Apple payload's absent-sentinel (`null`)
@@ -114,18 +158,67 @@ export class AppleWriteBackTap {
     // created/updated: project the golden fields onto the Apple payload.
     const props = change.entity?.properties;
     if (!props) return;
-    const projected = projectMappedFields(
-      record.payload as RawRecord | null,
+
+    // F3(b): a null/absent stored payload must NOT be projected onto -- doing
+    // so builds a near-empty base that would later upload a card MISSING its
+    // methods (and every other unmanaged field). Skip + debug-log; the
+    // engine's own resync populates the source record first, and a later edit
+    // then has a real base to reconcile against.
+    const existing = record.payload;
+    if (!existing || typeof existing !== 'object') {
+      logger.debug(
+        'AppleWriteBackTap: skipping edit — no stored Apple payload to project onto',
+        { entityId: change.entityId, ident: record.remoteId }
+      );
+      return;
+    }
+    const existingPayload = existing as RawRecord;
+
+    // Scalar name/org/note projection (null when no mapped scalar changed).
+    const scalarProjected = projectMappedFields(
+      existingPayload,
       record.remoteId,
       props
     );
-    if (!projected) return; // no mapped field changed — no spurious write
+
+    // Emails/phones (multi-value): UNION-safe projection onto the payload's
+    // `methods` (F1/F2). A null hydration result (port unwired or hydration
+    // failed) leaves the methods family untouched.
+    const hydrated = await this.fetchHydratedMethods(change.entity);
+    const base: RawRecord = scalarProjected ?? {
+      ...existingPayload,
+      ident: record.remoteId,
+    };
+    const methodsChanged = projectContactMethodsUnion(base, hydrated);
+
+    if (!scalarProjected && !methodsChanged) return; // nothing changed — no write
 
     await this.deps.localStore.write({
       ident: record.remoteId,
-      payload: projected,
+      payload: base,
     });
     this.deps.triggerSync();
+  }
+
+  /** Resolve a contact's KG emails/phones via the hydration port, or `null`
+   * when the port is unwired OR hydration reports failure -- either way the
+   * caller leaves the methods family untouched (F1). */
+  private async fetchHydratedMethods(
+    entity: Entity | undefined
+  ): Promise<TapHydratedMethods | null> {
+    const port = this.deps.contactHydration;
+    if (!port || !entity) return null;
+    const result = await port.hydrateContact(entity);
+    if (!result?.success || !result.data) return null;
+    const props = (result.data.properties || {}) as Record<string, unknown>;
+    return {
+      emails: Array.isArray(props.emails)
+        ? (props.emails as HydratedEmail[])
+        : [],
+      phones: Array.isArray(props.phones)
+        ? (props.phones as HydratedPhone[])
+        : [],
+    };
   }
 
   private findLiveAppleRecord(
@@ -139,6 +232,91 @@ export class AppleWriteBackTap {
           !isAppleSourceRecordTombstoned(r)
       );
   }
+}
+
+/**
+ * ADDITIVE UNION (Story 53.7 F1/F2) of the KG-hydrated emails/phones into the
+ * stored Apple payload's READ-shape `methods` array. Mutates `base.methods`
+ * in place and returns whether anything was appended.
+ *
+ * Same rules as `AppleContactsWriteBack.mergeApple`, applied to the
+ * `{method_type, subtype, value}` READ shape rather than the `{label, value}`
+ * WRITE shape:
+ *  - EVERY existing method entry is preserved byte-for-byte (including two
+ *    same-normalized-value entries under different labels, and every non
+ *    email/phone family: address/social/meeting).
+ *  - Only KG entries whose normalized value is not already present in the
+ *    SAME family on the Apple side are appended (label via
+ *    `mapKgTypeToAppleLabel`).
+ *  - `hydrated === null` (port unwired / hydration failed) OR empty KG
+ *    families => no append, `base.methods` untouched (family never cleared).
+ * Deletion propagation KG->Apple is intentionally OUT of scope.
+ */
+export function projectContactMethodsUnion(
+  base: RawRecord,
+  hydrated: TapHydratedMethods | null
+): boolean {
+  if (!hydrated) return false; // no source consulted — never touch methods
+
+  const existingMethods: AppleChangeHistoryMethodEntry[] = Array.isArray(
+    base.methods
+  )
+    ? (base.methods as AppleChangeHistoryMethodEntry[])
+    : [];
+
+  const emailAdditions = familyAdditions(
+    existingMethods,
+    'email',
+    hydrated.emails.map((e) => ({
+      value: e.address,
+      type: e.type,
+      is_primary: e.is_primary,
+    })),
+    normalizeEmailKey
+  );
+  const phoneAdditions = familyAdditions(
+    existingMethods,
+    'phone',
+    hydrated.phones.map((p) => ({
+      value: p.number,
+      type: p.type,
+      is_primary: p.is_primary,
+    })),
+    normalizePhoneKey
+  );
+
+  if (emailAdditions.length === 0 && phoneAdditions.length === 0) return false;
+  base.methods = [...existingMethods, ...emailAdditions, ...phoneAdditions];
+  return true;
+}
+
+/** Compute the KG entries for one method family that are NOT already present
+ * on the Apple side (matched by normalized value), as new READ-shape method
+ * entries. De-dupes within the KG additions themselves too. */
+function familyAdditions(
+  existingMethods: AppleChangeHistoryMethodEntry[],
+  methodType: 'email' | 'phone',
+  kgEntries: Array<{ value: string; type: string; is_primary?: boolean }>,
+  normalizeKey: (value: string) => string
+): AppleChangeHistoryMethodEntry[] {
+  const presentKeys = new Set(
+    existingMethods
+      .filter((m) => m.method_type === methodType)
+      .map((m) => normalizeKey(m.value))
+  );
+  const additions: AppleChangeHistoryMethodEntry[] = [];
+  for (const { value, type, is_primary } of kgEntries) {
+    const key = normalizeKey(value);
+    if (presentKeys.has(key)) continue; // already on the Apple side
+    presentKeys.add(key); // de-dupe within the KG additions themselves
+    additions.push({
+      method_type: methodType,
+      subtype: mapKgTypeToAppleLabel(type),
+      value,
+      is_primary: is_primary ?? false,
+    });
+  }
+  return additions;
 }
 
 /**
@@ -164,8 +342,13 @@ export function projectMappedFields(
     APPLE_WRITE_BACK_FIELD_MAP
   )) {
     if (!Object.hasOwn(props, kgField)) continue; // field not part of this edit
+    // F3(a): normalize BOTH sides through the SAME function so a stored `''`
+    // and an incoming `null`/`undefined`/`''` all collapse to the same
+    // sentinel -- an unchanged-but-empty field never dirties the payload
+    // (which would otherwise churn the content hash and fire a spurious
+    // upload). The old code normalized only the incoming side.
     const next = normalizeFieldValue(props[kgField]);
-    const current = (base[appleKey] as string | null | undefined) ?? null;
+    const current = normalizeFieldValue(base[appleKey]);
     if (current !== next) {
       base[appleKey] = next;
       dirty = true;

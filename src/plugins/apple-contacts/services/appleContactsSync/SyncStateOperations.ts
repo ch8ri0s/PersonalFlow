@@ -84,6 +84,21 @@ async function clearEngineState(deps: SyncStateOperationsDeps): Promise<void> {
 }
 
 /**
+ * Coerce a source record's `updatedAt` into a valid `Date` for the
+ * last-synced sort below. `updatedAt` is typed `number` on
+ * `ContactSourceRecordRepository`, but that's not runtime-guaranteed — a
+ * null/undefined/garbage value from a stale or hand-edited row produces
+ * `new Date(NaN)`, whose `.getTime()` is `NaN`. A `NaN` comparator result
+ * makes `Array#sort` ordering unspecified (P8): the sync-states list would
+ * shuffle non-deterministically instead of failing loudly. Falls back to
+ * the epoch so such rows sort as "oldest" deterministically.
+ */
+function toSyncedDate(updatedAt: unknown): Date {
+  const date = new Date(updatedAt as number);
+  return Number.isNaN(date.getTime()) ? new Date(0) : date;
+}
+
+/**
  * Get sync state by Apple identifier using repository.
  * ARCHITECTURE: Uses AppleSyncStateRepository for abstraction.
  */
@@ -174,7 +189,7 @@ export async function getSyncStates(
       contact_id: r.entityId,
       contact_name: nameByEntityId.get(r.entityId) ?? null,
       apple_identifier: r.remoteId as string,
-      last_synced: new Date(r.updatedAt),
+      last_synced: toSyncedDate(r.updatedAt),
       sync_status: openConflictIdents.has(r.remoteId as string)
         ? 'conflict'
         : 'synced',

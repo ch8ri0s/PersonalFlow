@@ -120,6 +120,9 @@ vi.mock(
         engine: { run: vi.fn() },
         connector: { upload: vi.fn(), deleteRemote: vi.fn() },
         tokenStore: { load: vi.fn(), save: vi.fn() },
+        refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
+        // Story 53.7 review P4: the broadcast gate reads this per run.
+        conflictSink: { autoResolvedCount: 0 },
       });
     }),
     runAppleSyncOnce: vi.fn().mockResolvedValue({
@@ -473,6 +476,66 @@ describe('AppleContactsPlugin', () => {
       const result = await detectChanges();
 
       expect(result).toEqual({ success: true, data: { total: 0 } });
+      expect(sendToRenderer).not.toHaveBeenCalled();
+    });
+
+    // Review P4 (MED): a prefer_local/prefer_remote policy run mutates
+    // contact data via PolicyDrivenConflictSink.record() while only
+    // incrementing summary.conflicts (never summary.applied) -- gating the
+    // broadcast on applied > 0 alone silently dropped it for every
+    // auto-resolved conflict.
+    it('broadcasts kg:change when applied === 0 but a conflict was auto-resolved this run', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      mocks.composeEngineImpl = () =>
+        Promise.resolve({
+          engine: { run: vi.fn() },
+          connector: { upload: vi.fn(), deleteRemote: vi.fn() },
+          tokenStore: { load: vi.fn(), save: vi.fn() },
+          refreshConflictPolicy: vi.fn().mockResolvedValue(undefined),
+          conflictSink: { autoResolvedCount: 1 },
+        });
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+
+      vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+        applied: 0,
+        conflicts: 1,
+        skipped: 0,
+        failed: 0,
+        aborted: null,
+      } as any);
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: true, data: { total: 1 } });
+      expect(sendToRenderer).toHaveBeenCalledTimes(1);
+      expect(sendToRenderer).toHaveBeenCalledWith('kg:change', {
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'apple-sync',
+      });
+    });
+
+    it('does not broadcast a review-only run that left a conflict open (no auto-resolution)', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      // Default composeEngineImpl composition's conflictSink.autoResolvedCount
+      // stays 0 -- nothing was auto-resolved, the conflict is just open.
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+
+      vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+        applied: 0,
+        conflicts: 1,
+        skipped: 0,
+        failed: 0,
+        aborted: null,
+      } as any);
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: true, data: { total: 1 } });
       expect(sendToRenderer).not.toHaveBeenCalled();
     });
   });

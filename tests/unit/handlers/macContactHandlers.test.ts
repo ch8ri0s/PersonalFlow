@@ -27,7 +27,6 @@ describe('macOS Contacts IPC Handlers', () => {
         requestPermission: vi.fn(),
         importContacts: vi.fn(),
         syncContacts: vi.fn(),
-        syncContactToApple: vi.fn(),
         getSyncStates: vi.fn(),
         deleteSyncState: vi.fn(),
         getMacContactsBridge: vi.fn(),
@@ -58,7 +57,6 @@ describe('macOS Contacts IPC Handlers', () => {
         'macContacts:requestPermission',
         'macContacts:import',
         'macContacts:sync',
-        'macContacts:syncContactToApple',
         'macContacts:getSyncStates',
         'macContacts:resetAllImports',
         'macContacts:deleteSyncState',
@@ -244,35 +242,6 @@ describe('macOS Contacts IPC Handlers', () => {
       const result = await handler.handler({ direction: 'both' });
 
       expect(result).toEqual(mockResult);
-    });
-  });
-
-  describe('macContacts:syncContactToApple Handler', () => {
-    it('should return error when write-back is not enabled', async () => {
-      (mockServices as any).kgSettingsService.getSetting = vi
-        .fn()
-        .mockResolvedValue({ success: true, data: false });
-
-      const handler = registeredHandlers.get('macContacts:syncContactToApple');
-      const result = await handler.handler({ contactId: 'contact-123' });
-
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Write-back is not enabled');
-    });
-
-    it('should sync a single contact to Apple', async () => {
-      const mockResult = { success: true };
-      (mockServices.appleSyncService as any).syncContactToApple = vi
-        .fn()
-        .mockResolvedValue(mockResult);
-
-      const handler = registeredHandlers.get('macContacts:syncContactToApple');
-      const result = await handler.handler({ contactId: 'contact-123' });
-
-      expect(result).toEqual(mockResult);
-      expect(
-        (mockServices.appleSyncService as any).syncContactToApple
-      ).toHaveBeenCalledWith('contact-123');
     });
   });
 

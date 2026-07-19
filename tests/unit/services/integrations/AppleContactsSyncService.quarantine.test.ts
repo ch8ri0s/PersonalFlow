@@ -10,6 +10,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AppleContactsSyncService } from '../../../../src/plugins/apple-contacts/services/AppleContactsSyncService';
+import { APPLE_SYNC_ENGINE_TOKEN_KEY } from '../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
 
 vi.mock('../../../../src/utils/logger', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
@@ -59,12 +60,18 @@ function createFakeSyncDb(rows: SyncStatusRow[]) {
     }
     if (sql.includes('UPDATE sync_status')) {
       return {
-        run: (source: string, ident: string) => {
+        // Mirrors the real UPDATE's WHERE guard (only dirty rows count as a
+        // change) so `.run().changes` behaves like real better-sqlite3 --
+        // SyncStatusRepository.clearQuarantine's real return value.
+        run: (_source: string, ident: string) => {
           const row = state.get(ident);
+          const wasDirty =
+            !!row && (row.quarantined_at !== null || row.failure_count !== 0);
           if (row) {
             row.quarantined_at = null;
             row.failure_count = 0;
           }
+          return { changes: wasDirty ? 1 : 0 };
         },
       };
     }
@@ -81,6 +88,10 @@ function createFakeSyncDb(rows: SyncStatusRow[]) {
 
 function createService(rows: SyncStatusRow[]) {
   const db = createFakeSyncDb(rows);
+  const settings = {
+    getSetting: vi.fn().mockResolvedValue({ success: false }),
+    setSetting: vi.fn().mockResolvedValue({ success: true }),
+  };
   const svc = new AppleContactsSyncService(
     db as any,
     { getEntity: vi.fn() } as any,
@@ -88,11 +99,8 @@ function createService(rows: SyncStatusRow[]) {
     {} as any,
     {} as any
   );
-  svc.setSettingsService({
-    getSetting: vi.fn().mockResolvedValue({ success: false }),
-    setSetting: vi.fn().mockResolvedValue({ success: true }),
-  } as any);
-  return { svc, db };
+  svc.setSettingsService(settings as any);
+  return { svc, db, settings };
 }
 
 describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
@@ -151,5 +159,55 @@ describe('AppleContactsSyncService quarantine (Story 53.7 Task 5.4)', () => {
 
     expect(result.success).toBe(true);
     expect(result.data).toEqual({ cleared: 0 });
+  });
+
+  // Review P3(a)/(b): a remote-origin dropped delta cannot be recovered by
+  // clearing quarantine alone -- the connector's cursor already advanced
+  // past the failed remote event. Clearing quarantine must ALSO clear the
+  // persisted engine token so the NEXT composition run takes the proven
+  // empty-token -> full-resync path.
+  it('retryQuarantined(ident) that actually clears something also clears the persisted sync token', async () => {
+    const { svc, settings } = createService([
+      { ident: 'A1', quarantined_at: '2026-07-01T00:00:00Z', failure_count: 5 },
+    ]);
+
+    const result = await svc.retryQuarantined('A1');
+
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ cleared: 1 });
+    expect(settings.setSetting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: APPLE_SYNC_ENGINE_TOKEN_KEY,
+        value: null,
+      })
+    );
+  });
+
+  it('retryQuarantined(ident) that clears nothing reports cleared: 0 and does NOT touch the token', async () => {
+    const { svc, settings } = createService([
+      { ident: 'A1', quarantined_at: null, failure_count: 0 },
+    ]);
+
+    // 'A1' is not currently quarantined -- the UPDATE's WHERE guard matches
+    // zero rows, so clearQuarantine returns 0 real changes.
+    const result = await svc.retryQuarantined('A1');
+
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ cleared: 0 });
+    expect(settings.setSetting).not.toHaveBeenCalledWith(
+      expect.objectContaining({ key: APPLE_SYNC_ENGINE_TOKEN_KEY })
+    );
+  });
+
+  it('retryQuarantined() with no quarantined idents does not touch the token (no-op)', async () => {
+    const { svc, settings } = createService([]);
+
+    const result = await svc.retryQuarantined();
+
+    expect(result.success).toBe(true);
+    expect(result.data).toEqual({ cleared: 0 });
+    expect(settings.setSetting).not.toHaveBeenCalledWith(
+      expect.objectContaining({ key: APPLE_SYNC_ENGINE_TOKEN_KEY })
+    );
   });
 });

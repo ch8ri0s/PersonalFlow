@@ -64,6 +64,28 @@ const APPLE_CONFLICT_POLICY_SOURCE = 'apple';
 const APPLE_CONFLICT_POLICY_SETTING_KEY =
   'macContacts.conflictResolutionPolicy';
 
+/**
+ * Review P1 (HIGH — vocabulary mismatch): the settings UI
+ * (`WriteBackSettings.tsx` / `useAppleSync.ts`'s `ConflictPolicy` type)
+ * persists `macContacts.conflictResolutionPolicy` using its OWN vocabulary
+ * ('prefer_personalflow' | 'prefer_apple' | 'always_ask'), never the
+ * engine's ('prefer_local' | 'prefer_remote' | 'review'). Without this
+ * translation table every UI choice fails the old strict equality check
+ * below and silently degrades to 'review' on every run, so a user who picks
+ * "prefer PersonalFLOW" or "prefer Apple" never actually gets auto-resolution.
+ * The engine vocabulary is ALSO accepted unchanged (e.g. a caller/test that
+ * writes it directly) -- both are valid inputs to this reader. The settings
+ * WRITE path is untouched: the UI keeps persisting its own vocabulary.
+ */
+const CONFLICT_POLICY_ALIASES: Record<string, ConflictResolutionPolicyValue> = {
+  prefer_personalflow: 'prefer_local',
+  prefer_local: 'prefer_local',
+  prefer_apple: 'prefer_remote',
+  prefer_remote: 'prefer_remote',
+  always_ask: 'review',
+  review: 'review',
+};
+
 /** Read the live conflict-resolution policy from settings, defaulting to
  * `review` when unset or invalid (Story 53.7 AC3). Live per call — never
  * cached at construction (MCP-consent memory: gates re-check per run). */
@@ -73,12 +95,8 @@ async function readConflictPolicy(
   try {
     const result = await settings.getSetting(APPLE_CONFLICT_POLICY_SETTING_KEY);
     const value = result.success ? result.data : undefined;
-    if (
-      value === 'prefer_local' ||
-      value === 'prefer_remote' ||
-      value === 'review'
-    ) {
-      return value;
+    if (typeof value === 'string' && value in CONFLICT_POLICY_ALIASES) {
+      return CONFLICT_POLICY_ALIASES[value];
     }
   } catch {
     // fall through to the safe default
@@ -102,6 +120,20 @@ export interface AppleSyncEngineComposition {
    * (Story 53.7 AC3). Called by {@link runAppleSyncOnce} before each run so a
    * settings change takes effect on the very next sync without reconstruction. */
   refreshConflictPolicy: () => Promise<void>;
+  /**
+   * Review P4 (MED — broadcast gate misses policy auto-resolution): the
+   * shared `SyncRunSummary` the engine returns has no "conflicts
+   * auto-resolved this run" signal -- only the raw `conflicts` count
+   * (open + resolved combined) and `conflictOutcomes`. A `prefer_local` /
+   * `prefer_remote` run can mutate contact data via auto-resolution while
+   * `summary.applied` stays 0 (the mutation happened inside
+   * `PolicyDrivenConflictSink.record()`, not `AppleLocalStore.apply`), so
+   * callers that gate a `kg:change` broadcast on `applied > 0` alone
+   * (`../index.ts#runEngineOnce`) miss it. Exposed here (rather than
+   * widening the shared `SyncRunSummary` type) so this stays Apple-connector
+   * -local; {@link runAppleSyncOnce} resets it at the start of every run.
+   */
+  conflictSink: PolicyDrivenConflictSink;
 }
 
 /** Extract normalized (trimmed/lowercased), non-empty email values from an
@@ -361,7 +393,13 @@ export async function composeAppleSyncEngine(
     withTransaction: <T>(fn: () => T): T => deps.db.withTransaction(fn),
   });
 
-  return { engine, connector, tokenStore, refreshConflictPolicy };
+  return {
+    engine,
+    connector,
+    tokenStore,
+    refreshConflictPolicy,
+    conflictSink: sink,
+  };
 }
 
 /**
@@ -377,6 +415,9 @@ export async function runAppleSyncOnce(
 ): Promise<SyncRunSummary> {
   let summary: SyncRunSummary;
   try {
+    // P4: reset the auto-resolved counter so it reflects only the run about
+    // to happen, not any prior run's leftover count.
+    composition.conflictSink.resetAutoResolvedCount();
     // AC3: re-read the live conflict policy so a both-changed conflict this run
     // auto-resolves (or lands open) per the CURRENT setting, not a stale one.
     await composition.refreshConflictPolicy();

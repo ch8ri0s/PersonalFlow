@@ -305,8 +305,13 @@ function storedPayload(db: DatabaseInstance, ident: string): RawRecord {
 }
 
 /** Build an `AppleWriteBackTap` over the same DB (its own repo + local store,
- * exactly the shape production wires) plus a trigger-call counter. */
-function makeTap(db: DatabaseInstance, dbAccess: IDatabaseAccess) {
+ * exactly the shape production wires) plus a trigger-call counter. An optional
+ * hydration port lets a scenario drive the emails/phones union path (F1). */
+function makeTap(
+  db: DatabaseInstance,
+  dbAccess: IDatabaseAccess,
+  contactHydration?: AppleWriteBackTapDeps['contactHydration']
+) {
   const sourceRepo = new ContactSourceRecordRepository(dbAccess);
   const localStore = new AppleLocalStore(
     sourceRepo,
@@ -319,8 +324,42 @@ function makeTap(db: DatabaseInstance, dbAccess: IDatabaseAccess) {
     triggerSync: () => {
       trigger.count += 1;
     },
+    contactHydration,
   };
   return { tap: new AppleWriteBackTap(deps), trigger };
+}
+
+/** A fake hydration port returning the given KG emails/phones -- exercises the
+ * REAL tap union + AppleLocalStore write + engine upload + connector
+ * read→write shape translation without a real ContactRelationRepository. */
+function fakeHydration(
+  emails: Array<{ address: string; type: string }>,
+  phones: Array<{ number: string; type: string }> = []
+): AppleWriteBackTapDeps['contactHydration'] {
+  return {
+    async hydrateContact(entity: unknown) {
+      return {
+        success: true,
+        data: {
+          ...(entity as Record<string, unknown>),
+          properties: {
+            emails: emails.map((e, i) => ({
+              id: `em-${i}`,
+              address: e.address,
+              is_primary: false,
+              type: e.type,
+            })),
+            phones: phones.map((p, i) => ({
+              id: `ph-${i}`,
+              number: p.number,
+              is_primary: false,
+              type: p.type,
+            })),
+          },
+        },
+      };
+    },
+  } as unknown as AppleWriteBackTapDeps['contactHydration'];
 }
 
 /** A per-field KG-edit change the tap consumes (only `entity.properties` is read). */
@@ -558,5 +597,92 @@ describe('Story 53.7 — Apple sync full loop (echo-free)', () => {
     );
     expect(status!.content_hash_local).toBe(seeded.hash);
     expect(status!.content_hash_remote).toBe(seeded.hash);
+  });
+
+  it('Scenario D: a KG email add unions into the payload and the engine uploads it exactly once, preserving the Apple-only email (F1/F2)', async () => {
+    // Seed a converged contact whose Apple card already has ONE email that KG
+    // does not know about (the Apple-only entry the union must preserve).
+    const seeded = seedConvergedContact(db, dbAccess, {
+      methods: [
+        {
+          method_type: 'email',
+          subtype: 'work',
+          value: 'apple.only@work.test',
+          is_primary: false,
+        },
+      ],
+    });
+
+    // The KG edit adds a NEW email via the hydration port (no scalar change).
+    const { tap, trigger } = makeTap(
+      db,
+      dbAccess,
+      fakeHydration([{ address: 'from.kg@home.test', type: 'home' }])
+    );
+    await tap.handleChange(kgEdit(seeded.contactId, {}));
+
+    // The tap unioned the KG email into the stored payload's `methods`,
+    // preserving the Apple-only entry byte-for-byte, and fired the trigger.
+    expect(trigger.count).toBe(1);
+    const editedMethods = storedPayload(db, seeded.ident).methods as Array<
+      Record<string, unknown>
+    >;
+    expect(editedMethods).toEqual([
+      {
+        method_type: 'email',
+        subtype: 'work',
+        value: 'apple.only@work.test',
+        is_primary: false,
+      },
+      {
+        method_type: 'email',
+        subtype: 'home',
+        value: 'from.kg@home.test',
+        is_primary: false,
+      },
+    ]);
+    expect(contentHash(storedPayload(db, seeded.ident))).not.toBe(seeded.hash);
+
+    // Run the engine: the local methods change copies to Apple exactly once.
+    const writePort = makeFakeWritePort();
+    const composition = await composeAppleSyncEngine({
+      db: dbAccess,
+      bridge: makeFakeBridge([]),
+      writePort,
+      settings: makeFakeSettingsPort(),
+      entityService: makeFakeEntityService(db),
+    });
+
+    const summary = await runAppleSyncOnce(composition);
+    expect(summary.aborted).toBeNull();
+    expect(summary.applied).toBe(1);
+    expect(summary.conflicts).toBe(0);
+    expect(summary.failed).toBe(0);
+
+    // Exactly one upload, whose WRITE-shape `emails` array carries BOTH the
+    // Apple-only entry AND the KG addition (READ `methods` → WRITE
+    // `{label,value}` translated by the connector, echo-tagged PersonalFLOW).
+    const updates = writePort.calls.filter((c) => c.op === 'update');
+    expect(updates).toHaveLength(1);
+    expect(updates[0].id).toBe(seeded.ident);
+    expect(updates[0].fields?.emails).toEqual([
+      { label: 'work', value: 'apple.only@work.test' },
+      { label: 'home', value: 'from.kg@home.test' },
+    ]);
+    expect(updates[0].options?.transactionAuthor).toBe(
+      PERSONALFLOW_TRANSACTION_AUTHOR
+    );
+
+    // Converged after the copy; no conflict raised.
+    const status = new SyncStatusRepository(dbAccess).getOne(
+      'apple',
+      seeded.ident
+    );
+    const editedHash = contentHash(storedPayload(db, seeded.ident));
+    expect(status!.content_hash_local).toBe(editedHash);
+    expect(status!.content_hash_remote).toBe(editedHash);
+    expect(
+      new SyncConflictRepository(dbAccess).listOpen({ source: 'apple' })
+    ).toHaveLength(0);
   });
 });

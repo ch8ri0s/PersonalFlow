@@ -85,6 +85,11 @@ export class EntityServiceFacade extends BaseService implements EntityService {
     this.entityEventEmitter.on(event, handler);
   }
 
+  /** Remove a handler previously registered via {@link onEntityEvent}. */
+  offEntityEvent(event: EntityEventType, handler: EntityEventHandler): void {
+    this.entityEventEmitter.off(event, handler);
+  }
+
   protected async initializeService(): Promise<void> {
     // No initialization required
   }

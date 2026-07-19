@@ -594,9 +594,11 @@ i18n.use(initReactI18next).init({
                 noQuarantined: 'None skipped',
                 retryQuarantined: 'Retry',
                 retryingQuarantined: 'Retrying…',
-                retryQuarantinedSuccess: '{{count}} contact queued for retry',
+                retryQuarantinedSuccess:
+                  'Cleared {{count}} contact; a full re-sync will run next',
                 retryQuarantinedSuccess_other:
-                  '{{count}} contacts queued for retry',
+                  'Cleared {{count}} contacts; a full re-sync will run next',
+                retryQuarantinedNone: 'No skipped contacts to retry',
                 retryQuarantinedError: 'Failed to retry skipped contacts',
               },
               conflict: {

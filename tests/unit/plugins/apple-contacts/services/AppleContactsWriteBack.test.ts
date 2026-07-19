@@ -175,17 +175,66 @@ describe('computeContactMethodsDiff', () => {
     expect(changedFields.emails).toBeUndefined();
   });
 
-  it('drops an Apple-only email that KG no longer has (KG treated as authoritative once managed)', () => {
+  it('preserves an Apple-only email that KG no longer has (empty KG never clears the family — F2a/F2b)', () => {
     const apple = appleContact([
       { method_type: 'email', subtype: 'work', value: 'gone@example.com' },
     ]);
 
+    const { changedFields, syncedFieldNames } = computeContactMethodsDiff(
+      apple,
+      {
+        emails: [],
+        phones: [],
+      }
+    );
+
+    // Union semantics: an empty KG list appends nothing and clears nothing, so
+    // the family is not part of the write payload at all (deletion propagation
+    // is out of scope).
+    expect(changedFields.emails).toBeUndefined();
+    expect(syncedFieldNames).not.toContain('emails');
+  });
+
+  it('appends a new KG email while keeping an Apple-only entry KG lacks (additive union — F2a)', () => {
+    const apple = appleContact([
+      {
+        method_type: 'email',
+        subtype: 'work',
+        value: 'appleonly@example.com',
+      },
+    ]);
+
     const { changedFields } = computeContactMethodsDiff(apple, {
-      emails: [],
+      emails: [hydratedEmail({ address: 'fromkg@example.com', type: 'home' })],
       phones: [],
     });
 
-    expect(changedFields.emails).toEqual([]);
+    expect(changedFields.emails).toEqual([
+      { label: 'work', value: 'appleonly@example.com' }, // preserved, not dropped
+      { label: 'home', value: 'fromkg@example.com' }, // appended
+    ]);
+  });
+
+  it('preserves two Apple entries that normalize to the same value under different labels (F2c)', () => {
+    const apple = appleContact([
+      { method_type: 'email', subtype: 'work', value: 'a@example.com' },
+      { method_type: 'email', subtype: 'home', value: 'a@example.com' },
+    ]);
+
+    const { changedFields, syncedFieldNames } = computeContactMethodsDiff(
+      apple,
+      {
+        emails: [hydratedEmail({ address: 'a@example.com', type: 'work' })],
+        phones: [],
+      }
+    );
+
+    // The old Map-by-key collapsed the two same-value/different-label entries
+    // to the last one, silently dropping the 'work' dupe on the next write.
+    // Union semantics keep BOTH; the KG value is already present so nothing is
+    // appended and no write happens.
+    expect(changedFields.emails).toBeUndefined();
+    expect(syncedFieldNames).not.toContain('emails');
   });
 
   it('adds a brand-new phone and preserves formatting-insensitive matches for existing ones', () => {

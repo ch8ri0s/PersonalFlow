@@ -38,16 +38,33 @@ export type CorePluginContext = Pick<
 >;
 
 /**
- * Build the `onEntityChange` fan-out (Story 53.7 AC1). The underlying
- * `EntityService.onEntityEvent` has no per-listener removal, so we subscribe
- * to it ONCE per event kind here and dispatch to a local `Set` of plugin
- * listeners; the closure `onEntityChange` returns removes exactly one listener
- * from that set, giving plugins a clean unsubscribe across load/unload cycles.
+ * Build the `onEntityChange` fan-out (Story 53.7 AC1).
+ *
+ * `createPluginContext()` runs ONCE per plugin at host wiring time, so a
+ * naive "subscribe to the 3 event kinds up front" registers 3 permanent
+ * `entityService.onEntityEvent` subscriptions per plugin on the shared
+ * `EntityService` singleton — never removed, even once every plugin listener
+ * added through the returned `onEntityChange` hook has unsubscribed. That is
+ * a real (if latent — today's host never reloads a plugin) leak at the
+ * emitter level (P10, Story 53.7 review).
+ *
+ * Fix: register lazily. The 3 `onEntityEvent` subscriptions are created only
+ * when the first plugin listener is added, and torn down via
+ * `EntityService.offEntityEvent` (P10 — a minimal addition to the contract;
+ * optional so pre-existing narrow mocks keep compiling) once the last plugin
+ * listener unsubscribes. Each plugin still gets its own local `Set` of
+ * listeners and its own closure-scoped emitter subscription, so one plugin's
+ * unsubscribe never affects another plugin's fan-out.
  */
 function createEntityChangeFanout(
   deps: PluginContextDependencies
 ): CorePluginContext['onEntityChange'] {
   const listeners = new Set<(change: PluginEntityChange) => void>();
+  const kinds: EntityEventType[] = ['created', 'updated', 'deleted'];
+  let emitterHandlers: Map<
+    EntityEventType,
+    (payload: EntityEventPayload) => void
+  > | null = null;
 
   const dispatch = (
     operation: PluginEntityChange['operation'],
@@ -77,20 +94,33 @@ function createEntityChangeFanout(
   // test doubles frequently stub a narrow surface — guard so a partial mock
   // (no emitter) yields a no-op subscription rather than throwing at wiring.
   const emitterCapable = typeof deps.entityService.onEntityEvent === 'function';
-  if (emitterCapable) {
-    const kinds: EntityEventType[] = ['created', 'updated', 'deleted'];
+  const offCapable = typeof deps.entityService.offEntityEvent === 'function';
+
+  const subscribeToEmitter = (): void => {
+    if (emitterHandlers) return;
+    emitterHandlers = new Map();
     for (const kind of kinds) {
-      deps.entityService.onEntityEvent(kind, (payload: EntityEventPayload) =>
-        dispatch(kind, payload)
-      );
+      const handler = (payload: EntityEventPayload) => dispatch(kind, payload);
+      emitterHandlers.set(kind, handler);
+      deps.entityService.onEntityEvent(kind, handler);
     }
-  }
+  };
+
+  const unsubscribeFromEmitter = (): void => {
+    if (!emitterHandlers || !offCapable) return;
+    for (const [kind, handler] of emitterHandlers) {
+      deps.entityService.offEntityEvent?.(kind, handler);
+    }
+    emitterHandlers = null;
+  };
 
   return (listener) => {
     if (!emitterCapable) return () => {};
+    if (listeners.size === 0) subscribeToEmitter();
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
+      if (listeners.size === 0) unsubscribeFromEmitter();
     };
   };
 }

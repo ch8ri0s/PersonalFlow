@@ -290,12 +290,6 @@ export const macContactsSyncSchema = z
   })
   .strict();
 
-export const macContactsSyncContactToAppleSchema = z
-  .object({
-    contactId: uuidSchema,
-  })
-  .strict();
-
 export const macContactsGetSyncStatesSchema = z
   .object({
     status: z.enum(['pending', 'synced', 'conflict', 'error']).optional(),
@@ -410,7 +404,6 @@ export const macContactsSchemas = {
   disconnect: macContactsDisconnectSchema,
   import: macContactsImportSchema,
   sync: macContactsSyncSchema,
-  syncContactToApple: macContactsSyncContactToAppleSchema,
   getSyncStates: macContactsGetSyncStatesSchema,
   deleteSyncState: macContactsDeleteSyncStateSchema,
   resetAllImports: macContactsResetAllImportsSchema,

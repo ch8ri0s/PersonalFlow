@@ -308,10 +308,14 @@ export class SyncStatusRepository implements SyncStatusStore {
   /**
    * Un-quarantine (and reset the failure counter for) `(source, ident)`.
    * Handlers wire this to a user "retry this contact" action (Story 53.7);
-   * the engine calls it via `resetFailure` on every successful item.
+   * the engine calls it via `resetFailure` on every successful item. Returns
+   * the actual number of rows the UPDATE touched (0 or 1, PK-scoped) --
+   * review P3(b): callers (e.g. `AppleContactsSyncService.retryQuarantined`)
+   * need the REAL change count, not an assumed "requested == cleared", since
+   * a caller can pass an ident that was never quarantined.
    */
-  clearQuarantine(source: string, ident: string): void {
-    if (!this.hasQuarantineColumns()) return;
+  clearQuarantine(source: string, ident: string): number {
+    if (!this.hasQuarantineColumns()) return 0;
     try {
       const sql = `
         UPDATE sync_status
@@ -320,7 +324,8 @@ export class SyncStatusRepository implements SyncStatusStore {
         WHERE source = ? AND ident = ?
           AND (failure_count != 0 OR quarantined_at IS NOT NULL)
       `;
-      this.db.prepare(sql).run(source, ident);
+      const result = this.db.prepare(sql).run(source, ident);
+      return result.changes ?? 0;
     } catch (error) {
       logger.error('Failed to clear sync_status quarantine:', {
         error: error instanceof Error ? error.message : 'Unknown error',

@@ -146,13 +146,14 @@ describe('SyncStatusRepository quarantine (Story 53.7)', () => {
   });
 
   describe('clearQuarantine / resetFailure', () => {
-    it('clearQuarantine resets failure_count to 0 and clears quarantined_at', () => {
+    it('clearQuarantine resets failure_count to 0, clears quarantined_at, and returns the change count', () => {
       repo.incrementFailure('apple', 'p1');
       repo.incrementFailure('apple', 'p1');
       repo.markQuarantined('apple', 'p1');
 
-      repo.clearQuarantine('apple', 'p1');
+      const cleared = repo.clearQuarantine('apple', 'p1');
 
+      expect(cleared).toBe(1);
       const row = rawDb
         .prepare('SELECT * FROM sync_status WHERE ident = ?')
         .get('p1') as any;
@@ -160,6 +161,23 @@ describe('SyncStatusRepository quarantine (Story 53.7)', () => {
       expect(row.quarantined_at).toBeNull();
       expect(repo.getQuarantined('apple').size).toBe(0);
       expect(repo.countQuarantined('apple')).toBe(0);
+    });
+
+    // Review P3(b): the real change count matters -- a caller (e.g.
+    // AppleContactsSyncService.retryQuarantined) must be able to tell "I
+    // asked for an ident but nothing was actually quarantined" apart from a
+    // genuine clear, instead of assuming every requested ident was cleared.
+    it('clearQuarantine returns 0 when the ident was never quarantined', () => {
+      const cleared = repo.clearQuarantine('apple', 'never-quarantined');
+      expect(cleared).toBe(0);
+    });
+
+    it('clearQuarantine returns 0 on a second call for an already-cleared ident', () => {
+      repo.incrementFailure('apple', 'p1');
+      repo.markQuarantined('apple', 'p1');
+
+      expect(repo.clearQuarantine('apple', 'p1')).toBe(1);
+      expect(repo.clearQuarantine('apple', 'p1')).toBe(0); // already clean
     });
 
     it('resetFailure clears the counter (delegates to the same effect)', () => {
@@ -221,7 +239,7 @@ describe('SyncStatusRepository quarantine (Story 53.7)', () => {
     it('all quarantine reads/writes are dormant no-ops (never throw, never quarantine)', () => {
       expect(bareRepo.incrementFailure('apple', 'p1')).toBe(0);
       expect(() => bareRepo.markQuarantined('apple', 'p1')).not.toThrow();
-      expect(() => bareRepo.clearQuarantine('apple', 'p1')).not.toThrow();
+      expect(bareRepo.clearQuarantine('apple', 'p1')).toBe(0);
       expect(() => bareRepo.resetFailure('apple', 'p1')).not.toThrow();
       expect(bareRepo.getQuarantined('apple').size).toBe(0);
       expect(bareRepo.countQuarantined('apple')).toBe(0);

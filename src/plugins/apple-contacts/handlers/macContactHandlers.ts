@@ -199,26 +199,6 @@ function registerSyncHandlers(
       }
     },
   });
-
-  factory.register({
-    channel: 'macContacts:syncContactToApple',
-    schema: schemas.macContacts.syncContactToApple,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'appleSyncService');
-        if (!(await isWriteBackEnabled(services))) {
-          return { success: false, error: 'Write-back is not enabled' };
-        }
-        return await services.appleSyncService.syncContactToApple(
-          params.contactId
-        );
-      } catch (error: any) {
-        logger.error('macContacts:syncContactToApple error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
 }
 
 // Helper function for sync state handlers

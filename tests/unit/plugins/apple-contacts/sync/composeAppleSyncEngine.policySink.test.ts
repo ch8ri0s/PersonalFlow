@@ -221,9 +221,18 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
     expect(conflictRow.resolution).toBeNull();
   });
 
-  it('auto-resolves the conflict (local wins) under prefer_local, writing provenance', async () => {
+  // Review P1 (HIGH): the UI (WriteBackSettings.tsx / useAppleSync.ts)
+  // persists 'prefer_personalflow' | 'prefer_apple' | 'always_ask' -- NOT the
+  // engine's 'prefer_local' | 'prefer_remote' | 'review' vocabulary. These
+  // are the values that actually land in settings; they are the tautology
+  // this suite used to mask by setting the engine vocabulary directly, which
+  // every real settings write would never produce.
+  it("auto-resolves the conflict (local wins) under the UI's prefer_personalflow, writing provenance", async () => {
     const settings = makeFakeSettings();
-    await settings.setSetting({ key: POLICY_KEY, value: 'prefer_local' });
+    await settings.setSetting({
+      key: POLICY_KEY,
+      value: 'prefer_personalflow',
+    });
 
     const { conflictRow, entityId } = await driveBothChangedConflict(settings);
 
@@ -237,13 +246,45 @@ describe('composeAppleSyncEngine — PolicyDrivenConflictSink wiring (Story 53.7
     expect(observations.length).toBeGreaterThan(0);
   });
 
-  it('auto-resolves the conflict (remote wins) under prefer_remote', async () => {
+  it("auto-resolves the conflict (remote wins) under the UI's prefer_apple", async () => {
     const settings = makeFakeSettings();
-    await settings.setSetting({ key: POLICY_KEY, value: 'prefer_remote' });
+    await settings.setSetting({ key: POLICY_KEY, value: 'prefer_apple' });
 
     const { conflictRow } = await driveBothChangedConflict(settings);
 
     expect(conflictRow.status).toBe('resolved');
     expect(conflictRow.resolution).toBe('prefer_remote');
+  });
+
+  it("leaves the conflict OPEN under the UI's always_ask", async () => {
+    const settings = makeFakeSettings();
+    await settings.setSetting({ key: POLICY_KEY, value: 'always_ask' });
+
+    const { conflictRow } = await driveBothChangedConflict(settings);
+
+    expect(conflictRow.status).toBe('open');
+    expect(conflictRow.resolution).toBeNull();
+  });
+
+  it('leaves the conflict OPEN when the stored value is unrecognized', async () => {
+    const settings = makeFakeSettings();
+    await settings.setSetting({ key: POLICY_KEY, value: 'garbage-value' });
+
+    const { conflictRow } = await driveBothChangedConflict(settings);
+
+    expect(conflictRow.status).toBe('open');
+    expect(conflictRow.resolution).toBeNull();
+  });
+
+  // The engine vocabulary itself must still work -- e.g. a value written
+  // directly by a test or a future non-UI caller.
+  it("auto-resolves the conflict (local wins) under the engine's own prefer_local", async () => {
+    const settings = makeFakeSettings();
+    await settings.setSetting({ key: POLICY_KEY, value: 'prefer_local' });
+
+    const { conflictRow } = await driveBothChangedConflict(settings);
+
+    expect(conflictRow.status).toBe('resolved');
+    expect(conflictRow.resolution).toBe('prefer_local');
   });
 });

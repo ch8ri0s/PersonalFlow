@@ -312,6 +312,56 @@ describe('AppleSyncConnector', () => {
       });
     });
 
+    it('upload() translates READ-shape methods into WRITE-shape emails/phones for the write port (F1)', async () => {
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({ type: 'add', contact_id: 'a', contact: {} });
+      const writePort = makeWritePort();
+      const connector = new AppleSyncConnector(bridge, writePort);
+      await drain(connector); // learn 'a' so upload() updates
+
+      await connector.upload('a', {
+        ident: 'a',
+        container_id: 'c1',
+        first_name: 'Ann',
+        methods: [
+          { method_type: 'email', subtype: 'work', value: 'ann@work.test' },
+          { method_type: 'phone', subtype: 'mobile', value: '+15551234567' },
+          { method_type: 'address', value: '1 Main St' }, // non-email/phone dropped
+        ],
+      } as unknown as Parameters<typeof connector.upload>[1]);
+
+      expect(writePort.updateCalls).toHaveLength(1);
+      const { fields } = writePort.updateCalls[0];
+      // Identity/container stripped; methods split into labeled WRITE arrays.
+      expect(fields).not.toHaveProperty('ident');
+      expect(fields).not.toHaveProperty('container_id');
+      expect(fields).not.toHaveProperty('methods');
+      expect(fields.emails).toEqual([
+        { label: 'work', value: 'ann@work.test' },
+      ]);
+      expect(fields.phones).toEqual([
+        { label: 'mobile', value: '+15551234567' },
+      ]);
+    });
+
+    it('upload() omits emails/phones keys entirely when the family is empty (never clears via a full-replace)', async () => {
+      const bridge = new MockAppleChangeHistoryBridge();
+      bridge.change({ type: 'add', contact_id: 'a', contact: {} });
+      const writePort = makeWritePort();
+      const connector = new AppleSyncConnector(bridge, writePort);
+      await drain(connector);
+
+      await connector.upload('a', {
+        ident: 'a',
+        first_name: 'Ann',
+        methods: [],
+      } as unknown as Parameters<typeof connector.upload>[1]);
+
+      const { fields } = writePort.updateCalls[0];
+      expect(fields).not.toHaveProperty('emails');
+      expect(fields).not.toHaveProperty('phones');
+    });
+
     it('upload() sets transactionAuthor on a create call for a never-before-seen ident', async () => {
       const bridge = new MockAppleChangeHistoryBridge();
       const writePort = makeWritePort();

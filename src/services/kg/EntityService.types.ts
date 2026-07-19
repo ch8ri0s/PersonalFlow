@@ -115,6 +115,13 @@ export interface EntityService {
 
   // Events
   onEntityEvent(event: EntityEventType, handler: EntityEventHandler): void;
+  /**
+   * Remove a previously-registered `onEntityEvent` handler (P10, Story 53.7
+   * review). Optional so existing narrow/mock implementations of this
+   * interface that predate the fix keep compiling; callers must feature-test
+   * before relying on it (see `PluginContextFactory.createEntityChangeFanout`).
+   */
+  offEntityEvent?(event: EntityEventType, handler: EntityEventHandler): void;
 
   // CRUD
   createEntity(

@@ -559,13 +559,21 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
         return;
       }
       await loadSyncHealth();
+      const cleared = result.data?.cleared ?? 0;
+      // Truthful wording (code-review P3(c)): a token clear (and therefore a
+      // forthcoming full re-sync) only happens when something was ACTUALLY
+      // quarantined -- see AppleContactsSyncService.retryQuarantined. Saying
+      // "a full re-sync will run next" when nothing was cleared would be
+      // false, so the zero-count case gets its own message.
       toast.success(
-        t(
-          'settings.integrations.macContacts.syncHealth.retryQuarantinedSuccess',
-          {
-            count: result.data?.cleared ?? 0,
-          }
-        )
+        cleared > 0
+          ? t(
+              'settings.integrations.macContacts.syncHealth.retryQuarantinedSuccess',
+              { count: cleared }
+            )
+          : t(
+              'settings.integrations.macContacts.syncHealth.retryQuarantinedNone'
+            )
       );
     } catch (err) {
       const message = (err as Error).message;

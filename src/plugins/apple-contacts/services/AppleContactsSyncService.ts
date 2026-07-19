@@ -642,6 +642,22 @@ export class AppleContactsSyncService extends BaseServiceDB {
    * currently-quarantined ident when none is given. This only lifts the
    * quarantine flag; it does not itself trigger a sync run (the next poll /
    * watch / manual sync picks the un-quarantined ident back up).
+   *
+   * Review P3(a): clearing quarantine alone cannot recover a REMOTE-origin
+   * dropped delta -- the connector's cursor already advanced past the failed
+   * remote event when the item was quarantined, so a plain incremental run
+   * would never re-see it. When anything was actually cleared, ALSO clear
+   * the persisted `AppleSyncTokenStore` cursor so the NEXT engine run takes
+   * the proven empty-token -> full-resync path (AC5 semantics,
+   * `composeAppleSyncEngine`'s `ensureCutoverForcesFreshResync` companion
+   * behaviour) and re-delivers every remote record, including the one that
+   * triggered quarantine. Skipped when nothing was actually quarantined
+   * (`cleared === 0`) -- a no-op retry must not force an unrelated resync.
+   *
+   * Review P3(b): `cleared` is now the REAL count of rows the UPDATE
+   * touched (`SyncStatusRepository.clearQuarantine`'s return value), not
+   * `targets.length` -- passing an `ident` that was never quarantined
+   * previously reported `cleared: 1` even though nothing changed.
    */
   async retryQuarantined(
     ident?: string
@@ -650,10 +666,14 @@ export class AppleContactsSyncService extends BaseServiceDB {
       const targets = ident
         ? [ident]
         : [...this.syncStatusRepo.getQuarantined('apple')];
+      let cleared = 0;
       for (const target of targets) {
-        this.syncStatusRepo.clearQuarantine('apple', target);
+        cleared += this.syncStatusRepo.clearQuarantine('apple', target);
       }
-      return { success: true, data: { cleared: targets.length } };
+      if (cleared > 0) {
+        await new AppleSyncTokenStore(this.settingsAsTokenPort()).clear();
+      }
+      return { success: true, data: { cleared } };
     } catch (error) {
       logger.error('Failed to retry quarantined Apple sync item(s)', {
         error: error instanceof Error ? error.message : 'Unknown error',

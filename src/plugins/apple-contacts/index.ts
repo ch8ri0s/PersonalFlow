@@ -35,6 +35,7 @@ import {
   type AppleSyncEngineComposition,
 } from './sync/composeAppleSyncEngine';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { ContactHydrationService } from '../../services/kg/contacts/ContactHydrationService';
 import { AppleLocalStore } from './sync/AppleLocalStore';
 import { AppleWriteBackTap } from './sync/AppleWriteBackTap';
 import { AppleSyncRunner, AppleSyncTrigger } from './sync/AppleSyncTrigger';
@@ -202,9 +203,23 @@ export class AppleContactsPlugin implements Plugin {
         sourceRecordRepo,
         makeDefaultEntityResolver(sourceRecordRepo, ctx.entityService)
       );
+      // Story 53.7 F1: the tap's hydration port -- resolves a contact's
+      // has_email/has_phone KG relations so an email/phone edit round-trips
+      // into the Apple payload's `methods`. Mirrors the composition
+      // AppleContactsSyncService does for the queue path (both build their own
+      // ContactHydrationService from ctx.db). Init is non-fatal: a failed
+      // init simply degrades the tap to scalar-only projection.
+      const tapContactHydration = new ContactHydrationService(db);
+      await tapContactHydration.initialize().catch((error) => {
+        logger.warn(
+          'AppleWriteBackTap ContactHydrationService init failed (non-fatal; methods projection disabled)',
+          { error: error instanceof Error ? error.message : String(error) }
+        );
+      });
       this._writeBackTap = new AppleWriteBackTap({
         sourceRecordRepo,
         localStore: tapLocalStore,
+        contactHydration: tapContactHydration,
         triggerSync: () => this._syncTrigger?.notify(),
       });
       this._unsubscribeEntityChange = ctx.onEntityChange(
@@ -381,16 +396,24 @@ export class AppleContactsPlugin implements Plugin {
 
   /**
    * One engine sync pass, wrapped by {@link AppleSyncRunner} for single-flight
-   * coordination. Broadcasts `kg:change` when the pass applied changes (the
-   * engine writes contacts through AppleLocalStore, bypassing dataService.query,
-   * so open renderer views stay stale without an explicit ping). Never throws
-   * -- returns `{ success: false }` on abort/error so the runner keeps serving.
+   * coordination. Broadcasts `kg:change` when the pass applied changes OR
+   * auto-resolved a conflict (the engine writes contacts through
+   * AppleLocalStore, bypassing dataService.query, so open renderer views stay
+   * stale without an explicit ping). Review P4: a `prefer_local`/
+   * `prefer_remote` policy run mutates contact data via
+   * `PolicyDrivenConflictSink.record()` while only incrementing
+   * `summary.conflicts` (never `summary.applied`), so gating on `applied > 0`
+   * alone silently dropped the broadcast for every auto-resolved conflict.
+   * `conflictSink.autoResolvedCount` (reset per run by `runAppleSyncOnce`) is
+   * the composition-root signal for that case. Never throws -- returns
+   * `{ success: false }` on abort/error so the runner keeps serving.
    */
   private async runEngineOnce(
     ctx: PluginContext
   ): Promise<{ success: boolean; data?: { total: number } }> {
     try {
-      const summary = await runAppleSyncOnce(this._engineComposition!);
+      const composition = this._engineComposition!;
+      const summary = await runAppleSyncOnce(composition);
       if (summary.aborted) {
         logger.warn('Apple engine sync aborted (StorageEmpty rail)', {
           reason: summary.aborted.reason,
@@ -398,9 +421,10 @@ export class AppleContactsPlugin implements Plugin {
         });
         return { success: false };
       }
-      // One broadcast per applied pass is sufficient -- the renderer clears the
-      // whole 'contact' type-level cache on any kg:change.
-      if (summary.applied > 0) {
+      // One broadcast per applied-or-auto-resolved pass is sufficient -- the
+      // renderer clears the whole 'contact' type-level cache on any kg:change.
+      const autoResolvedCount = composition.conflictSink.autoResolvedCount;
+      if (summary.applied > 0 || autoResolvedCount > 0) {
         await ctx.electron.sendToRenderer('kg:change', {
           entityType: 'contact',
           operation: 'updated',

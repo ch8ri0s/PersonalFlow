@@ -189,5 +189,117 @@ describe('PluginContextFactory', () => {
       expect(typeof unsubscribe).toBe('function');
       expect(() => unsubscribe()).not.toThrow();
     });
+
+    /**
+     * P10 (Story 53.7 review): `createEntityChangeFanout` used to subscribe
+     * to `entityService.onEntityEvent` 3 times (created/updated/deleted) up
+     * front and never remove those subscriptions, leaking at the emitter
+     * level even after every plugin listener unsubscribed. The fix
+     * subscribes lazily (first plugin listener) and tears down via
+     * `offEntityEvent` once the last plugin listener is gone.
+     */
+    function withRemovableEmitter(): {
+      deps: PluginContextDependencies;
+      handlers: Record<string, (p: any) => void>;
+      onEntityEvent: ReturnType<typeof vi.fn>;
+      offEntityEvent: ReturnType<typeof vi.fn>;
+    } {
+      const handlers: Record<string, (p: any) => void> = {};
+      const onEntityEvent = vi.fn(
+        (event: string, handler: (p: any) => void) => {
+          handlers[event] = handler;
+        }
+      );
+      const offEntityEvent = vi.fn(
+        (event: string, handler: (p: any) => void) => {
+          if (handlers[event] === handler) delete handlers[event];
+        }
+      );
+      const entityService = { onEntityEvent, offEntityEvent } as any;
+      return {
+        deps: { ...createMockDeps(), entityService },
+        handlers,
+        onEntityEvent,
+        offEntityEvent,
+      };
+    }
+
+    it('P10: registers the 3 emitter subscriptions lazily on the first plugin listener, not at context creation', () => {
+      const { deps: d, onEntityEvent } = withRemovableEmitter();
+      const ctx = createPluginContext('apple-contacts', d);
+
+      expect(onEntityEvent).not.toHaveBeenCalled();
+
+      ctx.onEntityChange(vi.fn());
+
+      expect(onEntityEvent).toHaveBeenCalledTimes(3);
+      expect(onEntityEvent.mock.calls.map((c) => c[0]).sort()).toEqual([
+        'created',
+        'deleted',
+        'updated',
+      ]);
+    });
+
+    it('P10: a second plugin listener reuses the existing emitter subscription (no duplicate registration)', () => {
+      const { deps: d, onEntityEvent } = withRemovableEmitter();
+      const ctx = createPluginContext('apple-contacts', d);
+
+      ctx.onEntityChange(vi.fn());
+      ctx.onEntityChange(vi.fn());
+
+      expect(onEntityEvent).toHaveBeenCalledTimes(3);
+    });
+
+    it('P10: tears down the emitter subscription once the last plugin listener unsubscribes — a subsequent event reaches zero listeners and offEntityEvent removed it at the emitter', () => {
+      const { deps: d, handlers, offEntityEvent } = withRemovableEmitter();
+      const ctx = createPluginContext('apple-contacts', d);
+
+      const listenerA = vi.fn();
+      const listenerB = vi.fn();
+      const unsubscribeA = ctx.onEntityChange(listenerA);
+      const unsubscribeB = ctx.onEntityChange(listenerB);
+
+      unsubscribeA();
+      expect(offEntityEvent).not.toHaveBeenCalled(); // listenerB still active — emitter stays subscribed
+
+      handlers.updated?.({
+        entity: { id: 'e1', type: 'Contact', properties: {} },
+        timestamp: new Date(),
+      });
+      expect(listenerA).not.toHaveBeenCalled();
+      expect(listenerB).toHaveBeenCalledTimes(1);
+
+      unsubscribeB();
+
+      // Emitter-level cleanup: offEntityEvent called once per registered
+      // kind, and the emitter no longer holds any of this fan-out's handlers.
+      expect(offEntityEvent).toHaveBeenCalledTimes(3);
+      expect(Object.keys(handlers)).toHaveLength(0);
+
+      // Zero listeners left — nothing to dispatch to even if the emitter
+      // fired (it can't: the handler reference is gone).
+      expect(handlers.updated).toBeUndefined();
+      expect(listenerA).not.toHaveBeenCalled();
+      expect(listenerB).toHaveBeenCalledTimes(1);
+    });
+
+    it('P10: re-adding a listener after full teardown re-subscribes at the emitter', () => {
+      const { deps: d, handlers, onEntityEvent } = withRemovableEmitter();
+      const ctx = createPluginContext('apple-contacts', d);
+
+      const unsubscribe = ctx.onEntityChange(vi.fn());
+      unsubscribe();
+      expect(Object.keys(handlers)).toHaveLength(0);
+
+      const listener2 = vi.fn();
+      ctx.onEntityChange(listener2);
+
+      expect(onEntityEvent).toHaveBeenCalledTimes(6); // 3 initial + 3 re-subscribe
+      handlers.created?.({
+        entity: { id: 'e2', type: 'Contact', properties: {} },
+        timestamp: new Date(),
+      });
+      expect(listener2).toHaveBeenCalledTimes(1);
+    });
   });
 });

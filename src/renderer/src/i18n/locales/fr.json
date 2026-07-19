@@ -878,8 +878,9 @@
           "noQuarantined": "Aucun contact ignoré",
           "retryQuarantined": "Réessayer",
           "retryingQuarantined": "Nouvelle tentative…",
-          "retryQuarantinedSuccess": "{{count}} contact remis en file d'attente",
-          "retryQuarantinedSuccess_other": "{{count}} contacts remis en file d'attente",
+          "retryQuarantinedSuccess": "{{count}} contact libéré ; une resynchronisation complète va démarrer",
+          "retryQuarantinedSuccess_other": "{{count}} contacts libérés ; une resynchronisation complète va démarrer",
+          "retryQuarantinedNone": "Aucun contact ignoré à réessayer",
           "retryQuarantinedError": "Échec de la nouvelle tentative pour les contacts ignorés"
         },
         "conflict": {

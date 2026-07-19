@@ -24,7 +24,7 @@ interface RelationshipToMerge {
  * Extracted from RelationshipService following the facade pattern.
  */
 export class RelationshipHelperService extends BaseService {
-  private crudService: RelationshipCRUDService;
+  private readonly crudService: RelationshipCRUDService;
 
   constructor(db: IDatabaseAccess) {
     super('RelationshipHelperService', db as any);
@@ -485,6 +485,31 @@ export class RelationshipHelperService extends BaseService {
         const existingCurrent = existingResult.data?.find(
           (r) => !r.properties?.is_current || r.properties?.is_current !== false
         );
+
+        // Same company: graceful no-op — update the position only if the
+        // payload carries a change, otherwise return the existing stint
+        // untouched. Avoids INSERTing a second active works_at row for the
+        // same (from, to, type), which would violate the
+        // idx_relations_unique_active partial UNIQUE index.
+        if (existingCurrent?.to_entity_id === newCompanyId) {
+          const currentPosition = existingCurrent.properties?.position;
+          if (jobTitle !== undefined && jobTitle !== currentPosition) {
+            const updateResult = await this.crudService.updateRelation(
+              existingCurrent.id,
+              {
+                properties: {
+                  ...existingCurrent.properties,
+                  position: jobTitle,
+                },
+              }
+            );
+            if (!updateResult.data) {
+              throw new Error('Failed to update existing works_at relation');
+            }
+            return { historical: undefined, current: updateResult.data };
+          }
+          return { historical: undefined, current: existingCurrent };
+        }
 
         let historical: Relation | undefined;
 

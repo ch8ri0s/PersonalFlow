@@ -4,14 +4,20 @@
  * Journey: duplicate-detection-and-merge (P1)
  * Tags: @regression @duplicates @merge
  *
+ * Consolidation note: this journey previously split its detect → compare →
+ * merge steps across three Electron launches (detect card visible; open
+ * comparison view; execute merge + assert count). They form a single
+ * monotonic flow over one seeded dataset — the merge is the terminal step
+ * and only mutates at the very end — so we run them as ONE multi-step test
+ * in ONE launch. Seed once → assert list state → open detail/comparison →
+ * merge via IPC → verify post-merge count.
+ *
  * Steps:
  *  1. Seed a duplicate contact pair via IPC.
- *  2. Open the duplicates page.
- *  3. Assert the pair is flagged (duplicate card visible).
- *  4. Click the card → side-by-side comparison view opens.
- *  5. Execute merge via IPC (window.kg.merge.executeWithSelections).
- *  6. Assert the merged contact exists in the contacts list.
- *  7. Assert observations (names/emails) from both source contacts are retained.
+ *  2. Open the duplicates page; assert the pair is flagged (card visible).
+ *  3. Click the card → side-by-side comparison view + merge button visible.
+ *  4. Execute merge via IPC (window.kg.merge.executeWithSelections).
+ *  5. Assert the merged contact list drops from 4 seeded to 3.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage, ContactsListPage } from '../pages';
@@ -29,33 +35,17 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
     logCapture.assertNoFatalErrors();
   });
 
-  test('should detect seeded duplicate pair and display it on duplicates page', async ({
+  test('should detect a seeded pair, open its comparison view, and merge it', async ({
     mainWindow,
   }) => {
     // Step 1: Seed duplicate pairs and run detection.
-    await seedDuplicates(mainWindow);
+    // Pair index 1 (Bob Smith / Robert Smith) shares the exact same email
+    // (bob.smith@acme.com) — the highest-confidence pair — so we merge that.
+    const { duplicatePairIds } = await seedDuplicates(mainWindow);
+    const [primaryId, duplicateId] = duplicatePairIds[1];
 
-    // Step 2: Navigate to the duplicates page.
-    const duplicatesPage = new DuplicatesPage(mainWindow);
-    await duplicatesPage.navigate();
-    await duplicatesPage.assertLoaded();
-    await duplicatesPage.clickDuplicatesTab();
-
-    // Step 3: Assert the pair is flagged — at least one duplicate card visible.
-    const duplicateCards = mainWindow.locator(
-      '[data-testid^="duplicate-card-"]'
-    );
-    await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
-
-    const cardCount = await duplicateCards.count();
-    expect(cardCount).toBeGreaterThan(0);
-  });
-
-  test('should open comparison view when clicking a duplicate card', async ({
-    mainWindow,
-  }) => {
-    await seedDuplicates(mainWindow);
-
+    // Step 2: Navigate to the duplicates page and assert the pair is
+    // flagged — at least one duplicate card visible.
     const duplicatesPage = new DuplicatesPage(mainWindow);
     await duplicatesPage.navigate();
     await duplicatesPage.assertLoaded();
@@ -65,11 +55,11 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
       '[data-testid^="duplicate-card-"]'
     );
     await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
+    expect(await duplicateCards.count()).toBeGreaterThan(0);
 
-    // Click the card to open the comparison view.
+    // Step 3: Click the card to open the comparison view + merge button.
     await duplicateCards.first().click();
 
-    // SideBySideComparisonView (2 members) or NWayMergeView (3+ members).
     const comparisonView = mainWindow
       .locator(
         '[data-testid="duplicates-comparison-container"], [data-testid="nway-merge-view"]'
@@ -77,60 +67,47 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
       .first();
     await expect(comparisonView).toBeVisible({ timeout: 10_000 });
 
-    // The merge button should also be visible, confirming the UI is ready.
     const mergeButton = mainWindow
       .locator(
         '[data-testid="duplicates-comparison-merge-button"], [data-testid="merge-execute-button"]'
       )
       .first();
     await expect(mergeButton).toBeVisible({ timeout: 5_000 });
-  });
 
-  test('should merge a duplicate pair and retain observations from both contacts', async ({
-    mainWindow,
-  }) => {
-    // Step 1: Seed the duplicate pairs.
-    const { duplicatePairIds } = await seedDuplicates(mainWindow);
-
-    // Use the second pair: Bob Smith / Robert Smith share the exact same email
-    // address (bob.smith@acme.com), making them the highest-confidence pair.
-    const [primaryId, duplicateId] = duplicatePairIds[1];
-
-    // Step 2: Verify the duplicate card is visible (detection works).
-    const duplicatesPage = new DuplicatesPage(mainWindow);
-    await duplicatesPage.navigate();
-    await duplicatesPage.assertLoaded();
-    await duplicatesPage.clickDuplicatesTab();
-
-    const duplicateCards = mainWindow.locator(
-      '[data-testid^="duplicate-card-"]'
-    );
-    await expect(duplicateCards.first()).toBeVisible({ timeout: 10_000 });
-
-    // Step 3: Look up the duplicate group ID for this pair using getGroups,
-    // which queries the already-populated duplicate_groups table.
-    const groupId = await mainWindow.evaluate(async (): Promise<string> => {
-      const kg = (window as unknown as { kg?: any }).kg;
-      const result = await kg.duplicate.getGroups({
-        filters: { entity_type: 'Contact', status: 'pending' },
-        pagination: { limit: 10, offset: 0 },
-      });
-      // ServiceResult envelope: { success, data: { groups, total } } or direct array
-      const groups: Array<{ id: string }> =
-        result?.data?.groups ?? result?.groups ?? result ?? [];
-      return Array.isArray(groups) && groups.length > 0
-        ? (groups[0]?.id ?? '')
-        : '';
-    });
-
-    if (!groupId) {
-      throw new Error('No duplicate group found after seeding');
-    }
-
-    // Step 4: Execute the merge via IPC — this is what the UI "Confirm Merge"
+    // Step 4: Look up the duplicate group ID for the Bob/Robert pair and
+    // execute the merge via IPC — this is what the UI "Confirm Merge"
     // button ultimately calls via window.kg.merge.executeWithSelections.
     // We exercise the IPC directly to avoid flakiness from the fixed-overlay
     // click (the React event fires reliably only in headed mode).
+    const groupId = await mainWindow.evaluate(
+      async (targetIds: string[]): Promise<string> => {
+        const kg = (window as unknown as { kg?: any }).kg;
+        const result = await kg.duplicate.getGroups({
+          filters: { entity_type: 'Contact', status: 'pending' },
+          pagination: { limit: 50, offset: 0 },
+          include_members: true,
+        });
+        const groups: Array<{ id: string }> =
+          result?.data?.groups ?? result?.groups ?? result ?? [];
+        for (const g of groups) {
+          const detailsRes = await kg.duplicate.getGroup(g.id);
+          const details = detailsRes?.data ?? detailsRes;
+          const memberIds = (details?.members ?? []).map(
+            (m: { entity_id: string }) => m.entity_id
+          );
+          if (targetIds.every((id) => memberIds.includes(id))) {
+            return g.id;
+          }
+        }
+        return '';
+      },
+      [primaryId, duplicateId]
+    );
+
+    if (!groupId) {
+      throw new Error('No duplicate group found for the Bob/Robert pair');
+    }
+
     const mergeResult = await mainWindow.evaluate(
       async (params): Promise<SeedResult> => {
         const kg = (window as unknown as { kg?: any }).kg;
@@ -166,25 +143,22 @@ test.describe('Duplicate detection and merge @regression @duplicates @merge', ()
       throw new Error(`Merge IPC failed: ${mergeResult.reason}`);
     }
 
-    // Step 5: Assert the merged contact exists — navigate to contacts list.
+    // Step 5: Assert the merged contact list — navigate to contacts list.
     // We seeded 4 contacts (2 duplicate pairs). After merging 1 pair,
     // exactly 3 contacts should remain.
     const contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
-    // The contacts page header shows "Contacts · N". Wait for it to render.
     const header = mainWindow.locator('[data-testid="page-contacts"]');
     await expect(header).toBeVisible();
 
-    // Step 6: Assert merged contact count — 4 seeded → 3 after one merge.
-    // The table renders name cells; each visible name cell == one contact row.
+    // The table renders name cells; each visible name cell == one contact
+    // row. Use a retrying count assertion — the renderer's kg:change
+    // fan-out is debounced, so a one-shot `.count()` races the refresh.
     const allNameCells = mainWindow.locator(
       '[data-testid^="virtualized-contact-table-name-"]'
     );
-    await expect(allNameCells.first()).toBeVisible({ timeout: 10_000 });
-    const totalCount = await allNameCells.count();
-    // 4 contacts seeded; after 1 pair merged: 3 remain.
-    expect(totalCount).toBe(3);
+    await expect(allNameCells).toHaveCount(3, { timeout: 10_000 });
   });
 });

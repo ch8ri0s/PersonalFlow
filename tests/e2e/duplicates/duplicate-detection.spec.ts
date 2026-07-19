@@ -1,6 +1,13 @@
 /**
  * Duplicate Detection Tests
  * Verifies that the system can detect duplicate contacts.
+ *
+ * Consolidation note: the two seeded read-only probes (confidence score +
+ * open comparison view) previously launched Electron twice. They share the
+ * same `seedDuplicates` fixture and mutate nothing, so they now run in ONE
+ * launch: seed once → assert cards + confidence → click into the comparison
+ * view. The UI-driven create test stays separate because it exercises the
+ * modal wizard (a genuinely different creation path from IPC seeding).
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, DuplicatesPage } from '../pages';
@@ -80,9 +87,10 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
     // Whether duplicates are found depends on the detection engine running
   });
 
-  test('should show duplicate pairs with confidence scores', async ({
+  test('should surface seeded duplicate pairs with confidence scores and open the comparison view', async ({
     mainWindow,
   }) => {
+    // Seed once — both probes below read the same detected state.
     await seedDuplicates(mainWindow);
 
     const duplicatesPage = new DuplicatesPage(mainWindow);
@@ -90,6 +98,7 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
     await duplicatesPage.assertLoaded();
     await duplicatesPage.clickDuplicatesTab();
 
+    // ── Cards render, each with a confidence score ──────────────────
     const duplicateCards = mainWindow.locator(
       '[data-testid^="duplicate-card-"]'
     );
@@ -102,37 +111,15 @@ test.describe('Duplicate Detection @regression @duplicates', () => {
       .first()
       .locator('[data-testid="duplicate-card-confidence"]');
     await expect(firstConfidence).toBeVisible();
-  });
 
-  test('should allow reviewing a duplicate pair', async ({ mainWindow }) => {
-    await seedDuplicates(mainWindow);
-
-    const duplicatesPage = new DuplicatesPage(mainWindow);
-    await duplicatesPage.navigate();
-    await duplicatesPage.assertLoaded();
-    await duplicatesPage.clickDuplicatesTab();
-
+    // ── Clicking a card opens the in-page comparison view ───────────
     // DuplicateGroupCard renders as an <article role="button"> whose
-    // testid is `duplicate-card-{groupId}`. The entire card is the
-    // click target — there is no separate "Review" button element.
-    // The span that visually reads "Review >" is a text affordance
-    // inside the card article.
-    const card = mainWindow.locator('[data-testid^="duplicate-card-"]').first();
-    await expect(card).toBeVisible({ timeout: 10_000 });
+    // testid is `duplicate-card-{groupId}`. The entire card is the click
+    // target. Duplicates.tsx routes 2-member groups → SideBySide and 3+ →
+    // NWayMergeView; our seeded pairs have 2 members. Match either variant
+    // to stay resilient against future membership changes.
+    await duplicateCards.first().click();
 
-    await card.click();
-
-    // Clicking the card navigates to the in-page comparison view.
-    // Duplicates.tsx chooses one of two components based on group
-    // size:
-    //
-    //   memberCount >= 3 → NWayMergeView (data-testid="nway-merge-view")
-    //   memberCount  = 2 → SideBySideComparisonView
-    //                      (data-testid="duplicates-comparison-container")
-    //
-    // Our seeded pairs have exactly 2 members, so expect the
-    // side-by-side view. Match either variant to stay resilient
-    // against future membership changes.
     const comparisonView = mainWindow
       .locator(
         '[data-testid="duplicates-comparison-container"], [data-testid="nway-merge-view"]'

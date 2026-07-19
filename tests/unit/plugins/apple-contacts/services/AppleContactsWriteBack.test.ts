@@ -99,6 +99,8 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   syncStateFindByContactId: ReturnType<typeof vi.fn>;
   syncStateSave: ReturnType<typeof vi.fn>;
   sourceRecordGetByEntity: ReturnType<typeof vi.fn>;
+  conflictGetOpen: ReturnType<typeof vi.fn>;
+  isWriteBackEnabled: ReturnType<typeof vi.fn>;
   writeBackRepo: {
     dequeue: ReturnType<typeof vi.fn>;
     markCompleted: ReturnType<typeof vi.fn>;
@@ -121,6 +123,10 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
   const syncStateFindByContactId = vi.fn().mockResolvedValue(makeSyncState());
   const syncStateSave = vi.fn().mockResolvedValue(undefined);
   const sourceRecordGetByEntity = vi.fn().mockReturnValue([]);
+  // Gap 1: no open conflict by default.
+  const conflictGetOpen = vi.fn().mockReturnValue(undefined);
+  // Gap 2: consent granted by default.
+  const isWriteBackEnabled = vi.fn().mockResolvedValue(true);
   const writeBackRepo = {
     dequeue: vi.fn().mockResolvedValue([]),
     markCompleted: vi.fn().mockResolvedValue(undefined),
@@ -147,6 +153,10 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     } as unknown as WriteBackDeps['sourceRecordRepo'],
     writeBackRepo: writeBackRepo as unknown as WriteBackDeps['writeBackRepo'],
     connector: null,
+    conflictRepo: {
+      getOpen: conflictGetOpen,
+    } as unknown as WriteBackDeps['conflictRepo'],
+    isWriteBackEnabled,
     isMacOS: () => true,
     ...overrides,
   };
@@ -157,6 +167,8 @@ function makeDeps(overrides: Partial<WriteBackDeps> = {}): {
     syncStateFindByContactId,
     syncStateSave,
     sourceRecordGetByEntity,
+    conflictGetOpen,
+    isWriteBackEnabled,
     writeBackRepo,
   };
 }
@@ -371,12 +383,10 @@ describe('syncContactToApple', () => {
   });
 
   it('routes the write through the engine connector.upload — not the direct bridge — when a connector is wired', async () => {
-    const upload = vi
-      .fn()
-      .mockResolvedValue({
-        remoteRef: `apple:${APPLE_IDENT}`,
-        remoteVersion: 'v1',
-      });
+    const upload = vi.fn().mockResolvedValue({
+      remoteRef: `apple:${APPLE_IDENT}`,
+      remoteVersion: 'v1',
+    });
     const deleteRemote = vi.fn();
     const connector: AppleSyncUploadPort = { upload, deleteRemote };
     const { deps } = makeDeps({ connector });
@@ -509,42 +519,66 @@ describe('syncContactToApple', () => {
     expect(syncStateSave).not.toHaveBeenCalled();
   });
 
-  it('FINDING: proceeds to overwrite the live Apple record with no re-check of any open sync conflict for this ident', async () => {
-    // WriteBackDeps carries no conflict repository / conflict-status input at
-    // all — executeSyncToApple's only "conflict" signal is a field diff
-    // against whatever the bridge returns as the CURRENT live Apple record.
-    // A contact with an open, unresolved `sync_conflicts` row (e.g. the
-    // engine detected the Apple side changed since the last synced base) is
-    // written over exactly like any other contact: nothing here queries
-    // SyncConflictRepository before calling connector.upload/bridge.update.
-    const upload = vi
-      .fn()
-      .mockResolvedValue({
-        remoteRef: `apple:${APPLE_IDENT}`,
-        remoteVersion: 'v2',
-      });
-    const { deps } = makeDeps({ connector: { upload, deleteRemote: vi.fn() } });
-    // Simulate "Apple side changed since our last snapshot" purely via a
-    // live bridge value that differs from KG props.
+  it('re-consults open sync conflicts and SKIPS the write — never touching the bridge — when the engine flagged this ident', async () => {
+    // Gap 1 (Story 53.2 re-consult): a contact with an OPEN, unresolved
+    // `sync_conflicts` row for its ident must NOT be blindly overwritten. The
+    // write-back queries the conflict repo for ('apple', ident) BEFORE any
+    // bridge access; an open conflict short-circuits to a clear skip status
+    // and the bridge/connector are never called.
+    const upload = vi.fn().mockResolvedValue({
+      remoteRef: `apple:${APPLE_IDENT}`,
+      remoteVersion: 'v2',
+    });
+    const { deps, conflictGetOpen } = makeDeps({
+      connector: { upload, deleteRemote: vi.fn() },
+    });
+    conflictGetOpen.mockReturnValue({ status: 'open' });
     mockBridge.getById.mockResolvedValue(
       makeAppleRecord({ first_name: 'Changed-On-Apple-Since-Last-Sync' })
     );
 
     const result = await syncContactToApple(deps, CONTACT_ID);
 
+    expect(conflictGetOpen).toHaveBeenCalledWith('apple', APPLE_IDENT);
+    expect(result).toEqual({
+      success: false,
+      error: `Open sync conflict for contact ${CONTACT_ID}; write-back skipped until resolved`,
+    });
+    // Hard boundary: the conflicted ident's live Apple record is never read
+    // or written.
+    expect(mockBridge.getById).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('proceeds with the write when the conflict lookup reports no open conflict for this ident', async () => {
+    // Complement to the skip case: getOpen → undefined (the makeDeps default)
+    // means the ident is clean, so the normal field-diff write runs.
+    const upload = vi.fn().mockResolvedValue({
+      remoteRef: `apple:${APPLE_IDENT}`,
+      remoteVersion: 'v2',
+    });
+    const { deps, conflictGetOpen } = makeDeps({
+      connector: { upload, deleteRemote: vi.fn() },
+    });
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    const result = await syncContactToApple(deps, CONTACT_ID);
+
+    expect(conflictGetOpen).toHaveBeenCalledWith('apple', APPLE_IDENT);
     expect(result.success).toBe(true);
     expect(upload).toHaveBeenCalledTimes(1);
   });
 
-  it('FINDING: has no eligibility/consent gate of its own — a direct call succeeds with no write-back-enabled check in this module', async () => {
-    // The `macContacts.writeBackEnabled` gate lives ONLY in the IPC handler
-    // (src/plugins/apple-contacts/handlers/macContactHandlers.ts,
-    // isWriteBackEnabled()), never inside AppleContactsWriteBack.ts. Any
-    // other caller of syncContactToApple/processWriteBackQueue that skips
-    // the handler (a future cron job, a test harness, a different IPC
-    // channel) gets a live macOS write with no consent re-check — WriteBackDeps
-    // has no settings-service field to enforce it structurally.
-    const { deps } = makeDeps();
+  it('enforces the write-back consent gate first thing — refusing before any entity or bridge access when disabled', async () => {
+    // Gap 2 (main-process consent gate): the `macContacts.writeBackEnabled`
+    // eligibility check now lives in the service entry point too, not only the
+    // IPC handler. A direct call with consent revoked is refused with a clear
+    // ServiceResult and never reaches the KG or the native bridge.
+    const { deps, entityGetEntity, isWriteBackEnabled } = makeDeps();
+    isWriteBackEnabled.mockResolvedValue(false);
     mockBridge.getById.mockResolvedValue(
       makeAppleRecord({ first_name: 'Old' })
     );
@@ -552,6 +586,28 @@ describe('syncContactToApple', () => {
 
     const result = await syncContactToApple(deps, CONTACT_ID);
 
+    expect(result).toEqual({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+    expect(isWriteBackEnabled).toHaveBeenCalledTimes(1);
+    expect(entityGetEntity).not.toHaveBeenCalled();
+    expect(mockBridge.getById).not.toHaveBeenCalled();
+    expect(mockBridge.update).not.toHaveBeenCalled();
+  });
+
+  it('performs the write when the consent gate is enabled', async () => {
+    // Complement to the refusal case: with consent granted (makeDeps default)
+    // the live write proceeds normally.
+    const { deps, isWriteBackEnabled } = makeDeps();
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+    mockBridge.update.mockResolvedValue(makeAppleRecord({ first_name: 'Ada' }));
+
+    const result = await syncContactToApple(deps, CONTACT_ID);
+
+    expect(isWriteBackEnabled).toHaveBeenCalledTimes(1);
     expect(result.success).toBe(true);
     expect(mockBridge.update).toHaveBeenCalled();
   });
@@ -651,15 +707,12 @@ describe('processWriteBackQueue', () => {
     expect(writeBackRepo.markCompleted).toHaveBeenCalledWith('q2');
   });
 
-  it('FINDING: the permission-revoked batch-abort fast path is unreachable — syncContactToApple never rethrows, so every entry is still attempted individually', async () => {
-    // processQueueEntries has a dedicated `catch` branch that calls
-    // failRemainingEntries() to bulk-fail the rest of the batch the moment
-    // isPermissionRevokedError(error) is true on a THROWN error. But
-    // syncContactToApple (see above) already catches permission-revoked
-    // failures internally and returns a normal falsy ServiceResult — it
-    // never rethrows. So from processQueueEntries' point of view this always
-    // lands in the `else { markFailed(...) }` branch, never the `catch`
-    // branch, and the bulk-abort code can never fire through this call path.
+  it('aborts the rest of the batch on a mid-batch permission revocation — later entries are never attempted against the bridge', async () => {
+    // Gap 3: a permission-revoked failure at entry N now bulk-fails entries
+    // N+1… instead of re-attempting each one. `attemptSyncToApple` classifies
+    // the revoked-permission error (permissionRevoked: true) rather than
+    // burying it in an ordinary falsy result, so processQueueEntries can react
+    // to the FIRST occurrence and short-circuit the remainder.
     const { deps, writeBackRepo, entityGetEntity } = makeDeps();
     const entries = [
       { id: 'q1', contact_id: 'c1' },
@@ -677,19 +730,44 @@ describe('processWriteBackQueue', () => {
 
     const result = await processWriteBackQueue(deps);
 
-    // All three entries were individually attempted (getEntity called for
-    // each) — none were skipped by a bulk "Permission revoked" abort.
-    expect(entityGetEntity).toHaveBeenCalledTimes(3);
+    // Only the first entry was actually attempted; the revocation short-circuits
+    // the rest (no getEntity, no bridge lookup for c2/c3).
+    expect(entityGetEntity).toHaveBeenCalledTimes(1);
+    expect(mockBridge.getById).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       success: true,
       data: { processed: 3, succeeded: 0, failed: 3 },
     });
-    for (const entry of entries) {
-      expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
-        entry.id,
-        'Permission revoked. Please re-authorize Apple Contacts access.'
-      );
-    }
+    // The offending entry carries the friendly re-authorize message…
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q1',
+      'Permission revoked. Please re-authorize Apple Contacts access.'
+    );
+    // …and the bulk-aborted remainder is marked with the batch reason.
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q2',
+      'Permission revoked'
+    );
+    expect(writeBackRepo.markFailed).toHaveBeenCalledWith(
+      'q3',
+      'Permission revoked'
+    );
+    expect(writeBackRepo.markFailed).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses the whole queue up front — never dequeuing — when the consent gate is disabled', async () => {
+    // Gap 2 at the batch entry point: the consent gate is enforced before
+    // dequeue, so a disabled write-back never pulls or processes any entry.
+    const { deps, writeBackRepo, isWriteBackEnabled } = makeDeps();
+    isWriteBackEnabled.mockResolvedValue(false);
+
+    const result = await processWriteBackQueue(deps);
+
+    expect(result).toEqual({
+      success: false,
+      error: 'Write-back is not enabled',
+    });
+    expect(writeBackRepo.dequeue).not.toHaveBeenCalled();
   });
 
   it('returns a failure ServiceResult (not a throw) when dequeue itself fails', async () => {

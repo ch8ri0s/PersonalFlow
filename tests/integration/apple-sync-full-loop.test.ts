@@ -412,7 +412,7 @@ describe('Story 53.7 — Apple sync full loop (echo-free)', () => {
     expect(second.applied).toBe(0);
     expect(second.conflicts).toBe(0);
     expect(second.failed).toBe(0);
-    expect(writePort.calls.length).toBe(uploadsBeforeSecondRun); // zero new uploads
+    expect(writePort.calls).toHaveLength(uploadsBeforeSecondRun); // zero new uploads
 
     // Still converged — no divergence introduced by the round trip.
     const afterSecond = statusRepo.getOne('apple', seeded.ident);

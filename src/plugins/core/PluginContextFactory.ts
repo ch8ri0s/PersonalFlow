@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: EUPL-1.2
-import type { EntityService } from '../../services/kg/EntityService.types';
+import type {
+  EntityService,
+  EntityEventPayload,
+  EntityEventType,
+} from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
 import type { TransactionManager } from '../../services/kg/TransactionManager';
-import type {
-  EntityEventPayload,
-  EntityEventType,
-} from '../../services/kg/EntityService.types';
 import type {
   PluginContext,
   PluginEntityChange,

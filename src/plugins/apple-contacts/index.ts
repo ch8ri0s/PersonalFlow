@@ -9,7 +9,11 @@
  * Story 36.1: Apple Contacts Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { Plugin, PluginContext } from '../core/types';
+import type {
+  Plugin,
+  PluginContext,
+  PluginEntityChangeUnsubscribe,
+} from '../core/types';
 import { AppleContactsSyncService } from './services/AppleContactsSyncService';
 import { WriteBackQueueService } from './services/WriteBackQueueService';
 import { ConflictDetectionService } from './services/ConflictDetectionService';
@@ -34,7 +38,6 @@ import { ContactSourceRecordRepository } from '../../repositories/ContactSourceR
 import { AppleLocalStore } from './sync/AppleLocalStore';
 import { AppleWriteBackTap } from './sync/AppleWriteBackTap';
 import { AppleSyncRunner, AppleSyncTrigger } from './sync/AppleSyncTrigger';
-import type { PluginEntityChangeUnsubscribe } from '../core/types';
 
 /**
  * Apple Contacts plugin -- loads sync service, change detection, write-back,

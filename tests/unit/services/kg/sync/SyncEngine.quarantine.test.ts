@@ -96,7 +96,7 @@ describe('SyncEngine poison-item quarantine (Story 53.7 AC5)', () => {
     const excluded = await engine.run(connector); // p present in the stream, excluded
 
     expect(excluded.quarantinedSkipped).toBe(1);
-    expect(local.writes.length).toBe(writesBefore); // no new write for p
+    expect(local.writes).toHaveLength(writesBefore); // no new write for p
     expect(local.tombstones).toEqual([]); // never tombstoned
     expect(connector.deletes).toEqual([]); // never deleted remotely
     expect(status.getOne(SOURCE, 'p')).toBeUndefined(); // no base row advanced

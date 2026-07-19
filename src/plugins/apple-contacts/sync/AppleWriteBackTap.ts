@@ -76,7 +76,14 @@ export interface AppleWriteBackTapDeps {
  * change against a stored `null`. */
 function normalizeFieldValue(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
-  return typeof value === 'string' ? value : String(value);
+  if (typeof value === 'string') return value;
+  // Only primitives stringify meaningfully; an object/array here is an
+  // unmappable shape for a scalar Apple field — treat as absent rather than
+  // writing '[object Object]' to the card.
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value);
+  }
+  return null;
 }
 
 export class AppleWriteBackTap {
@@ -149,7 +156,8 @@ export function projectMappedFields(
 ): RawRecord | null {
   // Base is a shallow copy of the existing payload with the identity key
   // pinned to the source record's remote id — unmanaged fields survive.
-  const base: RawRecord = { ...(existing ?? {}), ident };
+  // (Spreading null/undefined is a safe no-op.)
+  const base: RawRecord = { ...existing, ident };
 
   let dirty = false;
   for (const [kgField, appleKey] of Object.entries(

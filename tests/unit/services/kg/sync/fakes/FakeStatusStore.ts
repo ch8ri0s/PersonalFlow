@@ -101,7 +101,7 @@ export class FakeStatusStore implements SyncStatusStore {
   markQuarantined(source: string, ident: string): void {
     const k = key(source, ident);
     const entry = this.quarantine.get(k);
-    if (entry && entry.quarantinedAt === null) {
+    if (entry?.quarantinedAt === null) {
       entry.quarantinedAt = 'quarantined';
     }
   }

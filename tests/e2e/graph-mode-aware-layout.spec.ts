@@ -92,8 +92,72 @@ async function navigateToGraphMode(page: Page): Promise<void> {
     .waitFor({ timeout: 15000 });
   // Show all seed nodes regardless of connection count
   await page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
-  // Wait for seed edges to load
-  await page.waitForTimeout(5000);
+  // Wait for the seed nodes to finish loading (async IPC) and the initial
+  // layout to settle, instead of a fixed 5s guess. The beforeEach seeds 8
+  // entities (2 companies, 4 contacts, 2 tags), all shown at minconn 0.
+  await waitForVisibleNodes(page, 8);
+  await waitForStableLayout(page);
+}
+
+/** Poll until the graphology graph has at least `minVisible` non-hidden nodes. */
+async function waitForVisibleNodes(
+  page: Page,
+  minVisible: number
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const g = (window as any).__pfGraph;
+          if (!g || !g.forEachNode) return 0;
+          let n = 0;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          g.forEachNode((_id: string, a: any) => {
+            if (!a.hidden) n++;
+          });
+          return n;
+        }),
+      { timeout: 15000, intervals: [100, 250, 500] }
+    )
+    .toBeGreaterThanOrEqual(minVisible);
+}
+
+/**
+ * Wait until node positions stop changing between two consecutive reads.
+ * The mode-aware layout runs a fixed-iteration ForceAtlas2 synchronously,
+ * so this settles almost immediately — it replaces fixed sleeps that only
+ * guessed at layout completion. Positions are read in graph space (graphology
+ * attrs), NOT via sigma's per-frame graphToViewport matrix, so there is no
+ * stale-matrix race.
+ */
+async function waitForStableLayout(page: Page): Promise<void> {
+  let prev = '';
+  await expect
+    .poll(
+      async () => {
+        const snap = await page.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const g = (window as any).__pfGraph;
+          if (!g || !g.forEachNode) return 'none';
+          const parts: string[] = [];
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          g.forEachNode((id: string, a: any) => {
+            parts.push(
+              `${id}:${Math.round((a.x ?? 0) * 100)},${Math.round(
+                (a.y ?? 0) * 100
+              )},${a.hidden ? 1 : 0}`
+            );
+          });
+          return parts.sort().join('|');
+        });
+        const stable = snap !== 'none' && snap === prev;
+        prev = snap;
+        return stable;
+      },
+      { timeout: 10000, intervals: [150, 300, 500] }
+    )
+    .toBe(true);
 }
 
 /**
@@ -142,8 +206,30 @@ async function switchToFilterMode(
   );
   await filterButton.waitFor({ state: 'visible', timeout: 5000 });
   await filterButton.click();
-  // Wait for layout to settle
-  await page.waitForTimeout(2000);
+  // Wait for the re-layout to reflect the new mode instead of a fixed sleep.
+  // Companies are hidden in tags mode and visible otherwise — a mode-specific
+  // observable that only flips once the layout effect has run.
+  const companyPoll = expect.poll(
+    () =>
+      page.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const g = (window as any).__pfGraph;
+        if (!g || !g.forEachNode) return -1;
+        let visibleCompanies = 0;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        g.forEachNode((_id: string, a: any) => {
+          if (a.entityType === 'Company' && !a.hidden) visibleCompanies++;
+        });
+        return visibleCompanies;
+      }),
+    { timeout: 10000, intervals: [100, 250, 500] }
+  );
+  if (mode === 'tags') {
+    await companyPoll.toBe(0);
+  } else {
+    await companyPoll.toBeGreaterThanOrEqual(1);
+  }
+  await waitForStableLayout(page);
 }
 
 // ── Test Suite ──────────────────────────────────────────────────────────────────
@@ -184,7 +270,6 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'all');
-    await mainWindow.waitForTimeout(2000);
 
     const nodes = await getNodePositions(mainWindow);
     expect(nodes.length).toBeGreaterThan(0);
@@ -208,7 +293,6 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'all');
-    await mainWindow.waitForTimeout(2000);
 
     const nodes = await getNodePositions(mainWindow);
     const visibleNodes = nodes.filter((n) => !n.hidden);
@@ -244,7 +328,6 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
-    await mainWindow.waitForTimeout(3000);
 
     const nodes = await getNodePositions(mainWindow);
     const visibleNodes = nodes.filter((n) => !n.hidden);
@@ -270,7 +353,6 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
-    await mainWindow.waitForTimeout(3000);
 
     const nodes = await getNodePositions(mainWindow);
     const visibleNodes = nodes.filter((n) => !n.hidden);
@@ -289,13 +371,11 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
-    await mainWindow.waitForTimeout(2000);
 
     const tagNodes = await getNodePositions(mainWindow);
     const tagVisibleCount = tagNodes.filter((n) => !n.hidden).length;
 
     await switchToFilterMode(mainWindow, 'all');
-    await mainWindow.waitForTimeout(2000);
 
     const allNodes = await getNodePositions(mainWindow);
     const allVisibleCount = allNodes.filter((n) => !n.hidden).length;
@@ -313,7 +393,6 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
   }) => {
     for (const mode of ['all', 'tags'] as const) {
       await switchToFilterMode(mainWindow, mode);
-      await mainWindow.waitForTimeout(2000);
 
       const container = mainWindow.locator(
         '[data-testid="sigma-canvas-container"]'

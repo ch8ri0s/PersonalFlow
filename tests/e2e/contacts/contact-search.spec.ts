@@ -6,6 +6,7 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import type { Page } from '@playwright/test';
 import { ContactsListPage } from '../pages';
+import { submitMultiStepModal } from '../helpers';
 
 const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
@@ -29,24 +30,7 @@ async function createSearchableContact(
   await modal.locator('#firstName').first().fill(firstName);
   await modal.locator('#lastName').first().fill(lastName);
 
-  for (let step = 0; step < 5; step++) {
-    const isModalVisible = await modal.isVisible().catch(() => false);
-    if (!isModalVisible) break;
-    const btn = modal
-      .locator(
-        'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")'
-      )
-      .first();
-    const isVisible = await btn.isVisible().catch(() => false);
-    if (isVisible) {
-      await btn.click();
-      await mainWindow.waitForTimeout(1000);
-    } else {
-      break;
-    }
-  }
-  await expect(modal).not.toBeVisible({ timeout: 15000 });
-  await mainWindow.waitForTimeout(500);
+  await submitMultiStepModal(mainWindow, modal);
 }
 
 test.describe('Contact Search @regression @contact', () => {
@@ -92,11 +76,9 @@ test.describe('Contact Search @regression @contact', () => {
 
     // Search for something specific
     await contactsPage.search('zzzzuniquenomatch');
-    await mainWindow.waitForTimeout(1000);
 
     // Clear the search
     await contactsPage.clearSearch();
-    await mainWindow.waitForTimeout(1000);
 
     // Row count should return to at least the initial count
     const restoredCount = await contactsPage.getRowCount();
@@ -112,7 +94,6 @@ test.describe('Contact Search @regression @contact', () => {
 
     // Search for a string that should not match any contact
     await contactsPage.search(`ZZZNoMatch${Date.now()}`);
-    await mainWindow.waitForTimeout(1500);
 
     // Row count should be 0 or there should be an empty state
     const rowCount = await contactsPage.getRowCount();
@@ -142,14 +123,12 @@ test.describe('Contact Search @regression @contact', () => {
 
     // Type incrementally
     await contactsPage.search(firstName.substring(0, 3));
-    await mainWindow.waitForTimeout(1500);
 
     // Should have some results
     const partialCount = await contactsPage.getRowCount();
 
     // Now type the full name
     await contactsPage.search(firstName);
-    await mainWindow.waitForTimeout(1500);
 
     // Should have equal or fewer results (more specific query)
     const fullCount = await contactsPage.getRowCount();

@@ -76,13 +76,35 @@ export class ContactsListPage extends BasePage {
   /** Search for contacts. */
   async search(query: string): Promise<void> {
     await this.searchInput.fill(query);
-    await this.page.waitForTimeout(1000); // debounce
+    await this.waitForResultsSettled();
   }
 
   /** Clear the search. */
   async clearSearch(): Promise<void> {
     await this.searchInput.clear();
-    await this.page.waitForTimeout(500);
+    await this.waitForResultsSettled();
+  }
+
+  /**
+   * Wait for the (debounced) search results to settle instead of sleeping a
+   * fixed 1s. `useContactTextSearch` debounces at 100ms and then runs an async
+   * query, so we wait the debounce interval and then poll until the row count
+   * stops changing between reads — an observable condition rather than a guess.
+   */
+  private async waitForResultsSettled(): Promise<void> {
+    await this.page.waitForTimeout(120); // 100ms search debounce + margin
+    let prev = -1;
+    await expect
+      .poll(
+        async () => {
+          const count = await this.getRowCount();
+          const stable = count === prev;
+          prev = count;
+          return stable;
+        },
+        { timeout: 5000, intervals: [100, 150, 250] }
+      )
+      .toBe(true);
   }
 
   /**

@@ -426,10 +426,14 @@ jobs:
       # and don't match GitHub's `macos-latest` runner's pixel output
       # (font hinting, GPU, system theme). They still run locally via
       # `npm run test:e2e`. Tracked for refresh-from-CI follow-up.
+      # @slow specs (live-network, e.g. the auto-update pipeline against the
+      # real release feed) are excluded from the PR gate — external-service
+      # flakiness must not block merges. They run in the nightly workflow's
+      # e2e-slow job instead.
       - name: Run e2e (electron project, shard ${{ matrix.shard }}/3)
         run: |
           node scripts/native-cache-manager.cjs ensure electron
-          npx playwright test --project=electron --grep-invert @visual --shard=${{ matrix.shard }}/3
+          npx playwright test --project=electron --grep-invert "@visual|@slow" --shard=${{ matrix.shard }}/3
         env:
           CI: true
           NODE_ENV: test

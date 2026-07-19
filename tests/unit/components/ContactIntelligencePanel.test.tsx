@@ -55,11 +55,6 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
   },
 }));
 
-// Mock error handling
-vi.mock('../../../../utils/errorHandling', () => ({
-  withComponentErrorHandling: (component: any) => component,
-}));
-
 // Mock UI components
 vi.mock('../../../src/renderer/src/ui', () => ({
   Tabs: ({ children, defaultValue, className }: any) => (

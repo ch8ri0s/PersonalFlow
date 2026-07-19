@@ -82,6 +82,10 @@ export default defineConfig({
         'dist/**',
         'coverage/**',
         'build/**',
+        // Dev tooling -- not product code, drags coverage down
+        'src/database/scripts/**',
+        'src/scripts/**',
+        'src/database/seeds/**',
       ],
       // Coverage thresholds are only enforced in CI (full test suite).
       // Partial test runs would fail because untested files show 0%.

@@ -85,15 +85,12 @@ describe('contactValidation - firstName/lastName rules', () => {
     expect(result.message).toBe(firstNameRule.message);
   });
 
-  it('rejects CJK/Arabic unicode names — the pattern only allows Latin + Latin-1 Supplement/Extended-A ranges', () => {
-    // Documents actual current behavior: contactValidationRules.firstName's
-    // pattern (/^[a-zA-Z\sÀ-ſ'-]+$/u) does not include CJK or
-    // Arabic code points, so these are rejected as "invalid characters",
-    // not silently accepted. The former e2e test only checked the app
-    // didn't crash and never asserted this either way.
+  it('accepts CJK/Arabic unicode names — the pattern is Unicode-letter-aware (\\p{L})', () => {
+    // contactValidationRules.firstName's pattern uses \p{L} (any Unicode
+    // letter) plus the existing allowances for spaces/hyphens/apostrophes,
+    // so CJK and Arabic names are accepted like any other script.
     const result = validateField('firstName', UNICODE_NAME, firstNameRule);
-    expect(result.isValid).toBe(false);
-    expect(result.message).toBe(firstNameRule.message);
+    expect(result.isValid).toBe(true);
   });
 
   it('accepts accented Latin-1 Supplement names (e.g. François, Müller)', () => {

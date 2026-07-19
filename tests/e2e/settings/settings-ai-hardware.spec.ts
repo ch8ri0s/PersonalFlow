@@ -10,7 +10,7 @@
  *
  * No seeding required — this is a pure render test.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
 
 test.describe('Settings — AI Hardware Profile Card @regression @settings @ai', () => {

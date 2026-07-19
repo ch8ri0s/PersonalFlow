@@ -19,7 +19,7 @@
  * We reset via IPC + localStorage clear + hard reload to force the Welcome
  * screen, following the same pattern as onboarding-welcome-screen.spec.ts.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 test.describe('Onboarding manual path @regression @workflows @onboarding @manual', () => {
   test('manual onboarding path completes without triggering OAuth or external auth', async ({

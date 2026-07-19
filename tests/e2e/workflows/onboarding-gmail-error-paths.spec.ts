@@ -18,7 +18,7 @@
  *   4. Cancel during scan          → summary with partial count
  *   5. Cancel during connecting    → back to explanation, state unchanged
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 /* ─── helpers ─────────────────────────────────────────────────────── */
 

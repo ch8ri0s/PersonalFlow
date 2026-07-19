@@ -115,6 +115,7 @@ contextBridge.exposeInMainWorld('kg', {
   isServicesReady: systemAPI.isServicesReady,
   system: systemAPI.system,
   storageStats: systemAPI.storageStats,
+  resetTestState: systemAPI.resetTestState,
   invoke: invokeAPI.invoke,
   query: invokeAPI.query,
   entity: entityAPI,

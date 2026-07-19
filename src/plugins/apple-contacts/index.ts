@@ -9,7 +9,11 @@
  * Story 36.1: Apple Contacts Plugin Extraction
  */
 import { logger } from '../../utils/logger';
-import type { Plugin, PluginContext } from '../core/types';
+import type {
+  Plugin,
+  PluginContext,
+  PluginEntityChangeUnsubscribe,
+} from '../core/types';
 import { AppleContactsSyncService } from './services/AppleContactsSyncService';
 import { WriteBackQueueService } from './services/WriteBackQueueService';
 import { ConflictDetectionService } from './services/ConflictDetectionService';
@@ -26,11 +30,14 @@ import { createAppleChangeHistoryBridge } from './native/AppleChangeHistoryBridg
 import type { AppleChangeHistoryBridge as IAppleChangeHistoryBridge } from './native/AppleChangeHistoryBridge.types';
 import {
   composeAppleSyncEngine,
+  makeDefaultEntityResolver,
   runAppleSyncOnce,
-  wireChangeNotificationTrigger,
   type AppleSyncEngineComposition,
 } from './sync/composeAppleSyncEngine';
 import { ContactSourceRecordRepository } from '../../repositories/ContactSourceRecordRepository';
+import { AppleLocalStore } from './sync/AppleLocalStore';
+import { AppleWriteBackTap } from './sync/AppleWriteBackTap';
+import { AppleSyncRunner, AppleSyncTrigger } from './sync/AppleSyncTrigger';
 
 /**
  * Apple Contacts plugin -- loads sync service, change detection, write-back,
@@ -54,10 +61,25 @@ export class AppleContactsPlugin implements Plugin {
    * unwired. `disable` is optional structurally: it's on the concrete
    * `AppleChangeHistoryBridge` (real + mock), not the shared interface. */
   private _engineBridge:
-    | (IAppleChangeHistoryBridge & { disable?: () => Promise<void> })
+    | (IAppleChangeHistoryBridge & {
+        disable?: () => Promise<void>;
+        enable?: () => Promise<void>;
+      })
     | null = null;
-  /** Unsubscribes the `wireChangeNotificationTrigger` listener (Task 2.1/AC6). */
+  /** Removes the live change-history `changed` listener (Story 53.7 AC4). */
   private _unwireChangeNotification: (() => void) | null = null;
+  /** Single-flight engine runner shared by poll + watch + KG-edit tap (AC1/AC4). */
+  private _syncRunner: AppleSyncRunner<{
+    success: boolean;
+    data?: { total: number };
+  }> | null = null;
+  /** Debounced trigger (watch + tap) over {@link _syncRunner}. */
+  private _syncTrigger: AppleSyncTrigger | null = null;
+  /** Story 53.7 (AC1): projects post-commit KG contact edits onto the Apple
+   * connector's local side so the next engine run copies/deletes on Apple. */
+  private _writeBackTap: AppleWriteBackTap | null = null;
+  /** Unsubscribes {@link _writeBackTap} from `ctx.onEntityChange`. */
+  private _unsubscribeEntityChange: PluginEntityChangeUnsubscribe | null = null;
 
   /** Exposed for service manager compatibility. Null when plugin is unloaded. */
   get appleSyncService(): AppleContactsSyncService | null {
@@ -136,41 +158,17 @@ export class AppleContactsPlugin implements Plugin {
     );
     this._appleSyncService.setSyncConnector(this._engineComposition.connector);
 
+    // Story 53.7 (AC1/AC4): ONE single-flight engine run shared across the
+    // poll, the live change-history watch, and the KG-edit tap. A signal that
+    // arrives mid-run schedules exactly one trailing re-run; concurrent
+    // sources never start overlapping `SyncEngine.run` passes over the same
+    // `sync_status` rows. The watch/tap go through the debounced trigger; the
+    // poll calls `runOnce()` directly -- all three via the same runner.
+    this._syncRunner = new AppleSyncRunner(() => this.runEngineOnce(ctx));
+    this._syncTrigger = new AppleSyncTrigger(this._syncRunner);
+
     const engineChangeService: AutoSyncDependencies['changeService'] = {
-      detectChanges: async () => {
-        try {
-          const summary = await runAppleSyncOnce(this._engineComposition!);
-          if (summary.aborted) {
-            logger.warn('Apple engine sync aborted (StorageEmpty rail)', {
-              reason: summary.aborted.reason,
-              side: summary.aborted.side,
-            });
-            return { success: false };
-          }
-          // Project rule: mutations must broadcast. The engine writes
-          // contacts through AppleLocalStore (bypassing dataService.query),
-          // so open renderer views stay stale without an explicit kg:change.
-          // One broadcast per sync pass is sufficient -- the renderer clears
-          // the whole 'contact' type-level cache on any kg:change (mirrors
-          // the calendar plugin's buildSyncTrigger).
-          if (summary.applied > 0) {
-            await ctx.electron.sendToRenderer('kg:change', {
-              entityType: 'contact',
-              operation: 'updated',
-              entityId: 'apple-sync',
-            });
-          }
-          return {
-            success: true,
-            data: { total: summary.applied + summary.conflicts },
-          };
-        } catch (error) {
-          logger.error('Apple engine sync run failed', {
-            error: error instanceof Error ? error.message : 'Unknown error',
-          });
-          return { success: false };
-        }
-      },
+      detectChanges: () => this._syncRunner!.runOnce(),
     };
 
     // Construct auto-sync scheduler -- now driven by the engine, not the
@@ -181,18 +179,41 @@ export class AppleContactsPlugin implements Plugin {
       syncService: this._appleSyncService as any,
     });
 
-    // Task 3.2 (AC6): wake the scheduler on the 53.4 CNContactStoreDidChange
-    // ping instead of waiting for the next poll interval.
-    this._unwireChangeNotification = wireChangeNotificationTrigger(
-      this._engineBridge,
-      this._autoSyncScheduler
-    );
+    // Story 53.7 (AC4): the 53.4 CNContactStoreDidChange ping drives a
+    // debounced engine sync directly (independent of whether the poll is
+    // enabled) -- external Apple edits appear without a poll wait. Single-flight
+    // with the poll + tap via the shared runner.
+    const changedListener = (): void => this._syncTrigger?.notify();
+    this._engineBridge.on('changed', changedListener);
+    this._unwireChangeNotification = () =>
+      this._engineBridge?.off('changed', changedListener);
 
     // From here on, partial failures must roll back registrations + state.
     try {
       // Initialize and start services
       await this._appleSyncService.initialize();
       await this._autoSyncScheduler.start();
+
+      // Story 53.7 (AC1): register the KG-edit tap. A post-commit contact edit
+      // projects the golden fields onto the contact's `'apple'` source record
+      // (unlinked contacts are a no-op); a delete tombstones it. The tap's own
+      // AppleLocalStore shares the same source-record repo/rows as the engine's.
+      const tapLocalStore = new AppleLocalStore(
+        sourceRecordRepo,
+        makeDefaultEntityResolver(sourceRecordRepo, ctx.entityService)
+      );
+      this._writeBackTap = new AppleWriteBackTap({
+        sourceRecordRepo,
+        localStore: tapLocalStore,
+        triggerSync: () => this._syncTrigger?.notify(),
+      });
+      this._unsubscribeEntityChange = ctx.onEntityChange(
+        this._writeBackTap.onEntityChange
+      );
+
+      // Story 53.7 (AC4): start the live change-history watch when Contacts
+      // permission is granted; otherwise degrade silently to poll-only.
+      await this.enableChangeWatchIfPermitted();
 
       // Register AppleContactsConnector on the ConnectorRegistry
       this._connector = new AppleContactsConnector(this._appleSyncService);
@@ -237,7 +258,11 @@ export class AppleContactsPlugin implements Plugin {
       if (this._autoSyncScheduler) {
         this._autoSyncScheduler.stop();
       }
+      this._unsubscribeEntityChange?.();
+      this._syncTrigger?.dispose();
       this._unwireChangeNotification?.();
+      // Best-effort stop of the change-history watch/subprocess started above.
+      await this._engineBridge?.disable?.();
     } catch (cleanupError) {
       logger.warn('Apple Contacts plugin rollback encountered errors', {
         cleanupError,
@@ -249,6 +274,10 @@ export class AppleContactsPlugin implements Plugin {
       this._autoSyncScheduler = null;
       this._connector = null;
       this._engineComposition = null;
+      this._syncRunner = null;
+      this._syncTrigger = null;
+      this._writeBackTap = null;
+      this._unsubscribeEntityChange = null;
       this._engineBridge = null;
       this._unwireChangeNotification = null;
       this.registeredChannels = [];
@@ -264,7 +293,12 @@ export class AppleContactsPlugin implements Plugin {
       this._autoSyncScheduler.stop();
     }
 
-    // Unwire the 53.4 change-notification ping before the bridge it's
+    // Story 53.7 (AC1): unsubscribe the KG-edit tap and cancel any pending
+    // debounced run before the bridge it feeds is shut down below.
+    this._unsubscribeEntityChange?.();
+    this._syncTrigger?.dispose();
+
+    // Unwire the live change-history `changed` listener before the bridge it's
     // attached to is shut down below.
     this._unwireChangeNotification?.();
 
@@ -304,6 +338,10 @@ export class AppleContactsPlugin implements Plugin {
     this._autoSyncScheduler = null;
     this._connector = null;
     this._engineComposition = null;
+    this._syncRunner = null;
+    this._syncTrigger = null;
+    this._writeBackTap = null;
+    this._unsubscribeEntityChange = null;
     this._engineBridge = null;
     this._unwireChangeNotification = null;
     this.registeredChannels = [];
@@ -338,6 +376,75 @@ export class AppleContactsPlugin implements Plugin {
             ? error.message
             : 'Apple Contacts health check failed',
       };
+    }
+  }
+
+  /**
+   * One engine sync pass, wrapped by {@link AppleSyncRunner} for single-flight
+   * coordination. Broadcasts `kg:change` when the pass applied changes (the
+   * engine writes contacts through AppleLocalStore, bypassing dataService.query,
+   * so open renderer views stay stale without an explicit ping). Never throws
+   * -- returns `{ success: false }` on abort/error so the runner keeps serving.
+   */
+  private async runEngineOnce(
+    ctx: PluginContext
+  ): Promise<{ success: boolean; data?: { total: number } }> {
+    try {
+      const summary = await runAppleSyncOnce(this._engineComposition!);
+      if (summary.aborted) {
+        logger.warn('Apple engine sync aborted (StorageEmpty rail)', {
+          reason: summary.aborted.reason,
+          side: summary.aborted.side,
+        });
+        return { success: false };
+      }
+      // One broadcast per applied pass is sufficient -- the renderer clears the
+      // whole 'contact' type-level cache on any kg:change.
+      if (summary.applied > 0) {
+        await ctx.electron.sendToRenderer('kg:change', {
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'apple-sync',
+        });
+      }
+      return {
+        success: true,
+        data: { total: summary.applied + summary.conflicts },
+      };
+    } catch (error) {
+      logger.error('Apple engine sync run failed', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+      return { success: false };
+    }
+  }
+
+  /**
+   * Story 53.7 (AC4): start the engine bridge's live change-history watch
+   * (`authorize()` + `watchChanges()` via `enable()`) only when running on
+   * darwin AND Contacts permission is granted. Permission-denied / non-darwin
+   * degrade SILENTLY to poll-only -- no error spam, no crash. Any transport
+   * failure is logged at info (not error) and the poll remains the fallback.
+   */
+  private async enableChangeWatchIfPermitted(): Promise<void> {
+    if (process.platform !== 'darwin') return;
+    const bridge = this._engineBridge;
+    if (!bridge?.enable) return; // mock/off-darwin bridge without the watch seam
+    try {
+      const permission = await this._appleSyncService?.getPermissionStatus();
+      if (!permission?.success || permission.data?.status !== 'authorized') {
+        logger.info(
+          'Apple change-history watch not started: Contacts permission not granted (poll-only)'
+        );
+        return;
+      }
+      await bridge.enable();
+      logger.info('Apple change-history watch enabled');
+    } catch (error) {
+      logger.info(
+        'Apple change-history watch unavailable; continuing poll-only',
+        { error: error instanceof Error ? error.message : String(error) }
+      );
     }
   }
 

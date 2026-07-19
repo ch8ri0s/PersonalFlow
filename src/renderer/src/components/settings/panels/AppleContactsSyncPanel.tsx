@@ -13,6 +13,7 @@ import { useTranslation } from '../../../hooks';
 import { useAppleSync } from './hooks/useAppleSync';
 import { ImportSummaryDisplay } from './ImportSummaryDisplay';
 import { SyncStatesSection } from './SyncStatesSection';
+import { SyncHealthSection } from './SyncHealthSection';
 import { WriteBackSettings } from './WriteBackSettings';
 
 export const AppleContactsSyncPanel: React.FC = () => {
@@ -34,6 +35,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
     autoSyncEnabled,
     syncingAll,
     syncHealth,
+    retryingQuarantined,
     setError,
     requestPermission,
     openSystemSettings,
@@ -46,6 +48,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
     handlePolicyChange,
     processQueue,
     retryFailed,
+    retryQuarantined,
   } = useAppleSync(t);
 
   // AC6: Loading skeleton
@@ -335,55 +338,12 @@ export const AppleContactsSyncPanel: React.FC = () => {
 
       {/* Sync-health readout (Story 53.6, AC4 — seed of UX-DR5) */}
       {status?.permission === 'authorized' && syncHealth && (
-        <section
-          aria-label={t('settings.integrations.macContacts.syncHealth.title')}
-          className="bg-card border border-border rounded-lg p-6"
-        >
-          <h3 className="text-sm font-medium text-foreground mb-3">
-            {t('settings.integrations.macContacts.syncHealth.title')}
-          </h3>
-          <dl className="space-y-1.5 text-sm text-muted-foreground">
-            <div className="flex items-center justify-between">
-              <dt>{t('settings.integrations.macContacts.lastSync')}</dt>
-              <dd>
-                {syncHealth.lastSync
-                  ? t('settings.integrations.macContacts.syncHealth.lastSync', {
-                      time: new Date(syncHealth.lastSync).toLocaleString(),
-                    })
-                  : t(
-                      'settings.integrations.macContacts.syncHealth.lastSyncNever'
-                    )}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between">
-              <dt>{t('settings.integrations.macContacts.connectionStatus')}</dt>
-              {/* Non-color-only status (UX-DR6): the token state is always a
-                  text label, never conveyed by color alone. */}
-              <dd>
-                {syncHealth.tokenState === 'present'
-                  ? t(
-                      'settings.integrations.macContacts.syncHealth.tokenStatePresent'
-                    )
-                  : t(
-                      'settings.integrations.macContacts.syncHealth.tokenStateResyncPending'
-                    )}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between">
-              <dt>{t('settings.integrations.macContacts.conflict.title')}</dt>
-              <dd>
-                {syncHealth.pendingConflicts > 0
-                  ? t(
-                      'settings.integrations.macContacts.syncHealth.pendingConflicts',
-                      { count: syncHealth.pendingConflicts }
-                    )
-                  : t(
-                      'settings.integrations.macContacts.syncHealth.noConflicts'
-                    )}
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <SyncHealthSection
+          syncHealth={syncHealth}
+          retryingQuarantined={retryingQuarantined}
+          onRetryQuarantined={retryQuarantined}
+          t={t}
+        />
       )}
 
       {/* Sync States (collapsible) */}

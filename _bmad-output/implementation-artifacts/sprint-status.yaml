@@ -505,7 +505,7 @@ development_status:
   53-4-cnchangehistory-native-addon: done
   53-5-apple-connector-on-the-engine-o-changes-sync: done
   53-6-retire-the-applescript-scan-cutover-and-state-migration: done
-  53-7-full-apple-sync: ready-for-dev # bidirectional completion: engine-routed write-back, live change watch, policy-driven conflicts, poison-item quarantine (core, sanctioned)
+  53-7-full-apple-sync: review # implemented 2026-07-19 on feature/53-7-full-apple-sync (stacked on PR #669); full suites green; awaiting code-review
   epic-53-retrospective: done # for 53.1–53.6; re-run optional after 53.7
 
   # Epic 54: Outlook Contacts Sync (4 stories)

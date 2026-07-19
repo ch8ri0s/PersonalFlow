@@ -867,6 +867,60 @@ describe('EntityServiceFacade - Comprehensive Coverage', () => {
       expect(result.error).toContain('not found');
     });
 
+    it('emits "deleted" with the last-known entity after a successful soft-delete (Story 53.7)', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const created = await facadeWithEmitter.createEntity('Contact', {
+        first_name: 'Gone',
+        last_name: 'Soon',
+      });
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('deleted', handler);
+
+      const result = await facadeWithEmitter.deleteEntity(created.data!.id);
+      expect(result.success).toBe(true);
+      await new Promise(setImmediate);
+
+      expect(handler).toHaveBeenCalledTimes(1);
+      const payload = handler.mock.calls[0][0];
+      expect(payload.entity.id).toBe(created.data!.id);
+      expect(payload.oldEntity.id).toBe(created.data!.id);
+      expect(payload.timestamp).toBeInstanceOf(Date);
+    });
+
+    it('does NOT emit "deleted" when deleteEntity fails', async () => {
+      const emitter = new EntityEventEmitter();
+      const facadeWithEmitter = new EntityServiceFacade(
+        dbService,
+        crudService,
+        batchService,
+        queryBuilder,
+        cacheService,
+        contactListService,
+        validationService,
+        emitter
+      );
+      const handler = vi.fn();
+      facadeWithEmitter.onEntityEvent('deleted', handler);
+
+      const result = await facadeWithEmitter.deleteEntity(
+        'a1b2c3d4-e5f6-4a7b-8c9d-e0f1a2b3c4d5'
+      );
+      expect(result.success).toBe(false);
+      await new Promise(setImmediate);
+
+      expect(handler).not.toHaveBeenCalled();
+    });
+
     it('should be idempotent (deleting deleted entity should succeed)', async () => {
       const created = await facade.createEntity('Contact', {
         first_name: 'Idempotent',

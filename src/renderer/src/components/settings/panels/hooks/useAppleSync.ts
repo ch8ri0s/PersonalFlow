@@ -59,6 +59,8 @@ export interface SyncHealth {
   lastSync: string | null;
   tokenState: 'present' | 'resync-pending';
   pendingConflicts: number;
+  /** Poison items parked by the engine's failure-count cap (Story 53.7 Task 5.4). */
+  quarantinedCount: number;
 }
 
 export type ConflictPolicy =
@@ -94,6 +96,7 @@ export interface UseAppleSyncReturn {
   autoSyncEnabled: boolean;
   syncingAll: boolean;
   syncHealth: SyncHealth | null;
+  retryingQuarantined: boolean;
 
   // Handlers
   setError: (error: string | null) => void;
@@ -108,6 +111,7 @@ export interface UseAppleSyncReturn {
   handlePolicyChange: (policy: ConflictPolicy) => Promise<void>;
   processQueue: () => Promise<void>;
   retryFailed: () => Promise<void>;
+  retryQuarantined: () => Promise<void>;
 }
 
 export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
@@ -143,6 +147,9 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   // Sync-health readout (Story 53.6, AC4)
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
+
+  // Quarantine retry (Story 53.7 Task 5.4)
+  const [retryingQuarantined, setRetryingQuarantined] = useState(false);
 
   // --- Data loaders ---
 
@@ -221,6 +228,9 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
             | 'resync-pending',
           pendingConflicts: (raw.pending_conflicts ??
             raw.pendingConflicts ??
+            0) as number,
+          quarantinedCount: (raw.quarantined_count ??
+            raw.quarantinedCount ??
             0) as number,
         });
       }
@@ -529,6 +539,46 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  const retryQuarantined = async () => {
+    setRetryingQuarantined(true);
+    try {
+      const result = await appleSyncClient.retryQuarantined();
+      if (!result.success) {
+        const message =
+          result.error ||
+          t(
+            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
+          );
+        setError(message);
+        toast.error(
+          t(
+            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
+          ),
+          { description: message }
+        );
+        return;
+      }
+      await loadSyncHealth();
+      toast.success(
+        t(
+          'settings.integrations.macContacts.syncHealth.retryQuarantinedSuccess',
+          {
+            count: result.data?.cleared ?? 0,
+          }
+        )
+      );
+    } catch (err) {
+      const message = (err as Error).message;
+      setError(message);
+      toast.error(
+        t('settings.integrations.macContacts.syncHealth.retryQuarantinedError'),
+        { description: message }
+      );
+    } finally {
+      setRetryingQuarantined(false);
+    }
+  };
+
   return {
     status,
     importing,
@@ -546,6 +596,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     autoSyncEnabled,
     syncingAll,
     syncHealth,
+    retryingQuarantined,
     setError,
     requestPermission,
     openSystemSettings,
@@ -558,5 +609,6 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     handlePolicyChange,
     processQueue,
     retryFailed,
+    retryQuarantined,
   };
 }

@@ -104,6 +104,7 @@ vi.mock(
       getChanges: vi.fn().mockResolvedValue({ events: [], new_token: null }),
       on: vi.fn(),
       off: vi.fn(),
+      enable: vi.fn().mockResolvedValue(undefined),
       disable: vi.fn().mockResolvedValue(undefined),
     })),
   })
@@ -128,6 +129,7 @@ vi.mock(
       failed: 0,
       aborted: null,
     }),
+    makeDefaultEntityResolver: vi.fn(() => ({ resolveEntityId: vi.fn() })),
     wireChangeNotificationTrigger: vi.fn(() => vi.fn()),
   })
 );
@@ -155,6 +157,7 @@ vi.mock('../../../../src/utils/PlatformChecker', () => ({
 
 import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
 import { runAppleSyncOnce } from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
+import { createAppleChangeHistoryBridge } from '../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
 function createMockElectronContext(
@@ -174,6 +177,7 @@ function createMockElectronContext(
     searchService: {} as any,
     transactionManager: {} as any,
     settings: { get: vi.fn(), set: vi.fn() } as any,
+    onEntityChange: vi.fn(() => vi.fn()) as any,
     ipcFactory: ipcFactory as any,
     settingsService: {
       getSetting: vi.fn().mockResolvedValue({ success: false }),
@@ -470,6 +474,90 @@ describe('AppleContactsPlugin', () => {
 
       expect(result).toEqual({ success: true, data: { total: 0 } });
       expect(sendToRenderer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('KG-edit tap + live change watch (Story 53.7 AC1/AC4)', () => {
+    function setupDarwin(): void {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+    }
+
+    /** Capture the bridge instance the plugin builds so we can assert enable(). */
+    function captureBridge(): { getEnable: () => any; getOn: () => any } {
+      const bridge = {
+        getChanges: vi.fn().mockResolvedValue({ events: [], new_token: null }),
+        on: vi.fn(),
+        off: vi.fn(),
+        enable: vi.fn().mockResolvedValue(undefined),
+        disable: vi.fn().mockResolvedValue(undefined),
+      };
+      vi.mocked(createAppleChangeHistoryBridge).mockReturnValue(bridge as any);
+      return { getEnable: () => bridge.enable, getOn: () => bridge.on };
+    }
+
+    it('subscribes the tap via ctx.onEntityChange and unsubscribes on unload', async () => {
+      setupDarwin();
+      const unsubscribe = vi.fn();
+      const onEntityChange = vi.fn(() => unsubscribe);
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext({ onEntityChange } as any);
+
+      await plugin.onLoad(ctx);
+      expect(onEntityChange).toHaveBeenCalledTimes(1);
+      expect(typeof onEntityChange.mock.calls[0][0]).toBe('function');
+
+      await plugin.onUnload();
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('enables the change-history watch when Contacts permission is granted', async () => {
+      setupDarwin();
+      const { getEnable, getOn } = captureBridge();
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        setSyncConnector: vi.fn(),
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { connected: true } }),
+        getPermissionStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { status: 'authorized' } }),
+      });
+
+      const plugin = new AppleContactsPlugin();
+      await plugin.onLoad(createMockElectronContext());
+
+      expect(getEnable()).toHaveBeenCalledTimes(1);
+      // The 'changed' listener is wired to the debounced trigger.
+      expect(getOn()).toHaveBeenCalledWith('changed', expect.any(Function));
+    });
+
+    it('degrades to poll-only (no watch) when permission is denied', async () => {
+      setupDarwin();
+      const { getEnable } = captureBridge();
+      mocks.syncServiceImpl = () => ({
+        setSettingsService: vi.fn(),
+        setWriteBackRepo: vi.fn(),
+        setSyncConnector: vi.fn(),
+        initialize: vi.fn().mockResolvedValue(undefined),
+        getStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { connected: true } }),
+        getPermissionStatus: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { status: 'denied' } }),
+      });
+
+      const plugin = new AppleContactsPlugin();
+      await plugin.onLoad(createMockElectronContext());
+
+      expect(getEnable()).not.toHaveBeenCalled();
     });
   });
 

@@ -18,6 +18,20 @@ function key(source: string, ident: string): string {
 export class FakeStatusStore implements SyncStatusStore {
   private readonly rows = new Map<string, SyncStatusRow>();
 
+  /**
+   * Quarantine bookkeeping (Story 53.7 AC5) kept in a SEPARATE map from
+   * `rows`: a poison item that fails from scratch has a failure counter but no
+   * real base row, and existing tests assert `getOne(failedIdent)` stays
+   * undefined ("base not advanced"). Mirroring the real repo — which stores
+   * these on the sync_status row — is not required here because the engine
+   * treats a base-absent AND an all-null-but-for-counter row identically (both
+   * "new item, retry"); the observable engine behaviour is the same.
+   */
+  private readonly quarantine = new Map<
+    string,
+    { failureCount: number; quarantinedAt: string | null }
+  >();
+
   /** Count of upsert calls — lets tests assert "zero extra writes" (AC10). */
   upsertCalls = 0;
 
@@ -59,5 +73,45 @@ export class FakeStatusStore implements SyncStatusStore {
 
   deleteRow(source: string, ident: string): void {
     this.rows.delete(key(source, ident));
+  }
+
+  // --- Poison-item quarantine (Story 53.7 AC5) ------------------------------
+
+  getQuarantined(source: string): Set<string> {
+    const out = new Set<string>();
+    for (const [k, q] of this.quarantine) {
+      if (q.quarantinedAt !== null && k.startsWith(`${source}::`)) {
+        out.add(k.slice(source.length + 2));
+      }
+    }
+    return out;
+  }
+
+  incrementFailure(source: string, ident: string): number {
+    const k = key(source, ident);
+    const entry = this.quarantine.get(k) ?? {
+      failureCount: 0,
+      quarantinedAt: null,
+    };
+    entry.failureCount += 1;
+    this.quarantine.set(k, entry);
+    return entry.failureCount;
+  }
+
+  markQuarantined(source: string, ident: string): void {
+    const k = key(source, ident);
+    const entry = this.quarantine.get(k);
+    if (entry?.quarantinedAt === null) {
+      entry.quarantinedAt = 'quarantined';
+    }
+  }
+
+  resetFailure(source: string, ident: string): void {
+    this.quarantine.delete(key(source, ident));
+  }
+
+  /** Test accessor: current failure counter for an ident (0 when none). */
+  failureCount(source: string, ident: string): number {
+    return this.quarantine.get(key(source, ident))?.failureCount ?? 0;
   }
 }

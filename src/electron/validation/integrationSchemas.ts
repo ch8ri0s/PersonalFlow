@@ -323,40 +323,19 @@ export const macContactsProcessWriteBackQueueSchema = z
   })
   .strict();
 
-export const macContactsGetConflictsSchema = z.object({}).strict();
-
-export const macContactsResolveConflictSchema = z
-  .object({
-    syncStateId: uuidSchema,
-    resolutionStrategy: z.enum([
-      'prefer_local',
-      'prefer_apple',
-      'newest',
-      'manual',
-    ]),
-    fieldName: z.string().optional(),
-    manualValue: z
-      .union([
-        z.string(),
-        z.number(),
-        z.boolean(),
-        z.array(z.string()),
-        z.null(),
-      ])
-      .optional(),
-  })
-  .strict();
-
-export const macContactsResolveAllConflictsSchema = z
-  .object({
-    syncStateId: uuidSchema,
-    strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
-  })
-  .strict();
-
 export const macContactsRetryFailedWriteBacksSchema = z
   .object({
     maxRetries: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
+/**
+ * Story 53.7 Task 5.4 — un-quarantine one poison item (`ident`) or every
+ * currently-quarantined ident (omit `ident`) so the engine retries it.
+ */
+export const macContactsRetryQuarantinedSchema = z
+  .object({
+    ident: z.string().min(1).optional(),
   })
   .strict();
 
@@ -438,10 +417,8 @@ export const macContactsSchemas = {
   getSyncHealth: macContactsGetSyncHealthSchema,
   getWriteBackStatus: macContactsGetWriteBackStatusSchema,
   processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
-  getConflicts: macContactsGetConflictsSchema,
-  resolveConflict: macContactsResolveConflictSchema,
-  resolveAllConflicts: macContactsResolveAllConflictsSchema,
   retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
+  retryQuarantined: macContactsRetryQuarantinedSchema,
   setAutoSync: z.object({ enabled: z.boolean() }),
 };
 

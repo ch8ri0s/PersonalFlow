@@ -12,10 +12,14 @@ import {
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
 
-// Mock electron shell
+// Mock electron shell + app (app.isPackaged gates the test-only
+// kg:system:resetTestState registration in registerSystemHandlers)
 vi.mock('electron', () => ({
   shell: {
     openExternal: vi.fn(),
+  },
+  app: {
+    isPackaged: false,
   },
 }));
 
@@ -62,6 +66,9 @@ describe('System IPC Handlers', () => {
         'kg:entity:getByType',
         'kg:system:operation',
         'kg:system:storageStats',
+        // Test-only reset channel — registered because the mocked
+        // app.isPackaged=false + NODE_ENV=test satisfy isTestEnvironment.
+        'kg:system:resetTestState',
       ]);
     });
   });

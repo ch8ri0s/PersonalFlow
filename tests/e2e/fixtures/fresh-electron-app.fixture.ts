@@ -21,12 +21,7 @@
  *   import { test, expect } from '../fixtures/fresh-electron-app.fixture';
  */
 
-import {
-  test as base,
-  Page,
-  ElectronApplication,
-  expect,
-} from '@playwright/test';
+import { test as base, Page, ElectronApplication } from '@playwright/test';
 import { ConsoleMonitor } from '../helpers/console-monitor';
 import { NetworkMonitor } from '../helpers/network-monitor';
 import { LogCapture } from '../helpers/log-capture';
@@ -45,35 +40,38 @@ interface E2EFixtures {
   logCapture: LogCapture;
 }
 
+// Playwright fixture callbacks receive a provider conventionally named `use`;
+// it is renamed to `provide` here so static analysis does not mistake it for
+// React's `use` hook (Sonar S6440).
 export const test = base.extend<E2EFixtures>({
   // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use) => {
+  electronApp: async ({}, provide) => {
     const { app, cleanup } = await launchElectronApp();
-    await use(app);
+    await provide(app);
     await cleanup();
   },
 
-  mainWindow: async ({ electronApp }, use) => {
+  mainWindow: async ({ electronApp }, provide) => {
     const window = await getMainWindow(electronApp);
     await waitForAppReady(window);
     await bypassOnboarding(window);
-    await use(window);
+    await provide(window);
   },
 
-  logCapture: async ({ electronApp }, use) => {
+  logCapture: async ({ electronApp }, provide) => {
     const capture = new LogCapture(electronApp);
-    await use(capture);
+    await provide(capture);
   },
 
-  consoleMonitor: async ({ mainWindow }, use) => {
+  consoleMonitor: async ({ mainWindow }, provide) => {
     const monitor = new ConsoleMonitor(mainWindow);
-    await use(monitor);
+    await provide(monitor);
   },
 
-  networkMonitor: async ({ mainWindow }, use) => {
+  networkMonitor: async ({ mainWindow }, provide) => {
     const monitor = new NetworkMonitor(mainWindow);
-    await use(monitor);
+    await provide(monitor);
   },
 });
 
-export { expect };
+export { expect } from '@playwright/test';

@@ -42,6 +42,9 @@ describe('System settings handler validation', () => {
       // 'kg:system:exportPlaintextDb' is dev-only (NODE_ENV==='development'
       // && !app.isPackaged), so it is not registered under the test env.
       'kg:system:storageStats',
+      // Test-only reset channel: registered here because NODE_ENV==='test'
+      // && !app.isPackaged satisfies isTestEnvironment.
+      'kg:system:resetTestState',
     ]);
   });
 });

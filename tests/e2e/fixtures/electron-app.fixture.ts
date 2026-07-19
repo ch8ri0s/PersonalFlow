@@ -292,7 +292,7 @@ export async function resetAppState(window: Page): Promise<void> {
     }
     try {
       const r = await kg.resetTestState();
-      if (r && r.success === false) {
+      if (r?.success === false) {
         return { ok: false, reason: r.error ?? 'resetTestState failed' };
       }
       // Drop all renderer persistence, then re-establish the two keys the
@@ -372,7 +372,6 @@ export const electronFixture = {
       networkMonitor,
       logCapture,
       cleanup: async () => {
-        void userDataDir;
         await cleanup();
       },
     };

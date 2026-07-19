@@ -17,4 +17,17 @@ export interface CalendarHandlerServices {
   coordinator: CalendarSyncCoordinator | null;
   /** Periodic auto-sync scheduler — null when the plugin is unloaded. */
   scheduler: CalendarAutoSyncScheduler | null;
+  /**
+   * Broadcast a `kg:change` to the renderer (wired from
+   * `ctx.electron.sendToRenderer` by the plugin). Called after a manual
+   * `calendar:syncNow` that touched data, mirroring the scheduler-path
+   * broadcast in ../index.ts so contact lists refresh. Null when unavailable.
+   */
+  broadcastKgChange:
+    | ((payload: {
+        entityType: string;
+        operation: string;
+        entityId: string;
+      }) => Promise<void>)
+    | null;
 }

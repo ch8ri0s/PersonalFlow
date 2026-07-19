@@ -15,6 +15,7 @@ import {
   type AppleContactWritePort,
 } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import type { ConnectorEvent } from '../../../../../src/services/kg/sync/SyncConnector.types';
+import type { AppleChangeHistoryBridge } from '../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types';
 
 function makeWritePort(): AppleContactWritePort & {
   createCalls: Array<{ contact: Record<string, unknown>; options?: unknown }>;
@@ -137,12 +138,7 @@ describe('AppleSyncConnector', () => {
       expect(connector.isFullResync()).toBe(true);
     });
 
-    it('a null-contact add/update event is treated as an identifier-only delete (defensive, never throws)', async () => {
-      // Drive through the mock's private state isn't possible for a
-      // malformed shape, so this asserts the translation function's
-      // contract directly via a full run where the bridge legitimately
-      // reports a delete for an id that was never added -- the connector
-      // must not throw either way.
+    it('a delete for a never-seen id still maps to an identifier-only tombstone (defensive, never throws)', async () => {
       const bridge = new MockAppleChangeHistoryBridge();
       const connector = new AppleSyncConnector(bridge, makeWritePort());
       await drain(connector); // consume the initial empty full enumeration
@@ -150,6 +146,66 @@ describe('AppleSyncConnector', () => {
       bridge.delete('ghost');
       const events = await drain(connector);
       expect(events).toEqual([{ kind: 'deleted', ident: 'ghost' }]);
+    });
+  });
+
+  describe('null-contact add/update (transient fetch miss, sync-stack hardening B3)', () => {
+    // The MockAppleChangeHistoryBridge always fabricates a full contact for
+    // change(), so the malformed shape is driven through a minimal stub
+    // bridge instead. Pre-fix, these events became 'deleted' tombstones --
+    // a transient Swift-side fetch miss silently tombstoned a LIVE contact's
+    // source record. They must instead surface as payload-less
+    // created/updated events, which the engine's connector-contract guard
+    // turns into a per-item failure (token held, item retried next run).
+    function makeNullContactBridge(
+      type: 'add' | 'update'
+    ): AppleChangeHistoryBridge {
+      const bridge = {
+        async getChanges() {
+          return {
+            events: [
+              {
+                type,
+                contact_id: 'c-null',
+                contact: null,
+                container_id: null,
+              },
+            ],
+            new_token: 'tok-after-null',
+          };
+        },
+        on() {
+          return bridge;
+        },
+        off() {
+          return bridge;
+        },
+      };
+      return bridge as unknown as AppleChangeHistoryBridge;
+    }
+
+    it('translates an add with a null contact into a payload-less created event, never a tombstone', async () => {
+      const connector = new AppleSyncConnector(
+        makeNullContactBridge('add'),
+        makeWritePort()
+      );
+
+      const events = await drain(connector);
+
+      expect(events).toEqual([{ kind: 'created', ident: 'c-null' }]);
+      expect(events[0].payload).toBeUndefined();
+    });
+
+    it('translates an update with a null contact into a payload-less updated event, never a tombstone', async () => {
+      const connector = new AppleSyncConnector(
+        makeNullContactBridge('update'),
+        makeWritePort()
+      );
+
+      const events = await drain(connector);
+
+      expect(events).toEqual([{ kind: 'updated', ident: 'c-null' }]);
+      expect(events[0].payload).toBeUndefined();
     });
   });
 

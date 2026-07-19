@@ -2,7 +2,7 @@
  * Locale Switching Tests
  * Verifies locale switching and persistence across navigation.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage, SidebarPage } from '../pages';
 
 test.describe('Locale Switching @regression @i18n', () => {

@@ -16,7 +16,7 @@
  *
  * @tags @regression @settings @profile
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import type { Page, Locator } from '@playwright/test';
 import { SettingsPage } from '../pages';
 

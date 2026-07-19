@@ -2,7 +2,7 @@
  * Settings General Tab Tests
  * Verifies the general settings panel content and behavior.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
 
 test.describe('Settings General @regression @settings', () => {

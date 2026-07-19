@@ -2,7 +2,7 @@
  * Settings Page Tests
  * Verifies the settings page renders with all tabs.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
 import type { SettingsTab } from '../pages';
 

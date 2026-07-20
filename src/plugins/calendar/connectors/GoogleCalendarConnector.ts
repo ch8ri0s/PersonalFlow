@@ -124,14 +124,50 @@ function mapAttendees(
   return result;
 }
 
+/**
+ * Cancellation stubs carry no start/end, so they are surfaced BEFORE the
+ * start/end guard (mirrors the Microsoft '@removed' path) — the sync
+ * service only needs externalId + isCancelled to soft-delete the Meeting.
+ */
+function mapCancelledEvent(
+  item: GoogleEventItem & { id: string },
+  calendarExternalId: string
+): CalendarEvent {
+  return {
+    externalId: item.id,
+    calendarExternalId,
+    title: item.summary ?? '',
+    startAt: item.start?.dateTime ?? item.start?.date ?? '',
+    endAt: item.end?.dateTime ?? item.end?.date ?? '',
+    isAllDay: false,
+    attendees: [],
+    isCancelled: true,
+    raw: item,
+  };
+}
+
+function eventTimeSources(
+  item: GoogleEventItem
+): { startSource: string; endSource: string } | null {
+  const startSource = item.start?.dateTime ?? item.start?.date;
+  const endSource = item.end?.dateTime ?? item.end?.date;
+  if (!startSource || !endSource) return null;
+  return { startSource, endSource };
+}
+
 function mapEvent(
   item: GoogleEventItem,
   calendarExternalId: string
 ): CalendarEvent | null {
   if (!item.id) return null;
-  const startSource = item.start?.dateTime ?? item.start?.date;
-  const endSource = item.end?.dateTime ?? item.end?.date;
-  if (!startSource || !endSource) return null;
+
+  if (item.status === 'cancelled') {
+    return mapCancelledEvent({ ...item, id: item.id }, calendarExternalId);
+  }
+
+  const times = eventTimeSources(item);
+  if (!times) return null;
+  const { startSource, endSource } = times;
   const organizerEmail = item.organizer?.email?.toLowerCase();
   return {
     externalId: item.id,
@@ -146,7 +182,7 @@ function mapEvent(
     attendees: mapAttendees(item, organizerEmail),
     organizerEmail,
     recurrenceId: item.recurringEventId,
-    isCancelled: item.status === 'cancelled',
+    isCancelled: false,
     raw: item,
   };
 }
@@ -202,10 +238,14 @@ export class GoogleCalendarConnector implements ICalendarConnector {
     calendarExternalId: string,
     cursor: SyncCursor | null
   ): Promise<PullEventsResult> {
+    // Failures MUST propagate: returning a fake-success empty result would let
+    // CalendarSyncService.saveCursor overwrite a valid cursor with the empty
+    // one and record a bogus successful sync. The caller's recordFailure path
+    // owns error bookkeeping.
     try {
       const token = await this.resolveAccessToken(accountId);
       if (!token) {
-        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+        throw new Error('Google Calendar pullEvents: no valid access token');
       }
       return await this.collectEvents(calendarExternalId, cursor, token);
     } catch (error) {
@@ -213,7 +253,7 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         error: error instanceof Error ? error.message : String(error),
         calendarExternalId,
       });
-      return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+      throw error;
     }
   }
 
@@ -244,9 +284,6 @@ export class GoogleCalendarConnector implements ICalendarConnector {
       if (page.status === 'full_resync') {
         return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: true };
       }
-      if (page.status === 'error') {
-        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
-      }
       events.push(...page.events);
       pageToken = page.nextPageToken;
       if (page.nextSyncToken) nextSyncToken = page.nextSyncToken;
@@ -270,7 +307,6 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         nextSyncToken?: string;
       }
     | { status: 'full_resync' }
-    | { status: 'error' }
   > {
     const params = this.buildEventsQuery(opts);
     const url = `${CALENDAR_API_BASE}/calendars/${encodeURIComponent(
@@ -286,7 +322,9 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         statusText: response.statusText,
         calendarExternalId,
       });
-      return { status: 'error' };
+      throw new Error(
+        `Google Calendar pullEvents failed: ${response.status} ${response.statusText}`
+      );
     }
     const data = (await response.json()) as GoogleEventsResponse;
     const pageEvents: CalendarEvent[] = [];
@@ -332,9 +370,14 @@ export class GoogleCalendarConnector implements ICalendarConnector {
     syncToken?: string;
     pageToken?: string;
   }): URLSearchParams {
+    // showDeleted so cancelled events are delivered (the sync service turns
+    // them into Meeting soft-deletes). NEVER add orderBy here: per the Google
+    // Calendar API, orderBy=startTime suppresses nextSyncToken in the
+    // response, which permanently disables incremental sync.
     const params = new URLSearchParams({
       maxResults: String(PAGE_SIZE),
       singleEvents: 'true',
+      showDeleted: 'true',
       fields:
         'items(id,status,summary,description,location,start,end,attendees,organizer,recurringEventId),nextPageToken,nextSyncToken',
     });
@@ -345,7 +388,6 @@ export class GoogleCalendarConnector implements ICalendarConnector {
         Date.now() - INITIAL_LOOKBACK_DAYS * 24 * 60 * 60 * 1000
       ).toISOString();
       params.set('timeMin', since);
-      params.set('orderBy', 'startTime');
     }
     if (opts.pageToken) params.set('pageToken', opts.pageToken);
     return params;

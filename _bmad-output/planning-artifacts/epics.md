@@ -1,5 +1,11 @@
 ---
-stepsCompleted: ['step-01-validate-prerequisites', 'step-02-design-epics', 'step-03-create-stories', 'step-04-final-validation']
+stepsCompleted:
+  [
+    'step-01-validate-prerequisites',
+    'step-02-design-epics',
+    'step-03-create-stories',
+    'step-04-final-validation',
+  ]
 inputDocuments:
   - docs/05-implementation/2026-07-02-architecture-review-unknown-unknowns.md
   - docs/05-implementation/2026-07-02-reference-implementations-contact-sync.md
@@ -57,7 +63,7 @@ Epic numbering continues the existing registry (`epics/index.md`, highest = 49):
 - FR-AR17: One module decides field values via per-field survivorship config (source-priority default `manual > apple > linkedin > gmail`, recency tiebreak, `union` for multi-valued fields, per-field manual pin that always wins), computed at read time (materialized only as an invalidatable cache); `entity_field_provenance` is written by the same code path that decides values.
 - FR-AR18: Per-field provenance is written on normal integration writes, not only on merge.
 
-- FR-AR46: A one-time migration lands existing contacts in the source-record model (provenance inferred where possible) and a full dedup sweep queues historical duplicates — including those created by the pre-fix extension path — for review; existing merge history remains undo-able. *(Added by Reverse Engineering elicitation — Gap A.)*
+- FR-AR46: A one-time migration lands existing contacts in the source-record model (provenance inferred where possible) and a full dedup sweep queues historical duplicates — including those created by the pre-fix extension path — for review; existing merge history remains undo-able. _(Added by Reverse Engineering elicitation — Gap A.)_
 
 **Shared sync core + Apple rework + Outlook connector (#575)**
 
@@ -65,7 +71,7 @@ Epic numbering continues the existing registry (`epics/index.md`, highest = 49):
 - FR-AR20: Sync conflicts are stored as first-class data and resolved by policy or user review — never silently at ingest; no wall-clock timestamps in sync decisions.
 - FR-AR21: The Apple connector replaces AppleScript full-scan with `CNChangeHistoryFetchRequest` (ObjC N-API addon; `getChanges(sinceToken)`), sets `transactionAuthor: "PersonalFLOW"` on writes and excludes it on fetch (echo suppression), and handles `DropEverythingEvent` / `changeHistoryExpired` via the resync path. Sync operates on per-container source records (`shouldUnifyResults=false`).
 - FR-AR22: The Outlook connector syncs via Microsoft Graph per-folder delta queries (persisted `deltaLink` per folder), applies `@removed` tombstones, upserts idempotently by `id` (replays expected), fetches photos separately, and treats `410 Gone`/`syncStateNotFound` as the first-class resync path. Polling on interval + app-focus (no webhooks on desktop).
-- FR-AR47: Outlook sync v1 scope is explicit: read + tombstone handling only; write-back to Outlook is a separate, explicitly-scoped story consuming the sync core's upload path. *(Added by Reverse Engineering elicitation — Gap B.)*
+- FR-AR47: Outlook sync v1 scope is explicit: read + tombstone handling only; write-back to Outlook is a separate, explicitly-scoped story consuming the sync core's upload path. _(Added by Reverse Engineering elicitation — Gap B.)_
 - FR-AR23: Full resync (both providers) is pure reconciliation — upsert by stable source id + guarded mark-and-sweep — never wipe-and-reimport; token expiry is exercised by tests with no data loss and no duplicate entities.
 - FR-AR24: Sync writes land in the raw source-record layer (FR-AR15), not directly on merged contacts.
 
@@ -105,7 +111,7 @@ Epic numbering continues the existing registry (`epics/index.md`, highest = 49):
 
 - FR-AR39: No schema column exists that no code writes: entity `valid_from`/`valid_to` are either populated or dropped (decision recorded as ADR); employment temporality is promoted to indexed relation columns (or indexed generated columns).
 - FR-AR40: An `asOf(date)` employment query API answers "who worked at X in period Y" / "employer as of date D" using an index, correct across LinkedIn-diff job rotations.
-- FR-AR48: Extracted LinkedIn `experiences[]` (rich-profile extraction, Epic 51) backfill dated historical `works_at` relations, deduplicated against existing ones, so `asOf(date)` is answerable from first capture. *(Added by Reverse Engineering elicitation — Gap C.)*
+- FR-AR48: Extracted LinkedIn `experiences[]` (rich-profile extraction, Epic 51) backfill dated historical `works_at` relations, deduplicated against existing ones, so `asOf(date)` is answerable from first capture. _(Added by Reverse Engineering elicitation — Gap C.)_
 
 **Context hygiene (#573)**
 
@@ -146,7 +152,7 @@ Epic numbering continues the existing registry (`epics/index.md`, highest = 49):
 
 **From project architecture (ADRs, MEMORY.md, native pipeline):**
 
-- Plugin boundary: new connector code lives under `src/plugins/*` and accesses core services via `IPluginContext` (ADR-011) — and should *actually* respect it (review found the boundary aspirational; new code must not add violations).
+- Plugin boundary: new connector code lives under `src/plugins/*` and accesses core services via `IPluginContext` (ADR-011) — and should _actually_ respect it (review found the boundary aspirational; new code must not add violations).
 - The ObjC N-API addon for CNChangeHistory follows the existing native-module strategy (`NATIVE_MODULES_QUICK_START.md`, `scripts/rebuild-native.cjs`); SQLite-reading unit tests stay native-module-free (MEMORY.md rule).
 - New `kg:*` IPC channels update BOTH the contract-integrity snapshot and the handler-count test in the same PR (MEMORY.md rule).
 - Extension bundle changes re-run `build:extension-bundle` + `extension-bundle-sync.test.ts` (Epic 44 precedent).
@@ -156,69 +162,69 @@ Epic numbering continues the existing registry (`epics/index.md`, highest = 49):
 
 The 2026-01 UX spec predates this scope; the following UX-DRs derive from the review, the reference research (folk/Dex patterns), and existing panel conventions:
 
-- UX-DR1: **Merge-review panel upgrade** — show *why* records were flagged (per-field match-weight breakdown), keep all values, star-pick the primary per multi-value field (folk pattern); merge/dismiss writes keep-together/keep-separate rules.
+- UX-DR1: **Merge-review panel upgrade** — show _why_ records were flagged (per-field match-weight breakdown), keep all values, star-pick the primary per multi-value field (folk pattern); merge/dismiss writes keep-together/keep-separate rules.
 - UX-DR2: **Capture-time link affordance** — when a capture matches an existing contact, the extension popup offers "Update existing <name>" as the primary action (Dex "link existing" pattern) with a field-level preview of what will change.
 - UX-DR3: **Conflict review queue** — sync/capture conflicts land in a reviewable queue (per-field accept/reject), consistent with the existing DuplicateManagement/diff-modal conventions; never a blocking modal storm.
 - UX-DR4: **Freshness surfaces** — staleness sort/filter in the contact list, a dashboard tile ("N contacts unverified 6+ months"), a re-check queue view for the LinkedIn tab, and job-change suggestions as actionable events ("verify on LinkedIn") — never silent field updates.
 - UX-DR5: **Diagnostics panel** — extraction-source share (voyager/DOM/manual), selector-failure rate, offline-queue state incl. overflow warnings, per-connector sync health (last sync, token state, pending conflicts).
 - UX-DR6: All new surfaces meet the standing checklist: i18n keys, `DialogDescription`, `aria-label` on icon buttons, keyboard navigation, non-color-only status indicators.
-- UX-DR7: **Unified Review Inbox** — every confirm/review item across the program (duplicate suggestions 52.6, sync conflicts 53.2, capture conflicts 50.5, job-change events 55.6/59.3, enrichment overlaps 56.3) lands in the existing suggestions-inbox/Activity Center surface (Epic 15) as typed cards with accept/reject actions. No epic introduces a new bespoke inbox. *(Added by Cross-Functional War Room elicitation — confirmation-fatigue guard.)*
+- UX-DR7: **Unified Review Inbox** — every confirm/review item across the program (duplicate suggestions 52.6, sync conflicts 53.2, capture conflicts 50.5, job-change events 55.6/59.3, enrichment overlaps 56.3) lands in the existing suggestions-inbox/Activity Center surface (Epic 15) as typed cards with accept/reject actions. No epic introduces a new bespoke inbox. _(Added by Cross-Functional War Room elicitation — confirmation-fatigue guard.)_
 
 ### FR Coverage Map
 
-| FR | Epic | Summary |
-|---|---|---|
-| FR-AR1 | Epic 50 | Canonical linkedin_url normalization |
-| FR-AR2 | Epic 50 | linkedin_url as dedupe hash + blocking key |
-| FR-AR3 | Epic 50 | Lookup-first import: URL match ⇒ update, not create |
-| FR-AR4 | Epic 50 | Real skip/check duplicate_handling semantics |
-| FR-AR5 | Epic 50 | Matched imports route through diff/apply engine |
-| FR-AR6 | Epic 50 | Extension company change rotates works_at |
-| FR-AR7 | Epic 50 | Provenance observation per applied field |
-| FR-AR8 | Epic 50 | Fresher data never silently discarded (stale-wins fix) |
-| FR-AR9 | Epic 51 | TransformersProvider.chat() on TextGenerationService |
-| FR-AR10 | Epic 51 | Schema validation + one error-injected retry |
-| FR-AR11 | Epic 51 | Per-capability getAIStatus() |
-| FR-AR12 | Epic 51 | Non-destructive sanitizer + untrusted-content delimiters |
-| FR-AR13 | Epic 51 | Live injection test suite in CI |
-| FR-AR14 | Epic 51 | Unified boundary-aware truncation constants |
-| FR-AR32 | Epic 51 | promptfoo golden harness on the real local model |
-| FR-AR33 | Epic 51 | Nightly ratcheted F1/accuracy CI gate |
-| FR-AR34 | Epic 51 | Dedup prompt JSON contract + few-shot |
-| FR-AR15 | Epic 52 | Raw source-record layer (person × connector) |
-| FR-AR16 | Epic 52 | aggregation_exceptions link layer; merge=rule, unmerge=delete |
-| FR-AR17 | Epic 52 | Per-field survivorship computed at read (extends Epic 41) |
-| FR-AR18 | Epic 52 | Per-field provenance on normal writes |
-| FR-AR35 | Epic 52 | Single dedup threshold source of truth |
+| FR      | Epic    | Summary                                                                                    |
+| ------- | ------- | ------------------------------------------------------------------------------------------ |
+| FR-AR1  | Epic 50 | Canonical linkedin_url normalization                                                       |
+| FR-AR2  | Epic 50 | linkedin_url as dedupe hash + blocking key                                                 |
+| FR-AR3  | Epic 50 | Lookup-first import: URL match ⇒ update, not create                                        |
+| FR-AR4  | Epic 50 | Real skip/check duplicate_handling semantics                                               |
+| FR-AR5  | Epic 50 | Matched imports route through diff/apply engine                                            |
+| FR-AR6  | Epic 50 | Extension company change rotates works_at                                                  |
+| FR-AR7  | Epic 50 | Provenance observation per applied field                                                   |
+| FR-AR8  | Epic 50 | Fresher data never silently discarded (stale-wins fix)                                     |
+| FR-AR9  | Epic 51 | TransformersProvider.chat() on TextGenerationService                                       |
+| FR-AR10 | Epic 51 | Schema validation + one error-injected retry                                               |
+| FR-AR11 | Epic 51 | Per-capability getAIStatus()                                                               |
+| FR-AR12 | Epic 51 | Non-destructive sanitizer + untrusted-content delimiters                                   |
+| FR-AR13 | Epic 51 | Live injection test suite in CI                                                            |
+| FR-AR14 | Epic 51 | Unified boundary-aware truncation constants                                                |
+| FR-AR32 | Epic 51 | promptfoo golden harness on the real local model                                           |
+| FR-AR33 | Epic 51 | Nightly ratcheted F1/accuracy CI gate                                                      |
+| FR-AR34 | Epic 51 | Dedup prompt JSON contract + few-shot                                                      |
+| FR-AR15 | Epic 52 | Raw source-record layer (person × connector)                                               |
+| FR-AR16 | Epic 52 | aggregation_exceptions link layer; merge=rule, unmerge=delete                              |
+| FR-AR17 | Epic 52 | Per-field survivorship computed at read (extends Epic 41)                                  |
+| FR-AR18 | Epic 52 | Per-field provenance on normal writes                                                      |
+| FR-AR35 | Epic 52 | Single dedup threshold source of truth                                                     |
 | FR-AR36 | Epic 52 | FS-lite scoring: blocking keys, two thresholds, explainable, same-source never auto-joined |
-| FR-AR37 | Epic 52 | Embeddings in canonical pipeline (Epic 45) or dead config removed |
-| FR-AR38 | Epic 52 | Library Double Metaphone replaces hand-rolled |
-| FR-AR19 | Epic 53 | Shared sync engine: sync_status base snapshot, decision table, StorageEmpty rail |
-| FR-AR20 | Epic 53 | Conflicts stored as data; no wall-clock decisions |
-| FR-AR21 | Epic 53 | Apple CNChangeHistory delta + transactionAuthor echo suppression |
-| FR-AR23 | Epic 53 | Resync = pure reconciliation; token expiry tested |
-| FR-AR24 | Epic 53 | Sync writes land in raw source-record layer |
-| FR-AR22 | Epic 54 | Outlook Graph per-folder delta connector (resync-first, throttle-aware) |
-| FR-AR25 | Epic 55 | last_verified_at distinct from updated_at |
-| FR-AR26 | Epic 55 | Engagement suggestions backend (decay-ranked) |
-| FR-AR27 | Epic 55 | Staleness sort/filter + dashboard tile + re-check queue |
-| FR-AR28 | Epic 55 | Outdated-info insight keys off last_verified_at |
-| FR-AR29 | Epic 55 | Gmail/Calendar interaction timestamps (incremental) |
-| FR-AR30 | Epic 55 | last_interaction_date populated; sort works |
-| FR-AR31 | Epic 55 | Domain-mismatch job-change suggestion |
-| FR-AR39 | Epic 56 | No dead temporal columns (ADR); indexed employment temporality |
-| FR-AR40 | Epic 56 | asOf(date) employment query API |
-| FR-AR43 | Epic 57 | Extraction-source counters + diagnostics panel |
-| FR-AR44 | Epic 57 | One LinkedIn DOM extractor |
-| FR-AR45 | Epic 57 | Offline-queue overflow warning |
-| FR-AR41 | Epic 58 | Dead schema/prompt artifacts removed; debt docs stamped |
-| FR-AR42 | Epic 58 | CLAUDE.md trust map; root debris swept; .gitignore extended |
-| FR-AR46 | Epic 52 | Migration to source-record model + historical dedup sweep |
-| FR-AR47 | Epic 54 | Outlook v1 = read + tombstones; write-back a separate story |
-| FR-AR48 | Epic 56 | Career-history backfill from extracted experiences[] |
-| FR-AR49 | Epic 59 | DMA consent flow, geo-gating, validation spike |
-| FR-AR50 | Epic 59 | Connections snapshots → linkedin_api source records |
-| FR-AR51 | Epic 59 | Snapshot-to-snapshot job-change diff + cadence |
+| FR-AR37 | Epic 52 | Embeddings in canonical pipeline (Epic 45) or dead config removed                          |
+| FR-AR38 | Epic 52 | Library Double Metaphone replaces hand-rolled                                              |
+| FR-AR19 | Epic 53 | Shared sync engine: sync_status base snapshot, decision table, StorageEmpty rail           |
+| FR-AR20 | Epic 53 | Conflicts stored as data; no wall-clock decisions                                          |
+| FR-AR21 | Epic 53 | Apple CNChangeHistory delta + transactionAuthor echo suppression                           |
+| FR-AR23 | Epic 53 | Resync = pure reconciliation; token expiry tested                                          |
+| FR-AR24 | Epic 53 | Sync writes land in raw source-record layer                                                |
+| FR-AR22 | Epic 54 | Outlook Graph per-folder delta connector (resync-first, throttle-aware)                    |
+| FR-AR25 | Epic 55 | last_verified_at distinct from updated_at                                                  |
+| FR-AR26 | Epic 55 | Engagement suggestions backend (decay-ranked)                                              |
+| FR-AR27 | Epic 55 | Staleness sort/filter + dashboard tile + re-check queue                                    |
+| FR-AR28 | Epic 55 | Outdated-info insight keys off last_verified_at                                            |
+| FR-AR29 | Epic 55 | Gmail/Calendar interaction timestamps (incremental)                                        |
+| FR-AR30 | Epic 55 | last_interaction_date populated; sort works                                                |
+| FR-AR31 | Epic 55 | Domain-mismatch job-change suggestion                                                      |
+| FR-AR39 | Epic 56 | No dead temporal columns (ADR); indexed employment temporality                             |
+| FR-AR40 | Epic 56 | asOf(date) employment query API                                                            |
+| FR-AR43 | Epic 57 | Extraction-source counters + diagnostics panel                                             |
+| FR-AR44 | Epic 57 | One LinkedIn DOM extractor                                                                 |
+| FR-AR45 | Epic 57 | Offline-queue overflow warning                                                             |
+| FR-AR41 | Epic 58 | Dead schema/prompt artifacts removed; debt docs stamped                                    |
+| FR-AR42 | Epic 58 | CLAUDE.md trust map; root debris swept; .gitignore extended                                |
+| FR-AR46 | Epic 52 | Migration to source-record model + historical dedup sweep                                  |
+| FR-AR47 | Epic 54 | Outlook v1 = read + tombstones; write-back a separate story                                |
+| FR-AR48 | Epic 56 | Career-history backfill from extracted experiences[]                                       |
+| FR-AR49 | Epic 59 | DMA consent flow, geo-gating, validation spike                                             |
+| FR-AR50 | Epic 59 | Connections snapshots → linkedin_api source records                                        |
+| FR-AR51 | Epic 59 | Snapshot-to-snapshot job-change diff + cadence                                             |
 
 All 9 NFRs (NFR-AR1–9) are cross-cutting acceptance gates on every epic; NFR-AR9 (Graph-only, EWS deadline 2026-10-01) binds Epic 54 specifically.
 
@@ -230,55 +236,55 @@ All 9 NFRs (NFR-AR1–9) are cross-cutting acceptance gates on every epic; NFR-A
 
 ### Epic 50: LinkedIn Capture That Updates, Not Duplicates
 
-Capturing a profile the user already knows updates that contact through the diff/apply engine (Epic 44's), with per-field provenance — never a duplicate row, and never stale-data-wins. *(P0 — issues #563 + #564, consolidated: same core files.)*
+Capturing a profile the user already knows updates that contact through the diff/apply engine (Epic 44's), with per-field provenance — never a duplicate row, and never stale-data-wins. _(P0 — issues #563 + #564, consolidated: same core files.)_
 **FRs covered:** FR-AR1–8 · **UX:** UX-DR2, UX-DR3 · **Depends on:** Epic 44 (diff engine, shipped)
 
 ### Epic 51: Trustworthy Local AI
 
-LinkedIn enrichment works fully offline on the bundled Gemma model; hostile profile content cannot hijack prompts; prompt quality is measured, not guessed. *(P0 — issues #565 + #566 + #569.)*
+LinkedIn enrichment works fully offline on the bundled Gemma model; hostile profile content cannot hijack prompts; prompt quality is measured, not guessed. _(P0 — issues #565 + #566 + #569.)_
 **Ordering (ADR-E1, measure-then-change):** the eval-harness baseline story comes FIRST (baseline current extraction/dedup/classification prompts), then chat() wiring, then injection defense, then harness extension to rich-profile + ratchet — so every prompt change ships with a before/after number.
 **FRs covered:** FR-AR9–14, FR-AR32–34 · **Depends on:** none
 
 ### Epic 52: One Person, Many Sources — Non-Destructive Identity
 
-Every source keeps its own record; matching is explainable per field; merge is a reversible link (keep-together/keep-separate rules); field values are decided by per-field survivorship computed at read. Unmerge is always possible. *(Issues #570 + #571, consolidated: same dedup domain.)*
+Every source keeps its own record; matching is explainable per field; merge is a reversible link (keep-together/keep-separate rules); field values are decided by per-field survivorship computed at read. Unmerge is always possible. _(Issues #570 + #571, consolidated: same dedup domain.)_
 **FRs covered:** FR-AR15–18, FR-AR35–38, FR-AR46 (migration + historical dedup sweep) · **UX:** UX-DR1 · **Extends:** Epic 41 (strategy registry; 52.5 absorbs story 41.1 if not yet built) · **Uses:** Epic 45 (embedding substrate) for FR-AR37 · **Depends on:** Epic 50 stories 50.1–50.2 (`linkedin_url_norm` normalizer + key column feed 52.3's blocking keys)
 **Story-structure note (ADR-E4):** the first two stories MUST be the foundation pair — (52.1) raw source-record layer, (52.2) aggregation-exceptions link store — because Epic 53 depends on exactly these two and nothing else in this epic.
 
 ### Epic 53: Shared Sync Core + Apple Contacts Delta Rework
 
-One vdirsyncer-style engine (base snapshots, content-hash change detection, StorageEmpty rail, conflicts as data) and Apple sync becomes O(changes) via CNChangeHistoryFetchRequest with transactionAuthor echo suppression — no more AppleScript full scans. *(Issue #575 part 1.)*
+One vdirsyncer-style engine (base snapshots, content-hash change detection, StorageEmpty rail, conflicts as data) and Apple sync becomes O(changes) via CNChangeHistoryFetchRequest with transactionAuthor echo suppression — no more AppleScript full scans. _(Issue #575 part 1.)_
 **FRs covered:** FR-AR19–21, FR-AR23–24 · **Depends on:** Epic 52 **foundation stories only** (52.1 raw layer, 52.2 exceptions store — Epic 47→46 precedent)
 **Contract-test requirement (ADR-E2):** the sync-core stories include a contract test driving the engine with a **fake Graph-delta connector fixture** (replays, duplicate entities, `@removed` tombstones, 410-resync) so the core API is proven Outlook-shaped before Epic 54 begins — Epic 54 must not reopen core files.
 
 ### Epic 54: Outlook Contacts Sync
 
-Microsoft 365 contacts sync into PersonalFLOW via Graph per-folder delta queries — resync-first, throttle-aware, Graph-only (NFR-AR9: EWS blocking begins 2026-10-01). *(Issue #575 part 2; split from Epic 53 at a genuine risk boundary: new OAuth app + new API vs rework of an existing native integration.)*
+Microsoft 365 contacts sync into PersonalFLOW via Graph per-folder delta queries — resync-first, throttle-aware, Graph-only (NFR-AR9: EWS blocking begins 2026-10-01). _(Issue #575 part 2; split from Epic 53 at a genuine risk boundary: new OAuth app + new API vs rework of an existing native integration.)_
 **FRs covered:** FR-AR22, FR-AR47 (v1 = read + tombstones; write-back a separate scoped story) · **Depends on:** Epic 53
 
 ### Epic 55: Freshness Cockpit
 
-The user can see what's stale (last_verified_at, staleness sort, dashboard tile, re-check queue), when they last interacted (Gmail/Calendar-fed), and gets job-change hints from sender-domain mismatches — all as actionable events, never silent edits. *(Issues #567 + #568.)*
+The user can see what's stale (last*verified_at, staleness sort, dashboard tile, re-check queue), when they last interacted (Gmail/Calendar-fed), and gets job-change hints from sender-domain mismatches — all as actionable events, never silent edits. *(Issues #567 + #568.)\_
 **FRs covered:** FR-AR25–31 · **UX:** UX-DR4 · **Soft-depends on:** Epic 50 (extension verify events; embedded-tab check timestamps already exist) · **Complementary to:** Epic 47 (cloud VIP monitoring) · **Feeds:** Epic 49 (stale_interaction signal)
 
 ### Epic 56: Queryable Career History
 
-"Where did Jane work in 2024?" answered from indexed relation temporality via an asOf(date) API; the dead valid_from/valid_to entity columns are resolved by ADR (populate or drop). *(Issue #572.)*
+"Where did Jane work in 2024?" answered from indexed relation temporality via an asOf(date) API; the dead valid*from/valid_to entity columns are resolved by ADR (populate or drop). *(Issue #572.)\_
 **FRs covered:** FR-AR39–40, FR-AR48 (career-history backfill from experiences[]) · **Depends on:** Epic 51 for FR-AR48 (rich-profile extraction supplies experiences[]); FR-AR39–40 independent
 
 ### Epic 57: Capture Health & Diagnostics
 
-A diagnostics panel shows extraction-source share (voyager vs DOM fallback), selector-failure rate, and offline-queue health — LinkedIn DOM drift becomes visible before users see garbage; exactly one DOM extractor remains. *(Issue #574; cross-refs #438.)*
+A diagnostics panel shows extraction-source share (voyager vs DOM fallback), selector-failure rate, and offline-queue health — LinkedIn DOM drift becomes visible before users see garbage; exactly one DOM extractor remains. _(Issue #574; cross-refs #438.)_
 **FRs covered:** FR-AR43–45 · **UX:** UX-DR5 · **Depends on:** none
 
-### Epic 58: Repo Truth — Context Hygiene *(sequence FIRST)*
+### Epic 58: Repo Truth — Context Hygiene _(sequence FIRST)_
 
-No artifact in the repo lies to humans or AI agents: the dead schema file and prompt YAML are removed (or regenerated/wired), debt docs are stamped historical, CLAUDE.md gains a source-of-truth map, root debris is swept. *(Issue #573; maintainer epic, same category as Epics 41/42.)*
+No artifact in the repo lies to humans or AI agents: the dead schema file and prompt YAML are removed (or regenerated/wired), debt docs are stamped historical, CLAUDE.md gains a source-of-truth map, root debris is swept. _(Issue #573; maintainer epic, same category as Epics 41/42.)_
 **FRs covered:** FR-AR41–42 · **Depends on:** none · **Sequenced before Epics 50–57 (ADR-E3: agent-context safety).**
 
 ### Epic 59: LinkedIn DMA Connector (EEA/CH)
 
-Swiss/EEA users get the industry's first compliant LinkedIn freshness pipeline: yearly consent, connection snapshots pulled via LinkedIn's official Member Data Portability API, diffed locally into job-change events — the UserGems mechanic, consented and private. No personal CRM visibly uses this API yet. *(Added during epic elicitation from the reference research §3; no source issue.)*
+Swiss/EEA users get the industry's first compliant LinkedIn freshness pipeline: yearly consent, connection snapshots pulled via LinkedIn's official Member Data Portability API, diffed locally into job-change events — the UserGems mechanic, consented and private. No personal CRM visibly uses this API yet. _(Added during epic elicitation from the reference research §3; no source issue.)_
 **FRs covered:** FR-AR49–51 · **Depends on:** Epic 52 foundation stories (source records); review-queue surfaces (existing) · **Complementary to:** Epic 47 (Parallel VIP monitoring — different mechanism, same event surface), Epic 55.6 (email-domain hints — coalesced)
 
 ## Epic 50: LinkedIn Capture That Updates, Not Duplicates
@@ -700,6 +706,24 @@ So that the upgrade is invisible except for the speedup.
 **And** the existing `WriteBackQueue` routes through the engine's upload path
 **And** a minimal per-connector sync-health readout exists (last sync, token state, pending conflicts — the seed of UX-DR5)
 **And** existing users' contacts survive cutover with zero duplicates (integration test on a seeded legacy-state fixture)
+
+### Story 53.7: Full Apple Sync — Production Write-Back, Live Change Notifications, Policy-Driven Conflicts
+
+_Added 2026-07-19 from the sync-stack audit (docs/05-implementation/2026-07-18-sync-connector-framework-verification.md §4): three Epic 53 promises shipped wired-dead — write-back has no production enqueue path, the conflict-policy sink is unwired, and the change-history watch never starts. Completes them plus the source-agnostic poison-item quarantine (the one sanctioned core change) so Epic 54 inherits a finished engine without reopening core files (ADR-E2). Depends on PR #669._
+
+As a macOS user who edits contacts in both PersonalFLOW and Apple Contacts,
+I want my PersonalFLOW edits to reach Apple, Apple changes to appear promptly, and two-sided edits resolved by my chosen policy,
+So that bidirectional sync is real before the Outlook connector builds on the same paths.
+
+**Acceptance Criteria:**
+
+**Given** a KG contact linked to an `'apple'` source record
+**When** the user edits a mapped field (or deletes the contact) in PersonalFLOW
+**Then** the edit lands on the engine's LOCAL side (source-record write) so the decision table computes copy/delete/conflict — no engine bypass — and drains through the queue/upload path with `transactionAuthor`; emails/phones/addresses round-trip (widened field map, never whole-card overwrites)
+**And** a genuine two-sided divergence reaches CONFLICT and routes through a WIRED `PolicyDrivenConflictSink` honoring the live `macContacts.conflictResolutionPolicy` (composition-root wiring test required)
+**And** the change-history watch is enabled at plugin load (debounced trigger, poll fallback, single-flight; graceful degrade off-darwin/no-permission)
+**And** an ident failing N consecutive runs is quarantined in `sync_status` (retryable, surfaced in health readout) and no longer pins the connector token — proven in the engine suite AND both provider contract fixtures
+**And** the full loop is echo-free (KG edit → Apple → history echo → no-op) and the settings panel reads engine state, not legacy `apple_sync_state`, with one conflict id-space (FR-AR19–21, 24; NFR-AR3–5)
 
 ## Epic 54: Outlook Contacts Sync
 

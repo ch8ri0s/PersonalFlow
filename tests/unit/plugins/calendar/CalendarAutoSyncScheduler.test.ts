@@ -6,10 +6,13 @@
  *   1. start() + tick fires syncTrigger.syncAll()
  *   2. start() is idempotent (no duplicate intervals)
  *   3. stop() clears the interval
- *   4. tick() stops when isConnected() returns false
+ *   4. tick() SKIPS (does not stop) when isConnected() returns false, and
+ *      resumes syncing once reconnected
  *   5. tick() swallows errors (no unhandled rejection)
  *   6. onSettingChanged(false) stops; onSettingChanged(true) starts
- *   7. auto-sync disabled via settings -> start() does not run
+ *   7. auto-sync disabled via settings -> start() does not run; a missing /
+ *      undefined setting counts as ENABLED (default-on)
+ *   8. start() while disconnected still starts polling (connect-later works)
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -131,20 +134,51 @@ describe('CalendarAutoSyncScheduler', () => {
   });
 
   describe('tick() with isConnected=false', () => {
-    it('stops the scheduler when isConnected() returns false', async () => {
+    it('skips the tick but keeps polling, then resumes once reconnected', async () => {
       const { scheduler, syncTrigger } = buildScheduler({ pollMs: 100 });
 
       await scheduler.start();
       expect(scheduler.isRunning()).toBe(true);
 
-      // Flip the connection state — next tick must stop the scheduler.
+      // Transient disconnect — the tick must skip WITHOUT stopping the
+      // interval (a single false must not permanently kill auto-sync).
       syncTrigger.isConnected.mockResolvedValueOnce(false);
 
       await vi.advanceTimersByTimeAsync(100);
       await flushMicrotasks();
 
-      expect(scheduler.isRunning()).toBe(false);
+      expect(scheduler.isRunning()).toBe(true);
       expect(syncTrigger.syncAll).not.toHaveBeenCalled();
+
+      // Reconnected (mockResolvedValueOnce consumed → back to true): the
+      // still-alive interval syncs again.
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(syncTrigger.syncAll).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('start() while disconnected', () => {
+    it('starts polling anyway so a later calendar:connect gets picked up', async () => {
+      const { scheduler, syncTrigger } = buildScheduler({
+        isConnected: false,
+        pollMs: 100,
+      });
+
+      await scheduler.start();
+      expect(scheduler.isRunning()).toBe(true);
+
+      // Disconnected tick: skipped, no sync.
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      expect(syncTrigger.syncAll).not.toHaveBeenCalled();
+
+      // Account connects later — next tick syncs without a restart.
+      syncTrigger.isConnected.mockResolvedValue(true);
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      expect(syncTrigger.syncAll).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -211,6 +245,29 @@ describe('CalendarAutoSyncScheduler', () => {
       await vi.advanceTimersByTimeAsync(500);
       await flushMicrotasks();
       expect(syncTrigger.syncAll).not.toHaveBeenCalled();
+    });
+
+    it('starts when the setting is missing/undefined (default-on)', async () => {
+      const { scheduler, settingsService } = buildScheduler({ pollMs: 100 });
+      // Nothing in the app writes calendar.autoSyncEnabled yet — an unset
+      // setting must count as enabled or the scheduler never runs.
+      settingsService.getSetting.mockResolvedValue({
+        success: true,
+        data: undefined,
+      });
+
+      await scheduler.start();
+
+      expect(scheduler.isRunning()).toBe(true);
+    });
+
+    it('starts when the settings lookup itself fails (default-on)', async () => {
+      const { scheduler, settingsService } = buildScheduler({ pollMs: 100 });
+      settingsService.getSetting.mockRejectedValue(new Error('settings down'));
+
+      await scheduler.start();
+
+      expect(scheduler.isRunning()).toBe(true);
     });
   });
 });

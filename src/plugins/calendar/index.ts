@@ -267,9 +267,13 @@ export class CalendarPlugin implements Plugin {
    * `./handlers/handler-services.types.ts`.
    */
   private buildServicesAdapter(): CalendarHandlerServices {
+    const ctx = this.context;
     return {
       coordinator: this._coordinator,
       scheduler: this._scheduler,
+      broadcastKgChange: ctx
+        ? (payload) => ctx.electron.sendToRenderer('kg:change', payload)
+        : null,
     };
   }
 

@@ -18,7 +18,10 @@ import type {
 } from '../repositories/WriteBackQueueRepository';
 import type { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
 import type { RawRecord } from '../../../services/kg/sync/SyncConnector.types';
-import { isAppleSourceRecordTombstoned } from '../sync/AppleLocalStore';
+import {
+  APPLE_SOURCE_CONNECTOR,
+  isAppleSourceRecordTombstoned,
+} from '../sync/AppleLocalStore';
 import { logger } from '../../../utils/logger';
 
 /** KG snake_case field → Apple contact field mapping */
@@ -47,10 +50,26 @@ export interface AppleSyncUploadPort {
   deleteRemote(ident: string): Promise<void>;
 }
 
+/**
+ * Narrow read port over `SyncConflictRepository.getOpen` (Story 53.2). The
+ * write-back path re-consults the engine's OPEN `sync_conflicts` for a
+ * contact's resolved ident before overwriting the live Apple record, so a
+ * contact the engine already flagged as conflicted is never silently
+ * clobbered. A structural type — the concrete `SyncConflictRepository`
+ * satisfies it — so unit tests inject a plain fake.
+ */
+export interface OpenConflictLookupPort {
+  getOpen(source: string, ident: string): { status: string } | undefined;
+}
+
 /** Dependencies required by write-back operations */
 export interface WriteBackDeps {
   entityService: EntityService;
   syncStateRepo: AppleSyncStateRepository;
+  /** Re-consults the engine's OPEN `sync_conflicts` (Story 53.2) for the
+   * resolved Apple ident before writing: an open conflict SKIPS the write
+   * instead of clobbering the Apple side the engine already flagged. */
+  conflictRepo: OpenConflictLookupPort;
   /** 52.1 raw layer — resolves the live per-container Apple ident for a
    * contact synced via the engine (Story 53.6 AC3); falls back to
    * `syncStateRepo`'s legacy `apple_identifier` when absent. */
@@ -60,6 +79,10 @@ export interface WriteBackDeps {
    * hasn't been wired yet (e.g. non-macOS) — write-back then falls back to
    * writing directly through `MacContactsBridge`, same as pre-cutover. */
   connector: AppleSyncUploadPort | null;
+  /** Main-process consent re-check (`macContacts.writeBackEnabled`) enforced
+   * in the service itself, not only the IPC handler. A false result refuses
+   * the write before any native macOS access. */
+  isWriteBackEnabled: () => Promise<boolean>;
   isMacOS: () => boolean;
 }
 
@@ -114,7 +137,11 @@ export function computeFieldDiff(
 async function executeSyncToApple(
   deps: Pick<
     WriteBackDeps,
-    'entityService' | 'syncStateRepo' | 'sourceRecordRepo' | 'connector'
+    | 'entityService'
+    | 'syncStateRepo'
+    | 'sourceRecordRepo'
+    | 'connector'
+    | 'conflictRepo'
   >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
@@ -137,6 +164,23 @@ async function executeSyncToApple(
     return {
       success: false,
       error: `No Apple sync record found for contact ${contactId}`,
+    };
+  }
+
+  // Gap 1 (Story 53.2 re-consult): the sync engine must re-check open
+  // conflicts before acting. If the engine already flagged this ident with an
+  // OPEN `sync_conflicts` row (the Apple side changed since our last synced
+  // base), SKIP the write entirely — the bridge is never touched — so the
+  // conflict resolution flow, not this blind field-diff, decides the outcome.
+  const openConflict = deps.conflictRepo.getOpen(APPLE_SOURCE_CONNECTOR, ident);
+  if (openConflict) {
+    logger.warn('Write-back skipped: open sync conflict for contact', {
+      contactId,
+      ident,
+    });
+    return {
+      success: false,
+      error: `Open sync conflict for contact ${contactId}; write-back skipped until resolved`,
     };
   }
 
@@ -200,6 +244,12 @@ async function executeSyncToApple(
 /**
  * Sync a single contact's changes back to Apple Contacts.
  * Performs field-level diff and writes only changed fields.
+ *
+ * Gap 2 (consent gate): the `macContacts.writeBackEnabled` eligibility gate is
+ * re-checked here, first thing, in the main-process service — not only in the
+ * IPC handler — so any caller that reaches this function (a cron job, a
+ * different IPC channel, a test harness) cannot perform a live macOS write
+ * without consent.
  */
 export async function syncContactToApple(
   deps: Pick<
@@ -208,22 +258,72 @@ export async function syncContactToApple(
     | 'syncStateRepo'
     | 'sourceRecordRepo'
     | 'connector'
+    | 'conflictRepo'
+    | 'isWriteBackEnabled'
     | 'isMacOS'
   >,
   contactId: string
 ): Promise<ServiceResult<{ synced_fields: string[] }>> {
+  if (!(await deps.isWriteBackEnabled())) {
+    return { success: false, error: 'Write-back is not enabled' };
+  }
+
+  return (await attemptSyncToApple(deps, contactId)).result;
+}
+
+/** One write-back attempt plus a classification flag the batch loop uses to
+ * abort the remainder of a queue when Apple Contacts permission was revoked. */
+interface WriteBackAttempt {
+  result: ServiceResult<{ synced_fields: string[] }>;
+  /** True only when the underlying native/connector write failed with a
+   * permission-revoked error — the signal that revocation happened mid-batch
+   * and every remaining entry would fail the same way. */
+  permissionRevoked: boolean;
+}
+
+/**
+ * Core single-contact write-back. Runs the macOS guard and the write, and
+ * CLASSIFIES a permission-revoked failure (Gap 3) so callers can distinguish
+ * it from an ordinary business failure. Never throws — a revoked-permission
+ * error is caught here and surfaced as `{ permissionRevoked: true }` rather
+ * than rethrown, keeping the public `syncContactToApple` contract (a
+ * `ServiceResult`, never an exception) intact while still letting the batch
+ * loop react to it.
+ */
+async function attemptSyncToApple(
+  deps: Pick<
+    WriteBackDeps,
+    | 'entityService'
+    | 'syncStateRepo'
+    | 'sourceRecordRepo'
+    | 'connector'
+    | 'conflictRepo'
+    | 'isMacOS'
+  >,
+  contactId: string
+): Promise<WriteBackAttempt> {
   if (!deps.isMacOS()) {
-    return { success: false, error: 'Not running on macOS' };
+    return {
+      result: { success: false, error: 'Not running on macOS' },
+      permissionRevoked: false,
+    };
   }
 
   try {
-    return await executeSyncToApple(deps, contactId);
+    return {
+      result: await executeSyncToApple(deps, contactId),
+      permissionRevoked: false,
+    };
   } catch (error: any) {
     if (isPermissionRevokedError(error)) {
       logger.error('Apple Contacts permission revoked', { contactId });
       return {
-        success: false,
-        error: 'Permission revoked. Please re-authorize Apple Contacts access.',
+        result: {
+          success: false,
+          error:
+            'Permission revoked. Please re-authorize Apple Contacts access.',
+        },
+        permissionRevoked: true,
       };
     }
 
@@ -231,7 +331,10 @@ export async function syncContactToApple(
       contactId,
       error: error?.message || String(error),
     });
-    return { success: false, error: error?.message || 'Unknown error' };
+    return {
+      result: { success: false, error: error?.message || 'Unknown error' },
+      permissionRevoked: false,
+    };
   }
 }
 
@@ -249,7 +352,13 @@ async function failRemainingEntries(
   return count;
 }
 
-/** Process individual queue entries, halting on permission revocation */
+/** Process individual queue entries, halting on permission revocation.
+ *
+ * Gap 3: the batch consults each attempt's `permissionRevoked` classification
+ * (not a thrown error, which `attemptSyncToApple` never re-raises) so a
+ * revocation detected at entry N bulk-fails entries N+1… via
+ * `failRemainingEntries` instead of pointlessly re-attempting each against a
+ * bridge that will keep rejecting. */
 async function processQueueEntries(
   deps: Pick<
     WriteBackDeps,
@@ -257,6 +366,7 @@ async function processQueueEntries(
     | 'syncStateRepo'
     | 'sourceRecordRepo'
     | 'connector'
+    | 'conflictRepo'
     | 'writeBackRepo'
     | 'isMacOS'
   >,
@@ -267,33 +377,25 @@ async function processQueueEntries(
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
-    try {
-      const result = await syncContactToApple(deps, entry.contact_id);
-      if (result.success) {
-        await deps.writeBackRepo.markCompleted(entry.id);
-        succeeded++;
-      } else {
-        await deps.writeBackRepo.markFailed(
-          entry.id,
-          result.error || 'Unknown error'
-        );
-        failed++;
-      }
-    } catch (error: any) {
+    const { result, permissionRevoked } = await attemptSyncToApple(
+      deps,
+      entry.contact_id
+    );
+
+    if (result.success) {
+      await deps.writeBackRepo.markCompleted(entry.id);
+      succeeded++;
+    } else {
       await deps.writeBackRepo.markFailed(
         entry.id,
-        error?.message || 'Unknown error'
+        result.error || 'Unknown error'
       );
       failed++;
+    }
 
-      if (isPermissionRevokedError(error)) {
-        failed += await failRemainingEntries(
-          deps.writeBackRepo,
-          entries,
-          i + 1
-        );
-        break;
-      }
+    if (permissionRevoked) {
+      failed += await failRemainingEntries(deps.writeBackRepo, entries, i + 1);
+      break;
     }
   }
 
@@ -309,6 +411,12 @@ export async function processWriteBackQueue(
 ): Promise<
   ServiceResult<{ processed: number; succeeded: number; failed: number }>
 > {
+  // Gap 2 (consent gate): enforce `macContacts.writeBackEnabled` in the
+  // main-process service, first thing, before dequeuing or touching macOS.
+  if (!(await deps.isWriteBackEnabled())) {
+    return { success: false, error: 'Write-back is not enabled' };
+  }
+
   const batchSize = options?.batch_size || 10;
 
   try {

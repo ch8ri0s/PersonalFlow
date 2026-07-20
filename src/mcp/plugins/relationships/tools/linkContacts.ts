@@ -7,6 +7,8 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { checkGate } from '../../../consent';
+import type { ToolGate } from '../../../consent';
 import { textResponse, errorResponse } from '../../../utils';
 
 const RELATION_TYPES = [
@@ -75,7 +77,8 @@ function buildLinkResponse(opts: {
 
 export function registerLinkContacts(
   server: McpServer,
-  services: ServiceContainer
+  services: ServiceContainer,
+  gate: ToolGate
 ): void {
   server.registerTool(
     'link-contacts',
@@ -87,6 +90,9 @@ export function registerLinkContacts(
     },
     async (args) => {
       try {
+        const denied = await checkGate(gate, 'write');
+        if (denied) return denied;
+
         const { from_id, to_id, type, context } = args;
 
         const result = await (

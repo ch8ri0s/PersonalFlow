@@ -340,6 +340,23 @@ describe('IPCHandlerFactory Unit Tests', () => {
       );
       expect(allowedResult.allowed).toBe(true);
     });
+
+    it('clearRateLimits empties every per-channel client map', () => {
+      // Used by the test-only kg:system:resetTestState handler: a
+      // worker-scoped e2e app reuses one process across tests, so counters
+      // accumulated by one test must not rate-limit the next.
+      const channelA = new Map([['client-1', { count: 5, resetTime: 1 }]]);
+      const channelB = new Map([['client-2', { count: 9, resetTime: 2 }]]);
+      (factory as any).rateLimits.set('a:channel', channelA);
+      (factory as any).rateLimits.set('b:channel', channelB);
+
+      factory.clearRateLimits();
+
+      expect(channelA.size).toBe(0);
+      expect(channelB.size).toBe(0);
+      // Channels themselves stay registered — only the counters are dropped.
+      expect((factory as any).rateLimits.size).toBe(2);
+    });
   });
 
   describe('Parameter Sanitization', () => {

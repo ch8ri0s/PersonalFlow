@@ -1,12 +1,32 @@
 /**
- * Electron Application Fixture for Playwright E2E Tests
+ * Electron Application Fixture for Playwright E2E Tests (WORKER-scoped)
  *
  * Provides:
- * - electronApp: ElectronApplication instance
+ * - electronApp: ElectronApplication instance (launched ONCE per worker)
  * - mainWindow: Main renderer Page (excludes DevTools)
  * - consoleMonitor: ConsoleMonitor attached to mainWindow
  * - networkMonitor: NetworkMonitor attached to mainWindow
  * - logCapture: LogCapture attached to electronApp process
+ *
+ * ── Isolation model ──────────────────────────────────────────────
+ * `electronApp` / `mainWindow` (and the three monitors) are WORKER-scoped:
+ * the Electron process is launched a single time per Playwright worker and
+ * reused across every test. Between tests an auto per-test fixture (`resetState`)
+ * restores a pristine baseline WITHOUT relaunching:
+ *   1. wipes the database via the test-only `kg:system:resetTestState` IPC
+ *      channel (preserves the admin User + its onboarding-completed flag);
+ *   2. clears renderer persistence (localStorage), pins classic view mode, and
+ *      routes back to the dashboard root;
+ *   3. reloads the renderer so React Query / module caches are dropped;
+ *   4. clears the shared console/network/log monitors so each test only sees
+ *      its own output.
+ *
+ * This removes ~1 full Electron launch (~5-8s in CI) per test. Onboarding runs
+ * ONCE per worker (in the `mainWindow` setup below), not per test.
+ *
+ * Specs that genuinely need a pristine, never-bypassed app (the onboarding flow
+ * specs, and settings/i18n specs that mutate global app state) must import the
+ * test-scoped `test` from `./fresh-electron-app.fixture` instead.
  *
  * Usage:
  *   import { test, expect } from '../fixtures/electron-app.fixture';
@@ -47,7 +67,7 @@ const ELECTRON_MAIN = path.join(PROJECT_ROOT, 'dist-electron/main/index.js');
  * Give graceful close a short window, then SIGKILL the process so teardown
  * stays bounded and the test's own verdict is preserved.
  */
-async function closeAppBounded(
+export async function closeAppBounded(
   app: ElectronApplication,
   graceMs = 10_000
 ): Promise<void> {
@@ -80,7 +100,7 @@ async function closeAppBounded(
  * `~/Library/Application Support/Electron/` dir (which is shared with
  * any other Electron app running on the machine).
  */
-function createIsolatedUserDataDir(): string {
+export function createIsolatedUserDataDir(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'personalflow-e2e-'));
   return dir;
 }
@@ -95,9 +115,29 @@ export interface LaunchOptions {
 }
 
 /**
+ * Standard E2E launch environment: isolated userData, plaintext DB, AI off,
+ * and `NODE_ENV=test` / `TESTING=true` (which also enables the test-only
+ * `kg:system:resetTestState` handler used to recycle the app between tests).
+ */
+function buildLaunchEnv(
+  userDataDir: string,
+  extra: Record<string, string> = {}
+): Record<string, string> {
+  return {
+    ...(process.env as Record<string, string>),
+    NODE_ENV: 'test',
+    TESTING: 'true',
+    ELECTRON_USER_DATA: userDataDir,
+    DATABASE_ENCRYPTION: 'false',
+    DISABLE_AI_SERVICES: 'true',
+    ...extra,
+  };
+}
+
+/**
  * Get the main application window, skipping DevTools.
  */
-async function getMainWindow(
+export async function getMainWindow(
   app: ElectronApplication,
   timeout = 30_000
 ): Promise<Page> {
@@ -144,7 +184,10 @@ async function getMainWindow(
 /**
  * Wait for the application to be fully loaded and ready.
  */
-async function waitForAppReady(window: Page, timeout = 30_000): Promise<void> {
+export async function waitForAppReady(
+  window: Page,
+  timeout = 30_000
+): Promise<void> {
   await window.waitForLoadState('domcontentloaded');
 
   // Ensure React root is mounted before we check what view it rendered.
@@ -155,7 +198,10 @@ async function waitForAppReady(window: Page, timeout = 30_000): Promise<void> {
  * Wait for the post-onboarding shell (sidebar) to be visible.
  * Called after bypassOnboarding has navigated past the welcome screen.
  */
-async function waitForMainShell(window: Page, timeout = 30_000): Promise<void> {
+export async function waitForMainShell(
+  window: Page,
+  timeout = 30_000
+): Promise<void> {
   await window
     .locator(
       '[data-testid="sidebar-expanded"], [data-testid="sidebar-collapsed"], [data-testid="graph-sidebar-collapsed"], [data-testid="graph-sidebar-expanded"]'
@@ -172,7 +218,7 @@ async function waitForMainShell(window: Page, timeout = 30_000): Promise<void> {
  * app may briefly land on `#/` before redirecting to `#/welcome` for a
  * fresh user database.
  */
-async function bypassOnboarding(window: Page): Promise<void> {
+export async function bypassOnboarding(window: Page): Promise<void> {
   // Give the app a moment to settle on its initial route.
   await window.waitForTimeout(500);
 
@@ -231,35 +277,88 @@ async function bypassOnboarding(window: Page): Promise<void> {
 }
 
 /**
+ * Reset the shared (worker-scoped) app back to a pristine baseline between
+ * tests, without relaunching Electron:
+ *   1. Wipe the DB via the test-only `kg:system:resetTestState` IPC channel
+ *      (the admin User + onboarding flag are preserved, so no re-onboarding).
+ *   2. Clear renderer persistence, pin classic view mode, route to dashboard.
+ *   3. Reload so React Query / module-level caches are dropped.
+ */
+export async function resetAppState(window: Page): Promise<void> {
+  const res = await window.evaluate(async () => {
+    const kg = (window as unknown as { kg?: any }).kg;
+    if (!kg?.resetTestState) {
+      return { ok: false, reason: 'window.kg.resetTestState missing' };
+    }
+    try {
+      const r = await kg.resetTestState();
+      if (r?.success === false) {
+        return { ok: false, reason: r.error ?? 'resetTestState failed' };
+      }
+      // Drop all renderer persistence, then re-establish the two keys the
+      // post-onboarding shell relies on. The DB still has a completed User,
+      // so clearing the onboarding cache is safe — the reload re-derives it.
+      globalThis.localStorage.clear();
+      globalThis.localStorage.setItem('viewMode', 'classic');
+      // Start every test from the dashboard root regardless of where the
+      // previous test navigated (hash routing otherwise survives the reload).
+      globalThis.location.hash = '#/';
+      return { ok: true, reason: undefined as string | undefined };
+    } catch (e) {
+      return { ok: false, reason: (e as Error).message };
+    }
+  });
+  if (!res.ok) {
+    throw new Error(`resetAppState failed: ${res.reason}`);
+  }
+
+  await window.reload();
+  await window.waitForLoadState('domcontentloaded');
+  await window.locator('#root:not(:empty)').waitFor({ timeout: 30_000 });
+  await waitForMainShell(window);
+}
+
+/**
+ * Launch the Electron app with an isolated userData dir and the standard E2E
+ * environment. Returns the app plus a cleanup that closes it and removes the
+ * temp dir. Shared by the worker fixture, the fresh (test-scoped) fixture, and
+ * the manual `electronFixture.launch` helper.
+ */
+export async function launchElectronApp(options: LaunchOptions = {}): Promise<{
+  app: ElectronApplication;
+  userDataDir: string;
+  cleanup: () => Promise<void>;
+}> {
+  const { env = {}, timeout = 45_000, args = [] } = options;
+  const userDataDir = createIsolatedUserDataDir();
+  const app = await electron.launch({
+    args: [ELECTRON_MAIN, ...args],
+    env: buildLaunchEnv(userDataDir, env),
+    timeout,
+  });
+  return {
+    app,
+    userDataDir,
+    cleanup: async () => {
+      await closeAppBounded(app);
+      try {
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+      } catch {
+        // best-effort cleanup
+      }
+    },
+  };
+}
+
+/**
  * Launch the Electron app manually (for scripts, not Playwright fixtures).
  */
 export const electronFixture = {
   async launch(options: LaunchOptions = {}) {
-    const { env = {}, timeout = 45_000, disableAI = true, args = [] } = options;
-
-    const userDataDir = createIsolatedUserDataDir();
-    const launchEnv: Record<string, string> = {
-      ...(process.env as Record<string, string>),
-      NODE_ENV: 'test',
-      TESTING: 'true',
-      // Isolated per-run userData — no collision with the real app, no
-      // collision with Electron's shared default dir, no stale state.
-      ELECTRON_USER_DATA: userDataDir,
-      // Plaintext DB for E2E — avoids SQLCipher key management and the
-      // "stale key from a previous run" failure mode entirely.
-      DATABASE_ENCRYPTION: 'false',
-      ...(disableAI ? { DISABLE_AI_SERVICES: 'true' } : {}),
-      ...env,
-    };
-
-    const app = await electron.launch({
-      args: [ELECTRON_MAIN, ...args],
-      env: launchEnv,
-      timeout,
-    });
+    const { app, userDataDir, cleanup } = await launchElectronApp(options);
 
     const logCapture = new LogCapture(app);
-    const mainWindow = await getMainWindow(app, timeout);
+    const mainWindow = await getMainWindow(app, options.timeout ?? 45_000);
     const consoleMonitor = new ConsoleMonitor(mainWindow);
     const networkMonitor = new NetworkMonitor(mainWindow);
 
@@ -273,20 +372,15 @@ export const electronFixture = {
       networkMonitor,
       logCapture,
       cleanup: async () => {
-        await closeAppBounded(app);
-        try {
-          fs.rmSync(userDataDir, { recursive: true, force: true });
-        } catch {
-          // best-effort cleanup
-        }
+        await cleanup();
       },
     };
   },
 };
 
-// ─── Playwright test fixtures ─────────────────────────────────────
+// ─── Playwright test fixtures (WORKER-scoped) ─────────────────────
 
-interface E2EFixtures {
+export interface E2EWorkerFixtures {
   electronApp: ElectronApplication;
   mainWindow: Page;
   consoleMonitor: ConsoleMonitor;
@@ -294,57 +388,71 @@ interface E2EFixtures {
   logCapture: LogCapture;
 }
 
-export const test = base.extend<E2EFixtures>({
-  // eslint-disable-next-line no-empty-pattern
-  electronApp: async ({}, use) => {
-    const userDataDir = createIsolatedUserDataDir();
-    const fixtureEnv: Record<string, string> = {
-      ...(process.env as Record<string, string>),
-      NODE_ENV: 'test',
-      TESTING: 'true',
-      ELECTRON_USER_DATA: userDataDir,
-      DATABASE_ENCRYPTION: 'false',
-      DISABLE_AI_SERVICES: 'true',
-    };
+interface E2ETestFixtures {
+  /** Auto per-test fixture: resets the shared app to a clean baseline. */
+  resetState: void;
+}
 
-    const app = await electron.launch({
-      args: [ELECTRON_MAIN],
-      env: fixtureEnv,
-      timeout: 45_000,
-    });
+export const test = base.extend<E2ETestFixtures, E2EWorkerFixtures>({
+  electronApp: [
+    // eslint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      const { app, cleanup } = await launchElectronApp();
+      await use(app);
+      await cleanup();
+    },
+    { scope: 'worker' },
+  ],
 
-    await use(app);
+  mainWindow: [
+    async ({ electronApp }, use) => {
+      const window = await getMainWindow(electronApp);
+      await waitForAppReady(window);
+      // Onboarding is bypassed ONCE per worker here; per-test resets preserve
+      // the completed User so the app never returns to the welcome screen.
+      await bypassOnboarding(window);
+      await use(window);
+    },
+    { scope: 'worker' },
+  ],
 
-    await closeAppBounded(app);
-    try {
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    } catch {
-      // best-effort cleanup
-    }
-  },
+  logCapture: [
+    async ({ electronApp }, use) => {
+      const capture = new LogCapture(electronApp);
+      await use(capture);
+    },
+    { scope: 'worker' },
+  ],
 
-  mainWindow: async ({ electronApp }, use) => {
-    const window = await getMainWindow(electronApp);
-    await waitForAppReady(window);
-    await bypassOnboarding(window);
+  consoleMonitor: [
+    async ({ mainWindow }, use) => {
+      const monitor = new ConsoleMonitor(mainWindow);
+      await use(monitor);
+    },
+    { scope: 'worker' },
+  ],
 
-    await use(window);
-  },
+  networkMonitor: [
+    async ({ mainWindow }, use) => {
+      const monitor = new NetworkMonitor(mainWindow);
+      await use(monitor);
+    },
+    { scope: 'worker' },
+  ],
 
-  logCapture: async ({ electronApp }, use) => {
-    const capture = new LogCapture(electronApp);
-    await use(capture);
-  },
-
-  consoleMonitor: async ({ mainWindow }, use) => {
-    const monitor = new ConsoleMonitor(mainWindow);
-    await use(monitor);
-  },
-
-  networkMonitor: async ({ mainWindow }, use) => {
-    const monitor = new NetworkMonitor(mainWindow);
-    await use(monitor);
-  },
+  // Auto per-test reset. Runs before every test body: restores a pristine DB +
+  // renderer, then clears the shared monitors so each test only observes its
+  // own console/network/log output.
+  resetState: [
+    async ({ mainWindow, consoleMonitor, networkMonitor, logCapture }, use) => {
+      await resetAppState(mainWindow);
+      consoleMonitor.clear();
+      networkMonitor.clear();
+      logCapture.clear();
+      await use();
+    },
+    { auto: true },
+  ],
 });
 
 export { expect };

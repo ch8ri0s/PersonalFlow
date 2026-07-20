@@ -12,14 +12,26 @@ import {
   expectRegisteredChannels,
 } from './helpers/handlerTestKit';
 
-// Mock electron shell
+// Mock electron shell + app (app.isPackaged gates the test-only
+// kg:system:resetTestState registration in registerSystemHandlers)
 vi.mock('electron', () => ({
   shell: {
     openExternal: vi.fn(),
   },
+  app: {
+    isPackaged: false,
+  },
+}));
+
+// The reset SQL itself has its own real-SQLite coverage in
+// tests/unit/handlers/resetTestState.test.ts; here it is stubbed so the
+// HANDLER's dispatch/guard/error paths can be exercised with mocked services.
+vi.mock('../../../src/electron/handlers/migrated/resetTestState', () => ({
+  resetTestState: vi.fn().mockReturnValue({ deleted_entities: 3 }),
 }));
 
 import { shell } from 'electron';
+import { resetTestState } from '../../../src/electron/handlers/migrated/resetTestState';
 
 describe('System IPC Handlers', () => {
   let factory: IPCHandlerFactory;
@@ -62,7 +74,82 @@ describe('System IPC Handlers', () => {
         'kg:entity:getByType',
         'kg:system:operation',
         'kg:system:storageStats',
+        // Test-only reset channel — registered because the mocked
+        // app.isPackaged=false + NODE_ENV=test satisfy isTestEnvironment.
+        'kg:system:resetTestState',
       ]);
+    });
+  });
+
+  describe('kg:system:resetTestState Handler (test-only)', () => {
+    beforeEach(() => {
+      // mockClear (NOT mockReset) — keep the factory-default return value.
+      vi.mocked(resetTestState).mockClear();
+      vi.mocked(factory.clearRateLimits as any).mockClear();
+    });
+
+    it('wipes via resetTestState and clears rate limits on success', async () => {
+      (mockServices as any).db = { db: { fake: 'sqlite-handle' } };
+      const handler = registeredHandlers.get(
+        'kg:system:resetTestState'
+      )!.handler;
+      const res = await handler({}, {} as any, {} as any);
+
+      expect(res).toEqual({ success: true, data: { deleted_entities: 3 } });
+      expect(resetTestState).toHaveBeenCalledWith({ fake: 'sqlite-handle' });
+      expect(factory.clearRateLimits).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails when the database is unavailable', async () => {
+      (mockServices as any).db = null;
+      const handler = registeredHandlers.get(
+        'kg:system:resetTestState'
+      )!.handler;
+      const res = await handler({}, {} as any, {} as any);
+
+      expect(res).toEqual({
+        success: false,
+        error: 'Database not available',
+      });
+      expect(resetTestState).not.toHaveBeenCalled();
+    });
+
+    it('returns a failure result when the wipe throws', async () => {
+      (mockServices as any).db = { db: {} };
+      vi.mocked(resetTestState).mockImplementationOnce(() => {
+        throw new Error('SQLITE_CORRUPT_VTAB');
+      });
+      const handler = registeredHandlers.get(
+        'kg:system:resetTestState'
+      )!.handler;
+      const res = await handler({}, {} as any, {} as any);
+
+      expect(res).toEqual({ success: false, error: 'SQLITE_CORRUPT_VTAB' });
+      expect(factory.clearRateLimits).not.toHaveBeenCalled();
+    });
+
+    it('refuses at call time when the env is no longer a test env', async () => {
+      // Registration happened under NODE_ENV=test in beforeEach; flip the env
+      // to prove the per-call re-check (defense against a handler that somehow
+      // survives into a non-test process) refuses on its own.
+      const savedNodeEnv = process.env.NODE_ENV;
+      const savedTesting = process.env.TESTING;
+      process.env.NODE_ENV = 'production';
+      delete process.env.TESTING;
+      try {
+        const handler = registeredHandlers.get(
+          'kg:system:resetTestState'
+        )!.handler;
+        const res = await handler({}, {} as any, {} as any);
+        expect(res).toEqual({
+          success: false,
+          error: 'resetTestState is test-only',
+        });
+        expect(resetTestState).not.toHaveBeenCalled();
+      } finally {
+        process.env.NODE_ENV = savedNodeEnv;
+        if (savedTesting !== undefined) process.env.TESTING = savedTesting;
+      }
     });
   });
 

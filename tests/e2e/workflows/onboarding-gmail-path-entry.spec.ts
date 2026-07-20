@@ -18,7 +18,7 @@
  *  - OAuth CTA button:             data-testid="gmail-connect-button"
  *  - Back to Welcome button:       aria-label="Back to Welcome"
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 test('Gmail onboarding entry renders OAuth CTA and returns cleanly when declined @regression @workflows @onboarding @gmail', async ({
   mainWindow,

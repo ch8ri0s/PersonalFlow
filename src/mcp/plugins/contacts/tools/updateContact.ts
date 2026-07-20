@@ -7,6 +7,8 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { checkGate } from '../../../consent';
+import type { ToolGate } from '../../../consent';
 import {
   textResponse,
   errorResponse,
@@ -71,7 +73,8 @@ function buildUpdateResponse(entity: any): ReturnType<typeof textResponse> {
 
 export function registerUpdateContact(
   server: McpServer,
-  services: ServiceContainer
+  services: ServiceContainer,
+  gate: ToolGate
 ): void {
   server.registerTool(
     'update-contact',
@@ -83,6 +86,9 @@ export function registerUpdateContact(
     },
     async (args) => {
       try {
+        const denied = await checkGate(gate, 'write');
+        if (denied) return denied;
+
         const { id, ...updates } = args;
         const properties = buildUpdatePayload(updates);
 

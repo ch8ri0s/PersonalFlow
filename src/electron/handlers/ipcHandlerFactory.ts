@@ -49,10 +49,10 @@ interface RateLimitEntry {
 }
 
 export class IPCHandlerFactory {
-  private handlers = new Map<string, IPCHandlerConfig<any, any>>();
-  private rateLimits = new Map<string, Map<string, RateLimitEntry>>();
-  private registeredChannels = new Set<string>();
-  private userSessionManager: UserSessionManager;
+  private readonly handlers = new Map<string, IPCHandlerConfig<any, any>>();
+  private readonly rateLimits = new Map<string, Map<string, RateLimitEntry>>();
+  private readonly registeredChannels = new Set<string>();
+  private readonly userSessionManager: UserSessionManager;
   private securityConfig: IPCSecurityConfig;
   // Channel names are fixed at register() time, so the whitelist decision is
   // computed once per channel instead of per invocation; cleared whenever the
@@ -384,6 +384,21 @@ export class IPCHandlerFactory {
     this.registeredChannels.clear();
     this.rateLimits.clear();
     logger.info('All IPC handlers unregistered');
+  }
+
+  /**
+   * Clear accumulated rate-limit counters for every channel WITHOUT
+   * unregistering the handlers themselves. The per-channel maps are retained
+   * (kept empty) so registered channels keep their rate-limit config.
+   *
+   * Used by the test-only `kg:system:resetTestState` handler: a worker-scoped
+   * e2e run reuses one Electron process across many tests, so per-test seeding
+   * would otherwise trip rate limits that a per-test relaunch used to reset.
+   */
+  clearRateLimits(): void {
+    for (const channelMap of this.rateLimits.values()) {
+      channelMap.clear();
+    }
   }
 
   /**

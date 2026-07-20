@@ -388,6 +388,99 @@ describe('ConflictResolutionService (Story 53.2, AC5/AC7/AC8)', () => {
     });
   });
 
+  describe('post-Epic-53 ident translation (connector remote id -> entity id)', () => {
+    // The engine records the connector's REMOTE id as the conflict ident
+    // (e.g. the Apple per-container CNContact identifier) -- NOT a KG
+    // entities.id. The earlier suite only ever seeded ident === entity id
+    // ('e1'), a tautology that hid the missing translation: every real
+    // Apple-ident conflict failed the entities existence guard and froze the
+    // ident out of sync forever (held by the engine's openIdents guard).
+    const APPLE_IDENT = 'ABContact:apple-per-container-123';
+
+    function seedAppleSourceRecord() {
+      sourceRecordRepo.upsert(
+        {
+          entityId: 'e1',
+          connector: 'apple',
+          remoteId: APPLE_IDENT,
+          payload: { first_name: 'David' },
+          provenance: { source: 'apple' },
+          observedAt: Date.now(),
+        },
+        'apple'
+      );
+    }
+
+    it('resolves a conflict whose ident maps to an entity via a contact_source_records row', () => {
+      seedAppleSourceRecord();
+      const conflict = seedOpenConflict({ ident: APPLE_IDENT });
+
+      const result = service.applyResolution(conflict.id, {
+        perFieldChoices: { first_name: 'local', last_name: 'remote' },
+      });
+
+      expect(result.outcome).toBe('resolved');
+      expect(result.appliedFields.sort()).toEqual(['first_name', 'last_name']);
+
+      // The local choice lands on the mapped ENTITY's manual record...
+      const manualRecord = sourceRecordRepo.getByConnectorRemoteId(
+        'manual',
+        'e1'
+      )!;
+      expect(manualRecord.entityId).toBe('e1');
+      expect(manualRecord.payload).toMatchObject({ first_name: 'Dave' });
+
+      // ...and the remote choice merges onto the EXISTING apple record,
+      // still keyed by the Apple ident, still owned by the same entity.
+      const appleRecord = sourceRecordRepo.getByConnectorRemoteId(
+        'apple',
+        APPLE_IDENT
+      )!;
+      expect(appleRecord.entityId).toBe('e1');
+      expect(appleRecord.payload).toMatchObject({
+        first_name: 'David',
+        last_name: 'Matthews',
+      });
+
+      // Provenance observations target the KG entity, not the Apple ident.
+      const observations = rawDb
+        .prepare(`SELECT * FROM observations WHERE entity_id = 'e1'`)
+        .all() as any[];
+      expect(observations).toHaveLength(2);
+
+      // The base-snapshot advance still keys on the ENGINE ident (the
+      // sync_status table is (source, ident)-keyed, ident = remote id).
+      expect(statusRepo.getOne('apple:default', APPLE_IDENT)).toBeDefined();
+    });
+
+    it('still throws the typed not-found error for an ident that neither maps via the raw layer nor names an entity', () => {
+      const conflict = seedOpenConflict({ ident: 'ABContact:never-mapped' });
+
+      expect(() =>
+        service.applyResolution(conflict.id, {
+          perFieldChoices: { first_name: 'local' },
+        })
+      ).toThrow(ConflictTargetEntityNotFoundError);
+
+      const row = conflictRepo.getById(conflict.id)!;
+      expect(row.status).toBe('open');
+    });
+
+    it('falls back to treating the ident as the entity id for legacy conflicts (pre-cutover rows)', () => {
+      // No contact_source_records mapping exists, but 'e1' IS an entity id.
+      const conflict = seedOpenConflict({ ident: 'e1' });
+
+      const result = service.applyResolution(conflict.id, {
+        perFieldChoices: { first_name: 'local' },
+      });
+
+      expect(result.outcome).toBe('resolved');
+      expect(
+        sourceRecordRepo.getByConnectorRemoteId('manual', 'e1')!.entityId
+      ).toBe('e1');
+    });
+  });
+
   describe('review finding #3 -- transactional resolution', () => {
     it('rolls back an already-written source record when a later provenance write fails', () => {
       const conflict = seedOpenConflict();

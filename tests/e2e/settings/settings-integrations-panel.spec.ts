@@ -3,7 +3,7 @@
  * Covers IntegrationsPanel, IntegrationCard, and LinkedInExtensionCard render assertions.
  * Tags: @regression @settings @integrations
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage } from '../pages';
 
 test.describe('Settings Integrations Panel @regression @settings @integrations', () => {

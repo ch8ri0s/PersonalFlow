@@ -6,6 +6,7 @@
 import { test, expect } from '../fixtures/electron-app.fixture';
 import type { Page } from '@playwright/test';
 import { ContactsListPage, ContactDetailPage } from '../pages';
+import { submitMultiStepModal } from '../helpers';
 
 const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
@@ -38,24 +39,7 @@ async function createAndNavigateToContact(mainWindow: Page): Promise<{
   await modal.locator('#firstName').first().fill(firstName);
   await modal.locator('#lastName').first().fill(lastName);
 
-  for (let step = 0; step < 5; step++) {
-    const isModalVisible = await modal.isVisible().catch(() => false);
-    if (!isModalVisible) break;
-    const btn = modal
-      .locator(
-        'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")'
-      )
-      .first();
-    const isVisible = await btn.isVisible().catch(() => false);
-    if (isVisible) {
-      await btn.click();
-      await mainWindow.waitForTimeout(1000);
-    } else {
-      break;
-    }
-  }
-  await expect(modal).not.toBeVisible({ timeout: 15000 });
-  await mainWindow.waitForTimeout(500);
+  await submitMultiStepModal(mainWindow, modal);
 
   // Navigate to the contact
   await contactsPage.clickContact(`${firstName} ${lastName}`);

@@ -12,12 +12,14 @@
  * state becomes the new base -- otherwise the next run re-detects
  * both-changed-different and re-opens the conflict (infinite loop).
  *
- * Entity-id note (Open Question 1): Story 53.5 (the KG-backed `LocalStore`
- * that ties a sync `ident` to a concrete contact entity) has not landed yet.
- * Until then this service treats `conflict.ident` as the target entity id --
- * the natural reading of `LocalStore`'s contract (Story 53.1), where `ident`
- * is "the cross-side identity key both sides agree on". Revisit this mapping
- * when 53.5 lands a real translation layer.
+ * Entity-id note (Open Question 1, revisited post-53.5/53.6): the `ident`
+ * the engine records for a connector-backed source is the connector's REMOTE
+ * id (e.g. the Apple per-container `CNContact.identifier`), not a KG
+ * `entities.id`. `resolveTargetEntityId` translates it through the 52.1 raw
+ * layer -- `(connector, remote_id) -> entity_id` on `contact_source_records`
+ * -- source-agnostically (an Outlook connector has the same shape), falling
+ * back to treating `ident` as the entity id directly for legacy rows where it
+ * WAS the entity id.
  *
  * Transactional note (review finding #3): the read-conflict / write-local /
  * write-remote / advance-base-snapshot / mark-resolved / write-provenance
@@ -162,9 +164,12 @@ export class ConflictResolutionService {
       return { outcome: 'already_resolved', appliedFields: [] };
     }
 
-    const entityId = conflict.ident;
+    const entityId = this.resolveTargetEntityId(
+      conflict.source,
+      conflict.ident
+    );
 
-    // Review finding #5: verify `ident` names a live entity before writing
+    // Review finding #5: verify the resolved target names a live entity before writing
     // through it -- otherwise the source-record/observation FK constraint
     // fails with a raw, hard-to-diagnose SQLite error further down.
     const entityRow = this.deps.db
@@ -262,6 +267,35 @@ export class ConflictResolutionService {
     });
 
     return { outcome: 'resolved', appliedFields };
+  }
+
+  /**
+   * Translate a conflict's `ident` to the KG `entities.id` its writes must
+   * target. Post-Epic-53 the engine records the connector's REMOTE id as the
+   * ident (e.g. the Apple per-container CNContact identifier), so the 52.1
+   * raw layer's `(connector, remote_id) -> entity_id` mapping is consulted
+   * first; when no source record maps it (legacy conflicts recorded before
+   * the connector cutover, where the ident WAS the entity id), the ident is
+   * used as the entity id directly. An unmapped source (no `SourceConnector`
+   * for it yet) simply skips the lookup -- rejecting here would break
+   * purely-local resolutions that never need the connector mapping (review
+   * finding #4's lazy-mapping semantics).
+   */
+  private resolveTargetEntityId(source: string, ident: string): string {
+    let connector: SourceConnector | null = null;
+    try {
+      connector = mapSyncSourceToConnector(source);
+    } catch (error) {
+      if (!(error instanceof UnmappedSyncSourceError)) throw error;
+    }
+    if (connector) {
+      const record = this.deps.sourceRecordRepo.getByConnectorRemoteId(
+        connector,
+        ident
+      );
+      if (record) return record.entityId;
+    }
+    return ident;
   }
 
   /**

@@ -17,6 +17,8 @@ import Database from 'better-sqlite3';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 import type { EntityService } from '../../../../../src/services/kg/EntityService.types';
 import { MockAppleChangeHistoryBridge } from '../../../../../src/plugins/apple-contacts/native/MockAppleChangeHistoryBridge';
+import type { AppleChangeHistoryBridge } from '../../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge.types';
+import { AppleChangeHistoryTokenError } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import { AppleContactsAutoSyncScheduler } from '../../../../../src/plugins/apple-contacts/services/AppleContactsAutoSyncScheduler';
 import type { AppleContactWritePort } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncConnector';
 import type { AppleSyncTokenSettingsPort } from '../../../../../src/plugins/apple-contacts/sync/AppleSyncTokenStore';
@@ -198,6 +200,133 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     await runAppleSyncOnce(composition);
 
     expect(await composition.tokenStore.load()).toBe('token-v1');
+  });
+
+  it('wires per-item status commits through db.withTransaction (SyncEngine AC8, hardening B5)', async () => {
+    const txSpy = vi.spyOn(db, 'withTransaction');
+    const bridge = new MockAppleChangeHistoryBridge();
+    bridge.change({ type: 'add', contact_id: 'c1', contact: {} });
+
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge,
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+    });
+    const summary = await runAppleSyncOnce(composition);
+
+    expect(summary.applied).toBe(1);
+    // Without the composition wiring the engine's default pass-through
+    // runner never touches db.withTransaction at all.
+    expect(txSpy).toHaveBeenCalled();
+  });
+
+  it('clears the PERSISTED token on change-history expiry so a restart cannot replay the stale cursor (hardening B4)', async () => {
+    const bridge = new MockAppleChangeHistoryBridge();
+    bridge.change({ type: 'add', contact_id: 'c1', contact: {} });
+    bridge.finalToken('tok-1');
+
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge,
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+    });
+    await runAppleSyncOnce(composition);
+    expect(await composition.tokenStore.load()).toBe('tok-1');
+
+    bridge.expireToken('change-history-expired');
+    await expect(runAppleSyncOnce(composition)).rejects.toThrow(
+      AppleChangeHistoryTokenError
+    );
+
+    // Pre-fix only the connector's in-memory cursor was cleared; the
+    // persisted token survived and replayed one guaranteed-failing run
+    // after a process restart.
+    expect(await composition.tokenStore.load()).toBeUndefined();
+  });
+
+  it('a null-contact fetch miss fails the item, holds the token, and never tombstones the source record (hardening B3)', async () => {
+    let call = 0;
+    const stub = {
+      async getChanges() {
+        call += 1;
+        if (call === 1) {
+          return {
+            events: [
+              {
+                type: 'dropEverything',
+                contact_id: null,
+                contact: null,
+                container_id: null,
+              },
+              {
+                type: 'add',
+                contact_id: 'c1',
+                contact: {
+                  id: 'c1',
+                  first_name: 'Ann',
+                  methods: [],
+                  addresses: [],
+                },
+                container_id: null,
+              },
+            ],
+            new_token: 'tok-1',
+          };
+        }
+        // Second run: the same contact's add/update arrives but the
+        // Swift-side contact fetch transiently missed (contact: null).
+        return {
+          events: [
+            {
+              type: 'update',
+              contact_id: 'c1',
+              contact: null,
+              container_id: null,
+            },
+          ],
+          new_token: 'tok-2',
+        };
+      },
+      on() {
+        return stub;
+      },
+      off() {
+        return stub;
+      },
+    };
+    const bridge = stub as unknown as AppleChangeHistoryBridge;
+
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge,
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+    });
+
+    const first = await runAppleSyncOnce(composition);
+    expect(first.applied).toBe(1);
+    expect(await composition.tokenStore.load()).toBe('tok-1');
+
+    const second = await runAppleSyncOnce(composition);
+    expect(second.failed).toBe(1);
+    expect(second.applied).toBe(0);
+    expect(second.failures[0]).toMatchObject({ ident: 'c1' });
+    // Token NOT advanced -- the item redelivers and retries next run.
+    expect(second.newToken).toBeUndefined();
+    expect(await composition.tokenStore.load()).toBe('tok-1');
+    // The live source record was NOT tombstoned (pre-fix it was).
+    const rows = rawDb
+      .prepare(
+        "SELECT provenance FROM contact_source_records WHERE connector = 'apple'"
+      )
+      .all() as any[];
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0].provenance).deleted).toBeUndefined();
   });
 
   it('wireChangeNotificationTrigger connects the bridge "changed" ping to scheduler.triggerSyncNow()', async () => {

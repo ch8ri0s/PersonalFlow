@@ -9,7 +9,15 @@ vi.mock('@modelcontextprotocol/sdk/server/mcp.js', () => ({
 }));
 
 import { registerLinkContacts } from '../../../../../../src/mcp/plugins/relationships/tools/linkContacts';
-import type { ServiceContainer } from '../../../../../../src/mcp/types';
+import type {
+  ServiceContainer,
+  ToolGate,
+} from '../../../../../../src/mcp/types';
+
+const allow_gate: ToolGate = {
+  allows: () => true,
+  check: async () => true,
+};
 
 describe('link-contacts tool', () => {
   let mock_server: any;
@@ -37,7 +45,11 @@ describe('link-contacts tool', () => {
         createRelation: vi.fn(),
       } as any,
     };
-    registerLinkContacts(mock_server, mock_services as ServiceContainer);
+    registerLinkContacts(
+      mock_server,
+      mock_services as ServiceContainer,
+      allow_gate
+    );
   });
 
   it('creates a typed relation between two contacts', async () => {

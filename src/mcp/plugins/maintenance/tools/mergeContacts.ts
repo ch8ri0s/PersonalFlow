@@ -7,6 +7,8 @@
 import * as z from 'zod/v4';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServiceContainer } from '../../../types';
+import { checkGate } from '../../../consent';
+import type { ToolGate } from '../../../consent';
 import { textResponse, errorResponse } from '../../../utils';
 
 const inputSchema = {
@@ -110,7 +112,8 @@ async function executeMerge(
 
 export function registerMergeContacts(
   server: McpServer,
-  services: ServiceContainer
+  services: ServiceContainer,
+  gate: ToolGate
 ): void {
   server.registerTool(
     'merge-contacts',
@@ -122,6 +125,9 @@ export function registerMergeContacts(
     },
     async (args) => {
       try {
+        const denied = await checkGate(gate, 'write');
+        if (denied) return denied;
+
         const { winner_id, loser_id, preview = false } = args;
 
         if (preview) {

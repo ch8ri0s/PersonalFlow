@@ -1,18 +1,21 @@
 /**
  * Duplicates Page Tests
- * Verifies the duplicates page renders correctly with tab navigation.
+ * Verifies the duplicates page renders correctly with tab navigation and
+ * an empty state on a fresh (no-duplicate) database.
+ *
+ * Consolidation note: six page-shell checks plus the three empty-state
+ * merge-workflow checks (from the former merge-workflow.spec.ts) all
+ * exercised the SAME empty-DB duplicates page and previously launched
+ * Electron nine times. They are read-only, so we run them in ONE launch
+ * with `expect.soft` sub-checks — a failure still reports every failing
+ * probe. The actual merge-execute path (which needs seeded pairs) is
+ * covered by duplicate-detection-and-merge / merge-field-conflict /
+ * merge-undo, not here.
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { DuplicatesPage } from '../pages';
 
 test.describe('Duplicates Page @regression @duplicates', () => {
-  let duplicatesPage: DuplicatesPage;
-
-  test.beforeEach(async ({ mainWindow }) => {
-    duplicatesPage = new DuplicatesPage(mainWindow);
-    await duplicatesPage.navigate();
-  });
-
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
     consoleMonitor.assertNoErrors([
       /DevTools/,
@@ -22,58 +25,43 @@ test.describe('Duplicates Page @regression @duplicates', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should display the duplicates page', async () => {
-    await duplicatesPage.assertLoaded();
-    await expect(duplicatesPage.container).toBeVisible();
-  });
-
-  test('should show duplicates tab and history tab', async () => {
-    await expect(duplicatesPage.duplicatesTab).toBeVisible();
-    await expect(duplicatesPage.historyTab).toBeVisible();
-  });
-
-  test('should switch between tabs', async () => {
-    // Click history tab
-    await duplicatesPage.clickHistoryTab();
-    await expect(duplicatesPage.historyContent).toBeVisible();
-
-    // Click duplicates tab
-    await duplicatesPage.clickDuplicatesTab();
-    await expect(duplicatesPage.duplicatesContent).toBeVisible();
-  });
-
-  test('should show content in duplicates tab', async () => {
-    await duplicatesPage.clickDuplicatesTab();
-    await expect(duplicatesPage.duplicatesContent).toBeVisible();
-    // Content area should not be empty — it should show either duplicates or an empty state
-    await expect(duplicatesPage.duplicatesContent).not.toBeEmpty();
-  });
-
-  test('should show content in history tab', async () => {
-    await duplicatesPage.clickHistoryTab();
-    await expect(duplicatesPage.historyContent).toBeVisible();
-    // Content area should not be empty — it should show either history or an empty state
-    await expect(duplicatesPage.historyContent).not.toBeEmpty();
-  });
-
-  test('should display empty state when no duplicates exist', async ({
+  test('should render page shell, tabs, content, and empty state on a fresh DB', async ({
     mainWindow,
   }) => {
+    const duplicatesPage = new DuplicatesPage(mainWindow);
+    await duplicatesPage.navigate();
+    await duplicatesPage.assertLoaded();
+
+    // ── Page shell + tabs present ───────────────────────────────────
+    await expect.soft(duplicatesPage.container).toBeVisible();
+    await expect.soft(duplicatesPage.duplicatesTab).toBeVisible();
+    await expect.soft(duplicatesPage.historyTab).toBeVisible();
+
+    // ── History tab renders non-empty content ───────────────────────
+    // (Also covers merge-workflow's "show merge history" check: history
+    // renders on a fresh DB, empty state or otherwise.)
+    await duplicatesPage.clickHistoryTab();
+    await expect.soft(duplicatesPage.historyContent).toBeVisible();
+    await expect.soft(duplicatesPage.historyContent).not.toBeEmpty();
+
+    // ── Duplicates tab renders non-empty content ────────────────────
     await duplicatesPage.clickDuplicatesTab();
-    // In a fresh test environment, there should be no duplicates detected.
-    // Look for an empty state indicator (text or illustration).
+    await expect.soft(duplicatesPage.duplicatesContent).toBeVisible();
+    await expect.soft(duplicatesPage.duplicatesContent).not.toBeEmpty();
+
+    // ── Empty state (fresh DB has no detected duplicates) ───────────
     const emptyState = mainWindow
       .locator(
         '[data-testid="duplicates-empty-state"], [data-testid="duplicates-tab-content"] :text-matches("no duplicate|no result|empty", "i")'
       )
       .first();
-    // If no empty state indicator exists, at least verify the tab content is visible
     const hasEmptyState = await emptyState.isVisible().catch(() => false);
     if (hasEmptyState) {
-      await expect(emptyState).toBeVisible();
+      await expect.soft(emptyState).toBeVisible();
     } else {
-      // The tab content itself should still be visible even without an explicit empty state
-      await expect(duplicatesPage.duplicatesContent).toBeVisible();
+      // No explicit empty-state indicator — the tab content itself must
+      // still be visible.
+      await expect.soft(duplicatesPage.duplicatesContent).toBeVisible();
     }
   });
 });

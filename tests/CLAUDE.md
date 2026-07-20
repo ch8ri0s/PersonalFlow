@@ -12,7 +12,7 @@ Routing rule: integration `.ts` files → `node-db`; `.tsx` → `happy-dom`. Put
 
 ## ⚠️ CI split — the trap
 
-- PR gate = `test:ci:unit`, which **excludes `tests/integration/**`**. Integration tests run **nightly only** (`test:ci:full`). Green PR ≠ integration tests pass — run `npm run test:integration` locally when touching covered areas (especially dedup/merge).
+- PR gate = `test:ci:unit`, which **excludes `tests/integration/**`**. PRs also run "Integration (related, observe)" — integration tests *related* to the diff, **observe-only (warns, never blocks)**. The full suite runs **nightly** (`test:ci:full`). Green PR ≠ integration tests pass — run `npm run test:integration` locally when touching covered areas (especially dedup/merge).
 - `@visual` e2e tests are excluded from CI (baselines are local-macOS only); `test:e2e:ci` skips them.
 
 ## Gates a PR must clear

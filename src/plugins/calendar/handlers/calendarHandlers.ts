@@ -73,10 +73,13 @@ export function registerCalendarHandlers(
    * fields the renderer reads; the rest are retained for wire-compat.
    */
   const buildStatus = async (): Promise<CalendarStatusData> => {
+    // Real auto-sync state: the scheduler runs iff auto-sync is enabled
+    // (default-on, explicit-false opt-out) — not a hardcoded false.
+    const calendarSyncEnabled = services.scheduler?.isRunning() ?? false;
     if (!services.coordinator) {
       return {
         connected: false,
-        calendarSyncEnabled: false,
+        calendarSyncEnabled,
         reason: 'Calendar service not available',
       };
     }
@@ -84,13 +87,13 @@ export function registerCalendarHandlers(
     if (!probe.connected || !probe.account) {
       return {
         connected: false,
-        calendarSyncEnabled: false,
+        calendarSyncEnabled,
         reason: 'No connected calendar account',
       };
     }
     return {
       connected: true,
-      calendarSyncEnabled: false,
+      calendarSyncEnabled,
       integration_id: probe.account.accountId,
       lastSyncAt: probe.lastSyncAt,
     };
@@ -171,6 +174,16 @@ export function registerCalendarHandlers(
         return { success: false, error: 'Calendar service not available' };
       }
       const totals = await services.coordinator.syncAllConnected();
+      // Mutations must broadcast: invalidate the renderer's contact cache so
+      // meeting_count / last_interaction_date refresh after a manual sync.
+      // Payload mirrors the scheduler-path broadcast in ../index.ts exactly.
+      if (totals.synced > 0 && services.broadcastKgChange) {
+        await services.broadcastKgChange({
+          entityType: 'contact',
+          operation: 'updated',
+          entityId: 'calendar-sync',
+        });
+      }
       return { success: true, data: totals };
     },
   });

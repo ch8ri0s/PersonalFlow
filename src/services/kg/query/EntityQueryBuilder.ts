@@ -13,6 +13,7 @@ import { DatabaseService as BaseServiceDB } from '../../BaseService';
 import type { ServiceResult } from '../../../utils/ServiceResultBuilder';
 import type { IDatabaseAccess } from '../../../types/IDatabaseAccess';
 import { safeExecute } from '../../../utils/modernErrorHandling';
+import { logger } from '../../../utils/logger';
 import { stalenessCutoffIso } from '../staleness/stalenessConstants';
 import type {
   Entity,
@@ -53,6 +54,11 @@ export class EntityQueryBuilder extends BaseServiceDB {
     'source',
     'provider',
     'status',
+    // Calendar sync — Meeting entities store these camelCase (meetingEntity.ts);
+    // findExistingMeeting dedups on the pair. Absent here, the filter was
+    // silently dropped and every synced event matched the first Meeting row.
+    'externalId',
+    'calendarAccountId',
   ]);
 
   private readonly ALLOWED_ORDER_COLUMNS = new Set([
@@ -191,7 +197,14 @@ export class EntityQueryBuilder extends BaseServiceDB {
 
     if (filters.properties) {
       for (const [key, value] of Object.entries(filters.properties)) {
-        if (!this.validateJsonPath(key)) continue;
+        if (!this.validateJsonPath(key)) {
+          // A dropped filter widens the result set — callers relying on it
+          // (e.g. calendar meeting dedup) would silently match wrong rows.
+          logger.warn(
+            `EntityQueryBuilder: property filter '${key}' not in ALLOWED_JSON_PATHS — ignored`
+          );
+          continue;
+        }
 
         if (value === null) {
           conditions.push(`json_extract(properties, '$.${key}') IS NULL`);

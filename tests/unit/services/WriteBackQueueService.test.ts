@@ -7,6 +7,7 @@ import type {
   WriteBackQueueStats,
 } from '../../../src/plugins/apple-contacts/repositories/WriteBackQueueRepository';
 import type { AppleSyncStateRepository } from '../../../src/plugins/apple-contacts/repositories/AppleSyncStateRepository';
+import type { ContactSourceRecordRepository } from '../../../src/repositories/ContactSourceRecordRepository';
 import type { SyncState } from '../../../src/types/sync';
 
 // Mock logger
@@ -198,6 +199,65 @@ describe('WriteBackQueueService', () => {
     it('should use custom maxRetries', async () => {
       await service.retryFailed(5);
       expect(mockWriteBackRepo.retryFailed).toHaveBeenCalledWith(5);
+    });
+  });
+
+  describe('hasAppleSyncRecord', () => {
+    it('returns true when a live engine source record exists for the apple connector', async () => {
+      const sourceRecordRepo = {
+        getByEntity: vi
+          .fn()
+          .mockReturnValue([
+            { connector: 'apple', remoteId: 'APPLE-1', provenance: {} },
+          ]),
+      } as unknown as ContactSourceRecordRepository;
+      const svc = new WriteBackQueueService(
+        mockWriteBackRepo,
+        mockSyncStateRepo,
+        sourceRecordRepo
+      );
+
+      await expect(svc.hasAppleSyncRecord('contact-1')).resolves.toBe(true);
+    });
+
+    it('returns false when the only source record is tombstoned and no legacy sync state exists', async () => {
+      const sourceRecordRepo = {
+        getByEntity: vi.fn().mockReturnValue([
+          {
+            connector: 'apple',
+            remoteId: 'APPLE-1',
+            provenance: { deleted: true },
+          },
+        ]),
+      } as unknown as ContactSourceRecordRepository;
+      const svc = new WriteBackQueueService(
+        mockWriteBackRepo,
+        mockSyncStateRepo,
+        sourceRecordRepo
+      );
+
+      await expect(svc.hasAppleSyncRecord('contact-1')).resolves.toBe(false);
+    });
+
+    it('falls back to the legacy sync state when no source record exists', async () => {
+      vi.mocked(mockSyncStateRepo.findByContactId).mockResolvedValue(
+        makeSyncState()
+      );
+      const svc = new WriteBackQueueService(
+        mockWriteBackRepo,
+        mockSyncStateRepo
+      );
+
+      await expect(svc.hasAppleSyncRecord('contact-1')).resolves.toBe(true);
+    });
+
+    it('returns false when neither a source record nor a legacy sync state exists', async () => {
+      const svc = new WriteBackQueueService(
+        mockWriteBackRepo,
+        mockSyncStateRepo
+      );
+
+      await expect(svc.hasAppleSyncRecord('contact-1')).resolves.toBe(false);
     });
   });
 

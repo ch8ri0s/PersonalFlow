@@ -102,6 +102,16 @@ export class WriteBackQueueService {
   }
 
   /**
+   * Whether this contact has ever been synced from Apple Contacts (engine
+   * source record or legacy sync state) -- used by the write-back trigger to
+   * skip contacts write-back doesn't apply to, without duplicating
+   * {@link resolveAppleIdentifier}'s lookup logic.
+   */
+  async hasAppleSyncRecord(contactId: string): Promise<boolean> {
+    return (await this.resolveAppleIdentifier(contactId)) !== undefined;
+  }
+
+  /**
    * Dequeue a batch of pending entries for processing
    */
   async dequeue(batchSize: number = 10): Promise<WriteBackEntry[]> {

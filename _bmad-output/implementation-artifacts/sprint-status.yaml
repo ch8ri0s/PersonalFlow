@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-14 # Epic 56 done — 3 whole-epic review rounds; the pass-2 HIGH asOf/valid_to completion lands via PR #645 (closes a reproduced backfill regression)
+last_updated: 2026-07-19 # Epic 53 reopened with story 53.7 (full Apple sync completion) from the 2026-07-18 sync-stack audit; Epic 54 unchanged (still gated behind 53.7's engine quarantine)
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -497,15 +497,16 @@ development_status:
   52-7-corpus-migration-and-historical-dedup-sweep: done
   epic-52-retrospective: optional
 
-  # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (6 stories)
-  epic-53: done # all 6 stories implemented, reviewed, merged to dev via PR #637; retrospective 2026-07-14
+  # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (7 stories)
+  epic-53: in-progress # reopened 2026-07-19 — audit (PR #669 / framework-verification doc §4) found write-back, policy sink, and change-watch wired dead; 53.7 completes them before Epic 54 starts
   53-1-two-way-sync-engine-with-base-snapshot-status-db: done
   53-2-conflicts-as-first-class-data: done
   53-3-provider-contract-fixtures-engine-proven-against-both-shapes: done
   53-4-cnchangehistory-native-addon: done
   53-5-apple-connector-on-the-engine-o-changes-sync: done
   53-6-retire-the-applescript-scan-cutover-and-state-migration: done
-  epic-53-retrospective: done
+  53-7-full-apple-sync: ready-for-dev # bidirectional completion: engine-routed write-back, live change watch, policy-driven conflicts, poison-item quarantine (core, sanctioned)
+  epic-53-retrospective: done # for 53.1–53.6; re-run optional after 53.7
 
   # Epic 54: Outlook Contacts Sync (4 stories)
   epic-54: in-progress

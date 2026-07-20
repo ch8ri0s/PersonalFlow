@@ -187,21 +187,15 @@ describe('uiStore - viewMode', () => {
   // openGraphSearch / closeGraphSearch
   // ---------------------------------------------------------------------------
 
-  describe('openGraphSearch', () => {
-    it('should set searchOverlayOpen to true', () => {
+  describe('openGraphSearch / closeGraphSearch', () => {
+    it('opens, closes (idempotently), and reopens the search overlay', () => {
       useUIStore.getState().openGraphSearch();
       expect(getGraphMode().searchOverlayOpen).toBe(true);
-    });
-  });
 
-  describe('closeGraphSearch', () => {
-    it('should set searchOverlayOpen to false', () => {
-      useUIStore.getState().openGraphSearch();
       useUIStore.getState().closeGraphSearch();
       expect(getGraphMode().searchOverlayOpen).toBe(false);
-    });
 
-    it('should be idempotent when already closed', () => {
+      // idempotent when already closed
       useUIStore.getState().closeGraphSearch();
       expect(getGraphMode().searchOverlayOpen).toBe(false);
     });
@@ -212,13 +206,10 @@ describe('uiStore - viewMode', () => {
   // ---------------------------------------------------------------------------
 
   describe('toggleGraphFilter', () => {
-    it('should open the filter panel when closed', () => {
+    it('flips filterPanelOpen on then off', () => {
       useUIStore.getState().toggleGraphFilter();
       expect(getGraphMode().filterPanelOpen).toBe(true);
-    });
 
-    it('should close the filter panel when open', () => {
-      useUIStore.getState().toggleGraphFilter();
       useUIStore.getState().toggleGraphFilter();
       expect(getGraphMode().filterPanelOpen).toBe(false);
     });

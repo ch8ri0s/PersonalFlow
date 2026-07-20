@@ -82,6 +82,10 @@ export default defineConfig({
         'dist/**',
         'coverage/**',
         'build/**',
+        // Dev tooling -- not product code, drags coverage down
+        'src/database/scripts/**',
+        'src/scripts/**',
+        'src/database/seeds/**',
       ],
       // Coverage thresholds are only enforced in CI (full test suite).
       // Partial test runs would fail because untested files show 0%.
@@ -145,6 +149,11 @@ export default defineConfig({
           isolate: true,
           fileParallelism: true,
           maxWorkers: 4,
+          // Every project needs a UNIQUE groupOrder: vitest refuses to run
+          // projects with different maxWorkers in the same execution group,
+          // which broke every full-config run (test:ci:full — the nightly)
+          // while path-filtered PR commands never triggered it.
+          sequence: { groupOrder: 0 },
           include: [
             'tests/unit/services/**/*.{test,spec}.{js,ts}',
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
@@ -188,10 +197,15 @@ export default defineConfig({
           environment: 'node',
           globals: true,
           setupFiles: ['./tests/setup/vitest.setup.node.ts'],
-          // Sequential: real SQLite databases, shared state possible
-          isolate: true,
+          // Sequential: real SQLite databases, shared state possible.
+          // isolate:false — each file still gets its own TestDatabase
+          // instance, so per-file DB state stays isolated; this only
+          // collapses the per-file fork/module-reimport cost.
+          isolate: false,
           fileParallelism: false,
           maxWorkers: 1,
+          // Unique groupOrder (see the node project) — runs after unit lanes.
+          sequence: { groupOrder: 2 },
           include: [
             'tests/integration/**/*.{test,spec}.{js,ts}',
             'tests/performance/**/*.perf.test.{js,ts}',
@@ -199,6 +213,34 @@ export default defineConfig({
           exclude: [
             // React component integration tests go to happy-dom project
             'tests/integration/**/*.{test,spec}.{jsx,tsx}',
+            // These two files both vi.mock() the same gmailApiClient module
+            // path with different factories. Under isolate:false the module
+            // registry is shared across files in the worker, so the second
+            // file's factory doesn't cleanly re-intercept the module and its
+            // fetchMessageList/fetchBatchMetadata call-tracking goes stale —
+            // see node-db-isolated below.
+            'tests/integration/gmail/onboarding-quick-scan.test.ts',
+            'tests/integration/gmail/ClassifierPerformance.test.ts',
+          ],
+        },
+      },
+      // Small carve-out for node-db files whose vi.mock() factories collide
+      // under isolate:false (shared module registry across files in the
+      // worker). Kept isolated so each file gets its own module graph.
+      {
+        test: {
+          name: 'node-db-isolated',
+          environment: 'node',
+          globals: true,
+          setupFiles: ['./tests/setup/vitest.setup.node.ts'],
+          isolate: true,
+          fileParallelism: false,
+          maxWorkers: 1,
+          // Unique groupOrder (see the node project) — runs last.
+          sequence: { groupOrder: 3 },
+          include: [
+            'tests/integration/gmail/onboarding-quick-scan.test.ts',
+            'tests/integration/gmail/ClassifierPerformance.test.ts',
           ],
         },
       },
@@ -223,6 +265,12 @@ export default defineConfig({
             'src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}',
             // Only include React component integration tests (.tsx/.jsx)
             'tests/integration/**/*.{test,spec}.{jsx,tsx}',
+            // React-hook/component perf suites (.perf.test.{jsx,tsx}) — the
+            // node-db perf glob only matches .{js,ts} and runs in the node
+            // environment, which is wrong for a renderer hook. Collect the
+            // .tsx perf files here so `test:perf` / full runs still exercise
+            // them under happy-dom.
+            'tests/performance/**/*.perf.test.{jsx,tsx}',
           ],
           exclude: [
             // Graph component tests have unresolvable imports (React JSX transform not configured for happy-dom project)

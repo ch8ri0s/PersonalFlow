@@ -6,7 +6,7 @@
  * page navigation. Cloud switch must show a confirmation dialog when consent
  * has not yet been granted.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 import { SettingsPage, SidebarPage } from '../pages';
 
 const PANEL = 'ai-providers-panel';

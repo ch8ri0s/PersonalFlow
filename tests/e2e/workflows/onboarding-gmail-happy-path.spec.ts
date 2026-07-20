@@ -26,7 +26,7 @@
  * Validates AC1 + AC4 (Story 5.12 — lite scan invocation), the renderer-side
  * counter wiring fixed in PR #262, and the end-to-end Welcome-path UX.
  */
-import { test, expect } from '../fixtures/electron-app.fixture';
+import { test, expect } from '../fixtures/fresh-electron-app.fixture';
 
 test.describe('Onboarding Gmail happy path with 100-email mock @regression @workflows @onboarding @gmail', () => {
   test('Welcome → Gmail → discovery (100 emails / 50 senders) → summary', async ({

@@ -35,6 +35,7 @@ import {
 } from './AppleLocalStore';
 import {
   AppleSyncConnector,
+  AppleChangeHistoryTokenError,
   type AppleContactWritePort,
 } from './AppleSyncConnector';
 import {
@@ -279,7 +280,18 @@ export async function composeAppleSyncEngine(
       return !!record && !isAppleSourceRecordTombstoned(record);
     }
   );
-  const engine = new SyncEngine({ statusRepo, localStore, sink });
+  const engine = new SyncEngine({
+    statusRepo,
+    localStore,
+    sink,
+    // AC8: per-item status commits run inside a REAL transaction in
+    // production -- the engine's documented wiring (`SyncEngine.ts`,
+    // `SyncEngineDeps.withTransaction`); without it the default pass-through
+    // runner left every status upsert non-transactional. The engine only ever
+    // passes SYNCHRONOUS callbacks to this runner (`SyncEngine.commit`), so
+    // `IDatabaseAccess.withTransaction`'s sync-callback contract holds.
+    withTransaction: <T>(fn: () => T): T => deps.db.withTransaction(fn),
+  });
 
   return { engine, connector, tokenStore };
 }
@@ -295,7 +307,20 @@ export async function composeAppleSyncEngine(
 export async function runAppleSyncOnce(
   composition: AppleSyncEngineComposition
 ): Promise<SyncRunSummary> {
-  const summary = await composition.engine.run(composition.connector);
+  let summary: SyncRunSummary;
+  try {
+    summary = await composition.engine.run(composition.connector);
+  } catch (error) {
+    // change-history-expired / invalid-anchor: the connector already cleared
+    // its IN-MEMORY cursor (`AppleSyncConnector.listChanges`), but the
+    // PERSISTED token must be invalidated too -- otherwise a process restart
+    // reseeds the connector with the stale token and replays one
+    // guaranteed-failing run before recovering.
+    if (error instanceof AppleChangeHistoryTokenError) {
+      await composition.tokenStore.clear();
+    }
+    throw error;
+  }
   if (summary.newToken !== undefined) {
     await composition.tokenStore.save(summary.newToken);
     composition.connector.advanceToken(summary.newToken);

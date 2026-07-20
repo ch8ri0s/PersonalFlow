@@ -50,6 +50,7 @@ export function makeMockFactory(): MockFactoryKit {
     unregisterAll: vi.fn(),
     getMetrics: vi.fn(),
     resetMetrics: vi.fn(),
+    clearRateLimits: vi.fn(),
   } as unknown as IPCHandlerFactory;
 
   return { factory, registeredHandlers };

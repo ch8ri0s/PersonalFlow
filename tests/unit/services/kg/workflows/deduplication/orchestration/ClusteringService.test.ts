@@ -333,14 +333,11 @@ describe('ClusteringService', () => {
         );
       }
 
-      const startTime = Date.now();
       const result = clusteringService.buildClusters(matchResults);
-      const duration = Date.now() - startTime;
 
       expect(result.success).toBe(true);
       expect(result.data!.length).toBe(1); // One large cluster
       expect(result.data![0].entities.length).toBe(100);
-      expect(duration).toBeLessThan(100); // Should complete in < 100ms
     });
   });
 

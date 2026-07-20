@@ -154,6 +154,7 @@ vi.mock('../../../../src/utils/PlatformChecker', () => ({
 }));
 
 import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
+import { runAppleSyncOnce } from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
 function createMockElectronContext(
@@ -168,7 +169,7 @@ function createMockElectronContext(
     unregister: vi.fn(),
   };
   return {
-    entityService: {} as any,
+    entityService: { onEntityEvent: vi.fn() } as any,
     relationshipService: {} as any,
     searchService: {} as any,
     transactionManager: {} as any,
@@ -389,6 +390,86 @@ describe('AppleContactsPlugin', () => {
       expect(plugin.writeBackQueueService).toBeNull();
       expect(plugin.conflictDetectionService).toBeNull();
       expect(plugin.autoSyncScheduler).toBeNull();
+    });
+  });
+
+  describe('kg:change broadcast after an engine sync run (hardening B2)', () => {
+    // Project rule: mutations must broadcast. The engine sync writes contacts
+    // through AppleLocalStore (bypassing dataService.query), so a completed
+    // pass that applied changes must ping the renderer or open views stay
+    // stale until a manual refresh.
+    function setupDarwin(): void {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+    }
+
+    async function loadPluginCapturingScheduler(sendToRenderer: any): Promise<{
+      detectChanges: () => Promise<unknown>;
+    }> {
+      let capturedDeps: any = null;
+      mocks.schedulerImpl = (deps: any) => {
+        capturedDeps = deps;
+        return {
+          start: vi.fn().mockResolvedValue(undefined),
+          stop: vi.fn(),
+        };
+      };
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext({
+        electron: { sendToRenderer } as any,
+      });
+      await plugin.onLoad(ctx);
+      return {
+        detectChanges: () => capturedDeps.changeService.detectChanges(),
+      };
+    }
+
+    it('broadcasts kg:change when a sync pass applied > 0 changes', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+
+      vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+        applied: 2,
+        conflicts: 1,
+        skipped: 0,
+        failed: 0,
+        aborted: null,
+      } as any);
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: true, data: { total: 3 } });
+      expect(sendToRenderer).toHaveBeenCalledTimes(1);
+      expect(sendToRenderer).toHaveBeenCalledWith('kg:change', {
+        entityType: 'contact',
+        operation: 'updated',
+        entityId: 'apple-sync',
+      });
+    });
+
+    it('does not broadcast when the sync pass applied nothing', async () => {
+      setupDarwin();
+      const sendToRenderer = vi.fn().mockResolvedValue(undefined);
+      const { detectChanges } =
+        await loadPluginCapturingScheduler(sendToRenderer);
+
+      vi.mocked(runAppleSyncOnce).mockResolvedValueOnce({
+        applied: 0,
+        conflicts: 0,
+        skipped: 4,
+        failed: 0,
+        aborted: null,
+      } as any);
+
+      const result = await detectChanges();
+
+      expect(result).toEqual({ success: true, data: { total: 0 } });
+      expect(sendToRenderer).not.toHaveBeenCalled();
     });
   });
 

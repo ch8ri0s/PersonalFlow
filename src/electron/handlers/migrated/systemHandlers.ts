@@ -13,6 +13,19 @@ import { DatabaseEncryptionService } from '../../../services/database/security/D
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
 import { readStorageStats } from './storageStats';
+import { resetTestState } from './resetTestState';
+
+/**
+ * True only in an automated test run (unit/e2e) on an unpackaged build. Gates
+ * the destructive `kg:system:resetTestState` channel so it can never exist in a
+ * distributed build. Checked both at registration time and per call.
+ */
+function isTestEnvironment(): boolean {
+  const env = process.env.NODE_ENV;
+  const testEnv =
+    env === 'test' || env === 'e2e' || process.env.TESTING === 'true';
+  return testEnv && !app.isPackaged;
+}
 
 /**
  * Story 55.3: build the `queryEntities` FILTER arg for `kg:entity:getByType`.
@@ -372,6 +385,39 @@ export function registerSystemHandlers(
       }
     },
   });
+
+  // ===== TEST-ONLY: RESET APP STATE (E2E worker-scoped fixture) =====
+  // Wipes all KG data so a single long-lived Electron process can be reused
+  // across e2e tests instead of relaunching per test. Preserves the
+  // auto-provisioned `admin` User entity (and its onboarding-completed flag) so
+  // the renderer never falls back to the onboarding flow after a reset.
+  // Double-gated: registered only under NODE_ENV=test / TESTING=true on an
+  // unpackaged build, and the handler re-checks at call time.
+  if (isTestEnvironment()) {
+    factory.register({
+      channel: 'kg:system:resetTestState',
+      schema: undefined,
+      handler: async () => {
+        if (!isTestEnvironment()) {
+          return { success: false, error: 'resetTestState is test-only' };
+        }
+        if (!services.db) {
+          return { success: false, error: 'Database not available' };
+        }
+        try {
+          const data = resetTestState(services.db.db);
+          // A worker-scoped e2e app reuses one process across tests, so clear
+          // accumulated rate-limit counters too (a per-test relaunch used to).
+          factory.clearRateLimits();
+          return { success: true, data };
+        } catch (error: any) {
+          logger.error('kg:system:resetTestState error:', error);
+          return { success: false, error: error.message };
+        }
+      },
+    });
+    logger.info('🧪 Test-only handler kg:system:resetTestState registered');
+  }
 
   logger.info('✅ System handlers registered with factory pattern');
 }

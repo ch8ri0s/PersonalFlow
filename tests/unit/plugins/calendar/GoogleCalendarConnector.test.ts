@@ -174,6 +174,46 @@ describe('GoogleCalendarConnector', () => {
       }
     });
 
+    it('full pull never sends orderBy (it suppresses nextSyncToken) and asks for deleted events', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({ items: [], nextSyncToken: 'tok-next' })
+      );
+
+      await connector.pullEvents('acct-1', 'cal-primary', null);
+
+      const params = new URL(mockFetch.mock.calls[0][0] as string).searchParams;
+      // orderBy=startTime makes Google omit nextSyncToken from the response,
+      // which permanently disables incremental sync — it must never come back.
+      expect(params.has('orderBy')).toBe(false);
+      expect(params.get('showDeleted')).toBe('true');
+      expect(params.get('timeMin')).not.toBeNull();
+      expect(params.get('singleEvents')).toBe('true');
+    });
+
+    it('incremental pull sends neither orderBy nor timeMin alongside syncToken', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({ items: [], nextSyncToken: 'tok-after' })
+      );
+
+      await connector.pullEvents('acct-1', 'cal-primary', {
+        kind: 'google-sync-token',
+        token: 'tok-prev',
+      });
+
+      const params = new URL(mockFetch.mock.calls[0][0] as string).searchParams;
+      expect(params.get('syncToken')).toBe('tok-prev');
+      expect(params.has('orderBy')).toBe(false);
+      expect(params.has('timeMin')).toBe(false);
+    });
+
     it('incremental sync forwards syncToken in the URL', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
@@ -277,6 +317,26 @@ describe('GoogleCalendarConnector', () => {
       expect(result.events[0].isCancelled).toBe(true);
     });
 
+    it('maps a cancellation stub WITHOUT start/end to a cancelled event (not dropped)', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      // Google cancellation stubs carry only id + status — no start/end.
+      mockFetch.mockResolvedValueOnce(
+        jsonResponse({
+          items: [{ id: 'evt-stub', status: 'cancelled' }],
+          nextSyncToken: 'tok-x',
+        })
+      );
+
+      const result = await connector.pullEvents('acct-1', 'cal-primary', null);
+
+      expect(result.events).toHaveLength(1);
+      expect(result.events[0].externalId).toBe('evt-stub');
+      expect(result.events[0].isCancelled).toBe(true);
+    });
+
     it('maps all-day events (start.date) to isAllDay=true with date string', async () => {
       const connector = new GoogleCalendarConnector({
         oauthService: makeOAuthService('tok-abc'),
@@ -302,6 +362,44 @@ describe('GoogleCalendarConnector', () => {
       expect(result.events).toHaveLength(1);
       expect(result.events[0].isAllDay).toBe(true);
       expect(result.events[0].startAt).toBe('2026-05-01');
+    });
+
+    it('rejects on a transient network error instead of faking an empty success', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockRejectedValueOnce(new Error('ECONNRESET'));
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal-primary', {
+          kind: 'google-sync-token',
+          token: 'tok-valid',
+        })
+      ).rejects.toThrow('ECONNRESET');
+    });
+
+    it('rejects on a non-410 HTTP error', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+
+      mockFetch.mockResolvedValueOnce(errorResponse(500, 'Server Error'));
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal-primary', null)
+      ).rejects.toThrow('500');
+    });
+
+    it('rejects when no access token can be obtained', async () => {
+      const connector = new GoogleCalendarConnector({
+        oauthService: makeOAuthService(null),
+      });
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal-primary', null)
+      ).rejects.toThrow('no valid access token');
+      expect(mockFetch).not.toHaveBeenCalled();
     });
   });
 

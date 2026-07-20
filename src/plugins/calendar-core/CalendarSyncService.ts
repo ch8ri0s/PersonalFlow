@@ -173,14 +173,15 @@ export class CalendarSyncService {
     });
 
     // Merge attendee-linker output into the Meeting's properties so the
-    // unmatched / ambiguous lists round-trip on re-sync.
-    const properties: MeetingProperties = { ...meetingInput.properties };
-    if (linkResult.unmatched.length > 0) {
-      properties.unmatchedAttendees = linkResult.unmatched;
-    }
-    if (Object.keys(linkResult.ambiguous).length > 0) {
-      properties.ambiguousAttendees = linkResult.ambiguous;
-    }
+    // unmatched / ambiguous lists round-trip on re-sync. Both keys are ALWAYS
+    // written (empty when nothing is pending): EntityUpdateService merges
+    // properties and retains absent keys, so omitting an emptied list would
+    // leave stale entries behind forever once attendees get matched.
+    const properties: MeetingProperties = {
+      ...meetingInput.properties,
+      unmatchedAttendees: linkResult.unmatched,
+      ambiguousAttendees: linkResult.ambiguous,
+    };
 
     // Upsert the Meeting.
     let meetingId: string;

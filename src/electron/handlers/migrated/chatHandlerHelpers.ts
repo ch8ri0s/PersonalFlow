@@ -314,6 +314,7 @@ export async function createTagRelations(
 ): Promise<void> {
   if (!services.kgRelationshipService) return;
   for (const entityId of entityIds) {
+    let tagged = false;
     for (const tagId of tagIds) {
       try {
         await services.kgRelationshipService.createRelation({
@@ -321,6 +322,7 @@ export async function createTagRelations(
           to: tagId,
           type: 'tagged_with',
         });
+        tagged = true;
       } catch (error) {
         logger.warn('Chat: Failed to create tagged_with relation', {
           entityId,
@@ -328,6 +330,17 @@ export async function createTagRelations(
           error: error instanceof Error ? error.message : String(error),
         });
       }
+    }
+    // Live views must refresh their tag chips after chat-created relations
+    // (project guardrail: mutations broadcast kg:change). One broadcast per
+    // entity that gained at least one tag — not per pair — so an N-tag
+    // confirm doesn't spam N invalidations for the same contact.
+    if (tagged) {
+      broadcastKgChange({
+        entityType: 'contact',
+        operation: 'updated',
+        entityId,
+      });
     }
   }
 }

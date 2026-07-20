@@ -247,6 +247,44 @@ describe('MicrosoftCalendarConnector', () => {
       expect(result.events[0].isAllDay).toBe(true);
       expect(result.events[0].startAt).toBe('2026-05-01');
     });
+
+    it('rejects on a transient network error instead of faking an empty success', async () => {
+      const connector = new MicrosoftCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+      mockFetch.mockRejectedValueOnce(new Error('ECONNRESET'));
+
+      // A fake-success would let the sync service overwrite a valid deltaLink
+      // with the empty cursor — the error must propagate instead.
+      await expect(
+        connector.pullEvents('acct-1', 'cal1', {
+          kind: 'graph-delta',
+          deltaLink: 'https://graph/valid-delta',
+        })
+      ).rejects.toThrow('ECONNRESET');
+    });
+
+    it('rejects on a non-410 HTTP error', async () => {
+      const connector = new MicrosoftCalendarConnector({
+        oauthService: makeOAuthService('tok-abc'),
+      });
+      mockFetch.mockResolvedValueOnce(errorResponse(500, 'Server Error'));
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal1', null)
+      ).rejects.toThrow('500');
+    });
+
+    it('rejects when no access token can be obtained', async () => {
+      const connector = new MicrosoftCalendarConnector({
+        oauthService: makeOAuthService(null),
+      });
+
+      await expect(
+        connector.pullEvents('acct-1', 'cal1', null)
+      ).rejects.toThrow('no valid access token');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
   });
 
   describe('testConnection()', () => {

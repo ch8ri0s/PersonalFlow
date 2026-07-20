@@ -76,7 +76,7 @@ export const contactValidationRules: Record<string, ValidationRule> = {
     required: true,
     minLength: 1,
     maxLength: 50,
-    pattern: /^[a-zA-Z\s\u00C0-\u017F'-]+$/u, // Unicode support for international names
+    pattern: /^[\p{L}\s'-]+$/u, // Unicode-aware: any-script letters (CJK, Arabic, etc.)
     message:
       'First name must contain only letters, spaces, hyphens, and apostrophes',
   },
@@ -84,14 +84,14 @@ export const contactValidationRules: Record<string, ValidationRule> = {
     required: true,
     minLength: 1,
     maxLength: 50,
-    pattern: /^[a-zA-Z\s\u00C0-\u017F'-]+$/u,
+    pattern: /^[\p{L}\s'-]+$/u,
     message:
       'Last name must contain only letters, spaces, hyphens, and apostrophes',
   },
   displayName: {
     required: false,
     maxLength: 100,
-    pattern: /^[a-zA-Z\s\u00C0-\u017F'-.]+$/u,
+    pattern: /^[\p{L}\s'-.]+$/u,
     message: 'Display name contains invalid characters',
   },
   email: {

@@ -54,4 +54,31 @@ export class SettingsPage extends BasePage {
   async assertTabActive(tab: SettingsTab): Promise<void> {
     await expect(this.getPanel(tab)).toBeVisible();
   }
+
+  // --- Integrations tab helpers (IntegrationCard / IntegrationDetailDialog) ---
+
+  /** Disconnected integration card (id: gmail | linkedin | macContacts | calendar). */
+  getIntegrationCard(id: string): Locator {
+    return this.page.locator(`[data-testid="${id}-integration-card"]`);
+  }
+
+  /** Connect button on a disconnected integration card. */
+  getConnectButton(id: string): Locator {
+    return this.page.locator(`[data-testid="${id}-connect-button"]`);
+  }
+
+  /** Connected-state card trigger that opens the detail dialog. */
+  getViewDetailsTrigger(id: string): Locator {
+    return this.page.locator(`[data-testid="${id}-view-details-trigger"]`);
+  }
+
+  /** Open the integration detail dialog for a connected integration. */
+  async openIntegrationDetail(id: string): Promise<Locator> {
+    await this.getViewDetailsTrigger(id).click();
+    const dialog = this.page.locator(
+      '[data-testid="integration-detail-dialog"]'
+    );
+    await expect(dialog).toBeVisible({ timeout: 5000 });
+    return dialog;
+  }
 }

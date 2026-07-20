@@ -245,10 +245,14 @@ export class MicrosoftCalendarConnector implements ICalendarConnector {
     calendarExternalId: string,
     cursor: SyncCursor | null
   ): Promise<PullEventsResult> {
+    // Failures MUST propagate: a fake-success empty result would let
+    // CalendarSyncService.saveCursor overwrite a valid deltaLink with the
+    // empty cursor and record a bogus successful sync. The caller's
+    // recordFailure path owns error bookkeeping.
     try {
       const token = await this.resolveAccessToken(accountId);
       if (!token) {
-        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+        throw new Error('Microsoft Calendar pullEvents: no valid access token');
       }
       return await this.collectEvents(calendarExternalId, cursor, token);
     } catch (error) {
@@ -256,7 +260,7 @@ export class MicrosoftCalendarConnector implements ICalendarConnector {
         error: error instanceof Error ? error.message : String(error),
         calendarExternalId,
       });
-      return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
+      throw error;
     }
   }
 
@@ -276,9 +280,6 @@ export class MicrosoftCalendarConnector implements ICalendarConnector {
       const page = await this.fetchDeltaPage(url, token, calendarExternalId);
       if (page.status === 'full_resync') {
         return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: true };
-      }
-      if (page.status === 'error') {
-        return { events: [], nextCursor: EMPTY_CURSOR, isFullResync: false };
       }
       appendMappedEvents(page.events, calendarExternalId, events);
       if (page.nextLink) {
@@ -323,7 +324,6 @@ export class MicrosoftCalendarConnector implements ICalendarConnector {
         deltaLink?: string;
       }
     | { status: 'full_resync' }
-    | { status: 'error' }
   > {
     const response = await fetch(url, {
       headers: {
@@ -339,7 +339,9 @@ export class MicrosoftCalendarConnector implements ICalendarConnector {
         statusText: response.statusText,
         calendarExternalId,
       });
-      return { status: 'error' };
+      throw new Error(
+        `Microsoft Calendar pullEvents failed: ${response.status} ${response.statusText}`
+      );
     }
     const data = (await response.json()) as GraphEventsDeltaResponse;
     return {

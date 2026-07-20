@@ -58,31 +58,14 @@ test.describe('Filter & Sort @regression @search', () => {
     }
   });
 
-  test('should sort contacts by name', async ({ mainWindow }) => {
-    // Look for sort controls — could be column headers or a sort dropdown
-    const sortControl = mainWindow
-      .locator(
-        '[data-testid*="sort"], th:has-text("Name"), [aria-sort], [data-testid*="column-header-name"]'
-      )
-      .first();
-    const sortVisible = await sortControl.isVisible().catch(() => false);
-
-    if (!sortVisible) {
-      test.skip(true, 'Sort controls are not available in the current UI');
-      return;
-    }
-
-    // Click to sort
-    await sortControl.click();
-    await mainWindow.waitForTimeout(500);
-
-    // Verify page is still loaded and functional
-    await expect(contactsPage.container).toBeVisible();
-
-    // Verify there are still rows displayed
-    const rowCount = await contactsPage.getRowCount();
-    expect(rowCount).toBeGreaterThanOrEqual(0);
-  });
+  // "should sort contacts by name" was removed 2026-07 (e2e audit
+  // phase 1): it always runtime-skipped. The contacts table
+  // (VirtualizedDataTable / react-table under the hood) does not render
+  // any sortable column-header UI matching `[data-testid*="sort"]`,
+  // `th:has-text("Name")`, `[aria-sort]`, or
+  // `[data-testid*="column-header-name"]` anywhere in the renderer —
+  // confirmed by grep across src/renderer/src. There is no sort-by-name
+  // UI to test yet; re-add a real test when that UI ships.
 
   test('should maintain filters across page interactions', async ({
     mainWindow,

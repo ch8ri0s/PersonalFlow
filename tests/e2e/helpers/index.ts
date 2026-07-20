@@ -17,5 +17,6 @@ export {
   saveDomSnapshot,
   StateChangeScreenshotter,
 } from './screenshot';
+export { submitMultiStepModal } from './modal';
 export * from './seed-data';
 export * from './types';

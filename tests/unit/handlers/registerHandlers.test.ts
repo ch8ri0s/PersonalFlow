@@ -202,7 +202,12 @@ vi.mock(
 );
 
 describe('registerSystemHandlersOnly', () => {
-  it('is a no-op that does not throw', async () => {
+  // vi.resetModules() forces a fresh re-evaluation of the ENTIRE handler
+  // import graph (hundreds of modules) on the dynamic import below — under
+  // 4-worker CI contention that regularly exceeds the default 5s timeout
+  // (recurring one-off CI failure across unrelated PRs). The generous
+  // timeout reflects real import cost, not slow logic.
+  it('is a no-op that does not throw', { timeout: 30000 }, async () => {
     vi.resetModules();
     const { registerSystemHandlersOnly } =
       await import('../../../src/electron/handlers/registerHandlers');

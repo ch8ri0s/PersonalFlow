@@ -419,7 +419,7 @@
     "png-to-ico": "^3.0.1",
     "postcss": "^8.5.8",
     "prettier": "^3.8.1",
-    "promptfoo": "0.121.17",
+    "promptfoo": "0.121.19",
     "sharp": "^0.34.5",
     "storybook": "^10.2.16",
     "tailwindcss": "^4.2.1",

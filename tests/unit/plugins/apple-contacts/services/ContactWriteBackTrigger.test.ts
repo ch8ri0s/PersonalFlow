@@ -54,6 +54,20 @@ describe('computeChangedFields', () => {
     expect(changes).toEqual([]);
   });
 
+  it('detects a change in an object-valued property instead of collapsing both sides to [object Object]', () => {
+    const changes = computeChangedFields(
+      { first_name: { nested: 'a' } },
+      { first_name: { nested: 'b' } }
+    );
+    expect(changes).toEqual([
+      {
+        field: 'first_name',
+        oldValue: JSON.stringify({ nested: 'a' }),
+        newValue: JSON.stringify({ nested: 'b' }),
+      },
+    ]);
+  });
+
   it('ignores fields outside FIELD_MAP', () => {
     const changes = computeChangedFields(
       { linkedin_url: 'old' },

@@ -38,9 +38,13 @@ export interface ChangedField {
 }
 
 /** Normalize a KG property value to the string-or-null shape the write-back
- * queue stores -- undefined and null both mean "no value". */
+ * queue stores -- undefined and null both mean "no value". Objects/arrays are
+ * JSON-stringified rather than passed through `String()`, which would
+ * collapse every object to the literal `"[object Object]"` and silently hide
+ * a real change between two different objects. */
 function normalize(value: unknown): string | null {
-  return value === undefined || value === null ? null : String(value);
+  if (value === undefined || value === null) return null;
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 /** Diff the write-back-relevant fields (`FIELD_MAP`) between two property bags. */

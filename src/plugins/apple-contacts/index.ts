@@ -15,6 +15,7 @@ import { WriteBackQueueService } from './services/WriteBackQueueService';
 import { ConflictDetectionService } from './services/ConflictDetectionService';
 import { AppleContactsAutoSyncScheduler } from './services/AppleContactsAutoSyncScheduler';
 import type { AutoSyncDependencies } from './services/AppleContactsAutoSyncScheduler';
+import { registerContactWriteBackTrigger } from './services/ContactWriteBackTrigger';
 import { AppleSyncStateRepository } from './repositories/AppleSyncStateRepository';
 import { WriteBackQueueRepository } from './repositories/WriteBackQueueRepository';
 import { MacContactsBridge } from './native/MacContactsBridge';
@@ -122,6 +123,15 @@ export class AppleContactsPlugin implements Plugin {
       ctx.entityService as any,
       appleSyncStateRepo
     );
+
+    // Wire Contact edits made inside PersonalFLOW into the write-back queue
+    // (previously nothing called WriteBackQueueService.enqueue() in
+    // production -- the whole write-back pipeline was unreachable from the
+    // app).
+    registerContactWriteBackTrigger(ctx.entityService, {
+      writeBackQueueService: this._writeBackQueueService,
+      settingsService: ctx.settingsService,
+    });
 
     // Story 53.6 (AC2/AC6): build the engine-based sync stack (SyncEngine +
     // AppleSyncConnector over the 52.1 raw layer) and flip it live -- this

@@ -168,7 +168,7 @@ function createMockElectronContext(
     unregister: vi.fn(),
   };
   return {
-    entityService: {} as any,
+    entityService: { onEntityEvent: vi.fn() } as any,
     relationshipService: {} as any,
     searchService: {} as any,
     transactionManager: {} as any,

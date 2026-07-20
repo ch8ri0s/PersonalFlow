@@ -149,6 +149,11 @@ export default defineConfig({
           isolate: true,
           fileParallelism: true,
           maxWorkers: 4,
+          // Every project needs a UNIQUE groupOrder: vitest refuses to run
+          // projects with different maxWorkers in the same execution group,
+          // which broke every full-config run (test:ci:full — the nightly)
+          // while path-filtered PR commands never triggered it.
+          sequence: { groupOrder: 0 },
           include: [
             'tests/unit/services/**/*.{test,spec}.{js,ts}',
             'tests/unit/utils/**/*.{test,spec}.{js,ts}',
@@ -199,6 +204,8 @@ export default defineConfig({
           isolate: false,
           fileParallelism: false,
           maxWorkers: 1,
+          // Unique groupOrder (see the node project) — runs after unit lanes.
+          sequence: { groupOrder: 2 },
           include: [
             'tests/integration/**/*.{test,spec}.{js,ts}',
             'tests/performance/**/*.perf.test.{js,ts}',
@@ -229,6 +236,8 @@ export default defineConfig({
           isolate: true,
           fileParallelism: false,
           maxWorkers: 1,
+          // Unique groupOrder (see the node project) — runs last.
+          sequence: { groupOrder: 3 },
           include: [
             'tests/integration/gmail/onboarding-quick-scan.test.ts',
             'tests/integration/gmail/ClassifierPerformance.test.ts',

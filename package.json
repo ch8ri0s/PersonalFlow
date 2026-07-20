@@ -175,7 +175,7 @@
     "test:all": "npm run test:unit && npm run test:integration && npm run test:e2e",
     "test:unit": "vitest run tests/unit",
     "test:cli": "vitest run tests/unit/cli",
-    "test:integration": "vitest run tests/integration",
+    "test:integration": "node scripts/native-cache-manager.cjs ensure node && vitest run tests/integration",
     "build:cli": "tsc -p tsconfig.cli.json; echo '{\"type\":\"commonjs\"}' > dist-cli/package.json",
     "test:changed": "vitest run --changed HEAD",
     "test:affected": "vitest run --changed origin/dev...HEAD",

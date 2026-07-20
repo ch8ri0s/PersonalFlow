@@ -111,6 +111,24 @@ vi.hoisted(() => {
       }
       return originalRequire.apply(this, arguments);
     };
+    // `createRequire()`-generated requires (used by some hybrid ESM/CJS
+    // deps, and by vite-node's own externalized-dep loader) bypass
+    // Module.prototype.require entirely and call Module._load directly
+    // with an already-resolved absolute path rather than the bare
+    // specifier 'electron' — so match on both, otherwise a real, unmocked
+    // 'electron' package load can slip through and poison the shared
+    // node-db module registry (isolate: false) for every subsequent
+    // integration file.
+    const isElectronRequest = (request: string) =>
+      request === 'electron' ||
+      /[\\/]node_modules[\\/]electron[\\/]index\.js$/.test(request);
+    const originalLoad = Module._load;
+    Module._load = function (request: string) {
+      if (isElectronRequest(request)) {
+        return electronMock;
+      }
+      return originalLoad.apply(this, arguments);
+    };
   } catch (error) {
     // Ignore if Module patching fails in some environments
   }

@@ -139,6 +139,21 @@ describe('countVisibleNodes', () => {
     graph.setNodeAttribute('bob', 'hidden', true);
     expect(countVisibleNodes(graph)).toBe(9);
   });
+
+  it('counts company-only seed nodes even with a relation-type filter and zero edges (Work Relationships stat)', () => {
+    // Mirrors the real Work Relationships topology: only Company seeds, no
+    // seed-to-seed works_at edges possible. The Sigma nodeReducer already
+    // exempts seed nodes from the "must have a matching edge" rule (they are
+    // anchor points); the sidebar node-count stat must agree, or it reports
+    // "0 nodes" for a graph that's visibly rendering hundreds of companies.
+    const graph = new MultiGraph();
+    graph.addNode('nagra', seedAttrs('Company'));
+    graph.addNode('logitech', seedAttrs('Company'));
+    const seedIds = new Set(['nagra', 'logitech']);
+    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
+
+    expect(countVisibleNodes(graph, ['works_at'])).toBe(2);
+  });
 });
 
 // ── countVisibleEdges ─────────────────────────────────────────────────────────

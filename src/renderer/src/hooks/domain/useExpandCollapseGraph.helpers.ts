@@ -188,8 +188,16 @@ export function countVisibleNodes(
   let count = 0;
   graph.forEachNode((id, attrs) => {
     if (attrs.hidden) return;
-    // When a relation type filter is active, skip nodes with no matching edges
-    if (filterByRelationType && filterByRelationType.length > 0) {
+    // When a relation type filter is active, skip nodes with no matching edges.
+    // Seed nodes are exempt — they're anchor points and are never hidden by the
+    // relation type filter (mirrors the SigmaGraphCanvas nodeReducer exemption),
+    // so a company-only seed set (e.g. Work Relationships) with zero seed-to-seed
+    // edges still reports its real visible count instead of 0.
+    if (
+      filterByRelationType &&
+      filterByRelationType.length > 0 &&
+      !attrs.isSeed
+    ) {
       let hasMatchingEdge = false;
       graph.forEachEdge(id, (_edge, edgeAttrs) => {
         if (hasMatchingEdge) return;

@@ -139,6 +139,21 @@ describe('countVisibleNodes', () => {
     graph.setNodeAttribute('bob', 'hidden', true);
     expect(countVisibleNodes(graph)).toBe(9);
   });
+
+  it('counts company-only seed nodes even with a relation-type filter and zero edges (Work Relationships stat)', () => {
+    // Mirrors the real Work Relationships topology: only Company seeds, no
+    // seed-to-seed works_at edges possible. The Sigma nodeReducer already
+    // exempts seed nodes from the "must have a matching edge" rule (they are
+    // anchor points); the sidebar node-count stat must agree, or it reports
+    // "0 nodes" for a graph that's visibly rendering hundreds of companies.
+    const graph = new MultiGraph();
+    graph.addNode('nagra', seedAttrs('Company'));
+    graph.addNode('logitech', seedAttrs('Company'));
+    const seedIds = new Set(['nagra', 'logitech']);
+    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
+
+    expect(countVisibleNodes(graph, ['works_at'])).toBe(2);
+  });
 });
 
 // ── countVisibleEdges ─────────────────────────────────────────────────────────
@@ -316,6 +331,63 @@ describe('applyMinConnectionsFilter — All mode (no filterByRelationType)', () 
     // In All mode (no filter), Eve has 2 neighbors (Acme + Alice) → visible with min=2
     applyMinConnectionsFilter(graph, seedIds, 2, false);
     expect(graph.getNodeAttribute('eve', 'hidden')).toBe(false);
+  });
+});
+
+// ── applyMinConnectionsFilter (Company-only seed set — real Work Relationships
+//    view mode topology, see useGraphSeed.ts workRelationships branch) ──────
+
+describe('applyMinConnectionsFilter — Company-only seed set (Work Relationships view mode)', () => {
+  /** Mirrors useGraphSeed's workRelationships mode: only Company nodes are
+   * seeded, with zero edges (works_at is Contact→Company, and Contacts are
+   * not seeded — they only appear once a Company node is expanded). */
+  function buildCompanyOnlySeedGraph(): {
+    graph: MultiGraph;
+    seedIds: Set<string>;
+  } {
+    const graph = new MultiGraph();
+    graph.addNode('nagra', seedAttrs('Company'));
+    graph.addNode('logitech', seedAttrs('Company'));
+    graph.addNode('acme', seedAttrs('Company'));
+    const seedIds = new Set(['nagra', 'logitech', 'acme']);
+    return { graph, seedIds };
+  }
+
+  it('keeps every seeded Company visible — no seed-to-seed works_at edge is ever possible', () => {
+    const { graph, seedIds } = buildCompanyOnlySeedGraph();
+
+    // Default Work Relationships min-connections (2) must not blank the view:
+    // Contacts (the other side of every works_at edge) aren't seeded, so the
+    // seed-to-seed connection count for every Company is structurally always
+    // 0 — gating on it would hide every node regardless of real data.
+    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
+
+    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(false);
+    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(false);
+    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(false);
+    expect(countVisibleNodes(graph)).toBe(3);
+  });
+
+  it('still gates a mixed seed set (Contact present) exactly as before', () => {
+    // Sanity check the fix is scoped to company-only seeding — as soon as a
+    // single Contact is among the seeds (e.g. legend-narrowed All mode),
+    // the existing seed-to-seed gating must keep applying unchanged.
+    const { graph, seedIds } = buildCompanyOnlySeedGraph();
+    graph.addNode('alice', seedAttrs('Contact'));
+    seedIds.add('alice');
+    graph.addEdge('alice', 'nagra', {
+      relationType: 'works_at',
+      hidden: false,
+    });
+
+    applyMinConnectionsFilter(graph, seedIds, 2, false, ['works_at']);
+
+    // Alice↔NAGRA is the only edge — 1 connection each, below min=2 → hidden
+    expect(graph.getNodeAttribute('alice', 'hidden')).toBe(true);
+    expect(graph.getNodeAttribute('nagra', 'hidden')).toBe(true);
+    // Logitech/Acme have 0 connections → hidden too
+    expect(graph.getNodeAttribute('logitech', 'hidden')).toBe(true);
+    expect(graph.getNodeAttribute('acme', 'hidden')).toBe(true);
   });
 });
 

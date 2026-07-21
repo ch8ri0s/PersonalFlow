@@ -188,8 +188,16 @@ export function countVisibleNodes(
   let count = 0;
   graph.forEachNode((id, attrs) => {
     if (attrs.hidden) return;
-    // When a relation type filter is active, skip nodes with no matching edges
-    if (filterByRelationType && filterByRelationType.length > 0) {
+    // When a relation type filter is active, skip nodes with no matching edges.
+    // Seed nodes are exempt — they're anchor points and are never hidden by the
+    // relation type filter (mirrors the SigmaGraphCanvas nodeReducer exemption),
+    // so a company-only seed set (e.g. Work Relationships) with zero seed-to-seed
+    // edges still reports its real visible count instead of 0.
+    if (
+      filterByRelationType &&
+      filterByRelationType.length > 0 &&
+      !attrs.isSeed
+    ) {
       let hasMatchingEdge = false;
       graph.forEachEdge(id, (_edge, edgeAttrs) => {
         if (hasMatchingEdge) return;
@@ -323,8 +331,24 @@ export function applyMinConnectionsFilter(
     [...neighborSets.entries()].map(([id, neighbors]) => [id, neighbors.size])
   );
 
+  // Company-only seed sets (Work Relationships view mode — see useGraphSeed.ts)
+  // can never have a seed-to-seed works_at edge: Contacts, the other side of
+  // every works_at relation, aren't seeded until a Company node is expanded.
+  // Gating on a count that's structurally always 0 would hide every seeded
+  // Company regardless of real data, so skip the gate for this topology.
+  let hasNonCompanySeed = false;
+  graph.forEachNode((id, attrs) => {
+    if (seedIdSet.has(id) && attrs.entityType !== 'Company') {
+      hasNonCompanySeed = true;
+    }
+  });
+
   graph.forEachNode((id, attrs) => {
     if (attrs.isSeed) {
+      if (!hasNonCompanySeed) {
+        graph.setNodeAttribute(id, 'hidden', false);
+        return;
+      }
       const count = connectionCounts.get(id) ?? 0;
       graph.setNodeAttribute(id, 'hidden', count < minConnections);
     }

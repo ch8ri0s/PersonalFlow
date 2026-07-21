@@ -103,9 +103,11 @@ vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
   useUIStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
       setGraphStats: vi.fn(),
+      setGraphCenterEntity: vi.fn(),
       graphStats: {},
-      graphMode: { minSeedConnections: 0 },
+      graphMode: { minSeedConnections: 0, centerEntityId: null },
     }),
+  selectGraphMode: (state: { graphMode: unknown }) => state.graphMode,
 }));
 
 // Mock LoadingSpinner

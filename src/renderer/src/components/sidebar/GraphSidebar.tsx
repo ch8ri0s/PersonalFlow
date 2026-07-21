@@ -26,8 +26,8 @@ const CollapsedGraphSidebar: React.FC<{
   graphStats: GraphStats;
   tGraphMode: (key: string) => string;
   tNavigation: (key: string) => string;
-}> = ({ graphStats, tGraphMode, tNavigation }) => {
-  const navigate = useNavigate();
+  onSettingsClick: () => void;
+}> = ({ graphStats, tGraphMode, tNavigation, onSettingsClick }) => {
   return (
     <div
       className="w-16 bg-sidebar h-full flex flex-col overflow-hidden rounded-b-2xl"
@@ -58,7 +58,8 @@ const CollapsedGraphSidebar: React.FC<{
       {/* Settings pinned at bottom */}
       <div className="py-1 border-t border-border">
         <button
-          onClick={() => navigate('/settings')}
+          type="button"
+          onClick={onSettingsClick}
           className="w-full flex items-center justify-center p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           aria-label={tNavigation('settings')}
         >
@@ -242,8 +243,17 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   const setMinSeedConnections = useUIStore(
     (state) => state.setMinSeedConnections
   );
+  const switchToClassic = useUIStore((state) => state.switchToClassic);
 
   const { graphStats, graphViewMode, minSeedConnections } = graphMode;
+
+  // Settings lives under AppLayout's classic routing; AppRoutes bypasses
+  // React Router entirely while viewMode is 'graph' (see AppRoutes.tsx), so
+  // leaving graph view is required before the /settings route can mount.
+  const handleSettingsClick = () => {
+    switchToClassic();
+    navigate('/settings');
+  };
 
   if (collapsed) {
     return (
@@ -251,6 +261,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         graphStats={graphStats}
         tGraphMode={tGraphMode}
         tNavigation={tNavigation}
+        onSettingsClick={handleSettingsClick}
       />
     );
   }
@@ -280,7 +291,8 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
       {/* Settings pinned at bottom — same as classic sidebar */}
       <div className="border-t border-border px-2 py-2">
         <button
-          onClick={() => navigate('/settings')}
+          type="button"
+          onClick={handleSettingsClick}
           className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           data-testid="graph-sidebar-settings"
         >

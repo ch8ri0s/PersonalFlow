@@ -22,6 +22,16 @@ import { GraphSidebar } from '../GraphSidebar';
 const mockSetGraphDegrees = vi.fn();
 const mockSetGraphViewMode = vi.fn();
 const mockSetMinSeedConnections = vi.fn();
+const mockSwitchToClassic = vi.fn();
+const mockNavigate = vi.fn();
+
+vi.mock('react-router-dom', async () => {
+  const actual =
+    await vi.importActual<typeof import('react-router-dom')>(
+      'react-router-dom'
+    );
+  return { ...actual, useNavigate: () => mockNavigate };
+});
 
 const DEFAULT_GRAPH_STATS = {
   nodeCount: 42,
@@ -49,6 +59,7 @@ vi.mock('../../../stores/uiStore', () => ({
       setGraphDegrees: mockSetGraphDegrees,
       setGraphViewMode: mockSetGraphViewMode,
       setMinSeedConnections: mockSetMinSeedConnections,
+      switchToClassic: mockSwitchToClassic,
     };
     return typeof selector === 'function' ? selector(state) : state;
   }),
@@ -238,6 +249,13 @@ describe('GraphSidebar', () => {
         '200'
       );
     });
+
+    it('switches to classic view before navigating to /settings when the settings button is clicked', () => {
+      renderGraphSidebar({ collapsed: true });
+      fireEvent.click(screen.getByLabelText('navigation.settings'));
+      expect(mockSwitchToClassic).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/settings');
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -338,6 +356,13 @@ describe('GraphSidebar', () => {
       expect(
         screen.getByText('graphMode.sidebar.minConn1Desc')
       ).toBeInTheDocument();
+    });
+
+    it('switches to classic view before navigating to /settings when the settings button is clicked', () => {
+      renderGraphSidebar();
+      fireEvent.click(screen.getByTestId('graph-sidebar-settings'));
+      expect(mockSwitchToClassic).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith('/settings');
     });
   });
 

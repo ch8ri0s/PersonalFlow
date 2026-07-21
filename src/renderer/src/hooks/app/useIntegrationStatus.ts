@@ -118,11 +118,11 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
               key: 'macContacts.lastImportStats',
             }),
           ]);
-          if (importAtResult.success && importAtResult.data?.value) {
-            lastImportAt = importAtResult.data.value as string;
+          if (importAtResult.success && importAtResult.data) {
+            lastImportAt = importAtResult.data as string;
           }
-          if (statsResult.success && statsResult.data?.value) {
-            const raw = statsResult.data.value;
+          if (statsResult.success && statsResult.data) {
+            const raw = statsResult.data;
             lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
           }
         } catch (settingsErr) {

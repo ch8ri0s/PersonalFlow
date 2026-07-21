@@ -1038,10 +1038,12 @@ describe('IntegrationsPanel', () => {
         isLoading: false,
       };
 
-      // Mock settings check and status fetch for welcome modal trigger
+      // Mock settings check and status fetch for welcome modal trigger.
+      // `data` is the raw stored value itself (or `null` when unset) --
+      // never `{ value }` -- see settings-get-value-shape.test.ts.
       (window.kg.invoke as any).mockImplementation((channel: string) => {
         if (channel === 'kg:settings:get') {
-          return Promise.resolve({ success: true, data: { value: null } });
+          return Promise.resolve({ success: true, data: null });
         }
         if (channel === 'macContacts:getStatus') {
           return Promise.resolve({

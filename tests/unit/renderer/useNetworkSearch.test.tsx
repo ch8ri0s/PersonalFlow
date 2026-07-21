@@ -291,9 +291,11 @@ describe('useNetworkSearch — Scenario 9 (settings toggle → bypass hybrid)', 
   });
 
   it('skips hybrid when settings.search.engine === "fullText"', async () => {
+    // `data` is the raw stored value itself, never `{ value }` -- see
+    // settings-get-value-shape.test.ts.
     vi.mocked(settingsClient.get).mockResolvedValue({
       success: true,
-      data: { value: 'fullText' },
+      data: 'fullText',
     });
     vi.mocked(searchClient.fullText).mockResolvedValue({
       success: true,

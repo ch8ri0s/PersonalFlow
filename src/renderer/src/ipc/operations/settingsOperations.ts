@@ -41,11 +41,13 @@ export interface EncryptionStatus {
  * Each method corresponds to an IPC channel: kg:settings:${methodName}
  */
 export interface SettingsOperations {
-  /** Get a single setting by key. Channel: kg:settings:get */
+  /** Get a single setting by key. Channel: kg:settings:get.
+   * `data` is the raw stored value itself (or `null` if the key was never
+   * set) -- never `{ value: unknown }`. */
   get: (params: {
     key: string;
     user_id?: string;
-  }) => Promise<ServiceResult<{ value: unknown }>>;
+  }) => Promise<ServiceResult<unknown>>;
 
   /** Update a setting (single key-value or bulk object). Channel: kg:settings:update */
   update: (

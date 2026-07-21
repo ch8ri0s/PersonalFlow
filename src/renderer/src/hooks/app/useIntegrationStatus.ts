@@ -18,6 +18,51 @@ interface UseIntegrationStatusReturn {
 }
 
 /**
+ * Best-effort load of the macContacts.lastImportAt / lastImportStats
+ * settings. Extracted from loadMacContactsStatus to keep its cognitive
+ * complexity within the Sonar S3776 limit (≤15) -- module-level since it
+ * closes over no component state. Failures are swallowed: these are
+ * supplemental display fields, never required for the status object itself.
+ */
+async function loadMacContactsImportStats(): Promise<{
+  lastImportAt?: string;
+  lastImportStats?: {
+    created: number;
+    updated: number;
+    conflicts: number;
+    errors: number;
+  };
+}> {
+  try {
+    const [importAtResult, statsResult] = await Promise.all([
+      settingsClient.get({ key: 'macContacts.lastImportAt' }),
+      settingsClient.get({ key: 'macContacts.lastImportStats' }),
+    ]);
+
+    const lastImportAt =
+      importAtResult.success && importAtResult.data
+        ? (importAtResult.data as string)
+        : undefined;
+
+    let lastImportStats;
+    if (statsResult.success && statsResult.data) {
+      const raw = statsResult.data;
+      lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    }
+
+    return { lastImportAt, lastImportStats };
+  } catch (settingsErr) {
+    logger.debug('Mac Contacts import settings not available:', {
+      error:
+        settingsErr instanceof Error
+          ? settingsErr.message
+          : String(settingsErr),
+    });
+    return {};
+  }
+}
+
+/**
  * Hook for managing integration statuses
  * Handles OAuth connections, disconnections, and status management for integrations
  */
@@ -98,41 +143,8 @@ export const useIntegrationStatus = (): UseIntegrationStatusReturn => {
     try {
       const result = await globalThis.kg.invoke('macContacts:getStatus', {});
       if (result.success) {
-        // Load import stats from settings
-        let lastImportAt: string | undefined;
-        let lastImportStats:
-          | {
-              created: number;
-              updated: number;
-              conflicts: number;
-              errors: number;
-            }
-          | undefined;
-
-        try {
-          const [importAtResult, statsResult] = await Promise.all([
-            settingsClient.get({
-              key: 'macContacts.lastImportAt',
-            }),
-            settingsClient.get({
-              key: 'macContacts.lastImportStats',
-            }),
-          ]);
-          if (importAtResult.success && importAtResult.data?.value) {
-            lastImportAt = importAtResult.data.value as string;
-          }
-          if (statsResult.success && statsResult.data?.value) {
-            const raw = statsResult.data.value;
-            lastImportStats = typeof raw === 'string' ? JSON.parse(raw) : raw;
-          }
-        } catch (settingsErr) {
-          logger.debug('Mac Contacts import settings not available:', {
-            error:
-              settingsErr instanceof Error
-                ? settingsErr.message
-                : String(settingsErr),
-          });
-        }
+        const { lastImportAt, lastImportStats } =
+          await loadMacContactsImportStats();
 
         setMacContactsStatus({
           connected: result.data.connected,

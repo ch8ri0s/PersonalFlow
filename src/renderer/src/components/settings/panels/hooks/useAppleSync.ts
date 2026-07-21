@@ -151,8 +151,8 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       const result = await settingsClient.get({
         key: 'macContacts.autoSyncEnabled',
       });
-      if (result.success && result.data?.value !== undefined) {
-        setAutoSyncEnabled(!!result.data.value);
+      if (result.success && result.data !== null && result.data !== undefined) {
+        setAutoSyncEnabled(!!result.data);
       }
     } catch (err) {
       logger.error('Failed to load auto-sync setting:', { error: err });
@@ -234,15 +234,23 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       const enabledResult = await settingsClient.get({
         key: 'macContacts.writeBackEnabled',
       });
-      if (enabledResult.success && enabledResult.data !== undefined) {
-        setWriteBackEnabled(!!enabledResult.data.value);
+      if (
+        enabledResult.success &&
+        enabledResult.data !== null &&
+        enabledResult.data !== undefined
+      ) {
+        setWriteBackEnabled(!!enabledResult.data);
       }
 
       const policyResult = await settingsClient.get({
         key: 'macContacts.conflictResolutionPolicy',
       });
-      if (policyResult.success && policyResult.data !== undefined) {
-        setConflictPolicy(policyResult.data.value as ConflictPolicy);
+      if (
+        policyResult.success &&
+        policyResult.data !== null &&
+        policyResult.data !== undefined
+      ) {
+        setConflictPolicy(policyResult.data as ConflictPolicy);
       }
     } catch (err) {
       logger.error('Failed to load write-back settings:', { error: err });

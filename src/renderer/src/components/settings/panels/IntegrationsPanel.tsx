@@ -94,10 +94,9 @@ const IntegrationsPanel: FC<IntegrationsPanelProps> = ({
             }),
           ]);
 
-          const hasImported =
-            importAtResult.success && importAtResult.data?.value;
+          const hasImported = importAtResult.success && !!importAtResult.data;
           const wasDismissed =
-            dismissedResult.success && dismissedResult.data?.value === true;
+            dismissedResult.success && dismissedResult.data === true;
 
           if (!hasImported && !wasDismissed) {
             // Load status for sample names and count

@@ -38,7 +38,7 @@ import {
  * Provides clean abstraction layer for testability and maintainability.
  */
 export class AppleSyncStateRepository {
-  constructor(private db: IDatabaseAccess) {}
+  constructor(private readonly db: IDatabaseAccess) {}
 
   /**
    * Find sync state by Apple identifier
@@ -199,10 +199,25 @@ export class AppleSyncStateRepository {
    */
   async save(state: SyncState): Promise<void> {
     try {
-      // SECURITY: Validate entire sync state structure
+      // SECURITY: Validate entire sync state structure. Built as an
+      // explicit whitelist rather than `{ ...state, ... }` -- `state` may be
+      // a value read back via rowToSyncState() (findByContactId, etc.),
+      // which adds a `contact_name` display field and converts
+      // created_at/updated_at into Date objects; SyncStateSchema is
+      // `.strict()` and expects those two as ISO strings if present at all.
+      // Neither is ever read back out of `validatedState` below (updated_at
+      // comes from the SQL's own CURRENT_TIMESTAMP; created_at isn't written
+      // at all), so omitting them here is safe.
       const validatedState = SyncStateSchema.parse({
-        ...state,
+        id: state.id,
+        contact_id: state.contact_id,
+        apple_identifier: state.apple_identifier,
+        change_token: state.change_token,
         last_synced: state.last_synced.toISOString(),
+        sync_status: state.sync_status,
+        sync_direction: state.sync_direction,
+        conflict_data: state.conflict_data,
+        metadata: state.metadata,
       });
 
       // SECURITY: Validate and serialize conflict_data if present

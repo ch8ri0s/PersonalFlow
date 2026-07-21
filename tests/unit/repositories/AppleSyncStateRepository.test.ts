@@ -267,6 +267,46 @@ describe('AppleSyncStateRepository', () => {
       );
     });
 
+    it('re-saves a state fetched via findByContactId without throwing (write-back bookkeeping path)', async () => {
+      // Reproduces the real write-back flow (AppleContactsWriteBack.executeSyncToApple):
+      // fetch the existing sync state, spread it with a few overridden fields,
+      // and save it back. rowToSyncState() adds `contact_name` and converts
+      // created_at/updated_at to Date objects for readers -- save() must not
+      // choke on its own repository's read shape.
+      const original: SyncState = {
+        id: TEST_UUIDS.sync4,
+        contact_id: TEST_UUIDS.contact3,
+        apple_identifier: 'ABPerson:writeback-roundtrip',
+        change_token: null as unknown as string,
+        last_synced: new Date('2025-01-01T00:00:00Z'),
+        sync_status: 'pending',
+        sync_direction: 'from_apple',
+        metadata: {},
+      };
+      await repository.save(original);
+
+      const fetched = await repository.findByContactId(TEST_UUIDS.contact3);
+      expect(fetched).toBeTruthy();
+      // Confirms the read shape actually carries the extras that broke save().
+      expect(fetched).toHaveProperty('contact_name');
+      expect(
+        fetched!.created_at === undefined || fetched!.created_at instanceof Date
+      ).toBe(true);
+
+      await expect(
+        repository.save({
+          ...fetched!,
+          sync_direction: 'to_apple',
+          sync_status: 'synced',
+          last_synced: new Date(),
+        })
+      ).resolves.toBeUndefined();
+
+      const resaved = await repository.findByContactId(TEST_UUIDS.contact3);
+      expect(resaved?.sync_status).toBe('synced');
+      expect(resaved?.sync_direction).toBe('to_apple');
+    });
+
     it('should handle conflict data correctly', async () => {
       const syncState: SyncState = {
         id: TEST_UUIDS.sync2,

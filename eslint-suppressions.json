@@ -407,11 +407,6 @@
       "count": 3
     }
   },
-  "src/renderer/src/hooks/app/useIntegrationStatus.ts": {
-    "sonarjs/cognitive-complexity": {
-      "count": 1
-    }
-  },
   "src/renderer/src/hooks/app/useSettings.ts": {
     "sonarjs/cognitive-complexity": {
       "count": 1

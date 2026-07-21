@@ -41,7 +41,9 @@ vi.mock('../../../src/renderer/src/utils/logger', () => ({
 vi.mock('../../../src/renderer/src/ipc/clients', () => ({
   appleSyncClient: { disconnect: vi.fn() },
   settingsClient: {
-    get: vi.fn(async () => ({ success: true, data: { value: null } })),
+    // `data` is the raw stored value itself (or `null` when unset) --
+    // never `{ value }` -- see settings-get-value-shape.test.ts.
+    get: vi.fn(async () => ({ success: true, data: null })),
   },
 }));
 

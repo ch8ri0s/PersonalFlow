@@ -19,7 +19,6 @@ import { WriteBackQueueService } from './services/WriteBackQueueService';
 import { ConflictDetectionService } from './services/ConflictDetectionService';
 import { AppleContactsAutoSyncScheduler } from './services/AppleContactsAutoSyncScheduler';
 import type { AutoSyncDependencies } from './services/AppleContactsAutoSyncScheduler';
-import { registerContactWriteBackTrigger } from './services/ContactWriteBackTrigger';
 import { drainWriteBackQueueIfEnabled } from './services/AutoSyncWriteBackDrain';
 import { AppleSyncStateRepository } from './repositories/AppleSyncStateRepository';
 import { WriteBackQueueRepository } from './repositories/WriteBackQueueRepository';
@@ -148,15 +147,6 @@ export class AppleContactsPlugin implements Plugin {
       appleSyncStateRepo
     );
 
-    // Wire Contact edits made inside PersonalFLOW into the write-back queue
-    // (previously nothing called WriteBackQueueService.enqueue() in
-    // production -- the whole write-back pipeline was unreachable from the
-    // app).
-    registerContactWriteBackTrigger(ctx.entityService, {
-      writeBackQueueService: this._writeBackQueueService,
-      settingsService: ctx.settingsService,
-    });
-
     // Story 53.6 (AC2/AC6): build the engine-based sync stack (SyncEngine +
     // AppleSyncConnector over the 52.1 raw layer) and flip it live -- this
     // was the 53.5 dark-launch seam; the AppleScript scan + hash-fallback
@@ -231,6 +221,11 @@ export class AppleContactsPlugin implements Plugin {
         sourceRecordRepo,
         localStore: tapLocalStore,
         contactHydration: tapContactHydration,
+        // Consent gate (Side A guarantee #1, ported into the engine tap): the
+        // tap re-reads `macContacts.writeBackEnabled` per KG edit and no-ops
+        // when write-back is disabled. Same setting the queue path, the
+        // `macContacts:*` handlers, and the auto-sync drain all consult.
+        settingsService: ctx.settingsService,
         triggerSync: () => this._syncTrigger?.notify(),
       });
       this._unsubscribeEntityChange = ctx.onEntityChange(

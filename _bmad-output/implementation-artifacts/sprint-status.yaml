@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-19 # Story 53.7 done (implemented + reviewed, PR #680 stacked on #669); Epic 53 closes when both PRs merge; Epic 54 unblocked next
+last_updated: 2026-07-21 # Story 53.7 restored after PR #680 phantom-merged into an already-merged stack base (never reached dev); merge re-applied onto dev + reconciled with dev's parallel queue-trigger write-back (engine tap drives writes, queue edit-trigger retired, consent gate ported into the tap). Epic 53 fully done; Epic 54 unblocked
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -498,7 +498,7 @@ development_status:
   epic-52-retrospective: optional
 
   # Epic 53: Shared Sync Core + Apple Contacts Delta Rework (7 stories)
-  epic-53: in-progress # reopened 2026-07-19 — audit (PR #669 / framework-verification doc §4) found write-back, policy sink, and change-watch wired dead; 53.7 completes them before Epic 54 starts
+  epic-53: done # all 7 stories done — 53.7 (the last) restored 2026-07-21 after its PR #680 phantom-merged into a retired stack base and never reached dev; write-back/policy-sink/change-watch now live via the engine tap. Epic 54 unblocked
   53-1-two-way-sync-engine-with-base-snapshot-status-db: done
   53-2-conflicts-as-first-class-data: done
   53-3-provider-contract-fixtures-engine-proven-against-both-shapes: done

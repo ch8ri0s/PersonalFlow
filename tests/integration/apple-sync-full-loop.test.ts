@@ -325,6 +325,15 @@ function makeTap(
       trigger.count += 1;
     },
     contactHydration,
+    // Consent gate (Side A guarantee, ported into the tap): production wires
+    // `ctx.settingsService`; write-back only projects edits when
+    // `macContacts.writeBackEnabled` is on. Grant it here so the full loop
+    // exercises the real copy/union path.
+    settingsService: {
+      async getSetting(_key: string) {
+        return { success: true, data: true };
+      },
+    },
   };
   return { tap: new AppleWriteBackTap(deps), trigger };
 }

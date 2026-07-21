@@ -221,6 +221,7 @@ Claude Fable 5 (orchestrator) delegating to Opus 4.8 (engine quarantine; plugin 
 
 ## Change Log
 
+- 2026-07-21: restored after PR #680 phantom merge (merged into already-merged stack base, never reached dev); reconciled with dev's parallel queue-trigger write-back — engine tap drives writes, queue trigger removed, consent gate ported into the tap, permission-abort/conflict-re-consult/auto-drain preserved.
 - 2026-07-19 (post-push): Resolved 7 SonarCloud minor smells (duplicate type imports ×2, `[object Object]` stringification guard in `normalizeFieldValue`, useless empty-object spread, `toHaveLength` ×2, optional chain) — commit 453b9ee; typecheck/lint/325 affected tests green.
 - 2026-07-19: Story 53.7 implemented end-to-end (Tasks 1–8) via orchestrated Opus/Sonnet subagent waves. Apple sync is now genuinely bidirectional through the engine decision table; conflicts policy-driven; live change watch active; poison items quarantine instead of pinning the cursor; settings panel reads engine truth; −3 dead conflict channels / +1 retryQuarantined. Known limitation recorded: postal-address round-trip blocked on missing KG address schema (Swift transport ready).
 

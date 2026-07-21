@@ -66,7 +66,12 @@ function change(over: Partial<PluginEntityChange>): PluginEntityChange {
 
 function makeDeps(
   records: ContactSourceRecord[],
-  contactHydration?: AppleWriteBackTapHydration | null
+  contactHydration?: AppleWriteBackTapHydration | null,
+  // Consent gate (ported from Side A). Default ENABLED so the behavioral suites
+  // below exercise the projection path; the dedicated gate suite overrides this
+  // to prove the disabled + fail-closed no-op. Same `getSetting` mechanism the
+  // queue path, the `macContacts:*` handlers, and the auto-sync drain consult.
+  writeBackEnabled: boolean | 'throw' = true
 ) {
   const localStore = {
     write: vi.fn().mockResolvedValue(undefined),
@@ -74,13 +79,20 @@ function makeDeps(
   };
   const triggerSync = vi.fn();
   const sourceRecordRepo = { getByEntity: vi.fn().mockReturnValue(records) };
+  const getSetting = vi.fn(async (key: string) => {
+    expect(key).toBe('macContacts.writeBackEnabled');
+    if (writeBackEnabled === 'throw') throw new Error('settings unavailable');
+    return { success: true, data: writeBackEnabled };
+  });
+  const settingsService = { getSetting };
   const tap = new AppleWriteBackTap({
     sourceRecordRepo,
     localStore,
     triggerSync,
     contactHydration,
+    settingsService,
   });
-  return { tap, localStore, triggerSync, sourceRecordRepo };
+  return { tap, localStore, triggerSync, sourceRecordRepo, getSetting };
 }
 
 /** Fake hydration port that resolves to a hydrated contact carrying the given
@@ -222,6 +234,106 @@ describe('AppleWriteBackTap.handleChange', () => {
         })
       )
     ).not.toThrow();
+  });
+});
+
+describe('AppleWriteBackTap.handleChange — consent gate (ported from Side A)', () => {
+  // Side A guarantee #1, ported into the engine tap: write-back only projects
+  // KG edits onto Apple when `macContacts.writeBackEnabled` is on. The gate is
+  // re-read PER edit (main-process), never cached at construction, and the tap
+  // no-ops entirely when disabled — no local-store write, no tombstone, no
+  // engine trigger.
+  it('no-ops entirely on an update when the consent gate is disabled', async () => {
+    const { tap, localStore, triggerSync, getSetting } = makeDeps(
+      [appleRecord()],
+      undefined,
+      false // gate OFF
+    );
+
+    await tap.handleChange(
+      change({
+        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+      })
+    );
+
+    expect(getSetting).toHaveBeenCalledWith('macContacts.writeBackEnabled');
+    expect(localStore.write).not.toHaveBeenCalled();
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+
+  it('no-ops on a delete when the consent gate is disabled (never tombstones)', async () => {
+    const { tap, localStore, triggerSync } = makeDeps(
+      [appleRecord()],
+      undefined,
+      false // gate OFF
+    );
+
+    await tap.handleChange(change({ operation: 'deleted', entity: undefined }));
+
+    expect(localStore.tombstone).not.toHaveBeenCalled();
+    expect(localStore.write).not.toHaveBeenCalled();
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+
+  it('fail-closed: a settings read that throws is treated as disabled (no write)', async () => {
+    const { tap, localStore, triggerSync } = makeDeps(
+      [appleRecord()],
+      undefined,
+      'throw' // gate read throws
+    );
+
+    await tap.handleChange(
+      change({
+        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+      })
+    );
+
+    expect(localStore.write).not.toHaveBeenCalled();
+    expect(triggerSync).not.toHaveBeenCalled();
+  });
+
+  it('projects and triggers a sync when the consent gate is enabled', async () => {
+    const { tap, localStore, triggerSync, getSetting } = makeDeps(
+      [appleRecord()],
+      undefined,
+      true // gate ON
+    );
+
+    await tap.handleChange(
+      change({
+        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+      })
+    );
+
+    expect(getSetting).toHaveBeenCalledWith('macContacts.writeBackEnabled');
+    expect(localStore.write).toHaveBeenCalledTimes(1);
+    expect(triggerSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('no-ops when no settings port is wired at all (fail-closed default)', async () => {
+    // Construct the tap directly WITHOUT a settingsService: an unwired gate is
+    // treated as disabled, so the tap never writes without an affirmative
+    // consent read.
+    const localStore = {
+      write: vi.fn().mockResolvedValue(undefined),
+      tombstone: vi.fn().mockResolvedValue(undefined),
+    };
+    const triggerSync = vi.fn();
+    const tap = new AppleWriteBackTap({
+      sourceRecordRepo: { getByEntity: vi.fn().mockReturnValue([appleRecord()]) },
+      localStore,
+      triggerSync,
+    });
+
+    await tap.handleChange(
+      change({
+        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+      })
+    );
+
+    expect(localStore.write).not.toHaveBeenCalled();
+    expect(triggerSync).not.toHaveBeenCalled();
   });
 });
 

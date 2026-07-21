@@ -91,9 +91,26 @@ export type AppleWriteBackTapHydration = Pick<
   'hydrateContact'
 >;
 
+/** Narrow read surface the tap needs to re-check the write-back consent gate.
+ * Mirrors the exact mechanism the queue path uses (`AppleContactsWriteBack`
+ * `isWriteBackEnabled`, the `macContacts:*` handlers, and the auto-sync drain):
+ * a per-invocation `getSetting('macContacts.writeBackEnabled')`. `ctx.settingsService`
+ * satisfies it structurally, so unit tests inject a plain fake. */
+export interface AppleWriteBackTapSettings {
+  getSetting(key: string): Promise<{ success: boolean; data?: unknown }>;
+}
+
 export interface AppleWriteBackTapDeps {
   sourceRecordRepo: AppleWriteBackTapSourceRecords;
   localStore: AppleWriteBackTapLocalStore;
+  /** Main-process consent gate. Ported from Side A's queue edit-trigger: the
+   * tap re-checks `macContacts.writeBackEnabled` PER edit (never cached at
+   * construction) and NO-OPs entirely when write-back is disabled -- no local
+   * store write, no tombstone, no engine trigger. Fail-closed: a settings read
+   * that throws is treated as disabled. `undefined` (composition root hasn't
+   * wired it) is also treated as disabled -- the tap never writes without an
+   * affirmative consent read. */
+  settingsService?: AppleWriteBackTapSettings;
   /** Debounced, single-flight engine-run trigger shared with the watch + poll. */
   triggerSync: () => void;
   /** Story 53.7 F1: hydration port supplying a contact's `has_email`/`has_phone`
@@ -146,6 +163,12 @@ export class AppleWriteBackTap {
   };
 
   async handleChange(change: PluginEntityChange): Promise<void> {
+    // Consent gate (ported from Side A's queue edit-trigger): re-check
+    // `macContacts.writeBackEnabled` PER edit, in the main process, before any
+    // local-store write or engine trigger. Disabled -> the tap no-ops entirely,
+    // exactly as the queue path refuses at `syncContactToApple`. Fail-closed.
+    if (!(await this.isWriteBackEnabled())) return;
+
     const record = this.findLiveAppleRecord(change.entityId);
     if (!record?.remoteId) return; // unlinked contact — never fabricate a record
 
@@ -219,6 +242,23 @@ export class AppleWriteBackTap {
         ? (props.phones as HydratedPhone[])
         : [],
     };
+  }
+
+  /** Main-process consent re-check for the tap. Mirrors the queue path's
+   * `AppleContactsWriteBack.isWriteBackEnabled` mechanism exactly: a
+   * per-invocation `getSetting('macContacts.writeBackEnabled')`, true only when
+   * the read succeeds AND the stored value is `true`. Fail-closed: a missing
+   * port or a settings read that throws both resolve to `false`, so the tap
+   * never projects an edit onto Apple without an affirmative consent read. */
+  private async isWriteBackEnabled(): Promise<boolean> {
+    const settings = this.deps.settingsService;
+    if (!settings) return false;
+    try {
+      const result = await settings.getSetting('macContacts.writeBackEnabled');
+      return result.success === true && result.data === true;
+    } catch {
+      return false;
+    }
   }
 
   private findLiveAppleRecord(

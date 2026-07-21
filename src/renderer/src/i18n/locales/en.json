@@ -1170,6 +1170,9 @@
         "resetFailed": "Failed to remove imported contacts",
         "autoSyncLabel": "Auto-sync",
         "autoSyncDescription": "Automatically detect changes from Apple Contacts",
+        "autoSyncIntervalLabel": "Sync every",
+        "autoSyncIntervalUnit": "minutes",
+        "syncIntervalUpdateFailed": "Failed to update sync interval",
         "syncHealth": {
           "title": "Sync Health",
           "lastSync": "Last sync: {{time}}",

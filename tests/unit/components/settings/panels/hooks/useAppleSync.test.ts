@@ -10,7 +10,7 @@
  * persisted value after a remount (app restart, or navigating back to
  * Settings) -- reported as "not persistent when toggled on".
  */
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 import { useAppleSync } from '../../../../../../src/renderer/src/components/settings/panels/hooks/useAppleSync';
@@ -24,6 +24,7 @@ const mockAppleSyncClient = vi.hoisted(() => ({
   import: vi.fn(),
   sync: vi.fn(),
   setAutoSync: vi.fn().mockResolvedValue({ success: true }),
+  setSyncInterval: vi.fn().mockResolvedValue({ success: true }),
   processWriteBackQueue: vi.fn(),
   retryFailedWriteBacks: vi.fn(),
 }));
@@ -130,5 +131,68 @@ describe('useAppleSync setting loaders (real settingsClient.get shape)', () => {
     await waitFor(() => {
       expect(result.current.conflictPolicy).toBe('prefer_apple');
     });
+  });
+
+  it('reflects a persisted syncIntervalMinutes after mount, not the hardcoded default', async () => {
+    mockSettingsClient.get = respondWithRawValue({
+      'macContacts.syncIntervalMinutes': 60,
+    });
+
+    const { result } = renderHook(() => useAppleSync(t));
+
+    await waitFor(() => {
+      expect(result.current.syncIntervalMinutes).toBe(60);
+    });
+  });
+
+  it('keeps the default syncIntervalMinutes when the setting was never set', async () => {
+    mockSettingsClient.get = respondWithRawValue({});
+
+    const { result } = renderHook(() => useAppleSync(t));
+
+    await waitFor(() => {
+      expect(result.current.autoSyncEnabled).toBeDefined();
+    });
+    expect(result.current.syncIntervalMinutes).toBe(30);
+  });
+
+  it('handleSyncIntervalChange persists the new interval and updates state', async () => {
+    mockSettingsClient.get = respondWithRawValue({
+      'macContacts.syncIntervalMinutes': 30,
+    });
+    const { result } = renderHook(() => useAppleSync(t));
+    await waitFor(() => {
+      expect(result.current.syncIntervalMinutes).toBe(30);
+    });
+
+    await act(async () => {
+      await result.current.handleSyncIntervalChange(60);
+    });
+
+    expect(mockAppleSyncClient.setSyncInterval).toHaveBeenCalledWith({
+      minutes: 60,
+    });
+    expect(result.current.syncIntervalMinutes).toBe(60);
+  });
+
+  it('handleSyncIntervalChange rolls back optimistic state when the IPC call fails', async () => {
+    mockSettingsClient.get = respondWithRawValue({
+      'macContacts.syncIntervalMinutes': 30,
+    });
+    mockAppleSyncClient.setSyncInterval.mockResolvedValueOnce({
+      success: false,
+      error: 'db locked',
+    });
+    const { result } = renderHook(() => useAppleSync(t));
+    await waitFor(() => {
+      expect(result.current.syncIntervalMinutes).toBe(30);
+    });
+
+    await act(async () => {
+      await result.current.handleSyncIntervalChange(60);
+    });
+
+    expect(result.current.syncIntervalMinutes).toBe(30);
+    expect(result.current.error).toBe('db locked');
   });
 });

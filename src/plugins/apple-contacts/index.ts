@@ -17,6 +17,7 @@ import { AppleContactsAutoSyncScheduler } from './services/AppleContactsAutoSync
 import type { AutoSyncDependencies } from './services/AppleContactsAutoSyncScheduler';
 import { registerContactWriteBackTrigger } from './services/ContactWriteBackTrigger';
 import { drainWriteBackQueueIfEnabled } from './services/AutoSyncWriteBackDrain';
+import { resolveSyncIntervalMs } from './services/resolveSyncIntervalMs';
 import { AppleSyncStateRepository } from './repositories/AppleSyncStateRepository';
 import { WriteBackQueueRepository } from './repositories/WriteBackQueueRepository';
 import { MacContactsBridge } from './native/MacContactsBridge';
@@ -194,12 +195,20 @@ export class AppleContactsPlugin implements Plugin {
     };
 
     // Construct auto-sync scheduler -- now driven by the engine, not the
-    // removed hash-fallback detector.
-    this._autoSyncScheduler = new AppleContactsAutoSyncScheduler({
-      changeService: engineChangeService,
+    // removed hash-fallback detector. Poll cadence comes from the persisted
+    // macContacts.syncIntervalMinutes setting (falls back to a 5-minute
+    // default when unset/invalid); setSyncInterval() below updates it live.
+    const pollIntervalMs = await resolveSyncIntervalMs({
       settingsService: ctx.settingsService as any,
-      syncService: this._appleSyncService as any,
     });
+    this._autoSyncScheduler = new AppleContactsAutoSyncScheduler(
+      {
+        changeService: engineChangeService,
+        settingsService: ctx.settingsService as any,
+        syncService: this._appleSyncService as any,
+      },
+      { poll_ms: pollIntervalMs }
+    );
 
     // Task 3.2 (AC6): wake the scheduler on the 53.4 CNContactStoreDidChange
     // ping instead of waiting for the next poll interval.

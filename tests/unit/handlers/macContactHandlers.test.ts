@@ -42,6 +42,11 @@ describe('macOS Contacts IPC Handlers', () => {
       },
       kgSettingsService: {
         getSetting: vi.fn().mockResolvedValue({ success: true, data: true }),
+        setSetting: vi.fn().mockResolvedValue({ success: true }),
+      },
+      autoSyncScheduler: {
+        onSettingChanged: vi.fn().mockResolvedValue(undefined),
+        setPollIntervalMs: vi.fn().mockResolvedValue(undefined),
       },
     } as any;
 
@@ -63,6 +68,7 @@ describe('macOS Contacts IPC Handlers', () => {
         'macContacts:resetAllImports',
         'macContacts:deleteSyncState',
         'macContacts:setAutoSync',
+        'macContacts:setSyncInterval',
         'macContacts:getSyncHealth',
         'macContacts:getWriteBackStatus',
         'macContacts:processWriteBackQueue',
@@ -71,6 +77,54 @@ describe('macOS Contacts IPC Handlers', () => {
         'macContacts:resolveAllConflicts',
         'macContacts:retryFailedWriteBacks',
       ]);
+    });
+  });
+
+  describe('macContacts:setSyncInterval Handler', () => {
+    it('persists the setting and notifies the running scheduler', async () => {
+      const handler = registeredHandlers.get('macContacts:setSyncInterval');
+      const result = await handler.handler({ minutes: 15 });
+
+      expect(mockServices.kgSettingsService!.setSetting).toHaveBeenCalledWith({
+        key: 'macContacts.syncIntervalMinutes',
+        value: 15,
+      });
+      expect(
+        (mockServices as any).autoSyncScheduler.setPollIntervalMs
+      ).toHaveBeenCalledWith(15 * 60_000);
+      expect(result).toEqual({ success: true, data: { minutes: 15 } });
+    });
+
+    it('returns failure and never touches the scheduler when persisting fails', async () => {
+      (mockServices.kgSettingsService as any).setSetting = vi
+        .fn()
+        .mockResolvedValue({ success: false, error: 'db locked' });
+
+      const handler = registeredHandlers.get('macContacts:setSyncInterval');
+      const result = await handler.handler({ minutes: 10 });
+
+      expect(result).toEqual({ success: false, error: 'db locked' });
+      expect(
+        (mockServices as any).autoSyncScheduler.setPollIntervalMs
+      ).not.toHaveBeenCalled();
+    });
+
+    it('returns error when kgSettingsService is not initialized', async () => {
+      const noServiceServices = {} as Services;
+      const localHandlers = new Map<string, any>();
+      const localFactory = {
+        register: vi.fn((config: any) => {
+          localHandlers.set(config.channel, config);
+        }),
+      } as any;
+
+      registerMacContactHandlers(localFactory, noServiceServices);
+
+      const handler = localHandlers.get('macContacts:setSyncInterval');
+      const result = await handler.handler({ minutes: 15 });
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('SettingsService not initialized');
     });
   });
 

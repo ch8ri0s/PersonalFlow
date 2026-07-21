@@ -32,6 +32,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
     queueStats,
     processingQueue,
     autoSyncEnabled,
+    syncIntervalMinutes,
     syncingAll,
     syncHealth,
     setError,
@@ -42,6 +43,7 @@ export const AppleContactsSyncPanel: React.FC = () => {
     importContacts,
     syncAll,
     handleAutoSyncToggle,
+    handleSyncIntervalChange,
     handleWriteBackToggle,
     handlePolicyChange,
     processQueue,
@@ -315,6 +317,33 @@ export const AppleContactsSyncPanel: React.FC = () => {
               />
             </button>
           </div>
+
+          {autoSyncEnabled && (
+            <div className="mt-4 flex items-center gap-2">
+              <label
+                htmlFor="syncIntervalMinutes"
+                className="text-xs text-muted-foreground"
+              >
+                {t('settings.integrations.macContacts.autoSyncIntervalLabel')}
+              </label>
+              <select
+                id="syncIntervalMinutes"
+                data-testid="sync-interval-select"
+                value={syncIntervalMinutes}
+                onChange={(e) =>
+                  handleSyncIntervalChange(Number(e.target.value))
+                }
+                className="px-2 py-1 border border-border rounded-lg text-xs bg-background"
+              >
+                {[5, 15, 30, 60, 120].map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes}{' '}
+                    {t('settings.integrations.macContacts.autoSyncIntervalUnit')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       )}
 

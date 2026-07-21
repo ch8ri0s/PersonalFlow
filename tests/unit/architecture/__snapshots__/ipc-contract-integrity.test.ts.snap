@@ -306,6 +306,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "macContacts:resolveConflict",
   "macContacts:retryFailedWriteBacks",
   "macContacts:setAutoSync",
+  "macContacts:setSyncInterval",
   "macContacts:sync",
   "macContacts:syncContactToApple",
   "macContacts:viewContacts",

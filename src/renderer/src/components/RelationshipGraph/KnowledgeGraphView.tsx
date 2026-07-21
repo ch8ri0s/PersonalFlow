@@ -14,9 +14,10 @@ import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
-import { useUIStore } from '../../stores/uiStore';
+import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
+import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed';
 import type {
   GraphMirrorState,
   GraphFilterOptions,
@@ -59,6 +60,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const [showLabels, setShowLabels] = useState(true);
 
   const setGraphStats = useUIStore((state) => state.setGraphStats);
+  const setGraphCenterEntity = useUIStore(
+    (state) => state.setGraphCenterEntity
+  );
+  // "Select a contact, see their company + coworkers" — set by the graph
+  // search overlay (Cmd+K) and double-clicking a node (GraphModeCanvas).
+  const { centerEntityId } = useUIStore(selectGraphMode);
 
   // Derive seed view mode from the active relation type filter
   const seedViewMode: GraphSeedMode = filterByRelationType?.includes(
@@ -69,7 +76,14 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       ? 'workRelationships'
       : 'allRelationships';
 
-  const { seedNodes } = useGraphSeed({ viewMode: seedViewMode });
+  // Disabled (not fetched) while a focused entity is centered — the two seed
+  // sources are mutually exclusive, so only one hook actually does network work.
+  const { seedNodes: modeSeedNodes } = useGraphSeed({
+    viewMode: seedViewMode,
+    enabled: !centerEntityId,
+  });
+  const { seedNodes: focusedSeedNodes } = useFocusedNetworkSeed(centerEntityId);
+  const seedNodes = centerEntityId ? focusedSeedNodes : modeSeedNodes;
 
   // Legend filter override — set when user clicks an edge type in the legend.
   const [legendFilterOverride, setLegendFilterOverride] =
@@ -112,6 +126,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       filterByTag,
     ]
   );
+
+  // A focused entity (centerEntityId) is a small, curated 2-hop network —
+  // show every relation type among it rather than restricting to whatever
+  // relation-type filter happened to be active in the underlying view mode.
+  const activeFilterOptions = centerEntityId ? undefined : filterOptions;
 
   // Push graph stats to store for sidebar consumption.
   useEffect(() => {
@@ -175,6 +194,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const handleReset = () => {
     cameraRef.current?.reset();
     setSelectedNodeId(null);
+    // Exiting a focused ("select a contact") view returns to the mode's normal seed set.
+    if (centerEntityId) setGraphCenterEntity(null);
   };
   const handleToggleLabels = () => setShowLabels((prev) => !prev);
   const handleNodeClick = React.useCallback((nodeId: string) => {
@@ -214,7 +235,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         data={emptyData}
         options={graphOptions}
         seedNodes={seedNodes}
-        filterOptions={filterOptions}
+        filterOptions={activeFilterOptions}
         onNodeClick={enrichedNodeClick}
         onNodeDoubleClick={onNodeDoubleClickProp}
         onMirrorStateChange={setSigmaMirrorState}

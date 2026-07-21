@@ -58,6 +58,7 @@ const CollapsedGraphSidebar: React.FC<{
       {/* Settings pinned at bottom */}
       <div className="py-1 border-t border-border">
         <button
+          type="button"
           onClick={onSettingsClick}
           className="w-full flex items-center justify-center p-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           aria-label={tNavigation('settings')}
@@ -290,6 +291,7 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
       {/* Settings pinned at bottom — same as classic sidebar */}
       <div className="border-t border-border px-2 py-2">
         <button
+          type="button"
           onClick={handleSettingsClick}
           className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
           data-testid="graph-sidebar-settings"

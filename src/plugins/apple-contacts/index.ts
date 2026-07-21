@@ -16,6 +16,7 @@ import { ConflictDetectionService } from './services/ConflictDetectionService';
 import { AppleContactsAutoSyncScheduler } from './services/AppleContactsAutoSyncScheduler';
 import type { AutoSyncDependencies } from './services/AppleContactsAutoSyncScheduler';
 import { registerContactWriteBackTrigger } from './services/ContactWriteBackTrigger';
+import { drainWriteBackQueueIfEnabled } from './services/AutoSyncWriteBackDrain';
 import { AppleSyncStateRepository } from './repositories/AppleSyncStateRepository';
 import { WriteBackQueueRepository } from './repositories/WriteBackQueueRepository';
 import { MacContactsBridge } from './native/MacContactsBridge';
@@ -170,6 +171,15 @@ export class AppleContactsPlugin implements Plugin {
               entityId: 'apple-sync',
             });
           }
+
+          // Bidirectional: after pulling remote changes, also push any
+          // locally-queued edits back to Apple when write-back is enabled --
+          // otherwise auto-sync only ever pulls, and queued edits sit until
+          // someone manually clicks "process write-back queue".
+          await drainWriteBackQueueIfEnabled({
+            settingsService: ctx.settingsService,
+            appleSyncService: this._appleSyncService!,
+          });
           return {
             success: true,
             data: { total: summary.applied + summary.conflicts },

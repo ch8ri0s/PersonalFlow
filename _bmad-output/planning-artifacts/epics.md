@@ -264,12 +264,12 @@ Microsoft 365 contacts sync into PersonalFLOW via Graph per-folder delta queries
 
 ### Epic 55: Freshness Cockpit
 
-The user can see what's stale (last_verified_at, staleness sort, dashboard tile, re-check queue), when they last interacted (Gmail/Calendar-fed), and gets job-change hints from sender-domain mismatches — all as actionable events, never silent edits. _(Issues #567 + #568.)_
+The user can see what's stale (last*verified_at, staleness sort, dashboard tile, re-check queue), when they last interacted (Gmail/Calendar-fed), and gets job-change hints from sender-domain mismatches — all as actionable events, never silent edits. *(Issues #567 + #568.)\_
 **FRs covered:** FR-AR25–31 · **UX:** UX-DR4 · **Soft-depends on:** Epic 50 (extension verify events; embedded-tab check timestamps already exist) · **Complementary to:** Epic 47 (cloud VIP monitoring) · **Feeds:** Epic 49 (stale_interaction signal)
 
 ### Epic 56: Queryable Career History
 
-"Where did Jane work in 2024?" answered from indexed relation temporality via an asOf(date) API; the dead valid_from/valid_to entity columns are resolved by ADR (populate or drop). _(Issue #572.)_
+"Where did Jane work in 2024?" answered from indexed relation temporality via an asOf(date) API; the dead valid*from/valid_to entity columns are resolved by ADR (populate or drop). *(Issue #572.)\_
 **FRs covered:** FR-AR39–40, FR-AR48 (career-history backfill from experiences[]) · **Depends on:** Epic 51 for FR-AR48 (rich-profile extraction supplies experiences[]); FR-AR39–40 independent
 
 ### Epic 57: Capture Health & Diagnostics

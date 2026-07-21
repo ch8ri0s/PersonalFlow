@@ -49,7 +49,25 @@ function wholeSideChoices(
 }
 
 export class PolicyDrivenConflictSink implements ConflictSink {
+  /**
+   * Count of conflicts this sink has auto-resolved (`prefer_local` /
+   * `prefer_remote`, successful `applyResolution` calls only) since the last
+   * {@link resetAutoResolvedCount} call. Review P4: the composition root
+   * (`composeAppleSyncEngine.ts`) exposes this sink via
+   * `AppleSyncEngineComposition.conflictSink` so callers that need to know
+   * whether contact data was mutated via auto-resolution this run (the
+   * `kg:change` broadcast gate in `../../../plugins/apple-contacts/index.ts`)
+   * can read it -- the shared `SyncRunSummary` has no such signal.
+   */
+  autoResolvedCount = 0;
+
   constructor(private readonly deps: PolicyDrivenConflictSinkDeps) {}
+
+  /** Reset the auto-resolved counter -- callers reset this once per engine
+   * run (`runAppleSyncOnce`) so the count reflects only the run just done. */
+  resetAutoResolvedCount(): void {
+    this.autoResolvedCount = 0;
+  }
 
   async record(outcome: ConflictOutcome): Promise<void> {
     this.deps.conflictRepo.upsertOpen(outcome);
@@ -78,6 +96,7 @@ export class PolicyDrivenConflictSink implements ConflictSink {
         perFieldChoices: wholeSideChoices(payload, choice),
         resolution: policy,
       });
+      this.autoResolvedCount += 1;
     } catch (error) {
       // Auto-resolution failed (e.g. empty per-field choices, unmapped
       // source, missing target entity). The conflict is already persisted

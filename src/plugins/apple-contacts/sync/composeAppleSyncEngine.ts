@@ -22,12 +22,19 @@ import type { EntityService } from '../../../services/kg/EntityService.types';
 import { SyncEngine } from '../../../services/kg/sync/SyncEngine';
 import { SyncStatusRepository } from '../../../services/kg/sync/SyncStatusRepository';
 import { SyncConflictRepository } from '../../../services/kg/sync/SyncConflictRepository';
-import { RepositoryConflictSink } from '../../../services/kg/sync/RepositoryConflictSink';
+import { PolicyDrivenConflictSink } from '../../../services/kg/sync/PolicyDrivenConflictSink';
+import { ConflictResolutionService } from '../../../services/kg/sync/ConflictResolutionService';
+import {
+  DEFAULT_CONFLICT_RESOLUTION_POLICY,
+  type ConflictPolicyConfig,
+  type ConflictResolutionPolicyValue,
+} from '../../../services/kg/sync/ConflictResolutionPolicy';
 import type {
   RawRecord,
   SyncRunSummary,
 } from '../../../services/kg/sync/SyncConnector.types';
 import { ContactSourceRecordRepository } from '../../../repositories/ContactSourceRecordRepository';
+import { ObservationRepository } from '../../../repositories/ObservationRepository';
 import {
   AppleLocalStore,
   isAppleSourceRecordTombstoned,
@@ -49,6 +56,54 @@ import type { AppleContactsAutoSyncScheduler } from '../services/AppleContactsAu
 
 const CUTOVER_RESYNC_FLAG_CATEGORY = 'apple_sync_engine';
 
+/** The engine `source` the Apple connector reports (`AppleSyncConnector.source`)
+ * — the key `PolicyDrivenConflictSink` looks the resolution policy up under. */
+const APPLE_CONFLICT_POLICY_SOURCE = 'apple';
+
+/** Settings key holding the user's Apple conflict-resolution policy (Story 53.2/53.7). */
+const APPLE_CONFLICT_POLICY_SETTING_KEY =
+  'macContacts.conflictResolutionPolicy';
+
+/**
+ * Review P1 (HIGH — vocabulary mismatch): the settings UI
+ * (`WriteBackSettings.tsx` / `useAppleSync.ts`'s `ConflictPolicy` type)
+ * persists `macContacts.conflictResolutionPolicy` using its OWN vocabulary
+ * ('prefer_personalflow' | 'prefer_apple' | 'always_ask'), never the
+ * engine's ('prefer_local' | 'prefer_remote' | 'review'). Without this
+ * translation table every UI choice fails the old strict equality check
+ * below and silently degrades to 'review' on every run, so a user who picks
+ * "prefer PersonalFLOW" or "prefer Apple" never actually gets auto-resolution.
+ * The engine vocabulary is ALSO accepted unchanged (e.g. a caller/test that
+ * writes it directly) -- both are valid inputs to this reader. The settings
+ * WRITE path is untouched: the UI keeps persisting its own vocabulary.
+ */
+const CONFLICT_POLICY_ALIASES: Record<string, ConflictResolutionPolicyValue> = {
+  prefer_personalflow: 'prefer_local',
+  prefer_local: 'prefer_local',
+  prefer_apple: 'prefer_remote',
+  prefer_remote: 'prefer_remote',
+  always_ask: 'review',
+  review: 'review',
+};
+
+/** Read the live conflict-resolution policy from settings, defaulting to
+ * `review` when unset or invalid (Story 53.7 AC3). Live per call — never
+ * cached at construction (MCP-consent memory: gates re-check per run). */
+async function readConflictPolicy(
+  settings: AppleSyncTokenSettingsPort
+): Promise<ConflictResolutionPolicyValue> {
+  try {
+    const result = await settings.getSetting(APPLE_CONFLICT_POLICY_SETTING_KEY);
+    const value = result.success ? result.data : undefined;
+    if (typeof value === 'string' && value in CONFLICT_POLICY_ALIASES) {
+      return CONFLICT_POLICY_ALIASES[value];
+    }
+  } catch {
+    // fall through to the safe default
+  }
+  return DEFAULT_CONFLICT_RESOLUTION_POLICY;
+}
+
 export interface AppleSyncEngineDeps {
   db: IDatabaseAccess;
   bridge: AppleChangeHistoryBridge;
@@ -61,6 +116,24 @@ export interface AppleSyncEngineComposition {
   engine: SyncEngine;
   connector: AppleSyncConnector;
   tokenStore: AppleSyncTokenStore;
+  /** Re-read the live conflict-resolution policy into the sink's config
+   * (Story 53.7 AC3). Called by {@link runAppleSyncOnce} before each run so a
+   * settings change takes effect on the very next sync without reconstruction. */
+  refreshConflictPolicy: () => Promise<void>;
+  /**
+   * Review P4 (MED — broadcast gate misses policy auto-resolution): the
+   * shared `SyncRunSummary` the engine returns has no "conflicts
+   * auto-resolved this run" signal -- only the raw `conflicts` count
+   * (open + resolved combined) and `conflictOutcomes`. A `prefer_local` /
+   * `prefer_remote` run can mutate contact data via auto-resolution while
+   * `summary.applied` stays 0 (the mutation happened inside
+   * `PolicyDrivenConflictSink.record()`, not `AppleLocalStore.apply`), so
+   * callers that gate a `kg:change` broadcast on `applied > 0` alone
+   * (`../index.ts#runEngineOnce`) miss it. Exposed here (rather than
+   * widening the shared `SyncRunSummary` type) so this stays Apple-connector
+   * -local; {@link runAppleSyncOnce} resets it at the start of every run.
+   */
+  conflictSink: PolicyDrivenConflictSink;
 }
 
 /** Extract normalized (trimmed/lowercased), non-empty email values from an
@@ -253,8 +326,35 @@ export async function composeAppleSyncEngine(
   initialToken?: string
 ): Promise<AppleSyncEngineComposition> {
   const statusRepo = new SyncStatusRepository(deps.db);
-  const sink = new RepositoryConflictSink(new SyncConflictRepository(deps.db));
   const sourceRecordRepo = new ContactSourceRecordRepository(deps.db);
+
+  // Story 53.7 (AC3): the composition-root conflict sink is the POLICY-DRIVEN
+  // one, not a plain RepositoryConflictSink. A both-changed conflict is always
+  // persisted, then auto-resolved per the live `macContacts.
+  // conflictResolutionPolicy` setting (prefer_local/prefer_remote) or left open
+  // for the Review Inbox (review, the default). `policyConfig` is a mutable
+  // object the sink reads on every `record()`; `refreshConflictPolicy` re-seeds
+  // it before each run so a settings change lands on the next sync.
+  const conflictRepo = new SyncConflictRepository(deps.db);
+  const resolutionService = new ConflictResolutionService({
+    conflictRepo,
+    statusRepo,
+    sourceRecordRepo,
+    observationRepo: new ObservationRepository(deps.db),
+    db: deps.db,
+  });
+  const policyConfig: ConflictPolicyConfig = {};
+  const refreshConflictPolicy = async (): Promise<void> => {
+    policyConfig[APPLE_CONFLICT_POLICY_SOURCE] = await readConflictPolicy(
+      deps.settings
+    );
+  };
+  await refreshConflictPolicy(); // seed before the first run
+  const sink = new PolicyDrivenConflictSink({
+    conflictRepo,
+    resolutionService,
+    policyConfig,
+  });
   const entityResolver = makeDefaultEntityResolver(
     sourceRecordRepo,
     deps.entityService
@@ -293,7 +393,13 @@ export async function composeAppleSyncEngine(
     withTransaction: <T>(fn: () => T): T => deps.db.withTransaction(fn),
   });
 
-  return { engine, connector, tokenStore };
+  return {
+    engine,
+    connector,
+    tokenStore,
+    refreshConflictPolicy,
+    conflictSink: sink,
+  };
 }
 
 /**
@@ -309,6 +415,12 @@ export async function runAppleSyncOnce(
 ): Promise<SyncRunSummary> {
   let summary: SyncRunSummary;
   try {
+    // P4: reset the auto-resolved counter so it reflects only the run about
+    // to happen, not any prior run's leftover count.
+    composition.conflictSink.resetAutoResolvedCount();
+    // AC3: re-read the live conflict policy so a both-changed conflict this run
+    // auto-resolves (or lands open) per the CURRENT setting, not a stale one.
+    await composition.refreshConflictPolicy();
     summary = await composition.engine.run(composition.connector);
   } catch (error) {
     // change-history-expired / invalid-anchor: the connector already cleared

@@ -138,7 +138,8 @@ i18n.use(initReactI18next).init({
           newRelationship: 'New Relationship',
           jobChange: 'Job change',
           jobChangeTitle: 'Possible job change — verify on LinkedIn',
-          jobChangeLinkedInEvidence: 'LinkedIn: {{oldCompany}} → {{newCompany}}',
+          jobChangeLinkedInEvidence:
+            'LinkedIn: {{oldCompany}} → {{newCompany}}',
           jobChangeLinkedInEvidencePosition:
             'LinkedIn: {{oldPosition}} → {{newPosition}}',
           present: 'Present',
@@ -576,6 +577,30 @@ i18n.use(initReactI18next).init({
               autoSyncLabel: 'Auto-sync',
               autoSyncDescription:
                 'Automatically detect changes from Apple Contacts',
+              syncHealth: {
+                title: 'Sync Health',
+                lastSync: 'Last sync: {{time}}',
+                lastSyncNever: 'Last sync: never',
+                tokenStatePresent: 'Up to date',
+                tokenStateResyncPending: 'Full resync pending',
+                pendingConflicts: '{{count}} conflict needs review',
+                pendingConflicts_other: '{{count}} conflicts need review',
+                noConflicts: 'No conflicts',
+                quarantinedTitle: 'Skipped contacts',
+                quarantinedCount:
+                  '{{count}} contact skipped after repeated failures',
+                quarantinedCount_other:
+                  '{{count}} contacts skipped after repeated failures',
+                noQuarantined: 'None skipped',
+                retryQuarantined: 'Retry',
+                retryingQuarantined: 'Retrying…',
+                retryQuarantinedSuccess:
+                  'Cleared {{count}} contact; a full re-sync will run next',
+                retryQuarantinedSuccess_other:
+                  'Cleared {{count}} contacts; a full re-sync will run next',
+                retryQuarantinedNone: 'No skipped contacts to retry',
+                retryQuarantinedError: 'Failed to retry skipped contacts',
+              },
               conflict: {
                 title: 'Resolve Sync Conflicts',
                 description:

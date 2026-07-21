@@ -159,6 +159,34 @@ export interface SyncStatusStore {
   upsert(row: SyncStatusRow): void;
   tombstone(source: string, ident: string): void;
   deleteRow(source: string, ident: string): void;
+
+  // --- Poison-item quarantine (Story 53.7 AC5) ------------------------------
+  /**
+   * Idents currently quarantined for `source` — poison items excluded from
+   * runs. The DECISION is `quarantined_at IS NOT NULL`, NEVER a wall-clock
+   * comparison (NFR-AR3). The engine consults this at run start and skips any
+   * such ident BEFORE per-item work (no ack, no state advance).
+   */
+  getQuarantined(source: string): Set<string>;
+  /**
+   * Increment the consecutive-failure counter for `(source, ident)` and return
+   * the new count. Creates an inert row (all sync columns null, just the
+   * counter) when none exists, so a poison item that never wrote a base row is
+   * still counted toward the cap. Returns 0 when quarantine persistence is
+   * unavailable (columns not yet migrated) — the engine then never quarantines
+   * and falls back to the pre-53.7 "hold the cursor and retry" behaviour.
+   */
+  incrementFailure(source: string, ident: string): number;
+  /**
+   * Stamp `quarantined_at` (a display-only marker — the decision is IS NOT
+   * NULL). Called once, when the failure counter reaches the engine's cap.
+   */
+  markQuarantined(source: string, ident: string): void;
+  /**
+   * Reset `failure_count` to 0 and clear `quarantined_at` — the success reset
+   * (a run processed the ident without throwing). No-op when already clean.
+   */
+  resetFailure(source: string, ident: string): void;
 }
 
 /**
@@ -241,6 +269,17 @@ export interface SyncRunSummary {
   conflictOutcomes: ConflictOutcome[];
   /** Per-item failures (isolated; each retries on the next run). */
   failures: SyncItemFailure[];
+  /**
+   * Items newly quarantined this run — their failure counter reached the cap
+   * (Story 53.7 AC5). Additive: existing fields keep their meaning.
+   */
+  quarantinedNew: number;
+  /**
+   * Already-quarantined items skipped BEFORE per-item work this run (their
+   * remote events were not acked and no state advanced). Distinct from
+   * `skipped`, which counts NONE/REFRESH/GC outcomes of processed items.
+   */
+  quarantinedSkipped: number;
   /**
    * Connector cursor to persist after a fully successful, non-aborted run
    * (Open Question 1). `undefined` means the run aborted or had per-item

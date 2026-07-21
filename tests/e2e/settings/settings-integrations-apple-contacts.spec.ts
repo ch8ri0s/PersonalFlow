@@ -17,7 +17,8 @@ import { SettingsPage } from '../pages';
 
 async function installAppleMocks(
   electronApp: ElectronApplication,
-  mainWindow: Page
+  mainWindow: Page,
+  options?: { quarantinedCount?: number }
 ): Promise<void> {
   // Handlers register asynchronously during boot — wait until the main
   // process reports ready before replacing them, or the real registration
@@ -33,44 +34,52 @@ async function installAppleMocks(
     )
     .toBe(true);
 
-  await electronApp.evaluate(async ({ ipcMain }) => {
-    const handle = (channel: string, data: unknown) => {
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, async () => ({ success: true, data }));
-    };
-    handle('macContacts:getStatus', {
-      available: true,
-      connected: true,
-      permission: 'authorized',
-      contactCount: 3,
-      sampleNames: ['Ada Lovelace', 'Alan Turing', 'Grace Hopper'],
-    });
-    handle('macContacts:getPermissionStatus', { status: 'authorized' });
-    // sync-all-button renders only post-import (syncStates.length > 0).
-    handle('macContacts:getSyncStates', [
-      {
-        id: 'state-1',
-        contact_id: 'contact-1',
-        contact_name: 'Ada Lovelace',
-        apple_identifier: 'apple-id-1',
-        last_synced: '2026-07-18T08:00:00Z',
-        sync_status: 'synced',
-        sync_direction: 'from_apple',
-        metadata: {},
-      },
-    ]);
-    handle('macContacts:getSyncHealth', {
-      last_sync_completed_at: '2026-07-18T08:00:00Z',
-      token_state: 'valid',
-      pending_conflicts: 0,
-    });
-    handle('macContacts:getWriteBackStatus', {
-      pending: 0,
-      failed: 0,
-      completed: 0,
-    });
-    handle('connector:get-recent-syncs', []);
-  });
+  await electronApp.evaluate(
+    async ({ ipcMain }, { quarantinedCount }) => {
+      const handle = (channel: string, data: unknown) => {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, async () => ({ success: true, data }));
+      };
+      handle('macContacts:getStatus', {
+        available: true,
+        connected: true,
+        permission: 'authorized',
+        contactCount: 3,
+        sampleNames: ['Ada Lovelace', 'Alan Turing', 'Grace Hopper'],
+      });
+      handle('macContacts:getPermissionStatus', { status: 'authorized' });
+      // sync-all-button renders only post-import (syncStates.length > 0).
+      // Story 53.7 Task 7.1: getSyncStates() is now the engine's truthful
+      // readout (contact_source_records + sync_conflicts, not the dead
+      // apple_sync_state table) — sync_direction is always 'bidirectional'.
+      handle('macContacts:getSyncStates', [
+        {
+          id: 'state-1',
+          contact_id: 'contact-1',
+          contact_name: 'Ada Lovelace',
+          apple_identifier: 'apple-id-1',
+          last_synced: '2026-07-18T08:00:00Z',
+          sync_status: 'synced',
+          sync_direction: 'bidirectional',
+          metadata: {},
+        },
+      ]);
+      // Story 53.7 Task 5.4: health readout now includes quarantined_count.
+      handle('macContacts:getSyncHealth', {
+        last_sync: '2026-07-18T08:00:00Z',
+        token_state: 'present',
+        pending_conflicts: 0,
+        quarantined_count: quarantinedCount ?? 0,
+      });
+      handle('macContacts:getWriteBackStatus', {
+        pending: 0,
+        failed: 0,
+        completed: 0,
+      });
+      handle('connector:get-recent-syncs', []);
+    },
+    { quarantinedCount: options?.quarantinedCount }
+  );
 }
 
 // The macContacts card exists only on macOS — on any other platform the
@@ -123,6 +132,52 @@ if (process.platform === 'darwin') {
       await expect
         .poll(async () => toggle.getAttribute('aria-checked'))
         .not.toBe(before);
+    });
+
+    // Story 53.7 Task 5.4: quarantine readout + retry control.
+    test('sync health shows a quarantined count with a retry control that calls retryQuarantined', async ({
+      electronApp,
+      mainWindow,
+    }) => {
+      await installAppleMocks(electronApp, mainWindow, {
+        quarantinedCount: 2,
+      });
+
+      // Installed AFTER installAppleMocks (which already waited for
+      // services-ready) — same "test body, not beforeEach" rule applies to
+      // every ipcMain mock, not just the first batch.
+      await electronApp.evaluate(async ({ ipcMain }) => {
+        ipcMain.removeHandler('macContacts:retryQuarantined');
+        ipcMain.handle('macContacts:retryQuarantined', async () => {
+          (
+            globalThis as { __retryQuarantinedInvoked?: boolean }
+          ).__retryQuarantinedInvoked = true;
+          return { success: true, data: { cleared: 2 } };
+        });
+      });
+
+      const settings = new SettingsPage(mainWindow);
+      await settings.navigate();
+      await settings.assertLoaded();
+      await settings.clickTab('integrations');
+
+      const dialog = await settings.openIntegrationDetail('macContacts');
+      const retryButton = dialog.locator(
+        '[data-testid="retry-quarantined-button"]'
+      );
+
+      await expect(retryButton).toBeVisible();
+      await retryButton.click();
+
+      await expect
+        .poll(async () =>
+          electronApp.evaluate(
+            () =>
+              (globalThis as { __retryQuarantinedInvoked?: boolean })
+                .__retryQuarantinedInvoked === true
+          )
+        )
+        .toBe(true);
     });
   });
 }

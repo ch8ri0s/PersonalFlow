@@ -871,7 +871,17 @@
           "tokenStateResyncPending": "Resynchronisation complète en attente",
           "pendingConflicts": "{{count}} conflit à examiner",
           "pendingConflicts_other": "{{count}} conflits à examiner",
-          "noConflicts": "Aucun conflit"
+          "noConflicts": "Aucun conflit",
+          "quarantinedTitle": "Contacts ignorés",
+          "quarantinedCount": "{{count}} contact ignoré après des échecs répétés",
+          "quarantinedCount_other": "{{count}} contacts ignorés après des échecs répétés",
+          "noQuarantined": "Aucun contact ignoré",
+          "retryQuarantined": "Réessayer",
+          "retryingQuarantined": "Nouvelle tentative…",
+          "retryQuarantinedSuccess": "{{count}} contact libéré ; une resynchronisation complète va démarrer",
+          "retryQuarantinedSuccess_other": "{{count}} contacts libérés ; une resynchronisation complète va démarrer",
+          "retryQuarantinedNone": "Aucun contact ignoré à réessayer",
+          "retryQuarantinedError": "Échec de la nouvelle tentative pour les contacts ignorés"
         },
         "conflict": {
           "title": "Résoudre les conflits de synchronisation",

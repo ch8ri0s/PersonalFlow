@@ -9,7 +9,10 @@
  * See CONTEXT.md "Extension layer" and ADR-011 for the canonical terms.
  */
 
-import type { EntityService } from '../../services/kg/EntityService.types';
+import type {
+  Entity,
+  EntityService,
+} from '../../services/kg/EntityService.types';
 import type { RelationshipService } from '../../services/kg/RelationshipService.types';
 import type { SearchService } from '../../services/kg/SearchService.types';
 import type { SettingsService } from '../../services/kg/SettingsService';
@@ -177,6 +180,41 @@ export interface CaptureReconciliationAccess {
 }
 
 // ---------------------------------------------------------------------------
+// Post-commit entity-change subscription (Story 53.7 AC1)
+// ---------------------------------------------------------------------------
+
+/**
+ * A single post-commit KG entity mutation, normalized for plugin consumers.
+ *
+ * Fires AFTER the KG transaction commits (sourced from the main-process
+ * `EntityEventEmitter`, Story 45.1 post-commit semantics) so a plugin that
+ * projects the edit onto its own connector's local side (e.g. the Apple
+ * write-back tap, Story 53.7) never dirties that side for a KG write that
+ * ultimately rolled back.
+ */
+export interface PluginEntityChange {
+  readonly operation: 'created' | 'updated' | 'deleted';
+  readonly entityId: string;
+  /** The entity's `type` (e.g. `'Contact'`) — never lowercased here. */
+  readonly entityType: string;
+  /** Post-mutation state. Present for `created`/`updated`; the last-known
+   * state for `deleted`. Absent only when the host could not capture it. */
+  readonly entity?: Entity;
+  /** Pre-mutation state — present for `updated` (and `deleted` where the host
+   * captured it) so consumers can diff old vs new field values. */
+  readonly oldEntity?: Entity;
+}
+
+/**
+ * Subscribe to post-commit entity mutations. Returns an unsubscribe function
+ * the caller MUST invoke on plugin unload/rollback (the underlying
+ * `EntityService.onEntityEvent` has no per-listener removal, so the host
+ * manages a fan-out registry behind this hook and the returned closure removes
+ * exactly this listener — no cross-load leak).
+ */
+export type PluginEntityChangeUnsubscribe = () => void;
+
+// ---------------------------------------------------------------------------
 // PluginContext — the unified host-injected dependency bag
 // ---------------------------------------------------------------------------
 
@@ -238,6 +276,14 @@ export interface PluginContext {
    * fall back gracefully rather than throw.
    */
   readonly captureReconciler: CaptureReconciliationAccess | null;
+  /**
+   * Story 53.7 (AC1) — subscribe to post-commit KG entity mutations. Wired in
+   * `PluginContextFactory` from the `EntityService` event bus; the returned
+   * function unsubscribes exactly this listener.
+   */
+  readonly onEntityChange: (
+    listener: (change: PluginEntityChange) => void
+  ) => PluginEntityChangeUnsubscribe;
 }
 
 // ---------------------------------------------------------------------------

@@ -306,6 +306,36 @@ function registerAutoSyncHandler(
       }
     },
   });
+
+  factory.register({
+    channel: 'macContacts:setSyncInterval',
+    schema: schemas.macContacts.setSyncInterval,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      try {
+        assertService(services, 'kgSettingsService');
+        const settingResult = await services.kgSettingsService.setSetting({
+          key: 'macContacts.syncIntervalMinutes',
+          value: params.minutes,
+        });
+        if (!settingResult?.success) {
+          return {
+            success: false,
+            error: settingResult?.error || 'Failed to update setting',
+          };
+        }
+        if (services.autoSyncScheduler) {
+          await services.autoSyncScheduler.setPollIntervalMs(
+            params.minutes * 60_000
+          );
+        }
+        return { success: true, data: { minutes: params.minutes } };
+      } catch (error: any) {
+        logger.error('macContacts:setSyncInterval error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
 }
 
 // Helper function for the sync-health readout (Story 53.6, AC4/Task 4.3 —

@@ -133,6 +133,10 @@ export interface AppleSetAutoSyncParams {
   enabled: boolean;
 }
 
+export interface AppleSetSyncIntervalParams {
+  minutes: number;
+}
+
 /**
  * Apple Contacts Sync operations exposed on the `macContacts:*` namespace.
  * All handlers return ServiceResult-wrapped data from AppleContactsSyncService.
@@ -167,6 +171,9 @@ export interface AppleSyncOperations {
   }) => Promise<ServiceResult<void>>;
 
   setAutoSync: (params: AppleSetAutoSyncParams) => Promise<ServiceResult<void>>;
+  setSyncInterval: (
+    params: AppleSetSyncIntervalParams
+  ) => Promise<ServiceResult<void>>;
 
   // Sync-health readout (Story 53.6, AC4)
   getSyncHealth: () => Promise<ServiceResult<AppleSyncHealth>>;

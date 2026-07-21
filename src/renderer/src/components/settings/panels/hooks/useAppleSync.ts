@@ -92,6 +92,7 @@ export interface UseAppleSyncReturn {
   queueStats: WriteBackQueueStats | null;
   processingQueue: boolean;
   autoSyncEnabled: boolean;
+  syncIntervalMinutes: number;
   syncingAll: boolean;
   syncHealth: SyncHealth | null;
 
@@ -104,11 +105,17 @@ export interface UseAppleSyncReturn {
   importContacts: () => Promise<void>;
   syncAll: () => Promise<void>;
   handleAutoSyncToggle: () => Promise<void>;
+  handleSyncIntervalChange: (minutes: number) => Promise<void>;
   handleWriteBackToggle: () => Promise<void>;
   handlePolicyChange: (policy: ConflictPolicy) => Promise<void>;
   processQueue: () => Promise<void>;
   retryFailed: () => Promise<void>;
 }
+
+/** Mirrors the default seeded by AppSettingsService's defaultSettingsConfig
+ * for macContacts.syncIntervalMinutes -- shown until loadSyncIntervalSetting()
+ * resolves the real persisted value. */
+const DEFAULT_SYNC_INTERVAL_MINUTES = 30;
 
 export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   const toast = useToast();
@@ -137,6 +144,9 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   // Auto-sync state (Story 9-5)
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+  const [syncIntervalMinutes, setSyncIntervalMinutes] = useState(
+    DEFAULT_SYNC_INTERVAL_MINUTES
+  );
 
   // Full sync state (Story 9-7)
   const [syncingAll, setSyncingAll] = useState(false);
@@ -156,6 +166,19 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       }
     } catch (err) {
       logger.error('Failed to load auto-sync setting:', { error: err });
+    }
+  }, []);
+
+  const loadSyncIntervalSetting = useCallback(async () => {
+    try {
+      const result = await settingsClient.get({
+        key: 'macContacts.syncIntervalMinutes',
+      });
+      if (result.success && typeof result.data === 'number' && result.data > 0) {
+        setSyncIntervalMinutes(result.data);
+      }
+    } catch (err) {
+      logger.error('Failed to load sync interval setting:', { error: err });
     }
   }, []);
 
@@ -265,6 +288,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     loadWriteBackStatus();
     loadWriteBackSettings();
     loadAutoSyncSetting();
+    loadSyncIntervalSetting();
     loadSyncHealth();
   }, [
     loadStatus,
@@ -272,6 +296,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     loadWriteBackStatus,
     loadWriteBackSettings,
     loadAutoSyncSetting,
+    loadSyncIntervalSetting,
     loadSyncHealth,
   ]);
 
@@ -456,6 +481,21 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  const handleSyncIntervalChange = async (minutes: number) => {
+    const previousValue = syncIntervalMinutes;
+    setSyncIntervalMinutes(minutes);
+    try {
+      const result = await appleSyncClient.setSyncInterval({ minutes });
+      if (!result.success) {
+        setSyncIntervalMinutes(previousValue);
+        setError(result.error || t('settings.integrations.macContacts.syncIntervalUpdateFailed'));
+      }
+    } catch (err) {
+      setSyncIntervalMinutes(previousValue);
+      setError((err as Error).message);
+    }
+  };
+
   const handleWriteBackToggle = async () => {
     const newValue = !writeBackEnabled;
     const result = await settingsClient.update({
@@ -552,6 +592,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     queueStats,
     processingQueue,
     autoSyncEnabled,
+    syncIntervalMinutes,
     syncingAll,
     syncHealth,
     setError,
@@ -562,6 +603,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     importContacts,
     syncAll,
     handleAutoSyncToggle,
+    handleSyncIntervalChange,
     handleWriteBackToggle,
     handlePolicyChange,
     processQueue,

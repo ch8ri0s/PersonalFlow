@@ -443,6 +443,8 @@ export const macContactsSchemas = {
   resolveAllConflicts: macContactsResolveAllConflictsSchema,
   retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
   setAutoSync: z.object({ enabled: z.boolean() }),
+  // 1 minute to 24 hours -- matches macContacts.syncIntervalMinutes' domain.
+  setSyncInterval: z.object({ minutes: z.number().int().min(1).max(1440) }),
 };
 
 // ===== CALENDAR OPERATION SCHEMAS =====

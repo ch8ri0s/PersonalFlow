@@ -868,6 +868,9 @@
         "resetFailed": "Échec de la suppression des contacts importés",
         "autoSyncLabel": "Synchronisation automatique",
         "autoSyncDescription": "Détecter automatiquement les changements depuis Contacts Apple",
+        "autoSyncIntervalLabel": "Synchroniser toutes les",
+        "autoSyncIntervalUnit": "minutes",
+        "syncIntervalUpdateFailed": "Échec de la mise à jour de l'intervalle de synchronisation",
         "syncHealth": {
           "title": "État de la synchronisation",
           "lastSync": "Dernière synchronisation : {{time}}",

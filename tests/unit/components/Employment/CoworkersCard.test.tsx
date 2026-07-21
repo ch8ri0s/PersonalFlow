@@ -86,7 +86,7 @@ describe('CoworkersCard', () => {
 
     renderCard();
 
-    await waitFor(() => expect(screen.getByText('Jane Smith')).toBeTruthy());
+    expect(await screen.findByText('Jane Smith')).toBeTruthy();
     expect(screen.getByText('Engineer')).toBeTruthy();
     expect(screen.queryByText('Self')).toBeNull();
   });
@@ -96,11 +96,9 @@ describe('CoworkersCard', () => {
 
     renderCard();
 
-    await waitFor(() =>
-      expect(
-        screen.getByText('No other contacts recorded at this company yet')
-      ).toBeTruthy()
-    );
+    expect(
+      await screen.findByText('No other contacts recorded at this company yet')
+    ).toBeTruthy();
   });
 
   it('surfaces a backend error', async () => {
@@ -108,7 +106,7 @@ describe('CoworkersCard', () => {
 
     renderCard();
 
-    await waitFor(() => expect(screen.getByText('boom')).toBeTruthy());
+    expect(await screen.findByText('boom')).toBeTruthy();
   });
 
   it('renders the company name in the heading', async () => {

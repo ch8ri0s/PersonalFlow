@@ -82,14 +82,55 @@ export interface AppleContactWritePort {
   ): Promise<boolean>;
 }
 
-/** Strip identity/container fields before handing a payload to the write port. */
+/** The stored raw-record READ shape for one email/phone entry (mirrors
+ * `AppleChangeHistoryMethodEntry` / `MacContactRecord.methods`). */
+interface RawRecordMethodEntry {
+  method_type: string;
+  subtype?: string | null;
+  value: string;
+  is_primary?: boolean;
+}
+
+/** Project the stored READ-shape `methods` of one family into the WRITE-shape
+ * labeled array `applyFields()` reads (`{label, value}[]`, main.swift). The
+ * wire protocol is asymmetric read-vs-write for emails/phones (see
+ * `MacContactRecord` doc), so the connector MUST translate on upload rather
+ * than pass `methods` straight through -- the Swift side ignores a `methods`
+ * key entirely, so without this the KG-projected emails/phones would silently
+ * never land on the card (Story 53.7 F1). */
+function methodsToLabeledValues(
+  methods: RawRecordMethodEntry[],
+  methodType: 'email' | 'phone'
+): Array<{ label: string; value: string }> {
+  return methods
+    .filter((m) => m.method_type === methodType)
+    .map((m) => ({ label: m.subtype ?? 'other', value: m.value }));
+}
+
+/** Strip identity/container fields, and translate the READ-shape `methods`
+ * array into the WRITE-shape `emails`/`phones` labeled arrays the Swift helper
+ * consumes, before handing a payload to the write port (Story 53.7 F1).
+ * A family key is included ONLY when it has at least one entry: `applyFields()`
+ * does a FULL replace of `emailAddresses`/`phoneNumbers` whenever the key is
+ * present, so emitting an empty array would wrongly CLEAR that family -- the
+ * union computed upstream (AppleWriteBackTap / AppleContactsWriteBack) already
+ * guarantees the array carries the complete desired set when non-empty. */
 function rawRecordToContactFields(payload: RawRecord): Record<string, unknown> {
   const {
     ident: _ident,
     container_id: _containerId,
     container_identifier: _containerIdentifier,
+    methods: rawMethods,
     ...fields
   } = payload;
+
+  const methods: RawRecordMethodEntry[] = Array.isArray(rawMethods)
+    ? (rawMethods as RawRecordMethodEntry[])
+    : [];
+  const emails = methodsToLabeledValues(methods, 'email');
+  const phones = methodsToLabeledValues(methods, 'phone');
+  if (emails.length > 0) fields.emails = emails;
+  if (phones.length > 0) fields.phones = phones;
   return fields;
 }
 

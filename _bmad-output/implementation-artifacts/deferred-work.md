@@ -188,3 +188,7 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 ## Deferred from: code review of 55-2-reconnect-suggestions (2026-07-14)
 
 - Empty/whitespace-only entity `source` is treated as "same source" by `UnifiedDedupMatcher.resolveSameSource` (`'' != null` passes the guard, then `''.trim() === ''.trim()` is true). Pre-existing under the prior `!== undefined` guard as well; consequence is conservative (sameSource only ever downgrades a Fellegi-Sunter band, never upgrades), so two genuinely-different-source entities with blank sources get a suppressed auto-merge, not a false merge. A future tightening could treat blank/whitespace source as unknown (fall through) rather than same.
+
+## Deferred from: code review of 53-7-full-apple-sync (2026-07-19)
+
+- `legacyBridge.writeBackQueueService: null` stub (src/core/composition/legacyBridge.ts:84) — pre-existing pattern consistent with sibling plugin-managed nulls; resolved naturally by the write-back program (2026-07-18 audit backlog item 1) rather than a point fix.

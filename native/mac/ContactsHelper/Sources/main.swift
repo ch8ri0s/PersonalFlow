@@ -286,6 +286,28 @@ func applyFields(_ fields: [String: AnyCodableValue], to contact: CNMutableConta
             return CNLabeledValue(label: label, value: CNPhoneNumber(stringValue: value))
         }
     }
+
+    // Story 53.7 AC2: postal addresses. Mirrors the `AddressEntry` read shape
+    // (`cnToRecord`) 1:1 -- same field names, so a round-tripped address that
+    // was never touched by PersonalFLOW re-encodes byte-for-byte. Whole-array
+    // replace, same as emails/phones above -- acceptable because it only
+    // replaces the `postalAddresses` array itself, never another field.
+    if let addresses = fields["addresses"]?.arrayValue {
+        contact.postalAddresses = addresses.compactMap { entry in
+            guard let obj = entry.objectValue else { return nil }
+            let addr = CNMutablePostalAddress()
+            addr.street = obj["street"]?.stringValue ?? ""
+            addr.city = obj["city"]?.stringValue ?? ""
+            addr.state = obj["state"]?.stringValue ?? ""
+            addr.postalCode = obj["postal_code"]?.stringValue ?? ""
+            addr.country = obj["country"]?.stringValue ?? ""
+            if let isoCode = obj["iso_country_code"]?.stringValue {
+                addr.isoCountryCode = isoCode
+            }
+            let label = obj["label"]?.stringValue ?? "other"
+            return CNLabeledValue(label: label, value: addr)
+        }
+    }
 }
 
 // MARK: - Handlers

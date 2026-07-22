@@ -199,26 +199,6 @@ function registerSyncHandlers(
       }
     },
   });
-
-  factory.register({
-    channel: 'macContacts:syncContactToApple',
-    schema: schemas.macContacts.syncContactToApple,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'appleSyncService');
-        if (!(await isWriteBackEnabled(services))) {
-          return { success: false, error: 'Write-back is not enabled' };
-        }
-        return await services.appleSyncService.syncContactToApple(
-          params.contactId
-        );
-      } catch (error: any) {
-        logger.error('macContacts:syncContactToApple error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
 }
 
 // Helper function for sync state handlers
@@ -360,6 +340,29 @@ function registerSyncHealthHandler(
   });
 }
 
+// Helper: quarantine retry handler (Story 53.7 Task 5.4). Un-quarantines one
+// ident (params.ident) or every currently-quarantined ident (no ident given)
+// so the engine's next run retries them.
+function registerRetryQuarantinedHandler(
+  factory: IPCHandlerFactory,
+  services: MacContactHandlerServices
+): void {
+  factory.register({
+    channel: 'macContacts:retryQuarantined',
+    schema: schemas.macContacts.retryQuarantined,
+    rateLimit: { maxRequests: 10, windowMs: 60000 },
+    handler: async (params) => {
+      try {
+        assertService(services, 'appleSyncService');
+        return await services.appleSyncService.retryQuarantined(params.ident);
+      } catch (error: any) {
+        logger.error('macContacts:retryQuarantined error:', error);
+        return { success: false, error: error.message };
+      }
+    },
+  });
+}
+
 // Helper: check if write-back is enabled via settings
 async function isWriteBackEnabled(
   services: MacContactHandlerServices
@@ -409,67 +412,6 @@ function registerWriteBackHandlers(
   });
 
   factory.register({
-    channel: 'macContacts:getConflicts',
-    schema: schemas.macContacts.getConflicts,
-    rateLimit: { maxRequests: 60, windowMs: 60000 },
-    handler: async () => {
-      try {
-        assertService(services, 'appleSyncService');
-        // Story 53.6 Patch G (AC4/AC6): read the engine's own `sync_conflicts`
-        // (Story 53.2) — the same source the health readout's
-        // `pending_conflicts` count uses — not `apple_sync_state` rows with
-        // status='conflict', whose only producer (the deleted
-        // MacContactsChangeDetector) no longer exists, which left the
-        // readout's count and this review list permanently out of sync.
-        return await services.appleSyncService.getOpenSyncConflicts();
-      } catch (error: any) {
-        logger.error('macContacts:getConflicts error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:resolveConflict',
-    schema: schemas.macContacts.resolveConflict,
-    rateLimit: { maxRequests: 30, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'conflictDetectionService');
-        return await services.conflictDetectionService.resolveConflict(
-          params.syncStateId,
-          {
-            resolution_strategy: params.resolutionStrategy,
-            field_name: params.fieldName,
-            manual_value: params.manualValue,
-          }
-        );
-      } catch (error: any) {
-        logger.error('macContacts:resolveConflict error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
-    channel: 'macContacts:resolveAllConflicts',
-    schema: schemas.macContacts.resolveAllConflicts,
-    rateLimit: { maxRequests: 10, windowMs: 60000 },
-    handler: async (params) => {
-      try {
-        assertService(services, 'conflictDetectionService');
-        return await services.conflictDetectionService.resolveAllConflicts(
-          params.syncStateId,
-          params.strategy
-        );
-      } catch (error: any) {
-        logger.error('macContacts:resolveAllConflicts error:', error);
-        return { success: false, error: error.message };
-      }
-    },
-  });
-
-  factory.register({
     channel: 'macContacts:retryFailedWriteBacks',
     schema: schemas.macContacts.retryFailedWriteBacks,
     rateLimit: { maxRequests: 5, windowMs: 60000 },
@@ -502,6 +444,7 @@ export function registerMacContactHandlers(
   registerSyncStateHandlers(factory, services);
   registerAutoSyncHandler(factory, services);
   registerSyncHealthHandler(factory, services);
+  registerRetryQuarantinedHandler(factory, services);
   registerWriteBackHandlers(factory, services);
   logger.info('macOS Contact handlers registered with factory');
 }

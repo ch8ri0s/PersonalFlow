@@ -40,6 +40,11 @@ export class MockAppleChangeHistoryBridge
   private needsFullEnumeration = true;
   private pendingError: AppleChangeHistoryErrorCode | null = null;
   private token: string | null = 'apple-change-history-token-v1';
+  /** Story 53.7 (AC4): whether the live watch is active (enable/disable). */
+  private watching = false;
+  /** How many times {@link enable} was called -- lets tests assert the watch
+   * was started exactly once without reaching into private state. */
+  private enableCallCount = 0;
 
   /** Script an add/update event (coalesces with any not-yet-drained event for the same id). */
   change(event: {
@@ -130,6 +135,32 @@ export class MockAppleChangeHistoryBridge
   /** Test/dev hook: fire the AC6 wake-up ping without a real observer. */
   simulateChangeNotification(): void {
     this.emit('changed');
+  }
+
+  /**
+   * Story 53.7 (AC4): mirror the real bridge's `enable()` seam (authorize +
+   * watchChanges). No subprocess here -- just flips the watch flag so tests can
+   * assert the plugin started the watch when permission was granted.
+   */
+  async enable(): Promise<void> {
+    this.enableCallCount += 1;
+    this.watching = true;
+  }
+
+  /** Mirror the real bridge's `disable()`: stop the watch, drop listeners. */
+  async disable(): Promise<void> {
+    this.watching = false;
+    this.removeAllListeners('changed');
+  }
+
+  /** True once {@link enable} has run and {@link disable} has not. */
+  isWatching(): boolean {
+    return this.watching;
+  }
+
+  /** Number of times {@link enable} was called (AC4 watch-start assertions). */
+  getEnableCallCount(): number {
+    return this.enableCallCount;
   }
 
   async getChanges(

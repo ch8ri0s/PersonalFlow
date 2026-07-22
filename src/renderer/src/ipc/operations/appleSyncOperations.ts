@@ -106,6 +106,8 @@ export interface AppleSyncHealth {
   lastSync: string | null;
   tokenState: AppleSyncTokenState;
   pendingConflicts: number;
+  /** Poison items parked by the engine's failure-count cap (Story 53.7 AC5/Task 5.4). */
+  quarantinedCount: number;
 }
 
 /**
@@ -186,4 +188,12 @@ export interface AppleSyncOperations {
     ServiceResult<{ completed?: number; total_processed?: number }>
   >;
   retryFailedWriteBacks: () => Promise<ServiceResult<{ retried: number }>>;
+
+  /**
+   * Un-quarantine one poison item (`ident`) or every currently-quarantined
+   * ident (omit `ident`) so the engine retries it (Story 53.7 Task 5.4).
+   */
+  retryQuarantined: (params?: {
+    ident?: string;
+  }) => Promise<ServiceResult<{ cleared: number }>>;
 }

@@ -141,17 +141,25 @@ function mergeApple(
   return [...current, ...additions];
 }
 
-/** Order-independent equality for two labeled-value arrays (value+label
- * pairs). Plain string sort -- NOT `localeCompare`, which is
+/** Deterministic code-unit comparator (identical to the default string sort,
+ * made explicit for Sonar S2871). NOT `localeCompare`, which is
  * locale-dependent and breaks determinism across environments. */
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/** Order-independent equality for two labeled-value arrays (value+label
+ * pairs). */
 function labeledValuesEqual(
   a: AppleLabeledValue[],
   b: AppleLabeledValue[]
 ): boolean {
   if (a.length !== b.length) return false;
   const key = (v: AppleLabeledValue) => `${v.value} ${v.label}`;
-  const sortedA = a.map(key).sort();
-  const sortedB = b.map(key).sort();
+  const sortedA = a.map(key).sort(byCodeUnit);
+  const sortedB = b.map(key).sort(byCodeUnit);
   return sortedA.every((k, i) => k === sortedB[i]);
 }
 

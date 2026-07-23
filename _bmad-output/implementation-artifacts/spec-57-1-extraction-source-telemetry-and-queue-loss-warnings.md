@@ -2,8 +2,9 @@
 title: 'Story 57.1: Extraction-Source Telemetry + Queue-Loss Warnings'
 type: 'feature'
 created: '2026-07-23'
-status: 'in-review'
+status: 'done'
 baseline_revision: 'f2153e5fb73b6497dc953bf75f83d005dbcce8ee'
+final_revision: 'ecb0205c6'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:

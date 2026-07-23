@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-21 # Story 53.7 restored after PR #680 phantom-merged into an already-merged stack base (never reached dev); merge re-applied onto dev + reconciled with dev's parallel queue-trigger write-back (engine tap drives writes, queue edit-trigger retired, consent gate ported into the tap). Epic 53 fully done; Epic 54 unblocked
+last_updated: 2026-07-23 # Epic 61 (Network Graph Redesign) initialized: epic-61 + 6 stories added (were missing after docs(epic-61) commit landed on dev without a sprint-status update); Story 61.1 created and set ready-for-dev
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -566,6 +566,16 @@ development_status:
   60-4-review-research-results-as-suggestions: ready-for-dev
   60-5-research-tasks-in-the-activity-center: ready-for-dev
   epic-60-retrospective: optional
+
+  # Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera (6 stories)
+  epic-61: in-progress
+  61-1-company-graph-fully-loaded-and-frozen: ready-for-dev
+  61-2-tag-mode-mode-toggle-and-persistence: backlog
+  61-3-focus-driven-camera: backlog
+  61-4-focus-from-anywhere: backlog
+  61-5-declutter-and-disclosure: backlog
+  61-6-retire-the-old-graph: backlog
+  epic-61-retrospective: optional
 
 # Retrospective action items (tracked to closure). status: open | in-progress | done
 action_items:

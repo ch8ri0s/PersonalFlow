@@ -127,7 +127,10 @@ function extractTopCardData() {
 }
 
 /**
- * Extract contact data from an individual LinkedIn profile page
+ * Extract contact data from an individual LinkedIn profile page.
+ * Returns { data, meta } — `meta` records which branch produced the core
+ * fields (Story 57.1 extraction-source telemetry) without touching the
+ * validated `data` field set.
  */
 function extractProfileData() {
   const data = {
@@ -158,9 +161,14 @@ function extractProfileData() {
     voyager.profileUrl.includes(window.location.pathname)
   );
 
+  // Story 57.1 — record which branch produced the core fields.
+  let extractionSource = 'voyager';
+  let selectorFailure = false;
+
   if (voyagerFresh) {
     delete window.__pf_voyager_data;
     console.log('[PersonalFLOW] Using Voyager data');
+    // extractionSource already initialized to 'voyager' above.
     data.first_name = voyager.firstName || '';
     data.last_name = voyager.lastName || '';
     data.headline = voyager.headline || '';
@@ -171,6 +179,7 @@ function extractProfileData() {
     // --- DOM fallback (used when Voyager call was not observed or data is stale) ---
     if (voyager) delete window.__pf_voyager_data; // clear stale data
     console.log('[PersonalFLOW] Voyager data absent — using DOM');
+    extractionSource = 'dom';
 
     // LinkedIn now uses fully obfuscated class names that change with every deploy.
     // Strategy: find the top-card container, then extract by position and content heuristics.
@@ -195,6 +204,11 @@ function extractProfileData() {
       data.job_title = parsed.jobTitle;
       data.company = parsed.company;
     }
+
+    // Story 57.1 — a DOM capture that failed to resolve core identity/role
+    // fields counts as a selector failure (LinkedIn DOM may have drifted).
+    selectorFailure =
+      (!data.first_name && !data.last_name) || !data.job_title || !data.company;
   }
 
   // --- Always from DOM regardless of Voyager ---
@@ -225,7 +239,10 @@ function extractProfileData() {
   data.email = contactInfo.email || '';
   data.phone = contactInfo.phone || '';
 
-  return data;
+  return {
+    data,
+    meta: { extraction_source: extractionSource, selectorFailure },
+  };
 }
 
 /**
@@ -500,7 +517,7 @@ function cleanLinkedInUrl(url) {
       // Wait for LinkedIn's SPA to render the profile container, then settle.
       await waitForProfileContent(6000);
 
-      const data = extractProfileData();
+      const { data, meta } = extractProfileData();
 
       // Last-resort name fallback: parse from page title ("Name | LinkedIn")
       if (!data.first_name && !data.last_name) {
@@ -510,11 +527,20 @@ function cleanLinkedInUrl(url) {
           data.first_name = parts.first;
           data.last_name = parts.last;
           console.log('[PersonalFLOW] Name from page title:', data.first_name, data.last_name);
+          // Story 57.1 — names were recovered here, so re-evaluate the
+          // selector-failure signal for the DOM branch (keep job_title/company
+          // terms as-is) rather than reporting a miss the fallback repaired.
+          if (meta.extraction_source === 'dom') {
+            meta.selectorFailure =
+              (!data.first_name && !data.last_name) ||
+              !data.job_title ||
+              !data.company;
+          }
         }
       }
 
-      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title);
-      window.__personalflow_extraction_result = { type: 'profile', data };
+      console.log('[PersonalFLOW] Extracted profile:', data.first_name, data.last_name, '| headline:', !!data.headline, '| job_title:', !!data.job_title, '| source:', meta.extraction_source);
+      window.__personalflow_extraction_result = { type: 'profile', data, meta };
 
     } else if (isNetworkPage()) {
       const data = extractNetworkContacts();

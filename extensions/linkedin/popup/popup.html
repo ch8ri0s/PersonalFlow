@@ -120,6 +120,13 @@
       <button id="btn-done" class="btn btn-secondary">Done</button>
     </div>
 
+    <!-- Queue-overflow warning (Story 57.1) -->
+    <div id="overflow-banner" class="overflow-banner" role="alert" hidden>
+      <span class="overflow-banner-icon" aria-hidden="true">&#9888;</span>
+      <span id="overflow-banner-text" class="overflow-banner-text"></span>
+      <button type="button" id="btn-overflow-dismiss" class="overflow-banner-dismiss" aria-label="Dismiss dropped-captures warning">&times;</button>
+    </div>
+
     <!-- Footer -->
     <footer class="footer">
       <a href="#" id="btn-options" class="footer-link">Settings</a>

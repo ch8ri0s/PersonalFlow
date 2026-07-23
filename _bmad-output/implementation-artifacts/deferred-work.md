@@ -192,3 +192,12 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 ## Deferred from: code review of 53-7-full-apple-sync (2026-07-19)
 
 - `legacyBridge.writeBackQueueService: null` stub (src/core/composition/legacyBridge.ts:84) — pre-existing pattern consistent with sibling plugin-managed nulls; resolved naturally by the write-back program (2026-07-18 audit backlog item 1) rather than a point fix.
+
+## Deferred from: code review of 57-1-extraction-source-telemetry (2026-07-23)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-1-extraction-source-telemetry-and-queue-loss-warnings.md`
+  summary: The Voyager extraction branch may be structurally unreachable in production — `voyager-interceptor.js` writes `window.__pf_voyager_data` in the MAIN world while `extractor.js` reads it from the ISOLATED world, which has a separate `window`.
+  evidence: The e2e harness never once takes the voyager branch (confirmed while writing the 57.1 extraction-source assertion, which had to be pinned to `'dom'`). If real, every capture is a DOM capture and the Voyager interceptor is dead weight — the new `extraction_source` counters from 57.1 will make this measurable in the field. Pre-existing, predates 57.1.
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-1-extraction-source-telemetry-and-queue-loss-warnings.md`
+  summary: `chrome.storage.local` read-modify-write in the extension is non-atomic across concurrent producers (popup save vs. service-worker queue drain), so counter and queue updates can be lost.
+  evidence: Pre-existing pattern in `queueContacts()`, now also used by `recordCapture`/`recordOverflow`. Consequence is under-counted diagnostics rather than data loss (the queue itself was already exposed). A module-level promise chain per storage key would serialize writers.

@@ -210,3 +210,12 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/spec-57-2-diagnostics-panel.md`
   summary: The DOM-fallback path traverses the top card twice — `extractTopCardData()` runs inside `applyDomFallbackFields` and again inside `applyLocationFallback` — a redundant re-parse the 57.1→57.2 decomposition preserved and structurally hid.
   evidence: Both helpers independently locate and read the top-card container on every DOM-branch capture. Pre-existing in behavior (the pre-refactor function did the same), now spread across two functions; a single shared parse passed by argument would remove the duplicate DOM walk.
+
+## Deferred from: code review of 57-3-one-linkedin-dom-extractor (2026-07-24)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-3-one-linkedin-dom-extractor.md`
+  summary: `extractNetworkContacts` in `extensions/linkedin/content/extractor.js` is a second live-DOM LinkedIn surface (My-Network page: `.mn-connection-card`, `.entity-result__title-text`, `img.EntityPhoto-circle-4`) that hand-rolls selectors and was deliberately left out of the profile-consolidation scope.
+  evidence: Story 57.3 scoped only the profile-capture surface (AC1 lists the profile functions); the new architecture guard fences the network-contacts block out. Consolidating it into the shared module (or extracting a shared network-parser) would finish the "one live-DOM surface" goal for the whole extension.
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-3-one-linkedin-dom-extractor.md`
+  summary: A shared-bundle injection failure is indistinguishable from LinkedIn DOM drift in Story 57.1's telemetry — both surface as all-fields-empty → `selectorFailure`.
+  evidence: `extractSharedProfileFields` returns `{}` on any failure (incl. the bundle global being undefined), which coerces all 10 fields to '' and trips `selectorFailure` exactly like a real selector break. A distinct "extractor unavailable" signal would keep the 57.2 DOM-drift panel from false-alarming on a one-off injection failure.

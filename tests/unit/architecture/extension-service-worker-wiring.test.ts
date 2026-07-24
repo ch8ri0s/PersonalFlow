@@ -2,17 +2,22 @@
 /**
  * CI guard for the Chrome extension's service-worker injection order.
  *
- * Story 44.4 Task 3 / AC2: the extension's background service worker
- * must inject `_shared-extractor.bundle.js` BEFORE `content/extractor.js`
- * so the bundle's `globalThis.__pf_extract_profile_fields` and
+ * Story 44.4 Task 3 / Story 57.3: the extension's background service
+ * worker must inject `_shared-extractor.bundle.js` BEFORE
+ * `content/extractor.js` so the bundle's
+ * `globalThis.__pf_extract_profile_fields` and
  * `globalThis.__pf_linkedin_selectors` are assigned before the extractor
- * runs (and before the manual parity smoke is performed against a real
- * LinkedIn profile).
+ * runs. Story 57.3 co-locates the bundle in the SAME default ISOLATED
+ * world as `extractor.js` (dropping the previous `world: 'MAIN'`) so the
+ * extractor can call `globalThis.__pf_extract_profile_fields(...)`
+ * directly — one live selector surface, no MAIN→ISOLATED bridge.
  *
  * A refactor that swaps the order, drops the bundle from the files
- * array, or breaks the file paths would silently revert the embedded
- * tab's shared-selector contract — `extension-bundle-sync.test.ts`
- * does not catch that, since it only checks the bundle vs. its source.
+ * array, breaks the file paths, or re-promotes the bundle back to the
+ * MAIN world (where its globals would be invisible to the ISOLATED
+ * extractor) would silently break the shared-selector contract —
+ * `extension-bundle-sync.test.ts` does not catch that, since it only
+ * checks the bundle vs. its source.
  *
  * Uses `node:fs/promises` rather than `node:fs` to dodge the global
  * `vi.mock('fs')` in `tests/setup/vitest.setup.base.ts` (Phase 10 mock
@@ -77,17 +82,15 @@ describe('extension service-worker wiring (Story 44.4 Task 3)', () => {
     ).toBeLessThan(extractorIdx);
   });
 
-  it("bundle is injected into the page's MAIN world (AC2 devtools-observability)", () => {
-    // The bundle exposes `__pf_extract_profile_fields` on globalThis.
-    // For the AC2 parity smoke the user calls that global from the
-    // page's devtools console, which runs in MAIN world. An ISOLATED
-    // injection would make the smoke fail with `ReferenceError`. Pin
-    // the world string to MAIN in the bundle's executeScript call.
+  it('bundle is injected into the same default ISOLATED world as the extractor (Story 57.3)', () => {
+    // Story 57.3: the bundle exposes `__pf_extract_profile_fields` on
+    // globalThis and the ISOLATED-world extractor calls it directly.
+    // Globals do NOT cross the MAIN/ISOLATED boundary, so the bundle
+    // MUST be co-located in the extractor's world — i.e. its
+    // executeScript call must NOT declare `world: 'MAIN'` (defaults to
+    // ISOLATED by omission).
     const bundleIdx = serviceWorkerSrc.indexOf(BUNDLE_REL);
     expect(bundleIdx).toBeGreaterThanOrEqual(0);
-    // Scan a tight window around the bundle's executeScript call for
-    // `world: 'MAIN'`. The extractor's executeScript intentionally has
-    // no `world` field (defaults to ISOLATED) and must NOT match here.
     const bundleCallStart = serviceWorkerSrc.lastIndexOf(
       'chrome.scripting.executeScript',
       bundleIdx
@@ -98,8 +101,9 @@ describe('extension service-worker wiring (Story 44.4 Task 3)', () => {
     const bundleCall = serviceWorkerSrc.slice(bundleCallStart, bundleCallEnd);
     expect(
       /world\s*:\s*['"]MAIN['"]/.test(bundleCall),
-      `bundle's executeScript call must declare \`world: 'MAIN'\`:\n${bundleCall}`
-    ).toBe(true);
+      `bundle's executeScript call must NOT declare \`world: 'MAIN'\` ` +
+        `(it must share the ISOLATED world with extractor.js):\n${bundleCall}`
+    ).toBe(false);
   });
 
   it('extractor is injected into the default ISOLATED world', () => {

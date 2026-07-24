@@ -326,16 +326,6 @@ export class IntelligenceServiceFacade extends BaseService {
   }
 
   /**
-   * Process LinkedIn profile HTML
-   * Delegates to: EntityExtractionService
-   */
-  async processLinkedInProfile(
-    html: string
-  ): Promise<ServiceResult<ExtractedEntity[]>> {
-    return this.entityExtractionService.processLinkedInProfile(html);
-  }
-
-  /**
    * Process company website HTML
    * Delegates to: EntityExtractionService
    */

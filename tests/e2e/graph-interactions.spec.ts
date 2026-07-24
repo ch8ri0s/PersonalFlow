@@ -137,18 +137,15 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.enter();
   });
 
-  test('work view: expanding a company reveals its employee with correct current/former edges', async () => {
+  test('work view: full load renders the employee and companies with correct current/former edges (Story 61.1)', async () => {
     await graph.selectViewMode('workRelationships');
     await graph.waitForSeedEdges(seed.formerCo);
 
-    // Work view seeds only companies — the contact must not be there yet.
-    expect(await graph.getNodeAttrs(seed.contact)).toBeNull();
-
-    await graph.expandNode(seed.formerCo);
-    await graph.expandNode(seed.currentCo);
-
-    // Expansion pulled the employee in via the (incoming) works_at relations.
+    // Company mode is a full load, not expand-on-click (Story 61.1, FR-NG10)
+    // — the contact is present immediately, no expand required.
     expect(await graph.getNodeAttrs(seed.contact)).not.toBeNull();
+    expect(await graph.getNodeAttrs(seed.currentCo)).not.toBeNull();
+    expect(await graph.getNodeAttrs(seed.formerCo)).not.toBeNull();
 
     // Edge currency derives from properties.is_current: former job renders
     // dashed (isCurrent false), current job solid (isCurrent true).

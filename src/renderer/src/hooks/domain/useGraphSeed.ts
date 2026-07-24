@@ -218,27 +218,11 @@ export function useGraphSeed({
         ];
 
         setSeedNodes(nodes);
-      } else if (viewMode === 'workRelationships') {
-        // Work mode: company-centered — seed only Companies.
-        // Contacts appear when a Company node is expanded (clicked).
-        const companiesResult = await entityDirectClient.getByType({
-          type: 'Company',
-          lightweight: true,
-        });
-
-        const companies = unwrapEntities(companiesResult);
-
-        const sortedCompanies = [...companies].sort(
-          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-        );
-
-        const nodes: SigmaNodeAttributes[] = sortedCompanies.map((e, i) =>
-          toSigmaNode(e, 'Company', i, sortedCompanies.length, false)
-        );
-
-        setSeedNodes(nodes);
       } else {
-        // All mode: contacts + companies, circular spread
+        // Company mode ('workRelationships', Story 61.1) and 'allRelationships'
+        // both full-load Contacts + Companies, circular spread. Company mode
+        // used to seed Companies only (contacts appeared on click) — Story
+        // 61.1 closes that gap, making the two branches identical fetches.
         const [contactsResult, companiesResult] = await Promise.all([
           entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
           entityDirectClient.getByType({ type: 'Company', lightweight: true }),

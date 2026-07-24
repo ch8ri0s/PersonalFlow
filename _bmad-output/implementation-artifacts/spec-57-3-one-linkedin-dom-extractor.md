@@ -4,6 +4,7 @@ type: 'refactor'
 created: '2026-07-24'
 status: 'done'
 baseline_revision: 'b2eac687a'
+final_revision: 'a5d1350e5'
 review_loop_iteration: 0
 followup_review_recommended: true
 context:

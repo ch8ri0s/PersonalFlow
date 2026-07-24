@@ -259,3 +259,136 @@ describe('telemetry — queue overflow', () => {
     await expect(telemetry.clearOverflowWarning()).resolves.toBeUndefined();
   });
 });
+
+describe('telemetry — diagnostics snapshot (Story 57.2)', () => {
+  it('composes counters, overflow and queue depth into one snake_case wire object', async () => {
+    const telemetry = await loadTelemetry();
+
+    await telemetry.recordCapture({
+      extractionSource: 'voyager',
+      selectorFailure: false,
+    });
+    await telemetry.recordCapture({
+      extractionSource: 'dom',
+      selectorFailure: true,
+    });
+    await telemetry.recordCapture({
+      extractionSource: 'manual-edit',
+      selectorFailure: false,
+    });
+    await telemetry.recordOverflow(4);
+    store['pf_offline_queue'] = [
+      { first_name: 'Ada' },
+      { first_name: 'Grace' },
+    ];
+
+    const snapshot = await telemetry.getDiagnosticsSnapshot();
+
+    expect(snapshot.schema_version).toBe(1);
+    expect(snapshot.window).toBe(50);
+    expect(snapshot.counts).toEqual({ voyager: 1, dom: 1, manual_edit: 1 });
+    expect(snapshot.selector_failures).toBe(1);
+    expect(snapshot.queue_depth).toBe(2);
+    expect(snapshot.overflow.total_dropped).toBe(4);
+    expect(snapshot.overflow.last_dropped_count).toBe(4);
+    expect(typeof snapshot.overflow.last_overflow_at).toBe('number');
+    // Aggregates only — no per-capture rows ever leave the extension.
+    // selector_failure_rate is deliberately NOT on the wire (the app derives
+    // it from selector_failures / counts.dom — one source of truth).
+    expect(Object.keys(snapshot).sort()).toEqual([
+      'counts',
+      'overflow',
+      'queue_depth',
+      'schema_version',
+      'selector_failures',
+      'window',
+    ]);
+  });
+
+  it('returns a fully zeroed snapshot from an empty store', async () => {
+    const telemetry = await loadTelemetry();
+
+    const snapshot = await telemetry.getDiagnosticsSnapshot();
+
+    expect(snapshot).toEqual({
+      schema_version: 1,
+      window: 50,
+      counts: { voyager: 0, dom: 0, manual_edit: 0 },
+      selector_failures: 0,
+      queue_depth: 0,
+      overflow: {
+        total_dropped: 0,
+        last_dropped_count: 0,
+        last_overflow_at: null,
+      },
+    });
+  });
+
+  it('degrades to zeroed values (never throws) when storage reads fail', async () => {
+    getMock.mockRejectedValue(new Error('storage unavailable'));
+    const telemetry = await loadTelemetry();
+
+    const snapshot = await telemetry.getDiagnosticsSnapshot();
+    expect(snapshot.counts).toEqual({ voyager: 0, dom: 0, manual_edit: 0 });
+    expect(snapshot.queue_depth).toBe(0);
+  });
+});
+
+describe('api-client — reportDiagnostics (Story 57.2)', () => {
+  function loadApiClient() {
+    return import('../../../extensions/linkedin/utils/api-client.js');
+  }
+
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('swallows a network failure on the diagnostics POST', async () => {
+    globalThis.fetch = vi.fn(async (url: string) => {
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ version: '1' }) };
+      }
+      if (String(url).endsWith('/auth')) {
+        return { ok: true, status: 200, json: async () => ({ token: 't' }) };
+      }
+      throw new Error('ECONNRESET');
+    }) as unknown as typeof fetch;
+
+    const { reportDiagnostics } = await loadApiClient();
+
+    await expect(reportDiagnostics()).resolves.toEqual({ reported: false });
+  });
+
+  it('swallows a total connection failure without throwing', async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error('connection refused');
+    }) as unknown as typeof fetch;
+
+    const { reportDiagnostics } = await loadApiClient();
+
+    await expect(reportDiagnostics()).resolves.toEqual({ reported: false });
+  });
+
+  it('reports success when the app accepts the push', async () => {
+    const calls: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string, options?: any) => {
+      calls.push(`${options?.method || 'GET'} ${url}`);
+      if (String(url).endsWith('/health')) {
+        return { ok: true, status: 200, json: async () => ({ version: '1' }) };
+      }
+      if (String(url).endsWith('/auth')) {
+        return { ok: true, status: 200, json: async () => ({ token: 't' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    }) as unknown as typeof fetch;
+
+    const { reportDiagnostics } = await loadApiClient();
+
+    await expect(reportDiagnostics()).resolves.toEqual({ reported: true });
+    expect(
+      calls.some((c) => c.startsWith('POST') && c.endsWith('/diagnostics'))
+    ).toBe(true);
+  });
+});

@@ -166,6 +166,7 @@ export {
   linkedInHealthCheckSchema,
   linkedInGetExtensionPathSchema,
   linkedInOpenExtensionFolderSchema,
+  linkedInGetCaptureDiagnosticsSchema,
   linkedInSearchWithManualSelectionSchema,
   linkedInDmaGetStatusSchema,
   linkedInDmaSetAttestationSchema,

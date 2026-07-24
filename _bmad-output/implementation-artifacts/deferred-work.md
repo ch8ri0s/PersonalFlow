@@ -201,3 +201,12 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 - source_spec: `_bmad-output/implementation-artifacts/spec-57-1-extraction-source-telemetry-and-queue-loss-warnings.md`
   summary: `chrome.storage.local` read-modify-write in the extension is non-atomic across concurrent producers (popup save vs. service-worker queue drain), so counter and queue updates can be lost.
   evidence: Pre-existing pattern in `queueContacts()`, now also used by `recordCapture`/`recordOverflow`. Consequence is under-counted diagnostics rather than data loss (the queue itself was already exposed). A module-level promise chain per storage key would serialize writers.
+
+## Deferred from: code review of 57-2-diagnostics-panel (2026-07-24)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-2-diagnostics-panel.md`
+  summary: `extensions/linkedin/content/extractor.js` has no characterization tests and the `extensions/**` tree is excluded from ESLint, so the Story 57.1 Sonar-driven decomposition of `extractProfileData` into 8 helpers rests only on the e2e capture spec and the Sonar rule that motivated it.
+  evidence: A behavior-preserving refactor of the real capture DOM parser shipped with no unit test asserting field-mapping equivalence; the only net is `tests/e2e-extension/linkedin-capture.spec.ts`. A small DOM-fixture characterization test around `extractProfileData` would lock the behavior the refactor claims to preserve.
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-2-diagnostics-panel.md`
+  summary: The DOM-fallback path traverses the top card twice — `extractTopCardData()` runs inside `applyDomFallbackFields` and again inside `applyLocationFallback` — a redundant re-parse the 57.1→57.2 decomposition preserved and structurally hid.
+  evidence: Both helpers independently locate and read the top-card container on every DOM-branch capture. Pre-existing in behavior (the pre-refactor function did the same), now spread across two functions; a single shared parse passed by argument would remove the duplicate DOM walk.

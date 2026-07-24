@@ -55,6 +55,8 @@ export const linkedInGetApiPortSchema = z.object({});
 export const linkedInHealthCheckSchema = z.object({});
 export const linkedInGetExtensionPathSchema = z.object({});
 export const linkedInOpenExtensionFolderSchema = z.object({});
+/** Story 57.2 — read the latest capture-diagnostics snapshot (no params). */
+export const linkedInGetCaptureDiagnosticsSchema = z.object({});
 
 export const linkedInSearchWithManualSelectionSchema = z.object({
   query: z.string().min(1).max(500),
@@ -353,6 +355,7 @@ export const linkedInSchemas = {
   healthCheck: linkedInHealthCheckSchema,
   getExtensionPath: linkedInGetExtensionPathSchema,
   openExtensionFolder: linkedInOpenExtensionFolderSchema,
+  getCaptureDiagnostics: linkedInGetCaptureDiagnosticsSchema,
   dmaGetStatus: linkedInDmaGetStatusSchema,
   dmaSetAttestation: linkedInDmaSetAttestationSchema,
   dmaStartOAuth: linkedInDmaStartOAuthSchema,

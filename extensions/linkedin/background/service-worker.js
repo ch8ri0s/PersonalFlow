@@ -5,7 +5,14 @@
  * manages offline queue sync, and coordinates with PersonalFLOW.
  */
 
-import { checkHealth, syncQueue, getQueue } from '../utils/api-client.js';
+import {
+  checkHealth,
+  syncQueue,
+  getQueue,
+  reportDiagnostics,
+  isConnectivityBackoffActive,
+  recordConnectivityOutcome,
+} from '../utils/api-client.js';
 import { getOverflow, clearOverflowWarning } from '../utils/telemetry.js';
 
 // Listen for messages from popup and content scripts
@@ -27,7 +34,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === 'SYNC_QUEUE') {
     syncQueue()
-      .then(sendResponse)
+      .then((result) => {
+        // Story 57.2: a successful drain changes the queue depth the app's
+        // Diagnostics panel shows — refresh the snapshot rather than leaving
+        // it stale until the next alarm tick.
+        //
+        // Fire-and-forget ON PURPOSE: awaiting it would make the popup wait
+        // out a health check + token refresh + POST before learning its sync
+        // succeeded. reportDiagnostics() never throws, and the extra .catch()
+        // guarantees nothing here can turn a successful drain into an error
+        // response.
+        if (result?.synced > 0) {
+          void reportDiagnostics().catch(() => {});
+        }
+        sendResponse(result);
+      })
       .catch((err) => sendResponse({ synced: 0, error: err.message }));
     return true;
   }
@@ -128,19 +149,58 @@ async function handleExtraction(tabId) {
 // Periodic health check — try to sync queue when PersonalFLOW comes online
 chrome.alarms.create('healthCheck', { periodInMinutes: 1 });
 
+/**
+ * Drain the offline queue when there is something to drain. The caller has
+ * already confirmed the app is reachable, so this does NOT re-check health.
+ * Extracted from the alarm handler (Story 57.2) so the diagnostics push can
+ * run even on an empty queue — the pre-57.2 handler short-circuited there,
+ * so an idle extension never reported.
+ */
+async function drainQueueIfPending() {
+  const queue = await getQueue();
+  if (queue.length === 0) return;
+
+  await syncQueue();
+  // Update badge
+  const remaining = await getQueue();
+  if (remaining.length === 0) {
+    chrome.action.setBadgeText({ text: '' });
+  }
+}
+
+/**
+ * One periodic cycle: a SINGLE health check, then (if the app is up) a queue
+ * drain and a diagnostics push that reuses the same health result.
+ *
+ * Gated by an exponential connectivity backoff so an idle browser with
+ * PersonalFLOW closed stops probing all three fallback ports every minute
+ * for the whole session.
+ */
+async function runHealthCycle() {
+  if (await isConnectivityBackoffActive()) return;
+
+  const health = await checkHealth();
+  await recordConnectivityOutcome(health.connected);
+  if (!health.connected) return;
+
+  try {
+    await drainQueueIfPending();
+  } catch (error) {
+    console.warn('[PersonalFLOW] Queue drain failed:', error.message);
+  }
+
+  // Story 57.2: report on every reachable tick — the app's Diagnostics panel
+  // is fed only by this push, so an idle extension (empty queue) must still
+  // keep the snapshot fresh. reportDiagnostics() short-circuits when nothing
+  // changed and never throws.
+  await reportDiagnostics({ health });
+}
+
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name === 'healthCheck') {
-    const queue = await getQueue();
-    if (queue.length > 0) {
-      const health = await checkHealth();
-      if (health.connected) {
-        await syncQueue();
-        // Update badge
-        const remaining = await getQueue();
-        if (remaining.length === 0) {
-          chrome.action.setBadgeText({ text: '' });
-        }
-      }
-    }
+  if (alarm.name !== 'healthCheck') return;
+  try {
+    await runHealthCycle();
+  } catch (error) {
+    console.warn('[PersonalFLOW] Health cycle failed:', error.message);
   }
 });

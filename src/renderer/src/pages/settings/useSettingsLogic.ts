@@ -202,6 +202,24 @@ function buildSettingsItems(tSettings: (key: string) => string) {
       ],
       tabId: 'aiProviders',
     },
+    // Diagnostics tab (Story 57.2) — settings search indexes THESE items,
+    // not tab labels, so the tab is unreachable from search without them.
+    {
+      id: 'capture-health',
+      title: tSettings('items.captureHealth.title'),
+      description: tSettings('items.captureHealth.description'),
+      // prettier-ignore
+      keywords: ['diagnostics', 'capture', 'linkedin', 'extraction', 'dom', 'voyager', 'drift', 'queue'],
+      tabId: 'diagnostics',
+    },
+    {
+      id: 'connector-sync-health',
+      title: tSettings('items.connectorSyncHealth.title'),
+      description: tSettings('items.connectorSyncHealth.description'),
+      // prettier-ignore
+      keywords: ['diagnostics', 'sync health', 'connector', 'last sync', 'conflicts', 'token'],
+      tabId: 'diagnostics',
+    },
   ];
 }
 

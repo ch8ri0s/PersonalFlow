@@ -127,13 +127,11 @@ function extractTopCardData() {
 }
 
 /**
- * Extract contact data from an individual LinkedIn profile page.
- * Returns { data, meta } — `meta` records which branch produced the core
- * fields (Story 57.1 extraction-source telemetry) without touching the
- * validated `data` field set.
+ * Empty profile record — every extraction starts from this exact field set
+ * (empty-string defaults are part of the validated contract).
  */
-function extractProfileData() {
-  const data = {
+function emptyProfileData() {
+  return {
     first_name: '',
     last_name: '',
     headline: '',
@@ -146,6 +144,117 @@ function extractProfileData() {
     email: '',
     phone: '',
   };
+}
+
+/**
+ * Voyager branch — clean, structured fields, no DOM parsing needed.
+ */
+function applyVoyagerFields(data, voyager) {
+  data.first_name = voyager.firstName || '';
+  data.last_name = voyager.lastName || '';
+  data.headline = voyager.headline || '';
+  data.job_title = voyager.jobTitle || '';
+  data.company = voyager.company || '';
+  data.company_logo_url = voyager.companyLogoUrl || '';
+}
+
+/**
+ * DOM fallback branch — LinkedIn uses fully obfuscated class names that
+ * change with every deploy, so find the top-card container and extract by
+ * position and content heuristics.
+ */
+function applyDomFallbackFields(data) {
+  const topCard = extractTopCardData();
+  if (topCard.name) {
+    const parts = splitName(topCard.name);
+    data.first_name = parts.first;
+    data.last_name = parts.last;
+  }
+  if (topCard.headline) data.headline = topCard.headline;
+  if (topCard.location) data.location = topCard.location;
+
+  // Experience section — primary source for job_title, company, and company logo
+  const experienceData = extractCurrentExperience();
+  if (experienceData.jobTitle) data.job_title = experienceData.jobTitle;
+  if (experienceData.company) data.company = experienceData.company;
+  if (experienceData.companyLogoUrl) data.company_logo_url = experienceData.companyLogoUrl;
+
+  // Fallback: parse headline only if experience section didn't yield results
+  if (!data.job_title && !data.company && data.headline) {
+    const parsed = parseHeadline(data.headline);
+    data.job_title = parsed.jobTitle;
+    data.company = parsed.company;
+  }
+}
+
+/**
+ * Story 57.1 — a DOM capture that failed to resolve core identity/role
+ * fields counts as a selector failure (LinkedIn DOM may have drifted).
+ */
+function hasSelectorFailure(data) {
+  return (!data.first_name && !data.last_name) || !data.job_title || !data.company;
+}
+
+/**
+ * Location — only extract from DOM if not already set (the DOM branch and
+ * a Voyager payload can both leave it empty).
+ */
+function applyLocationFallback(data) {
+  if (data.location) return;
+  const topCard = extractTopCardData();
+  if (topCard.location) data.location = topCard.location;
+}
+
+/** First non-ghost profile-sized image in the top section, or null. */
+function findFallbackPhotoEl() {
+  const topSection = (document.querySelector('.scaffold-layout__main') || document.querySelector('main'))?.querySelector('section');
+  if (!topSection) return null;
+  return Array.from(topSection.querySelectorAll('img')).find(img =>
+    img.src && !img.src.includes('ghost') && (img.width >= 48 || img.height >= 48)
+  ) || null;
+}
+
+/**
+ * Profile photo — try known selectors then fall back to the first profile
+ * image in the top section.
+ */
+function applyProfilePhoto(data) {
+  const photoEl =
+    document.querySelector('.pv-top-card-profile-picture__image--show') ||
+    document.querySelector('.pv-top-card__photo') ||
+    document.querySelector('img.profile-photo-edit__preview') ||
+    document.querySelector('img[data-anonymize="headshot-photo"]') ||
+    findFallbackPhotoEl();
+
+  if (photoEl && photoEl.src && !photoEl.src.includes('ghost')) {
+    data.profile_photo_url = photoEl.src;
+  }
+}
+
+/**
+ * Read the Voyager payload the MAIN-world interceptor left behind, if it
+ * belongs to the page currently open. Always clears the global (stale data
+ * must never leak into the next capture) and returns the fresh payload or
+ * null.
+ */
+function takeFreshVoyagerData() {
+  const voyager = window.__pf_voyager_data;
+  if (!voyager) return null;
+  delete window.__pf_voyager_data;
+  const fresh =
+    !voyager.profileUrl ||
+    voyager.profileUrl.includes(window.location.pathname);
+  return fresh ? voyager : null;
+}
+
+/**
+ * Extract contact data from an individual LinkedIn profile page.
+ * Returns { data, meta } — `meta` records which branch produced the core
+ * fields (Story 57.1 extraction-source telemetry) without touching the
+ * validated `data` field set.
+ */
+function extractProfileData() {
+  const data = emptyProfileData();
 
   // LinkedIn URL (always available)
   data.linkedin_url = cleanLinkedInUrl(window.location.href);
@@ -154,85 +263,26 @@ function extractProfileData() {
   // voyager-interceptor.js (MAIN world) writes this when it captures a
   // /voyager/api/identity/dash/profiles response. Provides clean, structured
   // firstName/lastName/headline/jobTitle/company — no DOM parsing needed.
-  // Verify profileUrl matches current page to avoid stale SPA data.
-  const voyager = window.__pf_voyager_data;
-  const voyagerFresh = voyager && (
-    !voyager.profileUrl ||
-    voyager.profileUrl.includes(window.location.pathname)
-  );
+  const voyager = takeFreshVoyagerData();
 
   // Story 57.1 — record which branch produced the core fields.
   let extractionSource = 'voyager';
   let selectorFailure = false;
 
-  if (voyagerFresh) {
-    delete window.__pf_voyager_data;
+  if (voyager) {
     console.log('[PersonalFLOW] Using Voyager data');
-    // extractionSource already initialized to 'voyager' above.
-    data.first_name = voyager.firstName || '';
-    data.last_name = voyager.lastName || '';
-    data.headline = voyager.headline || '';
-    data.job_title = voyager.jobTitle || '';
-    data.company = voyager.company || '';
-    data.company_logo_url = voyager.companyLogoUrl || '';
+    applyVoyagerFields(data, voyager);
   } else {
-    // --- DOM fallback (used when Voyager call was not observed or data is stale) ---
-    if (voyager) delete window.__pf_voyager_data; // clear stale data
+    // --- DOM fallback (Voyager call was not observed, or its data is stale) ---
     console.log('[PersonalFLOW] Voyager data absent — using DOM');
     extractionSource = 'dom';
-
-    // LinkedIn now uses fully obfuscated class names that change with every deploy.
-    // Strategy: find the top-card container, then extract by position and content heuristics.
-    const topCard = extractTopCardData();
-    if (topCard.name) {
-      const parts = splitName(topCard.name);
-      data.first_name = parts.first;
-      data.last_name = parts.last;
-    }
-    if (topCard.headline) data.headline = topCard.headline;
-    if (topCard.location) data.location = topCard.location;
-
-    // Experience section — primary source for job_title, company, and company logo
-    const experienceData = extractCurrentExperience();
-    if (experienceData.jobTitle) data.job_title = experienceData.jobTitle;
-    if (experienceData.company) data.company = experienceData.company;
-    if (experienceData.companyLogoUrl) data.company_logo_url = experienceData.companyLogoUrl;
-
-    // Fallback: parse headline only if experience section didn't yield results
-    if (!data.job_title && !data.company && data.headline) {
-      const parsed = parseHeadline(data.headline);
-      data.job_title = parsed.jobTitle;
-      data.company = parsed.company;
-    }
-
-    // Story 57.1 — a DOM capture that failed to resolve core identity/role
-    // fields counts as a selector failure (LinkedIn DOM may have drifted).
-    selectorFailure =
-      (!data.first_name && !data.last_name) || !data.job_title || !data.company;
+    applyDomFallbackFields(data);
+    selectorFailure = hasSelectorFailure(data);
   }
 
   // --- Always from DOM regardless of Voyager ---
-
-  // Location — only extract from DOM if not already set (DOM branch sets it above)
-  if (!data.location) {
-    const topCard = extractTopCardData();
-    if (topCard.location) data.location = topCard.location;
-  }
-
-  // Profile photo — try known selectors then fall back to first profile img in top section
-  const topSection = (document.querySelector('.scaffold-layout__main') || document.querySelector('main'))?.querySelector('section');
-  const photoEl =
-    document.querySelector('.pv-top-card-profile-picture__image--show') ||
-    document.querySelector('.pv-top-card__photo') ||
-    document.querySelector('img.profile-photo-edit__preview') ||
-    document.querySelector('img[data-anonymize="headshot-photo"]') ||
-    (topSection ? Array.from(topSection.querySelectorAll('img')).find(img =>
-      img.src && !img.src.includes('ghost') && (img.width >= 48 || img.height >= 48)
-    ) : null);
-
-  if (photoEl && photoEl.src && !photoEl.src.includes('ghost')) {
-    data.profile_photo_url = photoEl.src;
-  }
+  applyLocationFallback(data);
+  applyProfilePhoto(data);
 
   // Contact info (if the section is open/visible)
   const contactInfo = extractContactInfo();

@@ -11,7 +11,7 @@
 
 import { STORAGE_KEYS, COUNTER_WINDOW } from './constants.js';
 
-const VALID_SOURCES = ['voyager', 'dom', 'manual-edit'];
+const VALID_SOURCES = new Set(['voyager', 'dom', 'manual-edit']);
 
 /** Map a wire-format source tag to its camelCase counter key. */
 function sourceKey(source) {
@@ -29,7 +29,7 @@ async function readOutcomes() {
     );
     const raw = result[STORAGE_KEYS.CAPTURE_COUNTERS];
     if (!Array.isArray(raw)) return [];
-    return raw.filter((entry) => entry && VALID_SOURCES.includes(entry.source));
+    return raw.filter((entry) => entry && VALID_SOURCES.has(entry.source));
   } catch {
     return [];
   }
@@ -42,7 +42,7 @@ async function readOutcomes() {
  */
 export async function recordCapture({ extractionSource, selectorFailure }) {
   try {
-    if (!VALID_SOURCES.includes(extractionSource)) return;
+    if (!VALID_SOURCES.has(extractionSource)) return;
     const outcomes = await readOutcomes();
     outcomes.push({
       source: extractionSource,
@@ -85,6 +85,22 @@ export async function getCounters() {
 }
 
 /**
+ * Coerce a stored counter to a non-negative INTEGER.
+ *
+ * Story 57.2: the app's Zod contract requires integers. A fractional or
+ * negative value in chrome.storage.local (a corrupt write, an older build,
+ * a manual edit) would otherwise make every future diagnostics push fail
+ * validation forever — and the push swallows failures by design, so it
+ * would fail silently. Rounding down here lets a malformed store self-heal
+ * on the next read instead.
+ */
+function toNonNegativeInt(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
+
+/**
  * Read the overflow marker, normalizing corrupt/missing values to defaults.
  */
 async function readOverflow() {
@@ -94,16 +110,10 @@ async function readOverflow() {
     const raw = result[STORAGE_KEYS.QUEUE_OVERFLOW];
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return defaults;
     return {
-      totalDropped:
-        Number.isFinite(raw.totalDropped) && raw.totalDropped > 0
-          ? raw.totalDropped
-          : 0,
-      lastDroppedCount:
-        Number.isFinite(raw.lastDroppedCount) && raw.lastDroppedCount > 0
-          ? raw.lastDroppedCount
-          : 0,
+      totalDropped: toNonNegativeInt(raw.totalDropped),
+      lastDroppedCount: toNonNegativeInt(raw.lastDroppedCount),
       lastOverflowAt: Number.isFinite(raw.lastOverflowAt)
-        ? raw.lastOverflowAt
+        ? Math.floor(raw.lastOverflowAt)
         : null,
     };
   } catch {
@@ -136,6 +146,62 @@ export async function recordOverflow(droppedCount) {
  */
 export async function getOverflow() {
   return readOverflow();
+}
+
+/**
+ * Story 57.2 — wire-format version of the diagnostics snapshot the
+ * extension pushes to the app. Bump when the shape changes; the app's Zod
+ * schema pins the version it understands and rejects anything else.
+ */
+export const DIAGNOSTICS_SCHEMA_VERSION = 1;
+
+/**
+ * Current offline-queue depth. Read straight from storage rather than via
+ * api-client's getQueue() — api-client already imports this module, so the
+ * reverse import would close a cycle.
+ */
+async function readQueueDepth() {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.QUEUE);
+    const raw = result[STORAGE_KEYS.QUEUE];
+    return Array.isArray(raw) ? raw.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Story 57.2 — compose counters + overflow + queue depth into the ONE
+ * snake_case wire object pushed to the app (`POST /api/linkedin/diagnostics`).
+ *
+ * Aggregates only: no per-capture rows ever leave the extension (57.1's
+ * accepted-but-unstored contract). Never throws — every underlying read
+ * already degrades to zeroed defaults.
+ */
+export async function getDiagnosticsSnapshot() {
+  const counters = await getCounters();
+  const overflow = await readOverflow();
+  const queueDepth = await readQueueDepth();
+  // NOTE: selectorFailureRate is deliberately NOT sent. The app derives it
+  // from selector_failures / counts.dom so there is exactly one source of
+  // truth for the rate; shipping a precomputed value too would let the two
+  // drift apart.
+  return {
+    schema_version: DIAGNOSTICS_SCHEMA_VERSION,
+    window: counters.window,
+    counts: {
+      voyager: counters.counts.voyager,
+      dom: counters.counts.dom,
+      manual_edit: counters.counts.manualEdit,
+    },
+    selector_failures: counters.selectorFailures,
+    queue_depth: queueDepth,
+    overflow: {
+      total_dropped: overflow.totalDropped,
+      last_dropped_count: overflow.lastDroppedCount,
+      last_overflow_at: overflow.lastOverflowAt,
+    },
+  };
 }
 
 /**

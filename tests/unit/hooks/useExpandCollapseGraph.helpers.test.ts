@@ -12,6 +12,9 @@ import {
   applyMinConnectionsFilter,
   countVisibleNodes,
   countVisibleEdges,
+  buildForceAtlas2Settings,
+  computeForceAtlas2IterationBudget,
+  FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
 } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -320,5 +323,106 @@ describe('countVisibleEdges', () => {
     expect(countVisibleEdges(g, ['tagged_with'])).toBe(1);
     expect(countVisibleEdges(g, ['works_at'])).toBe(1);
     expect(countVisibleEdges(g, ['tagged_with', 'works_at'])).toBe(2);
+  });
+});
+
+// ── showOnlyCurrentEmployment ("show past employment" toggle, Story 61.1 AC6) ──
+
+describe('countVisibleNodes / countVisibleEdges — showOnlyCurrentEmployment', () => {
+  function addWorksAtEdge(
+    g: MultiGraph,
+    from: string,
+    to: string,
+    isCurrent: boolean
+  ) {
+    g.addEdge(from, to, {
+      relationType: 'works_at',
+      isCurrent,
+      hidden: false,
+    });
+  }
+
+  it('excludes a contact whose only edge is former employment', () => {
+    const g = makeGraph();
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'co1', 'Company');
+    addWorksAtEdge(g, 'c1', 'co1', false);
+
+    expect(countVisibleNodes(g, undefined, true)).toBe(1); // co1 only
+    expect(countVisibleNodes(g, undefined, false)).toBe(2); // unaffected
+  });
+
+  it('keeps a contact visible when it has another edge besides former employment', () => {
+    const g = makeGraph();
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'c2', 'Contact');
+    addNode(g, 'co1', 'Company');
+    addWorksAtEdge(g, 'c1', 'co1', false);
+    g.addEdge('c1', 'c2', { relationType: 'reports_to', hidden: false });
+
+    expect(countVisibleNodes(g, undefined, true)).toBe(3);
+  });
+
+  it('does not exclude Company nodes even with only former-employment edges', () => {
+    const g = makeGraph();
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'co1', 'Company');
+    addWorksAtEdge(g, 'c1', 'co1', false);
+
+    // co1 stays visible — Company mode never prunes companies (FR-NG11).
+    expect(countVisibleNodes(g, undefined, true)).toBe(1);
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(false);
+  });
+
+  it('does not count a former-employment edge as visible', () => {
+    const g = makeGraph();
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'co1', 'Company');
+    addWorksAtEdge(g, 'c1', 'co1', false);
+
+    expect(countVisibleEdges(g, undefined, true)).toBe(0);
+    expect(countVisibleEdges(g, undefined, false)).toBe(1);
+  });
+
+  it('still counts a current works_at edge as visible', () => {
+    const g = makeGraph();
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'co1', 'Company');
+    addWorksAtEdge(g, 'c1', 'co1', true);
+
+    expect(countVisibleEdges(g, undefined, true)).toBe(1);
+  });
+});
+
+// ── ForceAtlas2 tuning (Story 61.1, AC7) ──────────────────────────────────────
+
+describe('buildForceAtlas2Settings', () => {
+  it('enables LinLog mode for the bipartite contact/company topology', () => {
+    expect(buildForceAtlas2Settings(100).linLogMode).toBe(true);
+  });
+
+  it('enables Barnes-Hut only above the ~2k threshold', () => {
+    expect(
+      buildForceAtlas2Settings(FORCE_ATLAS2_BARNES_HUT_THRESHOLD)
+        .barnesHutOptimize
+    ).toBe(false);
+    expect(
+      buildForceAtlas2Settings(FORCE_ATLAS2_BARNES_HUT_THRESHOLD + 1)
+        .barnesHutOptimize
+    ).toBe(true);
+  });
+
+  it('scales scalingRatio with node count', () => {
+    expect(buildForceAtlas2Settings(50).scalingRatio).toBe(10);
+    expect(buildForceAtlas2Settings(200).scalingRatio).toBe(15);
+    expect(buildForceAtlas2Settings(1000).scalingRatio).toBe(20);
+  });
+});
+
+describe('computeForceAtlas2IterationBudget', () => {
+  it('uses the higher iteration tier above 2000 nodes (FR-NG10)', () => {
+    expect(computeForceAtlas2IterationBudget(2001)).toBe(100);
+    expect(computeForceAtlas2IterationBudget(2000)).toBe(50);
+    expect(computeForceAtlas2IterationBudget(10)).toBe(50);
   });
 });

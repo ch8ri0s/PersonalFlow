@@ -43,7 +43,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   filterByJobTitle,
   filterByCompany,
   filterByTag,
-  showOnlyCurrentEmployment = false,
+  showOnlyCurrentEmployment: showOnlyCurrentEmploymentProp = false,
   onNodeClick: onNodeClickProp,
   onNodeDoubleClick: onNodeDoubleClickProp,
 }) => {
@@ -58,6 +58,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
   const [showLabels, setShowLabels] = useState(true);
+  // "Show past employment" toggle (Story 61.1, AC6) — default on.
+  const [showPastEmployment, setShowPastEmployment] = useState(
+    !showOnlyCurrentEmploymentProp
+  );
+  const showOnlyCurrentEmployment = !showPastEmployment;
 
   const setGraphStats = useUIStore((state) => state.setGraphStats);
   const setGraphCenterEntity = useUIStore(
@@ -198,6 +203,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     if (centerEntityId) setGraphCenterEntity(null);
   };
   const handleToggleLabels = () => setShowLabels((prev) => !prev);
+  const handleTogglePastEmployment = () =>
+    setShowPastEmployment((prev) => !prev);
   const handleNodeClick = React.useCallback((nodeId: string) => {
     setSelectedNodeId(nodeId);
   }, []);
@@ -254,6 +261,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         hasCenterNode={false}
         onResetToSeed={() => resetToSeedRef.current?.()}
         visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
+        onTogglePastEmployment={handleTogglePastEmployment}
+        showPastEmployment={showPastEmployment}
       />
 
       <GraphLegend

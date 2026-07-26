@@ -1087,6 +1087,8 @@ i18n.use(initReactI18next).init({
           },
           controls: {
             resetToSeed: 'Reset to seed view',
+            hidePastEmployment: 'Hide past employment',
+            showPastEmployment: 'Show past employment',
           },
           warning: {
             largeGraph: 'Large graph — performance may vary',

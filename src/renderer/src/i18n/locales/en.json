@@ -3225,6 +3225,9 @@
       "worksAtFormer": "Works at (former)",
       "taggedWith": "Tagged with",
       "social": "Knows / Social",
+      "reportsTo": "Reports to",
+      "manages": "Manages",
+      "colleagues": "Colleagues",
       "bridge": "Bridge contact",
       "community": "Community halo"
     },
@@ -3241,7 +3244,9 @@
     "controls": {
       "resetToSeed": "Reset to seed view",
       "hideLabels": "Hide labels",
-      "showLabels": "Show labels"
+      "showLabels": "Show labels",
+      "hidePastEmployment": "Hide past employment",
+      "showPastEmployment": "Show past employment"
     },
     "warning": {
       "largeGraph": "Large graph — performance may vary"

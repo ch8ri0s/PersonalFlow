@@ -34,8 +34,18 @@ export function drawDashedEdges(options: {
   graph: MultiGraph;
   renderer: Sigma;
   filterByRelationType?: string[];
+  /** "Show past employment" toggle off (Story 61.1, AC6) — suppress the
+   * former-employment dashed style entirely rather than just dimming it. */
+  hideFormerEmployment?: boolean;
 }): void {
-  const { canvas, container, graph, renderer, filterByRelationType } = options;
+  const {
+    canvas,
+    container,
+    graph,
+    renderer,
+    filterByRelationType,
+    hideFormerEmployment,
+  } = options;
   if (!canvas || !container) return;
 
   const w = container.offsetWidth;
@@ -58,6 +68,7 @@ export function drawDashedEdges(options: {
     // Determine which overlay style applies
     let style: OverlayEdgeStyle | undefined;
     if (relationType === 'works_at' && !isCurrent) {
+      if (hideFormerEmployment) return;
       style = OVERLAY_STYLES.works_at_former;
     } else if (relationType === 'tagged_with') {
       style = OVERLAY_STYLES.tagged_with;

@@ -11,7 +11,7 @@
 
 import { STORAGE_KEYS, COUNTER_WINDOW } from './constants.js';
 
-const VALID_SOURCES = ['voyager', 'dom', 'manual-edit'];
+const VALID_SOURCES = new Set(['voyager', 'dom', 'manual-edit']);
 
 /** Map a wire-format source tag to its camelCase counter key. */
 function sourceKey(source) {
@@ -29,7 +29,7 @@ async function readOutcomes() {
     );
     const raw = result[STORAGE_KEYS.CAPTURE_COUNTERS];
     if (!Array.isArray(raw)) return [];
-    return raw.filter((entry) => entry && VALID_SOURCES.includes(entry.source));
+    return raw.filter((entry) => entry && VALID_SOURCES.has(entry.source));
   } catch {
     return [];
   }
@@ -42,7 +42,7 @@ async function readOutcomes() {
  */
 export async function recordCapture({ extractionSource, selectorFailure }) {
   try {
-    if (!VALID_SOURCES.includes(extractionSource)) return;
+    if (!VALID_SOURCES.has(extractionSource)) return;
     const outcomes = await readOutcomes();
     outcomes.push({
       source: extractionSource,

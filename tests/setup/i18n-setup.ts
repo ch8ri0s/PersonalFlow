@@ -699,8 +699,81 @@ i18n.use(initReactI18next).init({
             integrations: 'Integrations',
             ai: 'AI & Automation',
             aiProviders: 'AI Providers',
+            diagnostics: 'Diagnostics',
             sync: 'Synchronization',
             analytics: 'Analytics',
+          },
+          // Story 57.2 — mirrored from en.json so happy-dom tests assert on
+          // real copy instead of raw key strings.
+          diagnostics: {
+            title: 'Diagnostics',
+            description:
+              'Local capture and sync health. Everything on this page stays on your device.',
+            loading: 'Loading diagnostics…',
+            refresh: 'Refresh diagnostics',
+            lastReported: 'Last reported {{time}}',
+            error: {
+              title: 'Diagnostics unavailable',
+              description:
+                'The diagnostics data could not be read. Try refreshing.',
+            },
+            notReported: {
+              title: 'Not reported yet',
+              description:
+                'The LinkedIn browser extension has not reported any capture diagnostics yet. Install the extension and capture a profile, then refresh.',
+            },
+            empty: {
+              title: 'No captures recorded yet',
+              description:
+                'Diagnostics have been reported, but no profile captures have happened yet.',
+            },
+            captureHealth: {
+              title: 'Capture health',
+              window:
+                'Based on the last {{count}} of up to {{window}} captures',
+              shareValue: '{{percent}}% ({{count}})',
+              selectorFailureRate: 'Selector failure rate',
+              sources: {
+                voyager: 'Structured capture (Voyager)',
+                dom: 'Page fallback (DOM)',
+                manualEdit: 'Manually edited',
+              },
+              driftWarning: {
+                title: 'LinkedIn may have changed',
+                description:
+                  'Most recent captures used the page fallback instead of the structured path, so captures may degrade.',
+              },
+            },
+            queue: {
+              title: 'Offline queue',
+              depth: 'Captures waiting to sync',
+              overflow: {
+                title: 'Some captures were dropped',
+                description:
+                  '{{count}} queued captures were dropped because the offline queue was full. Last occurrence: {{time}}.',
+                none: 'No captures have been dropped.',
+                unknownTime: 'unknown',
+              },
+            },
+            syncHealth: {
+              title: 'Connector sync health',
+              description:
+                'Shown per connector where the connector reports it.',
+              notAvailable: 'Sync health not available for this connector',
+              lastSync: 'Last sync',
+              lastSyncNever: 'Never',
+              tokenState: 'Sync token',
+              tokenStatePresent: 'Present',
+              tokenStateResyncPending: 'Full re-sync pending',
+              pendingConflicts: 'Pending conflicts',
+              quarantined: 'Quarantined items',
+            },
+            connectors: {
+              appleContacts: 'Apple Contacts',
+              gmail: 'Gmail',
+              linkedin: 'LinkedIn',
+              calendar: 'Calendar',
+            },
           },
           aiProviders: {
             title: 'AI Providers',

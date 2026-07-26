@@ -22,6 +22,32 @@ export interface LinkedInSearchResult {
   [key: string]: unknown;
 }
 
+/**
+ * Story 57.2 — aggregate capture-diagnostics snapshot the extension pushes
+ * to the app. Already camelCase on the wire: the LinkedIn client runs with
+ * transforms disabled (see below), so the main-process handler emits
+ * camelCase itself rather than relying on a boundary rename.
+ */
+export interface CaptureDiagnostics {
+  /** Wire-contract version of the pushed snapshot (currently always 1). */
+  schemaVersion: number;
+  /** Number of captures the counts below are computed over. */
+  window: number;
+  counts: { voyager: number; dom: number; manualEdit: number };
+  /** Raw failure count. The RATE is derived in the renderer
+   * (`computeSelectorFailureRate`) — deliberately not sent, so a
+   * precomputed rate can never disagree with the counts. */
+  selectorFailures: number;
+  queueDepth: number;
+  overflow: {
+    totalDropped: number;
+    lastDroppedCount: number;
+    lastOverflowAt: number | null;
+  };
+  /** Server-stamped arrival time (epoch ms) — the extension clock is not trusted. */
+  receivedAt: number;
+}
+
 export interface LinkedInSearchWithManualSelectionParams {
   query?: string;
   firstName?: string;
@@ -51,6 +77,13 @@ export interface LinkedInOperations {
   }) => Promise<ServiceResult<Record<string, unknown>[]>>;
 
   openExtensionFolder: () => Promise<ServiceResult<{ path?: string }>>;
+  /**
+   * Latest capture-diagnostics snapshot, or `null` when the extension has
+   * never reported (or the stored blob no longer validates). Story 57.2.
+   */
+  getCaptureDiagnostics: () => Promise<
+    ServiceResult<CaptureDiagnostics | null>
+  >;
   searchWithManualSelection: (
     params: LinkedInSearchWithManualSelectionParams
   ) => Promise<ServiceResult<LinkedInSearchResult>>;

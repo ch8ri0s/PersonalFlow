@@ -15,6 +15,10 @@ import {
   normalizePhones,
   type ReconcileCaptureFn,
 } from './linkedinImportRouting';
+import {
+  diagnosticsSnapshotSchema,
+  type PersistedDiagnosticsSnapshot,
+} from '../diagnostics/captureDiagnosticsContract';
 
 // Zod schemas for request validation
 export const contactDataSchema = z.object({
@@ -60,6 +64,70 @@ export const contactDataSchema = z.object({
   // older extension builds (which don't send it) still validate.
   extraction_source: z.enum(['voyager', 'dom', 'manual-edit']).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Story 57.2 — capture-diagnostics snapshot (extension → app PUSH)
+//
+// The snapshot's shape, storage key, and camelCase projection live in
+// ../diagnostics/captureDiagnosticsContract so the IPC read path can share
+// them without importing this HTTP body-parsing module.
+// ---------------------------------------------------------------------------
+
+/** Persists the latest snapshot. Injected by the plugin (settings service). */
+export type SaveDiagnosticsFn = (
+  snapshot: PersistedDiagnosticsSnapshot
+) => Promise<void>;
+
+/**
+ * Diagnostics report handler — validates the pushed snapshot and persists
+ * it with a server-stamped `received_at`.
+ *
+ * An invalid payload is rejected with 400 BEFORE anything is written, so a
+ * previously stored snapshot is left completely intact.
+ */
+export async function handleDiagnosticsReport(
+  body: any,
+  saveDiagnostics?: SaveDiagnosticsFn | null
+): Promise<{ status: number; body: any }> {
+  const parsed = diagnosticsSnapshotSchema.safeParse(body);
+  if (!parsed.success) {
+    // A rejected push is otherwise completely silent: the extension swallows
+    // every failure by design, so without this line a single malformed value
+    // in chrome.storage.local would kill diagnostics forever with no trace on
+    // either side.
+    logger.warn('LinkedIn diagnostics push rejected as invalid', {
+      details: parsed.error.flatten().fieldErrors,
+    });
+    return {
+      status: 400,
+      body: {
+        success: false,
+        error: 'Validation failed',
+        details: parsed.error.flatten().fieldErrors,
+      },
+    };
+  }
+
+  if (!saveDiagnostics) {
+    return {
+      status: 503,
+      body: { success: false, error: 'Diagnostics sink not configured' },
+    };
+  }
+
+  try {
+    await saveDiagnostics({ ...parsed.data, received_at: Date.now() });
+    return { status: 200, body: { success: true, data: { received: true } } };
+  } catch (error) {
+    logger.error('LinkedIn diagnostics report error', {
+      error: (error as Error).message,
+    });
+    return {
+      status: 500,
+      body: { success: false, error: 'Failed to persist diagnostics' },
+    };
+  }
+}
 
 // Story 50.3: 'update_existing' explicitly routes a URL match to an update
 // (as opposed to 'check', which short-circuits without persisting, and

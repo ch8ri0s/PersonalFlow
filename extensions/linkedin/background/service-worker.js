@@ -80,31 +80,34 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 /**
  * Inject content script into tab and extract data.
  *
- * Step 1a: Inject `_shared-extractor.bundle.js` into the page's MAIN
- *   world. The bundle is the esbuild-bundled mirror of
- *   `src/shared/linkedin/profileExtractor.ts` (Story 44.4); it exposes
- *   `globalThis.__pf_extract_profile_fields` and
- *   `globalThis.__pf_linkedin_selectors`. MAIN world is required so the
- *   AC2 parity smoke can call `__pf_extract_profile_fields(...)` from
- *   the page's devtools console — the bundle only reads DOM, so it is
- *   safe to expose alongside LinkedIn's page JS.
- * Step 1b: Inject `extractor.js` into the default ISOLATED world. The
- *   extractor stores its result on
+ * Step 1a: Inject `_shared-extractor.bundle.js` into the default
+ *   ISOLATED world (Story 57.3). The bundle is the esbuild-bundled
+ *   mirror of `src/shared/linkedin/profileExtractor.ts` (Story 44.4);
+ *   it exposes `globalThis.__pf_extract_profile_fields` and
+ *   `globalThis.__pf_linkedin_selectors`. It is co-located in the SAME
+ *   isolated world as `extractor.js` so the extractor can call
+ *   `globalThis.__pf_extract_profile_fields(...)` directly — one live
+ *   selector surface, no MAIN→ISOLATED bridge. The bundle only reads
+ *   the DOM (shared with the page across worlds), so nothing about the
+ *   parse changes by moving worlds.
+ * Step 1b: Inject `extractor.js` into the same default ISOLATED world,
+ *   AFTER the bundle so `globalThis.__pf_extract_profile_fields` is
+ *   assigned before it runs. The extractor stores its result on
  *   `window.__personalflow_extraction_result` in that isolated world
  *   so only the next `executeScript` call (also ISOLATED) can read it
  *   back — keeps the existing read flow unchanged.
  * Step 2: Read the result from `window.__personalflow_extraction_result`
- *   (same ISOLATED world as step 1b).
+ *   (same ISOLATED world as step 1a/1b).
  */
 async function handleExtraction(tabId) {
   try {
-    // Step 1a — shared bundle into MAIN world (devtools-observable).
+    // Step 1a — shared bundle into the default ISOLATED world, so its
+    // `globalThis.__pf_*` globals are visible to extractor.js (same world).
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['content/_shared-extractor.bundle.js'],
-      world: 'MAIN',
     });
-    // Step 1b — extractor into the default ISOLATED world.
+    // Step 1b — extractor into the same default ISOLATED world.
     await chrome.scripting.executeScript({
       target: { tabId },
       files: ['content/extractor.js'],

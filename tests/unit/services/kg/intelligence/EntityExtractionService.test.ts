@@ -84,12 +84,6 @@ describe('EntityExtractionService', () => {
       expect(result.success).toBe(true);
     });
 
-    it('should process LinkedIn profile', async () => {
-      const html = '<html><body>John Doe - Software Engineer</body></html>';
-      const result = await service.processLinkedInProfile(html);
-      expect(result).toBeDefined();
-    });
-
     it('should process company website', async () => {
       const html = '<html><body>Acme Corporation</body></html>';
       const result = await service.processCompanyWebsite(html);

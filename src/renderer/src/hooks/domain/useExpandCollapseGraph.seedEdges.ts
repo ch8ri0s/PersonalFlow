@@ -101,13 +101,15 @@ export async function fetchSeedRelations(
   for (const raw of rawEdges as Record<string, unknown>[]) {
     const rel = normalizeRelationRow(raw);
     if (seedIdSet.has(rel.from_entity_id)) {
-      (mergedMap[rel.from_entity_id] ??= []).push(rel);
+      mergedMap[rel.from_entity_id] ??= [];
+      mergedMap[rel.from_entity_id].push(rel);
     }
     if (
       rel.to_entity_id !== rel.from_entity_id &&
       seedIdSet.has(rel.to_entity_id)
     ) {
-      (mergedMap[rel.to_entity_id] ??= []).push(rel);
+      mergedMap[rel.to_entity_id] ??= [];
+      mergedMap[rel.to_entity_id].push(rel);
     }
   }
   return mergedMap;

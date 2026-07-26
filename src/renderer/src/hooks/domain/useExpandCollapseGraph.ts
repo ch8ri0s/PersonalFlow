@@ -52,6 +52,67 @@ export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
 /** Maximum neighbors revealed per expand click */
 const MAX_NEIGHBORS = 20;
 
+/**
+ * Run the seed layout for the active mode (Story 61.1) — layered Y-bands for
+ * Tag mode (synchronous), chunked ForceAtlas2 otherwise — and call
+ * `onSettled` once positions are final. Extracted from `populateSeedEdges` to
+ * keep its cognitive complexity within the project's ESLint budget.
+ */
+function runSeedLayoutForMode(
+  graph: MultiGraph,
+  options: {
+    isTagMode: boolean;
+    onFrame: () => void;
+    onSettled: () => void;
+  }
+): { cancel: () => void } | null {
+  const { isTagMode, onFrame, onSettled } = options;
+
+  if (isTagMode) {
+    // Tag mode: layered layout (Y-bands) instead of force — deterministic,
+    // no chunking needed.
+    try {
+      runLayeredLayout(graph);
+    } catch (err) {
+      logger.error(
+        'useExpandCollapseGraph: initial tag layered layout failed',
+        {
+          error: err instanceof Error ? err.message : String(err),
+        }
+      );
+    }
+    onSettled();
+    return null;
+  }
+
+  if (graph.size === 0) {
+    onSettled();
+    return null;
+  }
+
+  // Company/All/Work modes: run ForceAtlas2 chunked across animation frames
+  // (Story 61.1, AC7) — visible-nodes-only, but spread over frames so the
+  // canvas paints seeded positions first instead of blocking the main thread
+  // for the whole iteration budget.
+  try {
+    return runForceLayoutOnVisibleNodesChunked(graph, {
+      onFrame,
+      onComplete: () => {
+        logger.debug(
+          `ForceAtlas2 seed layout on visible nodes (${countVisibleNodes(graph)} of ${graph.order} total)`
+        );
+        onSettled();
+      },
+    });
+  } catch (err) {
+    logger.error('useExpandCollapseGraph: ForceAtlas2 seed layout failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    onSettled();
+    return null;
+  }
+}
+
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 export interface GraphMirrorState {
@@ -348,46 +409,14 @@ export function useExpandCollapseGraph({
         syncMirror(undefined, true, true);
       };
 
-      if (isTagMode) {
-        // Tag mode: layered layout (Y-bands) instead of force — deterministic,
-        // no chunking needed.
-        try {
-          runLayeredLayout(graph);
-        } catch (err) {
-          logger.error(
-            'useExpandCollapseGraph: initial tag layered layout failed',
-            { error: err instanceof Error ? err.message : String(err) }
-          );
-        }
-        finishSeedPopulation();
-      } else if (graph.size > 0) {
-        // Company/All/Work modes: run ForceAtlas2 chunked across animation
-        // frames (Story 61.1, AC7) — visible-nodes-only, same as before, but
-        // spread over frames so the canvas paints seeded positions first
-        // instead of blocking the main thread for the whole iteration budget.
-        try {
-          chunkedLayoutHandle = runForceLayoutOnVisibleNodesChunked(graph, {
-            onFrame: () => {
-              // Keep the canvas live while layout is still settling.
-              if (!cancelled) syncMirror();
-            },
-            onComplete: () => {
-              logger.debug(
-                `ForceAtlas2 seed layout on visible nodes (${countVisibleNodes(graph)} of ${graph.order} total)`
-              );
-              finishSeedPopulation();
-            },
-          });
-        } catch (err) {
-          logger.error(
-            'useExpandCollapseGraph: ForceAtlas2 seed layout failed',
-            { error: err instanceof Error ? err.message : String(err) }
-          );
-          finishSeedPopulation();
-        }
-      } else {
-        finishSeedPopulation();
-      }
+      chunkedLayoutHandle = runSeedLayoutForMode(graph, {
+        isTagMode,
+        onFrame: () => {
+          // Keep the canvas live while layout is still settling.
+          if (!cancelled) syncMirror();
+        },
+        onSettled: finishSeedPopulation,
+      });
     };
 
     void populateSeedEdges();

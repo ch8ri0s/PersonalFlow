@@ -588,11 +588,18 @@ export function computeForceAtlas2IterationBudget(nodeCount: number): number {
     : FORCE_ATLAS2_ITERATIONS_SMALL;
 }
 
+/** Scaling ratio tiers by node count — larger graphs need more spread. */
+function computeScalingRatio(nodeCount: number): number {
+  if (nodeCount > 500) return 20;
+  if (nodeCount > 100) return 15;
+  return 10;
+}
+
 /** ForceAtlas2 settings tuned for the bipartite contact↔company/tag topology (Story 61.1). */
 export function buildForceAtlas2Settings(nodeCount: number) {
   return {
     gravity: 0.05,
-    scalingRatio: nodeCount > 500 ? 20 : nodeCount > 100 ? 15 : 10,
+    scalingRatio: computeScalingRatio(nodeCount),
     barnesHutOptimize: nodeCount > FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
     strongGravityMode: false,
     slowDown: 5,

@@ -127,6 +127,27 @@ interface HoverState {
 }
 
 /**
+ * True if `nodeId` has at least one visible edge that is NOT a former-
+ * employment `works_at` edge. Used by the "show past employment" toggle
+ * (Story 61.1, AC6) to hide contacts left orphaned once past-employment
+ * edges are filtered out — extracted from `nodeReducer` to keep its
+ * cognitive complexity within the project's ESLint budget.
+ */
+function hasVisibleNonFormerEmploymentEdge(
+  graph: import('graphology').MultiGraph,
+  nodeId: string
+): boolean {
+  let found = false;
+  graph.forEachEdge(nodeId, (_edge, edgeAttrs) => {
+    if (found || edgeAttrs.hidden) return;
+    const isFormerEmployment =
+      edgeAttrs.relationType === 'works_at' && edgeAttrs.isCurrent === false;
+    if (!isFormerEmployment) found = true;
+  });
+  return found;
+}
+
+/**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
  * Manages Sigma lifecycle, event wiring, hover dimming, and camera controls.
  */
@@ -435,6 +456,22 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           }
         }
 
+        // "Show past employment" toggle off (Story 61.1, AC6) — hide a Contact
+        // left with no OTHER visible edge once its only edge(s) were former
+        // employment. Unlike the relation-type-filter exemption below, seed
+        // nodes ARE hidden here: in full-load Company mode every node is a
+        // seed, so the exemption would otherwise defeat the whole point of
+        // the toggle.
+        if (
+          filterOptionsRef.current?.showOnlyCurrentEmployment &&
+          nodeData.entityType === 'Contact' &&
+          !hasVisibleNonFormerEmploymentEdge(graph, node)
+        ) {
+          res.hidden = true;
+          res.label = '';
+          return res;
+        }
+
         // Hide nodes with no visible edges matching the active relation type filter.
         // Seed nodes are always visible — they are anchor points and should never
         // be hidden by the relation type filter (they may still be dimmed by hover/selection).
@@ -654,6 +691,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         graph,
         renderer,
         filterByRelationType: filterOptionsRef.current?.filterByRelationType,
+        hideFormerEmployment:
+          filterOptionsRef.current?.showOnlyCurrentEmployment,
       });
     };
 

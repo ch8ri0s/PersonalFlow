@@ -3154,6 +3154,9 @@
       "worksAtFormer": "Travaille à (ancien)",
       "taggedWith": "Tagué avec",
       "social": "Connaît / Social",
+      "reportsTo": "Rapporte à",
+      "manages": "Gère",
+      "colleagues": "Collègues",
       "bridge": "Contact pont",
       "community": "Halo communautaire"
     },
@@ -3170,7 +3173,9 @@
     "controls": {
       "resetToSeed": "Revenir à la vue initiale",
       "hideLabels": "Masquer les étiquettes",
-      "showLabels": "Afficher les étiquettes"
+      "showLabels": "Afficher les étiquettes",
+      "hidePastEmployment": "Masquer les emplois passés",
+      "showPastEmployment": "Afficher les emplois passés"
     },
     "warning": {
       "largeGraph": "Graphe large — les performances peuvent varier"

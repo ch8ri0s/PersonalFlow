@@ -33,29 +33,44 @@ vi.mock('../../../utils/logger', () => ({
 }));
 
 const mockNetwork = vi.fn();
-const mockGetBatch = vi.fn();
+const mockGetGraphEdges = vi.fn();
+
+/** Build a `getGraphEdges`-shaped flat edge row (Story 61.1 fetch shape). */
+function edgeRow(
+  from: string,
+  to: string,
+  relationType: string,
+  isCurrent = true,
+  idSuffix = `${from}-${to}-${relationType}`
+) {
+  return {
+    id: `rel-${idSuffix}`,
+    from_entity_id: from,
+    to_entity_id: to,
+    relation_type: relationType,
+    properties: { is_current: isCurrent },
+  };
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // Default: seed edge population gets empty batch response
-  mockGetBatch.mockResolvedValue({
+  // Default: seed edge population gets an empty flat edge list.
+  mockGetGraphEdges.mockResolvedValue({
     success: true,
-    data: {},
+    data: [],
   });
   mockNetwork.mockResolvedValue({
     success: true,
     data: { nodes: [], edges: [] },
   });
-  // network() is a direct API (window.kg.relation.network); getBatch() goes
-  // through the invoke client (window.kg.invoke('kg:relation:getBatch', …)).
+  // Both network() and getGraphEdges() are direct APIs (Story 61.1 replaced
+  // the invoke-based getBatch with the direct getGraphEdges bulk endpoint).
   (window as any).kg = {
     relation: {
       network: mockNetwork,
+      getGraphEdges: mockGetGraphEdges,
     },
-    invoke: vi.fn((channel: string, params: unknown) => {
-      if (channel === 'kg:relation:getBatch') return mockGetBatch(params);
-      return undefined;
-    }),
+    invoke: vi.fn(() => undefined),
   };
 });
 
@@ -748,15 +763,17 @@ describe('useExpandCollapseGraph', () => {
   });
 
   describe('seed edge population', () => {
-    it('fetches all seed relations in a single getBatch call on mount', async () => {
+    it('fetches all seed relations in a single getGraphEdges call on mount', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
 
       renderHook(() => useExpandCollapseGraph({ seedNodes: seeds }));
 
       await waitFor(() => {
-        expect(mockGetBatch).toHaveBeenCalledWith({
-          entity_ids: [U('s1'), U('s2')],
-        });
+        expect(mockGetGraphEdges).toHaveBeenCalledWith(
+          expect.objectContaining({
+            entity_ids: [U('s1'), U('s2')],
+          })
+        );
         // Should NOT use per-seed network calls for seed population
         expect(mockNetwork).not.toHaveBeenCalled();
       });
@@ -764,19 +781,9 @@ describe('useExpandCollapseGraph', () => {
 
     it('adds edges between seed nodes after seed edge population', async () => {
       const seeds = [makeSeedNode('s1'), makeSeedNode('s2')];
-      mockGetBatch.mockResolvedValue({
+      mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: {
-          [U('s1')]: [
-            {
-              from_entity_id: U('s1'),
-              to_entity_id: U('s2'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-          [U('s2')]: [],
-        },
+        data: [edgeRow(U('s1'), U('s2'), 'knows')],
       });
 
       const { result } = renderHook(() =>
@@ -797,18 +804,9 @@ describe('useExpandCollapseGraph', () => {
 
     it('does NOT add non-seed edges during seed edge population', async () => {
       const seeds = [makeSeedNode('s1')];
-      mockGetBatch.mockResolvedValue({
+      mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: {
-          [U('s1')]: [
-            {
-              from_entity_id: U('s1'),
-              to_entity_id: 'outsider',
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-        },
+        data: [edgeRow(U('s1'), 'outsider', 'knows')],
       });
 
       const { result } = renderHook(() =>
@@ -839,41 +837,12 @@ describe('useExpandCollapseGraph', () => {
     it('hides seed nodes with fewer connections than minSeedConnections (default 2)', async () => {
       // s0↔s1↔s2 chain: s0 has 1 conn, s1 has 2 conns, s2 has 1 conn; s3 isolated
       const seeds = ['s0', 's1', 's2', 's3'].map((id) => makeSeedNode(id));
-      mockGetBatch.mockResolvedValue({
+      mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: {
-          [U('s0')]: [
-            {
-              from_entity_id: U('s0'),
-              to_entity_id: U('s1'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-          [U('s1')]: [
-            {
-              from_entity_id: U('s1'),
-              to_entity_id: U('s0'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-            {
-              from_entity_id: U('s1'),
-              to_entity_id: U('s2'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-          [U('s2')]: [
-            {
-              from_entity_id: U('s2'),
-              to_entity_id: U('s1'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-          [U('s3')]: [],
-        },
+        data: [
+          edgeRow(U('s0'), U('s1'), 'knows'),
+          edgeRow(U('s1'), U('s2'), 'knows'),
+        ],
       });
 
       const { result } = renderHook(() =>
@@ -901,20 +870,9 @@ describe('useExpandCollapseGraph', () => {
 
     it('shows all connected nodes when minSeedConnections = 1', async () => {
       const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
-      mockGetBatch.mockResolvedValue({
+      mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: {
-          [U('s0')]: [
-            {
-              from_entity_id: U('s0'),
-              to_entity_id: U('s1'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-          [U('s1')]: [],
-          [U('s2')]: [],
-        },
+        data: [edgeRow(U('s0'), U('s1'), 'knows')],
       });
 
       const { result } = renderHook(() =>
@@ -955,20 +913,9 @@ describe('useExpandCollapseGraph', () => {
 
     it('re-applies min-connections filter after resetToSeedView', async () => {
       const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
-      mockGetBatch.mockResolvedValue({
+      mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: {
-          [U('s0')]: [
-            {
-              from_entity_id: U('s0'),
-              to_entity_id: U('s1'),
-              relation_type: 'knows',
-              is_current: true,
-            },
-          ],
-          [U('s1')]: [],
-          [U('s2')]: [],
-        },
+        data: [edgeRow(U('s0'), U('s1'), 'knows')],
       });
 
       const { result } = renderHook(() =>

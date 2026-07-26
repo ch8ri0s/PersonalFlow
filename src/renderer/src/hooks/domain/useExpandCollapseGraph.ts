@@ -24,136 +24,24 @@ import {
   countVisibleNodes,
   applyMinConnectionsFilter,
   collectExpandedNodeIds,
-  relationEdgeIsCurrent,
   runLayeredLayout,
   runForceLayoutOnVisibleNodes,
+  runForceLayoutOnVisibleNodesChunked,
   detectCommunities,
   markBridges,
   applyDegreeSizing,
   resetCommunityFingerprint,
   resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
-import { kgRelationClient, relationDirectClient } from '../../ipc/clients';
+import { relationDirectClient } from '../../ipc/clients';
 import { useTagLayoutResize } from './useTagLayoutResize';
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
-
-/** UUID regex — matches both standard UUID (8-4-4-4-12) and legacy 32-char hex IDs. */
-const UUID_RE =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$/i;
-
-/**
- * Wire-format row returned by kg:relation:* IPC channels. Fields are
- * snake_case because they mirror SQL columns. Consumers must transform
- * to camelCase (e.g., `isCurrent`) before writing to the graphology graph.
- */
-type RelationRow = {
-  from_entity_id: string;
-  to_entity_id: string;
-  relation_type: string;
-  is_current?: boolean;
-  properties?: Record<string, unknown>;
-};
-
-/**
- * Normalize a batch relation row to snake_case. `kgRelationClient` camelCase-
- * transforms responses, so a row may arrive with either `from_entity_id` or
- * `fromEntityId`; downstream code reads the snake_case shape declared above.
- */
-function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
-  return {
-    from_entity_id: (raw.from_entity_id ?? raw.fromEntityId ?? '') as string,
-    to_entity_id: (raw.to_entity_id ?? raw.toEntityId ?? '') as string,
-    relation_type: (raw.relation_type ?? raw.relationType ?? '') as string,
-    is_current: (raw.is_current ?? raw.isCurrent) as boolean | undefined,
-    properties:
-      raw.properties && typeof raw.properties === 'object'
-        ? (raw.properties as Record<string, unknown>)
-        : undefined,
-  };
-}
-
-/** Fetch all relations for a list of seed IDs in chunks, returning a merged map. */
-async function fetchSeedRelations(
-  seedIds: string[],
-  isCancelledFn: () => boolean
-): Promise<Record<string, RelationRow[]>> {
-  const BATCH_CHUNK = 1000;
-  const mergedMap: Record<string, RelationRow[]> = {};
-  for (let i = 0; i < seedIds.length; i += BATCH_CHUNK) {
-    if (isCancelledFn()) return mergedMap;
-    const chunk = seedIds.slice(i, i + BATCH_CHUNK);
-    const batchResult = await kgRelationClient.getBatch({
-      entity_ids: chunk,
-    });
-    if (!batchResult.success || !batchResult.data) {
-      logger.error('useExpandCollapseGraph: batch relation fetch failed', {
-        error: batchResult.error || 'No data',
-      });
-      continue;
-    }
-    const chunkMap = batchResult.data as Record<
-      string,
-      Record<string, unknown>[]
-    >;
-    for (const [key, rels] of Object.entries(chunkMap)) {
-      mergedMap[key] = (Array.isArray(rels) ? rels : []).map(
-        normalizeRelationRow
-      );
-    }
-  }
-  return mergedMap;
-}
-
-/** Compute hiddenNeighborCount for each seed node and set it as a graph attribute. */
-function updateHiddenNeighborCounts(
-  graph: import('graphology').MultiGraph,
-  seedIdSet: Set<string>,
-  mergedMap: Record<string, RelationRow[]>
-): void {
-  for (const seedId of seedIdSet) {
-    if (!graph.hasNode(seedId)) continue;
-    const rels = mergedMap[seedId];
-    if (!rels) continue;
-    const allNeighborIds = new Set<string>();
-    for (const rel of rels) {
-      const otherId =
-        rel.from_entity_id === seedId ? rel.to_entity_id : rel.from_entity_id;
-      if (otherId !== seedId) allNeighborIds.add(otherId);
-    }
-    const totalNeighbors = allNeighborIds.size;
-    const visibleNeighbors = graph.degree(seedId);
-    const hiddenCount = Math.max(0, totalNeighbors - visibleNeighbors);
-    graph.setNodeAttribute(seedId, 'hiddenNeighborCount', hiddenCount);
-  }
-}
-
-/** Merge seed-to-seed edges from a batch result map into the graph. */
-function mergeSeedEdges(
-  graph: import('graphology').MultiGraph,
-  mergedMap: Record<string, RelationRow[]>,
-  seedIdSet: Set<string>
-): void {
-  for (const relations of Object.values(mergedMap)) {
-    for (const rel of relations) {
-      const from = rel.from_entity_id;
-      const to = rel.to_entity_id;
-      if (from === to) continue; // skip self-referential edges
-      if (!seedIdSet.has(from) || !seedIdSet.has(to)) continue;
-      if (!graph.hasNode(from) || !graph.hasNode(to)) continue;
-      try {
-        graph.mergeEdge(from, to, {
-          relationType: rel.relation_type,
-          label: rel.relation_type.replaceAll('_', ' '),
-          hidden: false,
-          isCurrent: relationEdgeIsCurrent(rel),
-        });
-      } catch {
-        // duplicate edge in multigraph — ignore
-      }
-    }
-  }
-}
+import {
+  type RelationRow,
+  UUID_RE,
+  fetchSeedRelations,
+  mergeSeedEdges,
+  updateHiddenNeighborCounts,
+} from './useExpandCollapseGraph.seedEdges';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -163,6 +51,67 @@ function mergeSeedEdges(
 export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
 /** Maximum neighbors revealed per expand click */
 const MAX_NEIGHBORS = 20;
+
+/**
+ * Run the seed layout for the active mode (Story 61.1) — layered Y-bands for
+ * Tag mode (synchronous), chunked ForceAtlas2 otherwise — and call
+ * `onSettled` once positions are final. Extracted from `populateSeedEdges` to
+ * keep its cognitive complexity within the project's ESLint budget.
+ */
+function runSeedLayoutForMode(
+  graph: MultiGraph,
+  options: {
+    isTagMode: boolean;
+    onFrame: () => void;
+    onSettled: () => void;
+  }
+): { cancel: () => void } | null {
+  const { isTagMode, onFrame, onSettled } = options;
+
+  if (isTagMode) {
+    // Tag mode: layered layout (Y-bands) instead of force — deterministic,
+    // no chunking needed.
+    try {
+      runLayeredLayout(graph);
+    } catch (err) {
+      logger.error(
+        'useExpandCollapseGraph: initial tag layered layout failed',
+        {
+          error: err instanceof Error ? err.message : String(err),
+        }
+      );
+    }
+    onSettled();
+    return null;
+  }
+
+  if (graph.size === 0) {
+    onSettled();
+    return null;
+  }
+
+  // Company/All/Work modes: run ForceAtlas2 chunked across animation frames
+  // (Story 61.1, AC7) — visible-nodes-only, but spread over frames so the
+  // canvas paints seeded positions first instead of blocking the main thread
+  // for the whole iteration budget.
+  try {
+    return runForceLayoutOnVisibleNodesChunked(graph, {
+      onFrame,
+      onComplete: () => {
+        logger.debug(
+          `ForceAtlas2 seed layout on visible nodes (${countVisibleNodes(graph)} of ${graph.order} total)`
+        );
+        onSettled();
+      },
+    });
+  } catch (err) {
+    logger.error('useExpandCollapseGraph: ForceAtlas2 seed layout failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    onSettled();
+    return null;
+  }
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -297,9 +246,19 @@ export function useExpandCollapseGraph({
       bumpLayout = false
     ) => {
       const activeFilter = filterOptionsRef.current?.filterByRelationType;
+      const showOnlyCurrentEmployment =
+        filterOptionsRef.current?.showOnlyCurrentEmployment;
       setMirrorState((prev) => ({
-        visibleNodeCount: countVisibleNodes(graph, activeFilter),
-        visibleEdgeCount: countVisibleEdges(graph, activeFilter),
+        visibleNodeCount: countVisibleNodes(
+          graph,
+          activeFilter,
+          showOnlyCurrentEmployment
+        ),
+        visibleEdgeCount: countVisibleEdges(
+          graph,
+          activeFilter,
+          showOnlyCurrentEmployment
+        ),
         selectedNodeId:
           selectedNodeId !== undefined ? selectedNodeId : prev.selectedNodeId,
         expandedNodeIds: collectExpandedNodeIds(graph),
@@ -312,6 +271,22 @@ export function useExpandCollapseGraph({
     },
     [graph]
   );
+
+  // "Show past employment" toggle (Story 61.1, AC6) is a visual-only filter —
+  // SigmaGraphCanvas already re-renders on any filterOptions change (its own
+  // effect calls sigma.refresh()), but visibleNodeCount/visibleEdgeCount live
+  // in this hook's separate mirrorState and only update when syncMirror runs.
+  // Re-sync on toggle flips so counts (e.g. GraphControls' reset-to-seed
+  // threshold) don't go stale.
+  const showOnlyCurrentEmployment = filterOptions?.showOnlyCurrentEmployment;
+  const prevShowOnlyCurrentEmploymentRef = useRef(showOnlyCurrentEmployment);
+  useEffect(() => {
+    if (prevShowOnlyCurrentEmploymentRef.current === showOnlyCurrentEmployment)
+      return;
+    prevShowOnlyCurrentEmploymentRef.current = showOnlyCurrentEmployment;
+    if (!seedEdgesLoadedRef.current) return;
+    syncMirror();
+  }, [showOnlyCurrentEmployment, syncMirror]);
 
   // ── Mode-Switch Layout Re-run ──────────────────────────────────────────────
   // When the filter mode switches between Tags and All/Work, re-run layout
@@ -370,6 +345,7 @@ export function useExpandCollapseGraph({
   useEffect(() => {
     if (seedNodes.length === 0) return;
     let cancelled = false;
+    let chunkedLayoutHandle: { cancel: () => void } | null = null;
 
     const populateSeedEdges = async () => {
       const seedIdSet = new Set<string>();
@@ -398,46 +374,26 @@ export function useExpandCollapseGraph({
         });
       }
 
-      if (!cancelled) {
-        const isTagMode =
-          filterOptionsRef.current?.filterByRelationType?.includes(
-            'tagged_with'
-          ) === true;
+      if (cancelled) return;
 
-        applyMinConnectionsFilter(
-          graph,
-          seedIdSet,
-          minSeedConnections,
-          isTagMode,
-          filterOptionsRef.current?.filterByRelationType
-        );
+      const isTagMode =
+        filterOptionsRef.current?.filterByRelationType?.includes(
+          'tagged_with'
+        ) === true;
 
-        if (isTagMode) {
-          // Tag mode: layered layout (Y-bands) instead of force
-          try {
-            runLayeredLayout(graph);
-          } catch (err) {
-            logger.error(
-              'useExpandCollapseGraph: initial tag layered layout failed',
-              { error: err instanceof Error ? err.message : String(err) }
-            );
-          }
-        } else if (graph.size > 0) {
-          // All/Work modes: run ForceAtlas2 only on visible (non-hidden) nodes
-          // so hidden nodes don't occupy space in the force simulation.
-          try {
-            runForceLayoutOnVisibleNodes(graph);
-            logger.debug(
-              `ForceAtlas2 seed layout on visible nodes (${countVisibleNodes(graph)} of ${graph.order} total)`
-            );
-          } catch (err) {
-            logger.error(
-              'useExpandCollapseGraph: ForceAtlas2 seed layout failed',
-              { error: err instanceof Error ? err.message : String(err) }
-            );
-          }
-        }
+      applyMinConnectionsFilter(
+        graph,
+        seedIdSet,
+        minSeedConnections,
+        isTagMode,
+        filterOptionsRef.current?.filterByRelationType
+      );
 
+      /** Run once layout has settled (synchronously for Tag mode, after the
+       * chunked FA2 budget completes for Company/All/Work mode) — mirrors the
+       * post-layout pipeline every seed-load path used to run inline. */
+      const finishSeedPopulation = () => {
+        if (cancelled) return;
         detectCommunities(graph);
         markBridges(graph);
         applyDegreeSizing(graph);
@@ -451,12 +407,22 @@ export function useExpandCollapseGraph({
         // sees seedEdgesLoadedRef.current = true immediately.
         seedEdgesLoadedRef.current = true;
         syncMirror(undefined, true, true);
-      }
+      };
+
+      chunkedLayoutHandle = runSeedLayoutForMode(graph, {
+        isTagMode,
+        onFrame: () => {
+          // Keep the canvas live while layout is still settling.
+          if (!cancelled) syncMirror();
+        },
+        onSettled: finishSeedPopulation,
+      });
     };
 
     void populateSeedEdges();
     return () => {
       cancelled = true;
+      chunkedLayoutHandle?.cancel();
     };
     // NOTE: `seedNodes` is intentionally NOT in deps. `graph` identity already
     // encodes seedNodes identity (useMemo([seedNodes]) creates a new graph when

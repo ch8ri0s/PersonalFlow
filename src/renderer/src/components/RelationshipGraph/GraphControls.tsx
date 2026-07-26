@@ -12,6 +12,9 @@ interface GraphControlsProps {
   hasCenterNode: boolean;
   onResetToSeed?: () => void;
   visibleNodeCount?: number;
+  /** "Show past employment" toggle (Story 61.1, AC6) — default on. */
+  onTogglePastEmployment?: () => void;
+  showPastEmployment?: boolean;
 }
 
 export const GraphControls: React.FC<GraphControlsProps> = ({
@@ -24,6 +27,8 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
   hasCenterNode,
   onResetToSeed,
   visibleNodeCount,
+  onTogglePastEmployment,
+  showPastEmployment = true,
 }) => {
   const { tAccessibility, tGraphMode } = useTranslation();
   const btn =
@@ -104,6 +109,41 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
           >
             <circle cx="12" cy="12" r="10"></circle>
             <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+        </button>
+      )}
+
+      {onTogglePastEmployment && (
+        <button
+          type="button"
+          aria-label={
+            showPastEmployment
+              ? tGraphMode('controls.hidePastEmployment')
+              : tGraphMode('controls.showPastEmployment')
+          }
+          aria-pressed={showPastEmployment}
+          className={btn}
+          onClick={onTogglePastEmployment}
+          title={
+            showPastEmployment
+              ? tGraphMode('controls.hidePastEmployment')
+              : tGraphMode('controls.showPastEmployment')
+          }
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="12" cy="12" r="9"></circle>
+            <polyline points="12 7 12 12 15 14"></polyline>
+            {!showPastEmployment && <line x1="4" y1="20" x2="20" y2="4"></line>}
           </svg>
         </button>
       )}

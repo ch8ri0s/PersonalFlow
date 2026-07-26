@@ -183,11 +183,28 @@ export function bfsReachableFromSeeds(
  */
 export function countVisibleNodes(
   graph: MultiGraph,
-  filterByRelationType?: string[]
+  filterByRelationType?: string[],
+  showOnlyCurrentEmployment?: boolean
 ): number {
   let count = 0;
   graph.forEachNode((id, attrs) => {
     if (attrs.hidden) return;
+
+    // "Show past employment" toggle off (Story 61.1, AC6) — mirrors the
+    // SigmaGraphCanvas nodeReducer's orphan-hide rule so stats stay accurate:
+    // a Contact whose only edge(s) are former employment is not visible.
+    if (showOnlyCurrentEmployment && attrs.entityType === 'Contact') {
+      let hasOtherVisibleEdge = false;
+      graph.forEachEdge(id, (_edge, edgeAttrs) => {
+        if (hasOtherVisibleEdge || edgeAttrs.hidden) return;
+        const isFormerEmployment =
+          edgeAttrs.relationType === 'works_at' &&
+          edgeAttrs.isCurrent === false;
+        if (!isFormerEmployment) hasOtherVisibleEdge = true;
+      });
+      if (!hasOtherVisibleEdge) return;
+    }
+
     // When a relation type filter is active, skip nodes with no matching edges.
     // Seed nodes are exempt — they're anchor points and are never hidden by the
     // relation type filter (mirrors the SigmaGraphCanvas nodeReducer exemption),
@@ -215,7 +232,8 @@ export function countVisibleNodes(
 
 export function countVisibleEdges(
   graph: MultiGraph,
-  filterByRelationType?: string[]
+  filterByRelationType?: string[],
+  showOnlyCurrentEmployment?: boolean
 ): number {
   let count = 0;
   graph.forEachEdge((_id, attrs, src, tgt) => {
@@ -226,6 +244,16 @@ export function countVisibleEdges(
       graph.getNodeAttribute(tgt, 'hidden')
     )
       return;
+    // "Show past employment" toggle off (Story 61.1, AC6) — former employment
+    // edges are visually suppressed (drawDashedEdges `hideFormerEmployment`),
+    // so they must not count as visible either.
+    if (
+      showOnlyCurrentEmployment &&
+      attrs.relationType === 'works_at' &&
+      attrs.isCurrent === false
+    ) {
+      return;
+    }
     if (filterByRelationType && filterByRelationType.length > 0) {
       const relType = attrs.relationType as string | undefined;
       if (!relType || !filterByRelationType.includes(relType)) return;
@@ -541,18 +569,47 @@ export function runHubSpokeLayout(
   });
 }
 
-/**
- * Run ForceAtlas2 on only the visible (non-hidden) nodes.
- *
- * Builds a temporary subgraph with visible nodes and their visible edges,
- * runs FA2, then copies the computed positions back to the main graph.
- * This prevents hidden nodes from occupying space in the force simulation
- * and produces a cleaner, more spread-out layout for filtered views.
- */
-export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
-  const sub = new MultiGraph();
+/** Node count above which ForceAtlas2's Barnes-Hut approximation kicks in (FR-NG10: ~2k, up from the prior 500). */
+export const FORCE_ATLAS2_BARNES_HUT_THRESHOLD = 2000;
+/** Node count above which the (higher) iteration tier applies. */
+const FORCE_ATLAS2_LARGE_GRAPH_THRESHOLD = 2000;
+/** Iteration budget per tier — node-count-scaled (FR-NG10). */
+const FORCE_ATLAS2_ITERATIONS_LARGE = 100;
+const FORCE_ATLAS2_ITERATIONS_SMALL = 50;
+/** Iterations run per animation frame by the chunked runner — small enough to
+ * keep each frame under budget, large enough to converge in a few seconds
+ * at 5k nodes (NFR-NG6). */
+export const FORCE_ATLAS2_ITERATIONS_PER_FRAME = 5;
 
-  // Add visible nodes — preserve fixed attribute for pinned nodes
+/** Node-count-scaled ForceAtlas2 iteration budget (FR-NG10). */
+export function computeForceAtlas2IterationBudget(nodeCount: number): number {
+  return nodeCount > FORCE_ATLAS2_LARGE_GRAPH_THRESHOLD
+    ? FORCE_ATLAS2_ITERATIONS_LARGE
+    : FORCE_ATLAS2_ITERATIONS_SMALL;
+}
+
+/** Scaling ratio tiers by node count — larger graphs need more spread. */
+function computeScalingRatio(nodeCount: number): number {
+  if (nodeCount > 500) return 20;
+  if (nodeCount > 100) return 15;
+  return 10;
+}
+
+/** ForceAtlas2 settings tuned for the bipartite contact↔company/tag topology (Story 61.1). */
+export function buildForceAtlas2Settings(nodeCount: number) {
+  return {
+    gravity: 0.05,
+    scalingRatio: computeScalingRatio(nodeCount),
+    barnesHutOptimize: nodeCount > FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
+    strongGravityMode: false,
+    slowDown: 5,
+    linLogMode: true,
+  };
+}
+
+/** Build the visible-nodes-only subgraph ForceAtlas2 runs against, preserving fixed/mass attributes. */
+function buildVisibleSubgraph(graph: MultiGraph): MultiGraph {
+  const sub = new MultiGraph();
   graph.forEachNode((id, attrs) => {
     if (attrs.hidden) return;
     sub.addNode(id, {
@@ -562,33 +619,113 @@ export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
       fixed: attrs.fixed === true,
     });
   });
-
-  if (sub.order < 2) return;
-
-  // Add edges between visible nodes (skip hidden edges)
   graph.forEachEdge((_edge, attrs, src, tgt) => {
     if (attrs.hidden) return;
     if (!sub.hasNode(src) || !sub.hasNode(tgt)) return;
     sub.addEdge(src, tgt);
   });
+  return sub;
+}
 
-  const iterations = sub.order > 2000 ? 100 : 50;
+/**
+ * Run ForceAtlas2 on only the visible (non-hidden) nodes.
+ *
+ * Builds a temporary subgraph with visible nodes and their visible edges,
+ * runs FA2, then copies the computed positions back to the main graph.
+ * This prevents hidden nodes from occupying space in the force simulation
+ * and produces a cleaner, more spread-out layout for filtered views.
+ *
+ * Synchronous — blocks the main thread for the full iteration budget. Fine
+ * for the smaller working sets this is used for (min-connections re-apply,
+ * partial layout after expand, reset-to-seed). The INITIAL seed layout at
+ * full-load scale uses `runForceLayoutOnVisibleNodesChunked` instead, so the
+ * canvas can paint seeded positions before layout starts moving nodes.
+ */
+export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
+  const sub = buildVisibleSubgraph(graph);
+  if (sub.order < 2) return;
+
+  const iterations = computeForceAtlas2IterationBudget(sub.order);
   forceAtlas2.assign(sub, {
     iterations,
-    settings: {
-      gravity: 0.05,
-      scalingRatio: sub.order > 500 ? 20 : sub.order > 100 ? 15 : 10,
-      barnesHutOptimize: sub.order > 500,
-      strongGravityMode: false,
-      slowDown: 5,
-    },
+    settings: buildForceAtlas2Settings(sub.order),
   });
 
-  // Copy computed positions back to the main graph
   sub.forEachNode((id, attrs) => {
     graph.setNodeAttribute(id, 'x', attrs.x);
     graph.setNodeAttribute(id, 'y', attrs.y);
   });
+}
+
+/**
+ * Chunked ForceAtlas2: same layout as `runForceLayoutOnVisibleNodes`, but the
+ * iteration budget is spread across `requestAnimationFrame` callbacks instead
+ * of one blocking call, so the browser gets to paint the seeded (pre-layout)
+ * positions first (NFR-NG6: canvas interactive at seeded positions < 1s) and
+ * the UI thread stays responsive while layout converges (freezes ≤ 5s at 5k
+ * nodes). Positions are copied back to `graph` after every frame, so
+ * `onFrame` can re-render mid-layout if desired; `onComplete` fires once the
+ * iteration budget is exhausted — after that, positions are frozen (nothing
+ * further touches them) until the next explicit re-layout.
+ *
+ * There is no Web Worker infrastructure for graph layout in this codebase
+ * (Story 61.1 research) — this is the intentional alternative, not a stopgap.
+ */
+export function runForceLayoutOnVisibleNodesChunked(
+  graph: MultiGraph,
+  options?: {
+    iterationsPerFrame?: number;
+    onFrame?: () => void;
+    onComplete?: () => void;
+  }
+): { cancel: () => void } {
+  const sub = buildVisibleSubgraph(graph);
+
+  if (sub.order < 2) {
+    options?.onComplete?.();
+    return { cancel: () => {} };
+  }
+
+  const totalIterations = computeForceAtlas2IterationBudget(sub.order);
+  const perFrame =
+    options?.iterationsPerFrame ?? FORCE_ATLAS2_ITERATIONS_PER_FRAME;
+  const settings = buildForceAtlas2Settings(sub.order);
+
+  let completedIterations = 0;
+  let cancelled = false;
+  let rafId: number | null = null;
+
+  const copyPositionsBack = () => {
+    sub.forEachNode((id, attrs) => {
+      graph.setNodeAttribute(id, 'x', attrs.x);
+      graph.setNodeAttribute(id, 'y', attrs.y);
+    });
+  };
+
+  const step = () => {
+    if (cancelled) return;
+    const remaining = totalIterations - completedIterations;
+    const thisFrame = Math.min(perFrame, remaining);
+    forceAtlas2.assign(sub, { iterations: thisFrame, settings });
+    completedIterations += thisFrame;
+    copyPositionsBack();
+    options?.onFrame?.();
+
+    if (completedIterations < totalIterations) {
+      rafId = window.requestAnimationFrame(step);
+    } else {
+      options?.onComplete?.();
+    }
+  };
+
+  rafId = window.requestAnimationFrame(step);
+
+  return {
+    cancel: () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    },
+  };
 }
 
 // ── Community detection ────────────────────────────────────────────────────────

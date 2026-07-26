@@ -92,6 +92,11 @@ async function captureAndSend(
         payload.phones = [payload.phone];
         delete payload.phone;
       }
+      // Story 57.1 — mirror the popup: tag the payload with the extractor's
+      // extraction source so the server-side schema sees the wire field.
+      if (extraction.meta?.extraction_source) {
+        payload.extraction_source = extraction.meta.extraction_source;
+      }
       const sendResult = await testApi.sendContact(payload, duplicateHandling);
       return { extraction, sendResult };
     },
@@ -133,6 +138,15 @@ test.describe('LinkedIn extension contract e2e', () => {
     expect(extraction.type).toBe('profile');
     expect(extraction.data.first_name).toBe('Ada');
     expect(extraction.data.last_name).toBe('Lovelace');
+
+    // Story 57.1 — the extractor tags the capture with its source. The
+    // interceptor writes __pf_voyager_data in the MAIN world while the
+    // extractor runs ISOLATED, so this harness deterministically exercises
+    // the DOM branch — the tag is exactly 'dom'. The payload sent to the
+    // harness carries it (captureAndSend forwards it) and the server's
+    // schema accepts it (an invalid value would 400 the send below).
+    expect(extraction.meta?.extraction_source).toBe('dom');
+    expect(typeof extraction.meta?.selectorFailure).toBe('boolean');
 
     expect(sendResult).toMatchObject({
       success: true,
@@ -239,6 +253,57 @@ test.describe('LinkedIn extension contract e2e', () => {
       'Contact'
     );
     expect(matches.data?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  test('shows the queue-overflow banner in the popup and dismisses it', async ({
+    extensionContext,
+    serviceWorker,
+    extensionId,
+  }) => {
+    // Driving a real 100+ item overflow through the UI is impractical here —
+    // seed the overflow marker the way queueContacts() writes it (Story 57.1)
+    // and assert the popup banner renders and dismisses from that state.
+    await serviceWorker.evaluate(async () => {
+      const chromeApi = (globalThis as any).chrome;
+      await chromeApi.storage.local.set({
+        pf_queue_overflow: {
+          totalDropped: 7,
+          lastDroppedCount: 7,
+          lastOverflowAt: Date.now(),
+        },
+      });
+    });
+
+    const popup = await extensionContext.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
+
+    const banner = popup.locator('#overflow-banner');
+    await expect(banner).toBeVisible();
+    await expect(popup.locator('#overflow-banner-text')).toContainText(
+      '7 queued captures were dropped'
+    );
+
+    await popup.locator('#btn-overflow-dismiss').click();
+    await expect(banner).toBeHidden();
+
+    // Dismiss clears only the transient marker — overflow history survives
+    // for the Story 57.2 diagnostics panel.
+    const overflow = await popup.waitForFunction(async () => {
+      const chromeApi = (window as any).chrome;
+      const result = await chromeApi.storage.local.get('pf_queue_overflow');
+      return result.pf_queue_overflow?.lastDroppedCount === 0
+        ? result.pf_queue_overflow
+        : null;
+    });
+    const overflowValue = (await overflow.jsonValue()) as {
+      totalDropped: number;
+      lastDroppedCount: number;
+      lastOverflowAt: number | null;
+    };
+    expect(overflowValue.lastDroppedCount).toBe(0);
+    expect(overflowValue.totalDropped).toBe(7);
+    expect(overflowValue.lastOverflowAt).not.toBeNull();
+    await popup.close();
   });
 
   test('rejects requests without the session token and accepts with it', async ({

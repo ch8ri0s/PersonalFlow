@@ -6,6 +6,7 @@
  */
 
 import { checkHealth, syncQueue, getQueue } from '../utils/api-client.js';
+import { getOverflow, clearOverflowWarning } from '../utils/telemetry.js';
 
 // Listen for messages from popup and content scripts
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -35,6 +36,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     getQueue()
       .then((queue) => sendResponse({ count: queue.length }))
       .catch(() => sendResponse({ count: 0 }));
+    return true;
+  }
+
+  if (message.type === 'GET_QUEUE_OVERFLOW') {
+    getOverflow()
+      .then(sendResponse)
+      .catch(() =>
+        sendResponse({ totalDropped: 0, lastDroppedCount: 0, lastOverflowAt: null })
+      );
+    return true;
+  }
+
+  if (message.type === 'CLEAR_QUEUE_OVERFLOW') {
+    clearOverflowWarning()
+      .then(() => sendResponse({ success: true }))
+      .catch(() => sendResponse({ success: false }));
     return true;
   }
 });

@@ -169,6 +169,93 @@ describe('linkedinApiServer', () => {
         })
       );
     });
+
+    // Story 57.1 — optional extraction_source provenance tag
+    it('accepts a valid extraction_source and the value survives parsing', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-3', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contact_data: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          extraction_source: 'voyager',
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+      expect(mockCreateContact).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contact_data: expect.objectContaining({
+            extraction_source: 'voyager',
+          }),
+        })
+      );
+    });
+
+    it('accepts a payload without extraction_source (older extension builds)', async () => {
+      mockCreateContact.mockResolvedValue({
+        success: true,
+        data: {
+          contact: { id: 'uuid-4', entity_type: 'Contact' },
+          was_merged: false,
+          duplicates_found: [],
+          created_relations: [],
+          warnings: [],
+        },
+      });
+
+      const body = {
+        contact_data: { first_name: 'Ada', last_name: 'Lovelace' },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+    });
+
+    it('rejects an invalid extraction_source value', async () => {
+      const body = {
+        contact_data: {
+          first_name: 'Ada',
+          last_name: 'Lovelace',
+          extraction_source: 'telepathy',
+        },
+        duplicate_handling: 'check',
+      };
+
+      const result = await handleContactImport(
+        body,
+        mockCreateContact,
+        mockSearchByLinkedinUrl,
+        mockUpdateContact
+      );
+      expect(result.status).toBe(400);
+      expect(result.body.success).toBe(false);
+      expect(mockCreateContact).not.toHaveBeenCalled();
+    });
   });
 
   describe('handleBatchImport', () => {
@@ -810,6 +897,38 @@ describe('linkedinApiServer', () => {
         expect.objectContaining({
           add_emails: [{ address: 'jane@example.com', is_primary: false }],
         })
+      );
+    });
+
+    // Story 57.1 — extraction_source is accepted by the schema but must
+    // NEVER be persisted. The update route writes contact_data wholesale
+    // into entity properties, so the handler must strip the tag.
+    it('accepts extraction_source but does not pass it to the workflow', async () => {
+      mockUpdateContact.mockResolvedValue({
+        success: true,
+        data: { contact: { id: 'uuid-1' } },
+      });
+
+      const result = await handleContactUpdate(
+        'uuid-1',
+        {
+          first_name: 'Jane',
+          last_name: 'Doe',
+          job_title: 'CTO',
+          extraction_source: 'manual-edit',
+        },
+        mockUpdateContact
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.body.success).toBe(true);
+
+      expect(mockUpdateContact).toHaveBeenCalledTimes(1);
+      const [, options] = mockUpdateContact.mock.calls[0];
+      expect(options.contact_data).not.toHaveProperty('extraction_source');
+      // The rest of the capture still flows through untouched.
+      expect(options.contact_data).toEqual(
+        expect.objectContaining({ first_name: 'Jane', job_title: 'CTO' })
       );
     });
 

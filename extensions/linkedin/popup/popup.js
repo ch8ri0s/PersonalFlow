@@ -18,7 +18,10 @@ import {
   computeUpdatePreview,
   normalizeStoredContact,
   matchedDisplayName,
+  isFormEdited,
+  resolveExtractionSource,
 } from './popup-logic.js';
+import { recordCapture } from '../utils/telemetry.js';
 
 // DOM references
 const states = {
@@ -41,6 +44,10 @@ let currentContactData = null;
 let networkContacts = [];
 let existingContactId = null;
 let matchedContact = null;
+// Story 57.1 — extractor meta ({ extraction_source, selectorFailure }) and
+// the form values as originally populated, for manual-edit detection.
+let currentMeta = null;
+let originalFormValues = null;
 
 /**
  * Show a specific state, hide all others
@@ -77,6 +84,8 @@ async function init() {
     queueBadge.hidden = false;
   }
 
+  await refreshOverflowBanner();
+
   const [tab] = await chrome.tabs.query({
     active: true,
     currentWindow: true,
@@ -111,7 +120,7 @@ async function init() {
  */
 async function handleExtractResult(result) {
   if (result.type === 'profile' && result.data) {
-    await handleProfileResult(result.data);
+    await handleProfileResult(result.data, result.meta);
   } else if (result.type === 'network' && result.data) {
     networkContacts = result.data;
     populateNetworkList(result.data);
@@ -130,9 +139,12 @@ async function handleExtractResult(result) {
  * Populate the profile form and enter update mode when the captured profile
  * matches an existing contact.
  */
-async function handleProfileResult(data) {
+async function handleProfileResult(data, meta) {
   currentContactData = data;
+  currentMeta = meta || null;
   populateProfileForm(data);
+  // Snapshot the form as populated — the manual-edit check diffs against it.
+  originalFormValues = readFormData();
 
   const matched = await resolveMatchedContact(data);
   if (matched) {
@@ -287,6 +299,60 @@ function readFormData() {
 }
 
 /**
+ * Resolve the outgoing extraction-source tag from current popup state:
+ * the extractor's provenance, upgraded to 'manual-edit' when the form
+ * differs from what was captured. Pure logic lives in popup-logic.js.
+ */
+function currentExtractionSource(formValues) {
+  return resolveExtractionSource(
+    currentMeta?.extraction_source,
+    isFormEdited(formValues, originalFormValues)
+  );
+}
+
+/**
+ * Best-effort local counter bump after a completed send/queue outcome.
+ * Selector failures only count when the final source is 'dom'.
+ */
+async function recordCaptureOutcome(extractionSource) {
+  if (!extractionSource) return;
+  try {
+    await recordCapture({
+      extractionSource,
+      selectorFailure:
+        extractionSource === 'dom' && currentMeta?.selectorFailure === true,
+    });
+  } catch {
+    // Telemetry must never affect the save flow
+  }
+}
+
+/**
+ * Query queue-overflow state from the service worker and show/hide the
+ * warning banner. Called on popup open and after queue-producing actions.
+ */
+async function refreshOverflowBanner() {
+  try {
+    const overflow = await chrome.runtime.sendMessage({
+      type: 'GET_QUEUE_OVERFLOW',
+    });
+    const banner = document.getElementById('overflow-banner');
+    if (!banner) return;
+    if (overflow && overflow.lastDroppedCount > 0) {
+      const n = overflow.lastDroppedCount;
+      const captures = n === 1 ? 'queued capture was' : 'queued captures were';
+      document.getElementById('overflow-banner-text').textContent =
+        `${n} ${captures} dropped — PersonalFLOW has been offline too long. Open PersonalFLOW to sync.`;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  } catch {
+    // Overflow state unavailable — leave the banner as-is
+  }
+}
+
+/**
  * Enter update mode for a matched existing contact: stash the match,
  * flip the UI into update mode, and render the field-change preview.
  */
@@ -366,15 +432,28 @@ async function handleSaveContact(e) {
 
   try {
     const contactData = readFormData();
+    const extractionSource = currentExtractionSource(contactData);
     normalizeContactMethods(contactData);
+    if (extractionSource) contactData.extraction_source = extractionSource;
 
     if (isUpdate) {
-      await saveExistingContact(contactData);
+      const updated = await saveExistingContact(contactData);
+      // Count only a terminal success — not a failed update attempt.
+      if (updated) await recordCaptureOutcome(extractionSource);
+      await refreshOverflowBanner();
       return;
     }
 
     const result = await sendContact(contactData, 'check');
     handleCreateResult(result, contactData);
+    // Count only terminal outcomes. A 'check' result that surfaces
+    // duplicates puts the popup into Update / Save-as-new mode — the
+    // follow-up action records instead, so we defer here to avoid a
+    // double-count (and we never count a failed save).
+    if (isTerminalCreateOutcome(result)) {
+      await recordCaptureOutcome(extractionSource);
+    }
+    await refreshOverflowBanner();
   } catch (err) {
     errorMessage.textContent = err.message || 'Save failed';
     showState('error');
@@ -396,7 +475,24 @@ function normalizeContactMethods(contactData) {
   }
 }
 
-/** PUT an update to the matched contact and show the outcome. */
+/**
+ * Whether a 'check' create result is a terminal outcome that should be
+ * counted here (created / merged / queued). A duplicates-found result routes
+ * the user to Update / Save-as-new, whose own action records the capture; a
+ * failure is never counted.
+ */
+function isTerminalCreateOutcome(result) {
+  if (!result) return false;
+  if (result.queued) return true;
+  if (result.success && result.data?.is_new) return true;
+  if (result.success && result.data?.was_merged) return true;
+  return false;
+}
+
+/**
+ * PUT an update to the matched contact and show the outcome.
+ * Returns true on a successful update (so the caller can count it).
+ */
 async function saveExistingContact(contactData) {
   const result = await updateContact(existingContactId, contactData);
   if (result.success) {
@@ -406,10 +502,11 @@ async function saveExistingContact(contactData) {
     existingContactId = null;
     matchedContact = null;
     showState('success');
-  } else {
-    errorMessage.textContent = result.error || 'Update failed';
-    showState('error');
+    return true;
   }
+  errorMessage.textContent = result.error || 'Update failed';
+  showState('error');
+  return false;
 }
 
 /** Map a create/check response to the right success / update / error state. */
@@ -470,6 +567,7 @@ async function handleBatchSave() {
       errorMessage.textContent = result.error || 'Batch save failed';
       showState('error');
     }
+    await refreshOverflowBanner();
   } catch (err) {
     errorMessage.textContent = err.message || 'Batch save failed';
     showState('error');
@@ -505,6 +603,19 @@ document.getElementById('btn-options').addEventListener('click', (e) => {
   chrome.runtime.openOptionsPage();
 });
 
+// Dismiss the queue-overflow warning (clears the transient marker only —
+// totalDropped history is retained for the 57.2 diagnostics panel).
+document
+  .getElementById('btn-overflow-dismiss')
+  .addEventListener('click', async () => {
+    document.getElementById('overflow-banner').hidden = true;
+    try {
+      await chrome.runtime.sendMessage({ type: 'CLEAR_QUEUE_OVERFLOW' });
+    } catch {
+      // Best-effort — the banner is already hidden for this popup session
+    }
+  });
+
 // Save as new contact (bypasses update mode)
 document
   .getElementById('btn-save-new')
@@ -515,6 +626,7 @@ document
       existingContactId = null;
       setUpdateMode(false);
       const contactData = readFormData();
+      const extractionSource = currentExtractionSource(contactData);
       if (contactData.email) {
         contactData.emails = [contactData.email];
         delete contactData.email;
@@ -523,14 +635,18 @@ document
         contactData.phones = [contactData.phone];
         delete contactData.phone;
       }
+      if (extractionSource) contactData.extraction_source = extractionSource;
       const result = await sendContact(contactData, 'create_anyway');
       if (result.success) {
         successMessage.textContent = `${contactData.first_name} ${contactData.last_name} saved!`;
         showState('success');
+        // Terminal success — count the capture (not a failed save).
+        await recordCaptureOutcome(extractionSource);
       } else {
         errorMessage.textContent = result.error || 'Save failed';
         showState('error');
       }
+      await refreshOverflowBanner();
     } catch (err) {
       errorMessage.textContent = err.message || 'Save failed';
       showState('error');

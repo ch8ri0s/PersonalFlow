@@ -14,6 +14,7 @@ import {
   STORAGE_KEYS,
   MAX_QUEUE_SIZE,
 } from './constants.js';
+import { recordOverflow } from './telemetry.js';
 
 /**
  * Get the configured port from storage (default: 8080)
@@ -346,13 +347,31 @@ export function launchApp() {
 }
 
 /**
- * Queue contacts for later sync (when PersonalFLOW comes online)
+ * Queue contacts for later sync (when PersonalFLOW comes online).
+ * Exported for unit testing (Story 57.1) — production callers stay internal.
  */
-async function queueContacts(contacts) {
+export async function queueContacts(contacts) {
   const result = await chrome.storage.local.get(STORAGE_KEYS.QUEUE);
-  const queue = result[STORAGE_KEYS.QUEUE] || [];
+  const queue = Array.isArray(result[STORAGE_KEYS.QUEUE])
+    ? result[STORAGE_KEYS.QUEUE]
+    : [];
+
+  // Story 57.1 (UU-12): the newest-wins slice below silently discards the
+  // oldest items past the cap. Compute the loss, but only RECORD it after
+  // the queue write succeeds — so totalDropped never claims drops that
+  // didn't actually happen if the storage write throws.
+  const dropped = Math.max(0, queue.length + contacts.length - MAX_QUEUE_SIZE);
+
   const newQueue = [...queue, ...contacts].slice(-MAX_QUEUE_SIZE);
   await chrome.storage.local.set({ [STORAGE_KEYS.QUEUE]: newQueue });
+
+  if (dropped > 0) {
+    try {
+      await recordOverflow(dropped);
+    } catch {
+      // Best-effort — overflow accounting must never block queueing
+    }
+  }
 }
 
 /**

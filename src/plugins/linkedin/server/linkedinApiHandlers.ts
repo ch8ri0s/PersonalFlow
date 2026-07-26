@@ -56,6 +56,9 @@ export const contactDataSchema = z.object({
   notes: z.string().optional(),
   tags: z.array(z.string()).optional(),
   source: z.string().optional(),
+  // Story 57.1 — capture provenance tag from the extension. Optional so
+  // older extension builds (which don't send it) still validate.
+  extraction_source: z.enum(['voyager', 'dom', 'manual-edit']).optional(),
 });
 
 // Story 50.3: 'update_existing' explicitly routes a URL match to an update
@@ -336,7 +339,11 @@ export async function handleContactUpdate(
     };
   }
 
-  const contactData = parsed.data;
+  // Story 57.1: extraction_source is accepted by the schema but NEVER
+  // persisted (accepted-but-unstored contract). The update route writes
+  // contact_data wholesale into entity properties, so strip the tag here
+  // — otherwise it would leak into the KG as a durable Contact property.
+  const { extraction_source: _extractionSource, ...contactData } = parsed.data;
 
   try {
     const result = await updateContact(contactId, {

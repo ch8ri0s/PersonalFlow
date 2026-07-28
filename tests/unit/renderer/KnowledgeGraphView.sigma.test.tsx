@@ -38,6 +38,7 @@ vi.mock('graphology-communities-louvain', () => ({
 // Mock canvas.getContext so WebGL POC check passes in happy-dom
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (
+  this: HTMLCanvasElement,
   contextId: string,
   ...args: unknown[]
 ) {
@@ -48,10 +49,21 @@ HTMLCanvasElement.prototype.getContext = function (
 } as typeof HTMLCanvasElement.prototype.getContext;
 
 // Mock sigma — jsdom has no WebGL context
+const mockCameraState = { x: 0, y: 0, ratio: 1, angle: 0 };
 const mockCamera = {
   animatedZoom: vi.fn(),
   animatedUnzoom: vi.fn(),
   animatedReset: vi.fn(),
+  // Story 61.3 — the focus camera drives animate/getState/isAnimated.
+  animate: vi.fn(),
+  getState: vi.fn(() => mockCameraState),
+  isAnimated: vi.fn(() => false),
+};
+// Story 61.3 — wheel / stage-drag cancellation hooks.
+const mockMouseCaptor = {
+  isMouseDown: false,
+  on: vi.fn(),
+  off: vi.fn(),
 };
 const mockSigmaOn = vi.fn();
 const mockSigmaOff = vi.fn();
@@ -73,6 +85,14 @@ vi.mock('sigma', () => ({
     setCustomBBox = vi.fn();
     viewportToGraph = vi.fn(() => ({ x: 0, y: 0 }));
     graphToViewport = vi.fn(() => ({ x: 0, y: 0 }));
+    // Story 61.3 — post-reducer display cache + viewport conversion.
+    getDimensions = vi.fn(() => ({ width: 200, height: 200 }));
+    viewportToFramedGraph = vi.fn(({ x, y }: { x: number; y: number }) => ({
+      x: x / 100 - 1,
+      y: 1 - y / 100,
+    }));
+    getNodeDisplayData = vi.fn(() => ({ x: 0.5, y: 0.5, hidden: false }));
+    getMouseCaptor = vi.fn(() => mockMouseCaptor);
   },
 }));
 
@@ -149,6 +169,32 @@ import type { GraphMirrorState } from '../../../src/renderer/src/hooks/domain/us
 
 const SEED_NODE_ID = '00000000-0000-0000-0000-000000000001';
 const NEIGHBOR_NODE_ID = '00000000-0000-0000-0000-000000000002';
+
+/** Invoke the most recently registered sigma listener for `event`. */
+function fireSigmaEvent(event: string, payload: unknown): void {
+  const call = [...mockSigmaOn.mock.calls]
+    .reverse()
+    .find((call: unknown[]) => call[0] === event);
+  if (!call) throw new Error(`sigma listener "${event}" was never registered`);
+  (call[1] as (p: unknown) => void)(payload);
+}
+
+/** Seed node fixture shared by the direct SigmaGraphCanvas mounts. */
+const FOCUS_SEED_NODES = [
+  {
+    id: '00000000-0000-0000-0000-000000000001',
+    label: 'Seed Contact',
+    x: 50,
+    y: 50,
+    size: 10,
+    color: '#3b82f6',
+    entityType: 'Contact' as const,
+    isSeed: true,
+    hiddenNeighborCount: 0,
+    expanded: false,
+    loadingNeighbors: false,
+  },
+];
 
 function buildNetworkResponse(nodeId: string) {
   return {
@@ -276,7 +322,7 @@ describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
     );
 
     const registeredEvents = mockSigmaOn.mock.calls.map(
-      ([event]: [string]) => event
+      (call: unknown[]) => call[0]
     );
     expect(registeredEvents).toContain('leaveNode');
     expect(registeredEvents).toContain('clickNode');
@@ -420,6 +466,220 @@ describe('KnowledgeGraphView sigma integration', () => {
     expect(mockSigmaRefresh.mock.calls.length).toBeGreaterThan(
       refreshCountBefore
     );
+  });
+});
+
+describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMouseCaptor.isMouseDown = false;
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: SEED_NODE_ID,
+              name: 'Seed Contact',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  it('binds the manual-gesture cancellation hooks to the mouse captor', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockMouseCaptor.on).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+
+    const bound = mockMouseCaptor.on.mock.calls.map(([event]) => event);
+    expect(bound).toContain('wheel');
+    expect(bound).toContain('mousemovebody');
+  });
+
+  it('shows the focus chip naming the clicked node and animates the camera', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+
+    const chip = await screen.findByTestId('graph-focus-chip');
+    expect(chip.textContent).toContain('Seed Contact');
+    expect(chip.textContent).toContain('Esc to exit');
+
+    // Focus reaches the camera — immediately, or once the queue drains.
+    await waitFor(
+      () => {
+        expect(mockCamera.animate).toHaveBeenCalled();
+      },
+      { timeout: 3000 }
+    );
+    const [target, opts] = mockCamera.animate.mock.calls[0];
+    expect(target).toEqual({ x: 0.5, y: 0.5, ratio: 0.15 });
+    expect(opts).toEqual({ duration: 300, easing: 'quadraticInOut' });
+  });
+
+  it('Escape clears the chip and animates back to the full visible extent', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await screen.findByTestId('graph-focus-chip');
+
+    mockCamera.animate.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    });
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('an empty-canvas click clears the chip too', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickStage',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    await screen.findByTestId('graph-focus-chip');
+
+    await act(async () => {
+      fireSigmaEvent('clickStage', {});
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    });
+  });
+
+  it('hovering a node never moves the camera', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+
+    render(<KnowledgeGraphView />);
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'enterNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+
+    await act(async () => {
+      fireSigmaEvent('enterNode', { node: SEED_NODE_ID });
+    });
+
+    expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('SigmaGraphCanvas layoutVersion auto-reset (Story 61.3)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  async function mountCanvas(focusActive: boolean) {
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+    const states: GraphMirrorState[] = [];
+
+    render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+        focusActive={focusActive}
+        onMirrorStateChange={(state) => states.push(state)}
+      />
+    );
+
+    await waitFor(
+      () => {
+        expect(states.some((s) => s.layoutSettled)).toBe(true);
+      },
+      { timeout: 3000 }
+    );
+    return states;
+  }
+
+  it('resets the camera on a layoutVersion bump when no focus is active', async () => {
+    await mountCanvas(false);
+
+    const scheduled = mockSigmaOnce.mock.calls.map(([event]) => event);
+    expect(scheduled).toContain('afterRender');
+  });
+
+  it('does not reset the camera while a focus is active or pending', async () => {
+    await mountCanvas(true);
+
+    const scheduled = mockSigmaOnce.mock.calls.map(([event]) => event);
+    expect(scheduled).not.toContain('afterRender');
   });
 });
 

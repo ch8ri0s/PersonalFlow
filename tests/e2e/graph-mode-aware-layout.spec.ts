@@ -18,6 +18,7 @@
 
 import { test, expect } from './fixtures/electron-app.fixture';
 import type { Page } from '@playwright/test';
+import { GraphModePage } from './pages/GraphModePage';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -121,39 +122,11 @@ async function waitForSeedNodes(page: Page): Promise<void> {
 
 /**
  * Wait until node positions stop changing between two consecutive reads.
- * The mode-aware layout runs a fixed-iteration ForceAtlas2 synchronously,
- * so this settles almost immediately — it replaces fixed sleeps that only
- * guessed at layout completion. Positions are read in graph space (graphology
- * attrs), NOT via sigma's per-frame graphToViewport matrix, so there is no
- * stale-matrix race.
+ * Promoted to `GraphModePage.waitForStableLayout()` (Story 61.3) so the focus
+ * specs share one definition instead of copying the polling loop.
  */
 async function waitForStableLayout(page: Page): Promise<void> {
-  let prev = '';
-  await expect
-    .poll(
-      async () => {
-        const snap = await page.evaluate(() => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const g = (window as any).__pfGraph;
-          if (!g || !g.forEachNode) return 'none';
-          const parts: string[] = [];
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          g.forEachNode((id: string, a: any) => {
-            parts.push(
-              `${id}:${Math.round((a.x ?? 0) * 100)},${Math.round(
-                (a.y ?? 0) * 100
-              )},${a.hidden ? 1 : 0}`
-            );
-          });
-          return parts.sort().join('|');
-        });
-        const stable = snap !== 'none' && snap === prev;
-        prev = snap;
-        return stable;
-      },
-      { timeout: 10000, intervals: [150, 300, 500] }
-    )
-    .toBe(true);
+  await new GraphModePage(page).waitForStableLayout();
 }
 
 /**

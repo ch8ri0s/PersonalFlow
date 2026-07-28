@@ -1020,6 +1020,11 @@ i18n.use(initReactI18next).init({
           warning: {
             largeGraph: 'Large graph — performance may vary',
           },
+          focus: {
+            label: 'Focused: {{name}}',
+            escHint: 'Esc to exit',
+            clear: 'Clear focus',
+          },
         },
         pagination: {
           page: 'Page',

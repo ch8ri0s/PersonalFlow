@@ -123,6 +123,13 @@ export interface GraphMirrorState {
   seedEdgesLoaded: boolean;
   /** Incremented whenever a full layout recalculation runs — signals camera needs reset */
   layoutVersion: number;
+  /**
+   * True once the seed layout has FROZEN for the current graph (Story 61.3).
+   * `layoutVersion` is not a settle signal — it is also bumped by the
+   * mode-switch, min-connections re-apply and tag-resize paths — so the focus
+   * queue needs this dedicated flag.
+   */
+  layoutSettled: boolean;
 }
 
 export interface LastExpansion {
@@ -208,6 +215,7 @@ export function useExpandCollapseGraph({
     expandedNodeIds: new Set<string>(),
     seedEdgesLoaded: false,
     layoutVersion: 0,
+    layoutSettled: false,
   });
 
   // Ref-based gate for the re-apply effect. Unlike mirrorState.seedEdgesLoaded
@@ -231,6 +239,7 @@ export function useExpandCollapseGraph({
       expandedNodeIds: new Set<string>(),
       seedEdgesLoaded: false,
       layoutVersion: 0,
+      layoutSettled: false,
     });
   }, [graph]);
 
@@ -243,7 +252,8 @@ export function useExpandCollapseGraph({
     (
       selectedNodeId?: string | null,
       seedEdgesLoaded?: boolean,
-      bumpLayout = false
+      bumpLayout = false,
+      layoutSettled?: boolean
     ) => {
       const activeFilter = filterOptionsRef.current?.filterByRelationType;
       const showOnlyCurrentEmployment =
@@ -267,6 +277,8 @@ export function useExpandCollapseGraph({
             ? seedEdgesLoaded
             : prev.seedEdgesLoaded,
         layoutVersion: bumpLayout ? prev.layoutVersion + 1 : prev.layoutVersion,
+        layoutSettled:
+          layoutSettled !== undefined ? layoutSettled : prev.layoutSettled,
       }));
     },
     [graph]
@@ -347,6 +359,11 @@ export function useExpandCollapseGraph({
     let cancelled = false;
     let chunkedLayoutHandle: { cancel: () => void } | null = null;
 
+    // The seed layout is (re)starting — nothing is frozen yet (Story 61.3).
+    setMirrorState((prev) =>
+      prev.layoutSettled ? { ...prev, layoutSettled: false } : prev
+    );
+
     const populateSeedEdges = async () => {
       const seedIdSet = new Set<string>();
       const seedNodeIds: string[] = [];
@@ -406,7 +423,9 @@ export function useExpandCollapseGraph({
         // effect that triggers on the resulting mirrorState.seedEdgesLoaded
         // sees seedEdgesLoadedRef.current = true immediately.
         seedEdgesLoadedRef.current = true;
-        syncMirror(undefined, true, true);
+        // layoutSettled=true is the focus queue's drain signal (Story 61.3):
+        // positions are final from here until an explicit re-layout trigger.
+        syncMirror(undefined, true, true, true);
       };
 
       chunkedLayoutHandle = runSeedLayoutForMode(graph, {

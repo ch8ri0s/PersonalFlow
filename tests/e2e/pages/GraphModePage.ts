@@ -21,6 +21,8 @@ export class GraphModePage extends BasePage {
   readonly canvas: Locator;
   readonly container: Locator;
   readonly nodeDetailOverlay: Locator;
+  /** Focus chip shown while the focus-driven camera is active (Story 61.3). */
+  readonly focusChip: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -29,6 +31,63 @@ export class GraphModePage extends BasePage {
     this.nodeDetailOverlay = page.locator(
       '[data-testid="node-detail-overlay"]'
     );
+    this.focusChip = page.locator('[data-testid="graph-focus-chip"]');
+  }
+
+  /**
+   * Wait until node positions stop changing between two consecutive reads.
+   * Positions are read in graph space (graphology attrs), NOT via sigma's
+   * per-frame graphToViewport matrix, so there is no stale-matrix race.
+   * Replaces fixed sleeps that only guessed at layout completion.
+   */
+  async waitForStableLayout(): Promise<void> {
+    let prev = '';
+    await expect
+      .poll(
+        async () => {
+          const snap = await this.page.evaluate(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const g = (window as any).__pfGraph;
+            if (!g || !g.forEachNode) return 'none';
+            const parts: string[] = [];
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            g.forEachNode((id: string, a: any) => {
+              parts.push(
+                `${id}:${Math.round((a.x ?? 0) * 100)},${Math.round(
+                  (a.y ?? 0) * 100
+                )},${a.hidden ? 1 : 0}`
+              );
+            });
+            return parts.sort((l, r) => l.localeCompare(r)).join('|');
+          });
+          const stable = snap !== 'none' && snap === prev;
+          prev = snap;
+          return stable;
+        },
+        { timeout: 10000, intervals: [150, 300, 500] }
+      )
+      .toBe(true);
+  }
+
+  /** Current camera ratio (Sigma: smaller = more zoomed in). */
+  async cameraRatio(): Promise<number> {
+    return this.page.evaluate(
+      () =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).__pfSigma.getCamera().getState().ratio as number
+    );
+  }
+
+  /**
+   * Fire Sigma's `clickNode` for `nodeId` — the deterministic equivalent of a
+   * user click, without the camera-animation race that hit-testing screen
+   * coordinates suffers from.
+   */
+  async clickNodeById(nodeId: string): Promise<void> {
+    await this.page.evaluate((id) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__pfSigma.emit('clickNode', { node: id });
+    }, nodeId);
   }
 
   /** Enter graph mode via the Classic/Graph toggle and show all seed nodes. */

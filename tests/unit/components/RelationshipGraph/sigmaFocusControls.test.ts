@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: EUPL-1.2
+/**
+ * Unit tests for the Sigma glue behind the focus-driven camera (Story 61.3).
+ *
+ * Sigma is imported type-only by the module under test, so these tests drive
+ * it with plain fakes — no WebGL, no renderer instance.
+ */
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { MultiGraph } from 'graphology';
+import type Sigma from 'sigma';
+import {
+  attachCameraGestureCancellation,
+  cancelCameraAnimation,
+  createFocusCameraOperations,
+} from '../../../../src/renderer/src/components/RelationshipGraph/sigmaFocusControls';
+import { MIN_FOCUS_RATIO } from '../../../../src/renderer/src/components/RelationshipGraph/focusCamera';
+
+interface DisplayEntry {
+  x: number;
+  y: number;
+  hidden?: boolean;
+}
+
+function makeGraph(ids: string[], edges: Array<[string, string]> = []) {
+  const graph = new MultiGraph();
+  for (const id of ids) graph.addNode(id, { x: 0, y: 0 });
+  for (const [a, b] of edges) graph.addEdge(a, b, {});
+  return graph;
+}
+
+function makeRenderer(options: {
+  display: Record<string, DisplayEntry | undefined>;
+  camera?: { x: number; y: number; ratio: number };
+  dimensions?: { width: number; height: number };
+  isAnimated?: boolean;
+}) {
+  const state = options.camera ?? { x: 0, y: 0, ratio: 1 };
+  const animate = vi.fn();
+  const camera = {
+    getState: vi.fn(() => state),
+    animate,
+    isAnimated: vi.fn(() => options.isAnimated ?? false),
+  };
+  const captor = {
+    isMouseDown: false,
+    on: vi.fn(),
+    off: vi.fn(),
+  };
+  const renderer = {
+    getCamera: () => camera,
+    getMouseCaptor: () => captor,
+    getDimensions: () => options.dimensions ?? { width: 200, height: 200 },
+    // Maps viewport (0..200) onto framed-graph (-100..100), y flipped.
+    viewportToFramedGraph: ({ x, y }: { x: number; y: number }) => ({
+      x: x - 100,
+      y: 100 - y,
+    }),
+    getNodeDisplayData: (id: string) => options.display[id],
+  };
+  return {
+    renderer: renderer as unknown as Sigma,
+    camera,
+    captor,
+    animate,
+  };
+}
+
+describe('createFocusCameraOperations — focusNode', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('frames the node plus its visible neighbors', () => {
+    const graph = makeGraph(
+      ['a', 'b', 'c'],
+      [
+        ['a', 'b'],
+        ['a', 'c'],
+      ]
+    );
+    const { renderer, animate } = makeRenderer({
+      display: {
+        a: { x: 0, y: 0 },
+        b: { x: 70, y: 0 },
+        c: { x: 0, y: 40 },
+      },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('a');
+
+    expect(animate).toHaveBeenCalledTimes(1);
+    const [target, opts] = animate.mock.calls[0];
+    expect(target.x).toBe(35);
+    expect(target.y).toBe(20);
+    expect(target.ratio).toBeCloseTo(0.5, 10);
+    expect(opts).toEqual({ duration: 300, easing: 'quadraticInOut' });
+  });
+
+  it('excludes neighbors that are hidden on screen', () => {
+    const graph = makeGraph(
+      ['a', 'b', 'c'],
+      [
+        ['a', 'b'],
+        ['a', 'c'],
+      ]
+    );
+    const { renderer, animate } = makeRenderer({
+      display: {
+        a: { x: 0, y: 0 },
+        b: { x: 70, y: 0 },
+        c: { x: 900, y: 900, hidden: true },
+      },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('a');
+
+    const [target] = animate.mock.calls[0];
+    expect(target.x).toBe(35);
+    expect(target.y).toBe(0);
+  });
+
+  it('never zooms out past the full visible extent (giant hub)', () => {
+    // Every node is a neighbour of `hub`, so the focus bbox equals the
+    // reset bbox — the target ratio must equal the reset ratio.
+    const graph = makeGraph(
+      ['hub', 'x', 'y'],
+      [
+        ['hub', 'x'],
+        ['hub', 'y'],
+      ]
+    );
+    const { renderer, animate } = makeRenderer({
+      display: {
+        hub: { x: 0, y: 0 },
+        x: { x: -400, y: 0 },
+        y: { x: 400, y: 0 },
+      },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('hub');
+
+    const [target] = animate.mock.calls[0];
+    // 800-wide bbox in a 200-wide view -> 4 / 0.7, the same on both paths.
+    expect(target.ratio).toBeCloseTo(4 / 0.7, 10);
+  });
+
+  it('clamps zoom-in for a node with no visible neighbor', () => {
+    const graph = makeGraph(['lonely']);
+    const { renderer, animate } = makeRenderer({
+      display: { lonely: { x: 30, y: -30 } },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('lonely');
+
+    expect(animate.mock.calls[0][0]).toEqual({
+      x: 30,
+      y: -30,
+      ratio: MIN_FOCUS_RATIO,
+    });
+  });
+
+  it('does nothing for an unknown node', () => {
+    const graph = makeGraph(['a']);
+    const { renderer, animate } = makeRenderer({
+      display: { a: { x: 0, y: 0 } },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('missing');
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('does nothing while the container is unmeasured', () => {
+    const graph = makeGraph(['a']);
+    const { renderer, animate } = makeRenderer({
+      display: { a: { x: 0, y: 0 } },
+      dimensions: { width: 0, height: 0 },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('a');
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the focused node itself is hidden and alone', () => {
+    const graph = makeGraph(['a']);
+    const { renderer, animate } = makeRenderer({
+      display: { a: { x: 0, y: 0, hidden: true } },
+    });
+
+    createFocusCameraOperations(renderer, graph).focusNode('a');
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('createFocusCameraOperations — resetView', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('frames every visible node', () => {
+    const graph = makeGraph(['a', 'b', 'c']);
+    const { renderer, animate } = makeRenderer({
+      display: {
+        a: { x: -70, y: 0 },
+        b: { x: 70, y: 0 },
+        c: { x: 900, y: 900, hidden: true },
+      },
+      camera: { x: 50, y: 50, ratio: 1 },
+    });
+
+    createFocusCameraOperations(renderer, graph).resetView();
+
+    const [target] = animate.mock.calls[0];
+    expect(target.x).toBe(0);
+    expect(target.y).toBe(0);
+    expect(target.ratio).toBeCloseTo(1, 10);
+  });
+
+  it('skips the animation when the view already frames the full extent', () => {
+    const graph = makeGraph(['a', 'b']);
+    const { renderer, animate } = makeRenderer({
+      display: { a: { x: -70, y: 0 }, b: { x: 70, y: 0 } },
+      camera: { x: 0, y: 0, ratio: 1 },
+    });
+
+    createFocusCameraOperations(renderer, graph).resetView();
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when nothing is visible', () => {
+    const graph = makeGraph(['a']);
+    const { renderer, animate } = makeRenderer({
+      display: { a: { x: 0, y: 0, hidden: true } },
+    });
+
+    createFocusCameraOperations(renderer, graph).resetView();
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('cancelCameraAnimation', () => {
+  it('stops an in-flight animation with a zero-duration animate', () => {
+    const { renderer, camera, animate } = makeRenderer({
+      display: {},
+      camera: { x: 3, y: 4, ratio: 0.5 },
+      isAnimated: true,
+    });
+
+    cancelCameraAnimation(renderer);
+
+    expect(animate).toHaveBeenCalledWith(camera.getState(), { duration: 0 });
+  });
+
+  it('is a no-op when no animation is running', () => {
+    const { renderer, animate } = makeRenderer({
+      display: {},
+      isAnimated: false,
+    });
+
+    cancelCameraAnimation(renderer);
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('attachCameraGestureCancellation', () => {
+  function setup(isNodeDragging = () => false) {
+    const parts = makeRenderer({ display: {}, isAnimated: true });
+    const detach = attachCameraGestureCancellation(
+      parts.renderer,
+      isNodeDragging
+    );
+    const handlers = Object.fromEntries(
+      parts.captor.on.mock.calls as Array<[string, () => void]>
+    );
+    return { ...parts, detach, handlers };
+  }
+
+  it('cancels on wheel', () => {
+    const { handlers, animate } = setup();
+
+    handlers.wheel();
+
+    expect(animate).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels on a stage drag', () => {
+    const { handlers, captor, animate } = setup();
+    captor.isMouseDown = true;
+
+    handlers.mousemovebody();
+
+    expect(animate).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a plain hover (mousemovebody without a button down)', () => {
+    const { handlers, animate } = setup();
+
+    handlers.mousemovebody();
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('ignores a node drag — that is not a camera gesture', () => {
+    const { handlers, captor, animate } = setup(() => true);
+    captor.isMouseDown = true;
+
+    handlers.mousemovebody();
+
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('detaches both listeners', () => {
+    const { detach, captor } = setup();
+
+    detach();
+
+    const removed = captor.off.mock.calls.map(([event]) => event);
+    expect(removed.sort()).toEqual(['mousemovebody', 'wheel']);
+  });
+});

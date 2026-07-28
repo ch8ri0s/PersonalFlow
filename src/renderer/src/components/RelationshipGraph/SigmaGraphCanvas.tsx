@@ -29,6 +29,10 @@ import type {
 import type { EntityNodeData } from './types';
 import { useUIStore } from '../../stores/uiStore';
 import { drawDashedEdges } from './drawDashedEdges';
+import {
+  attachCameraGestureCancellation,
+  createFocusCameraOperations,
+} from './sigmaFocusControls';
 
 // TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
 
@@ -37,6 +41,10 @@ export interface SigmaCameraControls {
   zoomIn: () => void;
   zoomOut: () => void;
   reset: () => void;
+  /** Frame a node plus its visible direct neighbors (Story 61.3). */
+  focusNode: (nodeId: string) => void;
+  /** Frame the full visible extent (Story 61.3). */
+  resetView: () => void;
 }
 
 /** Fallback rendered when the Sigma canvas crashes (needs hooks, so not in the class). */
@@ -86,6 +94,14 @@ interface SigmaGraphCanvasProps {
   filterOptions?: GraphFilterOptions;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
+  /** Empty-canvas click — clears focus/selection in the parent (Story 61.3). */
+  onPaneClick?: () => void;
+  /**
+   * True while a focus is active or queued. Suppresses the `layoutVersion`
+   * auto-`animatedReset` below, which would otherwise fight the focus
+   * animation (Story 61.3).
+   */
+  focusActive?: boolean;
   onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
   /** Ref callback to receive the resetToSeedView function from expand/collapse hook */
   resetToSeedRef?: React.MutableRefObject<(() => void) | null>;
@@ -158,6 +174,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   filterOptions,
   onNodeClick,
   onNodeDoubleClick,
+  onPaneClick,
+  focusActive = false,
   onMirrorStateChange,
   resetToSeedRef,
   cameraRef,
@@ -390,14 +408,19 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     [resolveNodeMeta]
   );
 
-  // Pane click: clear dimming and context menu
+  // Pane click: clear dimming, context menu, and (via the parent) focus +
+  // details panel — one state transition (Story 61.3).
   const handlePaneClick = useCallback(() => {
     if (hasSeedNodes) {
       expandCollapse.clearAllDimming();
     }
     setContextMenu(null);
     clearInferred();
-  }, [hasSeedNodes, expandCollapse, clearInferred]);
+    onPaneClick?.();
+  }, [hasSeedNodes, expandCollapse, clearInferred, onPaneClick]);
+
+  // Latest focus flag, read by the layoutVersion auto-reset effect below.
+  const focusActiveRef = useRef(focusActive);
 
   // Keep handler refs current so sigma event callbacks always call latest versions
   useEffect(() => {
@@ -405,6 +428,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     handleNodeDoubleClickRef.current = handleNodeDoubleClick;
     handleNodeRightClickRef.current = handleNodeRightClick;
     handlePaneClickRef.current = handlePaneClick;
+    focusActiveRef.current = focusActive;
   });
 
   // ── Filter-as-lens ref — updated without re-creating Sigma instance ─────────
@@ -666,13 +690,22 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     renderer.on('upStage', handleMouseUp);
 
     // ── Camera controls ──
+    const focusOps = createFocusCameraOperations(renderer, graph);
     if (cameraRef) {
       cameraRef.current = {
         zoomIn: () => renderer.getCamera().animatedZoom({ duration: 200 }),
         zoomOut: () => renderer.getCamera().animatedUnzoom({ duration: 200 }),
         reset: () => renderer.getCamera().animatedReset({ duration: 300 }),
+        focusNode: focusOps.focusNode,
+        resetView: focusOps.resetView,
       };
     }
+
+    // Manual gestures always beat an in-flight focus animation (Story 61.3).
+    const detachGestureCancellation = attachCameraGestureCancellation(
+      renderer,
+      () => isDragging
+    );
 
     // ── Overlays (community halos + dashed edges), redrawn each frame ──
     const haloSizeCache = { w: 0, h: 0 };
@@ -702,6 +735,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
     return () => {
       detachInferredContextMenu();
+      detachGestureCancellation();
       renderer.off('afterRender', redrawOverlays);
       renderer.kill();
       sigmaRef.current = null;
@@ -723,7 +757,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     const layoutChanged =
       expandCollapse.mirrorState.layoutVersion !== prevLayoutVersionRef.current;
     prevLayoutVersionRef.current = expandCollapse.mirrorState.layoutVersion;
-    if (layoutChanged) {
+    // While a focus is active or queued the camera belongs to the focus
+    // animation — the whole-graph auto-reset would fight it (Story 61.3).
+    if (layoutChanged && !focusActiveRef.current) {
       const sigma = sigmaRef.current;
       if (sigma) {
         sigma.once('afterRender', () => {

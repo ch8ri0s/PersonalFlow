@@ -26,6 +26,7 @@ const VIEW_MODE_RELATIONS: Partial<Record<GraphViewMode, string[]>> = {
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
   const openNodeDetail = useUIStore((state) => state.openNodeDetail);
+  const closeNodeDetail = useUIStore((state) => state.closeNodeDetail);
   const setGraphCenterEntity = useUIStore(
     (state) => state.setGraphCenterEntity
   );
@@ -63,6 +64,7 @@ export const GraphModeCanvas: React.FC = () => {
           filterByRelationType={filterByRelationType}
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
+          onPaneClick={closeNodeDetail}
         />
       </div>
 

@@ -13,6 +13,9 @@
  *   cannot inflate the camera extent.
  * - Double-click on a tag stays in the graph and opens its detail card
  *   (Tag badge + tagged contacts, no "Open in Classic"); Escape closes it.
+ * - Focus camera: clicking a node frames its neighborhood (camera ratio
+ *   changes, focus chip appears); Escape clears focus, chip and panel and
+ *   restores the full visible extent.
  */
 
 import { test, expect } from './fixtures/electron-app.fixture';
@@ -245,5 +248,41 @@ test.describe('Graph view interactions @regression @graph', () => {
     await graph.dismissNodeDetailOverlay();
     await expect(graph.nodeDetailOverlay).toBeHidden();
     await expect(graph.canvas).toBeVisible();
+  });
+
+  test('focus camera: clicking a node frames its neighborhood, Escape restores the full extent (Story 61.3)', async ({
+    mainWindow,
+  }) => {
+    await graph.waitForNodeVisible(seed.contact);
+    await graph.waitForSeedEdges(seed.contact);
+    await graph.waitForStableLayout();
+
+    const fullExtentRatio = await graph.cameraRatio();
+
+    // Click = commitment: the camera moves and the focus chip appears.
+    await graph.clickNodeById(seed.contact);
+
+    await expect(graph.focusChip).toBeVisible({ timeout: 10_000 });
+    await expect(graph.focusChip).toContainText('Nora Vale');
+
+    await expect
+      .poll(() => graph.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(fullExtentRatio);
+    const focusedRatio = await graph.cameraRatio();
+
+    // Escape clears focus, the chip and the details panel as one transition.
+    await mainWindow.keyboard.press('Escape');
+
+    await expect(graph.focusChip).toBeHidden({ timeout: 10_000 });
+    await expect(graph.nodeDetailOverlay).toBeHidden();
+    await expect
+      .poll(() => graph.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(focusedRatio);
   });
 });

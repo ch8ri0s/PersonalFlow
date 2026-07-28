@@ -3213,6 +3213,11 @@
     },
     "nodeDetails": {
       "connections": "Connections ({{count}})"
+    },
+    "focus": {
+      "label": "Focused: {{name}}",
+      "escHint": "Esc to exit",
+      "clear": "Clear focus"
     }
   },
   "onboarding": {

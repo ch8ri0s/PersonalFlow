@@ -27,6 +27,14 @@ export interface FocusCameraOperations {
   focusNode: (nodeId: string) => void;
   /** Frame every currently visible node — the one "full extent" definition. */
   resetView: () => void;
+  /**
+   * Is `nodeId` actually on screen right now? (Story 61.4.)
+   *
+   * The single visibility predicate in the app — search badges, the member
+   * list and the mode-switch handoff all pull this rather than re-deriving
+   * "should this be visible" from entity type + mode.
+   */
+  isNodeVisible: (nodeId: string) => boolean;
 }
 
 /** Viewport corners in framed-graph space, or `null` when unmeasured. */
@@ -47,12 +55,28 @@ function readViewport(renderer: Sigma): FrameViewport | null {
  * the seed exemptions into one boolean, and its coordinates are already
  * normalized into framed-graph (camera) space.
  */
+/**
+ * THE visibility rule, stated once: the node's post-reducer point, or `null`
+ * when it is not on screen.
+ *
+ * An absent cache entry means the node is not in the graph at all — that is
+ * "not visible", not "unknown". Writing it as `display?.hidden !== true` would
+ * invert exactly that case.
+ */
+function visibleDisplayPoint(
+  renderer: Sigma,
+  nodeId: string
+): FramePoint | null {
+  const display = renderer.getNodeDisplayData(nodeId);
+  if (display === undefined || display.hidden === true) return null;
+  return { x: display.x, y: display.y };
+}
+
 function visiblePoints(renderer: Sigma, ids: Iterable<string>): FramePoint[] {
   const points: FramePoint[] = [];
   for (const id of ids) {
-    const display = renderer.getNodeDisplayData(id);
-    if (!display || display.hidden === true) continue;
-    points.push({ x: display.x, y: display.y });
+    const point = visibleDisplayPoint(renderer, id);
+    if (point !== null) points.push(point);
   }
   return points;
 }
@@ -110,7 +134,10 @@ export function createFocusCameraOperations(
     if (target) animateTo(renderer, target);
   };
 
-  return { focusNode, resetView };
+  const isNodeVisible = (nodeId: string): boolean =>
+    visibleDisplayPoint(renderer, nodeId) !== null;
+
+  return { focusNode, resetView, isNodeVisible };
 }
 
 /**

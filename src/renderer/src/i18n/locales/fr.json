@@ -3081,7 +3081,9 @@
       "noResults": "Aucune entité trouvée",
       "searching": "Recherche en cours...",
       "close": "Fermer la recherche",
-      "description": "Rechercher des entités dans le graphe de connaissances"
+      "description": "Rechercher des entités dans le graphe de connaissances",
+      "notInView": "Absent de cette vue",
+      "notInViewHint": "Ce résultat existe mais est masqué dans le mode de graphe actuel"
     },
     "nodeDetail": {
       "title": "Détails de l'entité",
@@ -3090,7 +3092,12 @@
       "relationships": "Relations",
       "type": "Type",
       "close": "Fermer les détails",
-      "notFound": "Entité introuvable"
+      "notFound": "Entité introuvable",
+      "members": {
+        "title": "Contacts ({{count}})",
+        "empty": "Aucun contact lié pour le moment",
+        "unknown": "Contact sans nom"
+      }
     },
     "filter": {
       "title": "Filtres",

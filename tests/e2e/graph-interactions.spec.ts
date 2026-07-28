@@ -16,6 +16,10 @@
  * - Focus camera: clicking a node frames its neighborhood (camera ratio
  *   changes, focus chip appears); Escape clears focus, chip and panel and
  *   restores the full visible extent.
+ * - Focus from anywhere (Story 61.4): the classic page's search focuses a
+ *   visible match without remounting the graph and flags/no-ops a match that
+ *   is hidden in the current mode; a company's member list hops focus to a
+ *   contact; and a focused contact is re-focused after a mode switch.
  */
 
 import { test, expect } from './fixtures/electron-app.fixture';
@@ -126,6 +130,44 @@ async function seedGraphData(page: Page): Promise<GraphSeed> {
     tagVip,
     tagLead,
   };
+}
+
+// ── Classic Network page helpers (Story 61.4) ────────────────────────────────
+
+/** Marker proving the Sigma instance survived a search selection. */
+const SIGMA_MARK = 'story-61-4';
+
+/**
+ * Open the classic Network page. It has no sidebar entry (intentionally
+ * hidden), so navigate by hash — the same pattern as
+ * tests/e2e/search/network-semantic-search.spec.ts.
+ *
+ * The returned page object is `GraphModePage` because its node/camera helpers
+ * read `__pfGraph` / `__pfSigma`, which `SigmaGraphCanvas` publishes in BOTH
+ * shells; only its `enter()` / toggle helpers are graph-mode specific.
+ */
+async function openClassicNetwork(page: Page): Promise<GraphModePage> {
+  await page.evaluate(() => {
+    globalThis.location.hash = '#/network';
+  });
+  await page
+    .locator('[data-testid="page-network"]')
+    .waitFor({ timeout: 15_000 });
+  return new GraphModePage(page);
+}
+
+/** Type a query and click the result row for `entityId`. */
+async function pickClassicSearchResult(
+  page: Page,
+  query: string,
+  entityId: string
+): Promise<void> {
+  await page.locator('[data-testid="page-network-search-input"]').fill(query);
+  const row = page.locator(
+    `[data-testid="page-network-search-result-${entityId}"]`
+  );
+  await expect(row).toBeVisible({ timeout: 10_000 });
+  await row.click();
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -316,5 +358,160 @@ test.describe('Graph view interactions @regression @graph', () => {
         intervals: [200, 400],
       })
       .not.toBe(focusedRatio);
+  });
+
+  // ── Story 61.4: focus from anywhere ───────────────────────────────────────
+  //
+  // The search ACs drive the CLASSIC Network page: graph mode's own overlay
+  // has no production trigger (`openGraphSearch` has no caller), so it is
+  // unreachable end-to-end — see deferred-work.md.
+
+  test('classic search: a visible match focuses through the click path, with no graph remount (Story 61.4)', async ({
+    mainWindow,
+  }) => {
+    const classic = await openClassicNetwork(mainWindow);
+    await classic.selectGraphNodeMode('workRelationships');
+    await classic.waitForNodeVisible(seed.contact);
+    await classic.waitForSeedEdges(seed.contact);
+    await classic.waitForStableLayout();
+
+    await classic.markSigmaInstance(SIGMA_MARK);
+    const fullExtentRatio = await classic.cameraRatio();
+
+    await pickClassicSearchResult(mainWindow, 'Nora', seed.contact);
+
+    // The canvas's own click path ran: chip, panel and camera.
+    await expect(classic.focusChip).toBeVisible({ timeout: 10_000 });
+    await expect(classic.focusChip).toContainText('Nora Vale');
+    await expect
+      .poll(() => classic.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(fullExtentRatio);
+
+    // …and the graph was NOT remounted. `handlePickEntity` used to call
+    // refresh(), which re-keys the container and throws away Story 61.1's
+    // frozen positions on every single search selection.
+    expect(await classic.readSigmaInstanceMark()).toBe(SIGMA_MARK);
+  });
+
+  test('classic search: a match hidden in the current mode is flagged and selecting it moves nothing (Story 61.4)', async ({
+    mainWindow,
+  }) => {
+    const classic = await openClassicNetwork(mainWindow);
+    // Tag mode never seeds Companies, so a Company match has no node at all.
+    await classic.selectGraphNodeMode('tagLinked');
+    await classic.waitForNodeVisible(seed.contact);
+    await classic.waitForStableLayout();
+
+    const ratioBefore = await classic.cameraRatio();
+
+    const searchInput = mainWindow.locator(
+      '[data-testid="page-network-search-input"]'
+    );
+    await searchInput.fill('Nexus Current');
+
+    const row = mainWindow.locator(
+      `[data-testid="page-network-search-result-${seed.currentCo}"]`
+    );
+    await expect(row).toBeVisible({ timeout: 10_000 });
+
+    // AC2: flagged with an accessible name.
+    const badge = mainWindow.locator(
+      `[data-testid="page-network-search-not-in-view-badge-${seed.currentCo}"]`
+    );
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveAttribute('aria-label', /.+/);
+
+    await row.click();
+
+    // Deliberate no-op: no camera move, no chip, no selection.
+    await expect(classic.focusChip).toBeHidden();
+    expect(await classic.cameraRatio()).toBe(ratioBefore);
+  });
+
+  test('company member list hops focus to that contact (Story 61.4)', async () => {
+    await graph.selectGraphNodeMode('workRelationships');
+    await graph.waitForSeedEdges(seed.currentCo);
+    await graph.waitForStableLayout();
+
+    // Focus the company — its card lists the employees.
+    await graph.clickNodeById(seed.currentCo);
+    await graph.nodeDetailOverlay.waitFor({ timeout: 10_000 });
+    await expect(graph.focusChip).toContainText('Nexus Current AG', {
+      timeout: 10_000,
+    });
+    const companyRatio = await graph.cameraRatio();
+
+    // AC3: each member is its own control, and activating one hops focus.
+    const member = graph.nodeDetailOverlay.locator(
+      `[data-testid="node-detail-member-${seed.contact}"]`
+    );
+    await expect(member).toBeVisible({ timeout: 10_000 });
+    await expect(member).toContainText('Nora Vale');
+    await member.click();
+
+    await expect(graph.focusChip).toContainText('Nora Vale', {
+      timeout: 10_000,
+    });
+    await expect
+      .poll(() => graph.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(companyRatio);
+  });
+
+  test('a focused contact is re-focused after switching mode (Story 61.4)', async ({
+    mainWindow,
+  }) => {
+    await graph.selectGraphNodeMode('workRelationships');
+    await graph.waitForSeedEdges(seed.contact);
+    await graph.waitForStableLayout();
+
+    await graph.clickNodeById(seed.contact);
+    await expect(graph.focusChip).toContainText('Nora Vale', {
+      timeout: 10_000,
+    });
+
+    // Contacts are seeded by BOTH modes, so focus survives the switch — but
+    // only once the NEW mode's layout has settled.
+    await graph.selectGraphNodeMode('tagLinked');
+    await graph.waitForVisibleTypeCount('Tag', 2);
+    await graph.waitForNodeVisible(seed.contact);
+    await graph.waitForStableLayout();
+
+    await expect(graph.focusChip).toBeVisible({ timeout: 15_000 });
+    await expect(graph.focusChip).toContainText('Nora Vale');
+
+    // The camera actually framed the neighborhood rather than the full extent.
+    const focusedRatio = await graph.cameraRatio();
+    await mainWindow.keyboard.press('Escape');
+    await expect(graph.focusChip).toBeHidden({ timeout: 10_000 });
+    await expect
+      .poll(() => graph.cameraRatio(), {
+        timeout: 10_000,
+        intervals: [200, 400],
+      })
+      .not.toBe(focusedRatio);
+  });
+
+  test('a focused company clears on a mode switch instead of re-focusing (Story 61.4)', async () => {
+    await graph.selectGraphNodeMode('workRelationships');
+    await graph.waitForSeedEdges(seed.currentCo);
+    await graph.waitForStableLayout();
+
+    await graph.clickNodeById(seed.currentCo);
+    await expect(graph.focusChip).toContainText('Nexus Current AG', {
+      timeout: 10_000,
+    });
+
+    // Tag mode does not seed Companies — selection and panel clear, and the
+    // camera frames the new mode's full extent instead.
+    await graph.selectGraphNodeMode('tagLinked');
+
+    await expect(graph.focusChip).toBeHidden({ timeout: 15_000 });
+    await expect(graph.nodeDetailOverlay).toBeHidden();
   });
 });

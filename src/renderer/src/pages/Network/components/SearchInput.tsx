@@ -14,6 +14,8 @@ interface SearchInputProps {
     name: string;
     type: string;
     isSemanticOnly: boolean;
+    /** Match exists but is hidden in the current graph mode (Story 61.4). */
+    notInThisView?: boolean;
   }>;
   showResults: boolean;
   searching: boolean;
@@ -40,6 +42,10 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   t,
 }) => {
   const semanticBadgeLabel = t('search.badge.semantic');
+  // Story 61.4 — "not in this view". The accessible name comes from the
+  // translated hint, NOT a hardcoded English suffix like the badge above.
+  const notInViewLabel = t('graphMode.search.notInView');
+  const notInViewHint = t('graphMode.search.notInViewHint');
   // Skeletons only render on cold-cache: actively searching with no
   // previous results to display (Scenario 7).
   const showSkeletons = searching && searchResults.length === 0;
@@ -143,16 +149,28 @@ export const SearchInput: React.FC<SearchInputProps> = ({
                   <span className="font-medium text-foreground">{r.name}</span>
                   <span className="text-muted-foreground ml-1">({r.type})</span>
                 </span>
-                {r.isSemanticOnly && (
-                  <Badge
-                    variant="outline"
-                    className="shrink-0 text-[10px] px-1.5 py-0"
-                    aria-label={`${semanticBadgeLabel} — found by meaning, not keyword`}
-                    data-testid={`page-network-search-semantic-badge-${r.id}`}
-                  >
-                    {semanticBadgeLabel}
-                  </Badge>
-                )}
+                <span className="flex items-center gap-1 shrink-0">
+                  {r.notInThisView && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] px-1.5 py-0 text-muted-foreground"
+                      aria-label={notInViewHint}
+                      data-testid={`page-network-search-not-in-view-badge-${r.id}`}
+                    >
+                      {notInViewLabel}
+                    </Badge>
+                  )}
+                  {r.isSemanticOnly && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] px-1.5 py-0"
+                      aria-label={`${semanticBadgeLabel} — found by meaning, not keyword`}
+                      data-testid={`page-network-search-semantic-badge-${r.id}`}
+                    >
+                      {semanticBadgeLabel}
+                    </Badge>
+                  )}
+                </span>
               </button>
             ))}
         </div>

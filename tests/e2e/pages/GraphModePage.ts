@@ -69,6 +69,28 @@ export class GraphModePage extends BasePage {
       .toBe(true);
   }
 
+  /**
+   * Stamp the live Sigma instance so a later read proves it is the SAME one
+   * (Story 61.4). `SigmaGraphCanvas` publishes a fresh `__pfSigma` object on
+   * every renderer creation, so a lost mark means the graph was remounted and
+   * the frozen layout discarded.
+   */
+  async markSigmaInstance(mark: string): Promise<void> {
+    await this.page.evaluate((value) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__pfSigma.__e2eInstanceMark = value;
+    }, mark);
+  }
+
+  /** Read back the mark; null when the instance was replaced. */
+  async readSigmaInstanceMark(): Promise<string | null> {
+    return this.page.evaluate(
+      () =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ((window as any).__pfSigma?.__e2eInstanceMark as string) ?? null
+    );
+  }
+
   /** Current camera ratio (Sigma: smaller = more zoomed in). */
   async cameraRatio(): Promise<number> {
     return this.page.evaluate(

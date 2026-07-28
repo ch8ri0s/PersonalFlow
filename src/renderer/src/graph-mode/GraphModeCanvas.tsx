@@ -7,8 +7,16 @@
  * Manages floating overlays: search, node detail.
  */
 
-import React, { Suspense, lazy, useMemo } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { KnowledgeGraphView } from '../components/RelationshipGraph/KnowledgeGraphView';
+import type { GraphFocusHandle } from '../components/RelationshipGraph/KnowledgeGraphView';
 import { useUIStore, selectGraphMode } from '../stores/uiStore';
 import type { GraphViewMode } from '../stores/uiStore';
 import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
@@ -34,6 +42,23 @@ export const GraphModeCanvas: React.FC = () => {
 
   // Register keyboard shortcuts
   useGraphModeKeyboard();
+
+  // ── Focus seam (Story 61.4) ────────────────────────────────────────────────
+  // This component is the common parent of the graph, the search overlay and
+  // the node detail overlay, so a plain ref reaches all three — no store-held
+  // callables needed. `graphRevision` re-keys the overlays' annotation memos,
+  // since visibility is pulled through a ref and refs do not re-render.
+  const graphFocusRef = useRef<GraphFocusHandle | null>(null);
+  const [graphRevision, setGraphRevision] = useState(0);
+
+  const focusEntity = useCallback((entityId: string) => {
+    graphFocusRef.current?.focusEntity(entityId);
+  }, []);
+  const isEntityVisible = useCallback(
+    (entityId: string) =>
+      graphFocusRef.current?.isEntityVisible(entityId) ?? true,
+    []
+  );
 
   const handleNodeClick = (
     nodeId: string,
@@ -66,17 +91,30 @@ export const GraphModeCanvas: React.FC = () => {
           onNodeClick={handleNodeClick}
           onNodeDoubleClick={handleNodeDoubleClick}
           onPaneClick={closeNodeDetail}
+          graphFocusRef={graphFocusRef}
+          onGraphRevisionChange={setGraphRevision}
         />
       </div>
 
       {/* Overlay compositor */}
       <Suspense fallback={null}>
-        {graphMode.searchOverlayOpen && <GraphSearchOverlay />}
+        {graphMode.searchOverlayOpen && (
+          <GraphSearchOverlay
+            onFocusEntity={focusEntity}
+            isEntityVisible={isEntityVisible}
+            graphRevision={graphRevision}
+          />
+        )}
       </Suspense>
 
       <Suspense fallback={null}>
         {graphMode.nodeDetailOpen && graphMode.selectedNodeId && (
-          <NodeDetailOverlay entityId={graphMode.selectedNodeId} />
+          <NodeDetailOverlay
+            entityId={graphMode.selectedNodeId}
+            onFocusMember={focusEntity}
+            isMemberVisible={isEntityVisible}
+            graphRevision={graphRevision}
+          />
         )}
       </Suspense>
     </div>

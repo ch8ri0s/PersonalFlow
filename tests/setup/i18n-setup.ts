@@ -975,6 +975,9 @@ i18n.use(initReactI18next).init({
             title: 'Search Graph',
             placeholder: 'Search entities...',
             noResults: 'No entities found',
+            notInView: 'Not in this view',
+            notInViewHint:
+              'This match exists but is hidden in the current graph mode',
           },
           nodeDetail: {
             title: 'Entity Details',
@@ -983,6 +986,11 @@ i18n.use(initReactI18next).init({
             relationships: 'Relationships',
             type: 'Type',
             close: 'Close details',
+            members: {
+              title: 'Contacts ({{count}})',
+              empty: 'No contacts linked yet',
+              unknown: 'Unnamed contact',
+            },
           },
           filter: {
             title: 'Filters',

@@ -20,6 +20,8 @@ interface NetworkControlsProps {
     name: string;
     type: string;
     isSemanticOnly: boolean;
+    /** Match exists but is hidden in the current graph mode (Story 61.4). */
+    notInThisView?: boolean;
   }>;
   showResults: boolean;
   searching: boolean;

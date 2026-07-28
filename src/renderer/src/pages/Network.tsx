@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../hooks';
 import { useNetworkSearch } from '../hooks/domain/useNetworkSearch';
+import { annotateSearchResults } from '../components/RelationshipGraph/graphSearchVisibility';
+import type { GraphFocusHandle } from '../components/RelationshipGraph/KnowledgeGraphView';
 import { NetworkHeader } from './Network/NetworkHeader';
 import { NetworkControls } from './Network/NetworkControls';
 import { NetworkGraphContainer } from './Network/NetworkGraphContainer';
@@ -65,16 +67,32 @@ const Network: React.FC = () => {
 
   useBootstrapEntity({ selectedEntityId, setSelectedEntityId });
 
-  const handlePickEntity = (entity: {
-    id: string;
-    name: string;
-    type: string;
-  }) => {
-    setSelectedEntityId(entity.id);
-    setShowResults(false);
-    setSearchQuery(entity.name);
-    refresh();
-  };
+  // ── Focus seam (Story 61.4) ────────────────────────────────────────────────
+  // Owned here because SearchInput and the graph are siblings, not parent and
+  // child. `graphRevision` re-keys the annotation memo: visibility is pulled
+  // through a ref, and refs do not re-render.
+  const graphFocusRef = useRef<GraphFocusHandle | null>(null);
+  const [graphRevision, setGraphRevision] = useState(0);
+
+  const annotatedResults = useMemo(
+    () =>
+      annotateSearchResults(results, graphFocusRef.current?.isEntityVisible),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, graphRevision]
+  );
+
+  const handlePickEntity = useCallback(
+    (entity: { id: string; name: string; type: string }) => {
+      setSelectedEntityId(entity.id);
+      setShowResults(false);
+      setSearchQuery(entity.name);
+      // Deliberately NOT refresh(): that remount discards the frozen layout
+      // Story 61.1 built. Selecting a result runs the canvas's own click path,
+      // and is a no-op when the match is not in the current view.
+      graphFocusRef.current?.focusEntity(entity.id);
+    },
+    [setSelectedEntityId]
+  );
 
   const clearSelection = () => {
     setSelectedEntityId(null);
@@ -101,7 +119,7 @@ const Network: React.FC = () => {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onClearSearch={clearSelection}
-        searchResults={results}
+        searchResults={annotatedResults}
         showResults={showResults}
         searching={isSearching}
         fallbackUsed={fallbackUsed}
@@ -113,7 +131,11 @@ const Network: React.FC = () => {
       />
 
       <div key={refreshKey}>
-        <NetworkGraphContainer selectedRelations={selectedRelations} />
+        <NetworkGraphContainer
+          selectedRelations={selectedRelations}
+          graphFocusRef={graphFocusRef}
+          onGraphRevisionChange={setGraphRevision}
+        />
       </div>
     </div>
   );

@@ -23,6 +23,8 @@ import { GraphLegend } from './GraphLegend';
 import { GraphFocusChip } from './GraphFocusChip';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useFocusCamera } from '../../hooks/domain/useFocusCamera';
+import { useModeFocusHandoff } from '../../hooks/domain/useModeFocusHandoff';
+import type { FocusedEntitySnapshot } from '../../hooks/domain/useModeFocusHandoff';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed';
 import { useGraphNodeModePersistence } from '../../hooks/domain/useGraphNodeModePersistence';
@@ -30,6 +32,28 @@ import type {
   GraphMirrorState,
   GraphFilterOptions,
 } from '../../hooks/domain/useExpandCollapseGraph';
+
+/**
+ * The focus seam both shells consume (Story 61.4).
+ *
+ * Search surfaces and the details overlay are *siblings* of this component,
+ * never descendants, so a ref owned by their common parent reaches all of
+ * them with no store-held callables — the same idiom as `cameraRef` /
+ * `graphRef` inside `SigmaGraphCanvas`.
+ */
+export interface GraphFocusHandle {
+  /**
+   * Focus `entityId` through the canvas's own click path. A deliberate no-op
+   * when the entity is not visible in the current view: camera, dimming, chip
+   * and selection all stay untouched.
+   */
+  focusEntity: (entityId: string) => void;
+  /**
+   * Is `entityId` on screen right now? `true` while no renderer exists — the
+   * "not in this view" badge must never fire on an unmounted canvas.
+   */
+  isEntityVisible: (entityId: string) => boolean;
+}
 
 interface KnowledgeGraphViewProps {
   filterByRelationType?: string[];
@@ -46,6 +70,14 @@ interface KnowledgeGraphViewProps {
   onNodeDoubleClick?: (nodeId: string) => void;
   /** Empty-canvas click — the shell closes its own details surface too. */
   onPaneClick?: () => void;
+  /** Filled with the focus seam so sibling surfaces can drive focus (61.4). */
+  graphFocusRef?: React.MutableRefObject<GraphFocusHandle | null>;
+  /**
+   * Incrementing counter bumped whenever any input to the three hide layers
+   * changes. `isEntityVisible` is a pull through a ref and refs do not
+   * re-render, so consumers key their annotation memo on this (61.4).
+   */
+  onGraphRevisionChange?: (revision: number) => void;
 }
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
@@ -57,6 +89,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   onNodeClick: onNodeClickProp,
   onNodeDoubleClick: onNodeDoubleClickProp,
   onPaneClick: onPaneClickProp,
+  graphFocusRef,
+  onGraphRevisionChange,
 }) => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [sigmaMirrorState, setSigmaMirrorState] =
@@ -210,7 +244,18 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   }, [selectedNodeId, sigmaMirrorState]);
 
   // ── Focus-driven camera (Story 61.3) ──────────────────────────────────────
-  const handleFocusCleared = useCallback(() => setSelectedNodeId(null), []);
+  /**
+   * The focused node's id AND entity type, captured at focus time (61.4).
+   * `useFocusCamera` nulls `focusedNodeId` on every new `graphKey` without
+   * routing through `clearFocus`, so by the time the post-mode-switch graph
+   * arrives there is nothing left to read — hence this ref.
+   */
+  const focusedEntityRef = useRef<FocusedEntitySnapshot | null>(null);
+
+  const handleFocusCleared = useCallback(() => {
+    setSelectedNodeId(null);
+    focusedEntityRef.current = null;
+  }, []);
   const { focusedNodeId, hasPendingFocus, requestFocus, clearFocus } =
     useFocusCamera({
       cameraRef,
@@ -232,6 +277,70 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedNodeId, sigmaMirrorState]);
 
+  // ── Focus from anywhere: the seam siblings pull (Story 61.4) ──────────────
+  const graphFocusHandle = useMemo<GraphFocusHandle>(
+    () => ({
+      focusEntity: (entityId: string) => {
+        const camera = cameraRef.current;
+        // Not-in-view selection is a DELIBERATE no-op — not the accidental
+        // one `focusNode` would give (it still dims and sets focus state).
+        if (camera?.isNodeVisible(entityId) !== true) return;
+        // The canvas's own click handler: dimming, expansion, the inferred-
+        // edge overlay and `enrichedNodeClick` — not a re-implementation.
+        camera.selectNode(entityId);
+      },
+      isEntityVisible: (entityId: string) =>
+        cameraRef.current?.isNodeVisible(entityId) ?? true,
+    }),
+    []
+  );
+
+  useEffect(() => {
+    if (!graphFocusRef) return undefined;
+    graphFocusRef.current = graphFocusHandle;
+    return () => {
+      graphFocusRef.current = null;
+    };
+  }, [graphFocusRef, graphFocusHandle]);
+
+  /**
+   * Bump on every input to the three hide layers. `layoutVersion` alone is not
+   * enough: the past-employment toggle and the relation filters change
+   * visibility inside `nodeReducer` without a layout bump.
+   */
+  const graphRevisionRef = useRef(0);
+  useEffect(() => {
+    graphRevisionRef.current += 1;
+    onGraphRevisionChange?.(graphRevisionRef.current);
+  }, [
+    sigmaMirrorState?.layoutVersion,
+    activeFilterOptions,
+    showOnlyCurrentEmployment,
+    graphNodeMode,
+    onGraphRevisionChange,
+  ]);
+
+  /** A `reset` handoff clears selection and the panel immediately. */
+  const handleModeFocusReset = useCallback(() => {
+    setSelectedNodeId(null);
+    focusedEntityRef.current = null;
+    onPaneClickProp?.();
+  }, [onPaneClickProp]);
+
+  const resetGraphView = useCallback(() => cameraRef.current?.resetView(), []);
+
+  // Mounted AFTER useFocusCamera so its effects run later in the same commit —
+  // the graph-identity discard has already landed by then.
+  useModeFocusHandoff({
+    graphNodeMode,
+    layoutSettled: sigmaMirrorState?.layoutSettled ?? false,
+    focusedEntityRef,
+    isEntityVisible: graphFocusHandle.isEntityVisible,
+    requestFocus,
+    resetView: resetGraphView,
+    onResetDecision: handleModeFocusReset,
+  });
+
   const handleZoomIn = () => cameraRef.current?.zoomIn();
   const handleZoomOut = () => cameraRef.current?.zoomOut();
   const handleReset = () => {
@@ -239,6 +348,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     // of "full visible extent" — resetView().
     if (!clearFocus()) cameraRef.current?.resetView();
     setSelectedNodeId(null);
+    focusedEntityRef.current = null;
     // Exiting a focused ("select a contact") view returns to the mode's normal seed set.
     if (centerEntityId) setGraphCenterEntity(null);
   };
@@ -253,28 +363,35 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const handlePaneClick = useCallback(() => {
     clearFocus();
     setSelectedNodeId(null);
+    focusedEntityRef.current = null;
     onPaneClickProp?.();
   }, [clearFocus, onPaneClickProp]);
 
-  /** Enrich onNodeClick with graph node attributes (label, entityType) */
+  /**
+   * Enrich onNodeClick with graph node attributes (label, entityType).
+   *
+   * Every focus route funnels through here — real clicks, search selections
+   * and member-list hops all arrive via `SigmaGraphCanvas.handleNodeClick` —
+   * so this is the one place the entity type can be captured before the graph
+   * is replaced by a mode switch (Story 61.4).
+   */
   const enrichedNodeClick = useMemo(() => {
     return (nodeId: string) => {
+      const graph = sigmaGraphRef.current;
+      const known = graph?.hasNode(nodeId) === true;
+      const label = known
+        ? (graph?.getNodeAttribute(nodeId, 'label') as string) || undefined
+        : undefined;
+      const entityType = known
+        ? (graph?.getNodeAttribute(nodeId, 'entityType') as string) || undefined
+        : undefined;
+      focusedEntityRef.current = { nodeId, entityType };
       // Always update internal selection state
       handleNodeClick(nodeId);
       // Click = commitment: frame the node's neighborhood (Story 61.3).
       requestFocus(nodeId);
       // Also call parent handler if provided
-      if (onNodeClickProp) {
-        const graph = sigmaGraphRef.current;
-        const label = graph?.hasNode(nodeId)
-          ? (graph.getNodeAttribute(nodeId, 'label') as string) || undefined
-          : undefined;
-        const entityType = graph?.hasNode(nodeId)
-          ? (graph.getNodeAttribute(nodeId, 'entityType') as string) ||
-            undefined
-          : undefined;
-        onNodeClickProp(nodeId, label, entityType);
-      }
+      onNodeClickProp?.(nodeId, label, entityType);
     };
   }, [onNodeClickProp, handleNodeClick, requestFocus]);
 

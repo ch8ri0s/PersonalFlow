@@ -3081,7 +3081,9 @@
       "noResults": "No entities found",
       "searching": "Searching...",
       "close": "Close search",
-      "description": "Search for entities in the knowledge graph"
+      "description": "Search for entities in the knowledge graph",
+      "notInView": "Not in this view",
+      "notInViewHint": "This match exists but is hidden in the current graph mode"
     },
     "nodeDetail": {
       "title": "Entity Details",
@@ -3090,7 +3092,12 @@
       "relationships": "Relationships",
       "type": "Type",
       "close": "Close details",
-      "notFound": "Entity not found"
+      "notFound": "Entity not found",
+      "members": {
+        "title": "Contacts ({{count}})",
+        "empty": "No contacts linked yet",
+        "unknown": "Unnamed contact"
+      }
     },
     "filter": {
       "title": "Filters",

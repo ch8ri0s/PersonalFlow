@@ -237,3 +237,15 @@ source_spec: `spec-61-2-tag-mode-mode-toggle-and-persistence.md`
 severity: low
 reason: The follow-up-review damping cap (limits.max_followup_reviews = 1) was spent with the story finalized (status: done, verify green) while the review pass still recommended an independent follow-up. The work was committed by bmad-loop run 20260728-071708-31d4; this entry preserves the lingering recommendation for a deliberate later review.
 status: open
+
+## Deferred from: planning of 61-4-focus-from-anywhere (2026-07-28)
+
+- source*spec: `_bmad-output/implementation-artifacts/spec-61-4-focus-from-anywhere.md`
+  summary: `GraphSearchOverlay` has no production trigger, so graph mode ships no reachable graph-aware search at all — and Story 61.4 makes its `handleSelect` correct without making it reachable.
+  evidence: `openGraphSearch` appears only as a type member (`stores/ui/types.ts:88`) and its implementation (`stores/ui/graphSlice.ts:68-75`) plus three test files; no keybinding, toolbar button or sidebar entry calls it, and `useCommandPalette.ts` binds ⌘K on `window` for the \_global* CommandPalette. Not resolved in 61.4 because giving the overlay a trigger means deciding how it coexists with the global palette on ⌘K (or picking a different key) — a UX decision none of 61.4's acceptance criteria cover. 61.4 retargets `handleSelect` off `setGraphCenterEntity` onto the focus path so the surface is correct whenever it is eventually wired.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-4-focus-from-anywhere.md`
+  summary: The global CommandPalette's entity selection is a dead click in graph mode, and 61.4 leaves it dead.
+  evidence: `useCommandPaletteLogic.ts:333-340` calls `navigate('/contacts/' + id)`, but `layout/AppRoutes.tsx:124-130` returns `<GraphLayout />` and bypasses `<Routes>` entirely while `viewMode === 'graph'` — so the palette closes and nothing happens. Out of scope for 61.4, whose ACs concern "the graph search", not the app-wide palette. Fix shape is the known `switchToClassic()`-before-`navigate()` pattern, or a graph-aware branch that focuses instead of navigating.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-4-focus-from-anywhere.md`
+  summary: The classic `NodeDetailsPanel` is mounted, unstyled, and fed empty data — in graph mode it mounts simultaneously with `NodeDetailOverlay`, and it gets no member list from 61.4.
+  evidence: None of its classNames (`node-details-panel`, `connections-list`, `bridge-indicator`) appear in any `.css` under `src/`; `KnowledgeGraphView.tsx:336` passes `connections={[]}` so its connections block is dead, and `:205` builds `properties: {}` so its property dump is empty. It also calls two i18n keys that exist in neither `en.json` nor `fr.json` (`nodeDetails.connectsCommunities`, `nodeDetails.bridgeContact`), rendering raw key strings. 61.4 delivers its member-list AC in `NodeDetailOverlay` only; converging the two panels (and removing the double mount) belongs with Story 61.6's retirement of the old graph.

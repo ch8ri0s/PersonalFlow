@@ -65,6 +65,25 @@ const mockMouseCaptor = {
   on: vi.fn(),
   off: vi.fn(),
 };
+/**
+ * Story 61.4 — the post-`nodeReducer` display cache. `isNodeVisible` reads
+ * exactly this, so making a node "not in this view" means returning either
+ * `undefined` (no node) or `{ hidden: true }` here — never a second predicate.
+ */
+type MockDisplay = { x: number; y: number; hidden: boolean } | undefined;
+let displayDataImpl: (id: string) => MockDisplay = () => ({
+  x: 0.5,
+  y: 0.5,
+  hidden: false,
+});
+const mockGetNodeDisplayData = vi.fn((id: string) => displayDataImpl(id));
+function setNodeDisplayData(impl: (id: string) => MockDisplay): void {
+  displayDataImpl = impl;
+}
+function resetNodeDisplayData(): void {
+  displayDataImpl = () => ({ x: 0.5, y: 0.5, hidden: false });
+}
+
 const mockSigmaOn = vi.fn();
 const mockSigmaOff = vi.fn();
 const mockSigmaOnce = vi.fn();
@@ -91,7 +110,9 @@ vi.mock('sigma', () => ({
       x: x / 100 - 1,
       y: 1 - y / 100,
     }));
-    getNodeDisplayData = vi.fn(() => ({ x: 0.5, y: 0.5, hidden: false }));
+    // Story 61.4 — `isNodeVisible` reads the same cache, so tests that need a
+    // hidden node swap this implementation via `setNodeDisplayData`.
+    getNodeDisplayData = mockGetNodeDisplayData;
     getMouseCaptor = vi.fn(() => mockMouseCaptor);
   },
 }));
@@ -636,6 +657,147 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
 
     expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
     expect(mockCamera.animate).not.toHaveBeenCalled();
+  });
+});
+
+describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetNodeDisplayData();
+
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockResolvedValue({ success: true, data: true });
+
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: SEED_NODE_ID,
+              name: 'Seed Contact',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    network.mockResolvedValue(buildNetworkResponse(SEED_NODE_ID));
+  });
+
+  /** Mount and wait until the canvas has filled the focus seam. */
+  async function mountWithFocusRef() {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    type Handle =
+      import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView').GraphFocusHandle;
+    const graphFocusRef =
+      React.createRef<Handle | null>() as React.MutableRefObject<Handle | null>;
+    const revisions: number[] = [];
+
+    render(
+      <KnowledgeGraphView
+        graphFocusRef={graphFocusRef}
+        onGraphRevisionChange={(revision) => revisions.push(revision)}
+      />
+    );
+
+    await waitFor(
+      () => {
+        expect(mockSigmaOn).toHaveBeenCalledWith(
+          'clickNode',
+          expect.any(Function)
+        );
+      },
+      { timeout: 3000 }
+    );
+    return { graphFocusRef, revisions };
+  }
+
+  const networkCalls = () =>
+    (window.kg.relation.network as ReturnType<typeof vi.fn>).mock.calls.length;
+
+  it('routes a visible entity through the canvas own click path', async () => {
+    const { graphFocusRef } = await mountWithFocusRef();
+    expect(graphFocusRef.current).not.toBeNull();
+
+    const callsBefore = networkCalls();
+    mockCamera.animate.mockClear();
+
+    await act(async () => {
+      graphFocusRef.current?.focusEntity(SEED_NODE_ID);
+    });
+
+    // `expandCollapse.handleNodeClick` — and therefore kg:relation:network —
+    // is reachable ONLY from SigmaGraphCanvas.handleNodeClick. Had focus been
+    // re-implemented on top of `enrichedNodeClick` this would never fire.
+    expect(networkCalls()).toBeGreaterThan(callsBefore);
+    expect(window.kg.relation.network).toHaveBeenLastCalledWith(
+      SEED_NODE_ID,
+      1
+    );
+
+    // …and the outer half still runs: chip, panel and camera.
+    const chip = await screen.findByTestId('graph-focus-chip');
+    expect(chip.textContent).toContain('Seed Contact');
+    await waitFor(() => {
+      expect(mockCamera.animate).toHaveBeenCalled();
+    });
+  });
+
+  it('refuses an entity that is hidden in the current view', async () => {
+    const { graphFocusRef } = await mountWithFocusRef();
+
+    // The reducer hid it — the ONLY visibility signal there is.
+    setNodeDisplayData(() => ({ x: 0.5, y: 0.5, hidden: true }));
+    const callsBefore = networkCalls();
+    mockCamera.animate.mockClear();
+
+    await act(async () => {
+      graphFocusRef.current?.focusEntity(SEED_NODE_ID);
+    });
+
+    expect(graphFocusRef.current?.isEntityVisible(SEED_NODE_ID)).toBe(false);
+    // Deliberate no-op: no click path, no camera, no chip.
+    expect(networkCalls()).toBe(callsBefore);
+    expect(mockCamera.animate).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
+  });
+
+  it('refuses an entity with no node in the graph at all', async () => {
+    const { graphFocusRef } = await mountWithFocusRef();
+
+    setNodeDisplayData((id) =>
+      id === SEED_NODE_ID ? { x: 0.5, y: 0.5, hidden: false } : undefined
+    );
+    const callsBefore = networkCalls();
+
+    await act(async () => {
+      graphFocusRef.current?.focusEntity(
+        '00000000-0000-0000-0000-0000000000ff'
+      );
+    });
+
+    expect(
+      graphFocusRef.current?.isEntityVisible(
+        '00000000-0000-0000-0000-0000000000ff'
+      )
+    ).toBe(false);
+    expect(graphFocusRef.current?.isEntityVisible(SEED_NODE_ID)).toBe(true);
+    expect(networkCalls()).toBe(callsBefore);
+  });
+
+  it('emits an incrementing graph revision so badges can re-render', async () => {
+    const { revisions } = await mountWithFocusRef();
+
+    expect(revisions.length).toBeGreaterThan(0);
+    expect(revisions[0]).toBe(1);
+    expect(revisions).toEqual([...revisions].sort((a, b) => a - b));
+    expect(new Set(revisions).size).toBe(revisions.length);
   });
 });
 

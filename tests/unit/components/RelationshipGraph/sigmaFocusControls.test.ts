@@ -243,6 +243,46 @@ describe('createFocusCameraOperations — resetView', () => {
   });
 });
 
+describe('createFocusCameraOperations — isNodeVisible (Story 61.4)', () => {
+  function isVisible(
+    display: Record<string, DisplayEntry | undefined>,
+    nodeId: string
+  ): boolean {
+    const graph = makeGraph(Object.keys(display));
+    const { renderer } = makeRenderer({ display });
+    return createFocusCameraOperations(renderer, graph).isNodeVisible(nodeId);
+  }
+
+  it('reports a node the reducer left visible', () => {
+    expect(isVisible({ a: { x: 10, y: -5 } }, 'a')).toBe(true);
+    expect(isVisible({ a: { x: 0, y: 0, hidden: false } }, 'a')).toBe(true);
+  });
+
+  it('reports a reducer-hidden node as not visible', () => {
+    // Filter, past-employment and tag hides all surface as this one flag.
+    expect(isVisible({ a: { x: 900, y: 900, hidden: true } }, 'a')).toBe(false);
+  });
+
+  it('reports an absent node as not visible', () => {
+    // `undefined?.hidden !== true` would wrongly read as visible here.
+    expect(isVisible({ a: { x: 0, y: 0 } }, 'missing')).toBe(false);
+  });
+
+  it('agrees with the framing path about which nodes count', () => {
+    const graph = makeGraph(['a', 'b'], [['a', 'b']]);
+    const { renderer, animate } = makeRenderer({
+      display: { a: { x: 0, y: 0 }, b: { x: 900, y: 900, hidden: true } },
+    });
+    const ops = createFocusCameraOperations(renderer, graph);
+
+    ops.focusNode('a');
+
+    // `b` is excluded from the bbox and reported invisible — one rule.
+    expect(ops.isNodeVisible('b')).toBe(false);
+    expect(animate.mock.calls[0][0]).toMatchObject({ x: 0, y: 0 });
+  });
+});
+
 describe('cancelCameraAnimation', () => {
   it('stops an in-flight animation with a zero-duration animate', () => {
     const { renderer, camera, animate } = makeRenderer({

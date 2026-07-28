@@ -46,6 +46,14 @@ export interface SigmaCameraControls {
   focusNode: (nodeId: string) => void;
   /** Frame the full visible extent (Story 61.3). */
   resetView: () => void;
+  /**
+   * Run the canvas's OWN node-click path — dimming, expansion, the inferred-
+   * edge overlay and `onNodeClick` (Story 61.4). Search results and member
+   * lists call this so their focus is structurally identical to a real click.
+   */
+  selectNode: (nodeId: string) => void;
+  /** Post-`nodeReducer` visibility of `nodeId` (Story 61.4). */
+  isNodeVisible: (nodeId: string) => boolean;
 }
 
 /** Fallback rendered when the Sigma canvas crashes (needs hooks, so not in the class). */
@@ -709,6 +717,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         reset: () => renderer.getCamera().animatedReset({ duration: 300 }),
         focusNode: focusOps.focusNode,
         resetView: focusOps.resetView,
+        // Through the same always-current ref sigma's own `clickNode` listener
+        // uses — so this IS the click path, not a copy of it (Story 61.4).
+        selectNode: (nodeId: string) => handleNodeClickRef.current(nodeId),
+        isNodeVisible: focusOps.isNodeVisible,
       };
     }
 

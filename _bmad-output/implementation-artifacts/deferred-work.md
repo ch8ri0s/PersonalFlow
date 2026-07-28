@@ -192,3 +192,48 @@ This consolidates the four interlocking architectural items (52.5 Critical re-pa
 ## Deferred from: code review of 53-7-full-apple-sync (2026-07-19)
 
 - `legacyBridge.writeBackQueueService: null` stub (src/core/composition/legacyBridge.ts:84) — pre-existing pattern consistent with sibling plugin-managed nulls; resolved naturally by the write-back program (2026-07-18 audit backlog item 1) rather than a point fix.
+
+## Deferred from: code review of 61-2-tag-mode-mode-toggle-and-persistence (2026-07-28)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: The classic Network page's relation-type checkboxes are now a pure render lens decoupled from the graph mode, so unticking "Tags" while Tag mode is active hides every `tagged_with` edge and leaves a disconnected dot cloud with no explanation.
+  evidence: `SigmaGraphCanvas.tsx` edge reducer still filters by `filterByRelationType`, which `pages/Network.tsx` feeds from `useNetworkState.selectedRelations`. This is the accepted consequence of the mode/lens split (Story 61.2 chose it deliberately); Story 61.6 removes those checkboxes and dissolves the conflict.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: When the legacy 3-way sidebar selector is set to `allRelationships`, the sidebar shows "All relationships" selected while the new segmented toggle shows Companies pressed — a cosmetic divergence between two controls over one store field.
+  evidence: `normalizeGraphNodeMode` folds `allRelationships` onto the default so the two-option toggle always has an answer. There is still exactly one store field and no second source of truth; Story 61.6 deletes the third option and the divergence with it.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: Tag mode lost the "hidden nodes parked at the origin" guarantee together with its only regression test, so nothing now guards against hidden nodes inflating the Sigma camera extent in that mode.
+  evidence: The parking step lived only inside `runLayeredLayout`, which Tag mode no longer calls; the e2e assertion using `GraphModePage.getStrandedHiddenNodes()` was dropped with it, leaving that page-object helper without callers. Latent (the fixed seed band keeps stranded coordinates small today), and re-establishing it needs an e2e run this environment cannot perform.
+
+## Deferred from: follow-up code review of 61-2-tag-mode-mode-toggle-and-persistence (2026-07-28)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: `src/renderer/src/hooks/domain/__tests__/useGraphSeed.test.ts` was already failing at baseline revision `90fbaa4b7`, so a prior story merged a red renderer test that Story 61.2 incidentally repaired under an unrelated heading.
+  evidence: At `90fbaa4b7` the `workRelationships` branch of `useGraphSeed.ts` fetched Contacts **and** Companies ("Story 61.1 closes that gap, making the two branches identical fetches"), while the test at that revision asserted `expect(mockGetByType).not.toHaveBeenCalledWith({type:'Contact', lightweight:true})` and `seedNodes` `toHaveLength(2)`. The file is matched by the happy-dom vitest project (`src/renderer/**/*.{test,spec}.{js,ts,jsx,tsx}`, `vitest.config.ts:265`), so it does run. Either the 61.1/61.3 "all tests green" claims were untrue or the PR gate did not execute this project — both are worth settling before trusting the next green run, and the same class of stale assertion may sit elsewhere in that directory.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: ForceAtlas2 per-mode tuning stops short of the mass model — in Tag mode no node carries hub mass, so the one FA2 parameter that makes a hub behave like a hub is the only one not made mode-aware.
+  evidence: `buildVisibleSubgraph` (`useExpandCollapseGraph.helpers.ts:664`) sets `mass: attrs.entityType === 'Company' ? COMPANY_MASS : 1` and was not touched by this story, while gravity, scaling and the iteration budget all gained a `mode` argument and `applyDegreeSizing` gained `computeTagHubSize`. Not patched here because changing FA2 mass is a tuning decision that needs profiling against the epic's 1k–5k-node target, which this environment cannot run; it belongs with the already-recorded "tag-mode FA2 tuning is unmeasured at scale" risk.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: `useTagLayoutResize.ts` and `runLayeredLayout` are now unreachable from any production path, but their two test suites still run and pass — keeping the coverage and mutation gates green over dead code and hiding its deadness from every automated signal.
+  evidence: `useTagLayoutResize` has no importer left after this story unregistered it, and `runLayeredLayout` is imported only by `useTagLayoutResize`. `tests/unit/hooks/useTagLayoutResize.test.ts` and the `runLayeredLayout` block in `useExpandCollapseGraph.helpers.test.ts` still assert behaviour no code path can reach. The spec deliberately leaves the modules for Story 61.6 to delete (the 61.1 `removeInsignificantHubs` precedent); this entry is about their still-live tests, which the existing "stranded hidden nodes" deferral does not cover.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: The graph's mode vocabulary (`GraphNodeMode`, `DEFAULT_GRAPH_NODE_MODE`) lives inside `useExpandCollapseGraph.positionCache.ts`, so a presentational toggle button now imports its type from the layout cache module, and the codebase carries two overlapping mode types.
+  evidence: `GraphControls.tsx`, `GraphModeToggle.tsx`, `SigmaGraphCanvas.tsx`, `useExpandCollapseGraph.seedEdges.ts`, `useExpandCollapseGraph.helpers.ts`, `useGraphNodeModePersistence.ts` and now `useExpandCollapseGraph.seedLayout.ts` all import from `positionCache`, while `stores/ui/types.ts` still defines the 3-value `GraphViewMode` with `normalizeGraphNodeMode` bridging them. Not patched here because moving the type touches seven files for no behavioural gain, and Story 61.6 — which deletes `allRelationships` — is the natural point to collapse the two types into one.
+
+## Deferred from: second follow-up code review of 61-2-tag-mode-mode-toggle-and-persistence (2026-07-28)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: `useGraphSeed` surfaces an `error` string that no consumer reads, so a failed seed fetch renders an empty canvas with no message, no retry affordance and no way out short of restarting the app.
+  evidence: `useGraphSeed` sets `setError(message)` and `setSeedNodes([])` in its catch and returns `{ seedNodes, isLoading, error, refetch }`, but `KnowledgeGraphView.tsx` destructures only `{ seedNodes: modeSeedNodes }` — and did so before this story too, so the gap is pre-existing rather than introduced here. It is more reachable now that the mode toggle re-triggers the fetch on demand: a `getByType` failure mid-toggle blanks the graph silently. Fixing it properly means an error/retry surface in the graph shell, which is UI scope no Story 61.2 AC covers.
+- source_spec: `_bmad-output/implementation-artifacts/spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+  summary: `applyMinConnectionsFilter`'s tag-mode step that hides seed Company nodes is now unreachable, and its comment still justifies itself by the retired layered Y-band layout.
+  evidence: The step only touches nodes with `isSeed`, and Tag mode's seed set is Contacts + Tags exclusively after this story changed `useGraphSeed`'s tag branch — so no seed Company exists for it to hide. Its comment cites stopping `graphExtent()` from "zooming out to the Company Y-band coordinates", coordinates that no longer exist now that Tag mode runs ForceAtlas2 instead of `runLayeredLayout`. Left in place rather than deleted because Story 61.5 owns min-connections semantics and the branch is harmless defence-in-depth; the cost today is a comment that actively misinforms the next reader of that function.
+
+### DW-1: Follow-up review still recommended for 61-2-tag-mode-mode-toggle-and-persistence after the damping cap was spent
+
+origin: review-budget-followup
+location: n/a
+source_spec: `spec-61-2-tag-mode-mode-toggle-and-persistence.md`
+severity: low
+reason: The follow-up-review damping cap (limits.max_followup_reviews = 1) was spent with the story finalized (status: done, verify green) while the review pass still recommended an independent follow-up. The work was committed by bmad-loop run 20260728-071708-31d4; this entry preserves the lingering recommendation for a deliberate later review.
+status: open

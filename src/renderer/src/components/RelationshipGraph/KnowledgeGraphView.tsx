@@ -24,8 +24,8 @@ import { GraphFocusChip } from './GraphFocusChip';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useFocusCamera } from '../../hooks/domain/useFocusCamera';
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
-import type { GraphSeedMode } from '../../hooks/domain/useGraphSeed';
 import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed';
+import { useGraphNodeModePersistence } from '../../hooks/domain/useGraphNodeModePersistence';
 import type {
   GraphMirrorState,
   GraphFilterOptions,
@@ -83,20 +83,24 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   // search overlay (Cmd+K) and double-clicking a node (GraphModeCanvas).
   const { centerEntityId, searchOverlayOpen } = useUIStore(selectGraphMode);
 
-  // Derive seed view mode from the active relation type filter
-  const seedViewMode: GraphSeedMode = filterByRelationType?.includes(
-    'tagged_with'
-  )
-    ? 'tagLinked'
-    : filterByRelationType?.includes('works_at')
-      ? 'workRelationships'
-      : 'allRelationships';
+  // The graph node mode (Companies | Tags) comes from `uiStore.graphViewMode`,
+  // hydrated from the settings service (Story 61.2). It is NOT re-derived from
+  // the relation-type filter any more: the classic Network page feeds that
+  // prop from the relation-type checkboxes, which are a render-layer lens and
+  // say nothing about which entities to seed.
+  const {
+    mode: graphNodeMode,
+    hydrated: graphNodeModeHydrated,
+    setMode: setGraphNodeMode,
+  } = useGraphNodeModePersistence();
 
   // Disabled (not fetched) while a focused entity is centered — the two seed
   // sources are mutually exclusive, so only one hook actually does network work.
+  // Also gated on hydration so a 5k-node graph is never seeded twice (once in
+  // the default mode, once in the persisted one).
   const { seedNodes: modeSeedNodes } = useGraphSeed({
-    viewMode: seedViewMode,
-    enabled: !centerEntityId,
+    viewMode: graphNodeMode,
+    enabled: graphNodeModeHydrated && !centerEntityId,
   });
   const { seedNodes: focusedSeedNodes } = useFocusedNetworkSeed(centerEntityId);
   const seedNodes = centerEntityId ? focusedSeedNodes : modeSeedNodes;
@@ -288,6 +292,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         options={graphOptions}
         seedNodes={seedNodes}
         filterOptions={activeFilterOptions}
+        viewMode={graphNodeMode}
+        layoutCacheEnabled={!centerEntityId}
         onNodeClick={enrichedNodeClick}
         onNodeDoubleClick={onNodeDoubleClickProp}
         onPaneClick={handlePaneClick}
@@ -310,6 +316,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
         onTogglePastEmployment={handleTogglePastEmployment}
         showPastEmployment={showPastEmployment}
+        graphNodeMode={graphNodeMode}
+        onGraphNodeModeChange={setGraphNodeMode}
       />
 
       <GraphLegend

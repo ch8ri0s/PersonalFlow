@@ -10,6 +10,10 @@ import type {
   GraphNode,
   GraphEdge,
 } from '../../components/RelationshipGraph/types';
+import {
+  DEFAULT_GRAPH_NODE_MODE,
+  type GraphNodeMode,
+} from './useExpandCollapseGraph.positionCache';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -581,11 +585,29 @@ const FORCE_ATLAS2_ITERATIONS_SMALL = 50;
  * at 5k nodes (NFR-NG6). */
 export const FORCE_ATLAS2_ITERATIONS_PER_FRAME = 5;
 
-/** Node-count-scaled ForceAtlas2 iteration budget (FR-NG10). */
-export function computeForceAtlas2IterationBudget(nodeCount: number): number {
-  return nodeCount > FORCE_ATLAS2_LARGE_GRAPH_THRESHOLD
-    ? FORCE_ATLAS2_ITERATIONS_LARGE
-    : FORCE_ATLAS2_ITERATIONS_SMALL;
+/**
+ * Extra iterations Tag mode gets (Story 61.2). A contact↔tag-hub graph is
+ * more strongly bipartite than contact↔company — a handful of very high-degree
+ * hubs — so it needs a slightly longer budget to stop drifting.
+ */
+const FORCE_ATLAS2_TAG_ITERATION_MULTIPLIER = 1.2;
+
+/**
+ * Node-count-scaled ForceAtlas2 iteration budget (FR-NG10), tuned per mode
+ * (Story 61.2).
+ */
+export function computeForceAtlas2IterationBudget(
+  nodeCount: number,
+  mode: GraphNodeMode = DEFAULT_GRAPH_NODE_MODE
+): number {
+  const base =
+    nodeCount > FORCE_ATLAS2_LARGE_GRAPH_THRESHOLD
+      ? FORCE_ATLAS2_ITERATIONS_LARGE
+      : FORCE_ATLAS2_ITERATIONS_SMALL;
+  if (mode === 'tagLinked') {
+    return Math.round(base * FORCE_ATLAS2_TAG_ITERATION_MULTIPLIER);
+  }
+  return base;
 }
 
 /** Scaling ratio tiers by node count — larger graphs need more spread. */
@@ -595,11 +617,35 @@ function computeScalingRatio(nodeCount: number): number {
   return 10;
 }
 
-/** ForceAtlas2 settings tuned for the bipartite contact↔company/tag topology (Story 61.1). */
-export function buildForceAtlas2Settings(nodeCount: number) {
+/**
+ * Per-mode gravity. Tag hubs are fewer and much higher-degree than companies,
+ * so a slightly stronger pull keeps their spokes from flying off-canvas.
+ */
+const FORCE_ATLAS2_GRAVITY_BY_MODE: Record<GraphNodeMode, number> = {
+  workRelationships: 0.05,
+  tagLinked: 0.08,
+};
+
+/** Per-mode spread multiplier applied on top of the node-count tier. */
+const FORCE_ATLAS2_SCALING_MULTIPLIER_BY_MODE: Record<GraphNodeMode, number> = {
+  workRelationships: 1,
+  tagLinked: 1.5,
+};
+
+/**
+ * ForceAtlas2 settings tuned for the bipartite contact↔hub topology
+ * (Story 61.1), per mode (Story 61.2 — both modes are contact↔hub graphs, but
+ * with different hub counts and degree distributions).
+ */
+export function buildForceAtlas2Settings(
+  nodeCount: number,
+  mode: GraphNodeMode = DEFAULT_GRAPH_NODE_MODE
+) {
   return {
-    gravity: 0.05,
-    scalingRatio: computeScalingRatio(nodeCount),
+    gravity: FORCE_ATLAS2_GRAVITY_BY_MODE[mode],
+    scalingRatio:
+      computeScalingRatio(nodeCount) *
+      FORCE_ATLAS2_SCALING_MULTIPLIER_BY_MODE[mode],
     barnesHutOptimize: nodeCount > FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
     strongGravityMode: false,
     slowDown: 5,
@@ -641,14 +687,17 @@ function buildVisibleSubgraph(graph: MultiGraph): MultiGraph {
  * full-load scale uses `runForceLayoutOnVisibleNodesChunked` instead, so the
  * canvas can paint seeded positions before layout starts moving nodes.
  */
-export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
+export function runForceLayoutOnVisibleNodes(
+  graph: MultiGraph,
+  mode: GraphNodeMode = DEFAULT_GRAPH_NODE_MODE
+): void {
   const sub = buildVisibleSubgraph(graph);
   if (sub.order < 2) return;
 
-  const iterations = computeForceAtlas2IterationBudget(sub.order);
+  const iterations = computeForceAtlas2IterationBudget(sub.order, mode);
   forceAtlas2.assign(sub, {
     iterations,
-    settings: buildForceAtlas2Settings(sub.order),
+    settings: buildForceAtlas2Settings(sub.order, mode),
   });
 
   sub.forEachNode((id, attrs) => {
@@ -675,6 +724,8 @@ export function runForceLayoutOnVisibleNodesChunked(
   graph: MultiGraph,
   options?: {
     iterationsPerFrame?: number;
+    /** Active graph node mode — drives per-mode FA2 tuning (Story 61.2). */
+    mode?: GraphNodeMode;
     onFrame?: () => void;
     onComplete?: () => void;
   }
@@ -686,10 +737,11 @@ export function runForceLayoutOnVisibleNodesChunked(
     return { cancel: () => {} };
   }
 
-  const totalIterations = computeForceAtlas2IterationBudget(sub.order);
+  const mode = options?.mode ?? DEFAULT_GRAPH_NODE_MODE;
+  const totalIterations = computeForceAtlas2IterationBudget(sub.order, mode);
   const perFrame =
     options?.iterationsPerFrame ?? FORCE_ATLAS2_ITERATIONS_PER_FRAME;
-  const settings = buildForceAtlas2Settings(sub.order);
+  const settings = buildForceAtlas2Settings(sub.order, mode);
 
   let completedIterations = 0;
   let cancelled = false;
@@ -824,23 +876,74 @@ export function markBridges(graph: MultiGraph): void {
 
 // ── Degree sizing ──────────────────────────────────────────────────────────────
 
+/** Radius a tag hub with no tagged contacts gets (matches `sigmaNodeSize`). */
+export const TAG_HUB_MIN_SIZE = 10;
+/** Upper clamp so a 10 000-contact tag cannot swallow the canvas. */
+export const TAG_HUB_MAX_SIZE = 34;
+/** √-scaling coefficient: size = MIN + SCALE × √(contact count). */
+export const TAG_HUB_SIZE_SCALE = 4;
+
+/**
+ * Tag hub radius from its tagged-contact count (Story 61.2 / FR-NG: "tag hubs
+ * sized by √(contact count)"). Monotonic growth from `TAG_HUB_MIN_SIZE`,
+ * clamped at `TAG_HUB_MAX_SIZE`; a negative, NaN or zero count is the minimum.
+ */
+export function computeTagHubSize(contactCount: number): number {
+  if (!Number.isFinite(contactCount) || contactCount <= 0) {
+    return TAG_HUB_MIN_SIZE;
+  }
+  return Math.min(
+    TAG_HUB_MIN_SIZE + TAG_HUB_SIZE_SCALE * Math.sqrt(contactCount),
+    TAG_HUB_MAX_SIZE
+  );
+}
+
+/**
+ * Count `contactId` toward `tagId`'s hub size when the pair really is a
+ * visible Tag↔Contact edge. Extracted so `applyDegreeSizing`'s edge pass stays
+ * inside the cognitive-complexity budget.
+ */
+function tallyTaggedContact(
+  graph: MultiGraph,
+  counts: Map<string, number>,
+  tagId: string,
+  contactId: string
+): void {
+  if (graph.getNodeAttribute(tagId, 'entityType') !== 'Tag') return;
+  if (graph.getNodeAttribute(contactId, 'entityType') !== 'Contact') return;
+  if (graph.getNodeAttribute(contactId, 'hidden') === true) return;
+  counts.set(tagId, (counts.get(tagId) ?? 0) + 1);
+}
+
 /**
  * Set node `size` based on visible edge degree (single-pass O(E+N)).
  * - Contact: clamp(8 + degree × 1.5, 8, 22)
  * - Company: clamp(14 + degree × 0.8, 14, 28)
- * - Tag: fixed size (unchanged)
+ * - Tag: √(count of `tagged_with` edges to visible contacts) — see
+ *   `computeTagHubSize` (Story 61.2). Tags used to be left at their seed size.
  * Base values match `sigmaNodeSize()` so zero-degree nodes keep their seed size.
  */
 export function applyDegreeSizing(graph: MultiGraph): void {
-  // Single pass over edges to build visible-degree counts
+  // Single pass over edges to build visible-degree and tag-hub counts
   const visibleDegree = new Map<string, number>();
+  const taggedContactCounts = new Map<string, number>();
   graph.forEachEdge((_e, eAttrs, src, tgt) => {
     if (eAttrs.hidden || src === tgt) return; // skip self-loops
     visibleDegree.set(src, (visibleDegree.get(src) ?? 0) + 1);
     visibleDegree.set(tgt, (visibleDegree.get(tgt) ?? 0) + 1);
+    if (eAttrs.relationType !== 'tagged_with') return;
+    tallyTaggedContact(graph, taggedContactCounts, src, tgt);
+    tallyTaggedContact(graph, taggedContactCounts, tgt, src);
   });
   graph.forEachNode((id, attrs) => {
-    if (attrs.entityType === 'Tag') return;
+    if (attrs.entityType === 'Tag') {
+      graph.setNodeAttribute(
+        id,
+        'size',
+        computeTagHubSize(taggedContactCounts.get(id) ?? 0)
+      );
+      return;
+    }
     const degree = visibleDegree.get(id) ?? 0;
     const isCompany = attrs.entityType === 'Company';
     const base = isCompany ? 14 : 8;

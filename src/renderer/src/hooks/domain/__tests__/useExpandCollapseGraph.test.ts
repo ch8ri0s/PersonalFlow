@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import forceAtlas2 from 'graphology-layout-forceatlas2';
+import type { MultiGraph } from 'graphology';
 import { useExpandCollapseGraph } from '../useExpandCollapseGraph';
 import type { SigmaNodeAttributes } from '../useGraphSeed';
 
@@ -1098,10 +1100,14 @@ describe('useExpandCollapseGraph', () => {
       );
       mockNetwork.mockResolvedValue(networkResponse);
 
-      // Filter: only show tagged_with, which should exclude works_at edges
+      // Filter: only show tagged_with, which should exclude works_at edges.
+      // `viewMode` is explicit (Story 61.2): the relation-type filter is a
+      // render-layer LENS and must not be read as the graph's node mode —
+      // otherwise this asserts the tag-mode allowlist below instead of the lens.
       const { result } = renderHook(() =>
         useExpandCollapseGraph({
           seedNodes: seeds,
+          viewMode: 'workRelationships',
           filterOptions: { filterByRelationType: ['tagged_with'] },
         })
       );
@@ -1115,11 +1121,44 @@ describe('useExpandCollapseGraph', () => {
       // No edges should exist since works_at was filtered
       expect(result.current.graph.size).toBe(0);
     });
+
+    it('does not pull non-tagged_with neighbours into Tag mode (Story 61.2)', async () => {
+      const seeds = [makeSeedNode('s1')];
+      mockNetwork.mockResolvedValue(
+        makeNetworkResponse(
+          U('s1'),
+          [
+            { id: 'n1', name: 'Employer Inc' },
+            { id: 'n2', name: 'Some Tag' },
+          ],
+          [
+            { from: U('s1'), to: 'n1', relationType: 'works_at' },
+            { from: U('s1'), to: 'n2', relationType: 'tagged_with' },
+          ]
+        )
+      );
+
+      const { result } = renderHook(() =>
+        useExpandCollapseGraph({
+          seedNodes: seeds,
+          viewMode: 'tagLinked',
+        })
+      );
+
+      await act(async () => {
+        await result.current.handleNodeClick(U('s1'));
+      });
+
+      // Tag mode is contacts + tag hubs joined by `tagged_with` only — an
+      // expansion must not inject the employer as a Company node.
+      expect(result.current.graph.hasNode('n1')).toBe(false);
+      expect(result.current.graph.hasNode('n2')).toBe(true);
+    });
   });
 });
 
-describe('useExpandCollapseGraph — filter mode switch re-layout', () => {
-  it('re-runs layered layout and bumps layoutVersion when switching into tags mode', async () => {
+describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
+  it('bumps layoutVersion and un-hides seeds without overwriting positions', async () => {
     const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
     const { result, rerender } = renderHook(
       (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
@@ -1133,6 +1172,12 @@ describe('useExpandCollapseGraph — filter mode switch re-layout', () => {
     );
 
     const versionBefore = result.current.mirrorState.layoutVersion;
+    // Simulate a settled layout the mode switch must not clobber.
+    act(() => {
+      result.current.graph.setNodeAttribute(U('t1'), 'x', 1234);
+      result.current.graph.setNodeAttribute(U('t1'), 'y', 5678);
+      result.current.graph.setNodeAttribute(U('t1'), 'hidden', true);
+    });
 
     await act(async () => {
       rerender({
@@ -1141,16 +1186,20 @@ describe('useExpandCollapseGraph — filter mode switch re-layout', () => {
       });
     });
 
-    // runLayeredLayout lifts the Tag seed into the top Y-band
-    expect(result.current.graph.getNodeAttribute(U('t1'), 'y')).toBeGreaterThan(
-      0
+    // Positions belong to the seed effect / position cache now — the
+    // mode-switch effect no longer runs a layout of its own.
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'x')).toBe(1234);
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'y')).toBe(5678);
+    // Stale per-mode hidden state is still cleared.
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'hidden')).toBe(
+      false
     );
     expect(result.current.mirrorState.layoutVersion).toBeGreaterThan(
       versionBefore
     );
   });
 
-  it('restores a circular spread when switching back to all/work mode', async () => {
+  it('bumps layoutVersion when switching back to work mode', async () => {
     const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
     const { result, rerender } = renderHook(
       (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
@@ -1172,13 +1221,277 @@ describe('useExpandCollapseGraph — filter mode switch re-layout', () => {
       });
     });
 
-    // Circular spread places every node on radius 40 around (50, 50)
-    const x = result.current.graph.getNodeAttribute(U('t1'), 'x') as number;
-    const y = result.current.graph.getNodeAttribute(U('t1'), 'y') as number;
-    const radiusSq = (x - 50) ** 2 + (y - 50) ** 2;
-    expect(radiusSq).toBeCloseTo(1600, 0);
     expect(result.current.mirrorState.layoutVersion).toBeGreaterThan(
       versionBefore
     );
+  });
+
+  it('takes the explicit viewMode over the relation-type filter', async () => {
+    const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('t1'), U('c1'), 'tagged_with')],
+    });
+
+    const { result } = renderHook(() =>
+      useExpandCollapseGraph({
+        seedNodes: seeds,
+        viewMode: 'tagLinked',
+        // Deliberately contradicts the mode — the classic Network page feeds
+        // this prop from the relation-type checkboxes.
+        filterOptions: { filterByRelationType: ['works_at'] },
+      })
+    );
+
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+
+    // Tag-mode min-connections cascade ran (Contact keeps its tagged_with edge)
+    expect(result.current.graph.getNodeAttribute(U('c1'), 'hidden')).toBe(
+      false
+    );
+    expect(result.current.graph.size).toBe(1);
+  });
+
+  it('keeps works_at in Company mode even when the filter lists tagged_with', async () => {
+    // The classic Network page ships `['works_at','tagged_with']` as its
+    // DEFAULT checkbox state (`useNetworkState`), so the relation-type sniff
+    // resolved every graph that omitted `viewMode` — the focused-entity path —
+    // to `tagLinked`. Because Story 61.2 gates seed edges on the mode
+    // allowlist, that silently deleted every `works_at` edge and Company from
+    // a graph the toggle labelled "Companies". `viewMode` must win.
+    const seeds = [
+      makeSeedNode('c1', 'Contact'),
+      makeSeedNode('co1', 'Company'),
+    ];
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('c1'), U('co1'), 'works_at')],
+    });
+
+    const { result } = renderHook(() =>
+      useExpandCollapseGraph({
+        seedNodes: seeds,
+        viewMode: 'workRelationships',
+        filterOptions: { filterByRelationType: ['works_at', 'tagged_with'] },
+      })
+    );
+
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+
+    expect(result.current.graph.size).toBe(1);
+    expect(result.current.graph.hasNode(U('co1'))).toBe(true);
+    expect(result.current.graph.getNodeAttribute(U('co1'), 'hidden')).toBe(
+      false
+    );
+  });
+});
+
+describe('useExpandCollapseGraph — per-mode position cache (Story 61.2)', () => {
+  let rafSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    // Synchronous rAF so the chunked ForceAtlas2 budget drains inside act().
+    rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        cb(0);
+        return 1;
+      }) as unknown as ReturnType<typeof vi.spyOn>;
+  });
+
+  afterEach(() => {
+    rafSpy.mockRestore();
+  });
+
+  it('restores cached positions on re-entry: no layout runs, layoutSettled still true', async () => {
+    const companySeeds = [makeSeedNode('c1'), makeSeedNode('co1', 'Company')];
+    const tagSeeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1')];
+
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('c1'), U('co1'), 'works_at')],
+    });
+
+    // ForceAtlas2 stand-in that moves every node to a recognisable position.
+    vi.mocked(forceAtlas2.assign).mockImplementation(((graph: MultiGraph) => {
+      graph.forEachNode((id: string) => {
+        graph.setNodeAttribute(id, 'x', 777);
+        graph.setNodeAttribute(id, 'y', 888);
+      });
+    }) as unknown as typeof forceAtlas2.assign);
+
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+        useExpandCollapseGraph(props),
+      {
+        // Annotated (not `as const`): `as const` would narrow the inferred
+        // props type to the initial mode and make `rerender` reject the switch.
+        initialProps: {
+          seedNodes: companySeeds,
+          viewMode: 'workRelationships',
+        } as Parameters<typeof useExpandCollapseGraph>[0],
+      }
+    );
+
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+    expect(result.current.graph.getNodeAttribute(U('c1'), 'x')).toBe(777);
+    expect(forceAtlas2.assign).toHaveBeenCalled();
+
+    // → Tags (new graph identity, different mode)
+    await act(async () => {
+      rerender({ seedNodes: tagSeeds, viewMode: 'tagLinked' as const });
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    // → back to Companies: same seed set, same edge count → cache hit
+    vi.mocked(forceAtlas2.assign).mockClear();
+    await act(async () => {
+      rerender({
+        seedNodes: companySeeds,
+        viewMode: 'workRelationships' as const,
+      });
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    expect(forceAtlas2.assign).not.toHaveBeenCalled();
+    // A fresh MultiGraph starts at the seed position (50, 50) — 777 proves the
+    // cached positions were written back.
+    expect(result.current.graph.getNodeAttribute(U('c1'), 'x')).toBe(777);
+    expect(result.current.graph.getNodeAttribute(U('c1'), 'y')).toBe(888);
+  });
+
+  it('keeps a layoutCacheEnabled:false graph out of the mode cache', async () => {
+    // The focused-entity 2-hop network shares the ACTIVE mode (it must, or it
+    // runs under the other mode's allowlists) but is not that mode's full
+    // seed. The cache holds one entry per mode, so if the focused graph could
+    // write, focusing a contact would evict the full graph's entry and force a
+    // complete re-layout on exit — defeating AC3 on the commonest interaction.
+    const companySeeds = [makeSeedNode('c1'), makeSeedNode('co1', 'Company')];
+    const focusedSeeds = [makeSeedNode('c9'), makeSeedNode('co9', 'Company')];
+
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('c1'), U('co1'), 'works_at')],
+    });
+    vi.mocked(forceAtlas2.assign).mockImplementation(((graph: MultiGraph) => {
+      graph.forEachNode((id: string) => {
+        graph.setNodeAttribute(id, 'x', 777);
+        graph.setNodeAttribute(id, 'y', 888);
+      });
+    }) as unknown as typeof forceAtlas2.assign);
+
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+        useExpandCollapseGraph(props),
+      {
+        initialProps: {
+          seedNodes: companySeeds,
+          viewMode: 'workRelationships',
+          layoutCacheEnabled: true,
+        } as Parameters<typeof useExpandCollapseGraph>[0],
+      }
+    );
+
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    // Focus a contact: same mode, but not cacheable.
+    await act(async () => {
+      rerender({
+        seedNodes: focusedSeeds,
+        viewMode: 'workRelationships' as const,
+        layoutCacheEnabled: false,
+      });
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    // Exit focus: the full graph's entry must have survived the focused pass.
+    vi.mocked(forceAtlas2.assign).mockClear();
+    await act(async () => {
+      rerender({
+        seedNodes: companySeeds,
+        viewMode: 'workRelationships' as const,
+        layoutCacheEnabled: true,
+      });
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    expect(forceAtlas2.assign).not.toHaveBeenCalled();
+    expect(result.current.graph.getNodeAttribute(U('c1'), 'x')).toBe(777);
+  });
+
+  it('bypasses the cache and re-runs layout when the edge count changed', async () => {
+    const companySeeds = [makeSeedNode('c1'), makeSeedNode('co1', 'Company')];
+    const tagSeeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1')];
+
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('c1'), U('co1'), 'works_at')],
+    });
+    vi.mocked(forceAtlas2.assign).mockImplementation(((graph: MultiGraph) => {
+      graph.forEachNode((id: string) => {
+        graph.setNodeAttribute(id, 'x', 777);
+      });
+    }) as unknown as typeof forceAtlas2.assign);
+
+    const { result, rerender } = renderHook(
+      (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+        useExpandCollapseGraph(props),
+      {
+        // Annotated (not `as const`): `as const` would narrow the inferred
+        // props type to the initial mode and make `rerender` reject the switch.
+        initialProps: {
+          seedNodes: companySeeds,
+          viewMode: 'workRelationships',
+        } as Parameters<typeof useExpandCollapseGraph>[0],
+      }
+    );
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    await act(async () => {
+      rerender({ seedNodes: tagSeeds, viewMode: 'tagLinked' as const });
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    // The underlying data changed while Company mode was cached.
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [
+        edgeRow(U('c1'), U('co1'), 'works_at'),
+        edgeRow(U('c1'), U('co1'), 'colleagues'),
+      ],
+    });
+    vi.mocked(forceAtlas2.assign).mockClear();
+
+    await act(async () => {
+      rerender({
+        seedNodes: companySeeds,
+        viewMode: 'workRelationships' as const,
+      });
+    });
+    await waitFor(() =>
+      expect(result.current.mirrorState.layoutSettled).toBe(true)
+    );
+
+    expect(forceAtlas2.assign).toHaveBeenCalled();
   });
 });

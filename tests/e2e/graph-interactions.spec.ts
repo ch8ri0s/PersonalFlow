@@ -8,9 +8,9 @@
  *   (derived from the relation's properties.is_current, not the row flag).
  * - Double-click on a company leaves graph mode and opens the classic
  *   company detail page; the Classic/Graph toggle returns to the graph.
- * - Tag view: tags render above their tagged contacts, untagged contacts and
- *   companies are hidden, and hidden nodes are parked at the origin so they
- *   cannot inflate the camera extent.
+ * - Tag view (Story 61.2): only contacts and tag hubs render, every edge is
+ *   `tagged_with`, hubs are sized by their tagged-contact count, and a
+ *   Tags → Companies → Tags round-trip restores the cached node positions.
  * - Double-click on a tag stays in the graph and opens its detail card
  *   (Tag badge + tagged contacts, no "Open in Classic"); Escape closes it.
  * - Focus camera: clicking a node frames its neighborhood (camera ratio
@@ -190,36 +190,68 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.canvas).toBeVisible();
   });
 
-  test('tag view: tags sit above their tagged contacts; companies and untagged contacts are hidden', async () => {
-    await graph.selectViewMode('tagLinked');
+  test('tag view: contacts + tag hubs only, tagged_with edges only, hubs sized by contact count (Story 61.2)', async () => {
+    await graph.selectGraphNodeMode('tagLinked');
     await graph.waitForVisibleTypeCount('Tag', 2);
-    // Let the layered layout settle after the seed-edge pass.
     await graph.waitForNodeVisible(seed.contact);
+    await graph.waitForStableLayout();
 
     const visible = await graph.getVisibleNodes();
     const tags = visible.filter((n) => n.type === 'Tag');
     const contacts = visible.filter((n) => n.type === 'Contact');
     const companies = visible.filter((n) => n.type === 'Company');
 
-    expect(tags.map((t) => t.label).sort()).toEqual([
-      'Nexus-Lead',
-      'Nexus-VIP',
-    ]);
+    expect(tags.map((t) => t.label).sort((a, b) => a.localeCompare(b))).toEqual(
+      ['Nexus-Lead', 'Nexus-VIP']
+    );
     // Only the tagged contacts are visible — Uma Solo is untagged and hidden.
-    expect(contacts.map((c) => c.label).sort()).toEqual([
-      'Milo Reed',
-      'Nora Vale',
-    ]);
-    // Companies never render in tag mode.
+    expect(
+      contacts.map((c) => c.label).sort((a, b) => a.localeCompare(b))
+    ).toEqual(['Milo Reed', 'Nora Vale']);
+    // Companies are not seeded at all in tag mode any more.
     expect(companies).toHaveLength(0);
+    expect(await graph.getNodeAttrs(seed.currentCo)).toBeNull();
 
-    // Tags band strictly above the contacts band (Sigma Y-up).
-    const minTagY = Math.min(...tags.map((t) => t.y));
-    const maxContactY = Math.max(...contacts.map((c) => c.y));
-    expect(minTagY).toBeGreaterThan(maxContactY);
+    // Every rendered edge is tagged_with — no works_at, no contact↔contact.
+    expect(await graph.getVisibleEdgeTypes()).toEqual(['tagged_with']);
 
-    // No hidden node stranded away from the origin (camera-extent guarantee).
-    expect(await graph.getStrandedHiddenNodes()).toEqual([]);
+    // Hubs sized by √(contact count): Nexus-VIP has 2 tagged contacts,
+    // Nexus-Lead has 1.
+    const vipSize = (await graph.getNodeAttrs(seed.tagVip))?.size as number;
+    const leadSize = (await graph.getNodeAttrs(seed.tagLead))?.size as number;
+    expect(vipSize).toBeGreaterThan(leadSize);
+  });
+
+  test('mode round-trip restores the cached positions instead of re-laying out (Story 61.2)', async () => {
+    await graph.selectGraphNodeMode('tagLinked');
+    await graph.waitForVisibleTypeCount('Tag', 2);
+    await graph.waitForNodeVisible(seed.contact);
+    await graph.waitForStableLayout();
+
+    const sample = async () => {
+      const vip = await graph.getNodeAttrs(seed.tagVip);
+      const contact = await graph.getNodeAttrs(seed.contact);
+      return {
+        vip: { x: vip?.x, y: vip?.y },
+        contact: { x: contact?.x, y: contact?.y },
+      };
+    };
+    const before = await sample();
+    // `getNodeAttrs` returns null for an absent node, and `vip?.x` would then
+    // make both samples `{x: undefined, y: undefined}` — an assertion that
+    // passes without ever reading a coordinate. Pin them down first.
+    expect(typeof before.vip.x).toBe('number');
+    expect(typeof before.contact.x).toBe('number');
+
+    // Companies → and back to Tags with no intervening data change.
+    await graph.selectGraphNodeMode('workRelationships');
+    await graph.waitForSeedEdges(seed.currentCo);
+    await graph.selectGraphNodeMode('tagLinked');
+    await graph.waitForVisibleTypeCount('Tag', 2);
+    await graph.waitForNodeVisible(seed.contact);
+    await graph.waitForStableLayout();
+
+    expect(await sample()).toEqual(before);
   });
 
   test('double-click on a tag stays in the graph and opens its detail card; Escape closes it', async () => {

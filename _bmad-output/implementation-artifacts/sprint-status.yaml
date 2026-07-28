@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-28 # Epic 61: Story 61.1 done (PR #699 merged). Story 61.3 (focus-driven camera) implemented via bmad-loop, manually verified + committed after the dev session timed out before self-committing. Story 61.2 attempt deferred with no changes (safe retry).
+last_updated: 2026-07-28 # Epic 61: Story 61.1 done (PR #699 merged). Stories 61.3 and 61.2 implemented via bmad-loop/bmad-dev-auto and committed on feature/epic-61-two-mode-network-graph; both still owe an e2e run before merge.
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -570,7 +570,7 @@ development_status:
   # Epic 61: Network Graph Redesign — Two Focused Modes + Focus-Driven Camera (6 stories)
   epic-61: in-progress
   61-1-company-graph-fully-loaded-and-frozen: done # PR #699 merged to dev
-  61-2-tag-mode-mode-toggle-and-persistence: backlog # bmad-loop attempt deferred (dev session timeout) — no changes made, safe to retry
+  61-2-tag-mode-mode-toggle-and-persistence: done # implemented via bmad-dev-auto (spec-61-2-…), then a follow-up review pass (39a6011fd): typecheck/lint clean, 4102 unit tests green, 10 + 9 review findings patched, 0 intent gaps / 0 spec defects; e2e updated but not executed — run test:e2e before merge
   61-3-focus-driven-camera: review # implemented via bmad-loop (spec-61-3-focus-driven-camera.md); dev session hit session_timeout_min before self-committing — manually verified (typecheck/lint/2125 tests/circular imports clean) and committed; automated review pass still owed before merge
   61-4-focus-from-anywhere: backlog
   61-5-declutter-and-disclosure: backlog

@@ -425,4 +425,35 @@ describe('computeForceAtlas2IterationBudget', () => {
     expect(computeForceAtlas2IterationBudget(2000)).toBe(50);
     expect(computeForceAtlas2IterationBudget(10)).toBe(50);
   });
+
+  it('gives Tag mode a longer budget than Company mode (Story 61.2)', () => {
+    expect(computeForceAtlas2IterationBudget(10, 'tagLinked')).toBeGreaterThan(
+      computeForceAtlas2IterationBudget(10, 'workRelationships')
+    );
+    expect(
+      computeForceAtlas2IterationBudget(5000, 'tagLinked')
+    ).toBeGreaterThan(
+      computeForceAtlas2IterationBudget(5000, 'workRelationships')
+    );
+  });
+});
+
+// ── Per-mode ForceAtlas2 tuning (Story 61.2) ─────────────────────────────────
+
+describe('buildForceAtlas2Settings — per-mode tuning', () => {
+  it('defaults to Company-mode tuning when no mode is given', () => {
+    expect(buildForceAtlas2Settings(100)).toEqual(
+      buildForceAtlas2Settings(100, 'workRelationships')
+    );
+  });
+
+  it('pulls tag hubs harder and spreads their spokes wider', () => {
+    const company = buildForceAtlas2Settings(1000, 'workRelationships');
+    const tag = buildForceAtlas2Settings(1000, 'tagLinked');
+    expect(tag.gravity).toBeGreaterThan(company.gravity);
+    expect(tag.scalingRatio).toBeGreaterThan(company.scalingRatio);
+    // Structural settings stay shared across both modes.
+    expect(tag.linLogMode).toBe(company.linLogMode);
+    expect(tag.barnesHutOptimize).toBe(company.barnesHutOptimize);
+  });
 });

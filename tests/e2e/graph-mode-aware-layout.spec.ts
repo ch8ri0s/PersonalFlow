@@ -7,10 +7,11 @@
  *   ALL/WORK mode: Force layout with company mass multiplier
  *     - Companies appear larger and more central
  *     - Contacts cluster around their companies
- *   TAGS mode: Layered Y-positioning by entity type
- *     - Tags at top (highest Y)
- *     - Contacts in middle
- *     - Companies at bottom (lowest Y)
+ *   TAGS mode (Story 61.2): a contact↔tag-hub graph laid out by ForceAtlas2
+ *     - Only Tag and Contact nodes are seeded — Companies are absent entirely
+ *     - Tag hubs are sized by √(contact count)
+ *     - The old layered Y-band layout (Tags top / Contacts middle / Companies
+ *       bottom) is retired, so entity type no longer implies a Y ordering
  *
  * Uses graphology node positions (read via page.evaluate) to verify
  * layout properties without relying on pixel-level screenshot matching.
@@ -293,7 +294,7 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     }
   });
 
-  test('TAGS mode: layered Y-positioning (Tags top, Contacts below, Companies hidden)', async ({
+  test('TAGS mode: contacts and tag hubs only, no companies (Story 61.2)', async ({
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
@@ -303,19 +304,23 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
 
     const tags = visibleNodes.filter((n) => n.entityType === 'Tag');
     const contacts = visibleNodes.filter((n) => n.entityType === 'Contact');
-    const companies = visibleNodes.filter((n) => n.entityType === 'Company');
 
     // Seeded data guarantees tags and tagged contacts exist — no silent skip.
     expect(tags.length).toBeGreaterThanOrEqual(2);
     expect(contacts.length).toBeGreaterThanOrEqual(3);
-    // Companies are always hidden in tag mode (camera-extent fix).
-    expect(companies).toHaveLength(0);
 
-    const avgTagY = tags.reduce((sum, n) => sum + n.y, 0) / tags.length;
-    const avgContactY =
-      contacts.reduce((sum, n) => sum + n.y, 0) / contacts.length;
+    // Companies are no longer part of the tag topology at all — Story 61.2
+    // stopped seeding them, so this is now an absence, not a hidden-node check.
+    const entityTypes = new Set(visibleNodes.map((n) => n.entityType));
+    expect([...entityTypes].sort((a, b) => a.localeCompare(b))).toEqual([
+      'Contact',
+      'Tag',
+    ]);
 
-    expect(avgTagY).toBeGreaterThan(avgContactY);
+    // NOTE: the former `avgTagY > avgContactY` assertion is deliberately gone.
+    // It held only because tag mode ran `runLayeredLayout` (fixed Y-bands per
+    // entity type); ForceAtlas2 gives no such ordering guarantee, so keeping
+    // the assertion would make this test a coin flip.
   });
 
   test('TAGS mode: entities within same type are horizontally spread', async ({

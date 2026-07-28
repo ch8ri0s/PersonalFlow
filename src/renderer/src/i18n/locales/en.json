@@ -3175,7 +3175,12 @@
       "hideLabels": "Hide labels",
       "showLabels": "Show labels",
       "hidePastEmployment": "Hide past employment",
-      "showPastEmployment": "Show past employment"
+      "showPastEmployment": "Show past employment",
+      "mode": {
+        "label": "Graph mode",
+        "companies": "Companies",
+        "tags": "Tags"
+      }
     },
     "warning": {
       "largeGraph": "Large graph — performance may vary"

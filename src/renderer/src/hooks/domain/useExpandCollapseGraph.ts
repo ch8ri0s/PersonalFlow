@@ -24,9 +24,7 @@ import {
   countVisibleNodes,
   applyMinConnectionsFilter,
   collectExpandedNodeIds,
-  runLayeredLayout,
   runForceLayoutOnVisibleNodes,
-  runForceLayoutOnVisibleNodesChunked,
   detectCommunities,
   markBridges,
   applyDegreeSizing,
@@ -34,14 +32,21 @@ import {
   resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
 import { relationDirectClient } from '../../ipc/clients';
-import { useTagLayoutResize } from './useTagLayoutResize';
 import {
   type RelationRow,
   UUID_RE,
   fetchSeedRelations,
+  makeModeNeighborFilter,
   mergeSeedEdges,
   updateHiddenNeighborCounts,
 } from './useExpandCollapseGraph.seedEdges';
+import {
+  type GraphNodeMode,
+  computeSeedSignature,
+  createGraphPositionCache,
+  refreshCachedPositions,
+} from './useExpandCollapseGraph.positionCache';
+import { layoutOrRestoreSeedPositions } from './useExpandCollapseGraph.seedLayout';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -53,64 +58,30 @@ export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
 const MAX_NEIGHBORS = 20;
 
 /**
- * Run the seed layout for the active mode (Story 61.1) — layered Y-bands for
- * Tag mode (synchronous), chunked ForceAtlas2 otherwise — and call
- * `onSettled` once positions are final. Extracted from `populateSeedEdges` to
- * keep its cognitive complexity within the project's ESLint budget.
+ * Resolve the active graph node mode. The explicit `viewMode` option is
+ * authoritative (Story 61.2 — `uiStore.graphViewMode` is the single source).
+ *
+ * The relation-type sniff below only covers callers that pass neither a mode
+ * nor a filter — today that is just the focused-entity path
+ * (`centerEntityId`), which is deliberately not mode-scoped and therefore
+ * always resolves to the default. It is kept as defence for future callers,
+ * not because any live path depends on it.
  */
-function runSeedLayoutForMode(
-  graph: MultiGraph,
-  options: {
-    isTagMode: boolean;
-    onFrame: () => void;
-    onSettled: () => void;
-  }
-): { cancel: () => void } | null {
-  const { isTagMode, onFrame, onSettled } = options;
-
-  if (isTagMode) {
-    // Tag mode: layered layout (Y-bands) instead of force — deterministic,
-    // no chunking needed.
-    try {
-      runLayeredLayout(graph);
-    } catch (err) {
-      logger.error(
-        'useExpandCollapseGraph: initial tag layered layout failed',
-        {
-          error: err instanceof Error ? err.message : String(err),
-        }
-      );
-    }
-    onSettled();
-    return null;
-  }
-
-  if (graph.size === 0) {
-    onSettled();
-    return null;
-  }
-
-  // Company/All/Work modes: run ForceAtlas2 chunked across animation frames
-  // (Story 61.1, AC7) — visible-nodes-only, but spread over frames so the
-  // canvas paints seeded positions first instead of blocking the main thread
-  // for the whole iteration budget.
-  try {
-    return runForceLayoutOnVisibleNodesChunked(graph, {
-      onFrame,
-      onComplete: () => {
-        logger.debug(
-          `ForceAtlas2 seed layout on visible nodes (${countVisibleNodes(graph)} of ${graph.order} total)`
-        );
-        onSettled();
-      },
-    });
-  } catch (err) {
-    logger.error('useExpandCollapseGraph: ForceAtlas2 seed layout failed', {
-      error: err instanceof Error ? err.message : String(err),
-    });
-    onSettled();
-    return null;
-  }
+function resolveGraphNodeMode(
+  viewMode: GraphNodeMode | undefined,
+  filterByRelationType: string[] | undefined
+): GraphNodeMode {
+  if (viewMode) return viewMode;
+  // Legacy fallback for callers that predate the explicit `viewMode` prop
+  // (direct hook tests). `KnowledgeGraphView` always supplies the mode now,
+  // INCLUDING on the focused-entity path: the classic Network page seeds its
+  // relation checkboxes with `['works_at','tagged_with']`, so deriving the mode
+  // from them resolved every focused ego-network to `tagLinked` by default —
+  // which, since Story 61.2 added the mode allowlists, silently stripped every
+  // `works_at` edge and Company from a graph the toggle labelled "Companies".
+  return filterByRelationType?.includes('tagged_with') === true
+    ? 'tagLinked'
+    : 'workRelationships';
 }
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -151,6 +122,18 @@ export interface UseExpandCollapseGraphOptions {
   filterOptions?: GraphFilterOptions;
   /** Minimum seed-to-seed connections required to show a node in seed view (0/1/2) */
   minSeedConnections?: number;
+  /**
+   * Active graph node mode (Story 61.2). Authoritative when given; only direct
+   * hook callers omit it, falling back to the relation-type sniff.
+   */
+  viewMode?: GraphNodeMode;
+  /**
+   * Whether this graph may use the per-mode position cache (Story 61.2).
+   * The cache holds ONE entry per mode, so a graph that is not the mode's full
+   * seed — the focused-entity 2-hop network — must not write to it. Defaults to
+   * "cacheable when a mode was supplied" for callers that don't set it.
+   */
+  layoutCacheEnabled?: boolean;
 }
 
 export interface UseExpandCollapseGraphReturn {
@@ -171,6 +154,8 @@ export function useExpandCollapseGraph({
   seedNodes,
   filterOptions,
   minSeedConnections = DEFAULT_MIN_SEED_CONNECTIONS,
+  viewMode,
+  layoutCacheEnabled,
 }: UseExpandCollapseGraphOptions): UseExpandCollapseGraphReturn {
   // Stable graph instance — recreated only when seedNodes identity changes.
   // Reset community fingerprint so detectCommunities re-runs on the new graph.
@@ -300,56 +285,84 @@ export function useExpandCollapseGraph({
     syncMirror();
   }, [showOnlyCurrentEmployment, syncMirror]);
 
-  // ── Mode-Switch Layout Re-run ──────────────────────────────────────────────
-  // When the filter mode switches between Tags and All/Work, re-run layout
-  // so the graph reorganises without losing expansion state.
-  const isTagsMode =
-    filterOptions?.filterByRelationType?.includes('tagged_with') ?? false;
+  // ── Active mode (Story 61.2) ───────────────────────────────────────────────
+  // Assigned during render (like prevGraphRef below) so every effect and async
+  // callback in this hook reads the mode of the commit that scheduled it.
+  const graphNodeMode = resolveGraphNodeMode(
+    viewMode,
+    filterOptions?.filterByRelationType
+  );
+  const graphNodeModeRef = useRef(graphNodeMode);
+  graphNodeModeRef.current = graphNodeMode;
+  const isTagsMode = graphNodeMode === 'tagLinked';
+
+  /** Per-mode frozen positions. Lives on the hook, NOT on `graph` — the graph
+   * is rebuilt from scratch on every mode switch (see the `useMemo` above). */
+  const positionCacheRef = useRef(createGraphPositionCache());
+  /** The cache holds ONE entry per mode, so only mode-scoped seeds may use it.
+   * The focused-entity path (`centerEntityId`) seeds a small curated 2-hop
+   * network under the SAME mode as the full graph — caching it would evict the
+   * full graph's entry and force a full re-layout on exit-focus, defeating AC3
+   * on the most common interaction. It is gated by its own flag rather than by
+   * "no mode supplied": the mode must stay authoritative there too, or the
+   * focused graph silently runs under the other mode's allowlists. */
+  const resolvedCacheable = layoutCacheEnabled ?? viewMode !== undefined;
+  const cacheableRef = useRef(resolvedCacheable);
+  cacheableRef.current = resolvedCacheable;
+  /** Set by `finishSeedPopulation`; consumed by the min-connections re-apply
+   * effect so it never immediately undoes a fresh (or restored) seed layout. */
+  const skipReapplyLayoutRef = useRef(false);
+  /** The mode `graph` was actually seeded under. A mode switch changes
+   * `graphNodeMode` immediately but re-seeds asynchronously, so for a few
+   * commits the two disagree — see the guard in the min-connections effect. */
+  const seededModeRef = useRef<GraphNodeMode | null>(null);
+  /** Seed-signature INPUTS of the current graph (id-set + merged edge count),
+   * kept instead of the finished string so later re-layouts can re-key on the
+   * live min-connections threshold. Refreshing under the seed-time signature
+   * would file positions laid out for threshold B under the key for threshold
+   * A — which then reads as a hit once A is selected again. */
+  const seedSignatureBaseRef = useRef<{
+    ids: string[];
+    edgeCount: number;
+  } | null>(null);
+  /** Cache key for the current graph at `threshold`, or `null` before seeding. */
+  const seedSignatureFor = useCallback((threshold: number): string | null => {
+    const base = seedSignatureBaseRef.current;
+    return base
+      ? computeSeedSignature(base.ids, base.edgeCount, threshold)
+      : null;
+  }, []);
+  /** Threshold the re-apply effect last ran under. The effect also fires on
+   * mode and graph changes, and only a genuine threshold change justifies the
+   * synchronous ForceAtlas2 pass below. */
+  const prevMinSeedConnectionsRef = useRef(minSeedConnections);
+
+  // ── Mode-Switch Cleanup ────────────────────────────────────────────────────
+  // A mode switch re-seeds the graph (useGraphSeed refetches on viewMode
+  // change → new seedNodes → new MultiGraph → the seed effect below lays out
+  // or restores from cache). So this effect no longer runs a layout of its
+  // own: the circle/layered overwrite it used to do was the first of the two
+  // layouts every mode switch ran, and it would clobber restored positions.
+  // It only clears stale per-mode hidden state and bumps the layout version.
   const prevIsTagsModeRef = useRef(isTagsMode);
   useEffect(() => {
     const wasTagsMode = prevIsTagsModeRef.current;
     prevIsTagsModeRef.current = isTagsMode;
-    // Only re-layout on actual mode change (not on initial mount)
+    // Only act on an actual mode change (not on initial mount)
     if (wasTagsMode === isTagsMode) return;
     if (graph.order === 0) return;
 
-    // Un-hide all seed nodes on every mode switch — stale hidden state from the
-    // previous mode must be cleared before re-layout or re-filter runs.
-    graph.forEachNode((id, attrs) => {
-      if (attrs.isSeed) {
-        graph.setNodeAttribute(id, 'hidden', false);
-      }
-    });
-
-    if (isTagsMode) {
-      try {
-        runLayeredLayout(graph);
-      } catch (err) {
-        logger.error(
-          'useExpandCollapseGraph: mode-switch layered layout failed',
-          {
-            error: err instanceof Error ? err.message : String(err),
-          }
-        );
-      }
-    } else {
-      // Switching back to all/work mode — restore a circular spread instantly.
-      const nodeIds: string[] = [];
-      graph.forEachNode((id) => nodeIds.push(id));
-      const total = Math.max(nodeIds.length, 1);
-      nodeIds.forEach((id, i) => {
-        const angle = (2 * Math.PI * i) / total;
-        graph.setNodeAttribute(id, 'x', 50 + 40 * Math.cos(angle));
-        graph.setNodeAttribute(id, 'y', 50 + 40 * Math.sin(angle));
-      });
-    }
+    // NOTE: no un-hide here. It used to clear stale per-mode hidden state so
+    // the min-connections effect could re-filter, but that effect now waits for
+    // the re-seed (`seededModeRef` guard) — leaving nobody to re-hide. Un-hiding
+    // would flash every previously-hidden node of the OUTGOING mode's graph for
+    // the whole duration of the re-seed fetch. The incoming graph is a fresh
+    // `MultiGraph` that gets filtered from scratch, so there is no stale state
+    // to clear; and if the re-seed never lands, the outgoing graph's own hidden
+    // state is still the one that matches its own data.
     detectCommunities(graph);
     syncMirror(undefined, undefined, true);
   }, [isTagsMode, graph, syncMirror]);
-
-  // Resize-responsive tag layout: refit the layered bands to the new
-  // viewport aspect when the window resizes (see useTagLayoutResize).
-  useTagLayoutResize(graph, filterOptionsRef, syncMirror);
 
   // ── Seed Edge Population ───────────────────────────────────────────────────
   // Fetch all relations for seed nodes in a single batch call, then add only
@@ -384,7 +397,7 @@ export function useExpandCollapseGraph({
         mergedMap = await fetchSeedRelations(validSeedIds, () => cancelled);
         if (cancelled) return;
 
-        mergeSeedEdges(graph, mergedMap, seedIdSet);
+        mergeSeedEdges(graph, mergedMap, seedIdSet, graphNodeModeRef.current);
       } catch (err) {
         logger.error('useExpandCollapseGraph: seed edge population failed', {
           error: err instanceof Error ? err.message : String(err),
@@ -393,16 +406,13 @@ export function useExpandCollapseGraph({
 
       if (cancelled) return;
 
-      const isTagMode =
-        filterOptionsRef.current?.filterByRelationType?.includes(
-          'tagged_with'
-        ) === true;
+      const mode = graphNodeModeRef.current;
 
       applyMinConnectionsFilter(
         graph,
         seedIdSet,
         minSeedConnections,
-        isTagMode,
+        mode === 'tagLinked',
         filterOptionsRef.current?.filterByRelationType
       );
 
@@ -423,13 +433,36 @@ export function useExpandCollapseGraph({
         // effect that triggers on the resulting mirrorState.seedEdgesLoaded
         // sees seedEdgesLoadedRef.current = true immediately.
         seedEdgesLoadedRef.current = true;
+        // The min-connections re-apply effect fires on the state change below;
+        // it must not re-run ForceAtlas2 over the layout that just settled.
+        skipReapplyLayoutRef.current = true;
+        seededModeRef.current = mode;
         // layoutSettled=true is the focus queue's drain signal (Story 61.3):
         // positions are final from here until an explicit re-layout trigger.
         syncMirror(undefined, true, true, true);
       };
 
-      chunkedLayoutHandle = runSeedLayoutForMode(graph, {
-        isTagMode,
+      // Per-mode position cache (Story 61.2). The signature covers the seed
+      // id-set, the merged edge count AND the min-connections threshold, so a
+      // relation added between two already-seeded nodes invalidates the entry
+      // (sizing is edge-derived), and so does a threshold changed while a
+      // different mode was on screen (the layout is computed for the visible
+      // set, which the threshold decides).
+      seedSignatureBaseRef.current = {
+        ids: seedNodeIds,
+        edgeCount: graph.size,
+      };
+      const seedSignature = computeSeedSignature(
+        seedNodeIds,
+        graph.size,
+        minSeedConnections
+      );
+
+      chunkedLayoutHandle = layoutOrRestoreSeedPositions(graph, {
+        cache: positionCacheRef.current,
+        cacheable: cacheableRef.current,
+        mode,
+        signature: seedSignature,
         onFrame: () => {
           // Keep the canvas live while layout is still settling.
           if (!cancelled) syncMirror();
@@ -459,6 +492,35 @@ export function useExpandCollapseGraph({
   useEffect(() => {
     if (!seedEdgesLoadedRef.current) return;
 
+    // The mode changed but the re-seed has not landed yet: `useGraphSeed`
+    // refetches asynchronously, so `graph` is still the OUTGOING mode's graph
+    // while `graphNodeMode` is already the incoming one. Filtering that graph
+    // under the incoming mode's rules can hide every node (a tag graph has no
+    // `works_at` edges), and the synchronous ForceAtlas2 pass below would burn
+    // the main thread on a graph that is about to be replaced. Wait for the
+    // re-seed — it lays out or restores from cache on its own.
+    if (seededModeRef.current !== graphNodeModeRef.current) return;
+
+    // The seed effect flips `seedEdgesLoaded` immediately after its layout
+    // settles (or after cached positions were restored), which fires this
+    // effect. Re-running ForceAtlas2 there would undo that layout — and on a
+    // cache hit it would move nodes away from the very positions that were
+    // cached, so returning to the mode would restore a layout the user never
+    // saw. Skip the layout for that one run; a later `minSeedConnections`
+    // change still re-lays out normally (Story 61.2, AC3).
+    const skipLayout = skipReapplyLayoutRef.current;
+    skipReapplyLayoutRef.current = false;
+
+    // This effect also fires on mode and graph changes, not just threshold
+    // ones. Toggling A→B→A before the re-seed lands passes the guard above
+    // (the on-screen graph IS mode A again) and would otherwise burn a
+    // synchronous ForceAtlas2 pass on the main thread AND overwrite mode A's
+    // frozen cached positions with a fresh layout the user never asked for.
+    // Only a genuine threshold change earns a re-layout.
+    const minConnectionsChanged =
+      prevMinSeedConnectionsRef.current !== minSeedConnections;
+    prevMinSeedConnectionsRef.current = minSeedConnections;
+
     const seedIdSet = new Set<string>();
     // First un-hide all seed nodes, then re-apply the filter fresh
     graph.forEachNode((id, attrs) => {
@@ -468,33 +530,39 @@ export function useExpandCollapseGraph({
       }
     });
 
-    const isTagModeForFilter =
-      filterOptionsRef.current?.filterByRelationType?.includes(
-        'tagged_with'
-      ) === true;
+    const mode = graphNodeModeRef.current;
     applyMinConnectionsFilter(
       graph,
       seedIdSet,
       minSeedConnections,
-      isTagModeForFilter,
+      mode === 'tagLinked',
       filterOptionsRef.current?.filterByRelationType
     );
 
-    if (isTagModeForFilter) {
-      runLayeredLayout(graph);
-      syncMirror(undefined, undefined, true);
-    } else {
+    if (!skipLayout && minConnectionsChanged) {
       // Re-run ForceAtlas2 on visible nodes so the layout adapts to the
       // new set of visible nodes (hidden nodes no longer occupy space).
       try {
-        runForceLayoutOnVisibleNodes(graph);
+        runForceLayoutOnVisibleNodes(graph, mode);
       } catch (err) {
         logger.error('useExpandCollapseGraph: ForceAtlas2 re-layout failed', {
           error: err instanceof Error ? err.message : String(err),
         });
       }
-      syncMirror(undefined, undefined, true);
+      // This re-layout is now what the user sees — keep the cache honest.
+      if (cacheableRef.current) {
+        refreshCachedPositions(
+          positionCacheRef.current,
+          mode,
+          seedSignatureFor(minSeedConnections),
+          graph
+        );
+      }
     }
+    // Visibility just changed, and tag-hub radius counts only VISIBLE tagged
+    // contacts — without this the hubs keep the previous threshold's counts.
+    applyDegreeSizing(graph);
+    syncMirror(undefined, undefined, true);
     // mirrorState.seedEdgesLoaded is the React-state trigger for this effect.
     // seedEdgesLoadedRef.current is the synchronous gate (read inside effect body).
     // isTagsMode is included so this re-fires on mode switch (stale hidden state is cleared above).
@@ -504,6 +572,7 @@ export function useExpandCollapseGraph({
     mirrorState.seedEdgesLoaded,
     syncMirror,
     isTagsMode,
+    seedSignatureFor,
   ]);
 
   /** Clear dimming on all visible nodes. */
@@ -564,7 +633,10 @@ export function useExpandCollapseGraph({
         graph.forEachNode((id) => {
           graph.setNodeAttribute(id, 'fixed', existingNodeIds.has(id));
         });
-        runForceLayoutOnVisibleNodes(graph);
+        // Mode-aware like every other layout call site (Story 61.2) — without
+        // it an expansion in Tag mode relaxes the tag tuning back to Company
+        // physics for the whole visible graph.
+        runForceLayoutOnVisibleNodes(graph, graphNodeModeRef.current);
         // Unpin all nodes after layout
         graph.forEachNode((id) => {
           graph.removeNodeAttribute(id, 'fixed');
@@ -639,8 +711,17 @@ export function useExpandCollapseGraph({
         }
 
         // Exclude the expanded node itself from neighbors
+        // Story 61.2: an expansion must not inject nodes the active mode does
+        // not render (in Tag mode, a contact's employer).
+        const { allowedRelations, isAllowedNeighbor } = makeModeNeighborFilter(
+          graphNodeModeRef.current,
+          network.edges,
+          nodeId
+        );
         const neighborNodes = network.nodes.filter(
-          (n) => n.entity.id !== nodeId
+          (n) =>
+            n.entity.id !== nodeId &&
+            isAllowedNeighbor(n.entity.id, n.entity.type)
         );
         neighborNodes.sort(
           (a, b) =>
@@ -706,8 +787,9 @@ export function useExpandCollapseGraph({
         );
         const relevantEdges = network.edges.filter(
           (e) =>
-            (e.from === nodeId && cappedNeighborIds.has(e.to)) ||
-            (e.to === nodeId && cappedNeighborIds.has(e.from))
+            (!allowedRelations || allowedRelations.includes(e.relationType)) &&
+            ((e.from === nodeId && cappedNeighborIds.has(e.to)) ||
+              (e.to === nodeId && cappedNeighborIds.has(e.from)))
         );
 
         // Convert to GraphEdge format for filtering
@@ -875,36 +957,36 @@ export function useExpandCollapseGraph({
     });
 
     // Rerun layout on seed nodes — mode-aware
-    const isTagsModeReset =
-      filterOptionsRef.current?.filterByRelationType?.includes('tagged_with') ??
-      false;
+    const modeForReset = graphNodeModeRef.current;
 
     // Re-apply min-connections filter after reset (mirrors populateSeedEdges logic)
     applyMinConnectionsFilter(
       graph,
       seedIdSetForReset,
       minSeedConnections,
-      isTagsModeReset,
+      modeForReset === 'tagLinked',
       filterOptionsRef.current?.filterByRelationType
     );
 
-    if (isTagsModeReset) {
-      try {
-        runLayeredLayout(graph);
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: seed layered layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    } else {
-      // All/Work mode — run ForceAtlas2 on visible nodes only
-      try {
-        runForceLayoutOnVisibleNodes(graph);
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: seed layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+    // Both modes run ForceAtlas2 on visible nodes only (Story 61.2 — Tag mode
+    // no longer has a layered-band layout to fall back to).
+    try {
+      runForceLayoutOnVisibleNodes(graph, modeForReset);
+    } catch (err) {
+      logger.error('useExpandCollapseGraph: seed layout failed', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
+    // Reset produced the positions the user now sees — make the cache agree,
+    // or a mode round-trip would restore the pre-reset layout.
+    if (cacheableRef.current) {
+      refreshCachedPositions(
+        positionCacheRef.current,
+        modeForReset,
+        seedSignatureFor(minSeedConnections),
+        graph
+      );
     }
 
     detectCommunities(graph);
@@ -915,7 +997,7 @@ export function useExpandCollapseGraph({
     setLastExpansion(null);
 
     syncMirror(null);
-  }, [graph, syncMirror, minSeedConnections]);
+  }, [graph, syncMirror, minSeedConnections, seedSignatureFor]);
 
   return {
     graph,

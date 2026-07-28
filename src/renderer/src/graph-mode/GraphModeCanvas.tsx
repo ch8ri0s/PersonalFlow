@@ -19,8 +19,9 @@ const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
 /** Map graphViewMode to the relation types to filter by (empty = no filter) */
 const VIEW_MODE_RELATIONS: Partial<Record<GraphViewMode, string[]>> = {
   workRelationships: ['works_at'],
-  // Tag mode shows full 3-band layout: tagged_with (Tag→Contact) + works_at (Contact→Company)
-  tagLinked: ['tagged_with', 'works_at'],
+  // Tag mode is a contact↔tag-hub graph only (Story 61.2) — `works_at` no
+  // longer belongs to it, and Companies are not seeded at all.
+  tagLinked: ['tagged_with'],
 };
 
 export const GraphModeCanvas: React.FC = () => {

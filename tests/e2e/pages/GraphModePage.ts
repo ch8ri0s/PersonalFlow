@@ -119,6 +119,49 @@ export class GraphModePage extends BasePage {
       .click();
   }
 
+  /**
+   * Pick the graph node mode with the segmented Companies|Tags toggle
+   * (Story 61.2). Writes the same store field as `selectViewMode`.
+   */
+  async selectGraphNodeMode(
+    mode: 'workRelationships' | 'tagLinked'
+  ): Promise<void> {
+    const testId =
+      mode === 'tagLinked'
+        ? 'graph-mode-toggle-tags'
+        : 'graph-mode-toggle-companies';
+    const option = this.page.locator(`[data-testid="${testId}"]`);
+    await option.waitFor({ state: 'visible' });
+    await option.click();
+    // Confirm the click landed. Without this a missed click surfaces later as
+    // an unrelated timeout in whatever assertion follows.
+    await expect(option).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  /** Distinct relation types of every edge whose endpoints are both visible. */
+  async getVisibleEdgeTypes(): Promise<string[]> {
+    return this.page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const graph = (window as any).__pfGraph;
+      const types = new Set<string>();
+      if (!graph) return [] as string[];
+      graph.forEachEdge(
+        (
+          _edge: string,
+          attrs: Record<string, unknown>,
+          src: string,
+          tgt: string
+        ) => {
+          if (attrs.hidden) return;
+          if (graph.getNodeAttribute(src, 'hidden')) return;
+          if (graph.getNodeAttribute(tgt, 'hidden')) return;
+          types.add(String(attrs.relationType));
+        }
+      );
+      return [...types].sort((a, b) => a.localeCompare(b));
+    });
+  }
+
   /** Read one node's graphology attributes (null when the node is absent). */
   async getNodeAttrs(nodeId: string): Promise<Record<string, unknown> | null> {
     return this.page.evaluate((id) => {

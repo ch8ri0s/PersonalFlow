@@ -3175,7 +3175,12 @@
       "hideLabels": "Masquer les étiquettes",
       "showLabels": "Afficher les étiquettes",
       "hidePastEmployment": "Masquer les emplois passés",
-      "showPastEmployment": "Afficher les emplois passés"
+      "showPastEmployment": "Afficher les emplois passés",
+      "mode": {
+        "label": "Mode du graphe",
+        "companies": "Entreprises",
+        "tags": "Étiquettes"
+      }
     },
     "warning": {
       "largeGraph": "Graphe large — les performances peuvent varier"

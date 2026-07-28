@@ -21,6 +21,7 @@ import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGrap
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
 import { useTranslation } from '../../hooks';
 import type { SigmaNodeAttributes } from '../../hooks/domain/useGraphSeed';
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import type { GraphData, GraphOptions } from './types';
 import type {
   GraphFilterOptions,
@@ -92,6 +93,12 @@ interface SigmaGraphCanvasProps {
   options: GraphOptions;
   seedNodes?: SigmaNodeAttributes[];
   filterOptions?: GraphFilterOptions;
+  /** Active graph node mode (Story 61.2) — authoritative over `filterOptions`. */
+  viewMode?: GraphNodeMode;
+  /** Whether this graph may use the per-mode position cache (Story 61.2).
+   * False for the focused-entity 2-hop network, which shares the mode but is
+   * not the mode's full seed. */
+  layoutCacheEnabled?: boolean;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
   /** Empty-canvas click — clears focus/selection in the parent (Story 61.3). */
@@ -172,6 +179,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   options: _options,
   seedNodes,
   filterOptions,
+  viewMode,
+  layoutCacheEnabled,
   onNodeClick,
   onNodeDoubleClick,
   onPaneClick,
@@ -223,6 +232,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     seedNodes: stableSeedNodes,
     filterOptions,
     minSeedConnections,
+    viewMode,
+    layoutCacheEnabled,
   });
 
   // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues

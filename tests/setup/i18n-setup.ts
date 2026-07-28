@@ -1016,6 +1016,11 @@ i18n.use(initReactI18next).init({
             resetToSeed: 'Reset to seed view',
             hidePastEmployment: 'Hide past employment',
             showPastEmployment: 'Show past employment',
+            mode: {
+              label: 'Graph mode',
+              companies: 'Companies',
+              tags: 'Tags',
+            },
           },
           warning: {
             largeGraph: 'Large graph — performance may vary',

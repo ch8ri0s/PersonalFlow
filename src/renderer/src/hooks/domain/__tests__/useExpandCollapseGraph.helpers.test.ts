@@ -27,6 +27,9 @@ import {
   markBridges,
   resetBridgeFingerprint,
   applyDegreeSizing,
+  computeTagHubSize,
+  TAG_HUB_MIN_SIZE,
+  TAG_HUB_MAX_SIZE,
   INITIAL_POSITION_RADIUS,
 } from '../useExpandCollapseGraph.helpers';
 
@@ -1013,7 +1016,7 @@ describe('markBridges', () => {
 // ── applyDegreeSizing ────────────────────────────────────────────────────────
 
 describe('applyDegreeSizing', () => {
-  it('sizes contacts and companies by visible degree and leaves Tags untouched', () => {
+  it('sizes contacts and companies by visible degree, and tags by √(contact count)', () => {
     const g = new MultiGraph();
     g.addNode('contact', { entityType: 'Contact', size: 10 });
     g.addNode('company', { entityType: 'Company', size: 14 });
@@ -1028,10 +1031,37 @@ describe('applyDegreeSizing', () => {
     expect(g.getNodeAttribute('contact', 'size')).toBe(11);
     // company degree 1 -> 14 + 1*0.8 = 14.8
     expect(g.getNodeAttribute('company', 'size')).toBeCloseTo(14.8);
-    // tag size unchanged
-    expect(g.getNodeAttribute('tag', 'size')).toBe(10);
+    // tag with no tagged_with edge -> hub minimum (Story 61.2)
+    expect(g.getNodeAttribute('tag', 'size')).toBe(TAG_HUB_MIN_SIZE);
     // c2 degree 1 -> 8 + 1.5 = 9.5
     expect(g.getNodeAttribute('c2', 'size')).toBe(9.5);
+  });
+
+  it('sizes a tag hub from its tagged_with edges to visible contacts (Story 61.2)', () => {
+    const g = new MultiGraph();
+    g.addNode('tag', { entityType: 'Tag', size: 10 });
+    for (let i = 0; i < 4; i++) {
+      g.addNode(`c${i}`, { entityType: 'Contact', size: 10, hidden: false });
+      g.addEdge('tag', `c${i}`, {
+        hidden: false,
+        relationType: 'tagged_with',
+      });
+    }
+    // Hidden contacts and non-tagged_with edges do not count toward hub size.
+    g.addNode('hiddenContact', {
+      entityType: 'Contact',
+      size: 10,
+      hidden: true,
+    });
+    g.addEdge('tag', 'hiddenContact', {
+      hidden: false,
+      relationType: 'tagged_with',
+    });
+    g.addNode('company', { entityType: 'Company', size: 14 });
+    g.addEdge('tag', 'company', { hidden: false, relationType: 'works_at' });
+
+    applyDegreeSizing(g);
+    expect(g.getNodeAttribute('tag', 'size')).toBe(computeTagHubSize(4));
   });
 
   it('ignores hidden edges when counting degree', () => {
@@ -1054,5 +1084,28 @@ describe('applyDegreeSizing', () => {
     applyDegreeSizing(g);
     // 8 + 20*1.5 = 38 -> clamped to 22
     expect(g.getNodeAttribute('hub', 'size')).toBe(22);
+  });
+});
+
+// ── computeTagHubSize (Story 61.2) ───────────────────────────────────────────
+
+describe('computeTagHubSize', () => {
+  it('returns the minimum for zero, negative and NaN counts', () => {
+    expect(computeTagHubSize(0)).toBe(TAG_HUB_MIN_SIZE);
+    expect(computeTagHubSize(-3)).toBe(TAG_HUB_MIN_SIZE);
+    expect(computeTagHubSize(Number.NaN)).toBe(TAG_HUB_MIN_SIZE);
+  });
+
+  it('grows monotonically with √(contact count)', () => {
+    const one = computeTagHubSize(1);
+    const four = computeTagHubSize(4);
+    expect(one).toBeGreaterThan(TAG_HUB_MIN_SIZE);
+    expect(four).toBeGreaterThan(one);
+    // √4 = 2 × √1 above the base
+    expect(four - TAG_HUB_MIN_SIZE).toBeCloseTo(2 * (one - TAG_HUB_MIN_SIZE));
+  });
+
+  it('clamps at the maximum for huge tags', () => {
+    expect(computeTagHubSize(10_000)).toBe(TAG_HUB_MAX_SIZE);
   });
 });

@@ -52,6 +52,10 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
   const { tGraphMode } = useTranslation();
   const goToClassicRoute = useGraphShellNavigation();
   const [open, setOpen] = useState(false);
+  // Unique per instance: two live KnowledgeGraphView mounts (e.g. the classic
+  // /network page plus a graph-mode shell, or multiple in a test) must not
+  // emit the same details id.
+  const detailsId = React.useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   /** Mirrors `open` so the handlers below stay pure (no side effects inside a
    * state updater, which React re-invokes in StrictMode). */
@@ -116,7 +120,7 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
         ref={triggerRef}
         type="button"
         aria-expanded={open}
-        aria-controls="graph-hidden-count-details"
+        aria-controls={open ? detailsId : undefined}
         data-testid="graph-hidden-count-trigger"
         onClick={() => setOpenState(!openRef.current)}
         className="flex items-center gap-2 rounded-full border bg-background/95 backdrop-blur-sm px-3 py-1.5 shadow-lg text-sm text-foreground u-focus-ring"
@@ -127,7 +131,7 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
 
       {open && (
         <div
-          id="graph-hidden-count-details"
+          id={detailsId}
           data-testid="graph-hidden-count-details"
           className="w-72 rounded-md border bg-popover text-popover-foreground shadow-lg p-3 text-sm space-y-2"
         >

@@ -19,6 +19,7 @@ import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import type { SigmaCameraControls } from './SigmaGraphCanvas';
 import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
+import { GraphModeToggle } from './GraphModeToggle';
 import { GraphLegend } from './GraphLegend';
 import { GraphFocusChip } from './GraphFocusChip';
 import { GraphHiddenCountChip } from './GraphHiddenCountChip';
@@ -466,10 +467,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           />
         </>
       ) : (
-        <GraphModeEmptyState
-          decision={emptyDecision.state}
-          mode={emptyDecision.mode}
-        />
+        <>
+          {/* The only in-graph escape from an empty state: without it, a mode
+              whose every hub was pruned is a dead-end (61.5 review). Writes a
+              store value, not the canvas ref — safe outside the canvas. */}
+          <div className="absolute top-3 right-3 z-10 select-none">
+            <GraphModeToggle
+              mode={graphNodeMode}
+              onModeChange={setGraphNodeMode}
+            />
+          </div>
+          <GraphModeEmptyState
+            decision={emptyDecision.state}
+            mode={emptyDecision.mode}
+          />
+        </>
       )}
 
       {selectedNode && (

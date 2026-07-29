@@ -2,7 +2,7 @@
 title: 'Story 61.5: Declutter and disclosure'
 type: 'feature'
 created: '2026-07-28'
-status: 'in-progress'
+status: 'done'
 baseline_revision: 'c12b6a6f45aabb6cb5ab7064dcbfc6f55b04043c'
 review_loop_iteration: 2
 followup_review_recommended: false
@@ -240,3 +240,13 @@ warnings: ['oversized']
 **Manual checks (if no CLI):**
 
 - e2e specs are updated but require `npm run build:electron` to execute; flag `npm run test:e2e` for before merge, per the 61.1/61.3/61.4 precedent.
+
+## Review Findings
+
+Adversarial code review (bmad-code-review: Blind Hunter + Edge Case Hunter + Acceptance Auditor) of `c12b6a6f4..24d1d108c`, 2026-07-29. Fixes in `33d533942`.
+
+- [x] [Review][Patch] Colocated `useExpandCollapseGraph.helpers.test.ts` on the removed numeric `applyMinConnectionsFilter` signature — 15 failing, in the CI unit gate. Reduced to its unique coverage; `applyMinConnectionsFilter`/`countVisible*` now owned solely by `tests/unit/hooks`. Also resolves the pre-logged "duplicate suites" debt.
+- [x] [Review][Decision→Patch] Empty-state dead-end — the Company/Tag toggle lived only in the canvas controls, stranding the user in a hub-pruned mode. `GraphModeToggle` now rendered in the empty-state branch. (`/network` sharing accepted as the epic's intended unification.)
+- [x] [Review][Patch] `GraphHiddenCountChip` a11y — `useId` details id + conditional `aria-controls` (was a dangling ref + duplicate-id risk).
+- [x] [Review][Defer] e2e deliverable owed (epic-wide, per 61.2–61.4) · counts-effect full-graph re-walk (perf) · remedy CTA suppressed under active filters · lonely-hub empty state · transient chip mislabel on mode switch — all logged in `deferred-work.md`.
+- Dismissed: fr `_many` (deliberate, functionally-equivalent to `_other`; the strict i18n gate rejects it) · popover attribution (Edge Case Hunter proved Tag seeds are never filter-hidden) · chip-vs-empty-state route divergence (defensible) · "Unknown" seed bucket (unreachable).

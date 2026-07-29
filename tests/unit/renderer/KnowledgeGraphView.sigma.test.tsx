@@ -127,6 +127,11 @@ vi.mock('lucide-react', () => ({
   ChevronDown: () => <span>ChevronDown</span>,
   ChevronUp: () => <span>ChevronUp</span>,
   X: () => <span>X</span>,
+  // Story 61.5: GraphModeEmptyState / GraphHiddenCountChip / GraphEmptyState.
+  Building2: () => <span>Building2</span>,
+  Tags: () => <span>Tags</span>,
+  EyeOff: () => <span>EyeOff</span>,
+  Network: () => <span>Network</span>,
 }));
 
 // Mock the logger

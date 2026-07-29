@@ -60,6 +60,23 @@ function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
 const GRAPH_EDGE_FETCH_LIMIT = 10000;
 
 /**
+ * Outcome of the seed-edge fetch.
+ *
+ * `complete` is the difference between "this contact has no employer" and "we
+ * never learned whether this contact has an employer". The declutter policy
+ * (Story 61.5) keys entirely on these edges, so a failed or truncated fetch
+ * makes every tag look like a zero-contact tag and every contact look
+ * employer-less. An empty state is a claim about the user's data and may only
+ * be made from a complete graph — callers must not prune when this is `false`.
+ */
+export interface SeedRelationsResult {
+  /** Relations touching each seed id, keyed by seed id. */
+  relationsBySeedId: Record<string, RelationRow[]>;
+  /** False when the fetch failed or the server truncated at the limit. */
+  complete: boolean;
+}
+
+/**
  * Fetch all relations touching any of the given seed IDs in a single bulk
  * call, returning the same per-seed-ID map shape the batch-based fetch used
  * to produce (so `mergeSeedEdges`/`updateHiddenNeighborCounts` are unchanged).
@@ -73,25 +90,31 @@ const GRAPH_EDGE_FETCH_LIMIT = 10000;
 export async function fetchSeedRelations(
   seedIds: string[],
   isCancelledFn: () => boolean
-): Promise<Record<string, RelationRow[]>> {
+): Promise<SeedRelationsResult> {
   const mergedMap: Record<string, RelationRow[]> = {};
-  if (seedIds.length === 0 || isCancelledFn()) return mergedMap;
+  // Nothing to fetch is a complete answer; a cancelled fetch is not, but the
+  // caller discards the whole run in that case.
+  if (seedIds.length === 0 || isCancelledFn()) {
+    return { relationsBySeedId: mergedMap, complete: seedIds.length === 0 };
+  }
 
   const result = await relationDirectClient.getGraphEdges({
     entity_ids: seedIds,
     limit: GRAPH_EDGE_FETCH_LIMIT,
   });
-  if (isCancelledFn()) return mergedMap;
+  if (isCancelledFn()) return { relationsBySeedId: mergedMap, complete: false };
 
   if (!result.success || !result.data) {
     logger.error('useExpandCollapseGraph: graph edge fetch failed', {
       error: result.error || 'No data',
     });
-    return mergedMap;
+    return { relationsBySeedId: mergedMap, complete: false };
   }
 
   const rawEdges = Array.isArray(result.data) ? result.data : [];
+  let complete = true;
   if (rawEdges.length >= GRAPH_EDGE_FETCH_LIMIT) {
+    complete = false;
     logger.error(
       'useExpandCollapseGraph: getGraphEdges result hit the fetch limit — edges may be truncated',
       { limit: GRAPH_EDGE_FETCH_LIMIT, seedCount: seedIds.length }
@@ -113,7 +136,7 @@ export async function fetchSeedRelations(
       mergedMap[rel.to_entity_id].push(rel);
     }
   }
-  return mergedMap;
+  return { relationsBySeedId: mergedMap, complete };
 }
 
 /** Compute hiddenNeighborCount for each seed node and set it as a graph attribute. */

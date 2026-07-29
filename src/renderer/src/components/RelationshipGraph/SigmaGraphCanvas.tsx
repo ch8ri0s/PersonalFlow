@@ -54,6 +54,8 @@ export interface SigmaCameraControls {
   selectNode: (nodeId: string) => void;
   /** Post-`nodeReducer` visibility of `nodeId` (Story 61.4). */
   isNodeVisible: (nodeId: string) => boolean;
+  /** Off-screen seed nodes bucketed by `entityType` (Story 61.5). */
+  countHiddenSeedsByType: () => Record<string, number>;
 }
 
 /** Fallback rendered when the Sigma canvas crashes (needs hooks, so not in the class). */
@@ -107,6 +109,9 @@ interface SigmaGraphCanvasProps {
    * False for the focused-entity 2-hop network, which shares the mode but is
    * not the mode's full seed. */
   layoutCacheEnabled?: boolean;
+  /** True while this graph is the focused-entity 2-hop network (Story 61.5) —
+   * the declutter policy never runs on a curated ego network. */
+  isFocusedNetwork?: boolean;
   onNodeClick?: (nodeId: string) => void;
   onNodeDoubleClick?: (nodeId: string) => void;
   /** Empty-canvas click — clears focus/selection in the parent (Story 61.3). */
@@ -189,6 +194,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   filterOptions,
   viewMode,
   layoutCacheEnabled,
+  isFocusedNetwork,
   onNodeClick,
   onNodeDoubleClick,
   onPaneClick,
@@ -242,6 +248,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     minSeedConnections,
     viewMode,
     layoutCacheEnabled,
+    isFocusedNetwork,
   });
 
   // Memoized boolean — used as useCallback dep; avoids non-primitive dep issues
@@ -721,6 +728,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         // uses — so this IS the click path, not a copy of it (Story 61.4).
         selectNode: (nodeId: string) => handleNodeClickRef.current(nodeId),
         isNodeVisible: focusOps.isNodeVisible,
+        countHiddenSeedsByType: focusOps.countHiddenSeedsByType,
       };
     }
 

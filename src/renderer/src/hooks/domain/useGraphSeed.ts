@@ -230,6 +230,17 @@ export function useGraphSeed({
   viewMode?: GraphSeedMode;
 } = {}) {
   const [seedNodes, setSeedNodes] = useState<SigmaNodeAttributes[]>([]);
+  /**
+   * The mode `seedNodes` was actually fetched for (Story 61.5), stamped where
+   * the fetch resolves — the only place that knows it. Callers compare it with
+   * the mode they are rendering: a mismatch means "still loading the incoming
+   * mode", and counting the outgoing mode's seeds under the incoming mode's
+   * declutter policy would unmount the canvas mid-switch, destroying 61.2's
+   * cached positions and 61.4's focus handoff.
+   */
+  const [seedNodesMode, setSeedNodesMode] = useState<GraphSeedMode | null>(
+    null
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /**
@@ -253,6 +264,7 @@ export function useGraphSeed({
           : await fetchWorkSeedNodes();
       if (isStale()) return;
       setSeedNodes(nodes);
+      setSeedNodesMode(viewMode);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Failed to fetch seed data';
@@ -260,6 +272,7 @@ export function useGraphSeed({
       if (isStale()) return;
       setError(message);
       setSeedNodes([]);
+      setSeedNodesMode(null);
     } finally {
       if (!isStale()) setIsLoading(false);
     }
@@ -270,5 +283,5 @@ export function useGraphSeed({
     fetchSeed();
   }, [fetchSeed, enabled]);
 
-  return { seedNodes, isLoading, error, refetch: fetchSeed };
+  return { seedNodes, seedNodesMode, isLoading, error, refetch: fetchSeed };
 }

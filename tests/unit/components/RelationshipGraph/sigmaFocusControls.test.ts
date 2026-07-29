@@ -283,6 +283,101 @@ describe('createFocusCameraOperations — isNodeVisible (Story 61.4)', () => {
   });
 });
 
+describe('createFocusCameraOperations — countHiddenSeedsByType (Story 61.5)', () => {
+  function makeSeedGraph(
+    nodes: Array<{
+      id: string;
+      entityType: string;
+      isSeed?: boolean;
+    }>
+  ) {
+    const graph = new MultiGraph();
+    for (const { id, entityType, isSeed = true } of nodes) {
+      graph.addNode(id, { x: 0, y: 0, entityType, isSeed });
+    }
+    return graph;
+  }
+
+  it('buckets hidden seeds by entityType', () => {
+    const graph = makeSeedGraph([
+      { id: 'c1', entityType: 'Contact' },
+      { id: 'c2', entityType: 'Contact' },
+      { id: 'c3', entityType: 'Contact' },
+      { id: 'tag1', entityType: 'Tag' },
+    ]);
+    const { renderer } = makeRenderer({
+      display: {
+        c1: { x: 0, y: 0 }, // visible
+        c2: { x: 0, y: 0, hidden: true },
+        c3: { x: 0, y: 0, hidden: true },
+        tag1: { x: 0, y: 0, hidden: true },
+      },
+    });
+
+    const counts = createFocusCameraOperations(
+      renderer,
+      graph
+    ).countHiddenSeedsByType();
+
+    expect(counts).toEqual({ Contact: 2, Tag: 1 });
+  });
+
+  it('excludes non-seed nodes even when hidden', () => {
+    const graph = makeSeedGraph([
+      { id: 'expanded', entityType: 'Contact', isSeed: false },
+    ]);
+    const { renderer } = makeRenderer({
+      display: { expanded: { x: 0, y: 0, hidden: true } },
+    });
+
+    const counts = createFocusCameraOperations(
+      renderer,
+      graph
+    ).countHiddenSeedsByType();
+
+    expect(counts).toEqual({});
+  });
+
+  it('reports an empty object when every seed is visible', () => {
+    const graph = makeSeedGraph([{ id: 'c1', entityType: 'Contact' }]);
+    const { renderer } = makeRenderer({
+      display: { c1: { x: 0, y: 0 } },
+    });
+
+    const counts = createFocusCameraOperations(
+      renderer,
+      graph
+    ).countHiddenSeedsByType();
+
+    expect(counts).toEqual({});
+  });
+
+  it('agrees with isNodeVisible about which nodes count as hidden', () => {
+    // Absent-from-the-cache counts as hidden too (isNodeVisible's own rule).
+    const graph = makeSeedGraph([{ id: 'ghost', entityType: 'Contact' }]);
+    const { renderer } = makeRenderer({ display: {} });
+    const ops = createFocusCameraOperations(renderer, graph);
+
+    expect(ops.isNodeVisible('ghost')).toBe(false);
+    expect(ops.countHiddenSeedsByType()).toEqual({ Contact: 1 });
+  });
+
+  it('falls back to "Unknown" for a seed with no entityType attribute', () => {
+    const graph = new MultiGraph();
+    graph.addNode('mystery', { x: 0, y: 0, isSeed: true });
+    const { renderer } = makeRenderer({
+      display: { mystery: { x: 0, y: 0, hidden: true } },
+    });
+
+    const counts = createFocusCameraOperations(
+      renderer,
+      graph
+    ).countHiddenSeedsByType();
+
+    expect(counts).toEqual({ Unknown: 1 });
+  });
+});
+
 describe('cancelCameraAnimation', () => {
   it('stops an in-flight animation with a zero-duration animate', () => {
     const { renderer, camera, animate } = makeRenderer({

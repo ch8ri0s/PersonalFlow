@@ -14,6 +14,10 @@ import {
   DEFAULT_GRAPH_NODE_MODE,
   type GraphNodeMode,
 } from './useExpandCollapseGraph.positionCache';
+import {
+  countDistinctHubContacts,
+  getDeclutterPolicy,
+} from './graphDeclutterPolicy';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -268,122 +272,76 @@ export function countVisibleEdges(
 }
 
 /**
- * Hides seed nodes that don't meet the minimum connection threshold.
- * minConnections:
- *   0 = show all tagged nodes (orphan contacts shown, untagged-with nodes hidden)
- *   1 = show tags with at least 1 contact, and their connected contacts/companies
- *   2 = show tags with at least 2 contacts, and their connected contacts/companies
+ * Apply the mode's declutter policy to the seed nodes (Story 61.5).
  *
- * In tag mode (isTagMode=true) the filter is ALWAYS applied from the Tag node
- * perspective, even for minConnections=0:
- *   - Company nodes are hidden (they have no tagged_with edges and corrupt the
- *     camera extent if left visible in the graphology graph)
- *   - Contact nodes with no tagged_with edges are hidden (consistent with the
- *     Sigma nodeReducer which hides nodes with no matching-filter edges)
- *   - minConnections additionally gates how many contacts a Tag must have
+ * Three steps, in order:
+ *  1. **Hubs.** A hub survives when it has at least `hubMinContacts` distinct
+ *     seeded Contact neighbours on the mode's hub relation. `hubMinContacts:
+ *     null` (Company mode) means never prune — a one-employee company and a
+ *     zero-employee company both stay.
+ *  2. **Contacts.** A seed Contact survives when it has at least one hub-
+ *     relation edge to a *surviving* hub. Company mode's threshold is therefore
+ *     ≥1, never the stored `minSeedConnections` of 2.
+ *  3. **Everything else.** Any other seed entity type is off this mode's
+ *     topology (Companies in Tag mode) and is hidden — they carry no hub-
+ *     relation edge and would otherwise corrupt `graphExtent()`.
  *
- * This ensures graphExtent() only measures the visible layered bands,
- * preventing camera zoom-out to huge Company Y-coordinates.
+ * The old `minConnections` / `isTagMode` / `filterByRelationType` parameters
+ * are gone: the policy supersedes the first, subsumes the second, and the
+ * relation-type filter stays a **render-layer** lens applied by the Sigma
+ * `nodeReducer` (re-applying it here would blank every contact the moment the
+ * legend sets a single-relation override, and breaks Story 61.2's contract that
+ * an explicit `viewMode` beats the relation filter).
+ *
+ * @param isFocusedNetwork - A focused ego network (`centerEntityId`) is a
+ * *curated* node set with no notion of "the mode's hub": centre a contact with
+ * no `works_at` and step 1 finds zero hubs, step 2 hides every contact and step
+ * 3 hides the rest — a fully blank canvas. Decluttering is a property of a mode
+ * topology, never of a curated network, so the policy does not run at all here.
  */
 export function applyMinConnectionsFilter(
   graph: MultiGraph,
   seedIdSet: Set<string>,
-  minConnections: number,
-  isTagMode = false,
-  filterByRelationType?: string[]
+  mode: GraphNodeMode,
+  isFocusedNetwork = false
 ): void {
-  if (!isTagMode && minConnections <= 0) return;
+  if (isFocusedNetwork) return;
 
-  if (isTagMode) {
-    // Tag mode: tag-centered cascade.
-    // Step 1: Show only Tag nodes that have >= minConnections tagged_with contacts.
-    // (minConnections=0 means any tag with ≥0 contacts, i.e. all tags)
-    const effectiveMin = Math.max(0, minConnections);
-    const visibleTagIds = new Set<string>();
-    graph.forEachNode((id, attrs) => {
-      if (!attrs.isSeed || attrs.entityType !== 'Tag') return;
-      let contactCount = 0;
-      graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
-        const relType = edgeAttrs.relationType as string | undefined;
-        if (relType !== 'tagged_with') return;
-        const neighborId = src === id ? tgt : src;
-        if (seedIdSet.has(neighborId)) contactCount++;
-      });
-      const show = contactCount >= effectiveMin;
-      graph.setNodeAttribute(id, 'hidden', !show);
-      if (show) visibleTagIds.add(id);
-    });
+  const { hubEntityType, hubRelationType, hubMinContacts } =
+    getDeclutterPolicy(mode);
 
-    // Step 2: Show only Contact nodes that have at least one tagged_with edge
-    // pointing to a visible Tag. Contacts with no tagged_with edges at all are
-    // hidden so they don't bloat the camera extent.
-    const visibleContactIds = new Set<string>();
-    graph.forEachNode((id, attrs) => {
-      if (!attrs.isSeed || attrs.entityType !== 'Contact') return;
-      let hasVisibleTag = false;
-      graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
-        if (hasVisibleTag) return;
-        const relType = edgeAttrs.relationType as string | undefined;
-        if (relType !== 'tagged_with') return;
-        const neighborId = src === id ? tgt : src;
-        if (visibleTagIds.has(neighborId)) hasVisibleTag = true;
-      });
-      graph.setNodeAttribute(id, 'hidden', !hasVisibleTag);
-      if (hasVisibleTag) visibleContactIds.add(id);
-    });
-
-    // Step 3: Hide ALL Company nodes in tag mode — they have no tagged_with
-    // edges and are already hidden by the Sigma nodeReducer. Keeping them
-    // graphology-visible would corrupt graphExtent() and zoom the camera out
-    // to the Company Y-band coordinates, making the tag/contact bands invisible.
-    graph.forEachNode((id, attrs) => {
-      if (!attrs.isSeed || attrs.entityType !== 'Company') return;
-      graph.setNodeAttribute(id, 'hidden', true);
-    });
-
-    void visibleContactIds; // suppress unused-var warning (kept for future cascade use)
-    return;
-  }
-
-  // All/Work mode: filter all seed nodes by their seed-to-seed edge count.
-  // Only count edges matching the active relation type filter (if any).
-  const neighborSets = new Map<string, Set<string>>();
-  graph.forEachEdge((_edge, edgeAttrs, src, tgt) => {
-    if (!seedIdSet.has(src) || !seedIdSet.has(tgt)) return;
-    if (filterByRelationType && filterByRelationType.length > 0) {
-      const relType = edgeAttrs.relationType as string | undefined;
-      if (!relType || !filterByRelationType.includes(relType)) return;
-    }
-    if (!neighborSets.has(src)) neighborSets.set(src, new Set());
-    if (!neighborSets.has(tgt)) neighborSets.set(tgt, new Set());
-    neighborSets.get(src)!.add(tgt);
-    neighborSets.get(tgt)!.add(src);
-  });
-  const connectionCounts = new Map<string, number>(
-    [...neighborSets.entries()].map(([id, neighbors]) => [id, neighbors.size])
-  );
-
-  // Company-only seed sets (Work Relationships view mode — see useGraphSeed.ts)
-  // can never have a seed-to-seed works_at edge: Contacts, the other side of
-  // every works_at relation, aren't seeded until a Company node is expanded.
-  // Gating on a count that's structurally always 0 would hide every seeded
-  // Company regardless of real data, so skip the gate for this topology.
-  let hasNonCompanySeed = false;
+  // Step 1 — hubs.
+  const visibleHubIds = new Set<string>();
   graph.forEachNode((id, attrs) => {
-    if (seedIdSet.has(id) && attrs.entityType !== 'Company') {
-      hasNonCompanySeed = true;
-    }
+    if (!attrs.isSeed || attrs.entityType !== hubEntityType) return;
+    const show =
+      hubMinContacts === null ||
+      countDistinctHubContacts(graph, id, seedIdSet, hubRelationType) >=
+        hubMinContacts;
+    graph.setNodeAttribute(id, 'hidden', !show);
+    if (show) visibleHubIds.add(id);
   });
 
+  // Step 2 — contacts with at least one edge to a surviving hub.
   graph.forEachNode((id, attrs) => {
-    if (attrs.isSeed) {
-      if (!hasNonCompanySeed) {
-        graph.setNodeAttribute(id, 'hidden', false);
-        return;
-      }
-      const count = connectionCounts.get(id) ?? 0;
-      graph.setNodeAttribute(id, 'hidden', count < minConnections);
+    if (!attrs.isSeed || attrs.entityType !== 'Contact') return;
+    let hasVisibleHub = false;
+    graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
+      if (hasVisibleHub) return;
+      if (edgeAttrs.relationType !== hubRelationType) return;
+      const neighborId = src === id ? tgt : src;
+      if (visibleHubIds.has(neighborId)) hasVisibleHub = true;
+    });
+    graph.setNodeAttribute(id, 'hidden', !hasVisibleHub);
+  });
+
+  // Step 3 — seed nodes that are off this mode's topology entirely.
+  graph.forEachNode((id, attrs) => {
+    if (!attrs.isSeed) return;
+    if (attrs.entityType === hubEntityType || attrs.entityType === 'Contact') {
+      return;
     }
+    graph.setNodeAttribute(id, 'hidden', true);
   });
 }
 

@@ -21,6 +21,10 @@ import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { GraphLegend } from './GraphLegend';
 import { GraphFocusChip } from './GraphFocusChip';
+import { GraphHiddenCountChip } from './GraphHiddenCountChip';
+import { GraphModeEmptyState } from './GraphModeEmptyState';
+import { useGraphSelectionDetails } from './useGraphSelectionDetails';
+import { useGraphDeclutterDisclosure } from '../../hooks/domain/useGraphDeclutterDisclosure';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useFocusCamera } from '../../hooks/domain/useFocusCamera';
 import { useModeFocusHandoff } from '../../hooks/domain/useModeFocusHandoff';
@@ -99,6 +103,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const resetToSeedRef = useRef<(() => void) | null>(null);
   // Sigma camera controls ref — wired to GraphControls zoom/reset
   const cameraRef = useRef<SigmaCameraControls | null>(null);
+  /** Is the canvas branch currently rendered? Distinguishes "camera not ready
+   * yet" from "there is no canvas" for the 61.4 focus seam (Story 61.5). */
+  const canvasMountedRef = useRef(true);
   // Graphology graph ref — read-only access for bridge/community attrs
   const sigmaGraphRef = useRef<MultiGraph | null>(null);
   // showLabels toggle (local UI state, not tied to the legacy graphOptions)
@@ -132,7 +139,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   // sources are mutually exclusive, so only one hook actually does network work.
   // Also gated on hydration so a 5k-node graph is never seeded twice (once in
   // the default mode, once in the persisted one).
-  const { seedNodes: modeSeedNodes } = useGraphSeed({
+  const {
+    seedNodes: modeSeedNodes,
+    seedNodesMode,
+    error: seedError,
+  } = useGraphSeed({
     viewMode: graphNodeMode,
     enabled: graphNodeModeHydrated && !centerEntityId,
   });
@@ -197,51 +208,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     });
   }, [sigmaMirrorState, setGraphStats]);
 
-  // Compute bridge info for selected node from graphology attributes.
-  // sigmaMirrorState is a dep because it updates after every markBridges call,
-  // making this memo reactive to graph topology changes even though sigmaGraphRef
-  // itself is non-reactive.
-  const bridgeInfo = useMemo(() => {
-    if (!selectedNodeId || !sigmaGraphRef.current) return null;
-    const graph = sigmaGraphRef.current;
-    if (!graph.hasNode(selectedNodeId)) return null;
-    if (graph.getNodeAttribute(selectedNodeId, 'isBridge') !== true)
-      return null;
-    const communityIds = new Set<number>();
-    graph.forEachNeighbor(selectedNodeId, (_neighbor, attrs) => {
-      const cid = attrs.communityId as number | undefined;
-      if (cid != null && cid >= 0) communityIds.add(cid);
-    });
-    return { isBridge: true, communityCount: communityIds.size };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNodeId, sigmaMirrorState]);
-
-  // Build a minimal GraphNode for NodeDetailsPanel when a node is selected.
-  const selectedNode = useMemo(() => {
-    if (!selectedNodeId || !sigmaGraphRef.current) return null;
-    const graph = sigmaGraphRef.current;
-    if (!graph.hasNode(selectedNodeId)) return null;
-    const label =
-      (graph.getNodeAttribute(selectedNodeId, 'label') as string) ||
-      selectedNodeId;
-    const entityType =
-      (graph.getNodeAttribute(selectedNodeId, 'entityType') as string) ||
-      'Contact';
-    return {
-      id: selectedNodeId,
-      label,
-      type: entityType,
-      data: {
-        entity: {
-          id: selectedNodeId,
-          type: entityType,
-          name: label,
-          properties: {} as Record<string, string | number | boolean>,
-        },
-      },
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNodeId, sigmaMirrorState]);
+  // Bridge info + the minimal GraphNode for NodeDetailsPanel (Story 61.5:
+  // extracted for the 500-line component cap).
+  const { bridgeInfo, selectedNode } = useGraphSelectionDetails(
+    sigmaGraphRef,
+    selectedNodeId,
+    sigmaMirrorState
+  );
 
   // ── Focus-driven camera (Story 61.3) ──────────────────────────────────────
   /**
@@ -289,8 +262,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         // edge overlay and `enrichedNodeClick` — not a re-implementation.
         camera.selectNode(entityId);
       },
+      // `?? true` only covers "the camera is not ready YET". Behind an empty
+      // state there is no canvas at all, and reporting "in view" there would
+      // badge every search result as visible and make selecting one a silent
+      // dead click (Story 61.5).
       isEntityVisible: (entityId: string) =>
-        cameraRef.current?.isNodeVisible(entityId) ?? true,
+        cameraRef.current?.isNodeVisible(entityId) ?? canvasMountedRef.current,
     }),
     []
   );
@@ -309,8 +286,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
    * visibility inside `nodeReducer` without a layout bump.
    */
   const graphRevisionRef = useRef(0);
+  // Also local STATE: the chip lives in this component and pulls its counts
+  // through `cameraRef`, and refs do not re-render (Story 61.5).
+  const [graphRevision, setGraphRevision] = useState(0);
   useEffect(() => {
     graphRevisionRef.current += 1;
+    setGraphRevision(graphRevisionRef.current);
     onGraphRevisionChange?.(graphRevisionRef.current);
   }, [
     sigmaMirrorState?.layoutVersion,
@@ -319,6 +300,25 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     graphNodeMode,
     onGraphRevisionChange,
   ]);
+
+  // Declutter disclosure (Story 61.5): which shell to render, and what the
+  // count chip should say. The decision comes from the graphology survivor
+  // tally (mount-independent); the counts come from Sigma (on-screen truth).
+  const { emptyDecision, hiddenCounts, filtersActive } =
+    useGraphDeclutterDisclosure({
+      mode: graphNodeMode,
+      seedNodes,
+      seedNodesMode,
+      seedError,
+      isFocusedNetwork: centerEntityId !== null,
+      declutter: sigmaMirrorState?.declutter ?? null,
+      graphRevision,
+      cameraRef,
+      filterOptions: activeFilterOptions,
+    });
+  useEffect(() => {
+    canvasMountedRef.current = emptyDecision.state === 'canvas';
+  }, [emptyDecision]);
 
   /** A `reset` handoff clears selection and the panel immediately. */
   const handleModeFocusReset = useCallback(() => {
@@ -402,49 +402,74 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     [showLabels]
   );
 
+  const showCanvas = emptyDecision.state === 'canvas';
+
   return (
     <div className="w-full h-full">
-      <SigmaGraphCanvas
-        data={emptyData}
-        options={graphOptions}
-        seedNodes={seedNodes}
-        filterOptions={activeFilterOptions}
-        viewMode={graphNodeMode}
-        layoutCacheEnabled={!centerEntityId}
-        onNodeClick={enrichedNodeClick}
-        onNodeDoubleClick={onNodeDoubleClickProp}
-        onPaneClick={handlePaneClick}
-        focusActive={focusedNodeId !== null || hasPendingFocus}
-        onMirrorStateChange={setSigmaMirrorState}
-        resetToSeedRef={resetToSeedRef}
-        cameraRef={cameraRef}
-        graphRef={sigmaGraphRef}
-      />
+      {showCanvas ? (
+        <>
+          <SigmaGraphCanvas
+            data={emptyData}
+            options={graphOptions}
+            seedNodes={seedNodes}
+            filterOptions={activeFilterOptions}
+            viewMode={graphNodeMode}
+            layoutCacheEnabled={!centerEntityId}
+            isFocusedNetwork={centerEntityId !== null}
+            onNodeClick={enrichedNodeClick}
+            onNodeDoubleClick={onNodeDoubleClickProp}
+            onPaneClick={handlePaneClick}
+            focusActive={focusedNodeId !== null || hasPendingFocus}
+            onMirrorStateChange={setSigmaMirrorState}
+            resetToSeedRef={resetToSeedRef}
+            cameraRef={cameraRef}
+            graphRef={sigmaGraphRef}
+          />
 
-      <GraphControls
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        onReset={handleReset}
-        onCenterNode={undefined}
-        onToggleLabels={handleToggleLabels}
-        showLabels={showLabels}
-        hasCenterNode={false}
-        onResetToSeed={() => resetToSeedRef.current?.()}
-        visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
-        onTogglePastEmployment={handleTogglePastEmployment}
-        showPastEmployment={showPastEmployment}
-        graphNodeMode={graphNodeMode}
-        onGraphNodeModeChange={setGraphNodeMode}
-      />
+          {/* Controls, legend and chips are scoped to the canvas branch: over
+              an empty state their buttons target a null ref and their node
+              count describes a graph that is no longer mounted. */}
+          <GraphControls
+            onZoomIn={handleZoomIn}
+            onZoomOut={handleZoomOut}
+            onReset={handleReset}
+            onCenterNode={undefined}
+            onToggleLabels={handleToggleLabels}
+            showLabels={showLabels}
+            hasCenterNode={false}
+            onResetToSeed={() => resetToSeedRef.current?.()}
+            visibleNodeCount={sigmaMirrorState?.visibleNodeCount}
+            onTogglePastEmployment={handleTogglePastEmployment}
+            showPastEmployment={showPastEmployment}
+            graphNodeMode={graphNodeMode}
+            onGraphNodeModeChange={setGraphNodeMode}
+          />
 
-      <GraphLegend
-        standalone
-        filterOptions={filterOptions}
-        onFilterChange={handleLegendFilterChange}
-      />
+          <GraphLegend
+            standalone
+            filterOptions={filterOptions}
+            onFilterChange={handleLegendFilterChange}
+          />
 
-      {focusedNodeLabel !== null && (
-        <GraphFocusChip label={focusedNodeLabel} onClear={() => clearFocus()} />
+          {focusedNodeLabel !== null && (
+            <GraphFocusChip
+              label={focusedNodeLabel}
+              onClear={() => clearFocus()}
+            />
+          )}
+
+          <GraphHiddenCountChip
+            mode={graphNodeMode}
+            hiddenContactCount={hiddenCounts.hiddenContactCount}
+            hiddenHubCount={hiddenCounts.hiddenHubCount}
+            filtersActive={filtersActive}
+          />
+        </>
+      ) : (
+        <GraphModeEmptyState
+          decision={emptyDecision.state}
+          mode={emptyDecision.mode}
+        />
       )}
 
       {selectedNode && (

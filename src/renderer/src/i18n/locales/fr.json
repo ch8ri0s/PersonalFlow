@@ -3230,6 +3230,46 @@
       "label": "Ciblé : {{name}}",
       "escHint": "Échap pour quitter",
       "clear": "Effacer le ciblage"
+    },
+    "declutter": {
+      "summary": "{{label}} — {{reason}}",
+      "contactsHidden_one": "{{count}} contact non affiché",
+      "contactsHidden_other": "{{count}} contacts non affichés",
+      "companiesHidden_one": "{{count}} entreprise non affichée",
+      "companiesHidden_other": "{{count}} entreprises non affichées",
+      "tagsPruned_one": "{{count}} étiquette masquée — un seul contact",
+      "tagsPruned_other": "{{count}} étiquettes masquées — un seul contact",
+      "explainTitle": "Pourquoi certains nœuds sont masqués",
+      "filtersActive": "Des filtres actifs restreignent aussi cette vue : tout ce qui est masqué ne manque pas forcément de données.",
+      "reason": {
+        "workRelationships": "aucune information d'employeur",
+        "tagLinked": "aucune étiquette",
+        "tagLinkedPruned": "aucune étiquette partagée",
+        "filtered": "filtres ou données manquantes"
+      },
+      "cta": {
+        "workRelationships": "Ajoutez un employeur pour les voir ici",
+        "tagLinked": "Étiquetez vos contacts pour les voir ici",
+        "tagLinkedPruned": "Partagez une étiquette avec d'autres contacts pour les voir ici"
+      }
+    },
+    "emptyState": {
+      "generic": {
+        "title": "Aucune donnée de réseau à afficher",
+        "description": "Sélectionnez un contact ou une entreprise pour visualiser ses relations",
+        "tipLabel": "Astuce :",
+        "tip": "Le graphe de connaissances visualise les connexions entre contacts, entreprises, étiquettes et autres entités de votre CRM."
+      },
+      "workRelationships": {
+        "title": "Aucune entreprise à afficher",
+        "description": "Ajoutez les informations d'employeur à vos contacts, ou importez-les depuis LinkedIn, pour voir le réseau d'entreprises.",
+        "cta": "Importer depuis LinkedIn"
+      },
+      "tagLinked": {
+        "title": "Aucune étiquette partagée",
+        "description": "Une étiquette apparaît ici dès qu'au moins deux contacts la partagent.",
+        "cta": "Étiquetez vos contacts"
+      }
     }
   },
   "onboarding": {

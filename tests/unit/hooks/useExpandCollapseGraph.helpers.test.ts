@@ -178,9 +178,15 @@ describe('runLayeredLayout', () => {
   });
 });
 
-// ── applyMinConnectionsFilter (tag mode) ──────────────────────────────────────
+// ── applyMinConnectionsFilter (Story 61.5: per-mode declutter policy) ─────────
+//
+// Story 61.5 replaced the configurable `minConnections` scalar with a fixed
+// per-mode policy (`graphDeclutterPolicy.ts`): Tag-mode hubs always need >= 2
+// distinct contacts, Company-mode hubs are never pruned. The signature also
+// changed shape — the 3rd positional arg is now `mode: GraphNodeMode`, and the
+// 4th is `isFocusedNetwork` (an early-return bypass), not the old `isTagMode`.
 
-describe('applyMinConnectionsFilter — tag mode', () => {
+describe('applyMinConnectionsFilter — tag mode (tagLinked)', () => {
   let g: MultiGraph;
   let seedIdSet: Set<string>;
 
@@ -204,7 +210,7 @@ describe('applyMinConnectionsFilter — tag mode', () => {
     addEdge(g, 'c2', 'tag-vip', 'tagged_with');
     addEdge(g, 'c3', 'tag-lead', 'tagged_with');
 
-    // works_at edges
+    // works_at edges — irrelevant in tag mode, present to prove they're ignored.
     addEdge(g, 'c1', 'co1', 'works_at');
     addEdge(g, 'c2', 'co1', 'works_at');
     addEdge(g, 'c3', 'co1', 'works_at');
@@ -222,66 +228,95 @@ describe('applyMinConnectionsFilter — tag mode', () => {
     ]);
   });
 
-  it('minConnections=0 shows all tags and tagged contacts, hides companies and untagged contacts', () => {
-    // In tag mode, companies are always hidden to prevent camera extent corruption.
-    // Contacts with no tagged_with edge (c4) are also hidden.
-    applyMinConnectionsFilter(g, seedIdSet, 0, true);
-    // 3 tags + c1 + c2 + c3 = 6 visible; c4 (untagged) and co1, co2 hidden
-    expect(countVisibleNodes(g)).toBe(6);
-    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
-    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
-    expect(g.getNodeAttribute('c4', 'hidden')).toBe(true);
-    expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
-    expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false);
-    expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(false); // tag-empty still shows (0 >= 0)
-  });
-
-  it('minConnections=1 hides tags with 0 contacts', () => {
-    applyMinConnectionsFilter(g, seedIdSet, 1, true);
-
-    expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(true);
-    expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false);
-    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(false);
-  });
-
-  it('minConnections=2 hides tags with < 2 contacts', () => {
-    applyMinConnectionsFilter(g, seedIdSet, 2, true);
+  it('shows tags with >= 2 distinct contacts, hides tags with fewer', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'tagLinked');
 
     expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false); // 2 contacts
-    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(true); // only 1 contact
+    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(true); // 1 contact
     expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(true); // 0 contacts
   });
 
-  it('contacts with no visible tag are hidden', () => {
-    applyMinConnectionsFilter(g, seedIdSet, 2, true);
+  it('shows contacts connected to a surviving tag, hides the rest', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'tagLinked');
 
-    // c3 connects to tag-lead which is hidden → c3 hidden
-    expect(g.getNodeAttribute('c3', 'hidden')).toBe(true);
-    // c1, c2 connect to tag-vip which is visible → shown
+    // c1, c2 connect to tag-vip (survives) → shown.
     expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
     expect(g.getNodeAttribute('c2', 'hidden')).toBe(false);
-  });
-
-  it('companies are always hidden in tag mode (camera extent fix)', () => {
-    // Companies have no tagged_with edges and corrupt graphExtent() if visible.
-    // They must always be hidden at graphology level in tag mode.
-    applyMinConnectionsFilter(g, seedIdSet, 2, true);
-    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
-    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
-
-    // Same for minConnections=0
-    g.forEachNode((id, a) => {
-      if (a.isSeed) g.setNodeAttribute(id, 'hidden', false);
-    });
-    applyMinConnectionsFilter(g, seedIdSet, 0, true);
-    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
-    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
-  });
-
-  it('untagged contact c4 is always hidden in tag mode', () => {
-    applyMinConnectionsFilter(g, seedIdSet, 1, true);
-    // c4 has no tagged_with edge to any visible tag
+    // c3 only connects to tag-lead (pruned) → hidden.
+    expect(g.getNodeAttribute('c3', 'hidden')).toBe(true);
+    // c4 has no tagged_with edge at all → hidden.
     expect(g.getNodeAttribute('c4', 'hidden')).toBe(true);
+  });
+
+  it('companies are always hidden in tag mode — off-topology, not a threshold result', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'tagLinked');
+
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(true);
+    expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
+  });
+
+  it('overall visible count matches the survivors: 1 tag + 2 contacts', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'tagLinked');
+    // tag-vip + c1 + c2 = 3 visible.
+    expect(countVisibleNodes(g)).toBe(3);
+  });
+
+  it('isFocusedNetwork=true bypasses the filter entirely — nothing is hidden', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'tagLinked', true);
+
+    expect(countVisibleNodes(g)).toBe(9); // all 9 seeds still visible
+    expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(false);
+  });
+});
+
+describe('applyMinConnectionsFilter — company mode (workRelationships)', () => {
+  let g: MultiGraph;
+  let seedIdSet: Set<string>;
+
+  beforeEach(() => {
+    g = makeGraph();
+    addNode(g, 'co1', 'Company'); // 2 current employees
+    addNode(g, 'co2', 'Company'); // 0 employees — must still survive (never-prune)
+    addNode(g, 'c1', 'Contact');
+    addNode(g, 'c2', 'Contact');
+    addNode(g, 'c3', 'Contact'); // no works_at edge at all
+    addNode(g, 'tag1', 'Tag'); // off-topology in Company mode
+
+    addEdge(g, 'c1', 'co1', 'works_at');
+    addEdge(g, 'c2', 'co1', 'works_at');
+    addEdge(g, 'c3', 'tag1', 'tagged_with'); // irrelevant relation type, ignored
+
+    seedIdSet = new Set(['co1', 'co2', 'c1', 'c2', 'c3', 'tag1']);
+  });
+
+  it('never prunes companies, even with zero employees (hubMinContacts: null)', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'workRelationships');
+
+    expect(g.getNodeAttribute('co1', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('co2', 'hidden')).toBe(false);
+  });
+
+  it('shows contacts with a works_at edge to a visible company, hides the rest', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'workRelationships');
+
+    expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('c2', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('c3', 'hidden')).toBe(true); // no works_at edge
+  });
+
+  it('tags are always hidden in Company mode — off-topology', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'workRelationships');
+
+    expect(g.getNodeAttribute('tag1', 'hidden')).toBe(true);
+  });
+
+  it('isFocusedNetwork=true bypasses the filter entirely — nothing is hidden', () => {
+    applyMinConnectionsFilter(g, seedIdSet, 'workRelationships', true);
+
+    expect(countVisibleNodes(g)).toBe(6); // all 6 seeds still visible
+    expect(g.getNodeAttribute('c3', 'hidden')).toBe(false);
+    expect(g.getNodeAttribute('tag1', 'hidden')).toBe(false);
   });
 });
 

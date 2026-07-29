@@ -1038,6 +1038,51 @@ i18n.use(initReactI18next).init({
             escHint: 'Esc to exit',
             clear: 'Clear focus',
           },
+          declutter: {
+            summary: '{{label}} — {{reason}}',
+            contactsHidden_one: '{{count}} contact not shown',
+            contactsHidden_other: '{{count}} contacts not shown',
+            companiesHidden_one: '{{count}} company not shown',
+            companiesHidden_other: '{{count}} companies not shown',
+            tagsPruned_one: '{{count}} tag hidden — only one contact',
+            tagsPruned_other: '{{count}} tags hidden — only one contact',
+            explainTitle: 'Why some nodes are hidden',
+            filtersActive:
+              'Active filters are also narrowing this view, so not everything hidden is missing data.',
+            reason: {
+              workRelationships: 'no employer info',
+              tagLinked: 'no tags',
+              tagLinkedPruned: 'no shared tags',
+              filtered: 'filters or missing data',
+            },
+            cta: {
+              workRelationships: 'Add employer info to see them here',
+              tagLinked: 'Tag contacts to see them here',
+              tagLinkedPruned:
+                'Share a tag with more contacts to see them here',
+            },
+          },
+          emptyState: {
+            generic: {
+              title: 'No network data to display',
+              description:
+                'Select a contact or company to visualize their relationships',
+              tipLabel: 'Tip:',
+              tip: 'The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM.',
+            },
+            workRelationships: {
+              title: 'No companies to show',
+              description:
+                'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
+              cta: 'Import from LinkedIn',
+            },
+            tagLinked: {
+              title: 'No shared tags yet',
+              description:
+                'A tag appears here once at least two contacts share it.',
+              cta: 'Tag your contacts',
+            },
+          },
         },
         pagination: {
           page: 'Page',

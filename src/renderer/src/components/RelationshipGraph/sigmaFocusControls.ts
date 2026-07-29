@@ -35,6 +35,16 @@ export interface FocusCameraOperations {
    * "should this be visible" from entity type + mode.
    */
   isNodeVisible: (nodeId: string) => boolean;
+  /**
+   * Seed nodes that are NOT on screen right now, bucketed by `entityType`
+   * (Story 61.5).
+   *
+   * Reuses the same `isNodeVisible` rule rather than adding a fourth
+   * visibility predicate, so the disclosed count can never disagree with what
+   * the user is looking at — including nodes hidden only by the `nodeReducer`
+   * (past-employment orphans, relation-filter mismatches).
+   */
+  countHiddenSeedsByType: () => Record<string, number>;
 }
 
 /** Viewport corners in framed-graph space, or `null` when unmeasured. */
@@ -137,7 +147,21 @@ export function createFocusCameraOperations(
   const isNodeVisible = (nodeId: string): boolean =>
     visibleDisplayPoint(renderer, nodeId) !== null;
 
-  return { focusNode, resetView, isNodeVisible };
+  const countHiddenSeedsByType = (): Record<string, number> => {
+    // A plain object keyed by entityType — `Object.create(null)` so a type
+    // literally named "constructor" cannot collide with a prototype member.
+    const counts: Record<string, number> = Object.create(null);
+    graph.forEachNode((nodeId, attrs) => {
+      if (attrs.isSeed !== true) return;
+      if (isNodeVisible(nodeId)) return;
+      const entityType =
+        typeof attrs.entityType === 'string' ? attrs.entityType : 'Unknown';
+      counts[entityType] = (counts[entityType] ?? 0) + 1;
+    });
+    return counts;
+  };
+
+  return { focusNode, resetView, isNodeVisible, countHiddenSeedsByType };
 }
 
 /**

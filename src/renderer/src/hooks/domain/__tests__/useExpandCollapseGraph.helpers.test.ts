@@ -18,7 +18,6 @@ import {
   bfsReachableFromSeeds,
   collectExpandedNodeIds,
   spreadHorizontally,
-  runLayeredLayout,
   runHubSpokeLayout,
   runForceLayoutOnVisibleNodes,
   detectCommunities,
@@ -428,59 +427,6 @@ describe('spreadHorizontally', () => {
     spreadHorizontally(g, ['a', 'b']);
     expect(g.getNodeAttribute('a', 'x')).toBe(0);
     expect(g.getNodeAttribute('b', 'x')).toBe(500);
-  });
-});
-
-// ── runLayeredLayout ─────────────────────────────────────────────────────────
-
-describe('runLayeredLayout', () => {
-  it('assigns Tag to the top band, Contact to the middle, Company to the bottom', () => {
-    const g = new MultiGraph();
-    g.addNode('t1', { entityType: 'Tag', hidden: false, x: 0, y: 0 });
-    g.addNode('c1', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
-    g.addNode('co1', { entityType: 'Company', hidden: false, x: 0, y: 0 });
-    runLayeredLayout(g);
-    expect(g.getNodeAttribute('t1', 'y')).toBeGreaterThan(0);
-    expect(g.getNodeAttribute('c1', 'y')).toBe(0);
-    expect(g.getNodeAttribute('co1', 'y')).toBeLessThan(0);
-  });
-
-  it('centers a single-node band at x=0 and spreads multi-node bands symmetrically', () => {
-    const g = new MultiGraph();
-    g.addNode('t1', { entityType: 'Tag', hidden: false, x: 0, y: 0 });
-    g.addNode('c1', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
-    g.addNode('c2', { entityType: 'Contact', hidden: false, x: 0, y: 0 });
-    runLayeredLayout(g);
-    expect(g.getNodeAttribute('t1', 'x')).toBe(0);
-    // two contacts: gap = 150, totalWidth = 150, startX = -75
-    expect(g.getNodeAttribute('c1', 'x')).toBe(-75);
-    expect(g.getNodeAttribute('c2', 'x')).toBe(75);
-  });
-
-  it('routes unknown entity types into the Contact band', () => {
-    const g = new MultiGraph();
-    g.addNode('weird', {
-      entityType: 'Mystery',
-      hidden: false,
-      x: 999,
-      y: 999,
-    });
-    runLayeredLayout(g);
-    // unknown band Y defaults to 0 (Contact band)
-    expect(g.getNodeAttribute('weird', 'y')).toBe(0);
-    // and it was repositioned on X (single node -> 0)
-    expect(g.getNodeAttribute('weird', 'x')).toBe(0);
-  });
-
-  it('parks hidden nodes at the origin instead of laying them into bands', () => {
-    // Hidden nodes must not keep stale far-flung positions: they would
-    // inflate the camera extent so the visible bands compress below
-    // minCameraRatio and could never be zoomed apart.
-    const g = new MultiGraph();
-    g.addNode('hid', { entityType: 'Tag', hidden: true, x: 42, y: 42 });
-    runLayeredLayout(g);
-    expect(g.getNodeAttribute('hid', 'x')).toBe(0);
-    expect(g.getNodeAttribute('hid', 'y')).toBe(0);
   });
 });
 

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Unit tests for useExpandCollapseGraph helper functions.
- * Focuses on runLayeredLayout and applyMinConnectionsFilter — the two functions
- * responsible for tag-mode layout and filtering.
+ * Covers applyMinConnectionsFilter (the per-mode declutter policy that decides
+ * which hubs and nodes stay visible), the visible node/edge counters, and the
+ * ForceAtlas2 tuning helpers.
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { MultiGraph } from 'graphology';
 import {
-  runLayeredLayout,
   applyMinConnectionsFilter,
   countVisibleNodes,
   countVisibleEdges,
@@ -41,142 +41,6 @@ function addEdge(
 ) {
   g.addEdge(from, to, { relationType, hidden: false });
 }
-
-// ── runLayeredLayout ──────────────────────────────────────────────────────────
-
-describe('runLayeredLayout', () => {
-  it('parks hidden nodes at the origin so they cannot inflate the camera extent', () => {
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    addNode(g, 'c1', 'Contact');
-    // Hidden contact stranded at a far-flung pre-filter position — must be
-    // parked, otherwise the camera extent includes it and the visible bands
-    // compress below minCameraRatio.
-    addNode(g, 'cHidden', 'Contact', true, true);
-    g.setNodeAttribute('cHidden', 'x', 70000);
-    g.setNodeAttribute('cHidden', 'y', 0);
-
-    runLayeredLayout(g);
-
-    expect(g.getNodeAttribute('cHidden', 'x')).toBe(0);
-    expect(g.getNodeAttribute('cHidden', 'y')).toBe(0);
-    // Visible nodes still get their band positions
-    expect(g.getNodeAttribute('tag1', 'y')).toBeGreaterThan(0);
-    expect(g.getNodeAttribute('c1', 'y')).toBe(0);
-  });
-
-  it('places Tags at positive Y, Contacts at Y=0, Companies at negative Y', () => {
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    addNode(g, 'c1', 'Contact');
-    addNode(g, 'co1', 'Company');
-
-    runLayeredLayout(g);
-
-    const tagY = g.getNodeAttribute('tag1', 'y') as number;
-    const contactY = g.getNodeAttribute('c1', 'y') as number;
-    const companyY = g.getNodeAttribute('co1', 'y') as number;
-
-    expect(tagY).toBeGreaterThan(0);
-    expect(contactY).toBe(0);
-    expect(companyY).toBeLessThan(0);
-  });
-
-  it('spreads nodes in the same band horizontally with gap >= 30', () => {
-    const g = makeGraph();
-    addNode(g, 'c1', 'Contact');
-    addNode(g, 'c2', 'Contact');
-    addNode(g, 'c3', 'Contact');
-
-    runLayeredLayout(g);
-
-    const xs = ['c1', 'c2', 'c3'].map(
-      (id) => g.getNodeAttribute(id, 'x') as number
-    );
-    xs.sort((a, b) => a - b);
-    // Each adjacent pair must be >= 30 apart
-    expect(xs[1] - xs[0]).toBeGreaterThanOrEqual(30);
-    expect(xs[2] - xs[1]).toBeGreaterThanOrEqual(30);
-  });
-
-  it('skips hidden nodes in layout', () => {
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    addNode(g, 'tag2', 'Tag', true, true); // hidden
-    addNode(g, 'c1', 'Contact');
-
-    runLayeredLayout(g);
-
-    // tag2 should not have been repositioned by layout (stays at 0,0)
-    // tag1 should be at positive Y
-    const tag1Y = g.getNodeAttribute('tag1', 'y') as number;
-    expect(tag1Y).toBeGreaterThan(0);
-  });
-
-  it('places a single-node band at X=0', () => {
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    addNode(g, 'c1', 'Contact');
-    addNode(g, 'c2', 'Contact');
-
-    runLayeredLayout(g);
-
-    expect(g.getNodeAttribute('tag1', 'x')).toBe(0);
-  });
-
-  it('shapes the bounding box to the viewport aspect ratio (fills the screen)', () => {
-    // 6 contacts → band width 5 × 150 = 750 units. With tags above and
-    // contacts below (companies hidden in tag mode), height = ySeparation,
-    // so width / height must equal the requested aspect — the camera's
-    // aspect-preserving zoom-to-fit then fills BOTH screen dimensions.
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    addNode(g, 'tag2', 'Tag');
-    for (let i = 0; i < 6; i++) addNode(g, `c${i}`, 'Contact');
-
-    const aspect = 2; // e.g. 1600×800 canvas
-    runLayeredLayout(g, aspect);
-
-    const contactXs = Array.from({ length: 6 }, (_v, i) =>
-      Number(g.getNodeAttribute(`c${i}`, 'x'))
-    );
-    const width = Math.max(...contactXs) - Math.min(...contactXs);
-    const height = Number(g.getNodeAttribute('tag1', 'y')); // contacts at y=0
-
-    expect(width).toBe(750);
-    expect(width / height).toBeCloseTo(aspect, 5);
-  });
-
-  it('halves the band separation when three levels are occupied', () => {
-    // Tags (+1) to Companies (−1) spans 2 levels — total height must still
-    // match the aspect, so each separation is half the two-band case.
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    for (let i = 0; i < 6; i++) addNode(g, `c${i}`, 'Contact');
-    addNode(g, 'co1', 'Company');
-
-    const aspect = 2;
-    runLayeredLayout(g, aspect);
-
-    const tagY = Number(g.getNodeAttribute('tag1', 'y'));
-    const companyY = Number(g.getNodeAttribute('co1', 'y'));
-    const height = tagY - companyY;
-
-    expect(750 / height).toBeCloseTo(aspect, 5);
-  });
-
-  it('keeps a sane minimum width for tiny graphs (no degenerate box)', () => {
-    const g = makeGraph();
-    addNode(g, 'tag1', 'Tag');
-    addNode(g, 'c1', 'Contact');
-
-    runLayeredLayout(g, 2);
-
-    // Single-node bands have width 0 — the 600-unit floor keeps the box
-    // (and thus the separation) non-degenerate: 600 / 2 = 300.
-    expect(Number(g.getNodeAttribute('tag1', 'y'))).toBeCloseTo(300, 5);
-  });
-});
 
 // ── applyMinConnectionsFilter (Story 61.5: per-mode declutter policy) ─────────
 //

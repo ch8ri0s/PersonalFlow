@@ -299,7 +299,7 @@ test.describe('Graph view interactions @regression @graph', () => {
   test('double-click on a tag stays in the graph and opens its detail card; Escape closes it', async () => {
     await graph.selectViewMode('tagLinked');
     await graph.waitForNodeVisible(seed.tagVip);
-    // Let the layered layout settle before computing click coordinates.
+    // Let the layout settle before computing click coordinates.
     await graph.waitForNodeVisible(seed.contact);
 
     await graph.doubleClickNode(seed.tagVip);

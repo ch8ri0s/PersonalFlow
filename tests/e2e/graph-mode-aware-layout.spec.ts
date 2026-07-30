@@ -318,9 +318,9 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     ]);
 
     // NOTE: the former `avgTagY > avgContactY` assertion is deliberately gone.
-    // It held only because tag mode ran `runLayeredLayout` (fixed Y-bands per
-    // entity type); ForceAtlas2 gives no such ordering guarantee, so keeping
-    // the assertion would make this test a coin flip.
+    // It held only because tag mode ran a layered layout that pinned a fixed
+    // Y-band per entity type; ForceAtlas2 gives no such ordering guarantee, so
+    // keeping the assertion would make this test a coin flip.
   });
 
   test('TAGS mode: entities within same type are horizontally spread', async ({

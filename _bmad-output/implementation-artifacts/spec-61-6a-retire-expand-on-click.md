@@ -6,9 +6,18 @@ baseline_revision: '3aeb8e112' # sequential split of 61.6 — actual baseline is
 parent_spec: 'spec-61-6-retire-the-old-graph.md'
 split_of: '61-6-retire-the-old-graph'
 split_order: 'a of a→b→c→d→e'
-status: 'backlog'
-warnings: ['split-from-oversized-parent']
+status: 'split'
+split_into:
+  [
+    '61-6a-i-delete-dead-layout-modules',
+    '61-6a-ii-delete-expand-collapse-undo',
+    '61-6a-iii-cleanup-attrs-reset-tests',
+  ]
+split_reason: 'attempt 1 timed out at 180min with 596KB of active work and 0 commits (run 94ad) — too large for one session'
+warnings: ['split-from-oversized-parent', 'split-further-into-a-i/ii/iii']
 ---
+
+> **⚠️ THIS STORY WAS SPLIT FURTHER (2026-07-30). Do not implement it directly.** It timed out at 180 min on its first attempt. It is now the reference for three micro-stories: **61-6a-i** (Group G, dead layout modules), **61-6a-ii** (the expand/collapse/undo core), **61-6a-iii** (vestigial-state cleanup + reset + new test + e2e). Run i→ii→iii. The Group F/G Code Map below is authoritative; the micro-specs slice it.
 
 <intent-contract>
 

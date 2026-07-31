@@ -59,18 +59,26 @@ describe('NetworkAllowlistService', () => {
   describe('verifyRequest', () => {
     // Allowed URLs
     it('should allow googleapis.com URLs', () => {
-      expect(verifyRequest('https://gmail.googleapis.com/gmail/v1/users/me/messages')).toBe(true);
-      expect(verifyRequest('https://www.googleapis.com/auth/gmail.readonly')).toBe(true);
+      expect(
+        verifyRequest('https://gmail.googleapis.com/gmail/v1/users/me/messages')
+      ).toBe(true);
+      expect(
+        verifyRequest('https://www.googleapis.com/auth/gmail.readonly')
+      ).toBe(true);
       expect(verifyRequest('https://googleapis.com/some-path')).toBe(true);
     });
 
     it('should allow accounts.google.com for OAuth', () => {
-      expect(verifyRequest('https://accounts.google.com/o/oauth2/auth')).toBe(true);
+      expect(verifyRequest('https://accounts.google.com/o/oauth2/auth')).toBe(
+        true
+      );
     });
 
     it('should allow github.com for updates', () => {
       expect(verifyRequest('https://github.com/releases/latest')).toBe(true);
-      expect(verifyRequest('https://api.github.com/repos/test/releases')).toBe(true);
+      expect(verifyRequest('https://api.github.com/repos/test/releases')).toBe(
+        true
+      );
     });
 
     it('should allow localhost connections', () => {
@@ -121,8 +129,14 @@ describe('NetworkAllowlistService', () => {
     it('should not contain any ad/tracking domains', () => {
       const domainNames = ALLOWED_DOMAINS.map((d) => d.domain.toLowerCase());
       const suspiciousDomains = [
-        'facebook', 'doubleclick', 'analytics', 'mixpanel',
-        'segment', 'amplitude', 'hotjar', 'fullstory',
+        'facebook',
+        'doubleclick',
+        'analytics',
+        'mixpanel',
+        'segment',
+        'amplitude',
+        'hotjar',
+        'fullstory',
       ];
       for (const suspicious of suspiciousDomains) {
         expect(domainNames.some((d) => d.includes(suspicious))).toBe(false);
@@ -134,7 +148,7 @@ describe('NetworkAllowlistService', () => {
     it('should not grow unexpectedly (catches accidental additions)', () => {
       // If this fails, a new domain was added to the allowlist.
       // This is intentional - update the expected count when adding legitimate domains.
-      expect(ALLOWED_DOMAINS.length).toBe(6);
+      expect(ALLOWED_DOMAINS.length).toBe(7);
     });
 
     it('should contain exactly the expected domains', () => {
@@ -142,11 +156,17 @@ describe('NetworkAllowlistService', () => {
       expect(domainNames).toEqual([
         '*.github.com',
         '*.googleapis.com',
+        '*.posthog.com',
         '127.0.0.1',
         'accounts.google.com',
         'github.com',
         'localhost',
       ]);
+    });
+
+    it('should mark the telemetry endpoint as consent-gated', () => {
+      const posthog = ALLOWED_DOMAINS.find((d) => d.domain === '*.posthog.com');
+      expect(posthog?.requires_consent).toBe(true);
     });
   });
 
@@ -155,7 +175,9 @@ describe('NetworkAllowlistService', () => {
       const realFs = await vi.importActual<typeof import('fs')>('fs');
       const realPath = await vi.importActual<typeof import('path')>('path');
       const packageJsonPath = realPath.resolve(process.cwd(), 'package.json');
-      const packageJson = JSON.parse(realFs.readFileSync(packageJsonPath, 'utf-8'));
+      const packageJson = JSON.parse(
+        realFs.readFileSync(packageJsonPath, 'utf-8')
+      );
       const allDeps = {
         ...packageJson.dependencies,
         ...packageJson.devDependencies,
@@ -164,8 +186,8 @@ describe('NetworkAllowlistService', () => {
       const depNames = Object.keys(allDeps);
 
       for (const pattern of BLOCKED_DEPENDENCY_PATTERNS) {
-        const matches = depNames.filter(
-          (dep) => dep.toLowerCase().includes(pattern.toLowerCase())
+        const matches = depNames.filter((dep) =>
+          dep.toLowerCase().includes(pattern.toLowerCase())
         );
         expect(matches).toEqual([]);
       }

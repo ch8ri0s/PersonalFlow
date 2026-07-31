@@ -45,6 +45,13 @@ export const ALLOWED_DOMAINS: readonly AllowedDomain[] = Object.freeze([
     requires_consent: true,
   },
   {
+    domain: '*.posthog.com',
+    purpose: 'Anonymous usage telemetry (off by default, opt-in only)',
+    purpose_key: 'privacy.allowlist.posthog',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
     domain: 'github.com',
     purpose: 'Application update checks',
     purpose_key: 'privacy.allowlist.updateServer',

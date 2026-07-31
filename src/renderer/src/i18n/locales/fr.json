@@ -1419,6 +1419,7 @@
     "privacy.commitments.automatic": "Automatique",
     "privacy.allowlist.googleapis": "Synchronisation Gmail (autorisée par l'utilisateur)",
     "privacy.allowlist.googleOAuth": "Authentification Google OAuth",
+    "privacy.allowlist.posthog": "Télémétrie d'usage anonyme (désactivée par défaut, sur consentement uniquement)",
     "privacy.allowlist.updateServer": "Vérification des mises à jour de l'application",
     "privacy.allowlist.updateDownload": "Téléchargement des mises à jour de l'application",
     "privacy.allowlist.localhost": "Modèles IA locaux via Transformers.js",

@@ -86,7 +86,12 @@ class AnalyticsService implements IAnalyticsService {
     results: number,
     properties?: Record<string, any>
   ): Promise<void> {
-    return this.trackEvent('search', { query, results, ...properties });
+    // Never send the query text — it is user data (typically a person's name).
+    return this.trackEvent('search', {
+      searchLength: query.length,
+      results,
+      ...properties,
+    });
   }
 
   async trackError(error: Error, context?: Record<string, any>): Promise<void> {

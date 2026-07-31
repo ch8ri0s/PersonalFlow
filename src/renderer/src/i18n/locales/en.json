@@ -1721,6 +1721,7 @@
     "privacy.commitments.automatic": "Automatic",
     "privacy.allowlist.googleapis": "Gmail sync (user-authorized)",
     "privacy.allowlist.googleOAuth": "Google OAuth authentication",
+    "privacy.allowlist.posthog": "Anonymous usage telemetry (off by default, opt-in only)",
     "privacy.allowlist.updateServer": "Application update checks",
     "privacy.allowlist.updateDownload": "Application update downloads",
     "privacy.allowlist.localhost": "Local AI models via Transformers.js",

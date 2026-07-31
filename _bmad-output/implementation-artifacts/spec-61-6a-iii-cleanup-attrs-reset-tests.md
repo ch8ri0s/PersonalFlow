@@ -8,6 +8,7 @@ grandparent_spec: 'spec-61-6-retire-the-old-graph.md'
 split_of: '61-6a-retire-expand-on-click'
 split_order: 'iii of a-i→a-ii→a-iii'
 status: 'done'
+final_revision: 'eae64e791'
 review_loop_iteration: 0
 followup_review_recommended: false
 context: ['{project-root}/_bmad-output/project-context.md']

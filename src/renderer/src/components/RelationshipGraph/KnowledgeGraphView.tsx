@@ -33,10 +33,7 @@ import type { FocusedEntitySnapshot } from '../../hooks/domain/useModeFocusHando
 import { useGraphSeed } from '../../hooks/domain/useGraphSeed';
 import { useFocusedNetworkSeed } from '../../hooks/domain/useFocusedNetworkSeed';
 import { useGraphNodeModePersistence } from '../../hooks/domain/useGraphNodeModePersistence';
-import type {
-  GraphMirrorState,
-  GraphFilterOptions,
-} from '../../hooks/domain/useExpandCollapseGraph';
+import type { GraphMirrorState } from '../../hooks/domain/useExpandCollapseGraph';
 
 /**
  * The focus seam both shells consume (Story 61.4).
@@ -62,10 +59,6 @@ export interface GraphFocusHandle {
 
 interface KnowledgeGraphViewProps {
   filterByRelationType?: string[];
-  // Enhanced filtering options
-  filterByJobTitle?: string;
-  filterByCompany?: string;
-  filterByTag?: string[];
   showOnlyCurrentEmployment?: boolean;
   onNodeClick?: (
     nodeId: string,
@@ -87,9 +80,6 @@ interface KnowledgeGraphViewProps {
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   filterByRelationType,
-  filterByJobTitle,
-  filterByCompany,
-  filterByTag,
   showOnlyCurrentEmployment: showOnlyCurrentEmploymentProp = false,
   onNodeClick: onNodeClickProp,
   onNodeDoubleClick: onNodeDoubleClickProp,
@@ -152,46 +142,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const { seedNodes: focusedSeedNodes } = useFocusedNetworkSeed(centerEntityId);
   const seedNodes = centerEntityId ? focusedSeedNodes : modeSeedNodes;
 
-  // Legend filter override — set when user clicks an edge type in the legend.
-  const [legendFilterOverride, setLegendFilterOverride] =
-    useState<GraphFilterOptions | null>(null);
-
-  const handleLegendFilterChange = (opts: GraphFilterOptions) => {
-    setLegendFilterOverride((prev) => {
-      const same =
-        JSON.stringify(prev?.filterByRelationType) ===
-        JSON.stringify(opts.filterByRelationType);
-      return same ? null : opts;
-    });
-  };
-
   // Memoized filter options to avoid new object references on every render.
   const filterOptions = useMemo(
-    () =>
-      legendFilterOverride
-        ? {
-            filterByRelationType:
-              legendFilterOverride.filterByRelationType ?? filterByRelationType,
-            showOnlyCurrentEmployment,
-            filterByJobTitle,
-            filterByCompany,
-            filterByTag,
-          }
-        : {
-            filterByRelationType,
-            showOnlyCurrentEmployment,
-            filterByJobTitle,
-            filterByCompany,
-            filterByTag,
-          },
-    [
-      legendFilterOverride,
+    () => ({
       filterByRelationType,
       showOnlyCurrentEmployment,
-      filterByJobTitle,
-      filterByCompany,
-      filterByTag,
-    ]
+    }),
+    [filterByRelationType, showOnlyCurrentEmployment]
   );
 
   // A focused entity (centerEntityId) is a small, curated 2-hop network —
@@ -447,11 +404,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             onGraphNodeModeChange={setGraphNodeMode}
           />
 
-          <GraphLegend
-            standalone
-            filterOptions={filterOptions}
-            onFilterChange={handleLegendFilterChange}
-          />
+          <GraphLegend standalone />
 
           {focusedNodeLabel !== null && (
             <GraphFocusChip

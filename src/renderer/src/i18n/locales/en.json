@@ -1873,9 +1873,6 @@
   "network": {
     "title": "Network Graph",
     "description": "Explore relationships between contacts and companies",
-    "workedAt": "Worked at",
-    "inferred": "Suggested",
-    "interactedWith": "Interacted with",
     "searchPlaceholder": "Search contacts or companies...",
     "searching": "Searching…",
     "noResults": "No results",
@@ -3090,13 +3087,6 @@
         "unknown": "Unnamed contact"
       }
     },
-    "filter": {
-      "title": "Filters",
-      "degrees": "Degrees of Separation",
-      "relationTypes": "Relation Types",
-      "allRelations": "All Relations",
-      "close": "Close filters"
-    },
     "keyboard": {
       "escape": "Close overlays",
       "filter": "Toggle filters",
@@ -3112,7 +3102,6 @@
       "nodes": "Nodes",
       "links": "Links",
       "entityTypes": "Entity Types",
-      "controls": "Controls",
       "viewMode": "View Mode",
       "allRelationships": "All Relationships",
       "allRelationshipsDesc": "See all connections at once",
@@ -3121,11 +3110,6 @@
       "tagLinked": "Tag Linked",
       "tagLinkedDesc": "View by contact tags",
       "networkStats": "Network Statistics",
-      "relationTypes": "Relation Types",
-      "allRelations": "All relations",
-      "tags": "Tags",
-      "allTags": "All tags",
-      "tagFilterActive": "Tag view active",
       "collapse": "Collapse sidebar",
       "expand": "Expand sidebar"
     },

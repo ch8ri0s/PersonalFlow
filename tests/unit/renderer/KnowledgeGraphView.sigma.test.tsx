@@ -161,26 +161,6 @@ vi.mock('../../../src/renderer/src/components/LoadingSpinner', () => ({
   LoadingSpinner: () => <div data-testid="loading-spinner">Loading...</div>,
 }));
 
-// Mock graphFilters
-vi.mock(
-  '../../../src/renderer/src/components/RelationshipGraph/graphFilters',
-  () => ({
-    applyGraphFiltersWithCenter: (nodes: unknown[], edges: unknown[]) => ({
-      nodes,
-      edges,
-    }),
-    applyGraphFilters: (nodes: unknown[], edges: unknown[]) => ({
-      nodes,
-      edges,
-    }),
-    removeInsignificantHubs: (nodes: unknown[], edges: unknown[]) => ({
-      nodes,
-      edges,
-    }),
-    removeOrphanedNodes: (nodes: unknown[]) => nodes,
-  })
-);
-
 // Mock relationship transformers
 vi.mock('../../../src/renderer/src/utils/relationshipTransformers', () => ({
   transformRelationType: (t: string) => t,

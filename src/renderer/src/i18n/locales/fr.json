@@ -1873,9 +1873,6 @@
   "network": {
     "title": "Graphique de Réseau",
     "description": "Explorez les relations entre contacts et entreprises",
-    "workedAt": "A travaillé chez",
-    "inferred": "Suggéré",
-    "interactedWith": "A interagi avec",
     "searchPlaceholder": "Rechercher des contacts ou entreprises...",
     "searching": "Recherche en cours…",
     "noResults": "Aucun résultat",
@@ -3090,13 +3087,6 @@
         "unknown": "Contact sans nom"
       }
     },
-    "filter": {
-      "title": "Filtres",
-      "degrees": "Degrés de séparation",
-      "relationTypes": "Types de relations",
-      "allRelations": "Toutes les relations",
-      "close": "Fermer les filtres"
-    },
     "keyboard": {
       "escape": "Fermer les panneaux",
       "filter": "Basculer les filtres",
@@ -3112,7 +3102,6 @@
       "nodes": "Nœuds",
       "links": "Liens",
       "entityTypes": "Types d'entités",
-      "controls": "Contrôles",
       "viewMode": "Mode de vue",
       "allRelationships": "Toutes les relations",
       "allRelationshipsDesc": "Voir toutes les connexions",
@@ -3121,11 +3110,6 @@
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
       "networkStats": "Statistiques du réseau",
-      "relationTypes": "Types de relations",
-      "allRelations": "Toutes les relations",
-      "tags": "Tags",
-      "allTags": "Tous les tags",
-      "tagFilterActive": "Vue par tag active",
       "collapse": "Réduire le panneau latéral",
       "expand": "Développer le panneau latéral"
     },

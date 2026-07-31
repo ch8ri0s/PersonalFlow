@@ -4,9 +4,8 @@
  *
  * Tests the collapsible graph sidebar component including:
  * - Collapsed state rendering with compact stats
- * - Expanded state rendering with full stats, view mode selector, degree selector, network stats
+ * - Expanded state rendering with full stats, view mode selector, network stats
  * - View mode selector dispatches setGraphViewMode
- * - Degree selector dispatches setGraphDegrees
  * - Collapse/expand button interactions
  */
 
@@ -19,7 +18,6 @@ import { GraphSidebar } from '../GraphSidebar';
 // Mocks
 // ---------------------------------------------------------------------------
 
-const mockSetGraphDegrees = vi.fn();
 const mockSetGraphViewMode = vi.fn();
 const mockSwitchToClassic = vi.fn();
 const mockNavigate = vi.fn();
@@ -43,10 +41,7 @@ const DEFAULT_GRAPH_STATS = {
 };
 
 let mockGraphModeState = {
-  degrees: 2,
   graphViewMode: 'workRelationships' as string,
-  selectedRelations: [] as string[],
-  selectedTags: [] as string[],
   graphStats: { ...DEFAULT_GRAPH_STATS },
 };
 
@@ -54,7 +49,6 @@ vi.mock('../../../stores/uiStore', () => ({
   useUIStore: vi.fn((selector: (state: any) => any) => {
     const state = {
       graphMode: mockGraphModeState,
-      setGraphDegrees: mockSetGraphDegrees,
       setGraphViewMode: mockSetGraphViewMode,
       switchToClassic: mockSwitchToClassic,
     };
@@ -165,10 +159,7 @@ describe('GraphSidebar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGraphModeState = {
-      degrees: 2,
       graphViewMode: 'workRelationships',
-      selectedRelations: [],
-      selectedTags: [],
       graphStats: {
         ...DEFAULT_GRAPH_STATS,
         entityTypeCounts: { ...DEFAULT_GRAPH_STATS.entityTypeCounts },

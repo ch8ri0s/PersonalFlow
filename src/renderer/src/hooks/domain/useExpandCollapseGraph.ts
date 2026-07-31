@@ -59,11 +59,14 @@ function resolveGraphNodeMode(
   if (viewMode) return viewMode;
   // Legacy fallback for callers that predate the explicit `viewMode` prop
   // (direct hook tests). `KnowledgeGraphView` always supplies the mode now,
-  // INCLUDING on the focused-entity path: the classic Network page seeds its
-  // relation checkboxes with `['works_at','tagged_with']`, so deriving the mode
-  // from them resolved every focused ego-network to `tagLinked` by default —
-  // which, since Story 61.2 added the mode allowlists, silently stripped every
-  // `works_at` edge and Company from a graph the toggle labelled "Companies".
+  // INCLUDING on the focused-entity path. The sniff below is kept only for
+  // those direct callers: it used to run against the classic Network page's
+  // default checkbox state `['works_at','tagged_with']` (deleted in Story
+  // 61.6c), which resolved every focused ego-network to `tagLinked` by default
+  // — and since Story 61.2 added the mode allowlists, that silently stripped
+  // every `works_at` edge and Company from a graph the toggle labelled
+  // "Companies". Since 61.6c both hosts derive the filter from the same store
+  // field via `relationsForMode`, so no production path reaches this branch.
   return filterByRelationType?.includes('tagged_with') === true
     ? 'tagLinked'
     : 'workRelationships';

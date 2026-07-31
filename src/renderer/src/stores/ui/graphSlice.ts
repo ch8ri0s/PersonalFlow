@@ -21,10 +21,7 @@ export const initialGraphMode: GraphModeState = {
   searchOverlayOpen: false,
   filterPanelOpen: false,
   nodeDetailOpen: false,
-  degrees: 2,
   graphViewMode: 'allRelationships',
-  selectedRelations: [],
-  selectedTags: [],
   graphStats: {
     nodeCount: 0,
     edgeCount: 0,
@@ -132,33 +129,6 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       }),
       false,
       'closeAllGraphOverlays'
-    ),
-
-  setGraphDegrees: (degrees: number) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, degrees },
-      }),
-      false,
-      'setGraphDegrees'
-    ),
-
-  setGraphRelations: (relations: string[]) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, selectedRelations: relations },
-      }),
-      false,
-      'setGraphRelations'
-    ),
-
-  setGraphTags: (tags: string[]) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, selectedTags: tags },
-      }),
-      false,
-      'setGraphTags'
     ),
 
   setGraphViewMode: (mode: GraphViewMode) =>

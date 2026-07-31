@@ -1008,7 +1008,6 @@ i18n.use(initReactI18next).init({
             links: 'Links',
             entityTypes: 'Entity Types',
             controls: 'Controls',
-            degreeLabel: 'Degree',
             relationTypes: 'Relation Types',
             allRelations: 'All relations',
             tags: 'Tags',

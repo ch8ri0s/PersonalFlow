@@ -381,10 +381,11 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
   });
 
   it('keeps works_at in Company mode even when the filter lists tagged_with', async () => {
-    // The classic Network page ships `['works_at','tagged_with']` as its
-    // DEFAULT checkbox state (`useNetworkState`), so the relation-type sniff
-    // resolved every graph that omitted `viewMode` — the focused-entity path —
-    // to `tagLinked`. Because Story 61.2 gates seed edges on the mode
+    // The classic Network page used to ship `['works_at','tagged_with']` as
+    // its DEFAULT checkbox state (`useNetworkState`, deleted in Story 61.6c),
+    // so the relation-type sniff resolved every graph that omitted `viewMode`
+    // — the focused-entity path — to `tagLinked`. Because Story 61.2 gates
+    // seed edges on the mode
     // allowlist, that silently deleted every `works_at` edge and Company from
     // a graph the toggle labelled "Companies". `viewMode` must win.
     const seeds = [

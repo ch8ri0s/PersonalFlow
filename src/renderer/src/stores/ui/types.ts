@@ -37,10 +37,7 @@ export interface GraphModeState {
   searchOverlayOpen: boolean;
   filterPanelOpen: boolean;
   nodeDetailOpen: boolean;
-  degrees: number;
   graphViewMode: GraphViewMode;
-  selectedRelations: string[];
-  selectedTags: string[];
   graphStats: GraphStats;
 }
 
@@ -94,9 +91,6 @@ export interface GraphSlice {
   ) => void;
   closeNodeDetail: () => void;
   closeAllGraphOverlays: () => void;
-  setGraphDegrees: (degrees: number) => void;
-  setGraphRelations: (relations: string[]) => void;
-  setGraphTags: (tags: string[]) => void;
   setGraphViewMode: (mode: GraphViewMode) => void;
   setGraphStats: (stats: GraphStats) => void;
   triggerGraphRefresh: () => void;

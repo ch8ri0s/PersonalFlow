@@ -5,12 +5,10 @@ import { useNetworkSearch } from '../hooks/domain/useNetworkSearch';
 import { annotateSearchResults } from '../components/RelationshipGraph/graphSearchVisibility';
 import type { GraphFocusHandle } from '../components/RelationshipGraph/KnowledgeGraphView';
 import { NetworkHeader } from './Network/NetworkHeader';
-import { NetworkControls } from './Network/NetworkControls';
+import { SearchInput } from './Network/components/SearchInput';
 import { NetworkGraphContainer } from './Network/NetworkGraphContainer';
 import { useBootstrapEntity } from './Network/useBootstrapEntity';
 import { useNetworkState } from './Network/useNetworkState';
-
-const degreeOptions = [1, 2, 3];
 
 type SearchEntity = {
   id: string;
@@ -22,17 +20,8 @@ type SearchEntity = {
 const Network: React.FC = () => {
   const { tNetwork, tCommon, t } = useTranslation();
 
-  const {
-    degrees,
-    setDegrees,
-    selectedRelations,
-    toggleRelation,
-    refreshKey,
-    refresh,
-    selectedEntityId,
-    setSelectedEntityId,
-    relationTypeOptions,
-  } = useNetworkState(tNetwork);
+  const { refreshKey, refresh, selectedEntityId, setSelectedEntityId } =
+    useNetworkState();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
@@ -109,30 +98,28 @@ const Network: React.FC = () => {
         onRefresh={refresh}
       />
 
-      <NetworkControls
-        degrees={degrees}
-        degreeOptions={degreeOptions}
-        onDegreesChange={setDegrees}
-        selectedRelations={selectedRelations}
-        relationTypeOptions={relationTypeOptions}
-        onToggleRelation={toggleRelation}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onClearSearch={clearSelection}
-        searchResults={annotatedResults}
-        showResults={showResults}
-        searching={isSearching}
-        fallbackUsed={fallbackUsed}
-        searchError={error}
-        onPickEntity={handlePickEntity}
-        onSearchFocus={() => results.length && setShowResults(true)}
-        tNetwork={tNetwork}
-        t={t}
-      />
+      <div
+        className="flex flex-wrap items-center gap-3 px-1"
+        data-testid="page-network-controls"
+      >
+        <SearchInput
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onClearSearch={clearSelection}
+          searchResults={annotatedResults}
+          showResults={showResults}
+          searching={isSearching}
+          fallbackUsed={fallbackUsed}
+          searchError={error}
+          onPickEntity={handlePickEntity}
+          onSearchFocus={() => results.length && setShowResults(true)}
+          tNetwork={tNetwork}
+          t={t}
+        />
+      </div>
 
       <div key={refreshKey}>
         <NetworkGraphContainer
-          selectedRelations={selectedRelations}
           graphFocusRef={graphFocusRef}
           onGraphRevisionChange={setGraphRevision}
         />

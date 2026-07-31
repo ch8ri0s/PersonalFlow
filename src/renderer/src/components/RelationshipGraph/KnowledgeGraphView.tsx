@@ -127,9 +127,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 
   // The graph node mode (Companies | Tags) comes from `uiStore.graphViewMode`,
   // hydrated from the settings service (Story 61.2). It is NOT re-derived from
-  // the relation-type filter any more: the classic Network page feeds that
-  // prop from the relation-type checkboxes, which are a render-layer lens and
-  // say nothing about which entities to seed.
+  // `filterByRelationType`: that prop is a render-layer lens and says nothing
+  // about which entities to seed. Since Story 61.6c both hosts derive it from
+  // this same store field via `relationsForMode`, so the sniff would be
+  // circular as well as wrong.
   const {
     mode: graphNodeMode,
     hydrated: graphNodeModeHydrated,

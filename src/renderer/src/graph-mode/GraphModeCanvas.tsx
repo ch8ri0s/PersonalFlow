@@ -3,7 +3,8 @@
  * GraphModeCanvas - Full-screen graph host with overlay compositor
  *
  * Renders KnowledgeGraphView at full viewport height minus toolbar.
- * Translates graphViewMode → filterByRelationType props.
+ * Derives `filterByRelationType` from the active node mode through the shared
+ * `relationsForMode` leaf — the same producer the classic `/network` host uses.
  * Manages floating overlays: search, node detail.
  */
 
@@ -18,19 +19,12 @@ import React, {
 import { KnowledgeGraphView } from '../components/RelationshipGraph/KnowledgeGraphView';
 import type { GraphFocusHandle } from '../components/RelationshipGraph/KnowledgeGraphView';
 import { useUIStore, selectGraphMode } from '../stores/uiStore';
-import type { GraphViewMode } from '../stores/uiStore';
+import { relationsForMode } from '../hooks/domain/graphModeRelations';
+import { normalizeGraphNodeMode } from '../hooks/domain/useGraphNodeModePersistence';
 import { useGraphModeKeyboard } from './hooks/useGraphModeKeyboard';
 
 const GraphSearchOverlay = lazy(() => import('./overlays/GraphSearchOverlay'));
 const NodeDetailOverlay = lazy(() => import('./overlays/NodeDetailOverlay'));
-
-/** Map graphViewMode to the relation types to filter by (empty = no filter) */
-const VIEW_MODE_RELATIONS: Partial<Record<GraphViewMode, string[]>> = {
-  workRelationships: ['works_at'],
-  // Tag mode is a contact↔tag-hub graph only (Story 61.2) — `works_at` no
-  // longer belongs to it, and Companies are not seeded at all.
-  tagLinked: ['tagged_with'],
-};
 
 export const GraphModeCanvas: React.FC = () => {
   const graphMode = useUIStore(selectGraphMode);
@@ -72,9 +66,11 @@ export const GraphModeCanvas: React.FC = () => {
     setGraphCenterEntity(nodeId);
   };
 
-  // Translate view mode to filter props
+  // Translate view mode to filter props. `relationsForMode` is total over
+  // `GraphNodeMode` and returns stable array references, so this can never be
+  // `undefined` (= no filter at all) the way the old lookup could.
   const filterByRelationType = useMemo(
-    () => VIEW_MODE_RELATIONS[graphMode.graphViewMode] || undefined,
+    () => relationsForMode(normalizeGraphNodeMode(graphMode.graphViewMode)),
     [graphMode.graphViewMode]
   );
 

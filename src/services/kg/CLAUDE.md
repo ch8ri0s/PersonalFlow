@@ -20,6 +20,12 @@ npm run test:integration   # run locally before opening a PR that touches this d
 
 Live LLM prompts are inline in `transformers/extraction/*`, `intelligence/linkedin/LinkedInProfileLLMExtractor.ts`, and `intelligence/nl-query-prompts.ts`. `src/prompts/*.yaml` + `PromptLoader` are DEAD/removed. Sanitize every untrusted field that lands in a prompt.
 
+## Local-first AI/LLM stack
+
+- Text generation: `onnx-community/gemma-3-1b-it-ONNX` (1B params, q4 quantized) — mind the chat-template token budget.
+- Embeddings: `Xenova/all-MiniLM-L6-v2` (384 dimensions, stored as SQLite BLOBs).
+- Provider: `AIProviderManager` — Ollama first, falls back to Transformers.js automatically.
+
 ## Domain semantics worth knowing before editing
 
 - Soft delete = `is_current` flag + `valid_to` timestamp; undo flips `is_current` back. `valid_from` is creation-only.

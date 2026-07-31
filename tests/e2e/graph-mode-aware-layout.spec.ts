@@ -203,11 +203,10 @@ async function getNodePositions(page: Page): Promise<NodePosition[]> {
 
 async function switchToFilterMode(
   page: Page,
-  mode: 'all' | 'work' | 'tags'
+  mode: 'work' | 'tags'
 ): Promise<void> {
   // GraphSidebar view-mode buttons (see ViewModeSelector testids)
   const testIdMap: Record<string, string> = {
-    all: 'allRelationships',
     work: 'workRelationships',
     tags: 'tagLinked',
   };
@@ -276,10 +275,10 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     await navigateToGraphMode(mainWindow);
   });
 
-  test('ALL/WORK mode: companies are larger than contacts (mass multiplier)', async ({
+  test('WORK mode: companies are larger than contacts (mass multiplier)', async ({
     mainWindow,
   }) => {
-    await switchToFilterMode(mainWindow, 'all');
+    await switchToFilterMode(mainWindow, 'work');
 
     const nodes = await getNodePositions(mainWindow);
     expect(nodes.length).toBeGreaterThan(0);
@@ -299,10 +298,10 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     expect(avgCompanySize).toBeGreaterThan(avgContactSize);
   });
 
-  test('ALL/WORK mode: contacts cluster around their company (force layout)', async ({
+  test('WORK mode: contacts cluster around their company (force layout)', async ({
     mainWindow,
   }) => {
-    await switchToFilterMode(mainWindow, 'all');
+    await switchToFilterMode(mainWindow, 'work');
 
     const nodes = await getNodePositions(mainWindow);
     const visibleNodes = nodes.filter((n) => !n.hidden);
@@ -381,20 +380,25 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     expect(xRange).toBeGreaterThan(10);
   });
 
-  test('switching from TAGS back to ALL preserves node count', async ({
+  test('switching from TAGS back to WORK re-renders a populated canvas', async ({
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
 
     const tagNodes = await getNodePositions(mainWindow);
     const tagVisibleCount = tagNodes.filter((n) => !n.hidden).length;
+    expect(tagVisibleCount).toBeGreaterThan(0);
 
-    await switchToFilterMode(mainWindow, 'all');
+    await switchToFilterMode(mainWindow, 'work');
 
-    const allNodes = await getNodePositions(mainWindow);
-    const allVisibleCount = allNodes.filter((n) => !n.hidden).length;
+    const workNodes = await getNodePositions(mainWindow);
+    const workVisibleCount = workNodes.filter((n) => !n.hidden).length;
 
-    expect(allVisibleCount).toBeGreaterThanOrEqual(tagVisibleCount);
+    // WORK and TAGS visible sets are not superset-comparable (each mode's
+    // declutter policy prunes independently — the old ">= tags" invariant only
+    // held for the retired unfiltered ALL mode). The round-trip contract is
+    // that returning to WORK yields a populated, decluttered canvas.
+    expect(workVisibleCount).toBeGreaterThan(0);
   });
 
   // NOTE: the former pixel-snapshot tests here matched a `.sigma-container`
@@ -405,7 +409,9 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
   test('sigma canvas mounts with real dimensions in both modes', async ({
     mainWindow,
   }) => {
-    for (const mode of ['all', 'tags'] as const) {
+    // tags first: WORK is the shipped default, so leading with 'work' would
+    // click the already-active card and exercise no real mode transition.
+    for (const mode of ['tags', 'work'] as const) {
       await switchToFilterMode(mainWindow, mode);
 
       const container = mainWindow.locator(

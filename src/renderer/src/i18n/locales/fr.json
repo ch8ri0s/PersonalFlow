@@ -3103,8 +3103,6 @@
       "links": "Liens",
       "entityTypes": "Types d'entités",
       "viewMode": "Mode de vue",
-      "allRelationships": "Toutes les relations",
-      "allRelationshipsDesc": "Voir toutes les connexions",
       "workRelationships": "Relations professionnelles",
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
@@ -3134,9 +3132,6 @@
     },
     "error": {
       "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."
-    },
-    "details": {
-      "close": "Fermer les détails"
     },
     "controls": {
       "resetToSeed": "Revenir à la vue initiale",
@@ -3183,9 +3178,6 @@
       "inferredLabel": "Connexion suggérée",
       "confirmInference": "Confirmer la connexion",
       "dismissInference": "Ignorer la suggestion"
-    },
-    "nodeDetails": {
-      "connections": "Connexions ({{count}})"
     },
     "focus": {
       "label": "Ciblé : {{name}}",

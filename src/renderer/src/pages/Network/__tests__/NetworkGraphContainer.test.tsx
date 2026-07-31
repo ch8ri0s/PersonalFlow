@@ -15,7 +15,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, act } from '@testing-library/react';
-import type { GraphViewMode } from '../../../stores/ui/types';
+import type { GraphNodeMode } from '../../../hooks/domain/useExpandCollapseGraph.positionCache';
 
 const { capturedProps, settingsGet, settingsUpdate } = vi.hoisted(() => ({
   capturedProps: [] as Array<Record<string, unknown>>,
@@ -46,7 +46,7 @@ function lastGraphProps(): Record<string, unknown> {
   return props as Record<string, unknown>;
 }
 
-function renderInMode(mode: GraphViewMode) {
+function renderInMode(mode: GraphNodeMode) {
   act(() => {
     useUIStore.getState().setGraphViewMode(mode);
   });
@@ -59,7 +59,8 @@ describe('NetworkGraphContainer', () => {
     settingsGet.mockClear();
     settingsUpdate.mockClear();
     act(() => {
-      useUIStore.getState().setGraphViewMode('allRelationships');
+      // Back to the store's shipped default between tests.
+      useUIStore.getState().setGraphViewMode('workRelationships');
     });
   });
 
@@ -74,19 +75,17 @@ describe('NetworkGraphContainer', () => {
   });
 
   it('collapses the legacy allRelationships value onto Company mode', () => {
-    // The store's shipped initial value. Before this story it mapped to NO
-    // relation filter, so the classic host rendered knows/colleagues/tagged_with
-    // edges in a graph the toggle labels "Companies".
-    renderInMode('allRelationships');
+    // The pre-61.6e shipped initial value, which can still sit in a stale
+    // persisted setting. Before 61.6c it mapped to NO relation filter, so the
+    // classic host rendered knows/colleagues/tagged_with edges in a graph the
+    // toggle labels "Companies". The cast keeps this runtime proof alive now
+    // that the store type no longer admits the legacy value.
+    renderInMode('allRelationships' as unknown as GraphNodeMode);
     expect(lastGraphProps().filterByRelationType).toEqual(['works_at']);
   });
 
   it('never passes undefined or an empty filter for any store value', () => {
-    const modes: GraphViewMode[] = [
-      'allRelationships',
-      'workRelationships',
-      'tagLinked',
-    ];
+    const modes: GraphNodeMode[] = ['workRelationships', 'tagLinked'];
     for (const mode of modes) {
       const { unmount } = renderInMode(mode);
       const filter = lastGraphProps().filterByRelationType as
@@ -127,14 +126,14 @@ describe('NetworkGraphContainer', () => {
     // between that invariant and a future "tidy-up" that inlines the hook.
     //
     // Both modes are exercised because the hook takes different branches: from
-    // the store's legacy default it runs the hydration READ, and from an
-    // already-chosen mode it skips hydration but fires the persist WRITE. One
-    // mode alone would leave half the invariant unguarded.
-    const { unmount } = renderInMode('allRelationships');
+    // the store's shipped default ('workRelationships') it runs the hydration
+    // READ, and from an already-chosen mode it skips hydration but fires the
+    // persist WRITE. One mode alone would leave half the invariant unguarded.
+    const { unmount } = renderInMode('workRelationships');
     expect(settingsGet).not.toHaveBeenCalled();
     unmount();
 
-    renderInMode('workRelationships');
+    renderInMode('tagLinked');
     expect(settingsGet).not.toHaveBeenCalled();
     expect(settingsUpdate).not.toHaveBeenCalled();
   });

@@ -12,11 +12,6 @@
 import { Page, Locator, expect } from '@playwright/test';
 import { BasePage } from './BasePage';
 
-export type GraphViewMode =
-  | 'allRelationships'
-  | 'workRelationships'
-  | 'tagLinked';
-
 export class GraphModePage extends BasePage {
   readonly canvas: Locator;
   readonly container: Locator;
@@ -133,7 +128,8 @@ export class GraphModePage extends BasePage {
     await this.canvas.waitFor({ timeout: 15_000 });
   }
 
-  async selectViewMode(mode: GraphViewMode): Promise<void> {
+  /** Pick the mode via the sidebar view-mode cards (two modes since 61.6e). */
+  async selectViewMode(mode: 'workRelationships' | 'tagLinked'): Promise<void> {
     await this.page
       .locator(`[data-testid="graph-sidebar-viewmode-${mode}"]`)
       .click();

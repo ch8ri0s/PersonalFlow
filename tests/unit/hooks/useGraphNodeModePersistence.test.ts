@@ -27,6 +27,7 @@ import {
   normalizeGraphNodeMode,
   useGraphNodeModePersistence,
 } from '../../../src/renderer/src/hooks/domain/useGraphNodeModePersistence';
+import type { GraphNodeMode } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.positionCache';
 import { initialGraphMode } from '../../../src/renderer/src/stores/ui/graphSlice';
 import { useUIStore } from '../../../src/renderer/src/stores/uiStore';
 
@@ -171,8 +172,12 @@ describe('useGraphNodeModePersistence', () => {
     await waitFor(() => expect(result.current.hydrated).toBe(true));
 
     act(() => {
-      // The legacy 3-way sidebar selector writes the same store field.
-      useUIStore.getState().setGraphViewMode('allRelationships');
+      // The retired 3-way sidebar selector wrote the same store field; the
+      // cast keeps this runtime coercion proof alive now that the store type
+      // no longer admits the legacy value (61.6e).
+      useUIStore
+        .getState()
+        .setGraphViewMode('allRelationships' as unknown as GraphNodeMode);
     });
 
     expect(result.current.mode).toBe('workRelationships');

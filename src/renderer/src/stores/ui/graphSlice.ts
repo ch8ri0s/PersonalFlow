@@ -4,11 +4,11 @@
  * stats) and the refresh trigger used to force a graph re-fetch.
  */
 
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import type {
   GraphModeState,
   GraphSlice,
   GraphStats,
-  GraphViewMode,
   UISliceCreator,
 } from './types';
 
@@ -21,7 +21,7 @@ export const initialGraphMode: GraphModeState = {
   searchOverlayOpen: false,
   filterPanelOpen: false,
   nodeDetailOpen: false,
-  graphViewMode: 'allRelationships',
+  graphViewMode: 'workRelationships',
   graphStats: {
     nodeCount: 0,
     edgeCount: 0,
@@ -131,7 +131,7 @@ export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
       'closeAllGraphOverlays'
     ),
 
-  setGraphViewMode: (mode: GraphViewMode) =>
+  setGraphViewMode: (mode: GraphNodeMode) =>
     set(
       (state) => ({
         graphMode: { ...state.graphMode, graphViewMode: mode },

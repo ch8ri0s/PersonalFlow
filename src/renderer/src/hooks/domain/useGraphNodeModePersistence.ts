@@ -4,8 +4,8 @@
  * (Companies vs Tags) and its persistence across sessions (Story 61.2).
  *
  * `uiStore.graphMode.graphViewMode` stays the single in-memory source of
- * truth — the legacy 3-way sidebar selector writes the same field, so the two
- * controls can never disagree. This hook adds:
+ * truth — the sidebar's view-mode cards (2-way since 61.6e) write the same
+ * field, so the two controls can never disagree. This hook adds:
  *
  * - a one-shot hydration read of `app.networkGraphMode` from the settings
  *   service (the epic mandates the settings service, NOT `localStorage`);
@@ -126,13 +126,13 @@ function startModeHydration(deps: ModeHydrationDeps): () => void {
   let cancelled = false;
 
   /**
-   * Collapse the store's legacy 3-way default onto the mode we actually
-   * render. Without this a failed or slow read leaves the store on
-   * `'allRelationships'` while this hook reports `'workRelationships'` — and
-   * `GraphModeCanvas` maps `'allRelationships'` to NO relation filter at all,
-   * so the shell renders `knows`/`colleagues`/`tagged_with` edges in a graph
-   * the toggle labels "Companies". The story requires the default Company mode
-   * on that path, not an unfiltered one.
+   * Collapse whatever the store is on at mount onto the mode we actually
+   * render. Historically (pre-61.6e) the store shipped the legacy
+   * `'allRelationships'` default, which `GraphModeCanvas` mapped to NO
+   * relation filter at all — the shell rendered `knows`/`colleagues`/
+   * `tagged_with` edges in a graph the toggle labels "Companies". The store
+   * default is the rendered default now, but a failed or slow read must still
+   * land on Company mode, not on whatever the store happened to hold.
    *
    * Deliberately does NOT set `canPersistRef`: this default was never confirmed
    * against the setting, so it must not be written back over it.
@@ -225,8 +225,8 @@ export function useGraphNodeModePersistence(): UseGraphNodeModePersistenceReturn
   }, [setGraphViewMode]);
 
   // Persist whichever surface changed the mode — not just the new toggle.
-  // `setGraphViewMode` has three callers: this hook's `setMode`, the legacy
-  // 3-way sidebar selector, and the contact-table tag chip. AC5 ("the mode that
+  // `setGraphViewMode` has three callers: this hook's `setMode`, the sidebar's
+  // 2-way view-mode cards, and the contact-table tag chip. AC5 ("the mode that
   // was active when the app closed is active on reopen") is about the mode, not
   // about which control set it, so persisting only from the toggle would leave
   // a sidebar-only user with no persistence at all.

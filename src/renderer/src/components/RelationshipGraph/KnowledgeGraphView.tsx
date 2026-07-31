@@ -17,14 +17,12 @@ import type { MultiGraph } from 'graphology';
 import type { GraphData, GraphOptions } from './types';
 import { SigmaGraphCanvas } from './SigmaGraphCanvas';
 import type { SigmaCameraControls } from './SigmaGraphCanvas';
-import { NodeDetailsPanel } from './NodeDetailsPanel';
 import { GraphControls } from './GraphControls';
 import { GraphModeToggle } from './GraphModeToggle';
 import { GraphLegend } from './GraphLegend';
 import { GraphFocusChip } from './GraphFocusChip';
 import { GraphHiddenCountChip } from './GraphHiddenCountChip';
 import { GraphModeEmptyState } from './GraphModeEmptyState';
-import { useGraphSelectionDetails } from './useGraphSelectionDetails';
 import { useGraphDeclutterDisclosure } from '../../hooks/domain/useGraphDeclutterDisclosure';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import { useFocusCamera } from '../../hooks/domain/useFocusCamera';
@@ -87,7 +85,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   graphFocusRef,
   onGraphRevisionChange,
 }) => {
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [sigmaMirrorState, setSigmaMirrorState] =
     useState<GraphMirrorState | null>(null);
   // Callback ref for resetToSeedView from SigmaGraphCanvas
@@ -167,14 +164,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     });
   }, [sigmaMirrorState, setGraphStats]);
 
-  // Bridge info + the minimal GraphNode for NodeDetailsPanel (Story 61.5:
-  // extracted for the 500-line component cap).
-  const { bridgeInfo, selectedNode } = useGraphSelectionDetails(
-    sigmaGraphRef,
-    selectedNodeId,
-    sigmaMirrorState
-  );
-
   // ── Focus-driven camera (Story 61.3) ──────────────────────────────────────
   /**
    * The focused node's id AND entity type, captured at focus time (61.4).
@@ -185,7 +174,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const focusedEntityRef = useRef<FocusedEntitySnapshot | null>(null);
 
   const handleFocusCleared = useCallback(() => {
-    setSelectedNodeId(null);
     focusedEntityRef.current = null;
   }, []);
   const { focusedNodeId, hasPendingFocus, requestFocus, clearFocus } =
@@ -279,9 +267,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     canvasMountedRef.current = emptyDecision.state === 'canvas';
   }, [emptyDecision]);
 
-  /** A `reset` handoff clears selection and the panel immediately. */
+  /** A `reset` handoff clears the focus snapshot immediately and notifies the
+   * host via `onPaneClick` (the graph-mode host closes its detail overlay;
+   * the in-graph duplicate panel is gone — 61.6e). */
   const handleModeFocusReset = useCallback(() => {
-    setSelectedNodeId(null);
     focusedEntityRef.current = null;
     onPaneClickProp?.();
   }, [onPaneClickProp]);
@@ -306,7 +295,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     // Escape, empty-canvas click and this button all land on one definition
     // of "full visible extent" — resetView().
     if (!clearFocus()) cameraRef.current?.resetView();
-    setSelectedNodeId(null);
     focusedEntityRef.current = null;
     // Exiting a focused ("select a contact") view returns to the mode's normal seed set.
     if (centerEntityId) setGraphCenterEntity(null);
@@ -314,14 +302,10 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const handleToggleLabels = () => setShowLabels((prev) => !prev);
   const handleTogglePastEmployment = () =>
     setShowPastEmployment((prev) => !prev);
-  const handleNodeClick = React.useCallback((nodeId: string) => {
-    setSelectedNodeId(nodeId);
-  }, []);
 
-  /** Empty-canvas click — focus, dimming, chip and panel clear together. */
+  /** Empty-canvas click — focus, dimming and chip clear together. */
   const handlePaneClick = useCallback(() => {
     clearFocus();
-    setSelectedNodeId(null);
     focusedEntityRef.current = null;
     onPaneClickProp?.();
   }, [clearFocus, onPaneClickProp]);
@@ -345,14 +329,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         ? (graph?.getNodeAttribute(nodeId, 'entityType') as string) || undefined
         : undefined;
       focusedEntityRef.current = { nodeId, entityType };
-      // Always update internal selection state
-      handleNodeClick(nodeId);
       // Click = commitment: frame the node's neighborhood (Story 61.3).
       requestFocus(nodeId);
       // Also call parent handler if provided
       onNodeClickProp?.(nodeId, label, entityType);
     };
-  }, [onNodeClickProp, handleNodeClick, requestFocus]);
+  }, [onNodeClickProp, requestFocus]);
 
   // Empty GraphData/GraphOptions stubs for SigmaGraphCanvas prop types
   const emptyData: GraphData = useMemo(() => ({ nodes: [], edges: [] }), []);
@@ -436,16 +418,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             mode={emptyDecision.mode}
           />
         </>
-      )}
-
-      {selectedNode && (
-        <NodeDetailsPanel
-          node={selectedNode}
-          connections={[]}
-          onClose={() => setSelectedNodeId(null)}
-          isBridge={bridgeInfo?.isBridge}
-          communityCount={bridgeInfo?.communityCount}
-        />
       )}
     </div>
   );

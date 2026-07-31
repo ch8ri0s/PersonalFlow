@@ -4,17 +4,19 @@
  * graph hosts (Story 61.6c).
  *
  * Before this module the derivation existed twice: `GraphModeCanvas` mapped the
- * store's legacy 3-value `GraphViewMode` inline, and the classic `/network`
- * page produced the same prop from relation-type checkboxes. The checkboxes are
- * gone, so both hosts now read `uiStore.graphMode.graphViewMode`, collapse it
- * through the pure `normalizeGraphNodeMode()`, and call `relationsForMode()`.
+ * store's since-retired 3-value `GraphViewMode` inline, and the classic
+ * `/network` page produced the same prop from relation-type checkboxes. Both
+ * are gone (61.6c/61.6e), so both hosts now read
+ * `uiStore.graphMode.graphViewMode` (typed `GraphNodeMode` since 61.6e),
+ * collapse it through the pure `normalizeGraphNodeMode()`, and call
+ * `relationsForMode()`.
  *
  * Two properties are load-bearing, not polish:
  *
  * 1. **Exhaustive `Record`, never `Partial`.** `undefined`/`[]` means "no
  *    filter" at every consumer (`graphFilters.ts`, `SigmaGraphCanvas`,
  *    `useExpandCollapseGraph.helpers`), so a missing key fails *open* and
- *    invisibly — which is exactly the `'allRelationships'` bug
+ *    invisibly — which is exactly the retired third-mode bug
  *    `useGraphNodeModePersistence` documents. Keying on the 2-value
  *    `GraphNodeMode` with a total `Record` makes that state unrepresentable and
  *    turns a future third mode into a compile error.

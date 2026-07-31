@@ -23,7 +23,7 @@ import type {
   DeclutterMirrorSummary,
 } from './useExpandCollapseGraph';
 import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
-import type { GraphSeedMode, SigmaNodeAttributes } from './useGraphSeed';
+import type { SigmaNodeAttributes } from './useGraphSeed';
 import {
   countSeedsByRole,
   decideGraphEmptyState,
@@ -65,7 +65,7 @@ export interface UseGraphDeclutterDisclosureOptions {
   mode: GraphNodeMode;
   seedNodes: readonly SigmaNodeAttributes[];
   /** The mode `seedNodes` were fetched for; `null` before the first success. */
-  seedNodesMode: GraphSeedMode | null;
+  seedNodesMode: GraphNodeMode | null;
   /** `useGraphSeed`'s error — a backend failure is never an empty database. */
   seedError: string | null;
   /** True for the focused-entity 2-hop network (never decluttered). */
@@ -138,7 +138,7 @@ function canvasDecision(mode: GraphNodeMode): GraphEmptyStateDecision {
 interface DecisionInputs {
   mode: GraphNodeMode;
   seedNodes: readonly SigmaNodeAttributes[];
-  seedNodesMode: GraphSeedMode | null;
+  seedNodesMode: GraphNodeMode | null;
   seedError: string | null;
   isFocusedNetwork: boolean;
   declutter: DeclutterMirrorSummary | null;

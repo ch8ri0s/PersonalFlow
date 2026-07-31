@@ -663,12 +663,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await takeNamedScreenshot(page, '50c-04-filter-tag');
       }
 
-      // Back to all
-      const allBtn = page.locator(
-        '[data-testid="graph-sidebar-viewmode-allRelationships"]'
+      // Back to the default Companies (work) mode
+      const backToWorkBtn = page.locator(
+        '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
-      if (await allBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await allBtn.click();
+      if (
+        await backToWorkBtn.isVisible({ timeout: 3_000 }).catch(() => false)
+      ) {
+        await backToWorkBtn.click();
         await page.waitForTimeout(3_000);
       }
     });
@@ -785,11 +787,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await takeNamedScreenshot(page, '200c-03-filter-tag');
       }
 
-      const allBtn = page.locator(
-        '[data-testid="graph-sidebar-viewmode-allRelationships"]'
+      // Back to the default Companies (work) mode
+      const backToWorkBtn = page.locator(
+        '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
-      if (await allBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await allBtn.click();
+      if (
+        await backToWorkBtn.isVisible({ timeout: 3_000 }).catch(() => false)
+      ) {
+        await backToWorkBtn.click();
         await page.waitForTimeout(3_000);
       }
     });
@@ -856,11 +861,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
         await takeNamedScreenshot(page, '1000c-03-filter-tag');
       }
 
-      const allBtn = page.locator(
-        '[data-testid="graph-sidebar-viewmode-allRelationships"]'
+      // Back to the default Companies (work) mode
+      const backToWorkBtn = page.locator(
+        '[data-testid="graph-sidebar-viewmode-workRelationships"]'
       );
-      if (await allBtn.isVisible({ timeout: 3_000 }).catch(() => false)) {
-        await allBtn.click();
+      if (
+        await backToWorkBtn.isVisible({ timeout: 3_000 }).catch(() => false)
+      ) {
+        await backToWorkBtn.click();
         await page.waitForTimeout(5_000);
       }
     });

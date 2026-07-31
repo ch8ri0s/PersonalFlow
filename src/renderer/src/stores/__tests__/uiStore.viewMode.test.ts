@@ -28,7 +28,7 @@ describe('uiStore - viewMode', () => {
         searchOverlayOpen: false,
         filterPanelOpen: false,
         nodeDetailOpen: false,
-        graphViewMode: 'allRelationships',
+        graphViewMode: 'workRelationships',
         graphStats: {
           nodeCount: 0,
           edgeCount: 0,

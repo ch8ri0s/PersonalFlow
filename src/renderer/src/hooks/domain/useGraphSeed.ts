@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useGraphSeed — fetches all entities relevant to the current graph view mode,
+ * useGraphSeed — fetches all entities relevant to the current graph node mode,
  * sorted by updated_at DESC, returning SigmaNodeAttributes-shaped objects.
  *
- * - allRelationships / workRelationships: all Contacts + all Companies
+ * - workRelationships: all Contacts + all Companies
  * - tagLinked: all Contacts + all Tags
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
 import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';
@@ -190,10 +191,9 @@ async function fetchTagSeedNodes(): Promise<SigmaNodeAttributes[]> {
 }
 
 /**
- * Company mode ('workRelationships', Story 61.1) and the legacy
- * 'allRelationships' both full-load Contacts + Companies on a circular spread.
- * Company mode used to seed Companies only (contacts appeared on click) —
- * Story 61.1 closed that gap, making the two branches identical fetches.
+ * Company mode ('workRelationships', Story 61.1): full load of Contacts +
+ * Companies on a circular spread. Company mode used to seed Companies only
+ * (contacts appeared on click) — Story 61.1 closed that gap.
  */
 async function fetchWorkSeedNodes(): Promise<SigmaNodeAttributes[]> {
   const [contactsResult, companiesResult] = await Promise.all([
@@ -213,17 +213,12 @@ async function fetchWorkSeedNodes(): Promise<SigmaNodeAttributes[]> {
   ];
 }
 
-export type GraphSeedMode =
-  | 'allRelationships'
-  | 'workRelationships'
-  | 'tagLinked';
-
 export function useGraphSeed({
   enabled = true,
-  viewMode = 'allRelationships',
+  viewMode = 'workRelationships',
 }: {
   enabled?: boolean;
-  viewMode?: GraphSeedMode;
+  viewMode?: GraphNodeMode;
 } = {}) {
   const [seedNodes, setSeedNodes] = useState<SigmaNodeAttributes[]>([]);
   /**
@@ -234,7 +229,7 @@ export function useGraphSeed({
    * declutter policy would unmount the canvas mid-switch, destroying 61.2's
    * cached positions and 61.4's focus handoff.
    */
-  const [seedNodesMode, setSeedNodesMode] = useState<GraphSeedMode | null>(
+  const [seedNodesMode, setSeedNodesMode] = useState<GraphNodeMode | null>(
     null
   );
   const [isLoading, setIsLoading] = useState(false);

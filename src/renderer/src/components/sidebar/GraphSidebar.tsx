@@ -7,10 +7,11 @@
  */
 
 import React from 'react';
-import { Globe, Network, Settings, Tag } from 'lucide-react';
+import { Network, Settings, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
-import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
+import type { GraphStats } from '../../stores/uiStore';
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 import { useTranslation } from '../../hooks';
 import { BrandMark, BrandLockup } from './components';
 
@@ -69,8 +70,8 @@ const CollapsedGraphSidebar: React.FC<{
 
 /** View mode selector with selectable cards */
 const ViewModeSelector: React.FC<{
-  graphViewMode: GraphViewMode;
-  setGraphViewMode: (mode: GraphViewMode) => void;
+  graphViewMode: GraphNodeMode;
+  setGraphViewMode: (mode: GraphNodeMode) => void;
   tGraphMode: (key: string) => string;
 }> = ({ graphViewMode, setGraphViewMode, tGraphMode }) => (
   <div>
@@ -78,26 +79,6 @@ const ViewModeSelector: React.FC<{
       {tGraphMode('sidebar.viewMode')}
     </label>
     <div className="space-y-1.5">
-      <button
-        onClick={() => setGraphViewMode('allRelationships')}
-        className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${
-          graphViewMode === 'allRelationships'
-            ? 'border-action-primary bg-action-primary/5'
-            : 'border-border hover:border-foreground'
-        }`}
-        data-testid="graph-sidebar-viewmode-allRelationships"
-      >
-        <div className="flex items-center gap-2 mb-1">
-          <Globe size={14} className="text-foreground shrink-0" />
-          <span className="text-sm font-medium text-foreground">
-            {tGraphMode('sidebar.allRelationships')}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground pl-[22px]">
-          {tGraphMode('sidebar.allRelationshipsDesc')}
-        </p>
-      </button>
-
       <button
         onClick={() => setGraphViewMode('workRelationships')}
         className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors ${

@@ -284,7 +284,7 @@ describe('useExpandCollapseGraph', () => {
 });
 
 describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
-  it('bumps layoutVersion and un-hides seeds without overwriting positions', async () => {
+  it('bumps layoutVersion without overwriting positions or hidden state', async () => {
     const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
     const { result, rerender } = renderHook(
       (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
@@ -316,10 +316,11 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
     // mode-switch effect no longer runs a layout of its own.
     expect(result.current.graph.getNodeAttribute(U('t1'), 'x')).toBe(1234);
     expect(result.current.graph.getNodeAttribute(U('t1'), 'y')).toBe(5678);
-    // Stale per-mode hidden state is still cleared.
-    expect(result.current.graph.getNodeAttribute(U('t1'), 'hidden')).toBe(
-      false
-    );
+    // Hidden state is deliberately NOT cleared on a mode switch: the incoming
+    // graph is a fresh re-seeded MultiGraph filtered from scratch, and
+    // un-hiding here would flash the outgoing mode's pruned nodes for the
+    // whole re-seed fetch (see the mode-switch effect's NOTE in the hook).
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'hidden')).toBe(true);
     expect(result.current.mirrorState.layoutVersion).toBeGreaterThan(
       versionBefore
     );
@@ -353,10 +354,20 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
   });
 
   it('takes the explicit viewMode over the relation-type filter', async () => {
-    const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
+    // Two tagged contacts: the Tag-mode declutter policy (Story 61.5) prunes
+    // hubs with fewer than 2 distinct contacts, so a single-contact tag would
+    // be hidden for policy reasons, not mode-resolution ones.
+    const seeds = [
+      makeSeedNode('t1', 'Tag'),
+      makeSeedNode('c1', 'Contact'),
+      makeSeedNode('c2', 'Contact'),
+    ];
     mockGetGraphEdges.mockResolvedValue({
       success: true,
-      data: [edgeRow(U('t1'), U('c1'), 'tagged_with')],
+      data: [
+        edgeRow(U('t1'), U('c1'), 'tagged_with'),
+        edgeRow(U('t1'), U('c2'), 'tagged_with'),
+      ],
     });
 
     const { result } = renderHook(() =>
@@ -373,11 +384,16 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
       expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
     );
 
-    // Tag-mode min-connections cascade ran (Contact keeps its tagged_with edge)
+    // Tag-mode declutter ran: the hub and both contacts survive. Had the
+    // works_at filter resolved the mode, the Company-mode policy would have
+    // hidden all three (no Company hub, no works_at edges).
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'hidden')).toBe(
+      false
+    );
     expect(result.current.graph.getNodeAttribute(U('c1'), 'hidden')).toBe(
       false
     );
-    expect(result.current.graph.size).toBe(1);
+    expect(result.current.graph.size).toBe(2);
   });
 
   it('keeps works_at in Company mode even when the filter lists tagged_with', async () => {

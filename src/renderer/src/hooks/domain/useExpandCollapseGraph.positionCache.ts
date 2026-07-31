@@ -20,10 +20,10 @@
 import type { MultiGraph } from 'graphology';
 
 /**
- * The two graph node modes Epic 61 exposes. Deliberately narrower than the
- * store's legacy 3-value `GraphViewMode` — `'allRelationships'` is Story
- * 61.6's to delete, and it never reaches the cache (see
- * `normalizeGraphNodeMode`).
+ * The two graph node modes Epic 61 exposes. Since Story 61.6e this is also
+ * the store's `graphMode.graphViewMode` type — the legacy 3-value
+ * `GraphViewMode` is gone. Stale persisted values of the retired third mode
+ * never reach the cache (see `normalizeGraphNodeMode`).
  */
 export type GraphNodeMode = 'workRelationships' | 'tagLinked';
 

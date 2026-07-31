@@ -3103,8 +3103,6 @@
       "links": "Links",
       "entityTypes": "Entity Types",
       "viewMode": "View Mode",
-      "allRelationships": "All Relationships",
-      "allRelationshipsDesc": "See all connections at once",
       "workRelationships": "Work Relationships",
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
@@ -3134,9 +3132,6 @@
     },
     "error": {
       "loadFailed": "Graph visualization failed to load. Please try refreshing."
-    },
-    "details": {
-      "close": "Close details"
     },
     "controls": {
       "resetToSeed": "Reset to seed view",
@@ -3183,9 +3178,6 @@
       "inferredLabel": "Suggested connection",
       "confirmInference": "Confirm connection",
       "dismissInference": "Dismiss suggestion"
-    },
-    "nodeDetails": {
-      "connections": "Connections ({{count}})"
     },
     "focus": {
       "label": "Focused: {{name}}",

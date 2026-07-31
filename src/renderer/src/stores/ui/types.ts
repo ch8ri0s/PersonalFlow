@@ -10,16 +10,13 @@
 
 import type { StateCreator } from 'zustand';
 
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
+
 // =============================================================================
 // Domain types
 // =============================================================================
 
 export type ViewMode = 'classic' | 'graph';
-
-export type GraphViewMode =
-  | 'allRelationships'
-  | 'workRelationships'
-  | 'tagLinked';
 
 export interface GraphStats {
   nodeCount: number;
@@ -37,7 +34,7 @@ export interface GraphModeState {
   searchOverlayOpen: boolean;
   filterPanelOpen: boolean;
   nodeDetailOpen: boolean;
-  graphViewMode: GraphViewMode;
+  graphViewMode: GraphNodeMode;
   graphStats: GraphStats;
 }
 
@@ -91,7 +88,7 @@ export interface GraphSlice {
   ) => void;
   closeNodeDetail: () => void;
   closeAllGraphOverlays: () => void;
-  setGraphViewMode: (mode: GraphViewMode) => void;
+  setGraphViewMode: (mode: GraphNodeMode) => void;
   setGraphStats: (stats: GraphStats) => void;
   triggerGraphRefresh: () => void;
 }

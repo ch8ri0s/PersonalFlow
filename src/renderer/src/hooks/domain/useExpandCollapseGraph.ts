@@ -5,8 +5,8 @@
 /**
  * useExpandCollapseGraph — owns the graphology graph (seed population, layout,
  * declutter, selection dimming and reset) and keeps a lightweight React mirror
- * state in sync for downstream consumers (NodeDetailsPanel, GraphSidebar,
- * GraphStatsPanel).
+ * state in sync for downstream consumers (GraphSidebar, GraphStatsPanel,
+ * NodeDetailOverlay).
  */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';

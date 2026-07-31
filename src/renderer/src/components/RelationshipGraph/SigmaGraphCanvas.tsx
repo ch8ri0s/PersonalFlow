@@ -11,7 +11,6 @@ import Sigma from 'sigma';
 import type { NodeDisplayData, EdgeDisplayData } from 'sigma/types';
 import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
-import { SigmaEventHandlers } from './SigmaEventHandlers';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EdgeContextMenu } from './EdgeContextMenu';
 import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
@@ -35,8 +34,6 @@ import {
   createFocusCameraOperations,
 } from './sigmaFocusControls';
 
-// TODO: Always-visible expand affordance for trackpad users (no hover) — Epic 31 backlog
-
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {
   zoomIn: () => void;
@@ -47,9 +44,9 @@ export interface SigmaCameraControls {
   /** Frame the full visible extent (Story 61.3). */
   resetView: () => void;
   /**
-   * Run the canvas's OWN node-click path — dimming, expansion, the inferred-
-   * edge overlay and `onNodeClick` (Story 61.4). Search results and member
-   * lists call this so their focus is structurally identical to a real click.
+   * Run the canvas's OWN node-click path — dimming, the inferred-edge overlay
+   * and `onNodeClick` (Story 61.4). Search results and member lists call this
+   * so their focus is structurally identical to a real click.
    */
   selectNode: (nodeId: string) => void;
   /** Post-`nodeReducer` visibility of `nodeId` (Story 61.4). */
@@ -142,7 +139,7 @@ const GraphHintBar: React.FC<{
   return (
     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-background/95 backdrop-blur-sm border rounded-lg shadow-lg px-4 py-2 flex items-center gap-3 text-sm">
       <span className="text-muted-foreground">
-        {tGraphMode('hint.expandInstruction')}
+        {tGraphMode('hint.clickInstruction')}
       </span>
       <button
         type="button"
@@ -390,12 +387,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   >(() => {});
   const handlePaneClickRef = useRef<() => void>(() => {});
 
-  // Wrap onNodeClick to delegate to expand/collapse when seed nodes active.
+  // Wrap onNodeClick to add selection dimming when seed nodes are active.
   const handleNodeClick = useCallback(
     (nodeId: string) => {
       if (hasSeedNodes) {
         expandCollapse.selectNode(nodeId); // dim non-neighbors immediately
-        expandCollapse.handleNodeClick(nodeId); // expand/collapse (async)
       }
       // Overlay inferred (suggested) connections for the selected contact only.
       const { entityType } = resolveNodeMeta(nodeId);
@@ -813,14 +809,6 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
   return (
     <div className="relative w-full h-full">
-      {/* Keyboard event handler (Cmd+Z undo) — renderless */}
-      {hasSeedNodes && (
-        <SigmaEventHandlers
-          graph={expandCollapse.graph}
-          onUndo={expandCollapse.handleUndo}
-        />
-      )}
-
       {/* Sigma WebGL canvas container */}
       <div
         ref={containerRef}

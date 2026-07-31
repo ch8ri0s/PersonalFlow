@@ -3,7 +3,7 @@
  * Knowledge Graph View Component
  *
  * Visualizes entity relationships from the PersonalFlow Knowledge Graph
- * using the Sigma WebGL renderer with expand/collapse interaction.
+ * using the Sigma WebGL renderer.
  */
 
 import React, {
@@ -259,8 +259,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         // Not-in-view selection is a DELIBERATE no-op — not the accidental
         // one `focusNode` would give (it still dims and sets focus state).
         if (camera?.isNodeVisible(entityId) !== true) return;
-        // The canvas's own click handler: dimming, expansion, the inferred-
-        // edge overlay and `enrichedNodeClick` — not a re-implementation.
+        // The canvas's own click handler: dimming, the inferred-edge overlay
+        // and `enrichedNodeClick` — not a re-implementation.
         camera.selectNode(entityId);
       },
       // `?? true` only covers "the camera is not ready YET". Behind an empty

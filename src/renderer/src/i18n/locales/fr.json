@@ -3168,7 +3168,7 @@
       "community": "Halo communautaire"
     },
     "hint": {
-      "expandInstruction": "Cliquez sur un contact pour explorer ses connexions",
+      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en \u00e9vidence ses connexions",
       "dismiss": "Fermer l'indice"
     },
     "error": {

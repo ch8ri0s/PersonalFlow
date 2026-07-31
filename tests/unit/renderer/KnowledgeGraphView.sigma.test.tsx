@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
  * Integration test: KnowledgeGraphView with Sigma WebGL renderer
- * Tests: mounts with seed nodes, expand fires kg:relation:network, collapse hides nodes
+ * Tests: mounts with seed nodes, node-click dimming, focus seam, reset to seed view
  */
 import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
@@ -684,6 +684,13 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
               name: 'Seed Contact',
               updated_at: '2026-01-01',
             },
+            // A second, unconnected seed: the click path's dimming is only
+            // observable when there is something to dim.
+            {
+              id: NEIGHBOR_NODE_ID,
+              name: 'Neighbor Contact',
+              updated_at: '2026-01-01',
+            },
           ],
         };
       }
@@ -723,28 +730,46 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     return { graphFocusRef, revisions };
   }
 
-  const networkCalls = () =>
-    (window.kg.relation.network as ReturnType<typeof vi.fn>).mock.calls.length;
+  /**
+   * `shouldDim` on a non-selected node. `expandCollapse.selectNode` is the
+   * only writer of it and is reachable ONLY from
+   * `SigmaGraphCanvas.handleNodeClick`, so this is the inner half of the click
+   * path — a focus re-implemented on top of `enrichedNodeClick` would leave it
+   * untouched.
+   */
+  const dimmedOf = (nodeId: string): boolean => {
+    const graph = (
+      window as unknown as {
+        __pfGraph?: import('graphology').MultiGraph;
+      }
+    ).__pfGraph;
+    // Throw rather than return undefined: the negative tests below assert this
+    // is `false`, and a missing graph or a missing node would otherwise let
+    // them pass vacuously while proving nothing about the refusal path.
+    if (!graph) {
+      throw new Error(
+        '__pfGraph was never published — the canvas never mounted'
+      );
+    }
+    if (!graph.hasNode(nodeId)) {
+      throw new Error(`node ${nodeId} is absent from the graph`);
+    }
+    return graph.getNodeAttribute(nodeId, 'shouldDim') === true;
+  };
 
   it('routes a visible entity through the canvas own click path', async () => {
     const { graphFocusRef } = await mountWithFocusRef();
     expect(graphFocusRef.current).not.toBeNull();
 
-    const callsBefore = networkCalls();
     mockCamera.animate.mockClear();
 
     await act(async () => {
       graphFocusRef.current?.focusEntity(SEED_NODE_ID);
     });
 
-    // `expandCollapse.handleNodeClick` — and therefore kg:relation:network —
-    // is reachable ONLY from SigmaGraphCanvas.handleNodeClick. Had focus been
-    // re-implemented on top of `enrichedNodeClick` this would never fire.
-    expect(networkCalls()).toBeGreaterThan(callsBefore);
-    expect(window.kg.relation.network).toHaveBeenLastCalledWith(
-      SEED_NODE_ID,
-      1
-    );
+    // The inner half ran: the unconnected seed is dimmed, the selected one is not.
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);
+    expect(dimmedOf(SEED_NODE_ID)).toBe(false);
 
     // …and the outer half still runs: chip, panel and camera.
     const chip = await screen.findByTestId('graph-focus-chip');
@@ -759,7 +784,6 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
 
     // The reducer hid it — the ONLY visibility signal there is.
     setNodeDisplayData(() => ({ x: 0.5, y: 0.5, hidden: true }));
-    const callsBefore = networkCalls();
     mockCamera.animate.mockClear();
 
     await act(async () => {
@@ -768,7 +792,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
 
     expect(graphFocusRef.current?.isEntityVisible(SEED_NODE_ID)).toBe(false);
     // Deliberate no-op: no click path, no camera, no chip.
-    expect(networkCalls()).toBe(callsBefore);
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(false);
     expect(mockCamera.animate).not.toHaveBeenCalled();
     expect(screen.queryByTestId('graph-focus-chip')).toBeNull();
   });
@@ -779,7 +803,6 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     setNodeDisplayData((id) =>
       id === SEED_NODE_ID ? { x: 0.5, y: 0.5, hidden: false } : undefined
     );
-    const callsBefore = networkCalls();
 
     await act(async () => {
       graphFocusRef.current?.focusEntity(
@@ -793,7 +816,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
       )
     ).toBe(false);
     expect(graphFocusRef.current?.isEntityVisible(SEED_NODE_ID)).toBe(true);
-    expect(networkCalls()).toBe(callsBefore);
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(false);
   });
 
   it('emits an incrementing graph revision so badges can re-render', async () => {
@@ -888,94 +911,6 @@ describe('useExpandCollapseGraph', () => {
     expect(result.mirrorState.selectedNodeId).toBeNull();
     expect(result.mirrorState.expandedNodeIds.size).toBe(0);
     expect(result.graph.hasNode(SEED_NODE_ID)).toBe(true);
-  });
-
-  it('expand fires kg:relation:network and adds nodes', async () => {
-    const seedNodes = [
-      {
-        id: SEED_NODE_ID,
-        label: 'Seed Contact',
-        x: 50,
-        y: 50,
-        size: 10,
-        color: '#3b82f6',
-        entityType: 'Contact' as const,
-        isSeed: true,
-        hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
-      },
-    ];
-
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
-
-    function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
-      return null;
-    }
-
-    render(<TestComponent />);
-
-    // Expand the seed node
-    await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
-    });
-
-    // Verify kg:relation:network was called
-    expect(window.kg.relation.network).toHaveBeenCalledWith(SEED_NODE_ID, 1);
-
-    // Verify neighbor was added to the graph
-    expect(result.graph.hasNode(NEIGHBOR_NODE_ID)).toBe(true);
-    expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
-      false
-    );
-  });
-
-  it('collapse hides orphaned nodes', async () => {
-    const seedNodes = [
-      {
-        id: SEED_NODE_ID,
-        label: 'Seed Contact',
-        x: 50,
-        y: 50,
-        size: 10,
-        color: '#3b82f6',
-        entityType: 'Contact' as const,
-        isSeed: true,
-        hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
-      },
-    ];
-
-    let result!: ReturnType<typeof useExpandCollapseGraph>;
-
-    function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes });
-      return null;
-    }
-
-    render(<TestComponent />);
-
-    // First expand, then collapse
-    await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
-    });
-
-    // Verify neighbor is visible after expand
-    expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
-      false
-    );
-
-    // Collapse (click again on expanded node)
-    await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
-    });
-
-    // After collapse, orphaned neighbor should be hidden
-    expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(
-      true
-    );
   });
 
   it('selectNode dims non-connected nodes', async () => {
@@ -1105,9 +1040,30 @@ describe('useExpandCollapseGraph', () => {
 
     render(<TestComponent />);
 
-    // Expand first
+    // Seed a non-seed node straight onto the graph the hook owns. Expansion
+    // used to be the only writer of non-seed nodes and is gone (Story
+    // 61.6a-ii), but reset must still clear whatever else put them there.
+    // `await act` is load-bearing, but NOT because it orders the insertion
+    // after the seed-edge effect — `addNode` is the first statement in the
+    // callback, so it runs first either way. It matters because act's async
+    // drain afterwards lets the seed-edge fetch settle, which flips
+    // `seedEdgesCompleteRef`; with a synchronous `act` the declutter policy
+    // still runs on reset and hides the lone seed Contact.
     await act(async () => {
-      await result.handleNodeClick(SEED_NODE_ID);
+      result.graph.addNode(NEIGHBOR_NODE_ID, {
+        label: 'Neighbor Contact',
+        x: 100,
+        y: 100,
+        size: 10,
+        color: '#3b82f6',
+        entityType: 'Contact',
+        isSeed: false,
+        hiddenNeighborCount: 0,
+        expanded: false,
+        loadingNeighbors: false,
+        hidden: false,
+        remainingNeighborCount: 0,
+      });
     });
 
     expect(result.graph.getNodeAttribute(NEIGHBOR_NODE_ID, 'hidden')).toBe(

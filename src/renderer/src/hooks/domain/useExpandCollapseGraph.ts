@@ -11,15 +11,8 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { MultiGraph } from 'graphology';
 import type { SigmaNodeAttributes } from './useGraphSeed';
-import { sigmaNodeSize, sigmaNodeColor } from './useGraphSeed';
-import { applyGraphFilters } from '../../components/RelationshipGraph/graphFilters';
 import { logger } from '../../utils/logger';
 import {
-  type NetworkResponse,
-  networkNodeToGraphNode,
-  networkEdgeToGraphEdge,
-  computeInitialPosition,
-  bfsReachableFromSeeds,
   countVisibleEdges,
   countVisibleNodes,
   applyMinConnectionsFilter,
@@ -32,12 +25,10 @@ import {
   resetBridgeFingerprint,
 } from './useExpandCollapseGraph.helpers';
 import { summarizeDeclutterSurvivors } from './graphDeclutterPolicy';
-import { relationDirectClient } from '../../ipc/clients';
 import {
   type RelationRow,
   UUID_RE,
   fetchSeedRelations,
-  makeModeNeighborFilter,
   mergeSeedEdges,
   updateHiddenNeighborCounts,
 } from './useExpandCollapseGraph.seedEdges';
@@ -55,8 +46,6 @@ import { layoutOrRestoreSeedPositions } from './useExpandCollapseGraph.seedLayou
  * 0 = no filter (show everything). The component layer (SigmaGraphCanvas) passes
  * the user's chosen value from the store and handles the "< 50 nodes → no filter" rule. */
 export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
-/** Maximum neighbors revealed per expand click */
-const MAX_NEIGHBORS = 20;
 
 /**
  * Resolve the active graph node mode. The explicit `viewMode` option is
@@ -129,12 +118,6 @@ export interface GraphMirrorState {
   layoutSettled: boolean;
 }
 
-export interface LastExpansion {
-  nodeId: string;
-  addedNodeIds: string[];
-  addedEdgeIds: string[];
-}
-
 export interface GraphFilterOptions {
   filterByRelationType?: string[];
   showOnlyCurrentEmployment?: boolean;
@@ -171,9 +154,6 @@ export interface UseExpandCollapseGraphOptions {
 export interface UseExpandCollapseGraphReturn {
   graph: MultiGraph;
   mirrorState: GraphMirrorState;
-  lastExpansion: LastExpansion | null;
-  handleNodeClick: (nodeId: string) => Promise<void>;
-  handleUndo: () => void;
   selectNode: (nodeId: string | null) => void;
   clearAllDimming: () => void;
   resetToSeedView: () => void;
@@ -305,10 +285,6 @@ export function useExpandCollapseGraph({
       layoutSettled: false,
     });
   }, [graph]);
-
-  const [lastExpansion, setLastExpansion] = useState<LastExpansion | null>(
-    null
-  );
 
   /** Sync mirror state from the current graph (defined early for use by useEffect). */
   const syncMirror = useCallback(
@@ -691,323 +667,6 @@ export function useExpandCollapseGraph({
     [graph]
   );
 
-  /**
-   * Run partial force layout — pin existing nodes, simulate 50 ticks.
-   * In Tags mode: runs layered layout instead (Y-bands + horizontal repulsion).
-   * In All/Work mode: Company nodes get higher mass to act as gravity wells.
-   */
-  const runPartialLayout = useCallback(
-    (existingNodeIds: Set<string>) => {
-      // Pin existing nodes and run a short force layout to spread new nodes
-      // away from their parent (prevents contact-company overlap).
-      try {
-        // Pin existing nodes by giving them very high mass
-        graph.forEachNode((id) => {
-          graph.setNodeAttribute(id, 'fixed', existingNodeIds.has(id));
-        });
-        // Mode-aware like every other layout call site (Story 61.2) — without
-        // it an expansion in Tag mode relaxes the tag tuning back to Company
-        // physics for the whole visible graph.
-        runForceLayoutOnVisibleNodes(graph, graphNodeModeRef.current);
-        // Unpin all nodes after layout
-        graph.forEachNode((id) => {
-          graph.removeNodeAttribute(id, 'fixed');
-        });
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: partial layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      detectCommunities(graph);
-      markBridges(graph);
-      applyDegreeSizing(graph);
-    },
-    [graph]
-  );
-
-  // ── Expand ─────────────────────────────────────────────────────────────────
-
-  // Mutex ref — prevents concurrent expand clicks from creating stale pin sets
-  const expandingRef = useRef(false);
-  // Unmount ref — used to bail out of async expand after component unmount
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const expandNode = useCallback(
-    async (nodeId: string) => {
-      if (!graph.hasNode(nodeId)) return;
-
-      // Already loading? Skip.
-      if (graph.getNodeAttribute(nodeId, 'loadingNeighbors')) return;
-
-      // Mutex — skip if another expand is already in progress
-      if (expandingRef.current) return;
-      expandingRef.current = true;
-
-      // Mark loading
-      graph.setNodeAttribute(nodeId, 'loadingNeighbors', true);
-      syncMirror();
-
-      try {
-        const result = await relationDirectClient.network(nodeId, 1);
-        if (!mountedRef.current) return;
-
-        if (!result.success || !result.data) {
-          logger.error('useExpandCollapseGraph: network fetch failed', {
-            nodeId,
-            error: result.error || 'No data',
-          });
-          graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
-          syncMirror();
-          return;
-        }
-
-        const network: NetworkResponse = result.data;
-
-        // Collect existing node IDs before expansion (for layout pinning)
-        const existingNodeIds = new Set<string>();
-        graph.forEachNode((id) => existingNodeIds.add(id));
-
-        // Sort neighbors by relation count DESC (approximate: count edges per node)
-        const neighborEdgeCounts = new Map<string, number>();
-        for (const edge of network.edges) {
-          const otherId = edge.from === nodeId ? edge.to : edge.from;
-          neighborEdgeCounts.set(
-            otherId,
-            (neighborEdgeCounts.get(otherId) || 0) + 1
-          );
-        }
-
-        // Exclude the expanded node itself from neighbors
-        // Story 61.2: an expansion must not inject nodes the active mode does
-        // not render (in Tag mode, a contact's employer).
-        const { allowedRelations, isAllowedNeighbor } = makeModeNeighborFilter(
-          graphNodeModeRef.current,
-          network.edges,
-          nodeId
-        );
-        const neighborNodes = network.nodes.filter(
-          (n) =>
-            n.entity.id !== nodeId &&
-            isAllowedNeighbor(n.entity.id, n.entity.type)
-        );
-        neighborNodes.sort(
-          (a, b) =>
-            (neighborEdgeCounts.get(b.entity.id) || 0) -
-            (neighborEdgeCounts.get(a.entity.id) || 0)
-        );
-
-        // Cap to MAX_NEIGHBORS
-        const cappedNeighbors = neighborNodes.slice(0, MAX_NEIGHBORS);
-        const remainingCount = Math.max(
-          0,
-          neighborNodes.length - MAX_NEIGHBORS
-        );
-
-        // Get parent position for deterministic placement
-        const parentX = graph.getNodeAttribute(nodeId, 'x') as number;
-        const parentY = graph.getNodeAttribute(nodeId, 'y') as number;
-
-        const addedNodeIds: string[] = [];
-        const addedEdgeIds: string[] = [];
-
-        // Add/unhide neighbor nodes
-        for (let i = 0; i < cappedNeighbors.length; i++) {
-          const nn = cappedNeighbors[i];
-          const nId = nn.entity.id;
-
-          if (graph.hasNode(nId)) {
-            // Existing node: unhide
-            graph.setNodeAttribute(nId, 'hidden', false);
-          } else {
-            // New node: add with deterministic position
-            const pos = computeInitialPosition(
-              parentX,
-              parentY,
-              i,
-              cappedNeighbors.length
-            );
-            const color = sigmaNodeColor(nn.entity.type);
-
-            graph.addNode(nId, {
-              label:
-                nn.entity.name ||
-                `${nn.entity.type} ${nn.entity.id.slice(0, 8)}`,
-              x: pos.x,
-              y: pos.y,
-              size: sigmaNodeSize(nn.entity.type),
-              color,
-              entityType: nn.entity.type,
-              isSeed: false,
-              hiddenNeighborCount: 0,
-              expanded: false,
-              loadingNeighbors: false,
-              hidden: false,
-              remainingNeighborCount: 0,
-            });
-            addedNodeIds.push(nId);
-          }
-        }
-
-        // Filter edges through applyGraphFilters
-        const cappedNeighborIds = new Set(
-          cappedNeighbors.map((n) => n.entity.id)
-        );
-        const relevantEdges = network.edges.filter(
-          (e) =>
-            (!allowedRelations || allowedRelations.includes(e.relationType)) &&
-            ((e.from === nodeId && cappedNeighborIds.has(e.to)) ||
-              (e.to === nodeId && cappedNeighborIds.has(e.from)))
-        );
-
-        // Convert to GraphEdge format for filtering
-        const graphEdges = relevantEdges.map((e, idx) =>
-          networkEdgeToGraphEdge(e, idx)
-        );
-        const graphNodes = cappedNeighbors.map((n) =>
-          networkNodeToGraphNode(n)
-        );
-
-        // NOTE: edges added under a previous filter remain in the graph (hidden by
-        // SigmaGraphCanvas edgeReducer). This is intentional — switching filter modes
-        // is a visual lens, not a data operation. Re-expanding a node under a new
-        // filter will additionally add the newly-relevant edges.
-        const filtered = applyGraphFilters(
-          graphNodes,
-          graphEdges,
-          filterOptions || {}
-        );
-
-        // Add filtered edges
-        for (const edge of filtered.edges) {
-          if (edge.source === edge.target) continue; // skip self-referential edges
-          const edgeKey = `${edge.source}--${edge.target}--${edge.type}`;
-          if (!graph.hasNode(edge.source) || !graph.hasNode(edge.target)) {
-            continue;
-          }
-          try {
-            graph.mergeEdge(edge.source, edge.target, {
-              relationType: edge.type,
-              label: edge.label,
-              hidden: false,
-              isCurrent: edge.data?.isCurrent ?? true,
-            });
-            addedEdgeIds.push(edgeKey);
-          } catch {
-            // Edge may already exist in a multigraph
-          }
-        }
-
-        // Update expanded node attributes
-        graph.setNodeAttribute(nodeId, 'expanded', true);
-        graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
-        graph.setNodeAttribute(
-          nodeId,
-          'remainingNeighborCount',
-          remainingCount
-        );
-
-        // Update analytics and sync immediately so the graph renders without delay
-        if (addedNodeIds.length > 0) {
-          runPartialLayout(existingNodeIds);
-        }
-
-        // Track last expansion for undo
-        setLastExpansion({ nodeId, addedNodeIds, addedEdgeIds });
-
-        // Sync mirror
-        syncMirror();
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: expand failed', {
-          nodeId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-        if (graph.hasNode(nodeId)) {
-          graph.setNodeAttribute(nodeId, 'loadingNeighbors', false);
-        }
-        syncMirror();
-      } finally {
-        expandingRef.current = false;
-      }
-    },
-    [graph, filterOptions, syncMirror, runPartialLayout]
-  );
-
-  // ── Collapse ───────────────────────────────────────────────────────────────
-
-  const collapseNode = useCallback(
-    (nodeId: string) => {
-      if (!graph.hasNode(nodeId)) return;
-
-      // Mark as not expanded
-      graph.setNodeAttribute(nodeId, 'expanded', false);
-
-      // BFS reachability from all seed nodes, excluding the collapsing node
-      // as a BFS root so its exclusive children become orphans (Task 4.1)
-      const survivors = bfsReachableFromSeeds(graph, nodeId);
-
-      // Hide nodes not reachable from any seed
-      graph.forEachNode((id, attrs) => {
-        if (!attrs.hidden && !survivors.has(id)) {
-          graph.setNodeAttribute(id, 'hidden', true);
-        }
-      });
-
-      // No force layout re-run — positions preserved
-      syncMirror();
-    },
-    [graph, syncMirror]
-  );
-
-  // ── Node Click Handler ─────────────────────────────────────────────────────
-
-  const handleNodeClick = useCallback(
-    async (nodeId: string) => {
-      if (!graph.hasNode(nodeId)) return;
-
-      const isExpanded = graph.getNodeAttribute(nodeId, 'expanded');
-      if (isExpanded) {
-        collapseNode(nodeId);
-      } else {
-        await expandNode(nodeId);
-      }
-    },
-    [graph, expandNode, collapseNode]
-  );
-
-  // ── Undo ───────────────────────────────────────────────────────────────────
-
-  const handleUndo = useCallback(() => {
-    if (!lastExpansion) return;
-
-    const { nodeId, addedNodeIds } = lastExpansion;
-
-    // Hide added nodes
-    for (const id of addedNodeIds) {
-      if (graph.hasNode(id)) {
-        graph.setNodeAttribute(id, 'hidden', true);
-      }
-    }
-
-    // Note: we hide nodes rather than remove edges since mergeEdge
-    // may have merged with existing edges. Hidden nodes effectively
-    // remove their edges from the visible graph.
-
-    // Mark node as not expanded
-    if (graph.hasNode(nodeId)) {
-      graph.setNodeAttribute(nodeId, 'expanded', false);
-    }
-
-    // Clear last expansion (single-level undo)
-    setLastExpansion(null);
-
-    syncMirror();
-  }, [graph, lastExpansion, syncMirror]);
-
   /** Reset to seed view: hide all non-seed nodes, clear expanded flags, rerun layout. */
   const resetToSeedView = useCallback(() => {
     // Hide all non-seed nodes, reset seed visibility, clear expanded/dimming flags
@@ -1059,9 +718,6 @@ export function useExpandCollapseGraph({
     markBridges(graph);
     applyDegreeSizing(graph);
 
-    // Clear last expansion (nothing to undo)
-    setLastExpansion(null);
-
     syncMirror(null);
   }, [
     graph,
@@ -1074,9 +730,6 @@ export function useExpandCollapseGraph({
   return {
     graph,
     mirrorState,
-    lastExpansion,
-    handleNodeClick,
-    handleUndo,
     selectNode,
     clearAllDimming,
     resetToSeedView,

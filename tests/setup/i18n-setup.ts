@@ -1018,7 +1018,8 @@ i18n.use(initReactI18next).init({
             expand: 'Expand sidebar',
           },
           hint: {
-            expandInstruction: 'Click any contact to explore their connections',
+            clickInstruction:
+              'Click any contact to focus on them and highlight their connections',
           },
           controls: {
             resetToSeed: 'Reset to seed view',

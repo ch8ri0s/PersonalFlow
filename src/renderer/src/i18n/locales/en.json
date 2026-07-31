@@ -3168,7 +3168,7 @@
       "community": "Community halo"
     },
     "hint": {
-      "expandInstruction": "Click any contact to explore their connections",
+      "clickInstruction": "Click any contact to focus on them and highlight their connections",
       "dismiss": "Dismiss hint"
     },
     "error": {

@@ -6,7 +6,7 @@ baseline_revision: '3aeb8e112' # sequential split of 61.6 — runs after 61-6a/b
 parent_spec: 'spec-61-6-retire-the-old-graph.md'
 split_of: '61-6-retire-the-old-graph'
 split_order: 'd of a→b→c→d→e'
-status: 'backlog'
+status: 'draft'
 warnings: ['split-from-oversized-parent']
 ---
 

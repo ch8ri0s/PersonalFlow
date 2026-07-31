@@ -16,7 +16,6 @@ import {
   relationEdgeIsCurrent,
   computeInitialPosition,
   bfsReachableFromSeeds,
-  collectExpandedNodeIds,
   spreadHorizontally,
   runHubSpokeLayout,
   runForceLayoutOnVisibleNodes,
@@ -44,7 +43,6 @@ function seedAttrs(entityType: string) {
     entityType,
     isSeed: true,
     hidden: false,
-    expanded: false,
   };
 }
 
@@ -386,24 +384,6 @@ describe('bfsReachableFromSeeds', () => {
     // the other branch is unaffected
     expect(survivors.has('s2')).toBe(true);
     expect(survivors.has('c2')).toBe(true);
-  });
-});
-
-// ── collectExpandedNodeIds ───────────────────────────────────────────────────
-
-describe('collectExpandedNodeIds', () => {
-  it('returns the ids of nodes flagged expanded', () => {
-    const g = new MultiGraph();
-    g.addNode('a', { expanded: true });
-    g.addNode('b', { expanded: false });
-    g.addNode('c', { expanded: true });
-    expect(collectExpandedNodeIds(g)).toEqual(new Set(['a', 'c']));
-  });
-
-  it('returns an empty set when nothing is expanded', () => {
-    const g = new MultiGraph();
-    g.addNode('a', { expanded: false });
-    expect(collectExpandedNodeIds(g).size).toBe(0);
   });
 });
 

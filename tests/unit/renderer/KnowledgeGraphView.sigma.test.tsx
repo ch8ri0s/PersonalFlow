@@ -217,8 +217,6 @@ const FOCUS_SEED_NODES = [
     entityType: 'Contact' as const,
     isSeed: true,
     hiddenNeighborCount: 0,
-    expanded: false,
-    loadingNeighbors: false,
   },
 ];
 
@@ -827,6 +825,50 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     expect(revisions).toEqual([...revisions].sort((a, b) => a - b));
     expect(new Set(revisions).size).toBe(revisions.length);
   });
+
+  /**
+   * Story 61.6a-iii — a node click must never fetch neighbours again.
+   *
+   * The negative half alone would pass on a dead click path, so it is paired
+   * with the three surviving behaviours a real click still owes: the inner
+   * dimming half (`selectNode`), and the outer focus half (chip + camera).
+   * If `handleNodeClick` stopped running, the positives go red first.
+   */
+  it('a node click issues no kg:relation:network request', async () => {
+    await mountWithFocusRef();
+
+    const network = window.kg.relation.network as ReturnType<typeof vi.fn>;
+    const networkCallsBefore = network.mock.calls.length;
+    mockCamera.animate.mockClear();
+
+    // The real production listener registered by SigmaGraphCanvas.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+
+    // Let any async neighbour fetch a regression would schedule actually land.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // The refusal: clicking never expands, so it never fetches.
+    expect(network.mock.calls.length).toBe(networkCallsBefore);
+
+    // Vacuity guards — the click path really did run end to end.
+    expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);
+    expect(dimmedOf(SEED_NODE_ID)).toBe(false);
+    const chip = await screen.findByTestId('graph-focus-chip');
+    expect(chip.textContent).toContain('Seed Contact');
+    await waitFor(() => {
+      expect(mockCamera.animate).toHaveBeenCalled();
+    });
+
+    // And no neighbour was added to the graph either.
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph?.order).toBe(2);
+  });
 });
 
 describe('SigmaGraphCanvas layoutVersion auto-reset (Story 61.3)', () => {
@@ -893,8 +935,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -909,7 +949,6 @@ describe('useExpandCollapseGraph', () => {
 
     expect(result.mirrorState.visibleNodeCount).toBe(1);
     expect(result.mirrorState.selectedNodeId).toBeNull();
-    expect(result.mirrorState.expandedNodeIds.size).toBe(0);
     expect(result.graph.hasNode(SEED_NODE_ID)).toBe(true);
   });
 
@@ -925,8 +964,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
       {
         id: 'seed-2',
@@ -938,8 +975,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -975,8 +1010,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
       {
         id: 'seed-2',
@@ -988,8 +1021,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -1026,8 +1057,6 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact' as const,
         isSeed: true,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
       },
     ];
 
@@ -1059,10 +1088,7 @@ describe('useExpandCollapseGraph', () => {
         entityType: 'Contact',
         isSeed: false,
         hiddenNeighborCount: 0,
-        expanded: false,
-        loadingNeighbors: false,
         hidden: false,
-        remainingNeighborCount: 0,
       });
     });
 
@@ -1080,6 +1106,5 @@ describe('useExpandCollapseGraph', () => {
       true
     );
     expect(result.graph.getNodeAttribute(SEED_NODE_ID, 'hidden')).toBeFalsy();
-    expect(result.graph.getNodeAttribute(SEED_NODE_ID, 'expanded')).toBe(false);
   });
 });

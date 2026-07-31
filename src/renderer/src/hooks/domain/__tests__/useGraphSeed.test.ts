@@ -137,7 +137,6 @@ describe('useGraphSeed', () => {
 
     expect(result.current.seedNodes).toHaveLength(1);
     expect(result.current.seedNodes[0].isSeed).toBe(true);
-    expect(result.current.seedNodes[0].expanded).toBe(false);
     expect(result.current.seedNodes[0].hiddenNeighborCount).toBe(0);
   });
 });

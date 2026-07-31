@@ -3,9 +3,10 @@
 // Never mutate graph directly outside this hook.
 
 /**
- * useExpandCollapseGraph — manages expand/collapse of nodes in the graphology
- * graph and keeps a lightweight React mirror state in sync for downstream
- * consumers (NodeDetailsPanel, GraphSidebar, GraphStatsPanel).
+ * useExpandCollapseGraph — owns the graphology graph (seed population, layout,
+ * declutter, selection dimming and reset) and keeps a lightweight React mirror
+ * state in sync for downstream consumers (NodeDetailsPanel, GraphSidebar,
+ * GraphStatsPanel).
  */
 
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
@@ -16,7 +17,6 @@ import {
   countVisibleEdges,
   countVisibleNodes,
   applyMinConnectionsFilter,
-  collectExpandedNodeIds,
   runForceLayoutOnVisibleNodes,
   detectCommunities,
   markBridges,
@@ -100,7 +100,6 @@ export interface GraphMirrorState {
   visibleNodeCount: number;
   visibleEdgeCount: number;
   selectedNodeId: string | null;
-  expandedNodeIds: Set<string>;
   seedEdgesLoaded: boolean;
   /**
    * Survivor tally after the declutter policy ran, or `null` before the first
@@ -157,7 +156,6 @@ export interface UseExpandCollapseGraphReturn {
   selectNode: (nodeId: string | null) => void;
   clearAllDimming: () => void;
   resetToSeedView: () => void;
-  isNodeLoading: (nodeId: string) => boolean;
 }
 
 // ── Hook ───────────────────────────────────────────────────────────────────────
@@ -189,10 +187,7 @@ export function useExpandCollapseGraph({
           entityType: node.entityType,
           isSeed: true,
           hiddenNeighborCount: node.hiddenNeighborCount,
-          expanded: false,
-          loadingNeighbors: false,
           hidden: false,
-          remainingNeighborCount: 0,
         });
       }
     }
@@ -210,7 +205,6 @@ export function useExpandCollapseGraph({
     visibleNodeCount: seedNodes.length,
     visibleEdgeCount: 0,
     selectedNodeId: null,
-    expandedNodeIds: new Set<string>(),
     seedEdgesLoaded: false,
     declutter: null,
     layoutVersion: 0,
@@ -278,7 +272,6 @@ export function useExpandCollapseGraph({
       visibleNodeCount: graph.order,
       visibleEdgeCount: 0,
       selectedNodeId: null,
-      expandedNodeIds: new Set<string>(),
       seedEdgesLoaded: false,
       declutter: null,
       layoutVersion: 0,
@@ -319,7 +312,6 @@ export function useExpandCollapseGraph({
         ),
         selectedNodeId:
           selectedNodeId !== undefined ? selectedNodeId : prev.selectedNodeId,
-        expandedNodeIds: collectExpandedNodeIds(graph),
         seedEdgesLoaded:
           seedEdgesLoaded !== undefined
             ? seedEdgesLoaded
@@ -658,18 +650,9 @@ export function useExpandCollapseGraph({
     [graph, clearAllDimming, syncMirror]
   );
 
-  /** Check if a node is currently loading neighbors. */
-  const isNodeLoading = useCallback(
-    (nodeId: string): boolean => {
-      if (!graph.hasNode(nodeId)) return false;
-      return graph.getNodeAttribute(nodeId, 'loadingNeighbors') === true;
-    },
-    [graph]
-  );
-
-  /** Reset to seed view: hide all non-seed nodes, clear expanded flags, rerun layout. */
+  /** Reset to seed view: hide all non-seed nodes, clear dimming, rerun layout. */
   const resetToSeedView = useCallback(() => {
-    // Hide all non-seed nodes, reset seed visibility, clear expanded/dimming flags
+    // Hide all non-seed nodes, reset seed visibility, clear dimming flags
     const seedIdSetForReset = new Set<string>();
     graph.forEachNode((id, attrs) => {
       if (!attrs.isSeed) {
@@ -678,9 +661,6 @@ export function useExpandCollapseGraph({
         seedIdSetForReset.add(id);
         // Un-hide all seed nodes before re-applying isolation
         graph.setNodeAttribute(id, 'hidden', false);
-      }
-      if (attrs.expanded) {
-        graph.setNodeAttribute(id, 'expanded', false);
       }
       if (attrs.shouldDim) {
         graph.setNodeAttribute(id, 'shouldDim', false);
@@ -733,6 +713,5 @@ export function useExpandCollapseGraph({
     selectNode,
     clearAllDimming,
     resetToSeedView,
-    isNodeLoading,
   };
 }

@@ -35,8 +35,6 @@ function makeSeedNode(entityType: string): SigmaNodeAttributes {
     entityType,
     isSeed: true,
     hiddenNeighborCount: 0,
-    expanded: false,
-    loadingNeighbors: false,
   };
 }
 

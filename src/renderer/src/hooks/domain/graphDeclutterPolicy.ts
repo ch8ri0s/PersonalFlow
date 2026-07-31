@@ -66,7 +66,7 @@ export function getDeclutterPolicy(mode: GraphNodeMode): DeclutterPolicy {
  *   ids or a single-contact tag survives a `>= 2` gate;
  * - self-loops never count;
  * - only *seeded* neighbours whose `entityType` is `Contact` count — never
- *   hub↔hub, and never an expanded non-seed node.
+ *   hub↔hub, and never a non-seed node.
  */
 export function countDistinctHubContacts(
   graph: MultiGraph,

@@ -38,8 +38,6 @@ export interface SigmaNodeAttributes {
   entityType: string;
   isSeed: boolean;
   hiddenNeighborCount: number;
-  expanded: boolean;
-  loadingNeighbors: boolean;
 }
 
 /** Node size by entity type */
@@ -157,8 +155,6 @@ function toSigmaNode(
     entityType,
     isSeed: true,
     hiddenNeighborCount: 0,
-    expanded: false,
-    loadingNeighbors: false,
   };
 }
 

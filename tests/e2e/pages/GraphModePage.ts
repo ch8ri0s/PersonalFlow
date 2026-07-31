@@ -224,25 +224,6 @@ export class GraphModePage extends BasePage {
     });
   }
 
-  /** Hidden nodes stranded away from the origin (must stay empty — stale
-   * far-flung positions inflate the camera extent past minCameraRatio). */
-  async getStrandedHiddenNodes(): Promise<string[]> {
-    return this.page.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const graph = (window as any).__pfGraph;
-      const stranded: string[] = [];
-      if (!graph?.forEachNode) return stranded;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      graph.forEachNode((id: string, attrs: any) => {
-        if (!attrs.hidden) return;
-        if (Math.abs(attrs.x ?? 0) > 1 || Math.abs(attrs.y ?? 0) > 1) {
-          stranded.push(id);
-        }
-      });
-      return stranded;
-    });
-  }
-
   /** works_at edges attached to a node, keyed by the other endpoint. */
   async getWorksAtEdges(
     nodeId: string
@@ -367,44 +348,11 @@ export class GraphModePage extends BasePage {
   }
 
   /** Double-click a node with a fast (real-user) click cadence — the first
-   * click starts an async expansion that can reposition nodes, so the second
-   * click must land before that fetch resolves. */
+   * click focuses the node, which animates the camera and can move it under
+   * the pointer, so the second click must land before that animation runs. */
   async doubleClickNode(nodeId: string): Promise<void> {
     const pos = await this.nodeScreenPosition(nodeId);
     await this.page.mouse.dblclick(pos.x, pos.y);
-  }
-
-  /** Click a node until its `expanded` flag flips, falling back to the sigma
-   * event after 3 attempts (camera animations can steal a click mid-frame). */
-  async expandNode(nodeId: string): Promise<void> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const pos = await this.nodeScreenPosition(nodeId);
-      await this.page.mouse.click(pos.x, pos.y);
-      try {
-        await expect
-          .poll(
-            async () => (await this.getNodeAttrs(nodeId))?.expanded === true,
-            { timeout: 5_000, intervals: [400] }
-          )
-          .toBe(true);
-        await this.dismissNodeDetailOverlay();
-        return;
-      } catch {
-        // retry — the click may have landed mid camera animation
-      }
-    }
-    // Deterministic fallback: fire sigma's clickNode event directly.
-    await this.page.evaluate((id) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (window as any).__pfSigma.emit('clickNode', { node: id });
-    }, nodeId);
-    await expect
-      .poll(async () => (await this.getNodeAttrs(nodeId))?.expanded === true, {
-        timeout: 10_000,
-        intervals: [400],
-      })
-      .toBe(true);
-    await this.dismissNodeDetailOverlay();
   }
 
   /** Close the node detail overlay a single click leaves behind. */

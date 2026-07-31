@@ -345,15 +345,6 @@ export function applyMinConnectionsFilter(
   });
 }
 
-/** Collect all currently expanded node IDs. */
-export function collectExpandedNodeIds(graph: MultiGraph): Set<string> {
-  const expanded = new Set<string>();
-  graph.forEachNode((id, attrs) => {
-    if (attrs.expanded) expanded.add(id);
-  });
-  return expanded;
-}
-
 // ── Layout helpers ─────────────────────────────────────────────────────────────
 
 /**

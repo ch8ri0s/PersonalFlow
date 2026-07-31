@@ -120,7 +120,7 @@ interface SigmaGraphCanvasProps {
    */
   focusActive?: boolean;
   onMirrorStateChange?: (mirrorState: GraphMirrorState) => void;
-  /** Ref callback to receive the resetToSeedView function from expand/collapse hook */
+  /** Ref callback to receive the resetToSeedView function from the graph hook */
   resetToSeedRef?: React.MutableRefObject<(() => void) | null>;
   /** Ref callback to receive sigma camera controls */
   cameraRef?: React.MutableRefObject<SigmaCameraControls | null>;
@@ -238,7 +238,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const minSeedConnections =
     stableSeedNodes.length < 50 ? 0 : storedMinSeedConnections;
 
-  // Set up expand/collapse graph if seed nodes are provided
+  // Set up the graphology graph if seed nodes are provided
   const expandCollapse = useExpandCollapseGraph({
     seedNodes: stableSeedNodes,
     filterOptions,
@@ -558,15 +558,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
           return res;
         }
 
-        // Badge label decoration (hidden neighbor count, loading, expanded)
+        // Badge label decoration (hidden neighbor count)
         const hiddenCount = (nodeData.hiddenNeighborCount as number) || 0;
-        const isLoading = nodeData.loadingNeighbors === true;
-        const isExpanded = nodeData.expanded === true;
-        if (isLoading) {
-          res.label = `${nodeData.label} (...)`;
-        } else if (isExpanded) {
-          res.label = `${nodeData.label} (\u2212)`;
-        } else if (hiddenCount > 0) {
+        if (hiddenCount > 0) {
           res.label = `${nodeData.label} (+${hiddenCount})`;
         }
 
@@ -775,7 +769,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expandCollapse.graph, hasSeedNodes]);
 
-  // Refresh sigma after any expand/collapse/dim operation (mirrorState is the proxy).
+  // Refresh sigma after any layout/dim operation (mirrorState is the proxy).
   // When layoutVersion bumps (seed load or minConnections change), also reset camera
   // so it fits the new bounding box. Wait for afterRender so nodeExtent is updated.
   const prevLayoutVersionRef = useRef(0);

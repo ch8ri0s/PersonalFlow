@@ -106,8 +106,6 @@ function makeSeedNode(id: string, entityType = 'Contact'): SigmaNodeAttributes {
     entityType,
     isSeed: true,
     hiddenNeighborCount: 0,
-    expanded: false,
-    loadingNeighbors: false,
   };
 }
 
@@ -126,7 +124,6 @@ describe('useExpandCollapseGraph', () => {
       expect(result.current.graph.hasNode(U('s1'))).toBe(true);
       expect(result.current.graph.hasNode(U('s2'))).toBe(true);
       expect(result.current.mirrorState.visibleNodeCount).toBe(2);
-      expect(result.current.mirrorState.expandedNodeIds.size).toBe(0);
       expect(result.current.mirrorState.selectedNodeId).toBeNull();
     });
 

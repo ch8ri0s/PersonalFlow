@@ -42,11 +42,6 @@ import { layoutOrRestoreSeedPositions } from './useExpandCollapseGraph.seedLayou
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-/** Default minimum seed-to-seed connections to show a node (overridden by prop).
- * 0 = no filter (show everything). The component layer (SigmaGraphCanvas) passes
- * the user's chosen value from the store and handles the "< 50 nodes → no filter" rule. */
-export const DEFAULT_MIN_SEED_CONNECTIONS = 0;
-
 /**
  * Resolve the active graph node mode. The explicit `viewMode` option is
  * authoritative (Story 61.2 — `uiStore.graphViewMode` is the single source).
@@ -111,7 +106,7 @@ export interface GraphMirrorState {
   /**
    * True once the seed layout has FROZEN for the current graph (Story 61.3).
    * `layoutVersion` is not a settle signal — it is also bumped by the
-   * mode-switch, min-connections re-apply and tag-resize paths — so the focus
+   * mode-switch, declutter re-apply and reset-to-seed paths — so the focus
    * queue needs this dedicated flag.
    */
   layoutSettled: boolean;
@@ -128,8 +123,6 @@ export interface GraphFilterOptions {
 export interface UseExpandCollapseGraphOptions {
   seedNodes: SigmaNodeAttributes[];
   filterOptions?: GraphFilterOptions;
-  /** Minimum seed-to-seed connections required to show a node in seed view (0/1/2) */
-  minSeedConnections?: number;
   /**
    * Active graph node mode (Story 61.2). Authoritative when given; only direct
    * hook callers omit it, falling back to the relation-type sniff.
@@ -163,7 +156,6 @@ export interface UseExpandCollapseGraphReturn {
 export function useExpandCollapseGraph({
   seedNodes,
   filterOptions,
-  minSeedConnections = DEFAULT_MIN_SEED_CONNECTIONS,
   viewMode,
   layoutCacheEnabled,
   isFocusedNetwork = false,
@@ -354,33 +346,24 @@ export function useExpandCollapseGraph({
   const resolvedCacheable = layoutCacheEnabled ?? viewMode !== undefined;
   const cacheableRef = useRef(resolvedCacheable);
   cacheableRef.current = resolvedCacheable;
-  /** Set by `finishSeedPopulation`; consumed by the min-connections re-apply
-   * effect so it never immediately undoes a fresh (or restored) seed layout. */
-  const skipReapplyLayoutRef = useRef(false);
   /** The mode `graph` was actually seeded under. A mode switch changes
    * `graphNodeMode` immediately but re-seeds asynchronously, so for a few
-   * commits the two disagree — see the guard in the min-connections effect. */
+   * commits the two disagree — see the guard in the re-apply effect. */
   const seededModeRef = useRef<GraphNodeMode | null>(null);
-  /** Seed-signature INPUTS of the current graph (id-set + merged edge count),
-   * kept instead of the finished string so later re-layouts can re-key on the
-   * live min-connections threshold. Refreshing under the seed-time signature
-   * would file positions laid out for threshold B under the key for threshold
-   * A — which then reads as a hit once A is selected again. */
+  /** Seed-signature INPUTS of the current graph (id-set + merged edge count).
+   * `reset-to-seed` re-derives the cache key from these rather than reading a
+   * stored string, so the key always reflects the ref's CURRENT contents —
+   * `populateSeedEdges` overwrites the ref for each new graph, and filing a new
+   * graph's positions under a stale key would read back as a false hit. */
   const seedSignatureBaseRef = useRef<{
     ids: string[];
     edgeCount: number;
   } | null>(null);
-  /** Cache key for the current graph at `threshold`, or `null` before seeding. */
-  const seedSignatureFor = useCallback((threshold: number): string | null => {
+  /** Cache key for the current graph, or `null` before seeding. */
+  const seedSignatureFor = useCallback((): string | null => {
     const base = seedSignatureBaseRef.current;
-    return base
-      ? computeSeedSignature(base.ids, base.edgeCount, threshold)
-      : null;
+    return base ? computeSeedSignature(base.ids, base.edgeCount) : null;
   }, []);
-  /** Threshold the re-apply effect last ran under. The effect also fires on
-   * mode and graph changes, and only a genuine threshold change justifies the
-   * synchronous ForceAtlas2 pass below. */
-  const prevMinSeedConnectionsRef = useRef(minSeedConnections);
 
   // ── Mode-Switch Cleanup ────────────────────────────────────────────────────
   // A mode switch re-seeds the graph (useGraphSeed refetches on viewMode
@@ -398,8 +381,8 @@ export function useExpandCollapseGraph({
     if (graph.order === 0) return;
 
     // NOTE: no un-hide here. It used to clear stale per-mode hidden state so
-    // the min-connections effect could re-filter, but that effect now waits for
-    // the re-seed (`seededModeRef` guard) — leaving nobody to re-hide. Un-hiding
+    // the declutter re-apply effect could re-filter, but that effect now waits
+    // for the re-seed (`seededModeRef` guard) — leaving nobody to re-hide. Un-hiding
     // would flash every previously-hidden node of the OUTGOING mode's graph for
     // the whole duration of the re-seed fetch. The incoming graph is a fresh
     // `MultiGraph` that gets filtered from scratch, so there is no stale state
@@ -478,9 +461,6 @@ export function useExpandCollapseGraph({
         // effect that triggers on the resulting mirrorState.seedEdgesLoaded
         // sees seedEdgesLoadedRef.current = true immediately.
         seedEdgesLoadedRef.current = true;
-        // The min-connections re-apply effect fires on the state change below;
-        // it must not re-run ForceAtlas2 over the layout that just settled.
-        skipReapplyLayoutRef.current = true;
         seededModeRef.current = mode;
         // layoutSettled=true is the focus queue's drain signal (Story 61.3):
         // positions are final from here until an explicit re-layout trigger.
@@ -488,20 +468,13 @@ export function useExpandCollapseGraph({
       };
 
       // Per-mode position cache (Story 61.2). The signature covers the seed
-      // id-set, the merged edge count AND the min-connections threshold, so a
-      // relation added between two already-seeded nodes invalidates the entry
-      // (sizing is edge-derived), and so does a threshold changed while a
-      // different mode was on screen (the layout is computed for the visible
-      // set, which the threshold decides).
+      // id-set AND the merged edge count, so a relation added between two
+      // already-seeded nodes invalidates the entry (sizing is edge-derived).
       seedSignatureBaseRef.current = {
         ids: seedNodeIds,
         edgeCount: graph.size,
       };
-      const seedSignature = computeSeedSignature(
-        seedNodeIds,
-        graph.size,
-        minSeedConnections
-      );
+      const seedSignature = computeSeedSignature(seedNodeIds, graph.size);
 
       chunkedLayoutHandle = layoutOrRestoreSeedPositions(graph, {
         cache: positionCacheRef.current,
@@ -524,13 +497,14 @@ export function useExpandCollapseGraph({
     // NOTE: `seedNodes` is intentionally NOT in deps. `graph` identity already
     // encodes seedNodes identity (useMemo([seedNodes]) creates a new graph when
     // seedNodes changes). Including seedNodes would cause double-fire.
-    // NOTE: `minSeedConnections` is intentionally NOT in deps here. A separate
-    // effect below re-applies the filter when minSeedConnections changes after
-    // seed edges are already loaded, avoiding a full re-fetch.
   }, [graph, syncMirror]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Re-apply min-connections filter when threshold changes ─────────────────
-  // Only runs after seed edges are already populated.
+  // ── Re-apply the declutter policy after a seed load ────────────────────────
+  // Only runs after seed edges are already populated. NOTE: a genuine mode
+  // toggle does NOT reach the body — the `seededModeRef` guard below returns
+  // early and the re-seed does the work. `isTagsMode` is still a dep because
+  // an A→B→A round-trip that never re-seeds lands back on a graph the guard
+  // accepts, and that graph does need the policy re-applied.
   // Uses seedEdgesLoadedRef (a ref, not state) as the gate so we never fire
   // on a new graph instance before edges are fetched, regardless of async state
   // batching between the graph-reset effect and the mode-switch layout effect.
@@ -541,33 +515,12 @@ export function useExpandCollapseGraph({
     // refetches asynchronously, so `graph` is still the OUTGOING mode's graph
     // while `graphNodeMode` is already the incoming one. Filtering that graph
     // under the incoming mode's rules can hide every node (a tag graph has no
-    // `works_at` edges), and the synchronous ForceAtlas2 pass below would burn
-    // the main thread on a graph that is about to be replaced. Wait for the
+    // `works_at` edges) on a graph that is about to be replaced. Wait for the
     // re-seed — it lays out or restores from cache on its own.
     if (seededModeRef.current !== graphNodeModeRef.current) return;
 
-    // The seed effect flips `seedEdgesLoaded` immediately after its layout
-    // settles (or after cached positions were restored), which fires this
-    // effect. Re-running ForceAtlas2 there would undo that layout — and on a
-    // cache hit it would move nodes away from the very positions that were
-    // cached, so returning to the mode would restore a layout the user never
-    // saw. Skip the layout for that one run; a later `minSeedConnections`
-    // change still re-lays out normally (Story 61.2, AC3).
-    const skipLayout = skipReapplyLayoutRef.current;
-    skipReapplyLayoutRef.current = false;
-
-    // This effect also fires on mode and graph changes, not just threshold
-    // ones. Toggling A→B→A before the re-seed lands passes the guard above
-    // (the on-screen graph IS mode A again) and would otherwise burn a
-    // synchronous ForceAtlas2 pass on the main thread AND overwrite mode A's
-    // frozen cached positions with a fresh layout the user never asked for.
-    // Only a genuine threshold change earns a re-layout.
-    const minConnectionsChanged =
-      prevMinSeedConnectionsRef.current !== minSeedConnections;
-    prevMinSeedConnectionsRef.current = minSeedConnections;
-
     const seedIdSet = new Set<string>();
-    // First un-hide all seed nodes, then re-apply the filter fresh
+    // First un-hide all seed nodes, then re-apply the policy fresh
     graph.forEachNode((id, attrs) => {
       if (attrs.isSeed) {
         seedIdSet.add(id);
@@ -578,40 +531,22 @@ export function useExpandCollapseGraph({
     const mode = graphNodeModeRef.current;
     runDeclutterPolicy(graph, seedIdSet, mode);
 
-    if (!skipLayout && minConnectionsChanged) {
-      // Re-run ForceAtlas2 on visible nodes so the layout adapts to the
-      // new set of visible nodes (hidden nodes no longer occupy space).
-      try {
-        runForceLayoutOnVisibleNodes(graph, mode);
-      } catch (err) {
-        logger.error('useExpandCollapseGraph: ForceAtlas2 re-layout failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-      // This re-layout is now what the user sees — keep the cache honest.
-      if (cacheableRef.current) {
-        refreshCachedPositions(
-          positionCacheRef.current,
-          mode,
-          seedSignatureFor(minSeedConnections),
-          graph
-        );
-      }
-    }
     // Visibility just changed, and tag-hub radius counts only VISIBLE tagged
-    // contacts — without this the hubs keep the previous threshold's counts.
+    // contacts — without this the hubs keep their pre-declutter counts.
     applyDegreeSizing(graph);
     syncMirror(undefined, undefined, true);
     // mirrorState.seedEdgesLoaded is the React-state trigger for this effect.
     // seedEdgesLoadedRef.current is the synchronous gate (read inside effect body).
-    // isTagsMode is included so this re-fires on mode switch (stale hidden state is cleared above).
+    // isTagsMode is included for the A→B→A round-trip described in the header
+    // above — NOT because a genuine mode switch needs it (that path returns at
+    // the `seededModeRef` guard). The un-hide loop in this effect body is the
+    // only thing clearing stale hidden state; the mode-switch cleanup effect
+    // deliberately does not.
   }, [
     graph,
-    minSeedConnections,
     mirrorState.seedEdgesLoaded,
     syncMirror,
     isTagsMode,
-    seedSignatureFor,
     runDeclutterPolicy,
   ]);
 
@@ -689,7 +624,7 @@ export function useExpandCollapseGraph({
       refreshCachedPositions(
         positionCacheRef.current,
         modeForReset,
-        seedSignatureFor(minSeedConnections),
+        seedSignatureFor(),
         graph
       );
     }
@@ -699,13 +634,7 @@ export function useExpandCollapseGraph({
     applyDegreeSizing(graph);
 
     syncMirror(null);
-  }, [
-    graph,
-    syncMirror,
-    minSeedConnections,
-    seedSignatureFor,
-    runDeclutterPolicy,
-  ]);
+  }, [graph, syncMirror, seedSignatureFor, runDeclutterPolicy]);
 
   return {
     graph,

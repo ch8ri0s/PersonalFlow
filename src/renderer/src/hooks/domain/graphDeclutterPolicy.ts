@@ -2,10 +2,10 @@
 /**
  * graphDeclutterPolicy — the per-mode declutter rule, stated once (Story 61.5).
  *
- * Pure module: no React, no Sigma, graphology imported **type-only**. The old
- * single `minSeedConnections` scalar could not express the three rules the two
- * modes need at once (companies "never prune", contacts "≥1 mode edge", tags
- * "≥2 distinct contacts"), so the threshold is replaced by a policy per mode.
+ * Pure module: no React, no Sigma, graphology imported **type-only**. A single
+ * user-tunable connection-count threshold could not express the three rules the
+ * two modes need at once (companies "never prune", contacts "≥1 mode edge",
+ * tags "≥2 distinct contacts"), so it was replaced by a policy per mode.
  *
  * It also owns `decideGraphEmptyState`: keeping that in the component would
  * force the hook layer to import a component module, and hooks→components is

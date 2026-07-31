@@ -215,7 +215,8 @@ export const MODE_RELATION_ALLOWLIST: Partial<
  * off ANY entity — so a tagged Company carries a genuine `tagged_with` edge and
  * would pass the relation allowlist. It never appears as a Tag-mode *seed*
  * (only Contacts and Tags are fetched), but expanding a tag hub would pull it
- * in, and `applyMinConnectionsFilter`'s Company-hiding step only touches
+ * in, and the declutter policy's (`applyMinConnectionsFilter`) Company-hiding
+ * step only touches
  * `isSeed` nodes — so nothing downstream would hide it. AC1 says only Contact
  * and Tag nodes render.
  */

@@ -92,18 +92,58 @@ async function navigateToGraphMode(page: Page): Promise<void> {
   await page
     .locator('[data-testid="graph-mode-canvas"]')
     .waitFor({ timeout: 15000 });
-  // Wait for the seed nodes to ARRIVE before touching the min-connections
-  // filter: mirrorState.seedEdgesLoaded starts false on every graph
-  // instance, and the sidebar filter effect is a no-op until it flips — a
-  // click that lands too early is silently swallowed. (The pre-rewrite
-  // fixed 5s sleep happened to cover both the seed load and the late
-  // filter re-application; polling for a fixed visible-node count instead
-  // deadlocked on CI whenever the early click was swallowed.)
   await waitForSeedNodes(page);
-  // Show all seed nodes regardless of connection count — the click now
-  // lands after the filter effect is live.
-  await page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
+  // `waitForSeedNodes` only proves the graph was BUILT — every seed is added
+  // synchronously by the useMemo, before `getGraphEdges` resolves. Nothing
+  // moves during that IPC round-trip, so `waitForStableLayout` (two identical
+  // 150ms samples) can report "stable" on the pre-fetch snapshot and the
+  // assertions below would read pre-declutter, pre-ForceAtlas2 coordinates.
+  // The min-connections click that used to sit here was an accidental barrier;
+  // this is the explicit one. (`isBridge` is written by `markBridges`, which
+  // runs only after the seed layout has SETTLED.)
+  await waitForSeedEdges(page);
   await waitForStableLayout(page);
+}
+
+/**
+ * Poll until the seed-edge population pass has COMPLETED — not merely until
+ * edges exist.
+ *
+ * The marker is `isBridge`. `markBridges` runs inside `finishSeedPopulation`,
+ * which is the `onSettled` callback of `layoutOrRestoreSeedPositions`, so the
+ * attribute appears only once the layout has settled (or cached positions were
+ * restored) — exactly the state the assertions below need.
+ *
+ * Edge count is deliberately NOT accepted as an alternative signal: `g.size`
+ * goes non-zero the moment `mergeSeedEdges` returns, a whole layout pass too
+ * early, and in an `||` any fixture with relations would let that weaker
+ * signal decide every time. `isBridge` has no matching hole to trade against:
+ * `markBridges` stamps every node in all three of its branches (`order < 3`,
+ * success, catch), and `resetBridgeFingerprint()` runs inside the graph
+ * `useMemo`, bumping a generation counter — so its `order:size` fingerprint
+ * cannot repeat across graph instances and a fresh graph is always stamped.
+ *
+ * Distinct from `GraphModePage.waitForSeedEdges(nodeId)`, which polls the same
+ * marker on a single named node; this one is graph-wide.
+ */
+async function waitForSeedEdges(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const g = (window as any).__pfGraph;
+          if (!g || typeof g.forEachNode !== 'function') return false;
+          if (typeof g.order !== 'number' || g.order === 0) return false;
+          let stamped = 0;
+          g.forEachNode((_id: string, attrs: { isBridge?: unknown }) => {
+            if (typeof attrs?.isBridge === 'boolean') stamped++;
+          });
+          return stamped === g.order;
+        }),
+      { timeout: 20000, intervals: [100, 250, 500] }
+    )
+    .toBe(true);
 }
 
 /** Poll until the graphology graph exists and has received its seed nodes. */

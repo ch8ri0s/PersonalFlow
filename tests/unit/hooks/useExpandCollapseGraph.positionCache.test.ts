@@ -66,6 +66,41 @@ describe('computeSeedSignature', () => {
       computeSeedSignature(['a'], 0)
     );
   });
+
+  it('takes exactly two parameters and emits no min-connections segment', () => {
+    // Story 61.6b retired the third `minConnections` parameter and the `:m<n>`
+    // key segment it fed. Asserted directly: the legacy-key test below builds
+    // its fixture by string surgery, so it would still pass if a `:m` segment
+    // were reintroduced here.
+    expect(computeSeedSignature.length).toBe(2);
+    expect(computeSeedSignature(['a', 'b'], 3)).not.toMatch(/:m\d/);
+    expect(computeSeedSignature(['a', 'b'], 3)).toMatch(
+      /^n2:e3:[0-9a-z]+:[0-9a-z]+$/
+    );
+  });
+
+  it('reads an entry stored under the old `:m<n>` key format as a plain miss', () => {
+    const cache = createGraphPositionCache();
+    const graph = makeGraph([
+      { id: 'a', x: 1, y: 2 },
+      { id: 'b', x: 3, y: 4 },
+    ]);
+    const signature = computeSeedSignature(['a', 'b'], 3);
+    // Keys written before the min-connections segment was retired carried an
+    // extra `:m<threshold>` after the edge count: `n2:e3:m0:<xor36>:<sum36>`.
+    const legacyKey = signature.replace(/^(n\d+:e\d+)/, '$1:m0');
+    expect(legacyKey).not.toBe(signature);
+
+    writeCachedPositions(cache, DEFAULT_GRAPH_NODE_MODE, legacyKey, graph);
+
+    // The signature is never parsed — an unknown format is a miss, not a throw.
+    expect(() =>
+      readCachedPositions(cache, DEFAULT_GRAPH_NODE_MODE, signature)
+    ).not.toThrow();
+    expect(
+      readCachedPositions(cache, DEFAULT_GRAPH_NODE_MODE, signature)
+    ).toBeNull();
+  });
 });
 
 describe('readCachedPositions / writeCachedPositions', () => {
@@ -237,25 +272,5 @@ describe('refreshCachedPositions', () => {
     expect(readCachedPositions(cache, 'tagLinked', SIGNATURE)).toEqual({
       a: { x: 7, y: 8 },
     });
-  });
-});
-
-describe('computeSeedSignature — min-connections threshold', () => {
-  it('changes when the threshold changes, with the same nodes and edges', () => {
-    expect(computeSeedSignature(['a', 'b'], 3, 0)).not.toBe(
-      computeSeedSignature(['a', 'b'], 3, 2)
-    );
-  });
-
-  it('defaults to 0 so an omitted threshold is stable', () => {
-    expect(computeSeedSignature(['a', 'b'], 3)).toBe(
-      computeSeedSignature(['a', 'b'], 3, 0)
-    );
-  });
-
-  it('treats a non-finite threshold as 0 rather than throwing', () => {
-    expect(computeSeedSignature(['a', 'b'], 3, Number.NaN)).toBe(
-      computeSeedSignature(['a', 'b'], 3, 0)
-    );
   });
 });

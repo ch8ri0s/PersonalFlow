@@ -27,7 +27,6 @@ import type {
   GraphMirrorState,
 } from '../../hooks/domain/useExpandCollapseGraph';
 import type { EntityNodeData } from './types';
-import { useUIStore } from '../../stores/uiStore';
 import { drawDashedEdges } from './drawDashedEdges';
 import {
   attachCameraGestureCancellation,
@@ -230,19 +229,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // new [] reference each render which would invalidate useMemo in the hook).
   const stableSeedNodes = useMemo(() => seedNodes ?? [], [seedNodes]);
 
-  // Read min-connections filter from store.
-  // For small graphs (< 50 seeds), bypass the filter — show everything.
-  const storedMinSeedConnections = useUIStore(
-    (state) => state.graphMode.minSeedConnections
-  );
-  const minSeedConnections =
-    stableSeedNodes.length < 50 ? 0 : storedMinSeedConnections;
-
   // Set up the graphology graph if seed nodes are provided
   const expandCollapse = useExpandCollapseGraph({
     seedNodes: stableSeedNodes,
     filterOptions,
-    minSeedConnections,
     viewMode,
     layoutCacheEnabled,
     isFocusedNetwork,
@@ -770,8 +760,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   }, [expandCollapse.graph, hasSeedNodes]);
 
   // Refresh sigma after any layout/dim operation (mirrorState is the proxy).
-  // When layoutVersion bumps (seed load or minConnections change), also reset camera
-  // so it fits the new bounding box. Wait for afterRender so nodeExtent is updated.
+  // When layoutVersion bumps (seed load, mode-switch cleanup or declutter
+  // re-apply — the three `syncMirror(…, bumpLayout: true)` sites), also reset
+  // camera so it fits the new bounding box. Wait for afterRender so nodeExtent
+  // is updated. NOTE: reset-to-seed is NOT in that list — `resetToSeedView`
+  // ends in `syncMirror(null)`, which leaves `bumpLayout` at its `false`
+  // default, so it re-lays out without ever reframing the camera.
   const prevLayoutVersionRef = useRef(0);
   useEffect(() => {
     sigmaRef.current?.refresh();

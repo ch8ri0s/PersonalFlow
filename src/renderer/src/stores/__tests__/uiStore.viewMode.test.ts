@@ -387,23 +387,6 @@ describe('uiStore - viewMode', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // setMinSeedConnections
-  // ---------------------------------------------------------------------------
-
-  describe('setMinSeedConnections', () => {
-    it('should update minSeedConnections', () => {
-      useUIStore.getState().setMinSeedConnections(5);
-      expect(getGraphMode().minSeedConnections).toBe(5);
-    });
-
-    it('should allow setting it to 0 (show all)', () => {
-      useUIStore.getState().setMinSeedConnections(3);
-      useUIStore.getState().setMinSeedConnections(0);
-      expect(getGraphMode().minSeedConnections).toBe(0);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // setGraphViewMode
   // ---------------------------------------------------------------------------
 

@@ -39,7 +39,6 @@ export interface GraphModeState {
   nodeDetailOpen: boolean;
   degrees: number;
   graphViewMode: GraphViewMode;
-  minSeedConnections: number;
   selectedRelations: string[];
   selectedTags: string[];
   graphStats: GraphStats;
@@ -99,7 +98,6 @@ export interface GraphSlice {
   setGraphRelations: (relations: string[]) => void;
   setGraphTags: (tags: string[]) => void;
   setGraphViewMode: (mode: GraphViewMode) => void;
-  setMinSeedConnections: (min: number) => void;
   setGraphStats: (stats: GraphStats) => void;
   triggerGraphRefresh: () => void;
 }

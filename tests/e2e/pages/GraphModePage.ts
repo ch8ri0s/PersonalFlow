@@ -2,8 +2,8 @@
  * Graph Mode Page Object
  *
  * Encapsulates the Epic 30 graph-mode surface: the Classic/Graph toggle,
- * the graph sidebar (view mode + min connections), the Sigma canvas, and
- * the node detail overlay.
+ * the graph sidebar (view mode), the Sigma canvas, and the node detail
+ * overlay.
  *
  * Node-level interaction uses the __pfGraph / __pfSigma test hooks exposed
  * by SigmaGraphCanvas: graphology attributes for state assertions, and
@@ -112,7 +112,7 @@ export class GraphModePage extends BasePage {
     }, nodeId);
   }
 
-  /** Enter graph mode via the Classic/Graph toggle and show all seed nodes. */
+  /** Enter graph mode via the Classic/Graph toggle. */
   async enter(): Promise<void> {
     const toggle = this.page.locator('[data-testid="view-mode-graph"]');
     await toggle.waitFor({ state: 'visible', timeout: 15_000 });
@@ -120,8 +120,6 @@ export class GraphModePage extends BasePage {
       await toggle.click();
     }
     await this.canvas.waitFor({ timeout: 15_000 });
-    // Deterministic seed filter for assertions
-    await this.page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
   }
 
   /** Return to classic mode via the toggle. */

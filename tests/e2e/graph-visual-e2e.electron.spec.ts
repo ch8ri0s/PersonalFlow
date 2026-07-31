@@ -31,8 +31,7 @@
  * 30-4 "real-sigma-webgl-canvas" in review on
  * feature/epic30-interactive-graph). Selectors below accept both the
  * current `graph-mode-canvas` testid and the upcoming
- * `sigma-canvas-container`; `graph-sidebar-minconn-0` does not exist on
- * dev yet (soft-guarded — the click is skipped when absent).
+ * `sigma-canvas-container`.
  */
 
 import {
@@ -517,8 +516,7 @@ async function setViewMode(page: Page, target: 'classic' | 'graph') {
 }
 
 /**
- * Switch to graph mode, wait for canvas to mount, and set min-connections=0
- * so the graph renders with all seeded nodes visible.
+ * Switch to graph mode and wait for the canvas to mount.
  */
 async function switchToGraphMode(page: Page) {
   await setViewMode(page, 'graph');
@@ -528,13 +526,6 @@ async function switchToGraphMode(page: Page) {
     '[data-testid="graph-mode-canvas"], [data-testid="sigma-canvas-container"]',
     { timeout: 30_000 }
   );
-
-  // Set min-connections to 0 (show all nodes) to avoid empty graph
-  const minConn0Btn = page.locator('[data-testid="graph-sidebar-minconn-0"]');
-  if (await minConn0Btn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-    await minConn0Btn.click();
-    console.log('  Set min-connections to 0 (show all nodes)');
-  }
 
   // Wait for seed data to load via IPC
   await page.waitForTimeout(5_000);

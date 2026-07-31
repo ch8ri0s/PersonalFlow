@@ -65,18 +65,15 @@ function hashNodeId(id: string): number {
  *
  * Combines the id-set through two commutative accumulators (XOR + sum) so the
  * same ids in a different order produce an identical signature, then pins the
- * node count, the merged edge count and the min-connections threshold in front
- * of them.
+ * node count and the merged edge count in front of them.
  *
- * The threshold belongs in the key because the cached layout is computed over
- * the VISIBLE subgraph, and the threshold is what decides which nodes those
- * are. Changing it while another mode is on screen leaves the id-set and edge
- * count untouched, so without it the stale layout would still read as a hit.
+ * The signature is an opaque `Map`-entry key: it is only ever compared for
+ * equality, never parsed. A key written in an older format therefore reads as
+ * a plain miss.
  */
 export function computeSeedSignature(
   seedNodeIds: readonly string[] | null | undefined,
-  edgeCount: number,
-  minConnections = 0
+  edgeCount: number
 ): string {
   if (!seedNodeIds || seedNodeIds.length === 0) return EMPTY_SEED_SIGNATURE;
 
@@ -90,10 +87,7 @@ export function computeSeedSignature(
   }
 
   const safeEdgeCount = Number.isFinite(edgeCount) ? edgeCount : 0;
-  const safeMinConnections = Number.isFinite(minConnections)
-    ? minConnections
-    : 0;
-  return `n${unique.size}:e${safeEdgeCount}:m${safeMinConnections}:${(xor >>> 0).toString(36)}:${sum.toString(36)}`;
+  return `n${unique.size}:e${safeEdgeCount}:${(xor >>> 0).toString(36)}:${sum.toString(36)}`;
 }
 
 /**
@@ -136,7 +130,7 @@ export function writeCachedPositions(
 
 /**
  * Re-snapshot the graph under an existing entry, tolerating a not-yet-known
- * signature. Later re-layouts (min-connections change, reset-to-seed) must
+ * signature. Later re-layouts (reset-to-seed) must
  * call this: the entry written at seed-settle time no longer matches what the
  * user sees, and its signature has NOT changed — so it would still be a "hit"
  * and would restore a layout the user has not seen since.

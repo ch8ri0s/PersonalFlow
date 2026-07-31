@@ -23,7 +23,6 @@ export const initialGraphMode: GraphModeState = {
   nodeDetailOpen: false,
   degrees: 2,
   graphViewMode: 'allRelationships',
-  minSeedConnections: 2,
   selectedRelations: [],
   selectedTags: [],
   graphStats: {
@@ -37,14 +36,6 @@ export const initialGraphMode: GraphModeState = {
 export const createGraphSlice: UISliceCreator<GraphSlice> = (set) => ({
   graphMode: initialGraphMode,
 
-  setMinSeedConnections: (min: number) =>
-    set(
-      (state) => ({
-        graphMode: { ...state.graphMode, minSeedConnections: min },
-      }),
-      false,
-      'setMinSeedConnections'
-    ),
   graphRefreshTrigger: 0,
 
   setGraphCenterEntity: (entityId: string | null) =>

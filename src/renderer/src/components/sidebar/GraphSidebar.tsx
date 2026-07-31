@@ -12,10 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { useUIStore, selectGraphMode } from '../../stores/uiStore';
 import type { GraphStats, GraphViewMode } from '../../stores/uiStore';
 import { useTranslation } from '../../hooks';
-import { Button } from '../../ui';
 import { BrandMark, BrandLockup } from './components';
-
-const MIN_CONNECTION_OPTIONS = [0, 1, 2] as const;
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -144,49 +141,6 @@ const ViewModeSelector: React.FC<{
   </div>
 );
 
-/** Min-connections filter selector (0 = all, 1 = ≥1 connection, 2 = ≥2 connections) */
-const MinConnectionsSelector: React.FC<{
-  minSeedConnections: number;
-  setMinSeedConnections: (min: number) => void;
-  tGraphMode: (key: string) => string;
-}> = ({ minSeedConnections, setMinSeedConnections, tGraphMode }) => {
-  const labels: Record<number, string> = {
-    0: tGraphMode('sidebar.minConn0Label'),
-    1: tGraphMode('sidebar.minConn1Label'),
-    2: tGraphMode('sidebar.minConn2Label'),
-  };
-  const descriptions: Record<number, string> = {
-    0: tGraphMode('sidebar.minConn0Desc'),
-    1: tGraphMode('sidebar.minConn1Desc'),
-    2: tGraphMode('sidebar.minConn2Desc'),
-  };
-
-  return (
-    <div>
-      <label className="text-[10px] font-semibold text-muted-foreground/70 uppercase tracking-wider mb-2 block px-1">
-        {tGraphMode('sidebar.minConnectionsLabel')}
-      </label>
-      <div className="flex gap-1">
-        {MIN_CONNECTION_OPTIONS.map((min) => (
-          <Button
-            key={`minconn-${min}`}
-            variant={minSeedConnections === min ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setMinSeedConnections(min)}
-            className="flex-1 h-8 text-xs"
-            data-testid={`graph-sidebar-minconn-${min}`}
-          >
-            {labels[min]}
-          </Button>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground mt-2 px-1">
-        {descriptions[minSeedConnections]}
-      </p>
-    </div>
-  );
-};
-
 /** Network statistics card showing node and link counts */
 const NetworkStatsCard: React.FC<{
   graphStats: GraphStats;
@@ -240,12 +194,9 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
   const navigate = useNavigate();
   const graphMode = useUIStore(selectGraphMode);
   const setGraphViewMode = useUIStore((state) => state.setGraphViewMode);
-  const setMinSeedConnections = useUIStore(
-    (state) => state.setMinSeedConnections
-  );
   const switchToClassic = useUIStore((state) => state.switchToClassic);
 
-  const { graphStats, graphViewMode, minSeedConnections } = graphMode;
+  const { graphStats, graphViewMode } = graphMode;
 
   // Settings lives under AppLayout's classic routing; AppRoutes bypasses
   // React Router entirely while viewMode is 'graph' (see AppRoutes.tsx), so
@@ -278,11 +229,6 @@ export const GraphSidebar: React.FC<GraphSidebarProps> = ({
         <ViewModeSelector
           graphViewMode={graphViewMode}
           setGraphViewMode={setGraphViewMode}
-          tGraphMode={tGraphMode}
-        />
-        <MinConnectionsSelector
-          minSeedConnections={minSeedConnections}
-          setMinSeedConnections={setMinSeedConnections}
           tGraphMode={tGraphMode}
         />
         <NetworkStatsCard graphStats={graphStats} tGraphMode={tGraphMode} />

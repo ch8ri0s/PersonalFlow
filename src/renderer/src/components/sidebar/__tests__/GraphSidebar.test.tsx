@@ -21,7 +21,6 @@ import { GraphSidebar } from '../GraphSidebar';
 
 const mockSetGraphDegrees = vi.fn();
 const mockSetGraphViewMode = vi.fn();
-const mockSetMinSeedConnections = vi.fn();
 const mockSwitchToClassic = vi.fn();
 const mockNavigate = vi.fn();
 
@@ -48,7 +47,6 @@ let mockGraphModeState = {
   graphViewMode: 'workRelationships' as string,
   selectedRelations: [] as string[],
   selectedTags: [] as string[],
-  minSeedConnections: 2,
   graphStats: { ...DEFAULT_GRAPH_STATS },
 };
 
@@ -58,7 +56,6 @@ vi.mock('../../../stores/uiStore', () => ({
       graphMode: mockGraphModeState,
       setGraphDegrees: mockSetGraphDegrees,
       setGraphViewMode: mockSetGraphViewMode,
-      setMinSeedConnections: mockSetMinSeedConnections,
       switchToClassic: mockSwitchToClassic,
     };
     return typeof selector === 'function' ? selector(state) : state;
@@ -172,7 +169,6 @@ describe('GraphSidebar', () => {
       graphViewMode: 'workRelationships',
       selectedRelations: [],
       selectedTags: [],
-      minSeedConnections: 2,
       graphStats: {
         ...DEFAULT_GRAPH_STATS,
         entityTypeCounts: { ...DEFAULT_GRAPH_STATS.entityTypeCounts },
@@ -296,31 +292,6 @@ describe('GraphSidebar', () => {
       ).toBeInTheDocument();
     });
 
-    it('renders the min-connections selector with all 3 options', () => {
-      renderGraphSidebar();
-      expect(screen.getByTestId('graph-sidebar-minconn-0')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-minconn-1')).toBeInTheDocument();
-      expect(screen.getByTestId('graph-sidebar-minconn-2')).toBeInTheDocument();
-    });
-
-    it('renders the min-connections label', () => {
-      renderGraphSidebar();
-      expect(
-        screen.getByText('graphMode.sidebar.minConnectionsLabel')
-      ).toBeInTheDocument();
-    });
-
-    it('highlights the currently selected min-connections button', () => {
-      mockGraphModeState.minSeedConnections = 2;
-      renderGraphSidebar();
-      const btn2 = screen.getByTestId('graph-sidebar-minconn-2');
-      expect(btn2).toHaveAttribute('data-variant', 'default');
-      const btn0 = screen.getByTestId('graph-sidebar-minconn-0');
-      expect(btn0).toHaveAttribute('data-variant', 'outline');
-      const btn1 = screen.getByTestId('graph-sidebar-minconn-1');
-      expect(btn1).toHaveAttribute('data-variant', 'outline');
-    });
-
     it('renders the collapse button with proper aria-label', () => {
       renderGraphSidebar();
       const collapseBtn = screen.getByTestId('graph-sidebar-collapse-button');
@@ -347,14 +318,6 @@ describe('GraphSidebar', () => {
       expect(screen.getByText('graphMode.sidebar.title')).toBeInTheDocument();
       expect(
         screen.getByText('graphMode.sidebar.subtitle')
-      ).toBeInTheDocument();
-    });
-
-    it('renders the min-connections description for the selected value', () => {
-      mockGraphModeState.minSeedConnections = 1;
-      renderGraphSidebar();
-      expect(
-        screen.getByText('graphMode.sidebar.minConn1Desc')
       ).toBeInTheDocument();
     });
 
@@ -448,42 +411,7 @@ describe('GraphSidebar', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 4. Min-connections button dispatches setMinSeedConnections
-  // -------------------------------------------------------------------------
-
-  describe('min-connections selector interactions', () => {
-    it('calls setMinSeedConnections with 0 when All is clicked', () => {
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-minconn-0'));
-      expect(mockSetMinSeedConnections).toHaveBeenCalledTimes(1);
-      expect(mockSetMinSeedConnections).toHaveBeenCalledWith(0);
-    });
-
-    it('calls setMinSeedConnections with 1 when 1+ is clicked', () => {
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-minconn-1'));
-      expect(mockSetMinSeedConnections).toHaveBeenCalledTimes(1);
-      expect(mockSetMinSeedConnections).toHaveBeenCalledWith(1);
-    });
-
-    it('calls setMinSeedConnections with 2 when 2+ is clicked', () => {
-      renderGraphSidebar();
-      fireEvent.click(screen.getByTestId('graph-sidebar-minconn-2'));
-      expect(mockSetMinSeedConnections).toHaveBeenCalledTimes(1);
-      expect(mockSetMinSeedConnections).toHaveBeenCalledWith(2);
-    });
-
-    it('updates the description when a different value is active', () => {
-      mockGraphModeState.minSeedConnections = 0;
-      renderGraphSidebar();
-      expect(
-        screen.getByText('graphMode.sidebar.minConn0Desc')
-      ).toBeInTheDocument();
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // 5. Collapse/expand state rendering
+  // 4. Collapse/expand state rendering
   // -------------------------------------------------------------------------
 
   describe('collapse and expand state', () => {
@@ -505,13 +433,12 @@ describe('GraphSidebar', () => {
 
     it('does not call store actions when simply rendering', () => {
       renderGraphSidebar({ collapsed: false });
-      expect(mockSetMinSeedConnections).not.toHaveBeenCalled();
       expect(mockSetGraphViewMode).not.toHaveBeenCalled();
     });
   });
 
   // -------------------------------------------------------------------------
-  // 6. Network stats card
+  // 5. Network stats card
   // -------------------------------------------------------------------------
 
   describe('network stats card', () => {

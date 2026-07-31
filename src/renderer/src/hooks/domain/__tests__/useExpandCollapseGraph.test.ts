@@ -225,122 +225,59 @@ describe('useExpandCollapseGraph', () => {
     });
   });
 
-  describe('min-connections filter', () => {
-    it('hides seed nodes with fewer connections than minSeedConnections (default 2)', async () => {
-      // s0↔s1↔s2 chain: s0 has 1 conn, s1 has 2 conns, s2 has 1 conn; s3 isolated
-      const seeds = ['s0', 's1', 's2', 's3'].map((id) => makeSeedNode(id));
+  describe('declutter policy', () => {
+    it('re-applies the declutter policy after resetToSeedView', async () => {
+      // Company mode, passed explicitly rather than left to
+      // `resolveGraphNodeMode`'s no-viewMode fallback: the assertions below
+      // encode Company-mode rules, so the mode must be stated, not inherited
+      // from a default that a later story could flip. Under those rules the
+      // Company hub is never pruned, a seed Contact survives on one `works_at`
+      // edge to a surviving hub, and an employer-less Contact does not.
+      const seeds = [
+        makeSeedNode('c1', 'Contact'),
+        makeSeedNode('c3', 'Contact'),
+        makeSeedNode('co1', 'Company'),
+      ];
       mockGetGraphEdges.mockResolvedValue({
         success: true,
-        data: [
-          edgeRow(U('s0'), U('s1'), 'knows'),
-          edgeRow(U('s1'), U('s2'), 'knows'),
-        ],
+        data: [edgeRow(U('c1'), U('co1'), 'works_at')],
       });
 
       const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds, minSeedConnections: 2 })
+        useExpandCollapseGraph({
+          seedNodes: seeds,
+          viewMode: 'workRelationships',
+        })
       );
 
-      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
+      await waitFor(() =>
+        expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+      );
 
-      // s1 has 2 connections → visible
-      expect(result.current.graph.getNodeAttribute(U('s1'), 'hidden')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('c1'), 'hidden')).toBe(
         false
       );
-      // s0, s2 each have 1 connection → hidden (< 2)
-      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
-        true
-      );
-      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
-        true
-      );
-      // s3 has 0 connections → hidden
-      expect(result.current.graph.getNodeAttribute(U('s3'), 'hidden')).toBe(
-        true
-      );
-    });
-
-    it('shows all connected nodes when minSeedConnections = 1', async () => {
-      const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
-      mockGetGraphEdges.mockResolvedValue({
-        success: true,
-        data: [edgeRow(U('s0'), U('s1'), 'knows')],
-      });
-
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds, minSeedConnections: 1 })
-      );
-
-      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
-
-      // s0 and s1 each have 1 connection → visible with minSeedConnections = 1
-      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('co1'), 'hidden')).toBe(
         false
       );
-      expect(result.current.graph.getNodeAttribute(U('s1'), 'hidden')).toBe(
-        false
-      );
-      // s2 has 0 connections → hidden
-      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
+      expect(result.current.graph.getNodeAttribute(U('c3'), 'hidden')).toBe(
         true
       );
-    });
 
-    it('shows all seed nodes including isolated when minSeedConnections = 0', async () => {
-      const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
-
-      const { result } = renderHook(() =>
-        useExpandCollapseGraph({ seedNodes: seeds, minSeedConnections: 0 })
-      );
-
-      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
-
-      // All nodes visible — minSeedConnections = 0 means show all
-      for (const id of ['s0', 's1', 's2']) {
-        expect(result.current.graph.getNodeAttribute(U(id), 'hidden')).toBe(
-          false
-        );
-      }
-    });
-
-    it('re-applies min-connections filter after resetToSeedView', async () => {
-      const seeds = ['s0', 's1', 's2'].map((id) => makeSeedNode(id));
-      mockGetGraphEdges.mockResolvedValue({
-        success: true,
-        data: [edgeRow(U('s0'), U('s1'), 'knows')],
-      });
-
-      const { result } = renderHook(() =>
-        // minSeedConnections = 1: s0 and s1 visible, s2 hidden
-        useExpandCollapseGraph({ seedNodes: seeds, minSeedConnections: 1 })
-      );
-
-      await waitFor(() => result.current.mirrorState.seedEdgesLoaded);
-
-      // s2 should be hidden (0 connections)
-      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
-        true
-      );
-      // s0 and s1 visible
-      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
-        false
-      );
-
-      // Reset to seed view
       act(() => {
         result.current.resetToSeedView();
       });
 
-      // s2 should still be hidden after reset
-      expect(result.current.graph.getNodeAttribute(U('s2'), 'hidden')).toBe(
+      // resetToSeedView un-hides every seed first, so the policy MUST run again
+      // — otherwise the employer-less contact reappears.
+      expect(result.current.graph.getNodeAttribute(U('c1'), 'hidden')).toBe(
+        false
+      );
+      expect(result.current.graph.getNodeAttribute(U('co1'), 'hidden')).toBe(
+        false
+      );
+      expect(result.current.graph.getNodeAttribute(U('c3'), 'hidden')).toBe(
         true
-      );
-      // s0 and s1 still visible
-      expect(result.current.graph.getNodeAttribute(U('s0'), 'hidden')).toBe(
-        false
-      );
-      expect(result.current.graph.getNodeAttribute(U('s1'), 'hidden')).toBe(
-        false
       );
     });
   });

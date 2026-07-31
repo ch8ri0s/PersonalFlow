@@ -281,13 +281,13 @@ export function countVisibleEdges(
  *     zero-employee company both stay.
  *  2. **Contacts.** A seed Contact survives when it has at least one hub-
  *     relation edge to a *surviving* hub. Company mode's threshold is therefore
- *     ≥1, never the stored `minSeedConnections` of 2.
+ *     fixed at ≥1 — the policy owns it, and it is not user-tunable.
  *  3. **Everything else.** Any other seed entity type is off this mode's
  *     topology (Companies in Tag mode) and is hidden — they carry no hub-
  *     relation edge and would otherwise corrupt `graphExtent()`.
  *
- * The old `minConnections` / `isTagMode` / `filterByRelationType` parameters
- * are gone: the policy supersedes the first, subsumes the second, and the
+ * The old connection-threshold / `isTagMode` / `filterByRelationType`
+ * parameters are gone: the policy supersedes the first, subsumes the second, and the
  * relation-type filter stays a **render-layer** lens applied by the Sigma
  * `nodeReducer` (re-applying it here would blank every contact the moment the
  * legend sets a single-relation override, and breaks Story 61.2's contract that
@@ -506,11 +506,15 @@ function buildVisibleSubgraph(graph: MultiGraph): MultiGraph {
  * This prevents hidden nodes from occupying space in the force simulation
  * and produces a cleaner, more spread-out layout for filtered views.
  *
- * Synchronous — blocks the main thread for the full iteration budget. Fine
- * for the smaller working sets this is used for (min-connections re-apply,
- * partial layout after expand, reset-to-seed). The INITIAL seed layout at
- * full-load scale uses `runForceLayoutOnVisibleNodesChunked` instead, so the
- * canvas can paint seeded positions before layout starts moving nodes.
+ * Synchronous — blocks the main thread for the full iteration budget. The
+ * INITIAL seed layout uses `runForceLayoutOnVisibleNodesChunked` instead, so
+ * the canvas can paint seeded positions before layout starts moving nodes.
+ *
+ * ⚠️ Its one remaining caller is `resetToSeedView`, which runs it over the
+ * whole surviving seed set — and the button behind it only renders above 25
+ * visible nodes. So the "small working set" this was originally sized for is
+ * no longer the case it actually serves; at full-load scale this blocks the
+ * renderer. Ledgered, not fixed here.
  */
 export function runForceLayoutOnVisibleNodes(
   graph: MultiGraph,

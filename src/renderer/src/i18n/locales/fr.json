@@ -3143,14 +3143,7 @@
       "expand": "Développer le panneau latéral",
       "degree1Label": "Niveau 1",
       "degree2Label": "Niveau 2",
-      "degree3Label": "Niveau 3",
-      "minConnectionsLabel": "Connexions min.",
-      "minConn0Label": "Tous",
-      "minConn1Label": "1+",
-      "minConn2Label": "2+",
-      "minConn0Desc": "Afficher tous les nœuds",
-      "minConn1Desc": "Au moins 1 connexion",
-      "minConn2Desc": "Au moins 2 connexions"
+      "degree3Label": "Niveau 3"
     },
     "legend": {
       "title": "Types d'entités",

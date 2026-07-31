@@ -151,7 +151,7 @@ vi.mock('../../../src/renderer/src/stores/uiStore', () => ({
       setGraphStats: vi.fn(),
       setGraphCenterEntity: vi.fn(),
       graphStats: {},
-      graphMode: { minSeedConnections: 0, centerEntityId: null },
+      graphMode: { centerEntityId: null },
     }),
   selectGraphMode: (state: { graphMode: unknown }) => state.graphMode,
 }));
@@ -1063,7 +1063,7 @@ describe('useExpandCollapseGraph', () => {
     let result!: ReturnType<typeof useExpandCollapseGraph>;
 
     function TestComponent() {
-      result = useExpandCollapseGraph({ seedNodes, minSeedConnections: 0 });
+      result = useExpandCollapseGraph({ seedNodes });
       return null;
     }
 

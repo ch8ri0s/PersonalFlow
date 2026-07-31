@@ -7,7 +7,7 @@ parent_spec: 'spec-61-6a-retire-expand-on-click.md'
 grandparent_spec: 'spec-61-6-retire-the-old-graph.md'
 split_of: '61-6a-retire-expand-on-click'
 split_order: 'ii of a-i→a-ii→a-iii'
-status: 'backlog'
+status: 'draft'
 warnings: ['largest-of-the-three-micro-stories']
 ---
 

@@ -7,6 +7,7 @@ parent_spec: 'spec-61-6-retire-the-old-graph.md'
 split_of: '61-6-retire-the-old-graph'
 split_order: 'd of a→b→c→d→e'
 status: 'done'
+final_revision: 'e2e8c805c'
 review_loop_iteration: 0
 followup_review_recommended: false # 8 localized patches (5 in one new test file, 2 docblocks, 1 type simplification), 0 intent_gap, 0 bad_spec, no production behaviour changed by the review pass; the one medium finding was a coverage ADDITION, verified mutation-proof
 context: ['{project-root}/_bmad-output/project-context.md']

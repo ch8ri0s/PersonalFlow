@@ -456,6 +456,9 @@ describe('attachCameraGestureCancellation', () => {
     detach();
 
     const removed = captor.off.mock.calls.map(([event]) => event);
-    expect(removed.sort()).toEqual(['mousemovebody', 'wheel']);
+    expect(removed.sort((a, b) => a.localeCompare(b))).toEqual([
+      'mousemovebody',
+      'wheel',
+    ]);
   });
 });

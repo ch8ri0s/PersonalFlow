@@ -78,9 +78,16 @@ export const SAFE_STRING_PROPERTY_KEYS: ReadonlySet<string> = new Set([
   'model',
 ]);
 
-/** Matches a UUID or a long hex/numeric run — i.e. an entity identifier. */
-const IDENTIFIER_SEGMENT =
-  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{16,}|\d{4,})$/i;
+/** Matches a UUID of any version — the usual shape of an entity id. */
+const UUID_SEGMENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Matches an opaque id: a long hex run, or a numeric run like a row id. */
+const OPAQUE_ID_SEGMENT = /^(?:[0-9a-f]{16,}|\d{4,})$/i;
+
+/** True when a route segment identifies a record rather than naming a screen. */
+function isIdentifierSegment(segment: string): boolean {
+  return UUID_SEGMENT.test(segment) || OPAQUE_ID_SEGMENT.test(segment);
+}
 
 /** Normalize a property key so casing and separators don't defeat the allowlist. */
 function normalizeKey(key: string): string {
@@ -134,6 +141,6 @@ export function sanitizeAnalyticsProperties(
 export function redactPagePath(page: string): string {
   return page
     .split('/')
-    .map((segment) => (IDENTIFIER_SEGMENT.test(segment) ? ':id' : segment))
+    .map((segment) => (isIdentifierSegment(segment) ? ':id' : segment))
     .join('/');
 }

@@ -148,7 +148,7 @@ describe('NetworkAllowlistService', () => {
     it('should not grow unexpectedly (catches accidental additions)', () => {
       // If this fails, a new domain was added to the allowlist.
       // This is intentional - update the expected count when adding legitimate domains.
-      expect(ALLOWED_DOMAINS.length).toBe(7);
+      expect(ALLOWED_DOMAINS).toHaveLength(7);
     });
 
     it('should contain exactly the expected domains', () => {

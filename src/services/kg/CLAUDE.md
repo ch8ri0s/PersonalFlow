@@ -28,6 +28,6 @@ Live LLM prompts are inline in `transformers/extraction/*`, `intelligence/linked
 
 ## Domain semantics worth knowing before editing
 
-- Soft delete = `is_current` flag + `valid_to` timestamp; undo flips `is_current` back. `valid_from` is creation-only.
+- Soft delete = `is_current` flag (1=active, 0=deleted) + `valid_to` timestamp; undo flips `is_current` back (undo window 10-30s). `valid_from` is creation-only. Observations are immutable — they CASCADE delete rather than soft-delete.
 - `works_at` currency lives in `properties.is_current` (relation properties), not the row flag.
 - Dedup matching uses normalizers distinct from write validators — a value that matches for dedup may still fail the write validator.

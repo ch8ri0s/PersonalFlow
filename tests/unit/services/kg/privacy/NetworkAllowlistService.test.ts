@@ -10,6 +10,7 @@ import {
   verifyRequest,
   ALLOWED_DOMAINS,
   BLOCKED_DEPENDENCY_PATTERNS,
+  toCspSources,
 } from '../../../../../src/services/kg/privacy/NetworkAllowlistService';
 
 describe('NetworkAllowlistService', () => {
@@ -148,7 +149,7 @@ describe('NetworkAllowlistService', () => {
     it('should not grow unexpectedly (catches accidental additions)', () => {
       // If this fails, a new domain was added to the allowlist.
       // This is intentional - update the expected count when adding legitimate domains.
-      expect(ALLOWED_DOMAINS).toHaveLength(7);
+      expect(ALLOWED_DOMAINS).toHaveLength(14);
     });
 
     it('should contain exactly the expected domains', () => {
@@ -156,17 +157,44 @@ describe('NetworkAllowlistService', () => {
       expect(domainNames).toEqual([
         '*.github.com',
         '*.googleapis.com',
+        '*.licdn.com',
+        '*.linkedin.com',
         '*.posthog.com',
         '127.0.0.1',
         'accounts.google.com',
+        'api.anthropic.com',
+        'api.mistral.ai',
+        'api.openai.com',
         'github.com',
+        'graph.microsoft.com',
         'localhost',
+        'login.microsoftonline.com',
       ]);
     });
 
     it('should mark the telemetry endpoint as consent-gated', () => {
       const posthog = ALLOWED_DOMAINS.find((d) => d.domain === '*.posthog.com');
       expect(posthog?.requires_consent).toBe(true);
+    });
+  });
+
+  describe('toCspSources', () => {
+    it('derives https sources from the allowlist', () => {
+      const sources = toCspSources();
+      expect(sources).toContain('https://*.googleapis.com');
+      expect(sources).toContain('https://*.linkedin.com');
+      expect(sources).toContain('https://api.anthropic.com');
+    });
+
+    it('excludes loopback: the renderer reaches local AI through IPC', () => {
+      const sources = toCspSources();
+      expect(sources).not.toContain('https://localhost');
+      expect(sources).not.toContain('https://127.0.0.1');
+    });
+
+    it('covers every non-local allowlist entry', () => {
+      const nonLocal = ALLOWED_DOMAINS.filter((d) => d.category !== 'local');
+      expect(toCspSources()).toHaveLength(nonLocal.length);
     });
   });
 

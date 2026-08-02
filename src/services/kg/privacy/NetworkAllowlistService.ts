@@ -45,6 +45,55 @@ export const ALLOWED_DOMAINS: readonly AllowedDomain[] = Object.freeze([
     requires_consent: true,
   },
   {
+    domain: '*.linkedin.com',
+    purpose: 'LinkedIn profile capture and API (user-authorized)',
+    purpose_key: 'privacy.allowlist.linkedin',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
+    domain: '*.licdn.com',
+    purpose: "LinkedIn's static asset CDN, used by the embedded LinkedIn tab",
+    purpose_key: 'privacy.allowlist.licdn',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
+    domain: 'graph.microsoft.com',
+    purpose: 'Outlook / Microsoft calendar sync (user-authorized)',
+    purpose_key: 'privacy.allowlist.microsoftGraph',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
+    domain: 'login.microsoftonline.com',
+    purpose: 'Microsoft OAuth authentication',
+    purpose_key: 'privacy.allowlist.microsoftOAuth',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
+    domain: 'api.anthropic.com',
+    purpose: 'Anthropic provider (only with a user-supplied API key)',
+    purpose_key: 'privacy.allowlist.anthropic',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
+    domain: 'api.openai.com',
+    purpose: 'OpenAI provider (only with a user-supplied API key)',
+    purpose_key: 'privacy.allowlist.openai',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
+    domain: 'api.mistral.ai',
+    purpose: 'Mistral provider (only with a user-supplied API key)',
+    purpose_key: 'privacy.allowlist.mistral',
+    category: 'integration',
+    requires_consent: true,
+  },
+  {
     domain: '*.posthog.com',
     purpose: 'Anonymous usage telemetry (off by default, opt-in only)',
     purpose_key: 'privacy.allowlist.posthog',
@@ -133,6 +182,23 @@ export const BLOCKED_DEPENDENCY_PATTERNS: readonly string[] = Object.freeze([
  */
 export function getAllowedDomains(): readonly AllowedDomain[] {
   return ALLOWED_DOMAINS;
+}
+
+/**
+ * Build CSP `connect-src` sources from the allowlist, so the renderer policy
+ * and the enforcement guards cannot drift apart.
+ *
+ * Loopback entries (`category: 'local'`) are deliberately excluded: the
+ * renderer reaches local AI through IPC, never directly, so granting it
+ * localhost would loosen the policy for no gain. The dev CSP adds its own
+ * localhost/websocket sources separately.
+ *
+ * @returns CSP source expressions, e.g. `https://*.googleapis.com`
+ */
+export function toCspSources(): string[] {
+  return ALLOWED_DOMAINS.filter((entry) => entry.category !== 'local').map(
+    (entry) => `https://${entry.domain}`
+  );
 }
 
 /**

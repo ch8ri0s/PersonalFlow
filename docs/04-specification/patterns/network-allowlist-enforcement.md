@@ -50,7 +50,12 @@ Wrapping `globalThis.fetch` covers the main process completely: every outbound c
 The session guard, the Node guard and the CSP all derive from it, so the policy cannot
 drift out of sync with itself again.
 
-### `src/services/kg/privacy/networkGuard.ts`
+### `src/electron/security/networkGuard.ts`
+
+The guard lives under `src/electron/` rather than beside the policy: the session
+installer needs Electron's `Session` type, and only two files in `src/services/**` import
+`electron` today. Keeping enforcement in the Electron layer leaves the policy module
+framework-free and preserves the dependency direction (electron → services).
 
 Two installers over the same `verifyRequest()`:
 
@@ -76,10 +81,16 @@ Enforcement is only safe once the list describes what the app legitimately does:
 | Domain                     | Purpose                                       | requires_consent |
 | -------------------------- | --------------------------------------------- | ---------------- |
 | `*.linkedin.com`           | LinkedIn profile capture and API              | yes              |
+| `*.licdn.com`              | LinkedIn's asset CDN, used by the embedded tab | yes             |
 | `graph.microsoft.com`      | Outlook / Microsoft calendar sync             | yes              |
 | `login.microsoftonline.com`| Microsoft OAuth authentication                | yes              |
+| `api.anthropic.com`        | Anthropic provider, only with a user-supplied key | yes           |
 | `api.openai.com`           | OpenAI provider, only with a user-supplied key | yes              |
 | `api.mistral.ai`           | Mistral provider, only with a user-supplied key| yes              |
+
+`api.anthropic.com` was missed in the initial survey and surfaced only when the
+host-coverage test enumerated every host in `src/**` — which is the argument for that
+test existing.
 
 The four `preconnect` hints are removed, along with the font/CDN hosts in `style-src` and
 `font-src` that nothing used.
@@ -100,6 +111,18 @@ Nothing is dropped silently.
 - **Host coverage**: a test scans `src/**` for hardcoded `https://` hosts and fails when
   one is neither allowlisted nor explicitly exempted. This is what keeps the list honest
   as the app grows — without it, the next integration silently re-opens the gap.
+  Exemptions (external links handed to `shell.openExternal`, documentation URLs, fixture
+  domains) each carry a written reason.
+
+  Two traps this test has to avoid, both of which would make it pass while checking
+  nothing: `fs` and `path` are globally mocked in the vitest setup, so it must
+  `vi.importActual` them; and it asserts a minimum host count, so a scan that silently
+  finds nothing fails loudly instead of reporting success.
+
+`*.licdn.com` is worth calling out: the embedded LinkedIn tab is a real browser session,
+and LinkedIn serves its images, scripts and styles from that CDN. Guarding the partition
+without it would leave the tab rendering broken — a failure mode no unit test sees, so the
+embedded tab needs a manual smoke test after any change here.
 
 ## Known gaps
 

@@ -41,6 +41,7 @@ import {
   registerEarlyOnboardingHandler,
   registerEarlyStubHandlers,
 } from '../electron/handlers/earlyHandlers';
+import { installNodeGuard } from '../electron/security/networkGuard';
 import { logger } from '../utils/logger';
 // AppSecurityService removed - security is now simplified for single-user desktop app
 import { Services } from '../types/serviceManager';
@@ -433,6 +434,11 @@ function performSilentUpdateCheck(
  */
 app.whenReady().then(async () => {
   logger.info('Application starting...');
+
+  // Enforce the network allowlist on main-process fetch before any service
+  // exists, so no integration can open a connection ahead of the policy.
+  // Story 6-11 — docs/04-specification/patterns/network-allowlist-enforcement.md
+  installNodeGuard();
 
   try {
     // Seed the phone-number formatter with the OS-detected country so

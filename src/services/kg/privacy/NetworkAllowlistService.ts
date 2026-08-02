@@ -23,111 +23,133 @@ export interface AllowedDomain {
 }
 
 /**
+ * A third-party service the user chose to connect. Carries user data, so it
+ * always requires consent.
+ */
+function integration(
+  domain: string,
+  purpose: string,
+  purpose_key: string
+): AllowedDomain {
+  return {
+    domain,
+    purpose,
+    purpose_key,
+    category: 'integration',
+    requires_consent: true,
+  };
+}
+
+/** The update feed. Carries no user data beyond the request itself. */
+function update(
+  domain: string,
+  purpose: string,
+  purpose_key: string
+): AllowedDomain {
+  return {
+    domain,
+    purpose,
+    purpose_key,
+    category: 'update',
+    requires_consent: false,
+  };
+}
+
+/** Loopback only — never leaves the machine. */
+function local(
+  domain: string,
+  purpose: string,
+  purpose_key: string
+): AllowedDomain {
+  return {
+    domain,
+    purpose,
+    purpose_key,
+    category: 'local',
+    requires_consent: false,
+  };
+}
+
+/**
  * Static, auditable allowlist of permitted outbound domains.
  * Any new integration MUST add its domain here with justification.
  *
  * IMPORTANT: This is intentionally a frozen constant, not database-driven,
- * so that it can be audited in source control.
+ * so that it can be audited in source control. It is meant to read as a table:
+ * the category constructor carries the boilerplate so the domain and its
+ * justification stay in the foreground.
  */
 export const ALLOWED_DOMAINS: readonly AllowedDomain[] = Object.freeze([
-  {
-    domain: '*.googleapis.com',
-    purpose: 'Gmail sync (user-authorized)',
-    purpose_key: 'privacy.allowlist.googleapis',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'accounts.google.com',
-    purpose: 'Google OAuth authentication',
-    purpose_key: 'privacy.allowlist.googleOAuth',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: '*.linkedin.com',
-    purpose: 'LinkedIn profile capture and API (user-authorized)',
-    purpose_key: 'privacy.allowlist.linkedin',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: '*.licdn.com',
-    purpose: "LinkedIn's static asset CDN, used by the embedded LinkedIn tab",
-    purpose_key: 'privacy.allowlist.licdn',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'graph.microsoft.com',
-    purpose: 'Outlook / Microsoft calendar sync (user-authorized)',
-    purpose_key: 'privacy.allowlist.microsoftGraph',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'login.microsoftonline.com',
-    purpose: 'Microsoft OAuth authentication',
-    purpose_key: 'privacy.allowlist.microsoftOAuth',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'api.anthropic.com',
-    purpose: 'Anthropic provider (only with a user-supplied API key)',
-    purpose_key: 'privacy.allowlist.anthropic',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'api.openai.com',
-    purpose: 'OpenAI provider (only with a user-supplied API key)',
-    purpose_key: 'privacy.allowlist.openai',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'api.mistral.ai',
-    purpose: 'Mistral provider (only with a user-supplied API key)',
-    purpose_key: 'privacy.allowlist.mistral',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: '*.posthog.com',
-    purpose: 'Anonymous usage telemetry (off by default, opt-in only)',
-    purpose_key: 'privacy.allowlist.posthog',
-    category: 'integration',
-    requires_consent: true,
-  },
-  {
-    domain: 'github.com',
-    purpose: 'Application update checks',
-    purpose_key: 'privacy.allowlist.updateServer',
-    category: 'update',
-    requires_consent: false,
-  },
-  {
-    domain: '*.github.com',
-    purpose: 'Application update downloads',
-    purpose_key: 'privacy.allowlist.updateDownload',
-    category: 'update',
-    requires_consent: false,
-  },
-  {
-    domain: 'localhost',
-    purpose: 'Local AI models via Transformers.js',
-    purpose_key: 'privacy.allowlist.localhost',
-    category: 'local',
-    requires_consent: false,
-  },
-  {
-    domain: '127.0.0.1',
-    purpose: 'Local development and AI services',
-    purpose_key: 'privacy.allowlist.loopback',
-    category: 'local',
-    requires_consent: false,
-  },
+  integration(
+    '*.googleapis.com',
+    'Gmail sync (user-authorized)',
+    'privacy.allowlist.googleapis'
+  ),
+  integration(
+    'accounts.google.com',
+    'Google OAuth authentication',
+    'privacy.allowlist.googleOAuth'
+  ),
+  integration(
+    '*.linkedin.com',
+    'LinkedIn profile capture and API (user-authorized)',
+    'privacy.allowlist.linkedin'
+  ),
+  integration(
+    '*.licdn.com',
+    "LinkedIn's static asset CDN, used by the embedded LinkedIn tab",
+    'privacy.allowlist.licdn'
+  ),
+  integration(
+    'graph.microsoft.com',
+    'Outlook / Microsoft calendar sync (user-authorized)',
+    'privacy.allowlist.microsoftGraph'
+  ),
+  integration(
+    'login.microsoftonline.com',
+    'Microsoft OAuth authentication',
+    'privacy.allowlist.microsoftOAuth'
+  ),
+  integration(
+    'api.anthropic.com',
+    'Anthropic provider (only with a user-supplied API key)',
+    'privacy.allowlist.anthropic'
+  ),
+  integration(
+    'api.openai.com',
+    'OpenAI provider (only with a user-supplied API key)',
+    'privacy.allowlist.openai'
+  ),
+  integration(
+    'api.mistral.ai',
+    'Mistral provider (only with a user-supplied API key)',
+    'privacy.allowlist.mistral'
+  ),
+  integration(
+    '*.posthog.com',
+    'Anonymous usage telemetry (off by default, opt-in only)',
+    'privacy.allowlist.posthog'
+  ),
+  update(
+    'github.com',
+    'Application update checks',
+    'privacy.allowlist.updateServer'
+  ),
+  update(
+    '*.github.com',
+    'Application update downloads',
+    'privacy.allowlist.updateDownload'
+  ),
+  local(
+    'localhost',
+    'Local AI models via Transformers.js',
+    'privacy.allowlist.localhost'
+  ),
+  local(
+    '127.0.0.1',
+    'Local development and AI services',
+    'privacy.allowlist.loopback'
+  ),
 ]);
 
 /**

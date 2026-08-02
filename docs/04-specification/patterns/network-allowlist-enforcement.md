@@ -1,0 +1,116 @@
+# Network Allowlist Enforcement
+
+**Status**: Implemented
+**Date**: 2026-08-02
+**Relates to**: Story 6-11 (No Third-Party Data Transmission), Story 6-10 (No Telemetry by Default)
+
+## Problem
+
+`NetworkAllowlistService` defined `ALLOWED_DOMAINS` as "the ONLY legitimate outbound
+connections", and the Privacy panel presents that list to the user as the app's network
+commitment. Nothing enforced it.
+
+`verifyRequest()` existed but had exactly two callers, both IPC handlers that answer
+questions for the UI. No code path consulted it before opening a connection, so the list
+documented an intention rather than describing a constraint.
+
+Three further gaps made the stated commitment inaccurate:
+
+1. **A second, drifting copy of the policy.** `windowManager.setupCSP()` built its
+   `connect-src` from a hardcoded literal array rather than from `getAllowedDomains()`.
+   The two lists had already diverged.
+2. **The allowlist did not describe the app.** Live features called hosts absent from it:
+   `api.linkedin.com`, `www.linkedin.com`, `graph.microsoft.com`,
+   `login.microsoftonline.com`, `api.openai.com`, `api.mistral.ai`.
+3. **Dead external connections.** `src/renderer/index.html` carried `preconnect` hints to
+   `fonts.googleapis.com`, `fonts.gstatic.com`, `cdnjs.cloudflare.com` and `rsms.me`. A
+   preconnect opens a real TCP+TLS connection, so every launch announced the user's IP to
+   Google and Cloudflare — while no `@font-face`, remote `@import` or `url(https://…)`
+   anywhere in the stylesheets actually loaded a font from them.
+
+## The two layers are not interchangeable
+
+`session.webRequest` intercepts Chromium's network stack: renderer `fetch`, images,
+stylesheets, and the embedded LinkedIn tab.
+
+It does **not** see Node. Gmail, LinkedIn's API, Microsoft Graph, Google Calendar, OAuth
+token exchange, Opik and the AI providers all call out from the main process, which never
+touches Chromium's stack. A session hook alone would enforce the policy precisely where
+no sensitive data flows.
+
+Wrapping `globalThis.fetch` covers the main process completely: every outbound call in
+`src/services/**`, `src/electron/**` and `src/plugins/**` uses bare `fetch` or
+`globalThis.fetch`. There are no direct `https.request` or axios callers.
+
+## Design
+
+### One policy object, three consumers
+
+`NetworkAllowlistService` remains the single source of truth and gains `toCspSources()`.
+The session guard, the Node guard and the CSP all derive from it, so the policy cannot
+drift out of sync with itself again.
+
+### `src/services/kg/privacy/networkGuard.ts`
+
+Two installers over the same `verifyRequest()`:
+
+- **`installSessionGuard(session)`** — registers
+  `webRequest.onBeforeRequest({ urls: ['<all_urls>'] })`. Non-http(s) schemes (`file:`,
+  `devtools:`, `blob:`, `data:`, `chrome-extension:`) pass untouched; everything else is
+  checked and cancelled on a miss. Idempotent per session via a `WeakSet`, because
+  `setupCSP()` runs on every window creation.
+- **`installNodeGuard()`** — wraps `globalThis.fetch` exactly once. A non-allowlisted
+  origin throws `NetworkPolicyError` before the request opens.
+
+### Wiring
+
+- `installNodeGuard()` runs early in `app.whenReady()`, before service initialization, so
+  plugin traffic is covered from the first call.
+- `installSessionGuard()` runs on `defaultSession` during window creation, and on the
+  `persist:linkedin-tab` partition where that session is created.
+
+### Allowlist additions
+
+Enforcement is only safe once the list describes what the app legitimately does:
+
+| Domain                     | Purpose                                       | requires_consent |
+| -------------------------- | --------------------------------------------- | ---------------- |
+| `*.linkedin.com`           | LinkedIn profile capture and API              | yes              |
+| `graph.microsoft.com`      | Outlook / Microsoft calendar sync             | yes              |
+| `login.microsoftonline.com`| Microsoft OAuth authentication                | yes              |
+| `api.openai.com`           | OpenAI provider, only with a user-supplied key | yes              |
+| `api.mistral.ai`           | Mistral provider, only with a user-supplied key| yes              |
+
+The four `preconnect` hints are removed, along with the font/CDN hosts in `style-src` and
+`font-src` that nothing used.
+
+### Failure is loud
+
+A blocked Node call throws `NetworkPolicyError` naming the host and pointing at this
+allowlist; callers already wrap `fetch` in `try/catch`, so it surfaces as an ordinary
+integration failure. A blocked Chromium request is cancelled and logged at `warn`.
+Nothing is dropped silently.
+
+## Testing
+
+- Guard decisions per URL and scheme, including the non-http(s) passthrough.
+- Idempotence of both installers.
+- The `fetch` wrapper's throw and pass paths, and that it forwards arguments unchanged.
+- CSP sources derive from `getAllowedDomains()`.
+- **Host coverage**: a test scans `src/**` for hardcoded `https://` hosts and fails when
+  one is neither allowlisted nor explicitly exempted. This is what keeps the list honest
+  as the app grows — without it, the next integration silently re-opens the gap.
+
+## Known gaps
+
+- `electron-updater` issues requests through Node's `https` module rather than `fetch`, so
+  the Node guard does not cover it. It targets `github.com`, which is allowlisted.
+- A future `axios` or `https.request` caller would bypass the `fetch` wrapper. The
+  host-coverage test is the backstop that surfaces it.
+
+## Adding a domain
+
+Add an entry to `ALLOWED_DOMAINS` in `NetworkAllowlistService.ts` with a purpose, an i18n
+`purpose_key` (defined in `en.json` and `fr.json`), a category, and an honest
+`requires_consent`. Update the size assertion in the allowlist test. Both guards and the
+CSP pick it up automatically.

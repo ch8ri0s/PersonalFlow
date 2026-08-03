@@ -38,7 +38,7 @@ ALWAYS use stable IDs (`item.id`, `emp.relationId`), NEVER array indices.
 
 ### Accessibility
 
-ALWAYS include `DialogDescription` in modals (use `sr-only` class if visually hidden). Icon-only buttons need `aria-label`. See full checklist in the Patterns section below.
+ALWAYS include `DialogDescription` in modals (use `sr-only` class if visually hidden). Icon-only buttons need `aria-label`. Full checklist: `src/renderer/CLAUDE.md`.
 
 ### Import Patterns
 
@@ -78,17 +78,7 @@ Layer layouts are not listed here — enumerate the directories, and read the ne
 
 ## Key Patterns
 
-### Modal Data Flow
-
-Multi-step modals MUST follow: Step local state -> `handleNext()` packages stepData -> `onNext(stepData)` -> modal merges into contactData -> `handleSubmit()` on last step. NEVER call `handleSubmit()` directly — it bypasses step data collection.
-
-### Soft Delete
-
-Entities/relations use `is_current` flag (1=active, 0=deleted) + `valid_to` timestamp. Observations are immutable (CASCADE delete). Undo window: 10-30s.
-
-### Accessibility Checklist
-
-Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap + Escape close. Buttons: accessible names, `aria-label` on icon-only. Lists: semantic HTML, `aria-current`, `aria-expanded`. Color: never sole indicator. Keyboard: Tab-focusable + visible indicators.
+Pattern detail lives in the nested guide for the layer it applies to — modal step-data flow and the a11y checklist in `src/renderer/CLAUDE.md`, soft-delete/temporal semantics in `src/services/kg/CLAUDE.md`.
 
 > Full patterns: [`/docs/04-specification/patterns/kg-development-patterns.md`](/docs/04-specification/patterns/kg-development-patterns.md) | [`/docs/04-specification/patterns/component-patterns.md`](/docs/04-specification/patterns/component-patterns.md)
 
@@ -118,10 +108,6 @@ Create in `/.scratch/` (git-ignored) during development. Move to `/docs/04-speci
 
 ## Important Reminders
 
-- Do what has been asked; nothing more, nothing less
-- NEVER create files unless absolutely necessary
-- ALWAYS prefer editing existing files over creating new ones
-- NEVER proactively create documentation files unless explicitly requested
 - All changes MUST pass TypeScript and ESLint checks before commit
 - **Verify before done**: Run `npm run typecheck`, `npm run lint`, and affected tests before claiming work is complete
 - **Autonomous bug fixing**: When given a bug report, investigate logs/errors/tests and fix autonomously — don't ask for hand-holding

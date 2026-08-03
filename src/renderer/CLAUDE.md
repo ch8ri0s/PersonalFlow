@@ -1,6 +1,10 @@
 # Renderer — React Frontend
 
-App code lives in `src/renderer/src/**` (`components/`, `pages/`, `hooks/`, `stores/`, `ipc/`). Everything here is `camelCase` — the preload transform delivers camelCase from snake_case backend data. All user-facing strings via `useTranslation()`; stable React keys (never array indices); a11y checklist in root `CLAUDE.md` / `REVIEW.md`.
+App code lives in `src/renderer/src/**` (`components/`, `pages/`, `hooks/`, `stores/`, `ipc/`). Everything here is `camelCase` — the preload transform delivers camelCase from snake_case backend data. All user-facing strings via `useTranslation()`; stable React keys (never array indices).
+
+## Accessibility checklist (canonical — root `CLAUDE.md` points here)
+
+Dialogs: `DialogDescription` (even `sr-only`) + `aria-labelledby` + focus trap + Escape close. Buttons: accessible names, `aria-label` on icon-only. Lists: semantic HTML, `aria-current`, `aria-expanded`. Color: never sole indicator. Keyboard: Tab-focusable + visible indicators. See also `REVIEW.md`.
 
 ## Modal Data Flow (CRITICAL)
 

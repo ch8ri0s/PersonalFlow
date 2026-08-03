@@ -422,6 +422,33 @@ describe('markIsolate / clearIsolate', () => {
     markIsolate(g, 'nope');
     expect(g.getNodeAttribute('a', 'isolateState')).toBeUndefined();
   });
+
+  it('never touches the declutter-owned `hidden` attribute (regression guard)', () => {
+    // Isolate must never write `hidden` — the Sigma nodeReducer and
+    // countVisibleNodes derive isolate visibility from `isolateState` alone
+    // (isHiddenUnderIsolate), leaving `hidden` as declutter's exclusive
+    // domain. A future edit that "helpfully" syncs the two would silently
+    // break declutter's own state once isolate clears.
+    const g = g3();
+    g.setNodeAttribute('a', 'hidden', false);
+    g.setNodeAttribute('b', 'hidden', true); // declutter-hidden hub
+    g.setNodeAttribute('c', 'hidden', false);
+    g.setNodeAttribute('far', 'hidden', true); // declutter-hidden, isolated out
+    const before: Record<string, boolean> = {};
+    g.forEachNode((id) => {
+      before[id] = g.getNodeAttribute(id, 'hidden') as boolean;
+    });
+
+    markIsolate(g, 'a');
+    g.forEachNode((id) => {
+      expect(g.getNodeAttribute(id, 'hidden')).toBe(before[id]);
+    });
+
+    clearIsolate(g);
+    g.forEachNode((id) => {
+      expect(g.getNodeAttribute(id, 'hidden')).toBe(before[id]);
+    });
+  });
 });
 
 // ── countVisibleNodes — isolate overlay (Task 4) ─────────────────────────────

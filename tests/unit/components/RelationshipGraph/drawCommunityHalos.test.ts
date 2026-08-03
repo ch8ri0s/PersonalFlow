@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: EUPL-1.2
+// @vitest-environment happy-dom
+/**
+ * Unit tests for the community-halo/bridge-glow SVG overlay — previously had
+ * zero test coverage. Focused on the isolate-overlay bugfix: a node hidden by
+ * click-to-isolate (`isolateState: 'out'`) must not be counted into a halo or
+ * given a bridge glow ring, even though isolate deliberately never writes the
+ * declutter-owned `hidden` attribute.
+ */
+
+import { describe, it, expect, beforeEach } from 'vitest';
+import { MultiGraph } from 'graphology';
+import type Sigma from 'sigma';
+import { drawCommunityHalos } from '../../../../src/renderer/src/components/RelationshipGraph/drawCommunityHalos';
+
+function makeFakeRenderer(): Sigma {
+  return {
+    graphToViewport: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+    getCamera: () => ({ ratio: 1 }),
+  } as unknown as Sigma;
+}
+
+function makeSvgAndContainer() {
+  const svg = document.createElementNS(
+    'http://www.w3.org/2000/svg',
+    'svg'
+  ) as SVGSVGElement;
+  const container = document.createElement('div');
+  Object.defineProperty(container, 'offsetWidth', { value: 400 });
+  Object.defineProperty(container, 'offsetHeight', { value: 300 });
+  return { svg, container };
+}
+
+describe('drawCommunityHalos', () => {
+  let svg: SVGSVGElement;
+  let container: HTMLDivElement;
+
+  beforeEach(() => {
+    ({ svg, container } = makeSvgAndContainer());
+  });
+
+  it('draws a halo ellipse for a visible 2+ node community', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
+    graph.addNode('b', { x: 20, y: 20, hidden: false, communityId: 0 });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('ellipse').length).toBe(1);
+  });
+
+  it('excludes an isolated-out node from its community halo even though `hidden` is false', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: false,
+      communityId: 0,
+      isolateState: 'in',
+    });
+    graph.addNode('b', {
+      x: 20,
+      y: 20,
+      hidden: false,
+      communityId: 0,
+      isolateState: 'out',
+    });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    // Only 'a' survives into the community -> singleton -> no halo drawn.
+    expect(svg.querySelectorAll('ellipse').length).toBe(0);
+  });
+
+  it('includes an isolated-in node in its community halo even though `hidden` is true', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: true,
+      communityId: 0,
+      isolateState: 'in',
+    });
+    graph.addNode('b', {
+      x: 20,
+      y: 20,
+      hidden: true,
+      communityId: 0,
+      isolateState: 'in',
+    });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('ellipse').length).toBe(1);
+  });
+
+  it('draws a bridge glow ring for a visible bridge node', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: false,
+      isBridge: true,
+      size: 10,
+    });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('circle').length).toBe(1);
+  });
+
+  it('does NOT draw a bridge glow ring for an isolated-out bridge node even when `hidden` is false', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: false,
+      isBridge: true,
+      size: 10,
+      isolateState: 'out',
+    });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('circle').length).toBe(0);
+  });
+
+  it('DOES draw a bridge glow ring for an isolated-in bridge node even when `hidden` is true', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', {
+      x: 0,
+      y: 0,
+      hidden: true,
+      isBridge: true,
+      size: 10,
+      isolateState: 'in',
+    });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('circle').length).toBe(1);
+  });
+
+  it('skips singleton communities', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('ellipse').length).toBe(0);
+  });
+
+  it('draws no halos in Tags mode (tagged_with filter active)', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
+    graph.addNode('b', { x: 20, y: 20, hidden: false, communityId: 0 });
+
+    drawCommunityHalos({
+      svg,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+      filterByRelationType: ['tagged_with'],
+      sizeCache: { w: 0, h: 0 },
+    });
+
+    expect(svg.querySelectorAll('ellipse').length).toBe(0);
+  });
+
+  it('is a no-op when svg ref is null', () => {
+    const graph = new MultiGraph();
+    graph.addNode('a', { x: 0, y: 0, hidden: false, communityId: 0 });
+
+    expect(() =>
+      drawCommunityHalos({
+        svg: null,
+        container,
+        graph,
+        renderer: makeFakeRenderer(),
+        sizeCache: { w: 0, h: 0 },
+      })
+    ).not.toThrow();
+  });
+});

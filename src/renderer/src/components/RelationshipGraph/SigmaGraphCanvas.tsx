@@ -893,6 +893,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       {isolateActive && (
         <div
           data-testid="graph-isolate-hint"
+          role="status"
+          aria-live="polite"
           className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-background/95 backdrop-blur-sm border rounded-lg shadow-lg px-4 py-2 text-sm text-muted-foreground"
         >
           {tGraphMode('isolate.hint')}

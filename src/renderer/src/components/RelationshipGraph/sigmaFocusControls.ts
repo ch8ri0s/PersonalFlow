@@ -12,6 +12,7 @@
 
 import type Sigma from 'sigma';
 import type { MultiGraph } from 'graphology';
+import type { IsolateState } from '../../hooks/domain/useExpandCollapseGraph.helpers';
 import {
   FOCUS_DURATION_MS,
   FOCUS_PADDING,
@@ -153,6 +154,14 @@ export function createFocusCameraOperations(
     const counts: Record<string, number> = Object.create(null);
     graph.forEachNode((nodeId, attrs) => {
       if (attrs.isSeed !== true) return;
+      // Skip seeds hidden by the isolate overlay ('in' or 'out') — this chip
+      // is declutter-only copy. During isolate every non-'in' seed reads
+      // hidden post-reducer, which would otherwise inflate the count with
+      // isolate-out seeds; the separate isolate hint already covers that
+      // disclosure. Only a seed with no isolateState at all (declutter's own
+      // domain) counts here.
+      const isolateState = attrs.isolateState as IsolateState;
+      if (isolateState === 'in' || isolateState === 'out') return;
       if (isNodeVisible(nodeId)) return;
       const entityType =
         typeof attrs.entityType === 'string' ? attrs.entityType : 'Unknown';

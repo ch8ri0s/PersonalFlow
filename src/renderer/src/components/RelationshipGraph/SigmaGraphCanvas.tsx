@@ -297,9 +297,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     }
   }, [resetToSeedRef, expandCollapse.resetToSeedView]);
 
-  // Expose graphology graph for E2E testing and debugging
+  // Expose graphology graph for E2E testing and debugging. Also doubles as the
+  // "new graph identity" hook: a new graph (mode switch / entity navigation /
+  // re-seed) has no active isolation, so drop the stale flag here too — this
+  // effect already fires exactly on `expandCollapse.graph` identity change,
+  // which is what the Esc capture-phase handler below needs so it doesn't
+  // wrongly swallow a keystroke meant for the graph-mode overlay handler.
   useEffect(() => {
     (window as any).__pfGraph = expandCollapse.graph;
+    isolateActiveRef.current = false;
     return () => {
       delete (window as any).__pfGraph;
     };

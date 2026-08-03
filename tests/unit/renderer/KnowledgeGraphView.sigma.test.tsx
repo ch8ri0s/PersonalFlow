@@ -1205,4 +1205,91 @@ describe('click-to-isolate wiring', () => {
     });
     expect(stopSpy2).not.toHaveBeenCalled();
   });
+
+  it('a graph-identity change (re-seed) resets the stale isolate flag, so Esc falls through', async () => {
+    // Renders SigmaGraphCanvas directly (mirrors the layoutVersion auto-reset
+    // describe above) so we can force a NEW graphology graph — via a fresh
+    // `seedNodes` array reference — without depending on KnowledgeGraphView's
+    // mode-persistence/centerEntityId plumbing, which this test file mocks as
+    // static and cannot flip mid-test.
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+
+    const { rerender } = render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+      />
+    );
+
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Isolate the seed node.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      const cb = mockSigmaOnce.mock.calls.find(
+        ([e]) => e === 'afterRender'
+      )?.[1];
+      cb?.();
+    });
+
+    const graphBefore = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graphBefore?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe(
+      'in'
+    );
+
+    // Re-seed with a DIFFERENT node set (new array identity + new node id) —
+    // this is the "navigate to a different entity / mode" transition the
+    // finding describes. No pane-click happens in between.
+    const OTHER_SEED_NODES = [
+      {
+        id: '00000000-0000-0000-0000-000000000099',
+        label: 'Other Contact',
+        x: 10,
+        y: 10,
+        size: 10,
+        color: '#3b82f6',
+        entityType: 'Contact' as const,
+        isSeed: true,
+        hiddenNeighborCount: 0,
+      },
+    ];
+    await act(async () => {
+      rerender(
+        <SigmaGraphCanvas
+          data={{ nodes: [], edges: [] }}
+          options={{ showLabels: true }}
+          seedNodes={OTHER_SEED_NODES}
+        />
+      );
+    });
+
+    const graphAfter = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    // Sanity: the graph identity really did change (new node set, no stale isolation).
+    expect(graphAfter).not.toBe(graphBefore);
+    expect(graphAfter?.hasNode(SEED_NODE_ID)).toBe(false);
+
+    // Esc should now fall through — the stale isolate flag must have been
+    // reset by the new-graph-identity effect, not swallowed by a leftover
+    // `true` from the isolation on the old, now-discarded graph.
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+    expect(stopSpy).not.toHaveBeenCalled();
+  });
 });

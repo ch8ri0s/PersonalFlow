@@ -60,6 +60,29 @@ export function isHiddenUnderIsolate(
   return declutterHidden;
 }
 
+/**
+ * Mark `nodeId` and its direct (1-hop) neighbors `'in'` and every other node
+ * `'out'`. Recomputes from scratch each call, so re-isolating around a new node
+ * clears the prior selection. No-op if `nodeId` is not in the graph.
+ */
+export function markIsolate(graph: MultiGraph, nodeId: string): void {
+  if (!graph.hasNode(nodeId)) return;
+  const inSet = new Set<string>([nodeId]);
+  graph.forEachNeighbor(nodeId, (neighborId) => inSet.add(neighborId));
+  graph.forEachNode((id) => {
+    graph.setNodeAttribute(id, 'isolateState', inSet.has(id) ? 'in' : 'out');
+  });
+}
+
+/** Clear the isolate overlay: every node's `isolateState` back to `null`. */
+export function clearIsolate(graph: MultiGraph): void {
+  graph.forEachNode((id) => {
+    if (graph.getNodeAttribute(id, 'isolateState') != null) {
+      graph.setNodeAttribute(id, 'isolateState', null);
+    }
+  });
+}
+
 export interface NetworkNode {
   entity: {
     id: string;

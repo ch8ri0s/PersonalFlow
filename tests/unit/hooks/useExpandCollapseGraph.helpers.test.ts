@@ -16,6 +16,8 @@ import {
   computeForceAtlas2IterationBudget,
   FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
   isHiddenUnderIsolate,
+  markIsolate,
+  clearIsolate,
 } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -372,5 +374,52 @@ describe('isHiddenUnderIsolate', () => {
   it('absent isolate state defers to the declutter hidden flag', () => {
     expect(isHiddenUnderIsolate(null, true)).toBe(true);
     expect(isHiddenUnderIsolate(undefined, false)).toBe(false);
+  });
+});
+
+// ── markIsolate / clearIsolate (Story: click-to-isolate, Task 2) ──────────────
+
+describe('markIsolate / clearIsolate', () => {
+  function g3() {
+    const g = new MultiGraph();
+    addNode(g, 'a', 'Contact');
+    addNode(g, 'b', 'Company');
+    addNode(g, 'c', 'Contact');
+    addNode(g, 'far', 'Contact'); // no edge to 'a'
+    addEdge(g, 'a', 'b', 'works_at');
+    addEdge(g, 'a', 'c', 'knows');
+    return g;
+  }
+
+  it("marks the node and its 1-hop neighbors 'in', everything else 'out'", () => {
+    const g = g3();
+    markIsolate(g, 'a');
+    expect(g.getNodeAttribute('a', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('b', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('c', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('far', 'isolateState')).toBe('out');
+  });
+
+  it('re-isolating around a different node recomputes from scratch', () => {
+    const g = g3();
+    markIsolate(g, 'a');
+    markIsolate(g, 'far'); // far has no neighbors
+    expect(g.getNodeAttribute('far', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('a', 'isolateState')).toBe('out');
+    expect(g.getNodeAttribute('b', 'isolateState')).toBe('out');
+  });
+
+  it('clearIsolate resets every node to null', () => {
+    const g = g3();
+    markIsolate(g, 'a');
+    clearIsolate(g);
+    expect(g.getNodeAttribute('a', 'isolateState')).toBeNull();
+    expect(g.getNodeAttribute('far', 'isolateState')).toBeNull();
+  });
+
+  it('markIsolate on a missing node is a no-op', () => {
+    const g = g3();
+    markIsolate(g, 'nope');
+    expect(g.getNodeAttribute('a', 'isolateState')).toBeUndefined();
   });
 });

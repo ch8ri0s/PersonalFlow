@@ -41,6 +41,25 @@ export const PARTIAL_LAYOUT_TICKS = 50;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
+/** Isolate overlay state written by click-to-isolate (Story: click-to-isolate). */
+export type IsolateState = 'in' | 'out' | null | undefined;
+
+/**
+ * The single visibility predicate for the isolate overlay. `'in'` forces a node
+ * visible (overriding the declutter-owned `hidden`), `'out'` forces it hidden,
+ * and an absent state defers to `declutterHidden`. Both the Sigma `nodeReducer`
+ * and `countVisibleNodes` call this so there is exactly one predicate to keep in
+ * sync with declutter — never a second copy.
+ */
+export function isHiddenUnderIsolate(
+  isolateState: IsolateState,
+  declutterHidden: boolean
+): boolean {
+  if (isolateState === 'in') return false;
+  if (isolateState === 'out') return true;
+  return declutterHidden;
+}
+
 export interface NetworkNode {
   entity: {
     id: string;

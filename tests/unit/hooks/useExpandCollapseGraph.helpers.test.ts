@@ -15,6 +15,7 @@ import {
   buildForceAtlas2Settings,
   computeForceAtlas2IterationBudget,
   FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
+  isHiddenUnderIsolate,
 } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -354,5 +355,22 @@ describe('buildForceAtlas2Settings — per-mode tuning', () => {
     // Structural settings stay shared across both modes.
     expect(tag.linLogMode).toBe(company.linLogMode);
     expect(tag.barnesHutOptimize).toBe(company.barnesHutOptimize);
+  });
+});
+
+// ── isHiddenUnderIsolate (Story: click-to-isolate) ──────────────────────────────
+
+describe('isHiddenUnderIsolate', () => {
+  it("'in' forces visible, overriding declutter hidden", () => {
+    expect(isHiddenUnderIsolate('in', true)).toBe(false);
+    expect(isHiddenUnderIsolate('in', false)).toBe(false);
+  });
+  it("'out' forces hidden, overriding declutter visible", () => {
+    expect(isHiddenUnderIsolate('out', false)).toBe(true);
+    expect(isHiddenUnderIsolate('out', true)).toBe(true);
+  });
+  it('absent isolate state defers to the declutter hidden flag', () => {
+    expect(isHiddenUnderIsolate(null, true)).toBe(true);
+    expect(isHiddenUnderIsolate(undefined, false)).toBe(false);
   });
 });

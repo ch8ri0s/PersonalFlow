@@ -205,6 +205,12 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Sigma DOM container and instance refs
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
+  // Gate for Sigma creation: `new Sigma` throws "Container has no width" if the
+  // container is 0px when instantiated (hidden tab, mid classic↔graph
+  // transition, or a reload while the window is occluded). Flipped true once the
+  // container first reports a real width; Sigma handles every resize itself
+  // after creation, so this only guards the initial instantiation.
+  const [containerWidthReady, setContainerWidthReady] = useState(false);
   // SVG element for community halo overlay
   const halosRef = useRef<SVGSVGElement>(null);
   // Canvas for dashed-edge overlay (former employment)
@@ -452,10 +458,29 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     sigmaRef.current?.refresh();
   }, [filterOptions]);
 
+  // ── Container width guard ──────────────────────────────────────────────────
+  // Watch the container and flip `containerWidthReady` once it is measurable, so
+  // the Sigma lifecycle effect below never instantiates into a 0px element. The
+  // container div is rendered unconditionally, so one observer for the
+  // component's lifetime suffices; it is disconnected on unmount.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    // Idempotent: once ready it stays ready (React no-ops the repeat set), so a
+    // later transient 0-width from a resize never tears an existing Sigma down.
+    const measure = () => {
+      if (container.offsetWidth > 0) setContainerWidthReady(true);
+    };
+    measure(); // synchronous first read for the common already-laid-out case
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
   useEffect(() => {
-    if (!containerRef.current || !hasSeedNodes) return;
+    if (!containerRef.current || !hasSeedNodes || !containerWidthReady) return;
 
     const graph = expandCollapse.graph;
 
@@ -754,10 +779,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       if (cameraRef) cameraRef.current = null;
       logger.info('SigmaGraphCanvas: Sigma WebGL renderer killed');
     };
-    // Re-run when graph identity or hasSeedNodes changes.
+    // Re-run when graph identity or hasSeedNodes changes, or once the container
+    // becomes measurable (containerWidthReady) so a deferred creation proceeds.
     // cameraRef/onFlagDisabled are stable refs — intentionally omitted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandCollapse.graph, hasSeedNodes]);
+  }, [expandCollapse.graph, hasSeedNodes, containerWidthReady]);
 
   // Refresh sigma after any layout/dim operation (mirrorState is the proxy).
   // When layoutVersion bumps (seed load, mode-switch cleanup or declutter

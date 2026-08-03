@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock react-router-dom before any imports that use it
 vi.mock('react-router-dom', () => ({
@@ -237,6 +237,120 @@ function buildNetworkResponse(nodeId: string) {
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────
+
+// happy-dom performs no layout, so every element reports `offsetWidth === 0`.
+// SigmaGraphCanvas's container width guard refuses to instantiate Sigma into a
+// 0px container, so give the container a measurable width for every mount test
+// here. The dedicated guard describe below overrides this to exercise the
+// deferred-creation path.
+let restoreOffsetWidth: PropertyDescriptor | undefined;
+beforeEach(() => {
+  restoreOffsetWidth = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    'offsetWidth'
+  );
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get: () => 800,
+  });
+});
+afterEach(() => {
+  if (restoreOffsetWidth) {
+    Object.defineProperty(
+      HTMLElement.prototype,
+      'offsetWidth',
+      restoreOffsetWidth
+    );
+  } else {
+    delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+  }
+});
+
+describe('SigmaGraphCanvas container width guard', () => {
+  let width: number;
+  let roCallbacks: ResizeObserverCallback[];
+  let RealResizeObserver: typeof ResizeObserver;
+
+  function setupSeedMocks() {
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) => {
+      if (opts.type === 'Contact') {
+        return {
+          success: true,
+          data: [
+            {
+              id: '00000000-0000-0000-0000-000000000001',
+              name: 'Test',
+              updated_at: '2026-01-01',
+            },
+          ],
+        };
+      }
+      return { success: true, data: [] };
+    });
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupSeedMocks();
+    width = 0; // container starts unmeasurable (hidden / mid-transition)
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get: () => width,
+    });
+    // Capture the guard's ResizeObserver so the test can fire it deterministically.
+    roCallbacks = [];
+    RealResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        roCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  });
+
+  afterEach(() => {
+    globalThis.ResizeObserver = RealResizeObserver;
+  });
+
+  it('defers Sigma creation until the container reports a width, then creates it', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+
+    // Seeds load, but the 0px container must block Sigma instantiation — no
+    // "Container has no width" throw, and no renderer wired up yet.
+    await waitFor(() => expect(window.kg.entity.getByType).toHaveBeenCalled());
+    expect(mockSigmaOn).not.toHaveBeenCalled();
+
+    // Container becomes measurable → the guard's ResizeObserver fires → Sigma
+    // is created and its listeners are wired.
+    width = 800;
+    await act(async () => {
+      roCallbacks.forEach((cb) => cb([], {} as ResizeObserver));
+    });
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+  });
+});
 
 describe('SigmaGraphCanvas Phase 2 — Sigma WebGL renderer', () => {
   function setupSigmaMocks() {

@@ -423,3 +423,19 @@ describe('markIsolate / clearIsolate', () => {
     expect(g.getNodeAttribute('a', 'isolateState')).toBeUndefined();
   });
 });
+
+// ── countVisibleNodes — isolate overlay (Task 4) ─────────────────────────────
+
+describe('countVisibleNodes — isolate overlay', () => {
+  it("counts 'in' nodes (even if declutter-hidden) and excludes 'out' nodes", () => {
+    const g = new MultiGraph();
+    addNode(g, 'sel', 'Contact'); // in
+    addNode(g, 'nbr', 'Company', true, true); // in, but declutter hidden
+    addNode(g, 'other', 'Contact'); // out
+    g.setNodeAttribute('sel', 'isolateState', 'in');
+    g.setNodeAttribute('nbr', 'isolateState', 'in');
+    g.setNodeAttribute('other', 'isolateState', 'out');
+
+    expect(countVisibleNodes(g)).toBe(2); // sel + nbr; other excluded
+  });
+});

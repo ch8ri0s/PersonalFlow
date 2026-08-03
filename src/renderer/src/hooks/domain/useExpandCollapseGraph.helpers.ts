@@ -238,6 +238,12 @@ export function countVisibleNodes(
 ): number {
   let count = 0;
   graph.forEachNode((id, attrs) => {
+    const isolateState = attrs.isolateState as IsolateState;
+    if (isolateState === 'in' || isolateState === 'out') {
+      if (!isHiddenUnderIsolate(isolateState, false)) count++;
+      return;
+    }
+
     if (attrs.hidden) return;
 
     // "Show past employment" toggle off (Story 61.1, AC6) — mirrors the

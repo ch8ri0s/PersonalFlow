@@ -1139,7 +1139,20 @@ describe('click-to-isolate wiring', () => {
       cb?.();
     });
 
+    // The discriminating assertion: expandCollapse.isolateSelection is the only
+    // writer of isolateState, and it is reachable only from handleNodeClick's
+    // non-ego-network branch. If isolateSelection were removed from the click
+    // path, this would fail (isolateState would stay undefined) even though
+    // the focus-chip camera.animate() call below would still fire.
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph).toBeDefined();
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+
     // createFocusCameraOperations drives the camera via animate(); assert it moved.
+    // (Secondary check — on its own this is also produced by the unrelated
+    // focus-chip path, see 'shows the focus chip naming the clicked node…'.)
     expect(mockCamera.animate).toHaveBeenCalled();
   });
 });

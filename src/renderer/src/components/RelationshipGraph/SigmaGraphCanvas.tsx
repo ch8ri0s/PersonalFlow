@@ -32,6 +32,10 @@ import {
   attachCameraGestureCancellation,
   createFocusCameraOperations,
 } from './sigmaFocusControls';
+import {
+  isHiddenUnderIsolate,
+  type IsolateState,
+} from '../../hooks/domain/useExpandCollapseGraph.helpers';
 
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {
@@ -180,6 +184,23 @@ function hasVisibleNonFormerEmploymentEdge(
 }
 
 /**
+ * Isolate overlay (click-to-isolate) early-return for `nodeReducer` — mutates
+ * `res` in place and reports whether it applied, so the reducer can `return
+ * res` immediately. Extracted (mirrors `hasVisibleNonFormerEmploymentEdge`
+ * above) to keep `nodeReducer`'s own cognitive complexity within budget;
+ * `isHiddenUnderIsolate` stays the single source of truth for the predicate.
+ */
+function applyIsolateOverride(
+  isolateState: IsolateState,
+  res: Partial<NodeDisplayData>
+): boolean {
+  if (isolateState !== 'in' && isolateState !== 'out') return false;
+  res.hidden = isHiddenUnderIsolate(isolateState, false);
+  if (res.hidden) res.label = '';
+  return true;
+}
+
+/**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
  * Manages Sigma lifecycle, event wiring, hover dimming, and camera controls.
  */
@@ -209,6 +230,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const halosRef = useRef<SVGSVGElement>(null);
   // Canvas for dashed-edge overlay (former employment)
   const dashCanvasRef = useRef<HTMLCanvasElement>(null);
+  // Focus camera ops from the active Sigma lifecycle — click-to-isolate
+  // frames through this rather than closing over a stale `focusOps`.
+  const focusOpsRef = useRef<ReturnType<
+    typeof createFocusCameraOperations
+  > | null>(null);
 
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
@@ -377,11 +403,24 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   >(() => {});
   const handlePaneClickRef = useRef<() => void>(() => {});
 
-  // Wrap onNodeClick to add selection dimming when seed nodes are active.
+  // Wrap onNodeClick to isolate the clicked node's neighborhood (or, on a
+  // curated ego network, keep the light-touch dim) when seed nodes are active.
   const handleNodeClick = useCallback(
     (nodeId: string) => {
-      if (hasSeedNodes) {
-        expandCollapse.selectNode(nodeId); // dim non-neighbors immediately
+      if (isFocusedNetwork) {
+        // Ego network is already a curated set — keep the light-touch dim.
+        if (hasSeedNodes) expandCollapse.selectNode(nodeId);
+      } else if (hasSeedNodes) {
+        expandCollapse.isolateSelection(nodeId); // hide non-neighborhood
+        const sigma = sigmaRef.current;
+        // Frame the neighborhood after the reducer has re-run with the new
+        // isolateState (mirrors the layoutVersion camera-reset pattern below).
+        if (sigma) {
+          sigma.once('afterRender', () =>
+            focusOpsRef.current?.focusNode(nodeId)
+          );
+          sigma.refresh();
+        }
       }
       // Overlay inferred (suggested) connections for the selected contact only.
       const { entityType } = resolveNodeMeta(nodeId);
@@ -389,6 +428,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       onNodeClick?.(nodeId);
     },
     [
+      isFocusedNetwork,
       hasSeedNodes,
       expandCollapse,
       onNodeClick,
@@ -420,11 +460,17 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     [resolveNodeMeta]
   );
 
-  // Pane click: clear dimming, context menu, and (via the parent) focus +
-  // details panel — one state transition (Story 61.3).
+  // Pane click: clear isolation + dimming, context menu, and (via the parent)
+  // focus + details panel — one state transition (Story 61.3).
   const handlePaneClick = useCallback(() => {
     if (hasSeedNodes) {
+      expandCollapse.clearIsolation();
       expandCollapse.clearAllDimming();
+      const sigma = sigmaRef.current;
+      if (sigma) {
+        sigma.once('afterRender', () => focusOpsRef.current?.resetView());
+        sigma.refresh();
+      }
     }
     setContextMenu(null);
     clearInferred();
@@ -476,6 +522,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       // nodeReducer: filter-as-lens + hover dimming + shouldDim (click-selection dimming)
       nodeReducer: (node, nodeData) => {
         const res: Partial<NodeDisplayData> = { ...nodeData };
+
+        // Isolate overlay (click-to-isolate) — takes precedence over every
+        // other visibility rule below. 'in' forces visible, 'out' forces
+        // hidden; an absent isolateState falls through to existing logic.
+        if (applyIsolateOverride(nodeData.isolateState as IsolateState, res)) {
+          return res;
+        }
 
         // Visual filter — hide nodes that don't belong to the active mode
         const activeFilter = filterOptionsRef.current?.filterByRelationType;
@@ -697,6 +750,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
     // ── Camera controls ──
     const focusOps = createFocusCameraOperations(renderer, graph);
+    focusOpsRef.current = focusOps;
     if (cameraRef) {
       cameraRef.current = {
         zoomIn: () => renderer.getCamera().animatedZoom({ duration: 200 }),
@@ -750,6 +804,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       renderer.off('afterRender', redrawOverlays);
       renderer.kill();
       sigmaRef.current = null;
+      focusOpsRef.current = null;
       delete (window as unknown as Record<string, unknown>).__pfSigma;
       if (cameraRef) cameraRef.current = null;
       logger.info('SigmaGraphCanvas: Sigma WebGL renderer killed');

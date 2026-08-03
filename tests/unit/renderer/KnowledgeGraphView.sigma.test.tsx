@@ -709,11 +709,11 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
   }
 
   /**
-   * `shouldDim` on a non-selected node. `expandCollapse.selectNode` is the
-   * only writer of it and is reachable ONLY from
-   * `SigmaGraphCanvas.handleNodeClick`, so this is the inner half of the click
-   * path — a focus re-implemented on top of `enrichedNodeClick` would leave it
-   * untouched.
+   * `isolateState === 'out'` on a non-neighbor node. `expandCollapse.isolateSelection`
+   * is the only writer of it and is reachable ONLY from
+   * `SigmaGraphCanvas.handleNodeClick` (non-ego-network branch), so this is
+   * the inner half of the click path — a focus re-implemented on top of
+   * `enrichedNodeClick` would leave it untouched.
    */
   const dimmedOf = (nodeId: string): boolean => {
     const graph = (
@@ -732,7 +732,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     if (!graph.hasNode(nodeId)) {
       throw new Error(`node ${nodeId} is absent from the graph`);
     }
-    return graph.getNodeAttribute(nodeId, 'shouldDim') === true;
+    return graph.getNodeAttribute(nodeId, 'isolateState') === 'out';
   };
 
   it('routes a visible entity through the canvas own click path', async () => {
@@ -745,7 +745,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
       graphFocusRef.current?.focusEntity(SEED_NODE_ID);
     });
 
-    // The inner half ran: the unconnected seed is dimmed, the selected one is not.
+    // The inner half ran: the unconnected seed is isolated out, the selected one is not.
     expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);
     expect(dimmedOf(SEED_NODE_ID)).toBe(false);
 
@@ -811,7 +811,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
    *
    * The negative half alone would pass on a dead click path, so it is paired
    * with the three surviving behaviours a real click still owes: the inner
-   * dimming half (`selectNode`), and the outer focus half (chip + camera).
+   * isolate half (`isolateSelection`), and the outer focus half (chip + camera).
    * If `handleNodeClick` stopped running, the positives go red first.
    */
   it('a node click issues no kg:relation:network request', async () => {
@@ -1086,5 +1086,60 @@ describe('useExpandCollapseGraph', () => {
       true
     );
     expect(result.graph.getNodeAttribute(SEED_NODE_ID, 'hidden')).toBeFalsy();
+  });
+});
+
+describe('click-to-isolate wiring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Reuse the Phase 2 seed mocks by re-declaring them inline (see setupSigmaMocks).
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) =>
+      opts.type === 'Contact'
+        ? {
+            success: true,
+            data: [
+              { id: SEED_NODE_ID, name: 'Test', updated_at: '2026-01-01' },
+            ],
+          }
+        : { success: true, data: [] }
+    );
+  });
+
+  it('a node click frames the node via focusNode (isolate camera fit)', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Fire a node click through sigma's own registered listener.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      // focusNode schedules on afterRender — flush the once('afterRender') callback.
+      const cb = mockSigmaOnce.mock.calls.find(
+        ([e]) => e === 'afterRender'
+      )?.[1];
+      cb?.();
+    });
+
+    // createFocusCameraOperations drives the camera via animate(); assert it moved.
+    expect(mockCamera.animate).toHaveBeenCalled();
   });
 });

@@ -585,7 +585,7 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
-    expect(screen.queryByTestId('graph-focus-chip')).not.toBeNull();
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
 
     // With isolation now cleared, the second Escape falls through to the
     // graph-mode handler and clears the chip.

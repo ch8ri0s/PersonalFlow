@@ -52,7 +52,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('ellipse').length).toBe(1);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(1);
   });
 
   it('excludes an isolated-out node from its community halo even though `hidden` is false', () => {
@@ -81,7 +81,7 @@ describe('drawCommunityHalos', () => {
     });
 
     // Only 'a' survives into the community -> singleton -> no halo drawn.
-    expect(svg.querySelectorAll('ellipse').length).toBe(0);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(0);
   });
 
   it('includes an isolated-in node in its community halo even though `hidden` is true', () => {
@@ -109,7 +109,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('ellipse').length).toBe(1);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(1);
   });
 
   it('draws a bridge glow ring for a visible bridge node', () => {
@@ -130,7 +130,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('circle').length).toBe(1);
+    expect(svg.querySelectorAll('circle')).toHaveLength(1);
   });
 
   it('does NOT draw a bridge glow ring for an isolated-out bridge node even when `hidden` is false', () => {
@@ -152,7 +152,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('circle').length).toBe(0);
+    expect(svg.querySelectorAll('circle')).toHaveLength(0);
   });
 
   it('DOES draw a bridge glow ring for an isolated-in bridge node even when `hidden` is true', () => {
@@ -174,7 +174,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('circle').length).toBe(1);
+    expect(svg.querySelectorAll('circle')).toHaveLength(1);
   });
 
   it('skips singleton communities', () => {
@@ -189,7 +189,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('ellipse').length).toBe(0);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(0);
   });
 
   it('draws no halos in Tags mode (tagged_with filter active)', () => {
@@ -206,7 +206,7 @@ describe('drawCommunityHalos', () => {
       sizeCache: { w: 0, h: 0 },
     });
 
-    expect(svg.querySelectorAll('ellipse').length).toBe(0);
+    expect(svg.querySelectorAll('ellipse')).toHaveLength(0);
   });
 
   it('is a no-op when svg ref is null', () => {

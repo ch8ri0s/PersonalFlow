@@ -1292,4 +1292,26 @@ describe('click-to-isolate wiring', () => {
     });
     expect(stopSpy).not.toHaveBeenCalled();
   });
+
+  it('shows an isolate hint while isolated and hides it after a background click', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+
+    await act(async () => {
+      fireSigmaEvent('clickStage', {}); // background click
+    });
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
+  });
 });

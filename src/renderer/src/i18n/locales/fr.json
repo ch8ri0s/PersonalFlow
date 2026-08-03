@@ -3130,6 +3130,9 @@
       "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en \u00e9vidence ses connexions",
       "dismiss": "Fermer l'indice"
     },
+    "isolate": {
+      "hint": "Affichage des connexions d'un n\u0153ud \u2014 cliquez sur l'arri\u00e8re-plan pour tout afficher"
+    },
     "error": {
       "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."
     },

@@ -13,6 +13,7 @@ import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EdgeContextMenu } from './EdgeContextMenu';
+import { GraphHintBar } from './GraphHintBar';
 import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
 import { drawCommunityHalos } from './drawCommunityHalos';
@@ -132,31 +133,6 @@ interface SigmaGraphCanvasProps {
   graphRef?: React.MutableRefObject<import('graphology').MultiGraph | null>;
 }
 
-/**
- * First-time hint bar shown at the bottom of the graph canvas.
- */
-const GraphHintBar: React.FC<{
-  onDismiss: () => void;
-}> = ({ onDismiss }) => {
-  const { tGraphMode } = useTranslation();
-
-  return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-background/95 backdrop-blur-sm border rounded-lg shadow-lg px-4 py-2 flex items-center gap-3 text-sm">
-      <span className="text-muted-foreground">
-        {tGraphMode('hint.clickInstruction')}
-      </span>
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="text-xs text-primary hover:underline font-medium"
-        aria-label={tGraphMode('hint.dismiss')}
-      >
-        &times;
-      </button>
-    </div>
-  );
-};
-
 /** Transient hover state — not stored in graphology to avoid conflicts with shouldDim. */
 interface HoverState {
   hoveredNode?: string;
@@ -222,6 +198,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   cameraRef,
   graphRef,
 }) => {
+  const { tGraphMode } = useTranslation();
   const webglChecked = useRef(false);
 
   // Sigma DOM container and instance refs
@@ -244,6 +221,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
   const hintChecked = useRef(false);
+
+  // Mirrors isolateActiveRef for rendering — the ref alone can't drive a
+  // re-render, so the isolate-hint overlay (Task 7) reads this state instead.
+  // Kept in lockstep with isolateActiveRef at all four of its write sites.
+  const [isolateActive, setIsolateActive] = useState(false);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{
@@ -306,6 +288,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   useEffect(() => {
     (window as any).__pfGraph = expandCollapse.graph;
     isolateActiveRef.current = false;
+    setIsolateActive(false);
     return () => {
       delete (window as any).__pfGraph;
     };
@@ -424,6 +407,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       } else if (hasSeedNodes) {
         expandCollapse.isolateSelection(nodeId); // hide non-neighborhood
         isolateActiveRef.current = true;
+        setIsolateActive(true);
         const sigma = sigmaRef.current;
         // Frame the neighborhood after the reducer has re-run with the new
         // isolateState (mirrors the layoutVersion camera-reset pattern below).
@@ -479,6 +463,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       expandCollapse.clearIsolation();
       expandCollapse.clearAllDimming();
       isolateActiveRef.current = false;
+      setIsolateActive(false);
       scheduleResetView(sigmaRef.current, focusOpsRef.current);
     }
     setContextMenu(null);
@@ -517,6 +502,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       e.stopImmediatePropagation();
       e.preventDefault();
       isolateActiveRef.current = false;
+      setIsolateActive(false);
       expandCollapse.clearIsolation();
       scheduleResetView(sigmaRef.current, focusOpsRef.current);
     };
@@ -902,6 +888,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
       {/* First-time hint */}
       {showHint && <GraphHintBar onDismiss={handleDismissHint} />}
+
+      {/* Isolate hint — discoverability for "click background to show all" (Task 7) */}
+      {isolateActive && (
+        <div
+          data-testid="graph-isolate-hint"
+          className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-background/95 backdrop-blur-sm border rounded-lg shadow-lg px-4 py-2 text-sm text-muted-foreground"
+        >
+          {tGraphMode('isolate.hint')}
+        </div>
+      )}
 
       {/* Context menu */}
       {contextMenu && (

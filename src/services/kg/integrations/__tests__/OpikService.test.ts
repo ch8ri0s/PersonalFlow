@@ -45,32 +45,45 @@ function makeEntityService(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeSettingsService() {
-  return {} as never;
+/**
+ * Settings double for the `privacy.opikEnabled` opt-in gate.
+ * Opik only transmits once the user has explicitly turned it on.
+ */
+function makeSettingsService(optedIn = true) {
+  return {
+    getSetting: vi.fn().mockResolvedValue({ success: true, data: optedIn }),
+  } as never;
 }
 
 function makeDb() {
   return {} as never;
 }
 
-function createService(entityOverrides: Record<string, any> = {}): {
+function createService(
+  entityOverrides: Record<string, any> = {},
+  settingsService: any = makeSettingsService()
+): {
   service: any;
   entityService: any;
 } {
   const entityService = makeEntityService(entityOverrides);
   const service = new OpikService(
     entityService as never,
-    makeSettingsService(),
+    settingsService,
     makeDb()
   );
   return { service, entityService };
 }
 
-async function createEnabledService(entityOverrides: Record<string, any> = {}) {
+function mockOpikCredentials() {
   getOAuthCredentialMock.mockImplementation(
     async (_service: string, key: string) =>
       key === 'api_key' ? 'test-api-key' : 'https://opik.example.com'
   );
+}
+
+async function createEnabledService(entityOverrides: Record<string, any> = {}) {
+  mockOpikCredentials();
   const { service, entityService } = createService(entityOverrides);
   await service.initialize();
   return { service, entityService };
@@ -155,6 +168,28 @@ describe('OpikService (characterization)', () => {
     it('stays disabled when no api key is found', async () => {
       getOAuthCredentialMock.mockResolvedValue(null);
       const { service } = createService();
+      await service.initialize();
+      expect(service.isEnabled()).toBe(false);
+    });
+
+    it('stays disabled when an api key exists but the user has not opted in', async () => {
+      mockOpikCredentials();
+      const { service, entityService } = createService(
+        {},
+        makeSettingsService(false)
+      );
+      await service.initialize();
+      expect(service.isEnabled()).toBe(false);
+      // No consent may be fabricated on the user's behalf.
+      expect(entityService.createEntity).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when the opt-in setting cannot be read', async () => {
+      mockOpikCredentials();
+      const brokenSettings = {
+        getSetting: vi.fn().mockRejectedValue(new Error('db down')),
+      };
+      const { service } = createService({}, brokenSettings);
       await service.initialize();
       expect(service.isEnabled()).toBe(false);
     });

@@ -9,6 +9,10 @@ import type { AnalyticsHandlerServices } from './analytics-services.types';
 import { schemas } from '../../validation/schemas';
 import { logger } from '../../../utils/logger';
 import { getSharedTelemetryService } from './privacyHandlers';
+import {
+  redactPagePath,
+  sanitizeAnalyticsProperties,
+} from '../../../services/kg/privacy/analyticsPayloadSanitizer';
 
 export function registerAnalyticsHandlers(
   factory: IPCHandlerFactory,
@@ -64,14 +68,17 @@ export function registerAnalyticsHandlers(
         };
       }
 
+      // Redact record ids from the route and drop any free-text property —
+      // the consent notice promises no contact data ever leaves the app.
+      const page = redactPagePath(params.page);
       postHogService.capture('$pageview', {
-        $current_url: params.page,
-        ...params.properties,
+        $current_url: page,
+        ...sanitizeAnalyticsProperties(params.properties),
       });
 
       return {
         success: true,
-        data: { tracked: true, page: params.page },
+        data: { tracked: true, page },
       };
     },
   });
@@ -91,7 +98,12 @@ export function registerAnalyticsHandlers(
         };
       }
 
-      postHogService.capture(params.event, params.properties);
+      // Deny-by-default property filter: renderer call sites spread arbitrary
+      // metadata, so PII is stripped here rather than trusted upstream.
+      postHogService.capture(
+        params.event,
+        sanitizeAnalyticsProperties(params.properties)
+      );
 
       return {
         success: true,

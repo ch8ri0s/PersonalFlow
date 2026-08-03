@@ -31,6 +31,7 @@ import { drawDashedEdges } from './drawDashedEdges';
 import {
   attachCameraGestureCancellation,
   createFocusCameraOperations,
+  scheduleResetView,
 } from './sigmaFocusControls';
 import {
   isHiddenUnderIsolate,
@@ -235,6 +236,10 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   const focusOpsRef = useRef<ReturnType<
     typeof createFocusCameraOperations
   > | null>(null);
+  // Tracks whether click-to-isolate is currently active — read by the
+  // capture-phase Esc handler below (Task 6) so it knows whether to
+  // intercept the key or let it fall through to the graph-mode handler.
+  const isolateActiveRef = useRef(false);
 
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
@@ -412,6 +417,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
         if (hasSeedNodes) expandCollapse.selectNode(nodeId);
       } else if (hasSeedNodes) {
         expandCollapse.isolateSelection(nodeId); // hide non-neighborhood
+        isolateActiveRef.current = true;
         const sigma = sigmaRef.current;
         // Frame the neighborhood after the reducer has re-run with the new
         // isolateState (mirrors the layoutVersion camera-reset pattern below).
@@ -466,11 +472,8 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     if (hasSeedNodes) {
       expandCollapse.clearIsolation();
       expandCollapse.clearAllDimming();
-      const sigma = sigmaRef.current;
-      if (sigma) {
-        sigma.once('afterRender', () => focusOpsRef.current?.resetView());
-        sigma.refresh();
-      }
+      isolateActiveRef.current = false;
+      scheduleResetView(sigmaRef.current, focusOpsRef.current);
     }
     setContextMenu(null);
     clearInferred();
@@ -497,6 +500,24 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     filterOptionsRef.current = filterOptions;
     sigmaRef.current?.refresh();
   }, [filterOptions]);
+
+  // Esc clears isolation first. Capture phase + stopImmediatePropagation so the
+  // graph-mode Escape handler (detail/overlay close) does not also fire on the
+  // same key while isolate is active. When not isolating, we do nothing and let
+  // that handler run.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !isolateActiveRef.current) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      isolateActiveRef.current = false;
+      expandCollapse.clearIsolation();
+      scheduleResetView(sigmaRef.current, focusOpsRef.current);
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [expandCollapse]);
 
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)

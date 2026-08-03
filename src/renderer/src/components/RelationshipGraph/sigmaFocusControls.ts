@@ -165,6 +165,18 @@ export function createFocusCameraOperations(
 }
 
 /**
+ * Frames the full visible extent once Sigma's next render lands — shared by
+ * `handlePaneClick` and the Esc-clears-isolation handler (Task 6).
+ */
+export function scheduleResetView(
+  sigma: Sigma | null,
+  focusOps: FocusCameraOperations | null
+): void {
+  sigma?.once('afterRender', () => focusOps?.resetView());
+  sigma?.refresh();
+}
+
+/**
  * Stop an in-flight camera animation.
  *
  * `camera.setState()` does NOT cancel a running animation — the animation's

@@ -578,6 +578,17 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
     await screen.findByTestId('graph-focus-chip');
 
     mockCamera.animate.mockClear();
+
+    // A node click also isolates the neighborhood (click-to-isolate, Story
+    // 61.6f/Task 6). The first Escape clears isolation first and stops
+    // propagation, so the chip survives this press.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(screen.queryByTestId('graph-focus-chip')).not.toBeNull();
+
+    // With isolation now cleared, the second Escape falls through to the
+    // graph-mode handler and clears the chip.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
@@ -1154,5 +1165,44 @@ describe('click-to-isolate wiring', () => {
     // (Secondary check — on its own this is also produced by the unrelated
     // focus-chip path, see 'shows the focus chip naming the clicked node…'.)
     expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('Esc clears isolation and stops propagation while isolated', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Isolate first.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+
+    // Press Escape; the capture listener should stop it propagating.
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+    expect(stopSpy).toHaveBeenCalled();
+
+    // Press Escape again with isolate cleared → not stopped (falls through).
+    const evt2 = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy2 = vi.spyOn(evt2, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt2);
+    });
+    expect(stopSpy2).not.toHaveBeenCalled();
   });
 });

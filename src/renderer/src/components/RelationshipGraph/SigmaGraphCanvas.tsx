@@ -13,8 +13,10 @@ import { logger } from '../../utils/logger';
 import { settingsClient } from '../../ipc/clients';
 import { EntityContextMenu } from './EntityContextMenu';
 import { EdgeContextMenu } from './EdgeContextMenu';
+import { GraphHintBar } from './GraphHintBar';
 import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
+import { useContainerWidthReady } from './hooks/useContainerWidthReady';
 import { drawCommunityHalos } from './drawCommunityHalos';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
@@ -31,7 +33,12 @@ import { drawDashedEdges } from './drawDashedEdges';
 import {
   attachCameraGestureCancellation,
   createFocusCameraOperations,
+  scheduleResetView,
 } from './sigmaFocusControls';
+import {
+  isHiddenUnderIsolate,
+  type IsolateState,
+} from '../../hooks/domain/useExpandCollapseGraph.helpers';
 
 /** Camera controls interface exposed to parent via ref. */
 export interface SigmaCameraControls {
@@ -127,31 +134,6 @@ interface SigmaGraphCanvasProps {
   graphRef?: React.MutableRefObject<import('graphology').MultiGraph | null>;
 }
 
-/**
- * First-time hint bar shown at the bottom of the graph canvas.
- */
-const GraphHintBar: React.FC<{
-  onDismiss: () => void;
-}> = ({ onDismiss }) => {
-  const { tGraphMode } = useTranslation();
-
-  return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 bg-background/95 backdrop-blur-sm border rounded-lg shadow-lg px-4 py-2 flex items-center gap-3 text-sm">
-      <span className="text-muted-foreground">
-        {tGraphMode('hint.clickInstruction')}
-      </span>
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="text-xs text-primary hover:underline font-medium"
-        aria-label={tGraphMode('hint.dismiss')}
-      >
-        &times;
-      </button>
-    </div>
-  );
-};
-
 /** Transient hover state — not stored in graphology to avoid conflicts with shouldDim. */
 interface HoverState {
   hoveredNode?: string;
@@ -180,6 +162,23 @@ function hasVisibleNonFormerEmploymentEdge(
 }
 
 /**
+ * Isolate overlay (click-to-isolate) early-return for `nodeReducer` — mutates
+ * `res` in place and reports whether it applied, so the reducer can `return
+ * res` immediately. Extracted (mirrors `hasVisibleNonFormerEmploymentEdge`
+ * above) to keep `nodeReducer`'s own cognitive complexity within budget;
+ * `isHiddenUnderIsolate` stays the single source of truth for the predicate.
+ */
+function applyIsolateOverride(
+  isolateState: IsolateState,
+  res: Partial<NodeDisplayData>
+): boolean {
+  if (isolateState !== 'in' && isolateState !== 'out') return false;
+  res.hidden = isHiddenUnderIsolate(isolateState, false);
+  if (res.hidden) res.label = '';
+  return true;
+}
+
+/**
  * Inner component that renders the real Sigma WebGL canvas (Phase 2).
  * Manages Sigma lifecycle, event wiring, hover dimming, and camera controls.
  */
@@ -200,25 +199,37 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   cameraRef,
   graphRef,
 }) => {
+  const { tGraphMode } = useTranslation();
   const webglChecked = useRef(false);
 
   // Sigma DOM container and instance refs
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
-  // Gate for Sigma creation: `new Sigma` throws "Container has no width" if the
-  // container is 0px when instantiated (hidden tab, mid classic↔graph
-  // transition, or a reload while the window is occluded). Flipped true once the
-  // container first reports a real width; Sigma handles every resize itself
-  // after creation, so this only guards the initial instantiation.
-  const [containerWidthReady, setContainerWidthReady] = useState(false);
+  // Gate for Sigma creation — false until the container reports a real width, so
+  // `new Sigma` never throws "Container has no width" (see the hook).
+  const containerWidthReady = useContainerWidthReady(containerRef);
   // SVG element for community halo overlay
   const halosRef = useRef<SVGSVGElement>(null);
   // Canvas for dashed-edge overlay (former employment)
   const dashCanvasRef = useRef<HTMLCanvasElement>(null);
+  // Focus camera ops from the active Sigma lifecycle — click-to-isolate
+  // frames through this rather than closing over a stale `focusOps`.
+  const focusOpsRef = useRef<ReturnType<
+    typeof createFocusCameraOperations
+  > | null>(null);
+  // Tracks whether click-to-isolate is currently active — read by the
+  // capture-phase Esc handler below (Task 6) so it knows whether to
+  // intercept the key or let it fall through to the graph-mode handler.
+  const isolateActiveRef = useRef(false);
 
   // First-time hint state
   const [showHint, setShowHint] = useState(false);
   const hintChecked = useRef(false);
+
+  // Mirrors isolateActiveRef for rendering — the ref alone can't drive a
+  // re-render, so the isolate-hint overlay (Task 7) reads this state instead.
+  // Kept in lockstep with isolateActiveRef at all four of its write sites.
+  const [isolateActive, setIsolateActive] = useState(false);
 
   // Context menu state
   const [contextMenu, setContextMenu] = useState<{
@@ -272,9 +283,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     }
   }, [resetToSeedRef, expandCollapse.resetToSeedView]);
 
-  // Expose graphology graph for E2E testing and debugging
+  // Expose graphology graph for E2E testing and debugging. Also doubles as the
+  // "new graph identity" hook: a new graph (mode switch / entity navigation /
+  // re-seed) has no active isolation, so drop the stale flag here too — this
+  // effect already fires exactly on `expandCollapse.graph` identity change,
+  // which is what the Esc capture-phase handler below needs so it doesn't
+  // wrongly swallow a keystroke meant for the graph-mode overlay handler.
   useEffect(() => {
     (window as any).__pfGraph = expandCollapse.graph;
+    isolateActiveRef.current = false;
+    setIsolateActive(false);
     return () => {
       delete (window as any).__pfGraph;
     };
@@ -383,11 +401,26 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   >(() => {});
   const handlePaneClickRef = useRef<() => void>(() => {});
 
-  // Wrap onNodeClick to add selection dimming when seed nodes are active.
+  // Wrap onNodeClick to isolate the clicked node's neighborhood (or, on a
+  // curated ego network, keep the light-touch dim) when seed nodes are active.
   const handleNodeClick = useCallback(
     (nodeId: string) => {
-      if (hasSeedNodes) {
-        expandCollapse.selectNode(nodeId); // dim non-neighbors immediately
+      if (isFocusedNetwork) {
+        // Ego network is already a curated set — keep the light-touch dim.
+        if (hasSeedNodes) expandCollapse.selectNode(nodeId);
+      } else if (hasSeedNodes) {
+        expandCollapse.isolateSelection(nodeId); // hide non-neighborhood
+        isolateActiveRef.current = true;
+        setIsolateActive(true);
+        const sigma = sigmaRef.current;
+        // Frame the neighborhood after the reducer has re-run with the new
+        // isolateState (mirrors the layoutVersion camera-reset pattern below).
+        if (sigma) {
+          sigma.once('afterRender', () =>
+            focusOpsRef.current?.focusNode(nodeId)
+          );
+          sigma.refresh();
+        }
       }
       // Overlay inferred (suggested) connections for the selected contact only.
       const { entityType } = resolveNodeMeta(nodeId);
@@ -395,6 +428,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       onNodeClick?.(nodeId);
     },
     [
+      isFocusedNetwork,
       hasSeedNodes,
       expandCollapse,
       onNodeClick,
@@ -426,11 +460,15 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     [resolveNodeMeta]
   );
 
-  // Pane click: clear dimming, context menu, and (via the parent) focus +
-  // details panel — one state transition (Story 61.3).
+  // Pane click: clear isolation + dimming, context menu, and (via the parent)
+  // focus + details panel — one state transition (Story 61.3).
   const handlePaneClick = useCallback(() => {
     if (hasSeedNodes) {
+      expandCollapse.clearIsolation();
       expandCollapse.clearAllDimming();
+      isolateActiveRef.current = false;
+      setIsolateActive(false);
+      scheduleResetView(sigmaRef.current, focusOpsRef.current);
     }
     setContextMenu(null);
     clearInferred();
@@ -458,24 +496,24 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     sigmaRef.current?.refresh();
   }, [filterOptions]);
 
-  // ── Container width guard ──────────────────────────────────────────────────
-  // Watch the container and flip `containerWidthReady` once it is measurable, so
-  // the Sigma lifecycle effect below never instantiates into a 0px element. The
-  // container div is rendered unconditionally, so one observer for the
-  // component's lifetime suffices; it is disconnected on unmount.
+  // Esc clears isolation first. Capture phase + stopImmediatePropagation so the
+  // graph-mode Escape handler (detail/overlay close) does not also fire on the
+  // same key while isolate is active. When not isolating, we do nothing and let
+  // that handler run.
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    // Idempotent: once ready it stays ready (React no-ops the repeat set), so a
-    // later transient 0-width from a resize never tears an existing Sigma down.
-    const measure = () => {
-      if (container.offsetWidth > 0) setContainerWidthReady(true);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !isolateActiveRef.current) return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      isolateActiveRef.current = false;
+      setIsolateActive(false);
+      expandCollapse.clearIsolation();
+      scheduleResetView(sigmaRef.current, focusOpsRef.current);
     };
-    measure(); // synchronous first read for the common already-laid-out case
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, [expandCollapse]);
 
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
@@ -501,6 +539,13 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       // nodeReducer: filter-as-lens + hover dimming + shouldDim (click-selection dimming)
       nodeReducer: (node, nodeData) => {
         const res: Partial<NodeDisplayData> = { ...nodeData };
+
+        // Isolate overlay (click-to-isolate) — takes precedence over every
+        // other visibility rule below. 'in' forces visible, 'out' forces
+        // hidden; an absent isolateState falls through to existing logic.
+        if (applyIsolateOverride(nodeData.isolateState as IsolateState, res)) {
+          return res;
+        }
 
         // Visual filter — hide nodes that don't belong to the active mode
         const activeFilter = filterOptionsRef.current?.filterByRelationType;
@@ -722,6 +767,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
     // ── Camera controls ──
     const focusOps = createFocusCameraOperations(renderer, graph);
+    focusOpsRef.current = focusOps;
     if (cameraRef) {
       cameraRef.current = {
         zoomIn: () => renderer.getCamera().animatedZoom({ duration: 200 }),
@@ -775,6 +821,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       renderer.off('afterRender', redrawOverlays);
       renderer.kill();
       sigmaRef.current = null;
+      focusOpsRef.current = null;
       delete (window as unknown as Record<string, unknown>).__pfSigma;
       if (cameraRef) cameraRef.current = null;
       logger.info('SigmaGraphCanvas: Sigma WebGL renderer killed');
@@ -846,6 +893,18 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
 
       {/* First-time hint */}
       {showHint && <GraphHintBar onDismiss={handleDismissHint} />}
+
+      {/* Isolate hint — discoverability for "click background to show all" (Task 7) */}
+      {isolateActive && (
+        <div
+          data-testid="graph-isolate-hint"
+          role="status"
+          aria-live="polite"
+          className="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-background/95 backdrop-blur-sm border rounded-lg shadow-lg px-4 py-2 text-sm text-muted-foreground"
+        >
+          {tGraphMode('isolate.hint')}
+        </div>
+      )}
 
       {/* Context menu */}
       {contextMenu && (

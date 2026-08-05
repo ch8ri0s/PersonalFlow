@@ -23,6 +23,8 @@ import {
   applyDegreeSizing,
   resetCommunityFingerprint,
   resetBridgeFingerprint,
+  markIsolate,
+  clearIsolate,
 } from './useExpandCollapseGraph.helpers';
 import { summarizeDeclutterSurvivors } from './graphDeclutterPolicy';
 import {
@@ -151,6 +153,8 @@ export interface UseExpandCollapseGraphReturn {
   mirrorState: GraphMirrorState;
   selectNode: (nodeId: string | null) => void;
   clearAllDimming: () => void;
+  isolateSelection: (nodeId: string | null) => void;
+  clearIsolation: () => void;
   resetToSeedView: () => void;
 }
 
@@ -588,6 +592,26 @@ export function useExpandCollapseGraph({
     [graph, clearAllDimming, syncMirror]
   );
 
+  /** Isolate a node: mark it + its 1-hop neighbors `'in'`, everything else
+   * `'out'`. Passing `null` clears the isolate overlay. */
+  const isolateSelection = useCallback(
+    (nodeId: string | null) => {
+      if (nodeId && graph.hasNode(nodeId)) {
+        markIsolate(graph, nodeId);
+      } else {
+        clearIsolate(graph);
+      }
+      syncMirror(nodeId);
+    },
+    [graph, syncMirror]
+  );
+
+  /** Clear the isolate overlay, restoring the declutter view. */
+  const clearIsolation = useCallback(() => {
+    clearIsolate(graph);
+    syncMirror(null);
+  }, [graph, syncMirror]);
+
   /** Reset to seed view: hide all non-seed nodes, clear dimming, rerun layout. */
   const resetToSeedView = useCallback(() => {
     // Hide all non-seed nodes, reset seed visibility, clear dimming flags
@@ -644,6 +668,8 @@ export function useExpandCollapseGraph({
     mirrorState,
     selectNode,
     clearAllDimming,
+    isolateSelection,
+    clearIsolation,
     resetToSeedView,
   };
 }

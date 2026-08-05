@@ -3130,6 +3130,9 @@
       "clickInstruction": "Click any contact to focus on them and highlight their connections",
       "dismiss": "Dismiss hint"
     },
+    "isolate": {
+      "hint": "Showing one node's connections — click the background to show all"
+    },
     "error": {
       "loadFailed": "Graph visualization failed to load. Please try refreshing."
     },

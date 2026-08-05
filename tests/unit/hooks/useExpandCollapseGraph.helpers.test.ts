@@ -15,6 +15,9 @@ import {
   buildForceAtlas2Settings,
   computeForceAtlas2IterationBudget,
   FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
+  isHiddenUnderIsolate,
+  markIsolate,
+  clearIsolate,
 } from '../../../src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -355,5 +358,112 @@ describe('buildForceAtlas2Settings — per-mode tuning', () => {
     // Structural settings stay shared across both modes.
     expect(tag.linLogMode).toBe(company.linLogMode);
     expect(tag.barnesHutOptimize).toBe(company.barnesHutOptimize);
+  });
+});
+
+// ── isHiddenUnderIsolate (Story: click-to-isolate) ──────────────────────────────
+
+describe('isHiddenUnderIsolate', () => {
+  it("'in' forces visible, overriding declutter hidden", () => {
+    expect(isHiddenUnderIsolate('in', true)).toBe(false);
+    expect(isHiddenUnderIsolate('in', false)).toBe(false);
+  });
+  it("'out' forces hidden, overriding declutter visible", () => {
+    expect(isHiddenUnderIsolate('out', false)).toBe(true);
+    expect(isHiddenUnderIsolate('out', true)).toBe(true);
+  });
+  it('absent isolate state defers to the declutter hidden flag', () => {
+    expect(isHiddenUnderIsolate(null, true)).toBe(true);
+    expect(isHiddenUnderIsolate(undefined, false)).toBe(false);
+  });
+});
+
+// ── markIsolate / clearIsolate (Story: click-to-isolate, Task 2) ──────────────
+
+describe('markIsolate / clearIsolate', () => {
+  function g3() {
+    const g = new MultiGraph();
+    addNode(g, 'a', 'Contact');
+    addNode(g, 'b', 'Company');
+    addNode(g, 'c', 'Contact');
+    addNode(g, 'far', 'Contact'); // no edge to 'a'
+    addEdge(g, 'a', 'b', 'works_at');
+    addEdge(g, 'a', 'c', 'knows');
+    return g;
+  }
+
+  it("marks the node and its 1-hop neighbors 'in', everything else 'out'", () => {
+    const g = g3();
+    markIsolate(g, 'a');
+    expect(g.getNodeAttribute('a', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('b', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('c', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('far', 'isolateState')).toBe('out');
+  });
+
+  it('re-isolating around a different node recomputes from scratch', () => {
+    const g = g3();
+    markIsolate(g, 'a');
+    markIsolate(g, 'far'); // far has no neighbors
+    expect(g.getNodeAttribute('far', 'isolateState')).toBe('in');
+    expect(g.getNodeAttribute('a', 'isolateState')).toBe('out');
+    expect(g.getNodeAttribute('b', 'isolateState')).toBe('out');
+  });
+
+  it('clearIsolate resets every node to null', () => {
+    const g = g3();
+    markIsolate(g, 'a');
+    clearIsolate(g);
+    expect(g.getNodeAttribute('a', 'isolateState')).toBeNull();
+    expect(g.getNodeAttribute('far', 'isolateState')).toBeNull();
+  });
+
+  it('markIsolate on a missing node is a no-op', () => {
+    const g = g3();
+    markIsolate(g, 'nope');
+    expect(g.getNodeAttribute('a', 'isolateState')).toBeUndefined();
+  });
+
+  it('never touches the declutter-owned `hidden` attribute (regression guard)', () => {
+    // Isolate must never write `hidden` — the Sigma nodeReducer and
+    // countVisibleNodes derive isolate visibility from `isolateState` alone
+    // (isHiddenUnderIsolate), leaving `hidden` as declutter's exclusive
+    // domain. A future edit that "helpfully" syncs the two would silently
+    // break declutter's own state once isolate clears.
+    const g = g3();
+    g.setNodeAttribute('a', 'hidden', false);
+    g.setNodeAttribute('b', 'hidden', true); // declutter-hidden hub
+    g.setNodeAttribute('c', 'hidden', false);
+    g.setNodeAttribute('far', 'hidden', true); // declutter-hidden, isolated out
+    const before: Record<string, boolean> = {};
+    g.forEachNode((id) => {
+      before[id] = g.getNodeAttribute(id, 'hidden') as boolean;
+    });
+
+    markIsolate(g, 'a');
+    g.forEachNode((id) => {
+      expect(g.getNodeAttribute(id, 'hidden')).toBe(before[id]);
+    });
+
+    clearIsolate(g);
+    g.forEachNode((id) => {
+      expect(g.getNodeAttribute(id, 'hidden')).toBe(before[id]);
+    });
+  });
+});
+
+// ── countVisibleNodes — isolate overlay (Task 4) ─────────────────────────────
+
+describe('countVisibleNodes — isolate overlay', () => {
+  it("counts 'in' nodes (even if declutter-hidden) and excludes 'out' nodes", () => {
+    const g = new MultiGraph();
+    addNode(g, 'sel', 'Contact'); // in
+    addNode(g, 'nbr', 'Company', true, true); // in, but declutter hidden
+    addNode(g, 'other', 'Contact'); // out
+    g.setNodeAttribute('sel', 'isolateState', 'in');
+    g.setNodeAttribute('nbr', 'isolateState', 'in');
+    g.setNodeAttribute('other', 'isolateState', 'out');
+
+    expect(countVisibleNodes(g)).toBe(2); // sel + nbr; other excluded
   });
 });

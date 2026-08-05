@@ -159,4 +159,51 @@ describe('drawDashedEdges', () => {
 
     expect(ctx.stroke).not.toHaveBeenCalled();
   });
+
+  // ── isolate overlay (click-to-isolate bugfix) ──────────────────────────────
+
+  it('does NOT draw an edge touching an isolated-out node even when its `hidden` is false', () => {
+    // tagged_with is drawn ONLY on this overlay (Sigma hides it from WebGL),
+    // so this is the sole place isolate-out enforcement can happen for it.
+    const graph = new MultiGraph();
+    graph.addNode('c1', { x: 0, y: 0, hidden: false, isolateState: 'in' });
+    graph.addNode('tag1', {
+      x: 10,
+      y: 10,
+      hidden: false,
+      isolateState: 'out',
+    });
+    graph.addEdge('c1', 'tag1', {
+      relationType: 'tagged_with',
+      hidden: false,
+    });
+
+    drawDashedEdges({
+      canvas,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+    });
+
+    expect(ctx.stroke).not.toHaveBeenCalled();
+  });
+
+  it('DOES draw an edge touching an isolated-in node even when its `hidden` is true (declutter-hidden but isolate overrides)', () => {
+    const graph = new MultiGraph();
+    graph.addNode('c1', { x: 0, y: 0, hidden: true, isolateState: 'in' });
+    graph.addNode('tag1', { x: 10, y: 10, hidden: true, isolateState: 'in' });
+    graph.addEdge('c1', 'tag1', {
+      relationType: 'tagged_with',
+      hidden: false,
+    });
+
+    drawDashedEdges({
+      canvas,
+      container,
+      graph,
+      renderer: makeFakeRenderer(),
+    });
+
+    expect(ctx.stroke).toHaveBeenCalledTimes(1);
+  });
 });

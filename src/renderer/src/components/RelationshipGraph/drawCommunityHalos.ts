@@ -9,6 +9,10 @@
 
 import type Sigma from 'sigma';
 import type { MultiGraph } from 'graphology';
+import {
+  isHiddenUnderIsolate,
+  type IsolateState,
+} from '../../hooks/domain/useExpandCollapseGraph.helpers';
 
 /** Community halo color palette — cycled by communityId % COMMUNITY_COLORS.length */
 export const COMMUNITY_COLORS = [
@@ -65,10 +69,19 @@ export function drawCommunityHalos(options: {
     }
   }
 
-  // Group visible nodes by communityId
+  // Group visible nodes by communityId — a node is hidden here when either
+  // declutter or the isolate overlay (`isolateState: 'out'`) says so; isolate
+  // never writes the declutter-owned `hidden` flag, so the raw flag alone
+  // would leak isolated-out nodes into a halo.
   const communityNodes = new Map<number, string[]>();
   graph.forEachNode((id, attrs) => {
-    if (attrs.hidden) return;
+    if (
+      isHiddenUnderIsolate(
+        attrs.isolateState as IsolateState,
+        attrs.hidden === true
+      )
+    )
+      return;
     const cid = attrs.communityId as number | undefined;
     if (cid === undefined || cid === -1) return;
     if (!communityNodes.has(cid)) communityNodes.set(cid, []);
@@ -120,7 +133,14 @@ export function drawCommunityHalos(options: {
 
   // Draw bridge glow rings (amber circles behind bridge nodes)
   graph.forEachNode((_id, attrs) => {
-    if (attrs.hidden || attrs.isBridge !== true) return;
+    if (
+      isHiddenUnderIsolate(
+        attrs.isolateState as IsolateState,
+        attrs.hidden === true
+      ) ||
+      attrs.isBridge !== true
+    )
+      return;
     const gx = attrs.x as number | undefined;
     const gy = attrs.y as number | undefined;
     const nodeSize = attrs.size as number | undefined;

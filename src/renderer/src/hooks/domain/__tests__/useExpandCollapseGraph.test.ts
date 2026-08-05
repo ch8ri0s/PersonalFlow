@@ -638,3 +638,44 @@ describe('useExpandCollapseGraph — per-mode position cache (Story 61.2)', () =
     expect(forceAtlas2.assign).toHaveBeenCalled();
   });
 });
+
+describe('click-to-isolate', () => {
+  it('isolateSelection marks the node + neighbors in, others out; clearIsolation resets', async () => {
+    // Build a 2-contact + tag seed the same way the mode-switch tests do.
+    const seeds = [
+      makeSeedNode('t1', 'Tag'),
+      makeSeedNode('c1', 'Contact'),
+      makeSeedNode('c2', 'Contact'),
+    ];
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('t1'), U('c1'), 'tagged_with')],
+    });
+
+    const { result } = renderHook(() =>
+      useExpandCollapseGraph({ seedNodes: seeds, viewMode: 'tagLinked' })
+    );
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+
+    act(() => result.current.isolateSelection(U('t1')));
+    expect(result.current.graph.getNodeAttribute(U('t1'), 'isolateState')).toBe(
+      'in'
+    );
+    expect(result.current.graph.getNodeAttribute(U('c1'), 'isolateState')).toBe(
+      'in'
+    ); // neighbor
+    expect(result.current.graph.getNodeAttribute(U('c2'), 'isolateState')).toBe(
+      'out'
+    ); // not a neighbor
+
+    act(() => result.current.clearIsolation());
+    expect(
+      result.current.graph.getNodeAttribute(U('t1'), 'isolateState')
+    ).toBeNull();
+    expect(
+      result.current.graph.getNodeAttribute(U('c2'), 'isolateState')
+    ).toBeNull();
+  });
+});

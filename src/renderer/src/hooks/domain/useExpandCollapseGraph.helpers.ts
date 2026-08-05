@@ -41,6 +41,48 @@ export const PARTIAL_LAYOUT_TICKS = 50;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
+/** Isolate overlay state written by click-to-isolate (Story: click-to-isolate). */
+export type IsolateState = 'in' | 'out' | null | undefined;
+
+/**
+ * The single visibility predicate for the isolate overlay. `'in'` forces a node
+ * visible (overriding the declutter-owned `hidden`), `'out'` forces it hidden,
+ * and an absent state defers to `declutterHidden`. Both the Sigma `nodeReducer`
+ * and `countVisibleNodes` call this so there is exactly one predicate to keep in
+ * sync with declutter — never a second copy.
+ */
+export function isHiddenUnderIsolate(
+  isolateState: IsolateState,
+  declutterHidden: boolean
+): boolean {
+  if (isolateState === 'in') return false;
+  if (isolateState === 'out') return true;
+  return declutterHidden;
+}
+
+/**
+ * Mark `nodeId` and its direct (1-hop) neighbors `'in'` and every other node
+ * `'out'`. Recomputes from scratch each call, so re-isolating around a new node
+ * clears the prior selection. No-op if `nodeId` is not in the graph.
+ */
+export function markIsolate(graph: MultiGraph, nodeId: string): void {
+  if (!graph.hasNode(nodeId)) return;
+  const inSet = new Set<string>([nodeId]);
+  graph.forEachNeighbor(nodeId, (neighborId) => inSet.add(neighborId));
+  graph.forEachNode((id) => {
+    graph.setNodeAttribute(id, 'isolateState', inSet.has(id) ? 'in' : 'out');
+  });
+}
+
+/** Clear the isolate overlay: every node's `isolateState` back to `null`. */
+export function clearIsolate(graph: MultiGraph): void {
+  graph.forEachNode((id) => {
+    if (graph.getNodeAttribute(id, 'isolateState') != null) {
+      graph.setNodeAttribute(id, 'isolateState', null);
+    }
+  });
+}
+
 export interface NetworkNode {
   entity: {
     id: string;
@@ -196,6 +238,12 @@ export function countVisibleNodes(
 ): number {
   let count = 0;
   graph.forEachNode((id, attrs) => {
+    const isolateState = attrs.isolateState as IsolateState;
+    if (isolateState === 'in' || isolateState === 'out') {
+      if (!isHiddenUnderIsolate(isolateState, false)) count++;
+      return;
+    }
+
     if (attrs.hidden) return;
 
     // "Show past employment" toggle off (Story 61.1, AC6) — mirrors the

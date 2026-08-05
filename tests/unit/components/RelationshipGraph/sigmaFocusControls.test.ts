@@ -376,6 +376,62 @@ describe('createFocusCameraOperations — countHiddenSeedsByType (Story 61.5)', 
 
     expect(counts).toEqual({ Unknown: 1 });
   });
+
+  it("excludes an isolate-'out' seed even though its post-reducer display is hidden", () => {
+    // During isolate, the nodeReducer hides every 'out' node — including
+    // seeds — so the raw post-reducer `hidden` flag alone can't tell "hidden
+    // by isolate" from "hidden by declutter". This chip is declutter-only
+    // copy; the separate isolate hint covers the isolate case.
+    const graph = new MultiGraph();
+    graph.addNode('isolatedOut', {
+      x: 0,
+      y: 0,
+      entityType: 'Contact',
+      isSeed: true,
+      isolateState: 'out',
+    });
+    graph.addNode('declutterHidden', {
+      x: 0,
+      y: 0,
+      entityType: 'Contact',
+      isSeed: true,
+    });
+    const { renderer } = makeRenderer({
+      display: {
+        isolatedOut: { x: 0, y: 0, hidden: true },
+        declutterHidden: { x: 0, y: 0, hidden: true },
+      },
+    });
+
+    const counts = createFocusCameraOperations(
+      renderer,
+      graph
+    ).countHiddenSeedsByType();
+
+    // Only the declutter-hidden seed is counted; the isolate-out one is not.
+    expect(counts).toEqual({ Contact: 1 });
+  });
+
+  it("also excludes an isolate-'in' seed that is somehow reported hidden", () => {
+    const graph = new MultiGraph();
+    graph.addNode('isolatedIn', {
+      x: 0,
+      y: 0,
+      entityType: 'Company',
+      isSeed: true,
+      isolateState: 'in',
+    });
+    const { renderer } = makeRenderer({
+      display: { isolatedIn: { x: 0, y: 0, hidden: true } },
+    });
+
+    const counts = createFocusCameraOperations(
+      renderer,
+      graph
+    ).countHiddenSeedsByType();
+
+    expect(counts).toEqual({});
+  });
 });
 
 describe('cancelCameraAnimation', () => {

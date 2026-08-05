@@ -692,6 +692,17 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
     await screen.findByTestId('graph-focus-chip');
 
     mockCamera.animate.mockClear();
+
+    // A node click also isolates the neighborhood (click-to-isolate, Story
+    // 61.6f/Task 6). The first Escape clears isolation first and stops
+    // propagation, so the chip survives this press.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
+
+    // With isolation now cleared, the second Escape falls through to the
+    // graph-mode handler and clears the chip.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
@@ -823,11 +834,11 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
   }
 
   /**
-   * `shouldDim` on a non-selected node. `expandCollapse.selectNode` is the
-   * only writer of it and is reachable ONLY from
-   * `SigmaGraphCanvas.handleNodeClick`, so this is the inner half of the click
-   * path — a focus re-implemented on top of `enrichedNodeClick` would leave it
-   * untouched.
+   * `isolateState === 'out'` on a non-neighbor node. `expandCollapse.isolateSelection`
+   * is the only writer of it and is reachable ONLY from
+   * `SigmaGraphCanvas.handleNodeClick` (non-ego-network branch), so this is
+   * the inner half of the click path — a focus re-implemented on top of
+   * `enrichedNodeClick` would leave it untouched.
    */
   const dimmedOf = (nodeId: string): boolean => {
     const graph = (
@@ -846,7 +857,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     if (!graph.hasNode(nodeId)) {
       throw new Error(`node ${nodeId} is absent from the graph`);
     }
-    return graph.getNodeAttribute(nodeId, 'shouldDim') === true;
+    return graph.getNodeAttribute(nodeId, 'isolateState') === 'out';
   };
 
   it('routes a visible entity through the canvas own click path', async () => {
@@ -859,7 +870,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
       graphFocusRef.current?.focusEntity(SEED_NODE_ID);
     });
 
-    // The inner half ran: the unconnected seed is dimmed, the selected one is not.
+    // The inner half ran: the unconnected seed is isolated out, the selected one is not.
     expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);
     expect(dimmedOf(SEED_NODE_ID)).toBe(false);
 
@@ -925,7 +936,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
    *
    * The negative half alone would pass on a dead click path, so it is paired
    * with the three surviving behaviours a real click still owes: the inner
-   * dimming half (`selectNode`), and the outer focus half (chip + camera).
+   * isolate half (`isolateSelection`), and the outer focus half (chip + camera).
    * If `handleNodeClick` stopped running, the positives go red first.
    */
   it('a node click issues no kg:relation:network request', async () => {
@@ -1200,5 +1211,221 @@ describe('useExpandCollapseGraph', () => {
       true
     );
     expect(result.graph.getNodeAttribute(SEED_NODE_ID, 'hidden')).toBeFalsy();
+  });
+});
+
+describe('click-to-isolate wiring', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Reuse the Phase 2 seed mocks by re-declaring them inline (see setupSigmaMocks).
+    const invoke = window.kg.invoke as ReturnType<typeof vi.fn>;
+    invoke.mockImplementation(
+      async (channel: string, payload?: Record<string, unknown>) => {
+        if (channel === 'kg:settings:get') {
+          if (payload?.key === 'experimental.sigmaGraph')
+            return { success: true, data: true };
+          if (payload?.key === 'experimental.sigmaGraphHintDismissed')
+            return { success: true, data: true };
+        }
+        return { success: true, data: null };
+      }
+    );
+    const getByType = window.kg.entity.getByType as ReturnType<typeof vi.fn>;
+    getByType.mockImplementation(async (opts: { type: string }) =>
+      opts.type === 'Contact'
+        ? {
+            success: true,
+            data: [
+              { id: SEED_NODE_ID, name: 'Test', updated_at: '2026-01-01' },
+            ],
+          }
+        : { success: true, data: [] }
+    );
+  });
+
+  it('a node click frames the node via focusNode (isolate camera fit)', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Fire a node click through sigma's own registered listener.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      // focusNode schedules on afterRender — flush the once('afterRender') callback.
+      const cb = mockSigmaOnce.mock.calls.find(
+        ([e]) => e === 'afterRender'
+      )?.[1];
+      cb?.();
+    });
+
+    // The discriminating assertion: expandCollapse.isolateSelection is the only
+    // writer of isolateState, and it is reachable only from handleNodeClick's
+    // non-ego-network branch. If isolateSelection were removed from the click
+    // path, this would fail (isolateState would stay undefined) even though
+    // the focus-chip camera.animate() call below would still fire.
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph).toBeDefined();
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
+
+    // createFocusCameraOperations drives the camera via animate(); assert it moved.
+    // (Secondary check — on its own this is also produced by the unrelated
+    // focus-chip path, see 'shows the focus chip naming the clicked node…'.)
+    expect(mockCamera.animate).toHaveBeenCalled();
+  });
+
+  it('Esc clears isolation and stops propagation while isolated', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Isolate first.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+
+    // Press Escape; the capture listener should stop it propagating.
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+    expect(stopSpy).toHaveBeenCalled();
+
+    // Press Escape again with isolate cleared → not stopped (falls through).
+    const evt2 = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy2 = vi.spyOn(evt2, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt2);
+    });
+    expect(stopSpy2).not.toHaveBeenCalled();
+  });
+
+  it('a graph-identity change (re-seed) resets the stale isolate flag, so Esc falls through', async () => {
+    // Renders SigmaGraphCanvas directly (mirrors the layoutVersion auto-reset
+    // describe above) so we can force a NEW graphology graph — via a fresh
+    // `seedNodes` array reference — without depending on KnowledgeGraphView's
+    // mode-persistence/centerEntityId plumbing, which this test file mocks as
+    // static and cannot flip mid-test.
+    const { SigmaGraphCanvas } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/SigmaGraphCanvas');
+
+    const { rerender } = render(
+      <SigmaGraphCanvas
+        data={{ nodes: [], edges: [] }}
+        options={{ showLabels: true }}
+        seedNodes={FOCUS_SEED_NODES}
+      />
+    );
+
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    // Isolate the seed node.
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+      const cb = mockSigmaOnce.mock.calls.find(
+        ([e]) => e === 'afterRender'
+      )?.[1];
+      cb?.();
+    });
+
+    const graphBefore = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graphBefore?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe(
+      'in'
+    );
+
+    // Re-seed with a DIFFERENT node set (new array identity + new node id) —
+    // this is the "navigate to a different entity / mode" transition the
+    // finding describes. No pane-click happens in between.
+    const OTHER_SEED_NODES = [
+      {
+        id: '00000000-0000-0000-0000-000000000099',
+        label: 'Other Contact',
+        x: 10,
+        y: 10,
+        size: 10,
+        color: '#3b82f6',
+        entityType: 'Contact' as const,
+        isSeed: true,
+        hiddenNeighborCount: 0,
+      },
+    ];
+    await act(async () => {
+      rerender(
+        <SigmaGraphCanvas
+          data={{ nodes: [], edges: [] }}
+          options={{ showLabels: true }}
+          seedNodes={OTHER_SEED_NODES}
+        />
+      );
+    });
+
+    const graphAfter = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    // Sanity: the graph identity really did change (new node set, no stale isolation).
+    expect(graphAfter).not.toBe(graphBefore);
+    expect(graphAfter?.hasNode(SEED_NODE_ID)).toBe(false);
+
+    // Esc should now fall through — the stale isolate flag must have been
+    // reset by the new-graph-identity effect, not swallowed by a leftover
+    // `true` from the isolation on the old, now-discarded graph.
+    const evt = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
+    await act(async () => {
+      window.dispatchEvent(evt);
+    });
+    expect(stopSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows an isolate hint while isolated and hides it after a background click', async () => {
+    const { KnowledgeGraphView } =
+      await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
+    render(<KnowledgeGraphView />);
+    await waitFor(() =>
+      expect(mockSigmaOn).toHaveBeenCalledWith(
+        'clickNode',
+        expect.any(Function)
+      )
+    );
+
+    await act(async () => {
+      fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
+    });
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
+
+    await act(async () => {
+      fireSigmaEvent('clickStage', {}); // background click
+    });
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 });

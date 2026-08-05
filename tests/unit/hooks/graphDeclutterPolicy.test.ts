@@ -48,11 +48,11 @@ describe('getDeclutterPolicy', () => {
     });
   });
 
-  it('returns the Tag-mode policy: prune below 2 distinct contacts', () => {
+  it('returns the Tag-mode policy: prune below 1 distinct contact', () => {
     expect(getDeclutterPolicy('tagLinked')).toEqual({
       hubEntityType: 'Tag',
       hubRelationType: 'tagged_with',
-      hubMinContacts: 2,
+      hubMinContacts: 1,
     });
   });
 

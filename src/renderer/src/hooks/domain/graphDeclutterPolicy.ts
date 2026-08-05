@@ -5,7 +5,7 @@
  * Pure module: no React, no Sigma, graphology imported **type-only**. A single
  * user-tunable connection-count threshold could not express the three rules the
  * two modes need at once (companies "never prune", contacts "≥1 mode edge",
- * tags "≥2 distinct contacts"), so it was replaced by a policy per mode.
+ * tags "≥1 tagged contact"), so it was replaced by a policy per mode.
  *
  * It also owns `decideGraphEmptyState`: keeping that in the component would
  * force the hook layer to import a component module, and hooks→components is
@@ -48,7 +48,15 @@ export function getDeclutterPolicy(mode: GraphNodeMode): DeclutterPolicy {
       return {
         hubEntityType: 'Tag',
         hubRelationType: 'tagged_with',
-        hubMinContacts: 2,
+        // Relaxed from 2 → 1: a tag is worth showing as soon as one contact
+        // carries it. The original ">= 2 distinct contacts" rule hid every
+        // single-use tag, and via the Step-2 contact cascade in
+        // `applyMinConnectionsFilter` it then hid those contacts too — so a
+        // database whose tags are each used once rendered a fully blank tag
+        // view ("empty despite existing tags"). `1` still declutters: a Tag
+        // entity with zero tagged contacts stays hidden, as do untagged
+        // contacts.
+        hubMinContacts: 1,
       };
     default: {
       const exhaustive: never = mode;

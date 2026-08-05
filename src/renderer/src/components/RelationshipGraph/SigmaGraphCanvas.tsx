@@ -16,6 +16,7 @@ import { EdgeContextMenu } from './EdgeContextMenu';
 import { GraphHintBar } from './GraphHintBar';
 import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
 import { useSigmaInferredEdges } from './hooks/useSigmaInferredEdges';
+import { useContainerWidthReady } from './hooks/useContainerWidthReady';
 import { drawCommunityHalos } from './drawCommunityHalos';
 import { useExpandCollapseGraph } from '../../hooks/domain/useExpandCollapseGraph';
 import { useGraphNavigation } from '../../hooks/domain/useGraphNavigation';
@@ -204,6 +205,9 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Sigma DOM container and instance refs
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
+  // Gate for Sigma creation — false until the container reports a real width, so
+  // `new Sigma` never throws "Container has no width" (see the hook).
+  const containerWidthReady = useContainerWidthReady(containerRef);
   // SVG element for community halo overlay
   const halosRef = useRef<SVGSVGElement>(null);
   // Canvas for dashed-edge overlay (former employment)
@@ -514,7 +518,7 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // ── Sigma instance lifecycle ───────────────────────────────────────────────
   // Re-create when graph identity changes (seedNodes → new graph via useMemo in hook)
   useEffect(() => {
-    if (!containerRef.current || !hasSeedNodes) return;
+    if (!containerRef.current || !hasSeedNodes || !containerWidthReady) return;
 
     const graph = expandCollapse.graph;
 
@@ -822,10 +826,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
       if (cameraRef) cameraRef.current = null;
       logger.info('SigmaGraphCanvas: Sigma WebGL renderer killed');
     };
-    // Re-run when graph identity or hasSeedNodes changes.
+    // Re-run when graph identity or hasSeedNodes changes, or once the container
+    // becomes measurable (containerWidthReady) so a deferred creation proceeds.
     // cameraRef/onFlagDisabled are stable refs — intentionally omitted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandCollapse.graph, hasSeedNodes]);
+  }, [expandCollapse.graph, hasSeedNodes, containerWidthReady]);
 
   // Refresh sigma after any layout/dim operation (mirrorState is the proxy).
   // When layoutVersion bumps (seed load, mode-switch cleanup or declutter

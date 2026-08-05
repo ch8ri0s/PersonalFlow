@@ -95,11 +95,11 @@ describe('applyMinConnectionsFilter — tag mode (tagLinked)', () => {
     ]);
   });
 
-  it('shows tags with >= 2 distinct contacts, hides tags with fewer', () => {
+  it('shows tags with >= 1 distinct contact, hides tags with none', () => {
     applyMinConnectionsFilter(g, seedIdSet, 'tagLinked');
 
     expect(g.getNodeAttribute('tag-vip', 'hidden')).toBe(false); // 2 contacts
-    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(true); // 1 contact
+    expect(g.getNodeAttribute('tag-lead', 'hidden')).toBe(false); // 1 contact
     expect(g.getNodeAttribute('tag-empty', 'hidden')).toBe(true); // 0 contacts
   });
 
@@ -109,8 +109,8 @@ describe('applyMinConnectionsFilter — tag mode (tagLinked)', () => {
     // c1, c2 connect to tag-vip (survives) → shown.
     expect(g.getNodeAttribute('c1', 'hidden')).toBe(false);
     expect(g.getNodeAttribute('c2', 'hidden')).toBe(false);
-    // c3 only connects to tag-lead (pruned) → hidden.
-    expect(g.getNodeAttribute('c3', 'hidden')).toBe(true);
+    // c3 connects to tag-lead, which now survives at threshold 1 → shown.
+    expect(g.getNodeAttribute('c3', 'hidden')).toBe(false);
     // c4 has no tagged_with edge at all → hidden.
     expect(g.getNodeAttribute('c4', 'hidden')).toBe(true);
   });
@@ -122,10 +122,11 @@ describe('applyMinConnectionsFilter — tag mode (tagLinked)', () => {
     expect(g.getNodeAttribute('co2', 'hidden')).toBe(true);
   });
 
-  it('overall visible count matches the survivors: 1 tag + 2 contacts', () => {
+  it('overall visible count matches the survivors: 2 tags + 3 contacts', () => {
     applyMinConnectionsFilter(g, seedIdSet, 'tagLinked');
-    // tag-vip + c1 + c2 = 3 visible.
-    expect(countVisibleNodes(g)).toBe(3);
+    // tag-vip + tag-lead + c1 + c2 + c3 = 5 visible (tag-empty, c4, both
+    // companies stay hidden).
+    expect(countVisibleNodes(g)).toBe(5);
   });
 
   it('isFocusedNetwork=true bypasses the filter entirely — nothing is hidden', () => {

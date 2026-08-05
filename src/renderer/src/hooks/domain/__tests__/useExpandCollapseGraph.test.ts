@@ -355,8 +355,8 @@ describe('useExpandCollapseGraph — mode switch (Story 61.2)', () => {
 
   it('takes the explicit viewMode over the relation-type filter', async () => {
     // Two tagged contacts: the Tag-mode declutter policy (Story 61.5) prunes
-    // hubs with fewer than 2 distinct contacts, so a single-contact tag would
-    // be hidden for policy reasons, not mode-resolution ones.
+    // hubs with no distinct contacts (threshold relaxed to 1), so this tag
+    // survives on its own topology, not on mode-resolution.
     const seeds = [
       makeSeedNode('t1', 'Tag'),
       makeSeedNode('c1', 'Contact'),

@@ -18,6 +18,8 @@ export class GraphModePage extends BasePage {
   readonly nodeDetailOverlay: Locator;
   /** Focus chip shown while the focus-driven camera is active (Story 61.3). */
   readonly focusChip: Locator;
+  /** Hint shown while a node is isolated (click-to-isolate). */
+  readonly isolateHint: Locator;
 
   constructor(page: Page) {
     super(page);
@@ -27,6 +29,7 @@ export class GraphModePage extends BasePage {
       '[data-testid="node-detail-overlay"]'
     );
     this.focusChip = page.locator('[data-testid="graph-focus-chip"]');
+    this.isolateHint = page.locator('[data-testid="graph-isolate-hint"]');
   }
 
   /**
@@ -104,6 +107,57 @@ export class GraphModePage extends BasePage {
     await this.page.evaluate((id) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (window as any).__pfSigma.emit('clickNode', { node: id });
+    }, nodeId);
+  }
+
+  /**
+   * Fire Sigma's `clickStage` — a click on the empty background, which clears
+   * click-to-isolate and restores the full view.
+   */
+  async clickBackground(): Promise<void> {
+    await this.page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).__pfSigma.emit('clickStage', {});
+    });
+  }
+
+  /**
+   * IDs of every node Sigma is actually PAINTING, read from the post-`nodeReducer`
+   * display cache — NOT the graphology `hidden` attribute. Click-to-isolate hides
+   * non-neighborhood nodes by setting `isolateState: 'out'`, which the reducer
+   * turns into `hidden` at render time WITHOUT touching the graphology attribute;
+   * `getVisibleNodes()` (which reads that attribute) is therefore blind to isolate,
+   * so isolate assertions must read the same cache the canvas paints from.
+   */
+  async renderedNodeIds(): Promise<string[]> {
+    return this.page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const graph = (window as any).__pfGraph;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const sigma = (window as any).__pfSigma;
+      const ids: string[] = [];
+      if (!graph?.forEachNode || !sigma?.getNodeDisplayData) return ids;
+      graph.forEachNode((id: string) => {
+        if (sigma.getNodeDisplayData(id)?.hidden !== true) ids.push(id);
+      });
+      return ids.sort((a, b) => a.localeCompare(b));
+    });
+  }
+
+  /** Whether Sigma is currently painting `nodeId` (post-`nodeReducer`). */
+  async isNodeRendered(nodeId: string): Promise<boolean> {
+    return (await this.renderedNodeIds()).includes(nodeId);
+  }
+
+  /** A node's `isolateState` overlay attribute (`'in' | 'out' | null`). */
+  async isolateStateOf(nodeId: string): Promise<string | null> {
+    return this.page.evaluate((id) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const graph = (window as any).__pfGraph;
+      if (!graph?.hasNode?.(id)) return null;
+      return (graph.getNodeAttribute(id, 'isolateState') ?? null) as
+        | string
+        | null;
     }, nodeId);
   }
 

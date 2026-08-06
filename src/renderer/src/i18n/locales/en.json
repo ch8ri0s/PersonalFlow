@@ -3222,8 +3222,8 @@
         "cta": "Import from LinkedIn"
       },
       "tagLinked": {
-        "title": "No shared tags yet",
-        "description": "A tag appears here once at least two contacts share it.",
+        "title": "No tags to show",
+        "description": "A tag appears here once a contact is tagged with it.",
         "cta": "Tag your contacts"
       }
     }

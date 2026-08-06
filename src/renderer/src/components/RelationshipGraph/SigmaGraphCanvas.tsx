@@ -496,15 +496,16 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
     sigmaRef.current?.refresh();
   }, [filterOptions]);
 
-  // Esc clears isolation first. Capture phase + stopImmediatePropagation so the
-  // graph-mode Escape handler (detail/overlay close) does not also fire on the
-  // same key while isolate is active. When not isolating, we do nothing and let
-  // that handler run.
+  // Esc clears isolation. Capture phase so isolation clears before the
+  // bubble-phase focus (`useFocusCamera`) and overlay (`useGraphModeKeyboard`)
+  // Escape handlers run — but it deliberately does NOT stop propagation: a
+  // single node click sets isolation, the focus chip AND the detail overlay
+  // together, so one Escape must clear all three (the pre-isolate one-press
+  // behavior), not force a second press. When not isolating, do nothing and
+  // let those handlers own Escape.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !isolateActiveRef.current) return;
-      e.stopImmediatePropagation();
-      e.preventDefault();
       isolateActiveRef.current = false;
       setIsolateActive(false);
       expandCollapse.clearIsolation();

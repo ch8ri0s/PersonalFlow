@@ -1064,9 +1064,9 @@ i18n.use(initReactI18next).init({
               cta: 'Import from LinkedIn',
             },
             tagLinked: {
-              title: 'No shared tags yet',
+              title: 'No tags to show',
               description:
-                'A tag appears here once at least two contacts share it.',
+                'A tag appears here once a contact is tagged with it.',
               cta: 'Tag your contacts',
             },
           },

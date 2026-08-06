@@ -13,7 +13,9 @@ import {
   attachCameraGestureCancellation,
   cancelCameraAnimation,
   createFocusCameraOperations,
+  scheduleResetView,
 } from '../../../../src/renderer/src/components/RelationshipGraph/sigmaFocusControls';
+import type { FocusCameraOperations } from '../../../../src/renderer/src/components/RelationshipGraph/sigmaFocusControls';
 import { MIN_FOCUS_RATIO } from '../../../../src/renderer/src/components/RelationshipGraph/focusCamera';
 
 interface DisplayEntry {
@@ -431,6 +433,56 @@ describe('createFocusCameraOperations — countHiddenSeedsByType (Story 61.5)', 
     ).countHiddenSeedsByType();
 
     expect(counts).toEqual({});
+  });
+});
+
+describe('scheduleResetView', () => {
+  /** Minimal Sigma stub exposing just the once/refresh surface this uses. */
+  function makeSchedulerRenderer() {
+    let afterRenderCb: (() => void) | undefined;
+    const once = vi.fn((event: string, cb: () => void) => {
+      if (event === 'afterRender') afterRenderCb = cb;
+    });
+    const refresh = vi.fn();
+    const renderer = { once, refresh } as unknown as Sigma;
+    return {
+      renderer,
+      once,
+      refresh,
+      fireAfterRender: () => afterRenderCb?.(),
+    };
+  }
+
+  it('registers an afterRender handler and refreshes, then resets on that frame', () => {
+    const resetView = vi.fn();
+    const focusOps = { resetView } as unknown as FocusCameraOperations;
+    const { renderer, once, refresh, fireAfterRender } =
+      makeSchedulerRenderer();
+
+    scheduleResetView(renderer, focusOps);
+
+    expect(once).toHaveBeenCalledWith('afterRender', expect.any(Function));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // resetView must not fire until the render actually lands.
+    expect(resetView).not.toHaveBeenCalled();
+
+    fireAfterRender();
+    expect(resetView).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a no-op — never throws — when the renderer is null', () => {
+    const resetView = vi.fn();
+    const focusOps = { resetView } as unknown as FocusCameraOperations;
+
+    expect(() => scheduleResetView(null, focusOps)).not.toThrow();
+    expect(resetView).not.toHaveBeenCalled();
+  });
+
+  it('tolerates null focusOps when the afterRender frame lands', () => {
+    const { renderer, fireAfterRender } = makeSchedulerRenderer();
+
+    scheduleResetView(renderer, null);
+    expect(() => fireAfterRender()).not.toThrow();
   });
 });
 

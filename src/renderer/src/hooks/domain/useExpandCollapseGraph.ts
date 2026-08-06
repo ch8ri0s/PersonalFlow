@@ -596,12 +596,16 @@ export function useExpandCollapseGraph({
    * `'out'`. Passing `null` clears the isolate overlay. */
   const isolateSelection = useCallback(
     (nodeId: string | null) => {
-      if (nodeId && graph.hasNode(nodeId)) {
-        markIsolate(graph, nodeId);
+      // Only a node that actually exists becomes the isolated selection; a null
+      // or unknown id clears the overlay. Sync the mirror with the id that was
+      // truly isolated — never a stale/unknown one the graph doesn't hold.
+      const isolatedId = nodeId && graph.hasNode(nodeId) ? nodeId : null;
+      if (isolatedId) {
+        markIsolate(graph, isolatedId);
       } else {
         clearIsolate(graph);
       }
-      syncMirror(nodeId);
+      syncMirror(isolatedId);
     },
     [graph, syncMirror]
   );

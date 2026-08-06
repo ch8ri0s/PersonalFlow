@@ -678,4 +678,31 @@ describe('click-to-isolate', () => {
       result.current.graph.getNodeAttribute(U('c2'), 'isolateState')
     ).toBeNull();
   });
+
+  it('isolateSelection with a non-existent id clears and reports no selection', async () => {
+    const seeds = [makeSeedNode('t1', 'Tag'), makeSeedNode('c1', 'Contact')];
+    mockGetGraphEdges.mockResolvedValue({
+      success: true,
+      data: [edgeRow(U('t1'), U('c1'), 'tagged_with')],
+    });
+
+    const { result } = renderHook(() =>
+      useExpandCollapseGraph({ seedNodes: seeds, viewMode: 'tagLinked' })
+    );
+    await waitFor(() =>
+      expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+    );
+
+    // A real isolate first, so there is a stale selection to overwrite.
+    act(() => result.current.isolateSelection(U('t1')));
+    expect(result.current.mirrorState.selectedNodeId).toBe(U('t1'));
+
+    // A node id not in the graph clears the overlay — the mirror must report
+    // `null`, not the id of a node that was never isolated.
+    act(() => result.current.isolateSelection('does-not-exist'));
+    expect(result.current.mirrorState.selectedNodeId).toBeNull();
+    expect(
+      result.current.graph.getNodeAttribute(U('t1'), 'isolateState')
+    ).toBeNull();
+  });
 });

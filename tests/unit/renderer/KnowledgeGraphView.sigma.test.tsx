@@ -693,16 +693,10 @@ describe('KnowledgeGraphView focus-driven camera (Story 61.3)', () => {
 
     mockCamera.animate.mockClear();
 
-    // A node click also isolates the neighborhood (click-to-isolate, Story
-    // 61.6f/Task 6). The first Escape clears isolation first and stops
-    // propagation, so the chip survives this press.
-    await act(async () => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    });
-    expect(screen.getByTestId('graph-focus-chip')).toBeDefined();
-
-    // With isolation now cleared, the second Escape falls through to the
-    // graph-mode handler and clears the chip.
+    // A node click also isolates the neighborhood (click-to-isolate). Because
+    // the isolate Escape handler no longer stops propagation, a SINGLE Escape
+    // clears isolation AND the focus chip together (the pre-isolate one-press
+    // behavior) — the bubble-phase focus handler runs on the same press.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
@@ -1281,7 +1275,7 @@ describe('click-to-isolate wiring', () => {
     expect(mockCamera.animate).toHaveBeenCalled();
   });
 
-  it('Esc clears isolation and stops propagation while isolated', async () => {
+  it('Esc while isolated clears isolation WITHOUT stopping propagation, so one press clears all', async () => {
     const { KnowledgeGraphView } =
       await import('../../../src/renderer/src/components/RelationshipGraph/KnowledgeGraphView');
     render(<KnowledgeGraphView />);
@@ -1296,8 +1290,14 @@ describe('click-to-isolate wiring', () => {
     await act(async () => {
       fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
     });
+    const graph = (
+      window as unknown as { __pfGraph?: import('graphology').MultiGraph }
+    ).__pfGraph;
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe('in');
 
-    // Press Escape; the capture listener should stop it propagating.
+    // A single Escape clears isolation and MUST NOT stop propagation, so the
+    // bubble-phase focus/overlay Escape handlers still fire on the same press
+    // (one Escape clears isolation + focus chip + detail overlay together).
     const evt = new KeyboardEvent('keydown', {
       key: 'Escape',
       cancelable: true,
@@ -1306,21 +1306,11 @@ describe('click-to-isolate wiring', () => {
     await act(async () => {
       window.dispatchEvent(evt);
     });
-    expect(stopSpy).toHaveBeenCalled();
-
-    // Press Escape again with isolate cleared → not stopped (falls through).
-    const evt2 = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      cancelable: true,
-    });
-    const stopSpy2 = vi.spyOn(evt2, 'stopImmediatePropagation');
-    await act(async () => {
-      window.dispatchEvent(evt2);
-    });
-    expect(stopSpy2).not.toHaveBeenCalled();
+    expect(stopSpy).not.toHaveBeenCalled();
+    expect(graph?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBeNull();
   });
 
-  it('a graph-identity change (re-seed) resets the stale isolate flag, so Esc falls through', async () => {
+  it('a graph-identity change (re-seed) clears the isolate state, so a stale isolation cannot linger', async () => {
     // Renders SigmaGraphCanvas directly (mirrors the layoutVersion auto-reset
     // describe above) so we can force a NEW graphology graph — via a fresh
     // `seedNodes` array reference — without depending on KnowledgeGraphView's
@@ -1344,7 +1334,7 @@ describe('click-to-isolate wiring', () => {
       )
     );
 
-    // Isolate the seed node.
+    // Isolate the seed node — the isolate hint proves `isolateActive` is set.
     await act(async () => {
       fireSigmaEvent('clickNode', { node: SEED_NODE_ID });
       const cb = mockSigmaOnce.mock.calls.find(
@@ -1359,10 +1349,11 @@ describe('click-to-isolate wiring', () => {
     expect(graphBefore?.getNodeAttribute(SEED_NODE_ID, 'isolateState')).toBe(
       'in'
     );
+    expect(screen.getByTestId('graph-isolate-hint')).toBeDefined();
 
     // Re-seed with a DIFFERENT node set (new array identity + new node id) —
-    // this is the "navigate to a different entity / mode" transition the
-    // finding describes. No pane-click happens in between.
+    // this is the "navigate to a different entity / mode" transition. No
+    // pane-click or Escape happens in between.
     const OTHER_SEED_NODES = [
       {
         id: '00000000-0000-0000-0000-000000000099',
@@ -1389,22 +1380,13 @@ describe('click-to-isolate wiring', () => {
     const graphAfter = (
       window as unknown as { __pfGraph?: import('graphology').MultiGraph }
     ).__pfGraph;
-    // Sanity: the graph identity really did change (new node set, no stale isolation).
+    // Sanity: the graph identity really did change (new node set).
     expect(graphAfter).not.toBe(graphBefore);
     expect(graphAfter?.hasNode(SEED_NODE_ID)).toBe(false);
 
-    // Esc should now fall through — the stale isolate flag must have been
-    // reset by the new-graph-identity effect, not swallowed by a leftover
-    // `true` from the isolation on the old, now-discarded graph.
-    const evt = new KeyboardEvent('keydown', {
-      key: 'Escape',
-      cancelable: true,
-    });
-    const stopSpy = vi.spyOn(evt, 'stopImmediatePropagation');
-    await act(async () => {
-      window.dispatchEvent(evt);
-    });
-    expect(stopSpy).not.toHaveBeenCalled();
+    // The new-graph-identity effect reset the isolate state — the hint is gone,
+    // so no stale isolation carries onto the fresh graph.
+    expect(screen.queryByTestId('graph-isolate-hint')).toBeNull();
   });
 
   it('shows an isolate hint while isolated and hides it after a background click', async () => {

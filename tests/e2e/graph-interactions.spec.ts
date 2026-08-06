@@ -514,4 +514,86 @@ test.describe('Graph view interactions @regression @graph', () => {
     await expect(graph.focusChip).toBeHidden({ timeout: 15_000 });
     await expect(graph.nodeDetailOverlay).toBeHidden();
   });
+
+  // ── Click-to-isolate: auto-hide the non-neighborhood ──────────────────────
+  //
+  // Isolate hides 'out' nodes through the Sigma nodeReducer (isolateState),
+  // NOT the graphology `hidden` attribute — so these assertions read the
+  // post-reducer render cache (`renderedNodeIds`/`isNodeRendered`), which is
+  // what the canvas actually paints. A graphology-attribute read would be
+  // blind to the whole feature.
+
+  test('click-to-isolate: clicking a node paints only its 1-hop neighborhood and shows the hint; background click restores', async () => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // Baseline: the former employer is on screen before we isolate.
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+
+    // Isolate the current employer. Its only 1-hop neighbour is Nora
+    // (works_at); the former employer is not adjacent to it and drops out.
+    await graph.clickNodeById(seed.currentCo);
+
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+
+    // isolateState overlay: node + neighbour 'in', everything else 'out'.
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBe('in');
+    expect(await graph.isolateStateOf(seed.contact)).toBe('in'); // Nora, 1-hop
+    expect(await graph.isolateStateOf(seed.formerCo)).toBe('out');
+
+    // The reducer paints ONLY the neighbourhood — the former employer is gone
+    // even though its graphology `hidden` was never touched.
+    await expect
+      .poll(() => graph.renderedNodeIds(), { timeout: 10_000 })
+      .toEqual(
+        [seed.currentCo, seed.contact].sort((a, b) => a.localeCompare(b))
+      );
+
+    // A background click clears isolation and restores the full view.
+    await graph.clickBackground();
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+  });
+
+  test('click-to-isolate: Escape clears the isolation and restores the full view', async ({
+    mainWindow,
+  }) => {
+    await graph.selectViewMode('workRelationships');
+    await graph.waitForSeedEdges(seed.formerCo);
+    await graph.waitForStableLayout();
+
+    // A node click sets isolation, the focus chip AND the detail overlay
+    // together.
+    await graph.clickNodeById(seed.currentCo);
+    await expect(graph.isolateHint).toBeVisible({ timeout: 10_000 });
+    await expect(graph.nodeDetailOverlay).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(false);
+
+    // ONE Escape clears all three — isolation, chip and overlay — not just
+    // isolation (the isolate Esc handler must not stop propagation).
+    await mainWindow.keyboard.press('Escape');
+
+    await expect(graph.isolateHint).toBeHidden({ timeout: 10_000 });
+    await expect(graph.focusChip).toBeHidden({ timeout: 10_000 });
+    await expect(graph.nodeDetailOverlay).toBeHidden({ timeout: 10_000 });
+    await expect.poll(() => graph.isolateStateOf(seed.currentCo)).toBeNull();
+    await expect.poll(() => graph.isNodeRendered(seed.formerCo)).toBe(true);
+  });
+
+  // ── Declutter threshold relaxed 2 → 1 ─────────────────────────────────────
+
+  test('tag view: a single-contact tag still renders (declutter threshold relaxed to 1)', async () => {
+    await graph.selectGraphNodeMode('tagLinked');
+    // Both tags must appear — Nexus-Lead has exactly ONE tagged contact
+    // (Milo). The old policy pruned any tag with fewer than two distinct
+    // contacts, so this wait would have timed out under threshold 2.
+    await graph.waitForVisibleTypeCount('Tag', 2);
+    await graph.waitForNodeVisible(seed.contact);
+    await graph.waitForStableLayout();
+
+    expect(await graph.isNodeRendered(seed.tagLead)).toBe(true);
+    expect((await graph.getNodeAttrs(seed.tagLead))?.hidden).toBeFalsy();
+  });
 });

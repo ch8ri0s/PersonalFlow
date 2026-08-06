@@ -48,8 +48,8 @@ function addEdge(
 // ── applyMinConnectionsFilter (Story 61.5: per-mode declutter policy) ─────────
 //
 // Story 61.5 replaced the configurable `minConnections` scalar with a fixed
-// per-mode policy (`graphDeclutterPolicy.ts`): Tag-mode hubs always need >= 2
-// distinct contacts, Company-mode hubs are never pruned. The signature also
+// per-mode policy (`graphDeclutterPolicy.ts`): Tag-mode hubs need >= 1 distinct
+// contact (relaxed from 2), Company-mode hubs are never pruned. The signature also
 // changed shape — the 3rd positional arg is now `mode: GraphNodeMode`, and the
 // 4th is `isFocusedNetwork` (an early-return bypass), not the old `isTagMode`.
 

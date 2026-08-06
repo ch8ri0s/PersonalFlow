@@ -280,6 +280,61 @@ describe('useExpandCollapseGraph', () => {
         true
       );
     });
+
+    it('keeps the declutter summary keyed to the SEEDED mode when viewMode flips before the re-seed', async () => {
+      // Regression: on a Company→Tag switch, `viewMode` flips synchronously but
+      // the graph re-seeds a few commits later. A `syncMirror` in that window
+      // must NOT stamp the still-mounted Company graph's survivor tally as
+      // `tagLinked` — that publishes `{ mode: 'tagLinked', hubSurvivorCount: 0 }`
+      // (a Company graph has no Tag hubs) and latches the tag view's empty state
+      // before the real Tag graph ever mounts.
+      const seeds = [
+        makeSeedNode('c1', 'Contact'),
+        makeSeedNode('co1', 'Company'),
+      ];
+      mockGetGraphEdges.mockResolvedValue({
+        success: true,
+        data: [edgeRow(U('c1'), U('co1'), 'works_at')],
+      });
+
+      const { result, rerender } = renderHook(
+        (props: Parameters<typeof useExpandCollapseGraph>[0]) =>
+          useExpandCollapseGraph(props),
+        {
+          initialProps: {
+            seedNodes: seeds,
+            viewMode: 'workRelationships',
+          } as Parameters<typeof useExpandCollapseGraph>[0],
+        }
+      );
+
+      await waitFor(() =>
+        expect(result.current.mirrorState.seedEdgesLoaded).toBe(true)
+      );
+      // Company mode declutter'd this graph → summary keyed to workRelationships.
+      expect(result.current.mirrorState.declutter?.mode).toBe(
+        'workRelationships'
+      );
+
+      // `viewMode` flips to tagLinked but the SAME (Company) seedNodes stay
+      // mounted — the re-seed lag.
+      await act(async () => {
+        rerender({ seedNodes: seeds, viewMode: 'tagLinked' as const });
+      });
+
+      // Force a syncMirror while the Company graph is still mounted under the
+      // new viewMode.
+      act(() => {
+        result.current.selectNode(null);
+      });
+
+      // The summary stays keyed to the mode the graph was SEEDED under, so the
+      // empty-state consumer discards it as stale (mode mismatch) rather than
+      // reading 0 Tag hubs and blanking the canvas.
+      expect(result.current.mirrorState.declutter?.mode).toBe(
+        'workRelationships'
+      );
+    });
   });
 });
 

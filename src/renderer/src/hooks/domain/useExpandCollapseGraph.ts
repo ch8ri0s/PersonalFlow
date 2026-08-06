@@ -222,6 +222,14 @@ export function useExpandCollapseGraph({
   /** Has the declutter policy run at least once on this graph? Before that the
    * survivor tally is "not measured", not "everything survived". */
   const declutterRanRef = useRef(false);
+  /** The mode `graph` was actually seeded (and declutter'd) under. A mode switch
+   * changes `graphNodeMode` immediately but re-seeds asynchronously, so for a
+   * few commits the two disagree. The declutter survivor tally and its mode
+   * stamp MUST be read against this, not the live `graphNodeModeRef`: otherwise
+   * `syncMirror` counts (say) Tag survivors on a still-mounted Company graph,
+   * publishes a bogus `{mode: 'tagLinked', hubSurvivorCount: 0}` summary, and
+   * the empty-state latches before the real Tag graph ever mounts. */
+  const seededModeRef = useRef<GraphNodeMode | null>(null);
   const prevGraphRef = useRef<MultiGraph | null>(null);
   if (prevGraphRef.current !== graph) {
     // Synchronous reset during render — before any effects run.
@@ -229,6 +237,7 @@ export function useExpandCollapseGraph({
     seedEdgesLoadedRef.current = false;
     seedEdgesCompleteRef.current = true;
     declutterRanRef.current = false;
+    seededModeRef.current = null;
   }
 
   /** Explicit focused-network flag, mirrored for the async layout callbacks. */
@@ -289,11 +298,17 @@ export function useExpandCollapseGraph({
       const activeFilter = filterOptionsRef.current?.filterByRelationType;
       const showOnlyCurrentEmployment =
         filterOptionsRef.current?.showOnlyCurrentEmployment;
-      const mode = graphNodeModeRef.current;
+      // The declutter summary describes the graph that was actually declutter'd,
+      // so it is keyed to the mode that graph was SEEDED under — never the live
+      // `graphNodeModeRef`, which flips on a mode switch a few commits before
+      // the graph re-seeds. `declutterRanRef` is only true once a seed populate
+      // has run, which also sets `seededModeRef`, so the `??` fallback is just
+      // belt-and-suspenders for the mount window where both are still unset.
+      const declutterMode = seededModeRef.current ?? graphNodeModeRef.current;
       const declutter: DeclutterMirrorSummary | null = declutterRanRef.current
         ? {
-            mode,
-            ...summarizeDeclutterSurvivors(graph, mode),
+            mode: declutterMode,
+            ...summarizeDeclutterSurvivors(graph, declutterMode),
             edgesComplete: seedEdgesCompleteRef.current,
             isFocusedNetwork: isFocusedNetworkRef.current,
           }
@@ -353,10 +368,6 @@ export function useExpandCollapseGraph({
   const resolvedCacheable = layoutCacheEnabled ?? viewMode !== undefined;
   const cacheableRef = useRef(resolvedCacheable);
   cacheableRef.current = resolvedCacheable;
-  /** The mode `graph` was actually seeded under. A mode switch changes
-   * `graphNodeMode` immediately but re-seeds asynchronously, so for a few
-   * commits the two disagree — see the guard in the re-apply effect. */
-  const seededModeRef = useRef<GraphNodeMode | null>(null);
   /** Seed-signature INPUTS of the current graph (id-set + merged edge count).
    * `reset-to-seed` re-derives the cache key from these rather than reading a
    * stored string, so the key always reflects the ref's CURRENT contents —

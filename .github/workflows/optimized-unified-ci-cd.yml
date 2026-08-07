@@ -57,7 +57,12 @@ jobs:
           fi
 
           CHANGED=$(git diff --name-only "$BASE"..."${{ github.sha }}" 2>/dev/null || echo "")
-          echo "src=$(echo "$CHANGED" | grep -cE '^src/.*\.(ts|tsx|js|jsx)$' || true)" >> $GITHUB_OUTPUT
+          # ANY file under src/ counts as a source change — not just .ts/.tsx.
+          # .json (i18n locales live at src/renderer/src/i18n/locales/), .css,
+          # .sql, assets etc. all ship in the bundle and previously matched
+          # nothing, so a locale-only or css-only PR ran NO tests at all.
+          # Workflow definition changes must also run the pipeline they define.
+          echo "src=$(echo "$CHANGED" | grep -cE '^src/|^\.github/workflows/' || true)" >> $GITHUB_OUTPUT
           echo "tests=$(echo "$CHANGED" | grep -cE '\.(test|spec)\.(ts|tsx)$' || true)" >> $GITHUB_OUTPUT
           echo "config=$(echo "$CHANGED" | grep -cE 'package\.json|tsconfig|vite\.config|electron\.vite' || true)" >> $GITHUB_OUTPUT
           # Extension + e2e-suite changes don't match ^src/ but must run e2e —
@@ -490,6 +495,13 @@ jobs:
           path: ~/Library/Caches/ms-playwright
           key: pw-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install chromium
+      # Typecheck BOTH Playwright suites (tests/e2e + tests/e2e-extension)
+      # here rather than in the shard matrix: this job runs exactly once per
+      # PR whenever e2e is triggered, so spec type errors gate merges (via the
+      # `e2e` aggregator check) without paying the cost 3x across shards.
+      - name: TypeScript (e2e specs)
+        run: npm run typecheck:e2e
+
       # Node-ABI natives are already in place (no `native-cache-manager ensure`
       # switch). register-electron-stub remaps the `electron` import so the
       # server harness runs under plain Node.

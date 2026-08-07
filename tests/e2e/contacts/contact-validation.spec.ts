@@ -7,20 +7,23 @@
  * empty last name) were removed from here — they exercised the same
  * validateField()/validateContactForm() rules from contactValidation.ts
  * that a real Electron launch adds nothing to verify. Equivalent
- * coverage (including the previously-untested unicode-rejection and
- * maxLength/pattern behavior) now lives in
- * tests/unit/utils/contactValidation.test.ts.
+ * coverage (including empty-first-name rejection) lives in
+ * tests/unit/utils/contactValidation.test.ts, and the e2e path of a
+ * validation error blocking submission is covered by
+ * contact-create.spec.ts ("should show validation for empty required
+ * fields").
  *
- * What stays here are the two cases that need the real app: a
- * validation error actually blocking submission end-to-end (required
- * first name), and duplicate-email handling, which round-trips through
- * the live backend duplicate-detection service and cannot be exercised
- * by a component/unit test.
+ * What stays here is duplicate-email handling, which round-trips
+ * through the live backend duplicate-detection service (hash-based
+ * exact-email match in ContactCreationWorkflow via the check_only
+ * phase of contact:streamlined:create) and cannot be exercised by a
+ * component/unit test.
  *
  * @tags @regression @contact @validation
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage } from '../pages';
+import { submitMultiStepModal } from '../helpers';
 
 const ERROR_IGNORE_PATTERNS = [
   /DevTools/,
@@ -34,104 +37,83 @@ test.describe('Contact Validation @regression @contact', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should reject empty first name', async ({ mainWindow }) => {
-    const contactsPage = new ContactsListPage(mainWindow);
-    await contactsPage.navigate();
-    await contactsPage.assertLoaded();
-
-    await contactsPage.clickCreateContact();
-    const modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
-    await expect(modal).toBeVisible();
-
-    const lastNameInput = modal.locator('#lastName').first();
-    await lastNameInput.fill('OnlyLastName');
-
-    // Submit without first name
-    const submitButton = modal
-      .locator('button[type="submit"], button:has-text("Create")')
-      .first();
-    await submitButton.click();
-    await mainWindow.waitForTimeout(500);
-
-    // Modal should stay open with validation error
-    await expect(modal).toBeVisible();
-
-    await mainWindow.keyboard.press('Escape');
-  });
-
-  test('should handle duplicate email gracefully', async ({ mainWindow }) => {
+  // PRODUCT BUG (found 2026-08-07 by de-BS-ing this test): "Create Anyway"
+  // in the duplicate-warning dialog NEVER works for a contact with an email.
+  // Root cause (code-confirmed): useStreamlinedWorkflow.createContact
+  // transforms the form's camelCase emails ({value}) to the backend shape
+  // ({address}) before the check_only submit, but handleMergeSkip resubmits
+  // the RAW formData untransformed, so the backend Zod schema rejects it —
+  // "streamlined_data.emails.0.address: Invalid email" — the dialog stays
+  // open and the contact is never created. The dialog-open + duplicate-name
+  // assertions below pass today; the Create-Anyway branch pins the fix.
+  // Un-fixme when handleMergeSkip applies the same transform.
+  test.fixme('duplicate email surfaces the merge dialog and Create Anyway creates both contacts', async ({
+    mainWindow,
+  }) => {
     const contactsPage = new ContactsListPage(mainWindow);
     await contactsPage.navigate();
     await contactsPage.assertLoaded();
 
     const timestamp = Date.now().toString().slice(-6);
     const sharedEmail = `dupcheck${timestamp}@example.com`;
+    const firstContactFirstName = `DupEmailA${timestamp}`;
+    const secondContactFirstName = `DupEmailB${timestamp}`;
 
-    // Create first contact with email
+    // Create first contact with the email
     await contactsPage.clickCreateContact();
     const modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
     await expect(modal).toBeVisible();
 
-    const firstNameInput = modal.locator('#firstName').first();
-    const lastNameInput = modal.locator('#lastName').first();
-    await firstNameInput.fill(`DupEmailA${timestamp}`);
-    await lastNameInput.fill('First');
+    await modal.locator('#firstName').first().fill(firstContactFirstName);
+    await modal.locator('#lastName').first().fill('First');
 
     const emailInput = modal.locator('input[placeholder*="email" i]').first();
-    if (await emailInput.isVisible()) {
-      await emailInput.fill(sharedEmail);
-    }
+    await expect(emailInput).toBeVisible();
+    await emailInput.fill(sharedEmail);
 
-    // Complete creation
-    for (let step = 0; step < 5; step++) {
-      const isModalVisible = await modal.isVisible().catch(() => false);
-      if (!isModalVisible) break;
-      const actionBtn = modal
-        .locator(
-          'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")'
-        )
-        .first();
-      const isBtnVisible = await actionBtn.isVisible().catch(() => false);
-      if (isBtnVisible) {
-        await actionBtn.click();
-        await mainWindow.waitForTimeout(1000);
-      } else {
-        break;
-      }
-    }
-    await expect(modal).not.toBeVisible({ timeout: 15000 });
+    await submitMultiStepModal(mainWindow, modal);
 
-    // Create second contact with same email
+    // Create second contact with the same email
     await contactsPage.clickCreateContact();
     const modal2 = mainWindow.locator('[data-testid="contact-modal-dialog"]');
     await expect(modal2).toBeVisible();
 
-    const firstNameInput2 = modal2.locator('#firstName').first();
-    const lastNameInput2 = modal2.locator('#lastName').first();
-    await firstNameInput2.fill(`DupEmailB${timestamp}`);
-    await lastNameInput2.fill('Second');
+    await modal2.locator('#firstName').first().fill(secondContactFirstName);
+    await modal2.locator('#lastName').first().fill('Second');
 
     const emailInput2 = modal2.locator('input[placeholder*="email" i]').first();
-    if (await emailInput2.isVisible()) {
-      await emailInput2.fill(sharedEmail);
-    }
+    await expect(emailInput2).toBeVisible();
+    await emailInput2.fill(sharedEmail);
 
-    // Try to submit — should either create the contact or show a duplicate warning
-    const submitBtn = modal2
+    await modal2
       .locator(
-        'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")'
+        'button[type="submit"], button:has-text("Create Contact"), button:has-text("Create")'
       )
-      .first();
-    await submitBtn.click();
-    await mainWindow.waitForTimeout(2000);
+      .first()
+      .click();
 
-    // App should handle this gracefully (no crash)
-    const root = mainWindow.locator('#root:not(:empty)');
-    await expect(root).toBeVisible();
+    // Deterministic product behavior: the exact-email hash match makes the
+    // check_only phase of contact:streamlined:create return
+    // requiresConfirmation + duplicates, and the renderer opens the
+    // StreamlinedMergeDialog ("Merge Contacts") listing the first contact.
+    const mergeDialog = mainWindow
+      .locator('[role="dialog"]')
+      .filter({ hasText: 'Merge Contacts' });
+    await expect(mergeDialog).toBeVisible({ timeout: 10000 });
+    await expect(mergeDialog).toContainText(firstContactFirstName);
 
-    // Cleanup: close modal if still open (duplicate warning may keep it open)
-    if (await modal2.isVisible()) {
-      await mainWindow.keyboard.press('Escape');
-    }
+    // Pin the "Create Anyway" branch: the second contact is created
+    // despite the duplicate warning, and both contacts end up in the list.
+    await mergeDialog.locator('button:has-text("Create Anyway")').click();
+
+    await expect(mergeDialog).not.toBeVisible({ timeout: 15000 });
+    await expect(modal2).not.toBeVisible({ timeout: 15000 });
+
+    await expect(
+      contactsPage.getRow(`${firstContactFirstName} First`)
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      contactsPage.getRow(`${secondContactFirstName} Second`)
+    ).toBeVisible({ timeout: 10000 });
   });
 });

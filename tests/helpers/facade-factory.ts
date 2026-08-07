@@ -58,7 +58,9 @@ import type { IVectorRepository } from '../../src/repositories/interfaces/IVecto
  * exercise the services' own SQL, not the trigger machinery (covered by
  * tests/integration/ContactListCache.test.ts against the real migration).
  */
-export function ensureMigratedContactListCacheTable(db: Database): void {
+export function ensureMigratedContactListCacheTable(
+  db: Database.Database
+): void {
   const sql = `
     CREATE TABLE IF NOT EXISTS contact_list_cache (
       id TEXT PRIMARY KEY,
@@ -97,7 +99,7 @@ export function ensureMigratedContactListCacheTable(db: Database): void {
  * Create a minimal DatabaseService wrapper for better-sqlite3 Database
  * This provides the structure that BaseService expects (db.db property)
  */
-export function createDatabaseWrapper(db: Database): any {
+export function createDatabaseWrapper(db: Database.Database): any {
   ensureMigratedContactListCacheTable(db);
   return {
     db: db, // The raw better-sqlite3 instance
@@ -145,7 +147,9 @@ export function createDatabaseWrapper(db: Database): any {
  * @param db - The better-sqlite3 Database instance
  * @returns A DatabaseService-compatible wrapper with nested transaction support
  */
-export function createTransactionEnabledDatabaseWrapper(db: Database): any {
+export function createTransactionEnabledDatabaseWrapper(
+  db: Database.Database
+): any {
   ensureMigratedContactListCacheTable(db);
   let transactionDepth = 0;
   const savepoints: string[] = [];
@@ -221,7 +225,9 @@ export function createTransactionEnabledDatabaseWrapper(db: Database): any {
 /**
  * Create EntityServiceFacade with all specialized services
  */
-export function createEntityServiceFacade(db: Database): EntityServiceFacade {
+export function createEntityServiceFacade(
+  db: Database.Database
+): EntityServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
   const transactionManager = new TransactionManager(dbWrapper);
 
@@ -277,7 +283,7 @@ export function createEntityServiceFacade(db: Database): EntityServiceFacade {
  * Create RelationshipServiceFacade with all specialized services
  */
 export function createRelationshipServiceFacade(
-  db: Database
+  db: Database.Database
 ): RelationshipServiceFacade {
   const dbWrapper = createDatabaseWrapper(db);
 
@@ -294,7 +300,7 @@ export function createRelationshipServiceFacade(
  * tests.
  */
 export function createSearchServiceFacade(
-  db: Database,
+  db: Database.Database,
   transformersService?: TransformersService,
   vectorRepository?: IVectorRepository
 ): SearchServiceFacade {
@@ -313,7 +319,7 @@ export function createSearchServiceFacade(
  * Create IntelligenceServiceFacade with all specialized services
  */
 export function createIntelligenceServiceFacade(
-  db: Database,
+  db: Database.Database,
   entityService: EntityServiceFacade,
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade,
@@ -349,7 +355,7 @@ export function createIntelligenceServiceFacade(
  * Create ContactWorkflowService with all required dependencies
  */
 export function createContactWorkflowService(
-  db: Database,
+  db: Database.Database,
   entityService: EntityServiceFacade,
   relationshipService: RelationshipServiceFacade,
   searchService: SearchServiceFacade
@@ -385,7 +391,7 @@ export function createContactWorkflowService(
  * Create all facades for comprehensive integration testing
  */
 export function createAllFacades(
-  db: Database,
+  db: Database.Database,
   aiProvider?: AIProviderManager,
   htmlParserService?: HTMLParserService,
   validatorService?: StructuredOutputValidator

@@ -9,79 +9,94 @@
 import { expect, test, FIXTURE_URLS } from './fixtures/extension.fixture';
 
 /**
- * Drive the full "capture profile" flow from the service worker:
+ * Run the extraction half of the capture flow from the service worker:
  *   1. Inject extractor.js into the fixture tab
  *   2. Read the extraction result
- *   3. Send the contact to the local server via api-client.sendContact
  *
- * This exercises voyager-interceptor.js (MAIN world), extractor.js (ISOLATED
- * world), and api-client.js end-to-end without depending on the popup UI.
+ * This exercises voyager-interceptor.js (MAIN world) and extractor.js
+ * (ISOLATED world) without touching the server.
+ */
+async function extractProfile(
+  serviceWorker: import('@playwright/test').Worker,
+  tabId: number
+): Promise<any> {
+  return serviceWorker.evaluate(async (tabId: number) => {
+    const chromeApi = (globalThis as any).chrome;
+
+    // Step 1: inject extractor
+    await chromeApi.scripting.executeScript({
+      target: { tabId },
+      files: ['content/extractor.js'],
+    });
+
+    // Step 2: poll for result
+    const readResults = await chromeApi.scripting.executeScript({
+      target: { tabId },
+      func: () =>
+        new Promise((resolve) => {
+          const maxWait = 6000;
+          const interval = 200;
+          let elapsed = 0;
+          const w = window as any;
+          const check = () => {
+            if (w.__personalflow_extraction_result !== undefined) {
+              const r = w.__personalflow_extraction_result;
+              delete w.__personalflow_extraction_result;
+              resolve(r);
+            } else if (elapsed >= maxWait) {
+              resolve({
+                type: 'error',
+                data: null,
+                error: 'Extraction timed out',
+              });
+            } else {
+              elapsed += interval;
+              setTimeout(check, interval);
+            }
+          };
+          check();
+        }),
+    });
+
+    return (
+      readResults[0]?.result ?? {
+        type: 'error',
+        data: null,
+        error: 'no result',
+      }
+    );
+  }, tabId);
+}
+
+/**
+ * Drive the full "capture profile" flow from the service worker:
+ * `extractProfile` above, then send the contact to the local server via
+ * api-client.sendContact — end-to-end without depending on the popup UI.
  */
 async function captureAndSend(
   serviceWorker: import('@playwright/test').Worker,
   tabId: number,
   duplicateHandling: 'check' | 'create_anyway' | 'skip' = 'check'
 ): Promise<{ extraction: any; sendResult: any }> {
-  return serviceWorker.evaluate(
+  const extraction = await extractProfile(serviceWorker, tabId);
+  if (extraction.type !== 'profile' || !extraction.data) {
+    return { extraction, sendResult: null };
+  }
+
+  // Send via api-client (exposed on globalThis by the test build).
+  // Mirror popup.readFormData() — drop empty-string fields so the server's
+  // Zod url()/email() validators don't reject optional-but-empty values.
+  const sendResult = await serviceWorker.evaluate(
     async ({
-      tabId,
+      data,
       duplicateHandling,
     }: {
-      tabId: number;
+      data: Record<string, any>;
       duplicateHandling: string;
     }) => {
-      const chromeApi = (globalThis as any).chrome;
-
-      // Step 1: inject extractor
-      await chromeApi.scripting.executeScript({
-        target: { tabId },
-        files: ['content/extractor.js'],
-      });
-
-      // Step 2: poll for result
-      const readResults = await chromeApi.scripting.executeScript({
-        target: { tabId },
-        func: () =>
-          new Promise((resolve) => {
-            const maxWait = 6000;
-            const interval = 200;
-            let elapsed = 0;
-            const w = window as any;
-            const check = () => {
-              if (w.__personalflow_extraction_result !== undefined) {
-                const r = w.__personalflow_extraction_result;
-                delete w.__personalflow_extraction_result;
-                resolve(r);
-              } else if (elapsed >= maxWait) {
-                resolve({
-                  type: 'error',
-                  data: null,
-                  error: 'Extraction timed out',
-                });
-              } else {
-                elapsed += interval;
-                setTimeout(check, interval);
-              }
-            };
-            check();
-          }),
-      });
-
-      const extraction = readResults[0]?.result ?? {
-        type: 'error',
-        data: null,
-        error: 'no result',
-      };
-      if (extraction.type !== 'profile' || !extraction.data) {
-        return { extraction, sendResult: null };
-      }
-
-      // Step 3: send via api-client (exposed on globalThis by the test build).
-      // Mirror popup.readFormData() — drop empty-string fields so the server's
-      // Zod url()/email() validators don't reject optional-but-empty values.
       const testApi = (globalThis as any).__pfTest;
       const payload: Record<string, any> = {};
-      for (const [k, v] of Object.entries(extraction.data)) {
+      for (const [k, v] of Object.entries(data)) {
         if (v !== '' && v !== null && v !== undefined) payload[k] = v;
       }
       if (payload.email) {
@@ -92,11 +107,11 @@ async function captureAndSend(
         payload.phones = [payload.phone];
         delete payload.phone;
       }
-      const sendResult = await testApi.sendContact(payload, duplicateHandling);
-      return { extraction, sendResult };
+      return testApi.sendContact(payload, duplicateHandling);
     },
-    { tabId, duplicateHandling }
+    { data: extraction.data, duplicateHandling }
   );
+  return { extraction, sendResult };
 }
 
 test.describe('LinkedIn extension contract e2e', () => {
@@ -185,13 +200,26 @@ test.describe('LinkedIn extension contract e2e', () => {
     const second = await captureAndSend(serviceWorker, tabId2, 'check');
 
     expect(second.sendResult?.success).toBe(true);
-    // The extension ↔ server contract here is that the server reports a
-    // duplicate on the second capture. What the KG does internally (auto-merge
-    // vs. mark duplicate and keep both) is covered by KG-level tests.
-    const reportedDuplicate =
-      (second.sendResult?.data?.duplicates_found?.length ?? 0) > 0 ||
-      second.sendResult?.data?.was_merged === true;
-    expect(reportedDuplicate).toBe(true);
+    // Deterministic contract for a 'check' capture of a known person from a
+    // DIFFERENT profile URL: the linkedin_url lookup misses (different slug),
+    // routeSingleCapture then runs the dedup DRY-RUN, which finds the
+    // existing "Ada Lovelace" by name and short-circuits as 'checked' —
+    // nothing persisted. A 'check' capture can never auto-merge (the route
+    // never sets auto_merge — see src/plugins/linkedin/server/
+    // linkedinImportRouting.ts), so `was_merged` must not be true and the
+    // match must surface in `duplicates_found`.
+    expect(second.sendResult?.data?.is_new).toBe(false);
+    expect(second.sendResult?.data?.was_merged).not.toBe(true);
+    expect(
+      second.sendResult?.data?.duplicates_found?.length ?? 0
+    ).toBeGreaterThan(0);
+
+    // And the dry-run really persisted nothing: still exactly one Ada.
+    const matches = await harness.env.searchService.searchByName(
+      'Ada Lovelace',
+      'Contact'
+    );
+    expect(matches.data?.length ?? 0).toBe(1);
   });
 
   test('queues contacts when server is down and syncs when it returns', async ({
@@ -327,12 +355,26 @@ test.describe('LinkedIn extension contract e2e', () => {
     expect(first.sendResult?.data?.is_new).toBe(true);
     await page1.close();
 
-    // --- Step 2: re-capture and look up by name ---
+    // --- Step 2: re-capture (real extraction) and look up by name ---
     const page2 = await extensionContext.newPage();
     await page2.goto(FIXTURE_URLS.primary);
+    const tabId2 = await serviceWorker.evaluate(async (url: string) => {
+      const chromeApi = (globalThis as any).chrome;
+      const tabs = await chromeApi.tabs.query({});
+      const match = tabs.find((t: any) => (t.url ?? '').startsWith(url));
+      return match?.id ?? -1;
+    }, FIXTURE_URLS.primary);
+    expect(tabId2).toBeGreaterThan(0);
     await page2.waitForFunction(
       () => (window as any).__pf_fixture_voyager_fired === true
     );
+    const recapture = await extractProfile(serviceWorker, tabId2);
+    expect(recapture.type).toBe('profile');
+    expect(recapture.data.first_name).toBe('Ada');
+    // Deterministic: the fixture's only job-title source is the headline
+    // "Principal Software Engineer at Analytical Engines Inc." (no voyager
+    // jobTitle, no experience entry), split on " at " by the shared extractor.
+    expect(recapture.data.job_title).toBe('Principal Software Engineer');
 
     const lookup = await serviceWorker.evaluate(async () => {
       const api = (globalThis as any).__pfTest;
@@ -342,18 +384,32 @@ test.describe('LinkedIn extension contract e2e', () => {
     expect(lookup.contact?.id).toBeTruthy();
     const contactId = lookup.contact.id;
 
-    // --- Step 3: update with a mutated job_title ---
+    // --- Step 3: update driven by the re-extraction result ---
+    // The payload is what the extension actually extracted on re-capture,
+    // with job_title mutated the way a user edits the popup form before
+    // saving — deriving the mutation from the extracted title keeps the
+    // final assertion distinguishable from the value stored at first
+    // capture (which came from the same fixture).
+    const mutatedTitle = `${recapture.data.job_title} (promoted)`;
     const updated = await serviceWorker.evaluate(
-      async ({ id }: { id: string }) => {
+      async ({
+        id,
+        data,
+        jobTitle,
+      }: {
+        id: string;
+        data: Record<string, any>;
+        jobTitle: string;
+      }) => {
         const api = (globalThis as any).__pfTest;
         return api.updateContact(id, {
-          first_name: 'Ada',
-          last_name: 'Lovelace',
-          job_title: 'Chief Analytical Officer',
-          company: 'Analytical Engines Inc.',
+          first_name: data.first_name,
+          last_name: data.last_name,
+          job_title: jobTitle,
+          company: data.company,
         });
       },
-      { id: contactId }
+      { id: contactId, data: recapture.data, jobTitle: mutatedTitle }
     );
     expect(updated.success).toBe(true);
 
@@ -368,6 +424,6 @@ test.describe('LinkedIn extension contract e2e', () => {
       typeof contact.properties === 'string'
         ? JSON.parse(contact.properties)
         : contact.properties;
-    expect(props?.job_title).toBe('Chief Analytical Officer');
+    expect(props?.job_title).toBe(mutatedTitle);
   });
 });

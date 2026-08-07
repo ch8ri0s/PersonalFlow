@@ -90,13 +90,13 @@ async function navigateToGraphMode(page: Page): Promise<void> {
   await page
     .locator('[data-testid="graph-mode-canvas"]')
     .waitFor({ timeout: 15000 });
-  // Wait for the seed nodes to ARRIVE before touching the min-connections
-  // filter: mirrorState.seedEdgesLoaded starts false on every graph
-  // instance, and the sidebar filter effect is a no-op until it flips — a
-  // click that lands too early is silently swallowed. (The pre-rewrite
-  // fixed 5s sleep happened to cover both the seed load and the late
-  // filter re-application; polling for a fixed visible-node count instead
-  // deadlocked on CI whenever the early click was swallowed.)
+  // Wait for the seed population pass to COMPLETE before touching the
+  // min-connections filter: mirrorState.seedEdgesLoaded starts false on
+  // every graph instance, and the sidebar filter effect is a no-op until
+  // it flips — a click that lands too early is silently swallowed.
+  // waitForSeedNodes polls for the markBridges() completion stamp, which
+  // runs strictly after the seed nodes AND edges are in, so the click
+  // below always lands after the filter effect is live.
   await waitForSeedNodes(page);
   // Show all seed nodes regardless of connection count — the click now
   // lands after the filter effect is live.
@@ -104,7 +104,13 @@ async function navigateToGraphMode(page: Page): Promise<void> {
   await waitForStableLayout(page);
 }
 
-/** Poll until the graphology graph exists and has received its seed nodes. */
+/** Poll until the seed population pass finished for the current graph.
+ * The pass ends with markBridges(), which stamps a boolean `isBridge` on
+ * EVERY node (src/renderer/src/hooks/domain/useExpandCollapseGraph.helpers.ts)
+ * — so "nodes exist AND all of them carry the stamp" is a reliable
+ * completion marker, unlike a bare order>0 check that fires between node
+ * arrival and the seed-edge/bridge processing. Same signal as
+ * GraphModePage.waitForSeedEdges, minus the need for a known node id. */
 async function waitForSeedNodes(page: Page): Promise<void> {
   await expect
     .poll(
@@ -112,11 +118,17 @@ async function waitForSeedNodes(page: Page): Promise<void> {
         page.evaluate(() => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const g = (window as any).__pfGraph;
-          return g && typeof g.order === 'number' ? g.order : 0;
+          if (!g || typeof g.order !== 'number' || g.order === 0) return false;
+          let allStamped = true;
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          g.forEachNode((_id: string, a: any) => {
+            if (typeof a.isBridge !== 'boolean') allStamped = false;
+          });
+          return allStamped;
         }),
       { timeout: 15000, intervals: [100, 250, 500] }
     )
-    .toBeGreaterThan(0);
+    .toBe(true);
 }
 
 /**
@@ -366,17 +378,28 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
   test('switching from TAGS back to ALL preserves node count', async ({
     mainWindow,
   }) => {
-    await switchToFilterMode(mainWindow, 'tags');
+    // Capture the ALL-mode visible count FIRST so the round-trip can be
+    // asserted as an exact restore, not a >= that would also pass if the
+    // return to ALL dropped nodes.
+    await switchToFilterMode(mainWindow, 'all');
+    const initialAllCount = (await getNodePositions(mainWindow)).filter(
+      (n) => !n.hidden
+    ).length;
+    expect(initialAllCount).toBeGreaterThan(0);
 
-    const tagNodes = await getNodePositions(mainWindow);
-    const tagVisibleCount = tagNodes.filter((n) => !n.hidden).length;
+    await switchToFilterMode(mainWindow, 'tags');
+    const tagVisibleCount = (await getNodePositions(mainWindow)).filter(
+      (n) => !n.hidden
+    ).length;
+    // Tag mode hides companies (and the untagged contact), so it must show
+    // strictly fewer nodes than ALL mode with this seed data.
+    expect(tagVisibleCount).toBeLessThan(initialAllCount);
 
     await switchToFilterMode(mainWindow, 'all');
-
-    const allNodes = await getNodePositions(mainWindow);
-    const allVisibleCount = allNodes.filter((n) => !n.hidden).length;
-
-    expect(allVisibleCount).toBeGreaterThanOrEqual(tagVisibleCount);
+    const restoredAllCount = (await getNodePositions(mainWindow)).filter(
+      (n) => !n.hidden
+    ).length;
+    expect(restoredAllCount).toBe(initialAllCount);
   });
 
   // NOTE: the former pixel-snapshot tests here matched a `.sigma-container`

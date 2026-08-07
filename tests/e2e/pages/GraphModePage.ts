@@ -161,7 +161,42 @@ export class GraphModePage extends BasePage {
         { timeout: 30_000, intervals: [500] }
       )
       .toBe(true);
-    await this.page.waitForTimeout(1500);
+    await this.waitForStableLayout();
+  }
+
+  /** Wait until node positions stop changing between two consecutive reads.
+   * The mode-aware layout runs a fixed-iteration ForceAtlas2 synchronously,
+   * so this settles almost immediately — it replaces the fixed sleep that
+   * only guessed at layout completion. Positions are read in graph space
+   * (graphology attrs), NOT via sigma's per-frame graphToViewport matrix,
+   * so there is no stale-matrix race. */
+  async waitForStableLayout(): Promise<void> {
+    let prev = '';
+    await expect
+      .poll(
+        async () => {
+          const snap = await this.page.evaluate(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const g = (window as any).__pfGraph;
+            if (!g || !g.forEachNode) return 'none';
+            const parts: string[] = [];
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            g.forEachNode((id: string, a: any) => {
+              parts.push(
+                `${id}:${Math.round((a.x ?? 0) * 100)},${Math.round(
+                  (a.y ?? 0) * 100
+                )},${a.hidden ? 1 : 0}`
+              );
+            });
+            return parts.sort().join('|');
+          });
+          const stable = snap !== 'none' && snap === prev;
+          prev = snap;
+          return stable;
+        },
+        { timeout: 10_000, intervals: [150, 300, 500] }
+      )
+      .toBe(true);
   }
 
   /** Wait until a node exists and is visible in the current layout. */
@@ -226,7 +261,6 @@ export class GraphModePage extends BasePage {
         };
       }, nodeId);
 
-    let last = { x: 0, y: 0 };
     for (let attempt = 0; attempt < 8; attempt++) {
       await center();
       // graphToViewport reads a per-frame matrix — wait for a render frame.
@@ -234,12 +268,16 @@ export class GraphModePage extends BasePage {
       const m1 = await measure();
       await this.page.waitForTimeout(300);
       const m2 = await measure();
-      last = m2;
       const stable = Math.abs(m1.x - m2.x) < 1 && Math.abs(m1.y - m2.y) < 1;
       const centeringHeld = Math.abs(m2.ratio - CLICK_RATIO) < 0.001;
       if (stable && centeringHeld) return { x: m2.x, y: m2.y };
     }
-    return last;
+    // Never hand back a possibly-stale position — a click at stale
+    // coordinates hits the wrong node (or empty canvas) and produces a
+    // far-harder-to-debug downstream failure than an explicit throw here.
+    throw new Error(
+      `nodeScreenPosition(${nodeId}): camera centering never stabilized after 8 attempts`
+    );
   }
 
   /** Double-click a node with a fast (real-user) click cadence — the first
@@ -254,9 +292,9 @@ export class GraphModePage extends BasePage {
    * event after 3 attempts (camera animations can steal a click mid-frame). */
   async expandNode(nodeId: string): Promise<void> {
     for (let attempt = 0; attempt < 3; attempt++) {
-      const pos = await this.nodeScreenPosition(nodeId);
-      await this.page.mouse.click(pos.x, pos.y);
       try {
+        const pos = await this.nodeScreenPosition(nodeId);
+        await this.page.mouse.click(pos.x, pos.y);
         await expect
           .poll(
             async () => (await this.getNodeAttrs(nodeId))?.expanded === true,
@@ -266,7 +304,9 @@ export class GraphModePage extends BasePage {
         await this.dismissNodeDetailOverlay();
         return;
       } catch {
-        // retry — the click may have landed mid camera animation
+        // retry — the click may have landed mid camera animation, or the
+        // camera never stabilized for a screen-position read (which now
+        // throws instead of returning stale coordinates)
       }
     }
     // Deterministic fallback: fire sigma's clickNode event directly.

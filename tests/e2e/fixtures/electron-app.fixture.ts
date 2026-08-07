@@ -249,13 +249,15 @@ export async function bypassOnboarding(window: Page): Promise<void> {
       // the freshly-updated DB state instead of the stale cached value.
       // The cache was added in perf commit 37477bc8 and bypasses the IPC call
       // on page load when a cached value is present.
-      (window as Window).localStorage.removeItem(
+      // `window` here is the OUTER Playwright Page const (shadowing), so TS
+      // needs the double cast to reach the real DOM Window inside evaluate.
+      (window as unknown as Window).localStorage.removeItem(
         'personalflow:onboarding_status'
       );
       // Epic 30 added a graph view mode persisted in localStorage. E2E page
       // objects navigate via the CLASSIC sidebar, so pin classic mode to keep
       // the post-onboarding shell deterministic (otherwise nav links 404).
-      (window as Window).localStorage.setItem('viewMode', 'classic');
+      (window as unknown as Window).localStorage.setItem('viewMode', 'classic');
       return { ok: true, result: r };
     } catch (e) {
       return { ok: false, reason: (e as Error).message };
@@ -355,7 +357,7 @@ export async function launchElectronApp(options: LaunchOptions = {}): Promise<{
  */
 export const electronFixture = {
   async launch(options: LaunchOptions = {}) {
-    const { app, userDataDir, cleanup } = await launchElectronApp(options);
+    const { app, cleanup } = await launchElectronApp(options);
 
     const logCapture = new LogCapture(app);
     const mainWindow = await getMainWindow(app, options.timeout ?? 45_000);

@@ -139,6 +139,7 @@ export const SearchInput: React.FC<SearchInputProps> = ({
             searchResults.map((r) => (
               <button
                 key={r.id}
+                type="button"
                 onClick={() =>
                   onPickEntity({ id: r.id, name: r.name, type: r.type })
                 }

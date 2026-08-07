@@ -72,7 +72,7 @@ describe('computeSeedSignature', () => {
     // key segment it fed. Asserted directly: the legacy-key test below builds
     // its fixture by string surgery, so it would still pass if a `:m` segment
     // were reintroduced here.
-    expect(computeSeedSignature.length).toBe(2);
+    expect(computeSeedSignature).toHaveLength(2);
     expect(computeSeedSignature(['a', 'b'], 3)).not.toMatch(/:m\d/);
     expect(computeSeedSignature(['a', 'b'], 3)).toMatch(
       /^n2:e3:[0-9a-z]+:[0-9a-z]+$/

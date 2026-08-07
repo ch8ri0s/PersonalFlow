@@ -51,7 +51,15 @@ export interface FocusCameraOperations {
 /** Viewport corners in framed-graph space, or `null` when unmeasured. */
 function readViewport(renderer: Sigma): FrameViewport | null {
   const { width, height } = renderer.getDimensions();
-  if (!(width > 0) || !(height > 0)) return null;
+  // NaN-safe: `<= 0` would let a NaN dimension through (`NaN <= 0` is false).
+  if (
+    !Number.isFinite(width) ||
+    width <= 0 ||
+    !Number.isFinite(height) ||
+    height <= 0
+  ) {
+    return null;
+  }
   return {
     tl: renderer.viewportToFramedGraph({ x: 0, y: 0 }),
     br: renderer.viewportToFramedGraph({ x: width, y: height }),

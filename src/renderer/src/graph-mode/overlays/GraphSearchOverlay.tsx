@@ -154,6 +154,7 @@ export const GraphSearchOverlay: React.FC<GraphSearchOverlayProps> = ({
             return (
               <button
                 key={entity.id}
+                type="button"
                 onClick={() => handleSelect(entity.id)}
                 className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-muted text-left transition-colors"
                 data-testid={`graph-search-result-${entity.id}`}

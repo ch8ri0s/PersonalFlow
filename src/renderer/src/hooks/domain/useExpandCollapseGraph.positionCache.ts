@@ -50,11 +50,13 @@ export function createGraphPositionCache(): GraphPositionCache {
   return new Map<GraphNodeMode, CachedLayoutEntry>();
 }
 
-/** FNV-1a 32-bit hash of a node id. */
+/** FNV-1a 32-bit hash of a node id. Node ids are ASCII (UUID/hex), so the
+ * per-index code point equals the UTF-16 code unit — the hash is unchanged
+ * versus the previous `charCodeAt`, just spelled with the preferred API. */
 function hashNodeId(id: string): number {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) {
-    hash ^= id.charCodeAt(i);
+    hash ^= id.codePointAt(i) ?? 0;
     hash = Math.imul(hash, 16777619);
   }
   return hash >>> 0;

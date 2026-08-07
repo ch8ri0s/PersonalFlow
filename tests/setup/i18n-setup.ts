@@ -1048,6 +1048,9 @@ i18n.use(initReactI18next).init({
             title: 'Search Graph',
             placeholder: 'Search entities...',
             noResults: 'No entities found',
+            notInView: 'Not in this view',
+            notInViewHint:
+              'This match exists but is hidden in the current graph mode',
           },
           nodeDetail: {
             title: 'Entity Details',
@@ -1056,13 +1059,11 @@ i18n.use(initReactI18next).init({
             relationships: 'Relationships',
             type: 'Type',
             close: 'Close details',
-          },
-          filter: {
-            title: 'Filters',
-            degrees: 'Degrees of Separation',
-            relationTypes: 'Relation Types',
-            allRelations: 'All Relations',
-            close: 'Close filters',
+            members: {
+              title: 'Contacts ({{count}})',
+              empty: 'No contacts linked yet',
+              unknown: 'Unnamed contact',
+            },
           },
           canvas: {
             label: 'Knowledge Graph Canvas',
@@ -1072,26 +1073,75 @@ i18n.use(initReactI18next).init({
             nodes: 'Nodes',
             links: 'Links',
             entityTypes: 'Entity Types',
-            controls: 'Controls',
-            degreeLabel: 'Degree',
-            relationTypes: 'Relation Types',
-            allRelations: 'All relations',
-            tags: 'Tags',
-            allTags: 'All tags',
-            tagFilterActive: 'Tag view active',
             collapse: 'Collapse sidebar',
             expand: 'Expand sidebar',
           },
           hint: {
-            expandInstruction: 'Click any contact to explore their connections',
+            clickInstruction:
+              'Click any contact to focus on them and highlight their connections',
           },
           controls: {
             resetToSeed: 'Reset to seed view',
             hidePastEmployment: 'Hide past employment',
             showPastEmployment: 'Show past employment',
+            mode: {
+              label: 'Graph mode',
+              companies: 'Companies',
+              tags: 'Tags',
+            },
           },
           warning: {
             largeGraph: 'Large graph — performance may vary',
+          },
+          focus: {
+            label: 'Focused: {{name}}',
+            escHint: 'Esc to exit',
+            clear: 'Clear focus',
+          },
+          declutter: {
+            summary: '{{label}} — {{reason}}',
+            contactsHidden_one: '{{count}} contact not shown',
+            contactsHidden_other: '{{count}} contacts not shown',
+            companiesHidden_one: '{{count}} company not shown',
+            companiesHidden_other: '{{count}} companies not shown',
+            tagsPruned_one: '{{count}} tag hidden — only one contact',
+            tagsPruned_other: '{{count}} tags hidden — only one contact',
+            explainTitle: 'Why some nodes are hidden',
+            filtersActive:
+              'Active filters are also narrowing this view, so not everything hidden is missing data.',
+            reason: {
+              workRelationships: 'no employer info',
+              tagLinked: 'no tags',
+              tagLinkedPruned: 'no shared tags',
+              filtered: 'filters or missing data',
+            },
+            cta: {
+              workRelationships: 'Add employer info to see them here',
+              tagLinked: 'Tag contacts to see them here',
+              tagLinkedPruned:
+                'Share a tag with more contacts to see them here',
+            },
+          },
+          emptyState: {
+            generic: {
+              title: 'No network data to display',
+              description:
+                'Select a contact or company to visualize their relationships',
+              tipLabel: 'Tip:',
+              tip: 'The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM.',
+            },
+            workRelationships: {
+              title: 'No companies to show',
+              description:
+                'Add employer information to your contacts, or import them from LinkedIn, to see the company network.',
+              cta: 'Import from LinkedIn',
+            },
+            tagLinked: {
+              title: 'No tags to show',
+              description:
+                'A tag appears here once a contact is tagged with it.',
+              cta: 'Tag your contacts',
+            },
           },
         },
         pagination: {

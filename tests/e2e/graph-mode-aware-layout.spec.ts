@@ -7,10 +7,11 @@
  *   ALL/WORK mode: Force layout with company mass multiplier
  *     - Companies appear larger and more central
  *     - Contacts cluster around their companies
- *   TAGS mode: Layered Y-positioning by entity type
- *     - Tags at top (highest Y)
- *     - Contacts in middle
- *     - Companies at bottom (lowest Y)
+ *   TAGS mode (Story 61.2): a contact↔tag-hub graph laid out by ForceAtlas2
+ *     - Only Tag and Contact nodes are seeded — Companies are absent entirely
+ *     - Tag hubs are sized by √(contact count)
+ *     - The old layered Y-band layout (Tags top / Contacts middle / Companies
+ *       bottom) is retired, so entity type no longer implies a Y ordering
  *
  * Uses graphology node positions (read via page.evaluate) to verify
  * layout properties without relying on pixel-level screenshot matching.
@@ -18,6 +19,7 @@
 
 import { test, expect } from './fixtures/electron-app.fixture';
 import type { Page } from '@playwright/test';
+import { GraphModePage } from './pages/GraphModePage';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -90,18 +92,58 @@ async function navigateToGraphMode(page: Page): Promise<void> {
   await page
     .locator('[data-testid="graph-mode-canvas"]')
     .waitFor({ timeout: 15000 });
-  // Wait for the seed nodes to ARRIVE before touching the min-connections
-  // filter: mirrorState.seedEdgesLoaded starts false on every graph
-  // instance, and the sidebar filter effect is a no-op until it flips — a
-  // click that lands too early is silently swallowed. (The pre-rewrite
-  // fixed 5s sleep happened to cover both the seed load and the late
-  // filter re-application; polling for a fixed visible-node count instead
-  // deadlocked on CI whenever the early click was swallowed.)
   await waitForSeedNodes(page);
-  // Show all seed nodes regardless of connection count — the click now
-  // lands after the filter effect is live.
-  await page.locator('[data-testid="graph-sidebar-minconn-0"]').click();
+  // `waitForSeedNodes` only proves the graph was BUILT — every seed is added
+  // synchronously by the useMemo, before `getGraphEdges` resolves. Nothing
+  // moves during that IPC round-trip, so `waitForStableLayout` (two identical
+  // 150ms samples) can report "stable" on the pre-fetch snapshot and the
+  // assertions below would read pre-declutter, pre-ForceAtlas2 coordinates.
+  // The min-connections click that used to sit here was an accidental barrier;
+  // this is the explicit one. (`isBridge` is written by `markBridges`, which
+  // runs only after the seed layout has SETTLED.)
+  await waitForSeedEdges(page);
   await waitForStableLayout(page);
+}
+
+/**
+ * Poll until the seed-edge population pass has COMPLETED — not merely until
+ * edges exist.
+ *
+ * The marker is `isBridge`. `markBridges` runs inside `finishSeedPopulation`,
+ * which is the `onSettled` callback of `layoutOrRestoreSeedPositions`, so the
+ * attribute appears only once the layout has settled (or cached positions were
+ * restored) — exactly the state the assertions below need.
+ *
+ * Edge count is deliberately NOT accepted as an alternative signal: `g.size`
+ * goes non-zero the moment `mergeSeedEdges` returns, a whole layout pass too
+ * early, and in an `||` any fixture with relations would let that weaker
+ * signal decide every time. `isBridge` has no matching hole to trade against:
+ * `markBridges` stamps every node in all three of its branches (`order < 3`,
+ * success, catch), and `resetBridgeFingerprint()` runs inside the graph
+ * `useMemo`, bumping a generation counter — so its `order:size` fingerprint
+ * cannot repeat across graph instances and a fresh graph is always stamped.
+ *
+ * Distinct from `GraphModePage.waitForSeedEdges(nodeId)`, which polls the same
+ * marker on a single named node; this one is graph-wide.
+ */
+async function waitForSeedEdges(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const g = (window as any).__pfGraph;
+          if (!g || typeof g.forEachNode !== 'function') return false;
+          if (typeof g.order !== 'number' || g.order === 0) return false;
+          let stamped = 0;
+          g.forEachNode((_id: string, attrs: { isBridge?: unknown }) => {
+            if (typeof attrs?.isBridge === 'boolean') stamped++;
+          });
+          return stamped === g.order;
+        }),
+      { timeout: 20000, intervals: [100, 250, 500] }
+    )
+    .toBe(true);
 }
 
 /** Poll until the graphology graph exists and has received its seed nodes. */
@@ -121,39 +163,11 @@ async function waitForSeedNodes(page: Page): Promise<void> {
 
 /**
  * Wait until node positions stop changing between two consecutive reads.
- * The mode-aware layout runs a fixed-iteration ForceAtlas2 synchronously,
- * so this settles almost immediately — it replaces fixed sleeps that only
- * guessed at layout completion. Positions are read in graph space (graphology
- * attrs), NOT via sigma's per-frame graphToViewport matrix, so there is no
- * stale-matrix race.
+ * Promoted to `GraphModePage.waitForStableLayout()` (Story 61.3) so the focus
+ * specs share one definition instead of copying the polling loop.
  */
 async function waitForStableLayout(page: Page): Promise<void> {
-  let prev = '';
-  await expect
-    .poll(
-      async () => {
-        const snap = await page.evaluate(() => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const g = (window as any).__pfGraph;
-          if (!g || !g.forEachNode) return 'none';
-          const parts: string[] = [];
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          g.forEachNode((id: string, a: any) => {
-            parts.push(
-              `${id}:${Math.round((a.x ?? 0) * 100)},${Math.round(
-                (a.y ?? 0) * 100
-              )},${a.hidden ? 1 : 0}`
-            );
-          });
-          return parts.sort().join('|');
-        });
-        const stable = snap !== 'none' && snap === prev;
-        prev = snap;
-        return stable;
-      },
-      { timeout: 10000, intervals: [150, 300, 500] }
-    )
-    .toBe(true);
+  await new GraphModePage(page).waitForStableLayout();
 }
 
 /**
@@ -189,11 +203,10 @@ async function getNodePositions(page: Page): Promise<NodePosition[]> {
 
 async function switchToFilterMode(
   page: Page,
-  mode: 'all' | 'work' | 'tags'
+  mode: 'work' | 'tags'
 ): Promise<void> {
   // GraphSidebar view-mode buttons (see ViewModeSelector testids)
   const testIdMap: Record<string, string> = {
-    all: 'allRelationships',
     work: 'workRelationships',
     tags: 'tagLinked',
   };
@@ -262,10 +275,10 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     await navigateToGraphMode(mainWindow);
   });
 
-  test('ALL/WORK mode: companies are larger than contacts (mass multiplier)', async ({
+  test('WORK mode: companies are larger than contacts (mass multiplier)', async ({
     mainWindow,
   }) => {
-    await switchToFilterMode(mainWindow, 'all');
+    await switchToFilterMode(mainWindow, 'work');
 
     const nodes = await getNodePositions(mainWindow);
     expect(nodes.length).toBeGreaterThan(0);
@@ -285,10 +298,10 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     expect(avgCompanySize).toBeGreaterThan(avgContactSize);
   });
 
-  test('ALL/WORK mode: contacts cluster around their company (force layout)', async ({
+  test('WORK mode: contacts cluster around their company (force layout)', async ({
     mainWindow,
   }) => {
-    await switchToFilterMode(mainWindow, 'all');
+    await switchToFilterMode(mainWindow, 'work');
 
     const nodes = await getNodePositions(mainWindow);
     const visibleNodes = nodes.filter((n) => !n.hidden);
@@ -320,7 +333,7 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     }
   });
 
-  test('TAGS mode: layered Y-positioning (Tags top, Contacts below, Companies hidden)', async ({
+  test('TAGS mode: contacts and tag hubs only, no companies (Story 61.2)', async ({
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
@@ -330,19 +343,23 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
 
     const tags = visibleNodes.filter((n) => n.entityType === 'Tag');
     const contacts = visibleNodes.filter((n) => n.entityType === 'Contact');
-    const companies = visibleNodes.filter((n) => n.entityType === 'Company');
 
     // Seeded data guarantees tags and tagged contacts exist — no silent skip.
     expect(tags.length).toBeGreaterThanOrEqual(2);
     expect(contacts.length).toBeGreaterThanOrEqual(3);
-    // Companies are always hidden in tag mode (camera-extent fix).
-    expect(companies).toHaveLength(0);
 
-    const avgTagY = tags.reduce((sum, n) => sum + n.y, 0) / tags.length;
-    const avgContactY =
-      contacts.reduce((sum, n) => sum + n.y, 0) / contacts.length;
+    // Companies are no longer part of the tag topology at all — Story 61.2
+    // stopped seeding them, so this is now an absence, not a hidden-node check.
+    const entityTypes = new Set(visibleNodes.map((n) => n.entityType));
+    expect([...entityTypes].sort((a, b) => a.localeCompare(b))).toEqual([
+      'Contact',
+      'Tag',
+    ]);
 
-    expect(avgTagY).toBeGreaterThan(avgContactY);
+    // NOTE: the former `avgTagY > avgContactY` assertion is deliberately gone.
+    // It held only because tag mode ran a layered layout that pinned a fixed
+    // Y-band per entity type; ForceAtlas2 gives no such ordering guarantee, so
+    // keeping the assertion would make this test a coin flip.
   });
 
   test('TAGS mode: entities within same type are horizontally spread', async ({
@@ -363,20 +380,25 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
     expect(xRange).toBeGreaterThan(10);
   });
 
-  test('switching from TAGS back to ALL preserves node count', async ({
+  test('switching from TAGS back to WORK re-renders a populated canvas', async ({
     mainWindow,
   }) => {
     await switchToFilterMode(mainWindow, 'tags');
 
     const tagNodes = await getNodePositions(mainWindow);
     const tagVisibleCount = tagNodes.filter((n) => !n.hidden).length;
+    expect(tagVisibleCount).toBeGreaterThan(0);
 
-    await switchToFilterMode(mainWindow, 'all');
+    await switchToFilterMode(mainWindow, 'work');
 
-    const allNodes = await getNodePositions(mainWindow);
-    const allVisibleCount = allNodes.filter((n) => !n.hidden).length;
+    const workNodes = await getNodePositions(mainWindow);
+    const workVisibleCount = workNodes.filter((n) => !n.hidden).length;
 
-    expect(allVisibleCount).toBeGreaterThanOrEqual(tagVisibleCount);
+    // WORK and TAGS visible sets are not superset-comparable (each mode's
+    // declutter policy prunes independently — the old ">= tags" invariant only
+    // held for the retired unfiltered ALL mode). The round-trip contract is
+    // that returning to WORK yields a populated, decluttered canvas.
+    expect(workVisibleCount).toBeGreaterThan(0);
   });
 
   // NOTE: the former pixel-snapshot tests here matched a `.sigma-container`
@@ -387,7 +409,9 @@ test.describe('Graph Mode-Aware Layout — Visual Verification', () => {
   test('sigma canvas mounts with real dimensions in both modes', async ({
     mainWindow,
   }) => {
-    for (const mode of ['all', 'tags'] as const) {
+    // tags first: WORK is the shipped default, so leading with 'work' would
+    // click the already-active card and exercise no real mode transition.
+    for (const mode of ['tags', 'work'] as const) {
       await switchToFilterMode(mainWindow, mode);
 
       const container = mainWindow.locator(

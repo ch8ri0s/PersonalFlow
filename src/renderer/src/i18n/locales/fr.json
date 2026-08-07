@@ -1952,18 +1952,6 @@
   "network": {
     "title": "Graphique de Réseau",
     "description": "Explorez les relations entre contacts et entreprises",
-    "depth": "Profondeur",
-    "relations": "Relations",
-    "worksAt": "Travaille chez",
-    "workedAt": "A travaillé chez",
-    "inferred": "Suggéré",
-    "colleagues": "Collègues",
-    "managerOf": "Manager de",
-    "reportsTo": "Rapporte à",
-    "tags": "Tags",
-    "interactedWith": "A interagi avec",
-    "degree": "degré",
-    "degrees": "degrés",
     "searchPlaceholder": "Rechercher des contacts ou entreprises...",
     "searching": "Recherche en cours…",
     "noResults": "Aucun résultat",
@@ -3160,7 +3148,9 @@
       "noResults": "Aucune entité trouvée",
       "searching": "Recherche en cours...",
       "close": "Fermer la recherche",
-      "description": "Rechercher des entités dans le graphe de connaissances"
+      "description": "Rechercher des entités dans le graphe de connaissances",
+      "notInView": "Absent de cette vue",
+      "notInViewHint": "Ce résultat existe mais est masqué dans le mode de graphe actuel"
     },
     "nodeDetail": {
       "title": "Détails de l'entité",
@@ -3169,14 +3159,12 @@
       "relationships": "Relations",
       "type": "Type",
       "close": "Fermer les détails",
-      "notFound": "Entité introuvable"
-    },
-    "filter": {
-      "title": "Filtres",
-      "degrees": "Degrés de séparation",
-      "relationTypes": "Types de relations",
-      "allRelations": "Toutes les relations",
-      "close": "Fermer les filtres"
+      "notFound": "Entité introuvable",
+      "members": {
+        "title": "Contacts ({{count}})",
+        "empty": "Aucun contact lié pour le moment",
+        "unknown": "Contact sans nom"
+      }
     },
     "keyboard": {
       "escape": "Fermer les panneaux",
@@ -3193,36 +3181,14 @@
       "nodes": "Nœuds",
       "links": "Liens",
       "entityTypes": "Types d'entités",
-      "controls": "Contrôles",
-      "degreeLabel": "Profondeur du réseau",
-      "degree1Desc": "Connexions directes uniquement",
-      "degree2Desc": "Connexions et leurs connexions",
-      "degree3Desc": "Réseau étendu",
       "viewMode": "Mode de vue",
-      "allRelationships": "Toutes les relations",
-      "allRelationshipsDesc": "Voir toutes les connexions",
       "workRelationships": "Relations professionnelles",
       "workRelationshipsDesc": "Explorer les connexions d'entreprise",
       "tagLinked": "Lié par tag",
       "tagLinkedDesc": "Voir par tags de contacts",
       "networkStats": "Statistiques du réseau",
-      "relationTypes": "Types de relations",
-      "allRelations": "Toutes les relations",
-      "tags": "Tags",
-      "allTags": "Tous les tags",
-      "tagFilterActive": "Vue par tag active",
       "collapse": "Réduire le panneau latéral",
-      "expand": "Développer le panneau latéral",
-      "degree1Label": "Niveau 1",
-      "degree2Label": "Niveau 2",
-      "degree3Label": "Niveau 3",
-      "minConnectionsLabel": "Connexions min.",
-      "minConn0Label": "Tous",
-      "minConn1Label": "1+",
-      "minConn2Label": "2+",
-      "minConn0Desc": "Afficher tous les nœuds",
-      "minConn1Desc": "Au moins 1 connexion",
-      "minConn2Desc": "Au moins 2 connexions"
+      "expand": "Développer le panneau latéral"
     },
     "legend": {
       "title": "Types d'entités",
@@ -3240,21 +3206,26 @@
       "community": "Halo communautaire"
     },
     "hint": {
-      "expandInstruction": "Cliquez sur un contact pour explorer ses connexions",
+      "clickInstruction": "Cliquez sur un contact pour le cibler et mettre en \u00e9vidence ses connexions",
       "dismiss": "Fermer l'indice"
+    },
+    "isolate": {
+      "hint": "Affichage des connexions d'un n\u0153ud \u2014 cliquez sur l'arri\u00e8re-plan pour tout afficher"
     },
     "error": {
       "loadFailed": "Le graphe n'a pas pu se charger. Veuillez rafraîchir la page."
-    },
-    "details": {
-      "close": "Fermer les détails"
     },
     "controls": {
       "resetToSeed": "Revenir à la vue initiale",
       "hideLabels": "Masquer les étiquettes",
       "showLabels": "Afficher les étiquettes",
       "hidePastEmployment": "Masquer les emplois passés",
-      "showPastEmployment": "Afficher les emplois passés"
+      "showPastEmployment": "Afficher les emplois passés",
+      "mode": {
+        "label": "Mode du graphe",
+        "companies": "Entreprises",
+        "tags": "Étiquettes"
+      }
     },
     "warning": {
       "largeGraph": "Graphe large — les performances peuvent varier"
@@ -3290,8 +3261,50 @@
       "confirmInference": "Confirmer la connexion",
       "dismissInference": "Ignorer la suggestion"
     },
-    "nodeDetails": {
-      "connections": "Connexions ({{count}})"
+    "focus": {
+      "label": "Ciblé : {{name}}",
+      "escHint": "Échap pour quitter",
+      "clear": "Effacer le ciblage"
+    },
+    "declutter": {
+      "summary": "{{label}} — {{reason}}",
+      "contactsHidden_one": "{{count}} contact non affiché",
+      "contactsHidden_other": "{{count}} contacts non affichés",
+      "companiesHidden_one": "{{count}} entreprise non affichée",
+      "companiesHidden_other": "{{count}} entreprises non affichées",
+      "tagsPruned_one": "{{count}} étiquette masquée — un seul contact",
+      "tagsPruned_other": "{{count}} étiquettes masquées — un seul contact",
+      "explainTitle": "Pourquoi certains nœuds sont masqués",
+      "filtersActive": "Des filtres actifs restreignent aussi cette vue : tout ce qui est masqué ne manque pas forcément de données.",
+      "reason": {
+        "workRelationships": "aucune information d'employeur",
+        "tagLinked": "aucune étiquette",
+        "tagLinkedPruned": "aucune étiquette partagée",
+        "filtered": "filtres ou données manquantes"
+      },
+      "cta": {
+        "workRelationships": "Ajoutez un employeur pour les voir ici",
+        "tagLinked": "Étiquetez vos contacts pour les voir ici",
+        "tagLinkedPruned": "Partagez une étiquette avec d'autres contacts pour les voir ici"
+      }
+    },
+    "emptyState": {
+      "generic": {
+        "title": "Aucune donnée de réseau à afficher",
+        "description": "Sélectionnez un contact ou une entreprise pour visualiser ses relations",
+        "tipLabel": "Astuce :",
+        "tip": "Le graphe de connaissances visualise les connexions entre contacts, entreprises, étiquettes et autres entités de votre CRM."
+      },
+      "workRelationships": {
+        "title": "Aucune entreprise à afficher",
+        "description": "Ajoutez les informations d'employeur à vos contacts, ou importez-les depuis LinkedIn, pour voir le réseau d'entreprises.",
+        "cta": "Importer depuis LinkedIn"
+      },
+      "tagLinked": {
+        "title": "Aucune étiquette à afficher",
+        "description": "Une étiquette apparaît ici dès qu'un contact la porte.",
+        "cta": "Étiquetez vos contacts"
+      }
     }
   },
   "onboarding": {

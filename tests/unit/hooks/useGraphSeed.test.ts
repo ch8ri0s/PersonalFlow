@@ -65,21 +65,6 @@ describe('useGraphSeed — workRelationships (Company mode, Story 61.1)', () => 
     expect(entityTypes).toEqual(['Company', 'Contact', 'Contact']);
   });
 
-  it('fetches the same Contact+Company shape for allRelationships (both branches now identical)', async () => {
-    mockGetByType.mockImplementation(() =>
-      Promise.resolve({ success: true, data: { entities: [] } })
-    );
-
-    const { result } = renderHook(() =>
-      useGraphSeed({ viewMode: 'allRelationships' })
-    );
-
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-    const types = mockGetByType.mock.calls.map((c) => c[0].type).sort();
-    expect(types).toEqual(['Company', 'Contact']);
-  });
-
   it('surfaces a backend failure as an error and clears seed nodes', async () => {
     mockGetByType.mockResolvedValue({
       success: false,

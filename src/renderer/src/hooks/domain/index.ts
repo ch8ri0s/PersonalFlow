@@ -57,7 +57,7 @@ export type { EntityNodeData } from '../../components/RelationshipGraph/types';
 export { useGraphNavigation } from './useGraphNavigation';
 
 export { useGraphSeed } from './useGraphSeed';
-export type { SigmaNodeAttributes, GraphSeedMode } from './useGraphSeed';
+export type { SigmaNodeAttributes } from './useGraphSeed';
 
 // Workflow Domain
 export { useStreamlinedWorkflow } from './useStreamlinedWorkflow';

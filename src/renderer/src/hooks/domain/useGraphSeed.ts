@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
- * useGraphSeed — fetches all entities relevant to the current graph view mode,
+ * useGraphSeed — fetches all entities relevant to the current graph node mode,
  * sorted by updated_at DESC, returning SigmaNodeAttributes-shaped objects.
  *
- * - allRelationships / workRelationships: all Contacts + all Companies
+ * - workRelationships: all Contacts + all Companies
  * - tagLinked: all Contacts + all Tags
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
 import { logger } from '../../utils/logger';
 import { ENTITY_COLORS } from '../../components/RelationshipGraph/GraphLegend';
 import { getContactDisplayName } from '../../utils/contactUtils';
@@ -38,8 +39,6 @@ export interface SigmaNodeAttributes {
   entityType: string;
   isSeed: boolean;
   hiddenNeighborCount: number;
-  expanded: boolean;
-  loadingNeighbors: boolean;
 }
 
 /** Node size by entity type */
@@ -103,14 +102,23 @@ function entityToLabel(entity: LightweightEntity, entityType: string): string {
   return entity.name || `${entityType} ${entity.id.slice(0, 8)}`;
 }
 
-/** Approximate initial Y positions (Sigma Y-up: positive = top of screen).
- * runLayeredLayout will recompute final Y and X based on actual node counts.
- * These just prevent a jarring initial jump from circle to layered layout. */
+/**
+ * Two-band seed positions for Tag mode (Story 61.2; Sigma Y-up, positive =
+ * top of screen): tag hubs above, contacts below. Story 61.1's third
+ * (Company) band is gone — Tag mode is a contact↔tag-hub graph only.
+ *
+ * These are only a deterministic *starting* configuration: Tag mode now runs
+ * the same chunked ForceAtlas2 pipeline Company mode uses, so the bands are
+ * kept at the same coordinate scale as Company mode's seed circle (radius 40
+ * around (50, 50)) rather than the 15 000-unit bands the retired layered
+ * layout needed.
+ */
 const TAG_MODE_Y_BANDS: Record<string, number> = {
-  Tag: 15000,
-  Contact: 0,
-  Company: -15000,
+  Tag: 60,
+  Contact: -60,
 };
+/** Horizontal span each Tag-mode band is spread across at seed time. */
+const TAG_MODE_BAND_WIDTH = 160;
 
 function toSigmaNode(
   entity: LightweightEntity,
@@ -123,13 +131,14 @@ function toSigmaNode(
   let y: number;
 
   if (isTagMode) {
-    // Pre-position at the correct Y band. runLayeredLayout will refine X
-    // spacing after seed edges load, but having correct Y from the start
-    // avoids a jarring jump from circle to bands.
+    // Pre-position at the correct Y band so the first painted frame already
+    // reads as "hubs above, contacts below" before ForceAtlas2 converges.
     y = TAG_MODE_Y_BANDS[entityType] ?? TAG_MODE_Y_BANDS['Contact'];
-    // Spread evenly across X using the same 60-unit gap as runLayeredLayout
-    const bandWidth = Math.max(bandTotal - 1, 1) * 60;
-    x = bandTotal > 1 ? -(bandWidth / 2) + index * 60 : 0;
+    x =
+      bandTotal > 1
+        ? -(TAG_MODE_BAND_WIDTH / 2) +
+          (index / (bandTotal - 1)) * TAG_MODE_BAND_WIDTH
+        : 0;
   } else {
     // Circular spread — avoids random layout churn on refetch
     const angle = (2 * Math.PI * index) / Math.max(bandTotal, 1);
@@ -147,117 +156,116 @@ function toSigmaNode(
     entityType,
     isSeed: true,
     hiddenNeighborCount: 0,
-    expanded: false,
-    loadingNeighbors: false,
   };
 }
 
-export type GraphSeedMode =
-  | 'allRelationships'
-  | 'workRelationships'
-  | 'tagLinked';
+/** Newest-first by `updated_at`, so the seed order is stable across refetches. */
+function sortByUpdatedAtDesc(
+  entities: LightweightEntity[]
+): LightweightEntity[] {
+  return [...entities].sort((a, b) => getUpdatedAt(b) - getUpdatedAt(a));
+}
+
+/**
+ * Tag mode (Story 61.2): contacts + tag hubs only. Companies are not part of
+ * the tag topology — they carry no `tagged_with` edge, so fetching them only
+ * cost a query and inflated the camera extent.
+ */
+async function fetchTagSeedNodes(): Promise<SigmaNodeAttributes[]> {
+  const [contactsResult, tagsResult] = await Promise.all([
+    entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
+    entityDirectClient.getByType({ type: 'Tag', lightweight: true }),
+  ]);
+
+  const sortedContacts = sortByUpdatedAtDesc(unwrapEntities(contactsResult));
+  const sortedTags = sortByUpdatedAtDesc(unwrapEntities(tagsResult));
+
+  return [
+    ...sortedTags.map((e, i) =>
+      toSigmaNode(e, 'Tag', i, sortedTags.length, true)
+    ),
+    ...sortedContacts.map((e, i) =>
+      toSigmaNode(e, 'Contact', i, sortedContacts.length, true)
+    ),
+  ];
+}
+
+/**
+ * Company mode ('workRelationships', Story 61.1): full load of Contacts +
+ * Companies on a circular spread. Company mode used to seed Companies only
+ * (contacts appeared on click) — Story 61.1 closed that gap.
+ */
+async function fetchWorkSeedNodes(): Promise<SigmaNodeAttributes[]> {
+  const [contactsResult, companiesResult] = await Promise.all([
+    entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
+    entityDirectClient.getByType({ type: 'Company', lightweight: true }),
+  ]);
+
+  const sortedContacts = sortByUpdatedAtDesc(unwrapEntities(contactsResult));
+  const sortedCompanies = sortByUpdatedAtDesc(unwrapEntities(companiesResult));
+  const total = sortedContacts.length + sortedCompanies.length;
+
+  return [
+    ...sortedContacts.map((e, i) => toSigmaNode(e, 'Contact', i, total, false)),
+    ...sortedCompanies.map((e, i) =>
+      toSigmaNode(e, 'Company', sortedContacts.length + i, total, false)
+    ),
+  ];
+}
 
 export function useGraphSeed({
   enabled = true,
-  viewMode = 'allRelationships',
+  viewMode = 'workRelationships',
 }: {
   enabled?: boolean;
-  viewMode?: GraphSeedMode;
+  viewMode?: GraphNodeMode;
 } = {}) {
   const [seedNodes, setSeedNodes] = useState<SigmaNodeAttributes[]>([]);
+  /**
+   * The mode `seedNodes` was actually fetched for (Story 61.5), stamped where
+   * the fetch resolves — the only place that knows it. Callers compare it with
+   * the mode they are rendering: a mismatch means "still loading the incoming
+   * mode", and counting the outgoing mode's seeds under the incoming mode's
+   * declutter policy would unmount the canvas mid-switch, destroying 61.2's
+   * cached positions and 61.4's focus handoff.
+   */
+  const [seedNodesMode, setSeedNodesMode] = useState<GraphNodeMode | null>(
+    null
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Sequence number of the most recently STARTED fetch (Story 61.2). Both
+   * branches issue two full-table `getByType` calls, so toggling Companies↔Tags
+   * twice in quick succession can land the first mode's nodes after the
+   * second's. The graph would then hold one mode's nodes while every consumer
+   * (edge allowlist, layout tuning, position-cache key) uses the other's.
+   */
+  const requestSeqRef = useRef(0);
 
   const fetchSeed = useCallback(async () => {
+    const requestId = ++requestSeqRef.current;
+    const isStale = () => requestId !== requestSeqRef.current;
     setIsLoading(true);
     setError(null);
     try {
-      const isTagMode = viewMode === 'tagLinked';
-
-      if (isTagMode) {
-        // Tag mode: fetch all 3 types for the layered layout
-        // Tags (top) → Contacts (middle) → Companies (bottom)
-        const [contactsResult, tagsResult, companiesResult] = await Promise.all(
-          [
-            entityDirectClient.getByType({
-              type: 'Contact',
-              lightweight: true,
-            }),
-            entityDirectClient.getByType({ type: 'Tag', lightweight: true }),
-            entityDirectClient.getByType({
-              type: 'Company',
-              lightweight: true,
-            }),
-          ]
-        );
-
-        const contacts = unwrapEntities(contactsResult);
-        const tags = unwrapEntities(tagsResult);
-        const companies = unwrapEntities(companiesResult);
-
-        const sortedContacts = [...contacts].sort(
-          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-        );
-        const sortedTags = [...tags].sort(
-          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-        );
-        const sortedCompanies = [...companies].sort(
-          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-        );
-
-        const nodes: SigmaNodeAttributes[] = [
-          ...sortedTags.map((e, i) =>
-            toSigmaNode(e, 'Tag', i, sortedTags.length, true)
-          ),
-          ...sortedContacts.map((e, i) =>
-            toSigmaNode(e, 'Contact', i, sortedContacts.length, true)
-          ),
-          ...sortedCompanies.map((e, i) =>
-            toSigmaNode(e, 'Company', i, sortedCompanies.length, true)
-          ),
-        ];
-
-        setSeedNodes(nodes);
-      } else {
-        // Company mode ('workRelationships', Story 61.1) and 'allRelationships'
-        // both full-load Contacts + Companies, circular spread. Company mode
-        // used to seed Companies only (contacts appeared on click) — Story
-        // 61.1 closes that gap, making the two branches identical fetches.
-        const [contactsResult, companiesResult] = await Promise.all([
-          entityDirectClient.getByType({ type: 'Contact', lightweight: true }),
-          entityDirectClient.getByType({ type: 'Company', lightweight: true }),
-        ]);
-
-        const contacts = unwrapEntities(contactsResult);
-        const companies = unwrapEntities(companiesResult);
-
-        const sortedContacts = [...contacts].sort(
-          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-        );
-        const sortedCompanies = [...companies].sort(
-          (a, b) => getUpdatedAt(b) - getUpdatedAt(a)
-        );
-
-        const total = sortedContacts.length + sortedCompanies.length;
-        const nodes: SigmaNodeAttributes[] = [
-          ...sortedContacts.map((e, i) =>
-            toSigmaNode(e, 'Contact', i, total, false)
-          ),
-          ...sortedCompanies.map((e, i) =>
-            toSigmaNode(e, 'Company', sortedContacts.length + i, total, false)
-          ),
-        ];
-
-        setSeedNodes(nodes);
-      }
+      const nodes =
+        viewMode === 'tagLinked'
+          ? await fetchTagSeedNodes()
+          : await fetchWorkSeedNodes();
+      if (isStale()) return;
+      setSeedNodes(nodes);
+      setSeedNodesMode(viewMode);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Failed to fetch seed data';
       logger.error('useGraphSeed: fetch failed', { error: message });
+      if (isStale()) return;
       setError(message);
       setSeedNodes([]);
+      setSeedNodesMode(null);
     } finally {
-      setIsLoading(false);
+      if (!isStale()) setIsLoading(false);
     }
   }, [viewMode]);
 
@@ -266,5 +274,5 @@ export function useGraphSeed({
     fetchSeed();
   }, [fetchSeed, enabled]);
 
-  return { seedNodes, isLoading, error, refetch: fetchSeed };
+  return { seedNodes, seedNodesMode, isLoading, error, refetch: fetchSeed };
 }

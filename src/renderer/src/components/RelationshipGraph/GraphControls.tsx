@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: EUPL-1.2
 import React from 'react';
 import { useTranslation } from '../../hooks';
+import { GraphModeToggle } from './GraphModeToggle';
+import type { GraphNodeMode } from '../../hooks/domain/useExpandCollapseGraph.positionCache';
 
 interface GraphControlsProps {
   onZoomIn: () => void;
@@ -15,6 +17,9 @@ interface GraphControlsProps {
   /** "Show past employment" toggle (Story 61.1, AC6) — default on. */
   onTogglePastEmployment?: () => void;
   showPastEmployment?: boolean;
+  /** Segmented Companies|Tags mode toggle (Story 61.2) — rendered when both are given. */
+  graphNodeMode?: GraphNodeMode;
+  onGraphNodeModeChange?: (mode: GraphNodeMode) => void;
 }
 
 export const GraphControls: React.FC<GraphControlsProps> = ({
@@ -29,6 +34,8 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
   visibleNodeCount,
   onTogglePastEmployment,
   showPastEmployment = true,
+  graphNodeMode,
+  onGraphNodeModeChange,
 }) => {
   const { tAccessibility, tGraphMode } = useTranslation();
   const btn =
@@ -39,6 +46,13 @@ export const GraphControls: React.FC<GraphControlsProps> = ({
 
   return (
     <div className="absolute top-3 right-3 z-10 flex items-center gap-1 select-none">
+      {graphNodeMode && onGraphNodeModeChange && (
+        <GraphModeToggle
+          mode={graphNodeMode}
+          onModeChange={onGraphNodeModeChange}
+        />
+      )}
+
       <button
         type="button"
         aria-label={tAccessibility('zoomIn')}

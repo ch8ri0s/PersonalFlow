@@ -35,7 +35,6 @@ export type {
   ConfirmationOptions,
   GraphModeState,
   GraphStats,
-  GraphViewMode,
   PaginationSort,
   TablePaginationState,
   UIStore,

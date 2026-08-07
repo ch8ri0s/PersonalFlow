@@ -8,6 +8,7 @@ import type { MultiGraph } from 'graphology';
 import { logger } from '../../utils/logger';
 import { relationDirectClient } from '../../ipc/clients';
 import { relationEdgeIsCurrent } from './useExpandCollapseGraph.helpers';
+import type { GraphNodeMode } from './useExpandCollapseGraph.positionCache';
 
 /** UUID regex — matches both standard UUID (8-4-4-4-12) and legacy 32-char hex IDs. */
 export const UUID_RE =
@@ -59,6 +60,23 @@ function normalizeRelationRow(raw: Record<string, unknown>): RelationRow {
 const GRAPH_EDGE_FETCH_LIMIT = 10000;
 
 /**
+ * Outcome of the seed-edge fetch.
+ *
+ * `complete` is the difference between "this contact has no employer" and "we
+ * never learned whether this contact has an employer". The declutter policy
+ * (Story 61.5) keys entirely on these edges, so a failed or truncated fetch
+ * makes every tag look like a zero-contact tag and every contact look
+ * employer-less. An empty state is a claim about the user's data and may only
+ * be made from a complete graph — callers must not prune when this is `false`.
+ */
+export interface SeedRelationsResult {
+  /** Relations touching each seed id, keyed by seed id. */
+  relationsBySeedId: Record<string, RelationRow[]>;
+  /** False when the fetch failed or the server truncated at the limit. */
+  complete: boolean;
+}
+
+/**
  * Fetch all relations touching any of the given seed IDs in a single bulk
  * call, returning the same per-seed-ID map shape the batch-based fetch used
  * to produce (so `mergeSeedEdges`/`updateHiddenNeighborCounts` are unchanged).
@@ -72,25 +90,31 @@ const GRAPH_EDGE_FETCH_LIMIT = 10000;
 export async function fetchSeedRelations(
   seedIds: string[],
   isCancelledFn: () => boolean
-): Promise<Record<string, RelationRow[]>> {
+): Promise<SeedRelationsResult> {
   const mergedMap: Record<string, RelationRow[]> = {};
-  if (seedIds.length === 0 || isCancelledFn()) return mergedMap;
+  // Nothing to fetch is a complete answer; a cancelled fetch is not, but the
+  // caller discards the whole run in that case.
+  if (seedIds.length === 0 || isCancelledFn()) {
+    return { relationsBySeedId: mergedMap, complete: seedIds.length === 0 };
+  }
 
   const result = await relationDirectClient.getGraphEdges({
     entity_ids: seedIds,
     limit: GRAPH_EDGE_FETCH_LIMIT,
   });
-  if (isCancelledFn()) return mergedMap;
+  if (isCancelledFn()) return { relationsBySeedId: mergedMap, complete: false };
 
   if (!result.success || !result.data) {
     logger.error('useExpandCollapseGraph: graph edge fetch failed', {
       error: result.error || 'No data',
     });
-    return mergedMap;
+    return { relationsBySeedId: mergedMap, complete: false };
   }
 
   const rawEdges = Array.isArray(result.data) ? result.data : [];
+  let complete = true;
   if (rawEdges.length >= GRAPH_EDGE_FETCH_LIMIT) {
+    complete = false;
     logger.error(
       'useExpandCollapseGraph: getGraphEdges result hit the fetch limit — edges may be truncated',
       { limit: GRAPH_EDGE_FETCH_LIMIT, seedCount: seedIds.length }
@@ -112,7 +136,7 @@ export async function fetchSeedRelations(
       mergedMap[rel.to_entity_id].push(rel);
     }
   }
-  return mergedMap;
+  return { relationsBySeedId: mergedMap, complete };
 }
 
 /** Compute hiddenNeighborCount for each seed node and set it as a graph attribute. */
@@ -166,11 +190,118 @@ export function dedupeCurrentOverPastEmployment(
   });
 }
 
+/**
+ * Relation types a mode is allowed to draw (Story 61.2). Absent = no
+ * restriction (Company mode keeps `works_at` plus the subordinate
+ * contact↔contact types).
+ *
+ * `getGraphEdges` returns EVERY edge incident to a seed id with no type
+ * filter, and `mergeSeedEdges` only drops edges whose other endpoint is not a
+ * seed. Dropping Companies from the Tag-mode seed therefore kills `works_at`
+ * for free — but `knows` / `colleagues` / `reports_to` are contact↔contact,
+ * i.e. seed-to-seed, and would otherwise survive into Tag mode.
+ */
+export const MODE_RELATION_ALLOWLIST: Partial<
+  Record<GraphNodeMode, readonly string[]>
+> = {
+  tagLinked: ['tagged_with'],
+};
+
+/**
+ * Entity types a mode is allowed to render. Absent = no restriction.
+ *
+ * Relation type alone is NOT enough: `tagged_with` is written by
+ * `TagNormalizationService.normalizeEntityTags`, which reads `properties.tags`
+ * off ANY entity — so a tagged Company carries a genuine `tagged_with` edge and
+ * would pass the relation allowlist. It never appears as a Tag-mode *seed*
+ * (only Contacts and Tags are fetched), but expanding a tag hub would pull it
+ * in, and the declutter policy's (`applyMinConnectionsFilter`) Company-hiding
+ * step only touches
+ * `isSeed` nodes — so nothing downstream would hide it. AC1 says only Contact
+ * and Tag nodes render.
+ */
+export const MODE_ENTITY_ALLOWLIST: Partial<
+  Record<GraphNodeMode, readonly string[]>
+> = {
+  tagLinked: ['Contact', 'Tag'],
+};
+
+/** Minimal shape of an expansion edge — matches `NetworkEdge`. */
+interface ModeFilterEdge {
+  from: string;
+  to: string;
+  relationType: string;
+}
+
+/**
+ * Predicate deciding whether an expansion may pull `neighborId` into the graph
+ * (Story 61.2). In Tag mode the graph is contacts + tag hubs joined by
+ * `tagged_with` only, so clicking a contact must not drag its employer in as a
+ * Company node. Modes with no allowlist admit every neighbour.
+ *
+ * The allowed-neighbour set is built in ONE pass over `edges` rather than
+ * re-scanning them per candidate: a well-connected contact's 2-hop network
+ * returns hundreds of nodes and thousands of edges, and the per-candidate scan
+ * this replaces was O(nodes × edges) on the main thread for every click.
+ */
+export function makeModeNeighborFilter(
+  mode: GraphNodeMode,
+  edges: readonly ModeFilterEdge[],
+  nodeId: string
+): {
+  allowedRelations: readonly string[] | undefined;
+  isAllowedNeighbor: (neighborId: string, entityType?: string) => boolean;
+} {
+  const allowedRelations = MODE_RELATION_ALLOWLIST[mode];
+  const allowedEntityTypes = MODE_ENTITY_ALLOWLIST[mode];
+
+  let allowedNeighborIds: Set<string> | null = null;
+  if (allowedRelations) {
+    allowedNeighborIds = new Set<string>();
+    for (const edge of edges) {
+      if (!allowedRelations.includes(edge.relationType)) continue;
+      if (edge.from === nodeId) allowedNeighborIds.add(edge.to);
+      else if (edge.to === nodeId) allowedNeighborIds.add(edge.from);
+    }
+  }
+
+  return {
+    allowedRelations,
+    isAllowedNeighbor: (neighborId: string, entityType?: string) => {
+      if (allowedNeighborIds && !allowedNeighborIds.has(neighborId)) {
+        return false;
+      }
+      // Fail CLOSED on a missing type: this is an allowlist, and admitting an
+      // unidentifiable node is exactly the AC1 breach it exists to prevent.
+      // `NetworkNode.entity.type` is a required string, so this only fires if
+      // the network response violates its own contract.
+      if (
+        allowedEntityTypes &&
+        !allowedEntityTypes.includes(entityType ?? '')
+      ) {
+        return false;
+      }
+      return true;
+    },
+  };
+}
+
+/** Keep only the relation types the given mode renders. */
+export function filterRelationsForMode(
+  relations: RelationRow[],
+  mode?: GraphNodeMode
+): RelationRow[] {
+  const allowed = mode ? MODE_RELATION_ALLOWLIST[mode] : undefined;
+  if (!allowed) return relations;
+  return relations.filter((rel) => allowed.includes(rel.relation_type));
+}
+
 /** Merge seed-to-seed edges from a batch result map into the graph. */
 export function mergeSeedEdges(
   graph: MultiGraph,
   mergedMap: Record<string, RelationRow[]>,
-  seedIdSet: Set<string>
+  seedIdSet: Set<string>,
+  mode?: GraphNodeMode
 ): void {
   // A relation between two seeds appears once per endpoint in mergedMap —
   // flatten + dedupe by id before applying the current-over-past filter so a
@@ -188,7 +319,9 @@ export function mergeSeedEdges(
     }
   }
 
-  for (const rel of dedupeCurrentOverPastEmployment(flatRelations)) {
+  const modeRelations = filterRelationsForMode(flatRelations, mode);
+
+  for (const rel of dedupeCurrentOverPastEmployment(modeRelations)) {
     const from = rel.from_entity_id;
     const to = rel.to_entity_id;
     if (from === to) continue; // skip self-referential edges

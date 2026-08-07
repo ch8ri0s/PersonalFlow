@@ -107,9 +107,6 @@ export interface IntelligenceService {
     options: EntityExtractionOptions
   ): Promise<ServiceResult<ExtractedEntity[]>>;
   extractEntitiesFromHTML(html: string): Promise<ServiceResult<any[]>>;
-  processLinkedInProfile(
-    html: string
-  ): Promise<ServiceResult<ExtractedEntity[]>>;
   processCompanyWebsite(
     html: string
   ): Promise<ServiceResult<ExtractedEntity[]>>;

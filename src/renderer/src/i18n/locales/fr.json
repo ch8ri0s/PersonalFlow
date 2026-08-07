@@ -697,6 +697,14 @@
       "aiProviders": {
         "title": "Fournisseurs IA",
         "description": "Configurer les fournisseurs IA cloud, clés API, Ollama et le modèle local"
+      },
+      "captureHealth": {
+        "title": "Santé des captures",
+        "description": "Consultez les performances des captures de profils LinkedIn et détectez les changements du DOM"
+      },
+      "connectorSyncHealth": {
+        "title": "Santé de synchronisation des connecteurs",
+        "description": "Consultez la dernière synchronisation, l'état du jeton et les conflits en attente par connecteur"
       }
     },
     "integrationServices": {
@@ -1001,8 +1009,71 @@
       "integrations": "Intégrations",
       "ai": "IA et automatisation",
       "aiProviders": "Fournisseurs IA",
+      "diagnostics": "Diagnostics",
       "sync": "Synchronisation",
       "analytics": "Analytique"
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "description": "Santé locale des captures et des synchronisations. Tout ce qui figure sur cette page reste sur votre appareil.",
+      "loading": "Chargement des diagnostics…",
+      "refresh": "Actualiser les diagnostics",
+      "lastReported": "Dernier rapport le {{time}}",
+      "error": {
+        "title": "Diagnostics indisponibles",
+        "description": "Impossible de lire les données de diagnostic. Essayez d'actualiser."
+      },
+      "notReported": {
+        "title": "Aucun rapport pour le moment",
+        "description": "L'extension navigateur LinkedIn n'a encore transmis aucun diagnostic de capture. Installez l'extension, capturez un profil, puis actualisez."
+      },
+      "empty": {
+        "title": "Aucune capture enregistrée pour le moment",
+        "description": "Des diagnostics ont été transmis, mais aucune capture de profil n'a encore eu lieu."
+      },
+      "captureHealth": {
+        "title": "Santé des captures",
+        "window": "Calculé sur les {{count}} dernières captures (fenêtre de {{window}})",
+        "shareValue": "{{percent}} % ({{count}})",
+        "selectorFailureRate": "Taux d'échec des sélecteurs",
+        "sources": {
+          "voyager": "Capture structurée (Voyager)",
+          "dom": "Repli sur la page (DOM)",
+          "manualEdit": "Modifié manuellement"
+        },
+        "driftWarning": {
+          "title": "LinkedIn a peut-être changé",
+          "description": "La plupart des captures récentes ont utilisé le repli sur la page au lieu du chemin structuré : la qualité des captures risque de se dégrader."
+        }
+      },
+      "queue": {
+        "title": "File d'attente hors ligne",
+        "depth": "Captures en attente de synchronisation",
+        "overflow": {
+          "title": "Des captures ont été abandonnées",
+          "description": "{{count}} captures en file d'attente ont été abandonnées car la file hors ligne était pleine. Dernière occurrence : {{time}}.",
+          "none": "Aucune capture n'a été abandonnée.",
+          "unknownTime": "inconnue"
+        }
+      },
+      "syncHealth": {
+        "title": "Santé de synchronisation des connecteurs",
+        "description": "Affichée par connecteur, lorsque celui-ci la fournit.",
+        "notAvailable": "Santé de synchronisation indisponible pour ce connecteur",
+        "lastSync": "Dernière synchronisation",
+        "lastSyncNever": "Jamais",
+        "tokenState": "Jeton de synchronisation",
+        "tokenStatePresent": "Présent",
+        "tokenStateResyncPending": "Resynchronisation complète en attente",
+        "pendingConflicts": "Conflits en attente",
+        "quarantined": "Éléments en quarantaine"
+      },
+      "connectors": {
+        "appleContacts": "Contacts Apple",
+        "gmail": "Gmail",
+        "linkedin": "LinkedIn",
+        "calendar": "Agenda"
+      }
     },
     "profile": {
       "title": "Profil Utilisateur",
@@ -1348,6 +1419,14 @@
     "privacy.commitments.automatic": "Automatique",
     "privacy.allowlist.googleapis": "Synchronisation Gmail (autorisée par l'utilisateur)",
     "privacy.allowlist.googleOAuth": "Authentification Google OAuth",
+    "privacy.allowlist.posthog": "Télémétrie d'usage anonyme (désactivée par défaut, sur consentement uniquement)",
+    "privacy.allowlist.licdn": "Ressources statiques LinkedIn (onglet LinkedIn intégré)",
+    "privacy.allowlist.linkedin": "Capture de profils et API LinkedIn (autorisée par l'utilisateur)",
+    "privacy.allowlist.microsoftGraph": "Synchronisation du calendrier Outlook / Microsoft (autorisée par l'utilisateur)",
+    "privacy.allowlist.microsoftOAuth": "Authentification Microsoft OAuth",
+    "privacy.allowlist.anthropic": "Fournisseur Anthropic (uniquement avec votre propre clé API)",
+    "privacy.allowlist.openai": "Fournisseur OpenAI (uniquement avec votre propre clé API)",
+    "privacy.allowlist.mistral": "Fournisseur Mistral (uniquement avec votre propre clé API)",
     "privacy.allowlist.updateServer": "Vérification des mises à jour de l'application",
     "privacy.allowlist.updateDownload": "Téléchargement des mises à jour de l'application",
     "privacy.allowlist.localhost": "Modèles IA locaux via Transformers.js",

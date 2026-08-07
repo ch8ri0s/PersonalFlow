@@ -11,6 +11,7 @@ import {
   Bot,
   Cpu,
   UserCircle,
+  Activity,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '../../ui';
 import { useTranslation, useUserProfile } from '../../hooks';
@@ -23,6 +24,7 @@ import GeneralSettingsPanel from '../../components/settings/panels/GeneralSettin
 import PrivacySettingsPanel from '../../components/settings/panels/PrivacySettingsPanel';
 import UserProfilePanel from '../../components/settings/panels/UserProfilePanel';
 import AIProvidersPanel from '../../components/settings/panels/AIProvidersPanel';
+import DiagnosticsPanel from '../../components/settings/panels/DiagnosticsPanel';
 
 // Import types for props
 import type { GeneralSettings } from '../../components/settings/panels/GeneralSettingsPanel';
@@ -77,6 +79,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
     { id: 'integrations', label: tSettings('tabs.integrations'), icon: Link },
     { id: 'ai', label: tSettings('tabs.ai'), icon: Bot },
     { id: 'aiProviders', label: tSettings('tabs.aiProviders'), icon: Cpu },
+    { id: 'diagnostics', label: tSettings('tabs.diagnostics'), icon: Activity },
   ];
 
   return (
@@ -87,7 +90,7 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
       data-testid="page-settings-tabs-container"
     >
       <TabsList
-        className="grid w-full grid-cols-6"
+        className="grid w-full grid-cols-7"
         data-testid="page-settings-tabs-list"
       >
         {tabs.map(({ id, label, icon: Icon }) => (
@@ -163,6 +166,13 @@ export const SettingsTabs: React.FC<SettingsTabsProps> = ({
           data-testid="page-settings-aiProviders-panel"
         >
           <AIProvidersPanel showMessage={showMessage} />
+        </TabsContent>
+
+        <TabsContent
+          value="diagnostics"
+          data-testid="page-settings-diagnostics-panel"
+        >
+          <DiagnosticsPanel />
         </TabsContent>
       </div>
     </Tabs>

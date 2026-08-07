@@ -281,6 +281,7 @@ exports[`IPC Contract Integrity > channel snapshot > registered channel list mat
   "linkedin:dmaSetCadence",
   "linkedin:dmaStartOAuth",
   "linkedin:getApiPort",
+  "linkedin:getCaptureDiagnostics",
   "linkedin:getConnections",
   "linkedin:getExtensionPath",
   "linkedin:getStatus",

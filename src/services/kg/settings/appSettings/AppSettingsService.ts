@@ -550,7 +550,9 @@ export class AppSettingsService extends BaseService {
       },
       {
         key: 'privacy.crash_reporting_enabled',
-        value: true,
+        // Off by default like every other outbound path (Story 6-10). No crash
+        // reporter is wired up today; if one is added it must stay opt-in.
+        value: false,
         category: 'privacy',
         description: 'Enable crash reporting',
         is_user_configurable: true,

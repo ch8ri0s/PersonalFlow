@@ -34,7 +34,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 
 generated: 2026-03-08
-last_updated: 2026-07-29 # Epic 61: Story 61.1 done (PR #699 merged). Stories 61.2, 61.3, 61.4, 61.5 implemented via bmad-loop/bmad-dev-auto and committed on feature/epic-61-two-mode-network-graph; all owe an e2e run before merge. 61.2 self-committed after a full review cycle; 61.3/61.4 were manually verified + committed after their dev sessions were cut off (timeout / transient network fault) before self-committing; 61.5's dev session was cut off by the token cap, then manually verified + committed + given the owed adversarial review. Only 61.6 (retire the old graph) remains.
+last_updated: 2026-08-07 # Merged dev into feature/epic-61-two-mode-network-graph for PR #720 (epic → dev). Epic 61 (two-mode network graph): Stories 61.1–61.6 done; click-to-isolate + declutter/tag-view/Sigma fixes landed (PRs #713–#719). Epic 57 (Capture Health & Diagnostics) done: 57.1/57.2/57.3 done (57.2/57.3 via corrective PR #702), retrospective recorded (epic-57-retro-2026-07-30.md), 5 workflow action items added.
 project: PersonalFlow
 project_key: personalflow
 tracking_system: file-system
@@ -537,11 +537,11 @@ development_status:
   epic-56-retrospective: optional
 
   # Epic 57: Capture Health & Diagnostics (3 stories)
-  epic-57: in-progress
-  57-1-extraction-source-telemetry-and-queue-loss-warnings: ready-for-dev
-  57-2-diagnostics-panel: ready-for-dev
-  57-3-one-linkedin-dom-extractor: ready-for-dev
-  epic-57-retrospective: optional
+  epic-57: done # all 3 stories implemented via bmad-dev-auto, adversarially reviewed, verified green (1055 tests + e2e), and confirmed on dev (57.1 via PR #697; 57.2/57.3 via corrective PR #702 after a stacked-PR merge misfire)
+  57-1-extraction-source-telemetry-and-queue-loss-warnings: done # PR #697; 8 review patches (2 incl. a KG extraction_source leak fix)
+  57-2-diagnostics-panel: done # PR #702; extension→app push (ADR-0031); 22 review patches incl. a KG write-amplification fix
+  57-3-one-linkedin-dom-extractor: done # PR #702; shared-profileExtractor consolidation; Cheerio parser kept (found live) + architecture guard
+  epic-57-retrospective: done # 2026-07-30 — epic-57-retro-2026-07-30.md
 
   # Epic 58: Repo Truth — Context Hygiene (2 stories) — sequenced FIRST per epic notes
   epic-58: done
@@ -606,4 +606,24 @@ action_items:
   - epic: 53
     action: "Validate the Apple connector's macOS-CI-gated behaviors on real hardware (observer delivery, un-coalesced change streams, mid-stream dropEverything, empty-token round-trip); 53.5 is mock-verified only."
     owner: 'Apple sync owner'
+    status: open
+  - epic: 57
+    action: 'Stacked dev-auto story branches: base every PR on dev with a documented merge order, OR retarget children to dev after merging the base — never merge a stacked PR into an intermediate branch (57.2/57.3 missed dev this way, fixed via PR #702).'
+    owner: 'dev-auto workflow'
+    status: open
+  - epic: 57
+    action: "Land cross-cutting fixes (Sonar, lint, shared-file) at the base branch where the flagged code lives, not in a downstream stacked PR (the extractor/VALID_SOURCES Sonar fixes were authored in 57.2 but kept flagging 57.1's PR #697)."
+    owner: 'dev-auto workflow'
+    status: open
+  - epic: 57
+    action: "Flip sprint-status to done only after verifying content reached dev (merge-base --is-ancestor + signature file), and always immediately after that check — stale ready-for-dev tracking caused the 'all merged' confusion."
+    owner: 'dev-auto / retro'
+    status: open
+  - epic: 57
+    action: "Treat bundle rebuild + complexity-suppressions prune as part of 'done' for any extension/shared-extractor change (extension-bundle-sync green + accurate suppressions count in the same PR)."
+    owner: 'dev-auto workflow'
+    status: open
+  - epic: 57
+    action: "Add a dev-auto post-merge verification that asserts each story's signature content is an ancestor of dev (automated detection of the PR #702-class miss)."
+    owner: 'dev-auto workflow'
     status: open

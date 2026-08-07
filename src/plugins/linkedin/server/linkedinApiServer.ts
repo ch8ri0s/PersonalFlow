@@ -11,6 +11,7 @@
  * - POST /api/linkedin/contact            → Single contact import
  * - PUT  /api/linkedin/contact/:id        → Update existing contact
  * - POST /api/linkedin/contacts/batch     → Batch contact import
+ * - POST /api/linkedin/diagnostics        → Capture-diagnostics snapshot push
  */
 
 import { IncomingMessage, ServerResponse } from 'node:http';
@@ -20,6 +21,7 @@ import { logger } from '../../../utils/logger';
 
 import type {
   CreateContactFn,
+  SaveDiagnosticsFn,
   SearchByLinkedinUrlFn,
   SearchByNameFn,
   UpdateContactFn,
@@ -29,6 +31,7 @@ import type { ReconcileCaptureFn } from './linkedinImportRouting';
 import {
   handleContactImport,
   handleBatchImport,
+  handleDiagnosticsReport,
   handleDuplicateCheck,
   handleNameLookup,
   handleContactUpdate,
@@ -38,6 +41,7 @@ import {
 export {
   handleContactImport,
   handleBatchImport,
+  handleDiagnosticsReport,
   handleDuplicateCheck,
   handleNameLookup,
   handleContactUpdate,
@@ -254,6 +258,12 @@ export interface LinkedinApiHandlers {
    * pre-50.5 blind update inside `routeSingleCapture`.
    */
   reconcileCapture?: ReconcileCaptureFn | null;
+  /**
+   * Story 57.2 — persists the extension's pushed capture-diagnostics
+   * snapshot. Optional: when the host hasn't wired a sink, the route
+   * answers 503 rather than silently claiming the push landed.
+   */
+  saveDiagnostics?: SaveDiagnosticsFn | null;
 }
 
 // --- Route helpers ---
@@ -370,14 +380,21 @@ function enforceRateLimit(
   return true;
 }
 
-function routeAuthenticatedApi(
+/**
+ * Routes that never create or mutate a Contact: the two read-only lookups
+ * (`/lookup`, `/check`) and the diagnostics report, which persists exactly
+ * one aggregate settings row and touches no contact data.
+ *
+ * Grouped apart from `routeContactWriteApi` — the routes that DO write
+ * contacts — so the contact-mutating surface stays small and obvious. Both
+ * sit behind the same auth gate and rate limiter in `routeAuthenticatedApi`.
+ */
+function routeNonContactApi(
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
   handlers: LinkedinApiHandlers
 ): boolean {
-  if (enforceRateLimit(req, res, url)) return true;
-
   if (req.method === 'GET' && url.pathname === '/api/linkedin/lookup') {
     const firstName = url.searchParams.get('first_name') || '';
     const lastName = url.searchParams.get('last_name') || '';
@@ -387,6 +404,36 @@ function routeAuthenticatedApi(
     return true;
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/linkedin/check') {
+    const linkedinUrl = url.searchParams.get('linkedin_url') || '';
+    handleAsyncRoute(res, 'check', () =>
+      handleDuplicateCheck(linkedinUrl, handlers.searchByLinkedinUrl)
+    );
+    return true;
+  }
+
+  // Story 57.2: the extension→app diagnostics PUSH — the only direction that
+  // exists (the app is the server and cannot read chrome.storage.local).
+  // Authenticated and rate-limited exactly like its siblings.
+  if (req.method === 'POST' && url.pathname === '/api/linkedin/diagnostics') {
+    handleAsyncRoute(res, 'diagnostics', () =>
+      parseJsonBody(req).then((body) =>
+        handleDiagnosticsReport(body, handlers.saveDiagnostics)
+      )
+    );
+    return true;
+  }
+
+  return false;
+}
+
+/** Contact create/update routes — the only ones that persist a capture. */
+function routeContactWriteApi(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  handlers: LinkedinApiHandlers
+): boolean {
   const updateMatch = url.pathname.match(
     /^\/api\/linkedin\/contact\/([a-f0-9-]+)$/
   );
@@ -444,15 +491,21 @@ function routeAuthenticatedApi(
     return true;
   }
 
-  if (req.method === 'GET' && url.pathname === '/api/linkedin/check') {
-    const linkedinUrl = url.searchParams.get('linkedin_url') || '';
-    handleAsyncRoute(res, 'check', () =>
-      handleDuplicateCheck(linkedinUrl, handlers.searchByLinkedinUrl)
-    );
-    return true;
-  }
-
   return false;
+}
+
+function routeAuthenticatedApi(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  handlers: LinkedinApiHandlers
+): boolean {
+  if (enforceRateLimit(req, res, url)) return true;
+
+  return (
+    routeNonContactApi(req, res, url, handlers) ||
+    routeContactWriteApi(req, res, url, handlers)
+  );
 }
 
 // --- Main router ---

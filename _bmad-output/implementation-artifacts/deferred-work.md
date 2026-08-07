@@ -430,3 +430,30 @@ Both stories' dev sessions were cut off before their automated review; run now (
 - **[61-4 MED] `MODE_PORTABLE_ENTITY_TYPES = ['Contact']` fail-closed vocabulary coupling** (`modeFocusHandoff.ts`, still live) — a focused Contact silently downgrades to `reset` on mode switch if any seed path stores its `entityType` under a different token. Depends on the seed always emitting `'Contact'`; verify or make the check resilient.
 - **[61-4 MED] Graph-mode search focus path is unreachable** — re-confirmed: `openGraphSearch` still has no production trigger (see the 61.4-planning ledger entry above), so `GraphSearchOverlay`'s new focus wiring/badge is dead until a trigger + ⌘K-coexistence decision lands. The two-phase mode-switch handoff also has **no executed test coverage** (renderHook harness only; e2e owed).
 - **[61-4 LOW / mostly superseded] `isEntityVisible` fail-open** is largely fixed by 61.5 (`?? canvasMountedRef.current`), residual only on a canvas crash-to-fallback; `Network.tsx` search-pick sets `selectedEntityId` for a hidden entity but it's **benign** (Auditor verified `useBootstrapEntity` only fires when null, no re-seed); zero-seed mode can strand a pending focus intent; a Contact carried across a mode switch reframes but doesn't re-open its detail overlay; not-in-view member/search rows stay actionable with no `disabled`/`aria-disabled` (a11y); `visibleDisplayPoint`'s null-guard was narrowed to `=== undefined`.
+
+## Deferred from: code review of 57-1-extraction-source-telemetry (2026-07-23)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-1-extraction-source-telemetry-and-queue-loss-warnings.md`
+  summary: The Voyager extraction branch may be structurally unreachable in production — `voyager-interceptor.js` writes `window.__pf_voyager_data` in the MAIN world while `extractor.js` reads it from the ISOLATED world, which has a separate `window`.
+  evidence: The e2e harness never once takes the voyager branch (confirmed while writing the 57.1 extraction-source assertion, which had to be pinned to `'dom'`). If real, every capture is a DOM capture and the Voyager interceptor is dead weight — the new `extraction_source` counters from 57.1 will make this measurable in the field. Pre-existing, predates 57.1.
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-1-extraction-source-telemetry-and-queue-loss-warnings.md`
+  summary: `chrome.storage.local` read-modify-write in the extension is non-atomic across concurrent producers (popup save vs. service-worker queue drain), so counter and queue updates can be lost.
+  evidence: Pre-existing pattern in `queueContacts()`, now also used by `recordCapture`/`recordOverflow`. Consequence is under-counted diagnostics rather than data loss (the queue itself was already exposed). A module-level promise chain per storage key would serialize writers.
+
+## Deferred from: code review of 57-2-diagnostics-panel (2026-07-24)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-2-diagnostics-panel.md`
+  summary: `extensions/linkedin/content/extractor.js` has no characterization tests and the `extensions/**` tree is excluded from ESLint, so the Story 57.1 Sonar-driven decomposition of `extractProfileData` into 8 helpers rests only on the e2e capture spec and the Sonar rule that motivated it.
+  evidence: A behavior-preserving refactor of the real capture DOM parser shipped with no unit test asserting field-mapping equivalence; the only net is `tests/e2e-extension/linkedin-capture.spec.ts`. A small DOM-fixture characterization test around `extractProfileData` would lock the behavior the refactor claims to preserve.
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-2-diagnostics-panel.md`
+  summary: The DOM-fallback path traverses the top card twice — `extractTopCardData()` runs inside `applyDomFallbackFields` and again inside `applyLocationFallback` — a redundant re-parse the 57.1→57.2 decomposition preserved and structurally hid.
+  evidence: Both helpers independently locate and read the top-card container on every DOM-branch capture. Pre-existing in behavior (the pre-refactor function did the same), now spread across two functions; a single shared parse passed by argument would remove the duplicate DOM walk.
+
+## Deferred from: code review of 57-3-one-linkedin-dom-extractor (2026-07-24)
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-3-one-linkedin-dom-extractor.md`
+  summary: `extractNetworkContacts` in `extensions/linkedin/content/extractor.js` is a second live-DOM LinkedIn surface (My-Network page: `.mn-connection-card`, `.entity-result__title-text`, `img.EntityPhoto-circle-4`) that hand-rolls selectors and was deliberately left out of the profile-consolidation scope.
+  evidence: Story 57.3 scoped only the profile-capture surface (AC1 lists the profile functions); the new architecture guard fences the network-contacts block out. Consolidating it into the shared module (or extracting a shared network-parser) would finish the "one live-DOM surface" goal for the whole extension.
+- source_spec: `_bmad-output/implementation-artifacts/spec-57-3-one-linkedin-dom-extractor.md`
+  summary: A shared-bundle injection failure is indistinguishable from LinkedIn DOM drift in Story 57.1's telemetry — both surface as all-fields-empty → `selectorFailure`.
+  evidence: `extractSharedProfileFields` returns `{}` on any failure (incl. the bundle global being undefined), which coerces all 10 fields to '' and trips `selectorFailure` exactly like a real selector break. A distinct "extractor unavailable" signal would keep the 57.2 DOM-drift panel from false-alarming on a one-off injection failure.

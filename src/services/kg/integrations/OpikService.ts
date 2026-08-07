@@ -29,16 +29,22 @@ export type {
 
 import type { LLMCallConfig } from './opik/OpikService.types';
 
+/**
+ * Explicit opt-in setting for Opik trace transmission.
+ * Seeded to `false` by AppSettingsService.defaultPrivacySettings.
+ */
+const OPIK_OPT_IN_SETTING = 'privacy.opikEnabled';
+
 export class OpikService {
   private enabled: boolean = false;
-  private traces: Map<string, OpikTrace> = new Map();
-  private spans: Map<string, OpikSpan> = new Map();
+  private readonly traces: Map<string, OpikTrace> = new Map();
+  private readonly spans: Map<string, OpikSpan> = new Map();
   private apiKey: string | null = null;
   private endpoint: string;
-  private projectName: string = 'PersonalFlow_CRM';
-  private entityService: EntityService;
-  private settingsService: SettingsService;
-  private secureConfigService: SecureConfigService;
+  private readonly projectName: string = 'PersonalFlow_CRM';
+  private readonly entityService: EntityService;
+  private readonly settingsService: SettingsService;
+  private readonly secureConfigService: SecureConfigService;
   private consentChecked: boolean = false;
   private loggingStartedAt: Date | null = null;
   private initialized: boolean = false;
@@ -82,14 +88,21 @@ export class OpikService {
     this.endpoint =
       (await this.secureConfigService.getOAuthCredential('opik', 'endpoint')) ||
       'http://localhost:5173';
-    this.enabled = !!this.apiKey;
+
+    // An API key is necessary but NOT sufficient. Opik traces carry LLM inputs
+    // and outputs (i.e. contact data), so transmission requires an explicit
+    // user opt-in via the `privacy.opikEnabled` setting, which is seeded false.
+    // Story 6-10: nothing leaves the app until the user turns it on.
+    const optedIn = await this.isOptedIn();
+    this.enabled = !!this.apiKey && optedIn;
 
     if (this.enabled) {
-      // Check for consent if services are available
-      if (this.entityService && this.settingsService) {
-        await this.checkOrCreateConsent();
-      }
-      logger.info('Opik observability initialized');
+      await this.recordConsent();
+      logger.info('Opik observability initialized (user opted in)');
+    } else if (this.apiKey && !optedIn) {
+      logger.info(
+        'Opik observability disabled (privacy.opikEnabled is off — no traces sent)'
+      );
     } else {
       logger.info('Opik observability disabled (no API key)');
     }
@@ -98,9 +111,30 @@ export class OpikService {
   }
 
   /**
-   * Check for existing consent or create new one
+   * Read the explicit opt-in setting. Fails closed: any missing service,
+   * missing setting, or read error means "not opted in".
    */
-  private async checkOrCreateConsent(): Promise<void> {
+  private async isOptedIn(): Promise<boolean> {
+    if (!this.settingsService) return false;
+
+    try {
+      const result = await this.settingsService.getSetting(OPIK_OPT_IN_SETTING);
+      return result.success && result.data === true;
+    } catch (error) {
+      logger.warn('Failed to read Opik opt-in setting; assuming disabled', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Record the consent entity that documents an opt-in that already happened.
+   *
+   * Only ever called once `privacy.opikEnabled` is true — this writes down the
+   * user's decision, it does not manufacture one.
+   */
+  private async recordConsent(): Promise<void> {
     if (!this.entityService || this.consentChecked) return;
 
     try {
@@ -110,7 +144,7 @@ export class OpikService {
       }
       this.consentChecked = true;
     } catch (error) {
-      logger.error('Failed to check/create Opik consent:', {
+      logger.error('Failed to record Opik consent:', {
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -147,7 +181,8 @@ export class OpikService {
       granted_at: new Date(),
       revocable: true,
       integration_name: 'Opik',
-      auto_granted: true,
+      auto_granted: false,
+      granted_via: OPIK_OPT_IN_SETTING,
       notice: 'Opik observability enabled for development and debugging',
     });
     logger.info('Created Opik observability consent entity');
@@ -370,7 +405,8 @@ export class OpikService {
    * Check if Opik consent is granted
    */
   private async hasOpikConsent(): Promise<boolean> {
-    if (!this.entityService) return this.enabled;
+    // Fail closed: with no way to verify consent, assume there is none.
+    if (!this.entityService) return false;
 
     try {
       const consents = await this.entityService.queryEntities({

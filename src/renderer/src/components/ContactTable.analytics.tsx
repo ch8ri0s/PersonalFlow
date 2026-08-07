@@ -69,10 +69,9 @@ export const useContactTableAnalytics = ({
       });
 
       analyticsService.trackEvent('contact_viewed', {
-        contactId,
         source: 'contact_table',
         currentPage,
-        searchQuery: searchQuery || undefined,
+        hasSearchQuery: Boolean(searchQuery),
         filtersApplied: Object.keys(appliedFilters).length > 0,
       });
     },
@@ -96,11 +95,10 @@ export const useContactTableAnalytics = ({
         hasChanged: oldValue !== newValue,
       });
 
+      // Field VALUES are contact data and must never reach telemetry — only
+      // the structural fact that a field changed is reported.
       analyticsService.trackEvent('contact_field_edited', {
-        contactId,
         fieldName,
-        oldValue,
-        newValue,
         source: 'inline_edit',
         hasChanged: oldValue !== newValue,
       });
@@ -135,8 +133,8 @@ export const useContactTableAnalytics = ({
         isEmpty: query.trim().length === 0,
       });
 
+      // The query text itself is user data (usually a person's name).
       analyticsService.trackEvent('contact_search_performed', {
-        query,
         resultsCount,
         searchLength: query.length,
         isEmpty: query.trim().length === 0,
@@ -154,7 +152,6 @@ export const useContactTableAnalytics = ({
     ) => {
       analyticsService.trackEvent('contact_filtered', {
         filterType,
-        filterValue,
         resultsCount,
         isMultiValue: Array.isArray(filterValue),
       });

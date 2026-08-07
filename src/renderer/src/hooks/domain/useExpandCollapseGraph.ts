@@ -332,8 +332,7 @@ export function useExpandCollapseGraph({
             : prev.seedEdgesLoaded,
         declutter,
         layoutVersion: bumpLayout ? prev.layoutVersion + 1 : prev.layoutVersion,
-        layoutSettled:
-          layoutSettled !== undefined ? layoutSettled : prev.layoutSettled,
+        layoutSettled: layoutSettled ?? prev.layoutSettled,
       }));
     },
     [graph]

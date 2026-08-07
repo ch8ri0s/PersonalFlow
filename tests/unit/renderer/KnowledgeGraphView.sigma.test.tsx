@@ -951,7 +951,7 @@ describe('KnowledgeGraphView focus seam (Story 61.4)', () => {
     });
 
     // The refusal: clicking never expands, so it never fetches.
-    expect(network.mock.calls.length).toBe(networkCallsBefore);
+    expect(network.mock.calls).toHaveLength(networkCallsBefore);
 
     // Vacuity guards — the click path really did run end to end.
     expect(dimmedOf(NEIGHBOR_NODE_ID)).toBe(true);

@@ -148,7 +148,15 @@ export function computeFrameTarget(
   if (!Number.isFinite(currentRatio) || currentRatio <= 0) return null;
 
   const extent = viewportExtent(view);
-  if (!(extent.width > 0) || !(extent.height > 0)) return null;
+  // NaN-safe: `<= 0` would let a NaN dimension through (`NaN <= 0` is false).
+  if (
+    !Number.isFinite(extent.width) ||
+    extent.width <= 0 ||
+    !Number.isFinite(extent.height) ||
+    extent.height <= 0
+  ) {
+    return null;
+  }
 
   const box = boundingBox(points);
   if (!box) return null;

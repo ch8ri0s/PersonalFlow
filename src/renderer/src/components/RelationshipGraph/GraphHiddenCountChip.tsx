@@ -17,7 +17,7 @@
  * `document` listener would eat every Escape in the application).
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EyeOff } from 'lucide-react';
 import { useTranslation } from '../../hooks';
 import { useGraphShellNavigation } from './useGraphShellNavigation';
@@ -61,24 +61,33 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
    * state updater, which React re-invokes in StrictMode). */
   const openRef = useRef(false);
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
   const setOpenState = useCallback((next: boolean) => {
     openRef.current = next;
     setOpen(next);
   }, []);
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
+  // Escape closes the disclosure, scoped to this subtree. Attached imperatively
+  // (not via a `<div onKeyDown>`, which trips the "non-native interactive
+  // element" a11y rule): the container is a plain grouping element with no ARIA
+  // role of its own — the trigger `<button>` and panel own the interactions —
+  // so it must not advertise itself as interactive. Behaviour is unchanged:
+  // closing must not also clear the focused node (`useFocusCamera` listens on
+  // `window`) nor eat Escape for the rest of the app, hence `stopPropagation`.
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !openRef.current) return;
-      // Scoped to this subtree: closing the disclosure must not also clear the
-      // focused node (`useFocusCamera` listens on `window`), and must not eat
-      // Escape for the rest of the app either.
-      event.nativeEvent.stopPropagation();
+      event.stopPropagation();
       event.preventDefault();
       setOpenState(false);
       triggerRef.current?.focus();
-    },
-    [setOpenState]
-  );
+    };
+    el.addEventListener('keydown', onKeyDown);
+    return () => el.removeEventListener('keydown', onKeyDown);
+  }, [setOpenState]);
 
   if (hiddenContactCount <= 0 && hiddenHubCount <= 0) return null;
 
@@ -112,9 +121,9 @@ export const GraphHiddenCountChip: React.FC<GraphHiddenCountChipProps> = ({
 
   return (
     <div
+      ref={containerRef}
       data-testid="graph-hidden-count-chip"
       className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2 select-none"
-      onKeyDown={handleKeyDown}
     >
       <button
         ref={triggerRef}

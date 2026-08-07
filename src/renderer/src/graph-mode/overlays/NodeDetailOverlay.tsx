@@ -231,7 +231,7 @@ function getInfoRows(entity: EntityData, resolvedType: string): InfoRow[] {
 }
 
 /** Entity types whose detail card lists member contacts. */
-const MEMBER_LIST_TYPES = ['company', 'tag'];
+const MEMBER_LIST_TYPES = new Set(['company', 'tag']);
 
 /** Content area rendered after entity loads (or fails to load). */
 const NodeDetailContent: React.FC<{
@@ -382,7 +382,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     ENTITY_COLORS[entityType as keyof typeof ENTITY_COLORS] || '#64748b';
   const infoRows = entity ? getInfoRows(entity, entityType) : [];
   const showMemberList =
-    entity !== null && MEMBER_LIST_TYPES.includes(entityType.toLowerCase());
+    entity !== null && MEMBER_LIST_TYPES.has(entityType.toLowerCase());
   // Tags/Meetings/Notes have no classic detail page — "Open in Classic"
   // would land on NotFound, so hide it for those types.
   const canOpenInClassic = ['contact', 'company', 'email', 'phone'].includes(

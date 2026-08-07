@@ -46,7 +46,7 @@ export class GraphModePage extends BasePage {
           const snap = await this.page.evaluate(() => {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const g = (window as any).__pfGraph;
-            if (!g || !g.forEachNode) return 'none';
+            if (!g?.forEachNode) return 'none';
             const parts: string[] = [];
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             g.forEachNode((id: string, a: any) => {
@@ -56,7 +56,8 @@ export class GraphModePage extends BasePage {
                 )},${a.hidden ? 1 : 0}`
               );
             });
-            return parts.sort((l, r) => l.localeCompare(r)).join('|');
+            parts.sort((l, r) => l.localeCompare(r));
+            return parts.join('|');
           });
           const stable = snap !== 'none' && snap === prev;
           prev = snap;

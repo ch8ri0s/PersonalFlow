@@ -131,4 +131,30 @@ describe('useAppleSync setting loaders (real settingsClient.get shape)', () => {
       expect(result.current.conflictPolicy).toBe('prefer_apple');
     });
   });
+
+  it('maps the backend snake_case sync-health payload to camelCase without dropping fields', async () => {
+    // The backend (AppleContactsSyncService.getSyncHealth) returns snake_case
+    // per project convention; the hook hand-maps to camelCase. A silently
+    // dropped field in that mapping (e.g. pending_conflicts falling back to
+    // its 0 default) must fail here.
+    mockSettingsClient.get = respondWithRawValue({});
+    mockAppleSyncClient.getSyncHealth.mockResolvedValue({
+      success: true,
+      data: {
+        last_sync: '2026-07-13T00:00:00.000Z',
+        token_state: 'resync-pending',
+        pending_conflicts: 2,
+      },
+    });
+
+    const { result } = renderHook(() => useAppleSync(t));
+
+    await waitFor(() => {
+      expect(result.current.syncHealth).toEqual({
+        lastSync: '2026-07-13T00:00:00.000Z',
+        tokenState: 'resync-pending',
+        pendingConflicts: 2,
+      });
+    });
+  });
 });

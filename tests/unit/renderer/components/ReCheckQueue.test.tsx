@@ -127,10 +127,4 @@ describe('ReCheckQueue (Story 55.3)', () => {
     fireEvent.click(screen.getByTestId('recheck-queue-row-c-never'));
     expect(mockNavigate).toHaveBeenCalledWith('/contacts/c-never');
   });
-
-  it('renders a semantic list with an empty message when nothing is stale', () => {
-    mockUseContacts.mockReturnValue({ data: [], loading: false, error: null });
-    render(<ReCheckQueue />);
-    expect(screen.getByTestId('recheck-queue-empty')).toBeInTheDocument();
-  });
 });

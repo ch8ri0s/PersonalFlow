@@ -97,25 +97,39 @@ describe('computeDmaLifecycleState', () => {
     ).toBe('connected');
   });
 
-  it('never produces error', () => {
-    const statuses: DmaLifecycleStateInput['status'][] = [
-      'disconnected',
-      'connected',
-      'expired',
-      'consent_revoked',
+  it('maps every input combination to its exact expected state (full 16-row truth table, error never among them)', () => {
+    // [status, consentExpiringSoon, autoSyncEnabled] -> expected state.
+    const table: Array<
+      [
+        DmaLifecycleStateInput['status'],
+        boolean,
+        boolean,
+        ReturnType<typeof computeDmaLifecycleState>,
+      ]
+    > = [
+      ['consent_revoked', false, false, 'consent_revoked'],
+      ['consent_revoked', false, true, 'consent_revoked'],
+      ['consent_revoked', true, false, 'consent_revoked'],
+      ['consent_revoked', true, true, 'consent_revoked'],
+      ['expired', false, false, 'consent_expired'],
+      ['expired', false, true, 'consent_expired'],
+      ['expired', true, false, 'consent_expired'],
+      ['expired', true, true, 'consent_expired'],
+      ['disconnected', false, false, 'disconnected'],
+      ['disconnected', false, true, 'disconnected'],
+      ['disconnected', true, false, 'disconnected'],
+      ['disconnected', true, true, 'disconnected'],
+      ['connected', false, false, 'paused'],
+      ['connected', true, false, 'paused'],
+      ['connected', true, true, 'consent_expiring'],
+      ['connected', false, true, 'connected'],
     ];
-    for (const status of statuses) {
-      for (const consentExpiringSoon of [true, false]) {
-        for (const autoSyncEnabled of [true, false]) {
-          expect(
-            computeDmaLifecycleState({
-              status,
-              consentExpiringSoon,
-              autoSyncEnabled,
-            })
-          ).not.toBe('error');
-        }
-      }
+    expect(table).toHaveLength(16);
+
+    for (const [status, consentExpiringSoon, autoSyncEnabled, expected] of table) {
+      expect(
+        computeDmaLifecycleState({ status, consentExpiringSoon, autoSyncEnabled })
+      ).toBe(expected);
     }
   });
 });

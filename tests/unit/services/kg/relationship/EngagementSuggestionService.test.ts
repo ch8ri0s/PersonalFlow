@@ -218,6 +218,27 @@ describe('EngagementSuggestionService', () => {
     expect(result.map((s) => s.contact_id)).toEqual(['verified']);
   });
 
+  it('tier boundaries are strict >: exactly 365 days is medium, exactly 180 days is low', async () => {
+    // urgencyFor uses days > 365 → high and days > 180 → medium. A contact at
+    // EXACTLY the cutoff must land in the LOWER tier; one day past crosses.
+    seed({ id: 'at-365', verifiedDaysAgo: 365 });
+    seed({ id: 'past-365', verifiedDaysAgo: 366 });
+    seed({ id: 'at-180', verifiedDaysAgo: 180 });
+    seed({ id: 'past-180', verifiedDaysAgo: 181 });
+
+    const byId = new Map(
+      (await service.getReconnectSuggestions()).map((s) => [s.contact_id, s])
+    );
+
+    expect(byId.get('at-365')!.context.days_since_contact).toBe(365);
+    expect(byId.get('at-365')!.urgency).toBe('medium');
+    expect(byId.get('past-365')!.urgency).toBe('high');
+
+    expect(byId.get('at-180')!.context.days_since_contact).toBe(180);
+    expect(byId.get('at-180')!.urgency).toBe('low');
+    expect(byId.get('past-180')!.urgency).toBe('medium');
+  });
+
   it('filters to a single urgency tier when requested', async () => {
     seed({ id: 'A', verifiedDaysAgo: 400 }); // high
     seed({ id: 'B', verifiedDaysAgo: 200 }); // medium

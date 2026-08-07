@@ -75,4 +75,40 @@ describe('SyncEngine per-item commit + failure isolation (AC8)', () => {
     // Clean run advances the cursor.
     expect(second.newToken).toBe('tok-advanced');
   });
+
+  // PIN (test-debt review GAP 7): a PERMANENTLY failing item pins the cursor
+  // forever — `newToken` is withheld on EVERY run while it keeps failing
+  // (SyncEngine.ts: `newToken = failed === 0 ? ... : undefined`), so the
+  // whole source's delta redelivers each run and never advances past it.
+  // This is the CURRENT, intended AC8 semantics; there is no retry budget.
+  // TODO(53.7): if 53.7 introduces poison-item quarantine (park the ident
+  // after N failures and let the cursor advance for everyone else), this pin
+  // must be consciously flipped to assert the quarantine semantics instead.
+  it('PIN: a persistently failing item withholds the token on every consecutive run (no quarantine yet)', async () => {
+    const px: RawRecord = { ident: 'x', name: 'xavier' };
+    const py: RawRecord = { ident: 'y', name: 'yolanda' };
+    local.failWriteOn.add('x'); // never removed — poison item
+    const connector = new FakeConnector(SOURCE, {
+      newToken: 'tok-advanced',
+      events: [
+        { kind: 'created', ident: 'x', remoteVersion: 'rv1', payload: px },
+        { kind: 'created', ident: 'y', remoteVersion: 'rv1', payload: py },
+      ],
+    });
+
+    const RUNS = 3;
+    for (let run = 1; run <= RUNS; run += 1) {
+      const summary = await engine.run(connector);
+      expect(summary.failed).toBe(1);
+      expect(summary.failures.map((f) => f.ident)).toEqual(['x']);
+      // Cursor withheld EVERY run — never advances past the poison item.
+      expect(summary.newToken).toBeUndefined();
+      expect(status.getOne(SOURCE, 'x')).toBeUndefined();
+    }
+
+    // The healthy item converged on run 1 and stays converged (idempotent
+    // redelivery), while the poison item still blocks the token.
+    expect(local.read('y')?.payload).toEqual(py);
+    expect(status.getOne(SOURCE, 'y')).toBeDefined();
+  });
 });

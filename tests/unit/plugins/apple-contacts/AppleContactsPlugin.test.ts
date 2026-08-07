@@ -104,6 +104,7 @@ vi.mock(
       getChanges: vi.fn().mockResolvedValue({ events: [], new_token: null }),
       on: vi.fn(),
       off: vi.fn(),
+      enable: vi.fn().mockResolvedValue(undefined),
       disable: vi.fn().mockResolvedValue(undefined),
     })),
   })
@@ -154,7 +155,11 @@ vi.mock('../../../../src/utils/PlatformChecker', () => ({
 }));
 
 import { AppleContactsPlugin } from '../../../../src/plugins/apple-contacts/index';
-import { runAppleSyncOnce } from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
+import {
+  runAppleSyncOnce,
+  wireChangeNotificationTrigger,
+} from '../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
+import { createAppleChangeHistoryBridge } from '../../../../src/plugins/apple-contacts/native/AppleChangeHistoryBridge';
 import type { PluginContext } from '../../../../src/plugins/core/types';
 
 function createMockElectronContext(
@@ -470,6 +475,45 @@ describe('AppleContactsPlugin', () => {
 
       expect(result).toEqual({ success: true, data: { total: 0 } });
       expect(sendToRenderer).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('change-watch dead-wiring pin (test-debt review GAP 2)', () => {
+    // GAP 2 pin: onLoad wires the bridge's 'changed' ping to the scheduler
+    // (wireChangeNotificationTrigger), but it never calls
+    // `engineBridge.enable()` — so the native CNContactStoreDidChange watch
+    // never starts and 'changed' can never fire in production. External
+    // Apple edits arrive ONLY via the poll interval until 53.7 enables the
+    // bridge. Note also: KG edits currently bypass the engine's decision
+    // table (write-back queue → connector.upload), so two-sided edits
+    // resolve remote-wins today.
+    // TODO(53.7): flip this pin — assert enable() IS called once Story 53.7
+    // turns the change watch on.
+    it('PIN: onLoad wires the changed-ping listener but never calls engineBridge.enable()', async () => {
+      Object.defineProperty(process, 'platform', {
+        value: 'darwin',
+        writable: true,
+        configurable: true,
+      });
+
+      const plugin = new AppleContactsPlugin();
+      const ctx = createMockElectronContext();
+
+      await plugin.onLoad(ctx);
+
+      const bridgeFactory = vi.mocked(createAppleChangeHistoryBridge);
+      expect(bridgeFactory).toHaveBeenCalledTimes(1); // ONE bridge backs feed + ping
+      const bridge = bridgeFactory.mock.results[0].value as {
+        enable: ReturnType<typeof vi.fn>;
+      };
+
+      // The listener wiring IS live…
+      expect(vi.mocked(wireChangeNotificationTrigger)).toHaveBeenCalledWith(
+        bridge,
+        expect.anything()
+      );
+      // …but the watch that would emit 'changed' is never enabled (pin).
+      expect(bridge.enable).not.toHaveBeenCalled();
     });
   });
 

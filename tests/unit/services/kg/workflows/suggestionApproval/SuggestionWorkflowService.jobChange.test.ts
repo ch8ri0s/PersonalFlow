@@ -213,6 +213,66 @@ describe('SuggestionWorkflowService — linkedin_dma job_change (Story 59.3)', (
     expect(approve).toHaveBeenCalledWith('s-jc', 'user-1');
   });
 
+  it('dismissing a COALESCED hint (sender_domain + linkedin_dma) writes the suppression and never invokes the DMA applier', async () => {
+    // A 55.6 hint the DMA diff coalesced evidence into: BOTH the
+    // (contact_id, sender_domain) pair AND the linkedin_dma block present.
+    const coalesced = {
+      ...jobChangeSuggestion(),
+      id: 's-coalesced',
+      payload: {
+        ...jobChangeSuggestion().payload,
+        linkedin_dma: {
+          old_company: 'OldCo',
+          new_company: 'NewCo',
+          old_position: 'Engineer',
+          new_position: 'Senior Engineer',
+          prev_snapshot_date: '2026-01-01T00:00:00.000Z',
+          next_snapshot_date: '2026-02-01T00:00:00.000Z',
+          remote_id: 'url:linkedin.com/in/jane',
+          source: 'linkedin_dma',
+          dedup_key: 'c-jane|newco|senior engineer',
+        },
+      },
+    } as AISuggestion;
+
+    const applier = vi.fn(async () => ({ success: true }));
+    const addSuppression = vi.fn();
+    const addToBlocklist = vi.fn();
+    const dismiss = vi.fn(async () => ({ ...coalesced, status: 'dismissed' }));
+    const suggestionRepo = {
+      findByIdAsEntity: vi.fn(async () => coalesced),
+      dismiss,
+      createAuditEntry: vi.fn(async () => undefined),
+    } as never;
+
+    const service = new SuggestionWorkflowService(
+      undefined,
+      suggestionRepo,
+      { addToBlocklist } as never,
+      {
+        entityService: { createEntity: vi.fn() },
+        linkedInDmaJobChangeApplier: applier,
+        jobChangeHintSuppressionRepo: { addSuppression },
+      }
+    );
+
+    const result = await service.dismissSuggestion('s-coalesced', 'user-1');
+
+    expect(result.success).toBe(true);
+    expect(dismiss).toHaveBeenCalledWith('s-coalesced', 'user-1');
+    expect(addSuppression).toHaveBeenCalledTimes(1);
+    expect(addSuppression).toHaveBeenCalledWith({
+      contact_id: 'c-jane',
+      sender_domain: 'newco.com',
+      dismissed_by: 'user-1',
+      suggestion_id: 's-coalesced',
+    });
+    // Dismissal is never an apply: the DMA applier must not run, and the
+    // email blocklist path must not be taken either.
+    expect(applier).not.toHaveBeenCalled();
+    expect(addToBlocklist).not.toHaveBeenCalled();
+  });
+
   it('throws (leaving the suggestion pending) when the DMA applier is unwired', async () => {
     const suggestion = dmaJobChangeSuggestion();
     const approve = vi.fn();

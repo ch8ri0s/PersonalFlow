@@ -254,13 +254,37 @@ export class LinkedInDmaSnapshotIngest {
 
     // Seal is the LAST write of a successful run (backfill-idempotency-seal
     // pattern) — every source record above has already been persisted.
-    this.deps.snapshotRepo.sealComplete(snapshot.id, {
+    const sealed = this.deps.snapshotRepo.sealComplete(snapshot.id, {
       connectionCount: connectionsSeen,
       connectionsSeen,
       recordsInserted,
       recordsUpdated,
       quotaState,
     });
+    if (!sealed) {
+      // The row left `in_progress` under us: a concurrent run's
+      // `failStaleInProgressRuns` marked it failed at its own start (the
+      // manual path is single-flighted in `LinkedInDmaService`, but a direct
+      // caller or a cross-process race can still hijack the row). Report the
+      // status the row actually has — never `complete` over a `failed` row —
+      // and skip the job-change diff (a superseded run must not emit).
+      const message =
+        'LinkedIn DMA pull was superseded by a concurrent run before it could seal';
+      logger.warn('LinkedIn DMA connections pull could not seal its snapshot', {
+        snapshot_id: snapshot.id,
+        connections_seen: connectionsSeen,
+      });
+      return {
+        snapshotId: snapshot.id,
+        status: 'failed',
+        connectionsSeen,
+        recordsInserted,
+        recordsUpdated,
+        quotaState,
+        error: message,
+        errorKind: 'other',
+      };
+    }
 
     logger.info('LinkedIn DMA connections pull completed', {
       snapshot_id: snapshot.id,

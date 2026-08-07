@@ -52,10 +52,12 @@ beforeEach(async () => {
   await entityService.initialize();
   await relationshipService.initialize();
   await searchService.initialize();
-  // The RelationshipValidator's Contact→Company type/cardinality rules are
-  // orthogonal to this test (they have their own coverage); disable so we
-  // exercise the backfill write path + asOf read-back, not the validator.
-  relationshipService.setValidationEnabled(false);
+  // Validator ON by default (production polarity): the backfill's dates must
+  // survive the real RelationshipValidator (date format, Contact→Company
+  // rules) exactly as they would in the shipped write path. Any test that
+  // legitimately needs it off must disable it LOCALLY with a comment — a
+  // suite-wide disable masked the year-only-date validation blocker once
+  // already (HIGH review finding).
 
   // No TransactionManager wired here: the inner services (createEntity /
   // createRelation) do their own transaction management, and an outer BEGIN
@@ -202,9 +204,9 @@ describe('Story 56.3: career-history backfill (real services)', () => {
     // Regression for the HIGH review finding: the normalizer emits "2016" /
     // "2019-03", but RelationshipValidator.isValidDate requires full
     // YYYY-MM-DD. The prior suite disabled validation, masking that these
-    // relations would never write in production. Here we RE-ENABLE it and prove
-    // the boundary padding (toStorableDate) lets year/month-only history persist.
-    relationshipService.setValidationEnabled(true);
+    // relations would never write in production. The validator is now ON
+    // suite-wide (beforeEach); this test proves the boundary padding
+    // (toStorableDate) lets year/month-only history persist under it.
     const dave = await seedContact('Dave');
 
     const result = await backfill.backfill(

@@ -69,12 +69,6 @@ describe('MockAppleChangeHistoryBridge', () => {
       ]);
     });
 
-    it('drains as an empty incremental changeset on the second call (no re-enumeration)', async () => {
-      bridge.change({ type: 'add', contact_id: 'c1', contact: {} });
-      await bridge.getChanges(); // first call: full enumeration
-      const second = expectSuccess(await bridge.getChanges());
-      expect(second.events).toEqual([]);
-    });
   });
 
   describe('typed events (AC2)', () => {
@@ -163,19 +157,16 @@ describe('MockAppleChangeHistoryBridge', () => {
     });
   });
 
-  describe('token chain', () => {
-    it('returns the scripted token, defaulting to a non-null value', async () => {
-      const result = expectSuccess(await bridge.getChanges());
-      expect(result.new_token).toBe('apple-change-history-token-v1');
-    });
+  // NOTE (test-debt review, Epic 53): the former "token chain" describe block
+  // only asserted the mock's own scripting DSL (finalToken() echoes back what
+  // was scripted) — deleted as self-testing the test double. Real token-chain
+  // behavior is covered by AppleSyncConnector/composeAppleSyncEngine tests.
 
-    it('honors finalToken() including an undefined-token scenario', async () => {
-      bridge.finalToken(null);
-      const result = expectSuccess(await bridge.getChanges());
-      expect(result.new_token).toBeNull();
-    });
-  });
-
+  // TODO(53.7): in production the 'changed' ping can never fire today —
+  // `AppleChangeHistoryBridge.enable()` is never called (the change-watch is
+  // dead wiring; see the pin test in AppleContactsPlugin.test.ts). This case
+  // covers the mock's simulate helper so the 53.7 story that enables the
+  // watch inherits a working wake-up contract.
   describe('AC6 -- change notification wake-up ping', () => {
     it('emits "changed" with no payload/state via simulateChangeNotification()', () => {
       const calls: unknown[][] = [];

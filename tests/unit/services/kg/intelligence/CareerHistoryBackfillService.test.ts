@@ -448,6 +448,79 @@ describe('CareerHistoryBackfillService.backfill', () => {
     expect(ctx.suggestions[0].payload.contact_id).toBe('jane');
   });
 
+  it('AC3: every created relation carries the run provenance (source + confidence) into the canonical writer', async () => {
+    // The service must pass options.source / options.confidence through to
+    // createWorksAtRelation (CareerHistoryBackfillService.applyEndedExperience)
+    // — dropping either silently strips relation-level provenance. Production
+    // wires these from the renderer (useLinkedInEnrich): source
+    // 'linkedin_enrichment', confidence LLM_EXTRACTION_CONFIDENCE (0.75); the
+    // load-bearing pin here is the pass-through of whatever options carry.
+    await svc.backfill(
+      'jane',
+      {
+        experiences: [
+          { company: 'Acme', start_date: '2018', end_date: '2020' },
+        ],
+      },
+      OPTS
+    );
+
+    expect(ctx.createWorksAtRelation).toHaveBeenCalledTimes(1);
+    expect(ctx.createWorksAtRelation.mock.calls[0][2]).toMatchObject({
+      source: 'linkedin_enrichment',
+      confidence: 0.9,
+    });
+  });
+
+  it('AC7: a start-only (no end, not current) experience becomes an open-ended NON-current relation with a padded start', async () => {
+    // { start_date: '2019' } with no end_date and no is_current flag routes
+    // through applyEndedExperience: start pads to the period's first day
+    // ('2019-01-01'), end stays undefined (open-ended), and isCurrent is
+    // explicitly false — the stint is historical/unknown-end, never promoted
+    // to the contact's current employer.
+    const res = await svc.backfill(
+      'jane',
+      { experiences: [{ company: 'Acme', title: 'Engineer', start_date: '2019' }] },
+      OPTS
+    );
+
+    expect(res.created).toBe(1);
+    const call = ctx.createWorksAtRelation.mock.calls[0][2];
+    expect(call.startDate).toBe('2019-01-01');
+    expect(call.endDate).toBeUndefined();
+    expect(call.isCurrent).toBe(false);
+  });
+
+  it('review: a DEFERRED conflict is not re-queued on the next run (still waiting, not forgotten)', async () => {
+    // Mirror of the rejected-card test below: 'deferred' is in the idempotency
+    // scan's status list, so a card the user postponed must not be duplicated
+    // by the next enrichment run.
+    ctx = makeDeps([
+      {
+        id: 'existing-acme',
+        to_entity_id: 'co-acme',
+        properties: { start_date: '2020', end_date: '2022' },
+      },
+    ]);
+    svc = new CareerHistoryBackfillService(ctx.deps);
+    const profile: BackfillProfile = {
+      experiences: [
+        { company: 'Globex', start_date: '2021', end_date: '2021' },
+      ],
+    };
+
+    await svc.backfill('jane', profile, OPTS);
+    expect(ctx.suggestions).toHaveLength(1);
+
+    // The user defers the conflict card.
+    ctx.suggestions[0].status = 'deferred';
+
+    // A later enrichment run must NOT queue a second card for the same
+    // contact + company + period.
+    await svc.backfill('jane', profile, OPTS);
+    expect(ctx.suggestions).toHaveLength(1);
+  });
+
   it('review: a REJECTED conflict is not re-queued on the next run (decided-once)', async () => {
     ctx = makeDeps([
       {

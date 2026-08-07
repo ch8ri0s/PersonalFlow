@@ -409,6 +409,77 @@ describe('System IPC Handlers', () => {
       });
     });
 
+    it('forwards verification_stale (+ verification_stale_before) to queryEntities (Story 55.3)', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: {
+          verification_stale: true,
+          verification_stale_before: '2026-01-01T00:00:00Z',
+        },
+      });
+
+      // The generic filters bag is NOT auto-applied by queryEntities — the
+      // handler must explicitly hoist the staleness keys into the filter arg.
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        {
+          type: 'Contact',
+          verification_stale: true,
+          verification_stale_before: '2026-01-01T00:00:00Z',
+        },
+        expect.objectContaining({ limit: 5000, offset: 0 })
+      );
+    });
+
+    it('forwards verification_stale alone when no cutoff override is given', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+
+      const handler = registeredHandlers.get('kg:entity:getByType');
+      await handler.handler({
+        type: 'Contact',
+        filters: { verification_stale: true },
+      });
+
+      expect(mockServices.kgEntityService!.queryEntities).toHaveBeenCalledWith(
+        { type: 'Contact', verification_stale: true },
+        expect.anything()
+      );
+    });
+
+    it('does NOT forward staleness keys unless verification_stale is exactly true, and drops a non-string cutoff', async () => {
+      mockServices.kgEntityService!.queryEntities = vi
+        .fn()
+        .mockResolvedValue({ success: true, data: { entities: [], total: 0 } });
+      const handler = registeredHandlers.get('kg:entity:getByType');
+
+      // Truthy-but-not-true value must not activate the filter.
+      await handler.handler({
+        type: 'Contact',
+        filters: { verification_stale: 'yes' },
+      });
+      expect(
+        mockServices.kgEntityService!.queryEntities
+      ).toHaveBeenLastCalledWith({ type: 'Contact' }, expect.anything());
+
+      // A non-string cutoff is dropped while the boolean still forwards.
+      await handler.handler({
+        type: 'Contact',
+        filters: { verification_stale: true, verification_stale_before: 123 },
+      });
+      expect(
+        mockServices.kgEntityService!.queryEntities
+      ).toHaveBeenLastCalledWith(
+        { type: 'Contact', verification_stale: true },
+        expect.anything()
+      );
+    });
+
     it('should apply sorting parameters', async () => {
       const mockEntities = {
         success: true,

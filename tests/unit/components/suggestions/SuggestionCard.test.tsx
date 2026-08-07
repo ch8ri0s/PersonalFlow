@@ -523,6 +523,31 @@ describe('SuggestionCard', () => {
       expect(mockOnDefer).not.toHaveBeenCalled();
     });
 
+    it('accepting a job_change hint fires onApprove with the suggestion id (Story 55.6 accept seam)', () => {
+      // NOTE: v1 does NOT implement navigate('/contacts/<id>') on accept — no
+      // navigation call exists anywhere in the suggestions inbox. The accept
+      // action seam (onApprove with the card's id, carrying a contact_id
+      // payload) is what any future accept-routing must flow through, so it
+      // is pinned here for the job_change card specifically.
+      renderCard({
+        id: 'sug-jc-1',
+        suggestionType: 'job_change',
+        sourceContext: 'job_change_domain_v1',
+        payload: {
+          contact_id: 'c-jane',
+          sender_domain: 'newco.com',
+          current_company: 'OldCo',
+        },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /approve/i }));
+      expect(mockOnApprove).toHaveBeenCalledWith('sug-jc-1');
+      expect(mockOnApprove).toHaveBeenCalledTimes(1);
+      // Approve is an approval, not a dismiss/defer.
+      expect(mockOnDismiss).not.toHaveBeenCalled();
+      expect(mockOnDefer).not.toHaveBeenCalled();
+    });
+
     it('should pass different suggestion ids for different cards', () => {
       const { unmount } = render(
         <SuggestionCard

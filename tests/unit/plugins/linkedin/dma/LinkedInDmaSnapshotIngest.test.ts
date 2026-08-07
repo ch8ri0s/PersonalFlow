@@ -23,8 +23,10 @@ import {
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotIngest';
 import {
   DmaAuthRevokedError,
+  LinkedInDmaSnapshotClient,
   type RawDmaConnection,
 } from '../../../../../src/plugins/linkedin/dma/LinkedInDmaSnapshotClient';
+import { DMA_CONNECTIONS_FIELD_KEYS } from '../../../../../src/plugins/linkedin/dma/dmaSnapshotConstants';
 import type { IDatabaseAccess } from '../../../../../src/types/IDatabaseAccess';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
@@ -296,6 +298,28 @@ describe('LinkedInDmaSnapshotIngest', () => {
       expect(record).toHaveLength(1);
     });
 
+    it('attaches to an UNAMBIGUOUS exact-name match without creating a new entity', async () => {
+      rawDb
+        .prepare(`INSERT INTO entities VALUES ('seeded-entity', 'Contact', 1)`)
+        .run();
+      searchService.searchByExactName = vi.fn(async () => ({
+        success: true,
+        data: [{ id: 'seeded-entity', type: 'Contact', properties: {} }],
+      }));
+
+      const ingest = makeIngest(makeClient([[connection()]]));
+      await ingest.runPull('token');
+
+      expect(searchService.searchByExactName).toHaveBeenCalledWith(
+        'Jane',
+        'Doe',
+        'Contact'
+      );
+      expect(entityService.createEntity).not.toHaveBeenCalled();
+      const records = sourceRecordRepo.getByEntity('seeded-entity');
+      expect(records).toHaveLength(1);
+    });
+
     it('does not trust an ambiguous exact-name match (more than one candidate)', async () => {
       searchService.searchByExactName = vi.fn(async () => ({
         success: true,
@@ -401,6 +425,52 @@ describe('LinkedInDmaSnapshotIngest', () => {
     });
   });
 
+  describe('concurrent-run race (AC6/AC7)', () => {
+    it('a run whose row was hijacked by a concurrent runPull reports failed — its returned status matches its row', async () => {
+      // First run: yields one connection, then blocks on a held-open gate.
+      let releaseFirst!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      const heldClient = {
+        pullConnections: async function* () {
+          yield connection({ 'First Name': 'Held', 'Last Name': 'Open' });
+          await gate;
+        },
+      };
+      const first = makeIngest(heldClient);
+      const firstPromise = first.runPull('token');
+      // Let the first run persist its record and block on the gate.
+      await new Promise((resolve) => setImmediate(resolve));
+
+      // Second run starts while the first is mid-flight: its stale-run
+      // cleanup marks the first's in_progress row failed, then it completes.
+      const second = makeIngest(
+        makeClient([[connection({ 'First Name': 'Second', 'Last Name': 'Runner' })]])
+      );
+      const secondResult = await second.runPull('token');
+      expect(secondResult.status).toBe('complete');
+      expect(snapshotRepo.getById(secondResult.snapshotId)?.status).toBe(
+        'complete'
+      );
+
+      // The first run finishes — its sealComplete no-ops (row already
+      // failed), and the returned status must say so, never 'complete'.
+      releaseFirst();
+      const firstResult = await firstPromise;
+      expect(snapshotRepo.getById(firstResult.snapshotId)?.status).toBe(
+        'failed'
+      );
+      expect(firstResult.status).toBe('failed');
+      expect(firstResult.errorKind).toBe('other');
+
+      // The hijacked run never displaces the second's complete snapshot.
+      expect(snapshotRepo.getLatestComplete()?.id).toBe(
+        secondResult.snapshotId
+      );
+    });
+  });
+
   describe('job-change diff trigger (Story 59.3)', () => {
     function makeIngestWithEmitter(client: any, emit: any) {
       return new LinkedInDmaSnapshotIngest({
@@ -437,6 +507,85 @@ describe('LinkedInDmaSnapshotIngest', () => {
       expect(changes[0]).toMatchObject({
         oldCompany: 'OldCo',
         newCompany: 'NewCo',
+      });
+    });
+
+    it('a connection absent from an intermediate complete snapshot still diffs against its last observation when re-added', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+      const alice = (overrides: Partial<RawDmaConnection> = {}) =>
+        connection({
+          'First Name': 'Alice',
+          'Last Name': 'Readded',
+          ...overrides,
+        });
+
+      // Pull A (complete): Alice@OldCo.
+      const pullA = makeIngestWithEmitter(
+        makeClient([[alice({ Company: 'OldCo' })]]),
+        emit
+      );
+      const resultA = await pullA.runPull('token');
+      expect(resultA.status).toBe('complete');
+
+      // Pull B (complete): Alice absent entirely.
+      const pullB = makeIngestWithEmitter(makeClient([[]]), emit);
+      const resultB = await pullB.runPull('token');
+      expect(resultB.status).toBe('complete');
+      expect(emit).not.toHaveBeenCalled();
+
+      // Pull C (complete): Alice re-appears at NewCo. Her record's
+      // provenance still points at snapshot A (complete), so the diff runs
+      // against her LAST observation — exactly one emit, oldCompany OldCo.
+      const pullC = makeIngestWithEmitter(
+        makeClient([[alice({ Company: 'NewCo' })]]),
+        emit
+      );
+      const resultC = await pullC.runPull('token');
+      expect(resultC.status).toBe('complete');
+
+      expect(emit).toHaveBeenCalledTimes(1);
+      const changes = emit.mock.calls[0][0];
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        oldCompany: 'OldCo',
+        newCompany: 'NewCo',
+      });
+    });
+
+    it('diffs company/position read through DMA_CONNECTIONS_FIELD_KEYS — a fixture built from the computed keys lands correctly', async () => {
+      const emit = vi.fn().mockResolvedValue(undefined);
+      // Built FROM the constants object (never string literals) so a drift
+      // between the recognized-field-keys constant and the ingest's reads
+      // fails this test.
+      const keyed = (company: string, position: string): RawDmaConnection => ({
+        [DMA_CONNECTIONS_FIELD_KEYS.firstName]: 'Key',
+        [DMA_CONNECTIONS_FIELD_KEYS.lastName]: 'Driftguard',
+        [DMA_CONNECTIONS_FIELD_KEYS.company]: company,
+        [DMA_CONNECTIONS_FIELD_KEYS.position]: position,
+        [DMA_CONNECTIONS_FIELD_KEYS.connectedOn]: '02 Feb 2024',
+      });
+
+      const first = makeIngestWithEmitter(
+        makeClient([[keyed('DriftCo', 'Analyst')]]),
+        emit
+      );
+      await first.runPull('token');
+      expect(emit).not.toHaveBeenCalled();
+
+      const second = makeIngestWithEmitter(
+        makeClient([[keyed('DriftCo Two', 'Senior Analyst')]]),
+        emit
+      );
+      await second.runPull('token');
+
+      expect(emit).toHaveBeenCalledTimes(1);
+      const changes = emit.mock.calls[0][0];
+      expect(changes).toHaveLength(1);
+      expect(changes[0]).toMatchObject({
+        oldCompany: 'DriftCo',
+        oldPosition: 'Analyst',
+        newCompany: 'DriftCo Two',
+        newPosition: 'Senior Analyst',
       });
     });
 
@@ -545,6 +694,73 @@ describe('LinkedInDmaSnapshotIngest', () => {
       // No entity/relation service method beyond what entity resolution
       // already needs was ever asked to touch Bob's works_at.
       expect(entityService.createEntity).toHaveBeenCalledTimes(2); // Alice + Bob, both first-seen in snapshot A
+    });
+  });
+
+  describe('backoff audit trail (AC2/AC7 — end-to-end through the real client)', () => {
+    it('a 429 during the pull lands as a backoff event in the sealed snapshot quota_state', async () => {
+      const rateLimited = {
+        status: 429,
+        ok: false,
+        headers: {
+          get: (name: string) => (name === 'Retry-After' ? '0' : null),
+        },
+        json: async () => ({}),
+        text: async () => 'Rate limit exceeded',
+      } as unknown as Response;
+      const page = {
+        status: 200,
+        ok: true,
+        headers: { get: () => null },
+        json: async () => ({
+          elements: [
+            { snapshotDomain: 'CONNECTIONS', snapshotData: [connection()] },
+          ],
+          paging: { start: 0, count: 1 },
+        }),
+        text: async () => '',
+      } as unknown as Response;
+      const terminal = {
+        status: 404,
+        ok: false,
+        headers: { get: () => null },
+        json: async () => ({}),
+        text: async () => 'No data found for this memberId',
+      } as unknown as Response;
+
+      const fetchImpl = vi
+        .fn()
+        .mockResolvedValueOnce(rateLimited)
+        .mockResolvedValueOnce(page)
+        .mockResolvedValueOnce(terminal);
+      const client = new LinkedInDmaSnapshotClient({
+        fetchImpl,
+        sleep: vi.fn().mockResolvedValue(undefined),
+        pullConfig: {
+          pageSize: 1,
+          perRunCap: 2000,
+          maxBackoffAttempts: 5,
+          baseBackoffMs: 1,
+          maxBackoffMs: 10,
+        },
+      });
+
+      const ingest = makeIngest(client);
+      const result = await ingest.runPull('token');
+
+      expect(result.status).toBe('complete');
+      expect(result.connectionsSeen).toBe(1);
+      expect(result.quotaState.backoffEvents).toBe(1);
+      expect(typeof result.quotaState.last429At).toBe('string');
+
+      // The sealed row's quota_state carries the same audit trail (AC7:
+      // backoff state is logged in the snapshot, not silent).
+      const sealed = snapshotRepo.getById(result.snapshotId);
+      expect(sealed?.status).toBe('complete');
+      expect(sealed?.quotaState).toMatchObject({ backoffEvents: 1 });
+      expect(
+        typeof (sealed?.quotaState as { last429At?: unknown }).last429At
+      ).toBe('string');
     });
   });
 

@@ -150,6 +150,11 @@ describe('AppleContactsAutoSyncScheduler', () => {
     expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
   });
 
+  // TODO(53.7): in production `triggerSyncNow()` is wired to the bridge's
+  // 'changed' ping, but that ping can never fire today —
+  // `AppleChangeHistoryBridge.enable()` is never called, so the native
+  // change watch never starts. These two cases keep the trigger contract
+  // green for the 53.7 story that enables it.
   it('triggerSyncNow() fires an immediate tick when the scheduler is running (Story 53.5 Task 3.2)', async () => {
     await scheduler.start();
     expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
@@ -167,6 +172,48 @@ describe('AppleContactsAutoSyncScheduler', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(deps.changeService.detectChanges).not.toHaveBeenCalled();
+  });
+
+  it('F6: pings landing mid-flight coalesce into exactly ONE trailing tick — detectChanges never runs concurrently', async () => {
+    // A controllable detectChanges: every call blocks until its gate is
+    // released, and concurrency is measured directly.
+    let concurrent = 0;
+    let maxConcurrent = 0;
+    const gates: Array<() => void> = [];
+    vi.mocked(deps.changeService.detectChanges).mockImplementation(() => {
+      concurrent += 1;
+      maxConcurrent = Math.max(maxConcurrent, concurrent);
+      return new Promise((res) => {
+        gates.push(() => {
+          concurrent -= 1;
+          res({ success: true, data: { total: 0 } });
+        });
+      });
+    });
+
+    await scheduler.start();
+
+    // First ping starts a tick; two more land while it is in flight.
+    scheduler.triggerSyncNow();
+    scheduler.triggerSyncNow();
+    scheduler.triggerSyncNow();
+    await vi.advanceTimersByTimeAsync(0); // let the in-flight tick reach detectChanges
+
+    // Only ONE run is in flight — the two extra pings were coalesced.
+    expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(1);
+
+    // Release the in-flight run: exactly one trailing tick follows.
+    gates.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(2);
+
+    // Release the trailing run: no third tick appears.
+    gates.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.changeService.detectChanges).toHaveBeenCalledTimes(2);
+
+    // The load-bearing invariant: never two detectChanges runs at once.
+    expect(maxConcurrent).toBe(1);
   });
 
   it('constructor accepts custom poll_ms', () => {

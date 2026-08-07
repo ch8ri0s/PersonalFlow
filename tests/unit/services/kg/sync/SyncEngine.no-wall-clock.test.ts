@@ -55,7 +55,7 @@ describe('SyncEngine forbids wall clocks (AC9)', () => {
     vi.restoreAllMocks();
   });
 
-  it('converges a mixed change set with Date.now poisoned to throw', async () => {
+  it('converges a mixed change set with Date.now AND zero-arg new Date() poisoned to throw', async () => {
     const oldA: RawRecord = { ident: 'a', name: 'alice' };
     const newA: RawRecord = { ident: 'a', name: 'alice cooper' };
     const oldB: RawRecord = { ident: 'b', name: 'bob' };
@@ -86,12 +86,35 @@ describe('SyncEngine forbids wall clocks (AC9)', () => {
       ],
     });
 
-    // Must not throw despite Date.now being poisoned.
-    const summary = await engine.run(connector);
+    // Review STRENGTHEN #6: also poison zero-arg `new Date()` — the other
+    // wall-clock read a decision branch could sneak in past the Date.now spy.
+    // `new Date(value)` stays allowed (deterministic, not a clock read).
+    // Scoped to THIS test and restored in `finally` so vitest internals
+    // (reporters/timers) never see the poisoned constructor.
+    const RealDate = globalThis.Date;
+    class PoisonedDate extends RealDate {
+      constructor(...args: ConstructorParameters<DateConstructor>) {
+        if (args.length === 0) {
+          throw new Error('wall clock forbidden in sync decisions (NFR-AR3)');
+        }
+        super(...args);
+      }
+    }
+    globalThis.Date = PoisonedDate as DateConstructor;
+    try {
+      // Poison self-check (mutation guard): the trap actually fires.
+      expect(() => new Date()).toThrow(/wall clock forbidden/);
+      expect(new Date(0).getTime()).toBe(0); // deterministic form still works
 
-    expect(summary.aborted).toBeNull();
-    expect(summary.applied).toBe(2); // a copied to local, b uploaded to remote
-    expect(local.read('a')?.payload).toEqual(newA);
-    expect(connector.uploads.map((u) => u.ident)).toEqual(['b']);
+      // Must not throw despite both clock reads being poisoned.
+      const summary = await engine.run(connector);
+
+      expect(summary.aborted).toBeNull();
+      expect(summary.applied).toBe(2); // a copied to local, b uploaded to remote
+      expect(local.read('a')?.payload).toEqual(newA);
+      expect(connector.uploads.map((u) => u.ident)).toEqual(['b']);
+    } finally {
+      globalThis.Date = RealDate;
+    }
   });
 });

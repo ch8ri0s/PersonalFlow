@@ -15,6 +15,21 @@ import {
   expectRegisteredChannels,
 } from '../../../handlers/helpers/handlerTestKit';
 
+const { lifecycleRecordMock } = vi.hoisted(() => ({
+  lifecycleRecordMock: vi.fn(),
+}));
+
+vi.mock(
+  '../../../../../src/repositories/LinkedInDmaLifecycleEventRepository',
+  () => ({
+    LinkedInDmaLifecycleEventRepository: class {
+      record(...args: unknown[]) {
+        return lifecycleRecordMock(...args);
+      }
+    },
+  })
+);
+
 describe('LinkedIn DMA IPC Handlers', () => {
   let factory: IPCHandlerFactory;
   let mockDmaService: LinkedInDmaService;
@@ -257,6 +272,59 @@ describe('LinkedIn DMA IPC Handlers', () => {
       const handler = soloHandlers.get('linkedin:dmaSetAutoSync')!;
       const result = await handler.handler({ enabled: true });
       expect(result.success).toBe(true);
+    });
+
+    describe('lifecycle events (AC8 — paused/resumed audit trail)', () => {
+      function registerWithDb() {
+        const { factory: dbFactory, registeredHandlers: dbHandlers } =
+          makeMockFactory();
+        const dbCtx = {
+          ...mockCtx,
+          db: { prepare: vi.fn() },
+        } as unknown as PluginContext;
+        registerLinkedInDmaHandlers(
+          dbFactory,
+          mockDmaService,
+          dbCtx,
+          mockScheduler as any
+        );
+        return dbHandlers;
+      }
+
+      beforeEach(() => {
+        lifecycleRecordMock.mockReset();
+      });
+
+      it('records a "paused" lifecycle event when auto-sync is disabled', async () => {
+        const handlers = registerWithDb();
+        const result = await handlers
+          .get('linkedin:dmaSetAutoSync')!
+          .handler({ enabled: false });
+
+        expect(result.success).toBe(true);
+        expect(lifecycleRecordMock).toHaveBeenCalledTimes(1);
+        expect(lifecycleRecordMock).toHaveBeenCalledWith('paused');
+      });
+
+      it('records a "resumed" lifecycle event when auto-sync is enabled', async () => {
+        const handlers = registerWithDb();
+        const result = await handlers
+          .get('linkedin:dmaSetAutoSync')!
+          .handler({ enabled: true });
+
+        expect(result.success).toBe(true);
+        expect(lifecycleRecordMock).toHaveBeenCalledTimes(1);
+        expect(lifecycleRecordMock).toHaveBeenCalledWith('resumed');
+      });
+
+      it('records no lifecycle event when ctx.db is unavailable (setting still persists)', async () => {
+        // The outer beforeEach registers with db: null.
+        const handler = registeredHandlers.get('linkedin:dmaSetAutoSync')!;
+        const result = await handler.handler({ enabled: false });
+
+        expect(result.success).toBe(true);
+        expect(lifecycleRecordMock).not.toHaveBeenCalled();
+      });
     });
   });
 

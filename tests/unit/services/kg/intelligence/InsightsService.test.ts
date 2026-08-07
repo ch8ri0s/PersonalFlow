@@ -51,7 +51,7 @@ describe('InsightsService', () => {
   });
 
   describe('Insights Generation', () => {
-    it('should generate insights for entity', async () => {
+    it('should generate exactly the expected insights for a bare Contact (no-phone + missing fields)', async () => {
       const result = await service.generateInsights('contact-123');
       expect(result.success).toBe(true);
       expect(mockEntityService.getEntity).toHaveBeenCalledWith('contact-123');
@@ -59,9 +59,32 @@ describe('InsightsService', () => {
         'contact-123',
         2
       );
+
+      // The seeded Contact (empty properties, empty network, created just now)
+      // must yield EXACTLY two insights: the no-phone pattern and the
+      // data-completeness gap for the 3 required Contact fields. A brand-new
+      // never-verified contact must NOT get the staleness insight.
+      const insights = result.data as any[];
+      expect(insights).toHaveLength(2);
+      expect(insights.map((i) => i.description)).toEqual([
+        'No phone number on file',
+        'Missing 3 key data fields',
+      ]);
+      const [phone, completeness] = insights;
+      expect(phone).toMatchObject({
+        entity_id: 'contact-123',
+        insight_type: 'pattern',
+        confidence: 1.0,
+        actionable: true,
+      });
+      expect(completeness).toMatchObject({
+        entity_id: 'contact-123',
+        insight_type: 'pattern',
+        evidence: ['first_name', 'last_name', 'email'],
+      });
     });
 
-    it('should generate insights for different entity types', async () => {
+    it('should generate the Company-specific insight set for a bare Company', async () => {
       const contactInsights = await service.generateInsights('contact-1');
 
       // Update mock for Company type
@@ -78,7 +101,23 @@ describe('InsightsService', () => {
 
       const companyInsights = await service.generateInsights('company-1');
       expect(contactInsights.success).toBe(true);
+      expect((contactInsights.data as any[]).map((i) => i.description)).toEqual(
+        ['No phone number on file', 'Missing 3 key data fields']
+      );
+
       expect(companyInsights.success).toBe(true);
+      // A bare Company (empty properties, no employees) yields EXACTLY three
+      // insights — and no contact-only insight leaks in.
+      expect((companyInsights.data as any[]).map((i) => i.description)).toEqual(
+        [
+          'Company has no linked employees',
+          'Missing company information: website, industry, company size',
+          'Missing 2 key data fields',
+        ]
+      );
+      for (const insight of companyInsights.data as any[]) {
+        expect(insight.entity_id).toBe('company-1');
+      }
     });
   });
 

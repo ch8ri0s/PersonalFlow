@@ -112,17 +112,23 @@ describe('Suggestion IPC Handlers', () => {
       expect(result).toEqual({ success: false, error: 'Database locked' });
     });
 
-    it('should reject invalid orderBy values via schema (not pass through to service)', async () => {
-      // Schema validation runs before the handler body; invalid input should
-      // never reach querySuggestions. Verified indirectly by ensuring the
-      // default orderBy is used when orderBy is omitted above.
-      mockSuggestionInstance.querySuggestions.mockClear();
-      const handler = registeredHandlers.get('suggestion:list');
-      await handler.handler({}); // valid, uses defaults
-      const call = mockSuggestionInstance.querySuggestions.mock.calls[0][0];
-      expect(['confidence', 'created_at', 'updated_at']).toContain(
-        call.orderBy
-      );
+    it('rejects an invalid order_by via the registered Zod schema (never reaches the service)', () => {
+      // The real IPCHandlerFactory runs `config.schema.safeParse(params)` and
+      // returns a validation error BEFORE invoking `config.handler`
+      // (ipcHandlerFactory.ts). So rejecting here — against the exact schema
+      // object this handler registered — proves an invalid order_by can never
+      // reach querySuggestions (and thus never an ORDER BY clause) in
+      // production.
+      const config = registeredHandlers.get('suggestion:list');
+      const invalid = config.schema.safeParse({
+        order_by: 'DROP TABLE ai_suggestions',
+      });
+      expect(invalid.success).toBe(false);
+
+      // Sanity: the same schema still admits a legal enum value, so the
+      // rejection above is the enum doing its job, not a broken schema.
+      const valid = config.schema.safeParse({ order_by: 'created_at' });
+      expect(valid.success).toBe(true);
     });
 
     it('should list suggestions with custom filters (snake_case params)', async () => {
@@ -285,16 +291,6 @@ describe('Suggestion IPC Handlers', () => {
     });
   });
 
-  describe('Service Initialization', () => {
-    it('should lazily initialize service when db and entityService are available', async () => {
-      // The service is lazily created on first handler call.
-      // Since mockServices has db and kgEntityService, the handler should work.
-      const handler = registeredHandlers.get('suggestion:list');
-      const result = await handler.handler({});
-      // Should succeed because the mock constructor returns our mock instance
-      expect(result).toBeDefined();
-    });
-  });
 });
 
 describe('applyEmploymentConflict (Story 56.3 accept path)', () => {

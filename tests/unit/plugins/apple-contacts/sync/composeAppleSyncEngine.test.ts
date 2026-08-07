@@ -5,9 +5,10 @@
  * working engine+connector+local-store+sink+token-store stack end to end
  * (real in-memory sqlite for the three 52.x/53.x tables), and that
  * `wireChangeNotificationTrigger` connects the 53.4 bridge's wake-up ping to
- * the EXISTING auto-sync scheduler (Task 3.2). This file does NOT invoke any
- * of this from `../index.ts#onLoad()` -- ships dark (AC8); see the module doc
- * on `composeAppleSyncEngine.ts`.
+ * the EXISTING auto-sync scheduler (Task 3.2). Story 53.6 flipped this
+ * composition LIVE: `../index.ts#onLoad()` now calls
+ * `composeAppleSyncEngine`/`runAppleSyncOnce` (the 53.5 "ships dark (AC8)"
+ * note is history — see AppleContactsPlugin.test.ts for the onLoad wiring).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -27,6 +28,11 @@ import {
   runAppleSyncOnce,
   wireChangeNotificationTrigger,
 } from '../../../../../src/plugins/apple-contacts/sync/composeAppleSyncEngine';
+import { RepositoryConflictSink } from '../../../../../src/services/kg/sync/RepositoryConflictSink';
+import { PolicyDrivenConflictSink } from '../../../../../src/services/kg/sync/PolicyDrivenConflictSink';
+import { up as upContactSourceRecords } from '../../../../../src/database/migrations/20260707000000-add-contact-source-records';
+import { up as upSyncStatus } from '../../../../../src/database/migrations/20260712000000-sync-status';
+import { up as upSyncConflicts } from '../../../../../src/database/migrations/20260713000000-sync-conflicts';
 
 function makeDbAccess(rawDb: Database.Database): IDatabaseAccess {
   return {
@@ -92,64 +98,32 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
   let rawDb: Database.Database;
   let db: IDatabaseAccess;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
     rawDb = new Database(':memory:');
     rawDb.pragma('foreign_keys = ON');
+    // `entities` is a minimal FK-target stub (the real table lives in the
+    // monolithic KG core migration, too heavy for this unit fixture); the
+    // three sync tables run the REAL migrations' up() so schema drift in
+    // them fails here instead of silently diverging from production
+    // (test-debt review STRENGTHEN #3, same pattern as
+    // SyncConflictRepository.test.ts).
     rawDb.exec(`
       CREATE TABLE entities (
         id TEXT PRIMARY KEY,
         type TEXT NOT NULL,
         is_current INTEGER NOT NULL DEFAULT 1
       );
-      CREATE TABLE contact_source_records (
-        id           TEXT PRIMARY KEY,
-        entity_id    TEXT NOT NULL,
-        connector    TEXT NOT NULL,
-        remote_id    TEXT,
-        payload      TEXT NOT NULL,
-        provenance   TEXT NOT NULL,
-        observed_at  INTEGER NOT NULL,
-        created_at   INTEGER NOT NULL,
-        updated_at   INTEGER NOT NULL,
-        FOREIGN KEY (entity_id) REFERENCES entities(id) ON DELETE CASCADE,
-        UNIQUE (connector, remote_id)
-      );
-      CREATE TABLE sync_status (
-        source              TEXT NOT NULL,
-        ident               TEXT NOT NULL,
-        remote_ref          TEXT,
-        remote_version      TEXT,
-        local_version       TEXT,
-        content_hash_remote TEXT,
-        content_hash_local  TEXT,
-        tombstoned_at       DATETIME,
-        created_at          DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at          DATETIME DEFAULT CURRENT_TIMESTAMP,
-        PRIMARY KEY (source, ident)
-      );
-      CREATE TABLE sync_conflicts (
-        id             TEXT PRIMARY KEY,
-        source         TEXT NOT NULL,
-        ident          TEXT NOT NULL,
-        base_payload   TEXT,
-        local_payload  TEXT NOT NULL,
-        remote_payload TEXT NOT NULL,
-        local_version  TEXT,
-        remote_version TEXT,
-        status         TEXT NOT NULL DEFAULT 'open',
-        resolution     TEXT,
-        resolved_at    DATETIME,
-        created_at     DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at     DATETIME DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE UNIQUE INDEX idx_sync_conflicts_open_unique
-        ON sync_conflicts(source, ident) WHERE status = 'open';
     `);
+    await upContactSourceRecords(rawDb);
+    await upSyncStatus(rawDb);
+    await upSyncConflicts(rawDb);
     db = makeDbAccess(rawDb);
   });
 
   afterEach(() => {
     rawDb.close();
+    vi.restoreAllMocks();
   });
 
   it('builds a working engine that syncs Apple contacts into the raw layer end to end', async () => {
@@ -329,6 +303,36 @@ describe('composeAppleSyncEngine (Story 53.5 Task 4)', () => {
     expect(JSON.parse(rows[0].provenance).deleted).toBeUndefined();
   });
 
+  // GAP 1 pin (test-debt review, Epic 53): the composition root builds a
+  // plain RepositoryConflictSink — the per-source conflict-resolution policy
+  // (PolicyDrivenConflictSink, fully unit-tested) is wired NOWHERE, so the
+  // user's policy setting is decorative until 53.7 swaps the sink in.
+  // TODO(53.7): flip this pin — assert the sink IS PolicyDrivenConflictSink
+  // (fed from the policy setting) once Story 53.7 wires it. Note KG edits
+  // also currently bypass the engine's decision table entirely (write-back
+  // queue → connector.upload), so two-sided edits resolve remote-wins today.
+  it('PIN: composeAppleSyncEngine wires a plain RepositoryConflictSink, NOT the policy-driven sink', async () => {
+    const composition = await composeAppleSyncEngine({
+      db,
+      bridge: new MockAppleChangeHistoryBridge(),
+      writePort: makeWritePort(),
+      settings: makeFakeSettings(),
+      entityService: makeFakeEntityService(rawDb),
+    });
+
+    // The engine keeps its sink private; bracket access pins the concrete
+    // class without widening the production surface.
+    const sink = (composition.engine as unknown as { sink: unknown }).sink;
+    expect(sink).toBeInstanceOf(RepositoryConflictSink);
+    expect(sink).not.toBeInstanceOf(PolicyDrivenConflictSink);
+  });
+
+  // TODO(53.7): this wiring is live in onLoad, but the ping source is dead —
+  // production never calls `AppleChangeHistoryBridge.enable()`, so the
+  // native CNContactStoreDidChange watch never starts and 'changed' can
+  // never fire outside tests. External Apple edits arrive only via the poll
+  // interval until 53.7 enables the bridge (see the pin test in
+  // AppleContactsPlugin.test.ts).
   it('wireChangeNotificationTrigger connects the bridge "changed" ping to scheduler.triggerSyncNow()', async () => {
     const bridge = new MockAppleChangeHistoryBridge();
     const scheduler = new AppleContactsAutoSyncScheduler({

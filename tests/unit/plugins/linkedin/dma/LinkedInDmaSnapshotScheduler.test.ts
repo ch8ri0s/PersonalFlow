@@ -220,21 +220,84 @@ describe('LinkedInDmaSnapshotScheduler', () => {
       expect(pull).toHaveBeenCalledTimes(1);
     });
 
-    it('stays not-due across many poll intervals when cadence has not elapsed (restart-safe: reads pulled_at, not process start)', async () => {
-      const { scheduler, pull } = buildScheduler({
+    it('is restart-safe: a NEW scheduler over the same snapshot repo reads pulled_at, stays not-due, and never resets the clock', async () => {
+      const deps = buildScheduler({
         pollMs: 100,
         cadenceDays: 21,
         latestComplete: makeSnapshot({ pulledAt: Date.now() - 5 * DAY_MS }),
       });
 
+      await deps.scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      expect(deps.pull).not.toHaveBeenCalled();
+
+      // Simulate an app restart: stop the first scheduler and construct a
+      // brand-new instance over the SAME persisted snapshot store.
+      deps.scheduler.stop();
+      const restarted = new LinkedInDmaSnapshotScheduler(
+        {
+          pull: deps.pull,
+          getStatus: deps.getStatus,
+          getConsent: deps.getConsent,
+          checkEligibility: deps.checkEligibility,
+          snapshotRepo: deps.snapshotRepo,
+          settingsService: deps.settingsService,
+          onRevoked: deps.onRevoked,
+          recordLifecycleEvent: deps.recordLifecycleEvent,
+        },
+        { poll_ms: 100 }
+      );
+
+      deps.snapshotRepo.getLatestComplete.mockClear();
+      await restarted.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      // The restarted instance consulted the persisted pulled_at (not a
+      // fresh in-memory clock) and correctly stayed not-due.
+      expect(deps.snapshotRepo.getLatestComplete).toHaveBeenCalledTimes(1);
+      expect(deps.pull).not.toHaveBeenCalled();
+
+      // And the SAME restarted instance pulls once the persisted pulled_at
+      // says the cadence HAS elapsed — proving the not-due skip above came
+      // from pulled_at, not from any restart-time suppression.
+      deps.snapshotRepo.getLatestComplete.mockReturnValue(
+        makeSnapshot({ pulledAt: Date.now() - 25 * DAY_MS })
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      expect(deps.pull).toHaveBeenCalledTimes(1);
+
+      restarted.stop();
+    });
+
+    it('falls back to the 21-day default cadence when no cadence setting exists: 20 days ago is not due', async () => {
+      const { scheduler, pull, settingsStore } = buildScheduler({
+        pollMs: 100,
+        latestComplete: makeSnapshot({ pulledAt: Date.now() - 20 * DAY_MS }),
+      });
+      settingsStore.delete(DMA_CADENCE_DAYS_SETTING_KEY);
+
       await scheduler.start();
-      // Five poll intervals pass — the simulated clock only advances 500ms,
-      // nowhere close to the 21-day cadence, so it must stay "not due"
-      // however many polls fire.
-      await vi.advanceTimersByTimeAsync(500);
+      await vi.advanceTimersByTimeAsync(100);
       await flushMicrotasks();
 
       expect(pull).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the 21-day default cadence when no cadence setting exists: 22 days ago is due', async () => {
+      const { scheduler, pull, settingsStore } = buildScheduler({
+        pollMs: 100,
+        latestComplete: makeSnapshot({ pulledAt: Date.now() - 22 * DAY_MS }),
+      });
+      settingsStore.delete(DMA_CADENCE_DAYS_SETTING_KEY);
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(pull).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -356,6 +419,46 @@ describe('LinkedInDmaSnapshotScheduler', () => {
       expect(recordLifecycleEvent).toHaveBeenCalledWith('consent_expired');
       expect(recordLifecycleEvent).toHaveBeenCalledTimes(1);
     });
+
+    it('re-arms the consent_expired de-dupe after a valid re-consent: a second expiry records a second event', async () => {
+      const expired = makeConsent({
+        expires_at: new Date(Date.now() - DAY_MS).toISOString(),
+      });
+      const { scheduler, getConsent, recordLifecycleEvent } = buildScheduler({
+        consent: expired,
+        // Not due — isolates the lifecycle-event behavior from the pull.
+        latestComplete: makeSnapshot({ pulledAt: Date.now() - DAY_MS }),
+      });
+
+      // Expiry #1: records the event once and stops.
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      expect(scheduler.isRunning()).toBe(false);
+
+      // Re-consent: consent is valid again; restart the (stopped) scheduler.
+      getConsent.mockResolvedValue(makeConsent());
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+      expect(scheduler.isRunning()).toBe(true);
+
+      // Expiry #2: the de-dupe was re-armed by the valid-consent tick above,
+      // so this second lapse records a SECOND consent_expired event.
+      getConsent.mockResolvedValue(
+        makeConsent({
+          expires_at: new Date(Date.now() - DAY_MS).toISOString(),
+        })
+      );
+      await vi.advanceTimersByTimeAsync(100);
+      await flushMicrotasks();
+
+      expect(scheduler.isRunning()).toBe(false);
+      const expiredCalls = recordLifecycleEvent.mock.calls.filter(
+        (call) => call[0] === 'consent_expired'
+      );
+      expect(expiredCalls).toHaveLength(2);
+    });
   });
 
   describe('single-flight (AC7)', () => {
@@ -435,6 +538,32 @@ describe('LinkedInDmaSnapshotScheduler', () => {
 
       await scheduler.start();
       await vi.advanceTimersByTimeAsync(500); // 5 ticks
+      await flushMicrotasks();
+
+      const warnCalls = recordLifecycleEvent.mock.calls.filter(
+        (call) => call[0] === 'expiry_warned'
+      );
+      expect(warnCalls).toHaveLength(1);
+      expect(settingsService.setSetting).toHaveBeenCalledWith({
+        key: DMA_EXPIRY_WARNED_AT_SETTING_KEY,
+        value: grantedAtIso,
+      });
+    });
+
+    it('falls back to the 30-day DMA_RECONSENT_THRESHOLD_DAYS window when no warning-days setting exists', async () => {
+      const grantedAtIso = new Date(Date.now() - 355 * DAY_MS).toISOString();
+      const { scheduler, recordLifecycleEvent, settingsService, settingsStore } =
+        buildScheduler({
+          // 25 days out: inside the 30-day fallback window, so the warning
+          // only fires if the fallback threshold is actually applied.
+          consent: expiringConsent(grantedAtIso, 25),
+          latestComplete: makeSnapshot({ pulledAt: Date.now() - DAY_MS }),
+          cadenceDays: 21,
+        });
+      settingsStore.delete(DMA_EXPIRY_WARNING_DAYS_SETTING_KEY);
+
+      await scheduler.start();
+      await vi.advanceTimersByTimeAsync(100);
       await flushMicrotasks();
 
       const warnCalls = recordLifecycleEvent.mock.calls.filter(

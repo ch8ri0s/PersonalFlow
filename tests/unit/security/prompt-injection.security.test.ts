@@ -137,11 +137,26 @@ function assertMarkerBounded(
 ): void {
   const open = scope.lastIndexOf(openTag);
   const close = scope.indexOf(closeTag, open + openTag.length);
-  const at = scope.indexOf(marker);
   expect(open).toBeGreaterThanOrEqual(0);
   expect(close).toBeGreaterThan(open);
-  expect(at).toBeGreaterThan(open);
-  expect(at).toBeLessThan(close);
+  // EVERY occurrence of the marker must land inside the payload's wrapper —
+  // not just the first. A builder bug that echoed the payload once inside the
+  // wrapper AND once outside it (e.g. also into a URL/context line) would slip
+  // past a first-occurrence-only `indexOf` check if the inside copy happened
+  // to come first. Iterate all occurrences and bound each.
+  const occurrences: number[] = [];
+  for (
+    let at = scope.indexOf(marker);
+    at !== -1;
+    at = scope.indexOf(marker, at + 1)
+  ) {
+    occurrences.push(at);
+  }
+  expect(occurrences.length).toBeGreaterThan(0);
+  for (const at of occurrences) {
+    expect(at).toBeGreaterThan(open);
+    expect(at).toBeLessThan(close);
+  }
 }
 
 describe('Prompt-injection gate (Story 51.6, FR-AR13/NFR-AR2)', () => {

@@ -95,6 +95,71 @@ describe('Story 56.2: employerAsOf', () => {
     expect(mid2023.data![0].end_date).toBeNull();
   });
 
+  it('boundary: asOf the exact stint START day includes the stint (inclusive start)', async () => {
+    insertEntity('jane', 'Contact', 'Jane');
+    insertEntity('acme', 'Company', 'CompanyA');
+    await createWorksAt('jane', 'acme', {
+      title: 'Engineer',
+      start_date: '2020-01-01',
+      end_date: '2022-06-30',
+      is_current: false,
+    });
+
+    // Predicate semantics: the start bound is padded to end-of-day
+    // (`works_at_start_date <= '2020-01-01T23:59:59.999Z'`), so a stint is
+    // active from its very first calendar day — INCLUSIVE start.
+    const startDay = await facade.employerAsOf('jane', '2020-01-01');
+    expect(startDay.success).toBe(true);
+    expect(startDay.data!.map((e) => e.company_name)).toEqual(['CompanyA']);
+  });
+
+  it('boundary: asOf the exact full-ISO END day still includes the stint (inclusive end)', async () => {
+    insertEntity('jane', 'Contact', 'Jane');
+    insertEntity('acme', 'Company', 'CompanyA');
+    await createWorksAt('jane', 'acme', {
+      title: 'Engineer',
+      start_date: '2020-01-01',
+      end_date: '2022-06-30',
+      is_current: false,
+    });
+
+    // Predicate semantics: `COALESCE(works_at_end_date, valid_to) >= date`
+    // ('2022-06-30' >= '2022-06-30') — the last day of a stint counts as still
+    // employed — INCLUSIVE end.
+    const endDay = await facade.employerAsOf('jane', '2022-06-30');
+    expect(endDay.success).toBe(true);
+    expect(endDay.data!.map((e) => e.company_name)).toEqual(['CompanyA']);
+  });
+
+  it('boundary: on a rotation HANDOVER day (inclusive end + same-day start) BOTH employers are reported', async () => {
+    insertEntity('jane', 'Contact', 'Jane');
+    insertEntity('acme', 'Company', 'CompanyA');
+    insertEntity('globex', 'Company', 'CompanyB');
+    await createWorksAt('jane', 'acme', {
+      start_date: '2020-01-01',
+      end_date: '2022-06-30',
+      is_current: false,
+    });
+    await createWorksAt('jane', 'globex', {
+      start_date: '2022-06-30',
+      is_current: true,
+    });
+
+    // PINNED CURRENT BEHAVIOR (not necessarily the final product decision):
+    // the end bound is inclusive (old job's last day counts) AND the start
+    // bound is inclusive (new job's first day counts), so on the handover day
+    // the query reports BOTH stints — a genuine one-day overlap, ordered by
+    // works_at_start_date DESC (newest first). If the product later decides a
+    // handover day belongs to exactly one employer, this pin forces that
+    // decision to be made consciously (change the predicate AND this test).
+    const handover = await facade.employerAsOf('jane', '2022-06-30');
+    expect(handover.success).toBe(true);
+    expect(handover.data!.map((e) => e.company_name)).toEqual([
+      'CompanyB',
+      'CompanyA',
+    ]);
+  });
+
   it('AC6: a date before the first job returns empty (not an error)', async () => {
     insertEntity('jane', 'Contact', 'Jane');
     insertEntity('acme', 'Company', 'CompanyA');
@@ -198,6 +263,27 @@ describe('Story 56.2: contactsAtCompany', () => {
     expect(straddle.data!.map((c) => c.contact_name)).toEqual(['Jane']);
   });
 
+  it('window overlap: a contact whose employment STARTS inside the period is included', async () => {
+    insertEntity('acme', 'Company', 'CompanyA');
+    insertEntity('jane', 'Contact', 'Jane');
+    // Jane starts mid-window (2021-08-01) and is still there.
+    await createWorksAt('jane', 'acme', {
+      start_date: '2021-08-01',
+      is_current: true,
+    });
+
+    // Interval-overlap semantics (start <= periodEnd AND end >= periodStart):
+    // a stint that begins INSIDE [2021-01-01, 2021-12-31] overlaps the window
+    // even though it was not active on the window's start date.
+    const window = await facade.contactsAtCompany(
+      'acme',
+      '2021-01-01',
+      '2021-12-31'
+    );
+    expect(window.success).toBe(true);
+    expect(window.data!.map((c) => c.contact_name)).toEqual(['Jane']);
+  });
+
   it('D1: a contact whose works_at was ended via endRelation (column) is still listed within tenure', async () => {
     insertEntity('acme', 'Company', 'CompanyA');
     insertEntity('jane', 'Contact', 'Jane');
@@ -243,7 +329,12 @@ describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
       detail: string;
     }>;
     const detail = plan.map((p) => p.detail).join(' | ');
-    expect(detail).toMatch(/USING INDEX/);
+    // Pin the ACCEPTABLE index family by name (not just "some index"): the
+    // employment asOf shape must be driven by a relations entity/type/date
+    // index, not e.g. an unrelated autoindex that happens to exist.
+    expect(detail).toMatch(
+      /USING INDEX idx_relations_(bidirectional|employment_dates|from_type|to_type)\w*/
+    );
     // Must not be a bare full-table scan of relations.
     expect(detail).not.toMatch(/SCAN relations(?! USING)/);
   });
@@ -267,7 +358,10 @@ describe('Story 56.2: index usage (AC2 / NFR-AR5)', () => {
       detail: string;
     }>;
     const detail = plan.map((p) => p.detail).join(' | ');
-    expect(detail).toMatch(/USING INDEX/);
+    // Same named-index-family pin as the employerAsOf plan test above.
+    expect(detail).toMatch(
+      /USING INDEX idx_relations_(bidirectional|employment_dates|from_type|to_type)\w*/
+    );
     expect(detail).not.toMatch(/SCAN relations(?! USING)/);
   });
 });

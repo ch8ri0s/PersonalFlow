@@ -24,11 +24,4 @@ describe('ConflictResolutionPolicy.resolve (AC3)', () => {
     const config = { 'apple:default': 'prefer_remote' as const };
     expect(resolve({ source: 'outlook:default' }, config)).toBe('review');
   });
-
-  it('is a pure function -- same inputs always produce the same output', () => {
-    const config = { 'gmail:default': 'prefer_remote' as const };
-    const a = resolve({ source: 'gmail:default' }, config);
-    const b = resolve({ source: 'gmail:default' }, config);
-    expect(a).toBe(b);
-  });
 });

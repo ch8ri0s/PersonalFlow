@@ -312,39 +312,8 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
   });
 
   describe('trigger threading (Story 59.4, AC8)', () => {
-    it('defaults to trigger "manual" when no options are passed', async () => {
-      runPullMock.mockResolvedValue({
-        snapshotId: 'snap-manual',
-        status: 'complete',
-        connectionsSeen: 0,
-        recordsInserted: 0,
-        recordsUpdated: 0,
-        quotaState: { backoffEvents: 0 },
-      });
-
-      const { entityService } = createFakeEntityStore();
-      await entityService.createEntity('Integration', {
-        provider: 'linkedin_dma',
-        integration_type: 'linkedin_dma',
-        status: 'connected',
-      });
-      await entityService.createEntity('Consent', {
-        consent_type: 'linkedin_dma',
-        granted: true,
-        granted_at: new Date(),
-        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
-      });
-
-      const ctx = createMockDmaContext(entityService);
-      const service = new LinkedInDmaService(ctx);
-
-      await service.pullConnectionsSnapshot();
-
-      expect(runPullMock).toHaveBeenCalledWith('valid-dma-token', {
-        trigger: 'manual',
-      });
-    });
-
+    // The default-manual case is pinned by 'runs the pull and returns its
+    // result when every gate passes' above (same runPull assertion).
     it('threads trigger "scheduled" through to runPull', async () => {
       runPullMock.mockResolvedValue({
         snapshotId: 'snap-scheduled',
@@ -460,6 +429,78 @@ describe('LinkedInDmaService.pullConnectionsSnapshot', () => {
       expect(updatedIntegration?.properties.status).toBe('connected');
       const consent = entities.find((e) => e.type === 'Consent');
       expect(consent?.properties.granted).toBe(true);
+    });
+  });
+
+  describe('single-flight (Story 59.4, AC7 — manual pull path)', () => {
+    async function connectedService() {
+      const { entityService } = createFakeEntityStore();
+      await entityService.createEntity('Integration', {
+        provider: 'linkedin_dma',
+        integration_type: 'linkedin_dma',
+        status: 'connected',
+      });
+      await entityService.createEntity('Consent', {
+        consent_type: 'linkedin_dma',
+        granted: true,
+        granted_at: new Date(),
+        expires_at: new Date(Date.now() + 400 * 24 * 60 * 60 * 1000),
+      });
+      return new LinkedInDmaService(createMockDmaContext(entityService));
+    }
+
+    it('refuses a second concurrent pull with code pull_in_flight and never starts a second runPull', async () => {
+      let releaseFirst!: (value: unknown) => void;
+      runPullMock.mockReturnValueOnce(
+        new Promise((resolve) => {
+          releaseFirst = resolve;
+        })
+      );
+
+      const service = await connectedService();
+
+      const firstPromise = service.pullConnectionsSnapshot();
+      // Let the first call get past the gates and into runPull.
+      await vi.waitFor(() => expect(runPullMock).toHaveBeenCalledTimes(1));
+
+      const second = await service.pullConnectionsSnapshot();
+      expect(second.success).toBe(false);
+      expect(second.code).toBe('pull_in_flight');
+      expect(runPullMock).toHaveBeenCalledTimes(1);
+
+      releaseFirst({
+        snapshotId: 'snap-held',
+        status: 'complete',
+        connectionsSeen: 1,
+        recordsInserted: 1,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 0 },
+      });
+      const first = await firstPromise;
+      expect(first.success).toBe(true);
+      expect(first.data?.snapshotId).toBe('snap-held');
+      expect(first.data?.status).toBe('complete');
+    });
+
+    it('releases the guard after a pull finishes — the next pull runs normally', async () => {
+      runPullMock.mockResolvedValue({
+        snapshotId: 'snap-again',
+        status: 'complete',
+        connectionsSeen: 0,
+        recordsInserted: 0,
+        recordsUpdated: 0,
+        quotaState: { backoffEvents: 0 },
+      });
+
+      const service = await connectedService();
+
+      const first = await service.pullConnectionsSnapshot();
+      expect(first.success).toBe(true);
+
+      const second = await service.pullConnectionsSnapshot();
+      expect(second.success).toBe(true);
+      expect(second.data?.snapshotId).toBe('snap-again');
+      expect(runPullMock).toHaveBeenCalledTimes(2);
     });
   });
 });

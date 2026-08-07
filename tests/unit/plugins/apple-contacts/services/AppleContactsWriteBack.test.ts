@@ -755,6 +755,62 @@ describe('processWriteBackQueue', () => {
     expect(writeBackRepo.markFailed).toHaveBeenCalledTimes(3);
   });
 
+  it('drains every entry through connector.upload when the engine port is wired — bridge.update is NEVER touched (Story 53.6 AC3)', async () => {
+    // The production path since 53.6: deps.connector is the engine's
+    // AppleSyncConnector port, whose upload() tags every write with
+    // transactionAuthor: 'PersonalFLOW' (proven in AppleSyncConnector.test.ts
+    // — this seam only sees the port, so the tag itself is applied inside
+    // the connector, not visible here). The load-bearing assertions: each
+    // drained entry lands on connector.upload with its resolved ident and
+    // changed fields, and the legacy bridge.update fallback is never used.
+    const { deps, writeBackRepo, entityGetEntity } = makeDeps();
+    const upload = vi
+      .fn()
+      .mockResolvedValue({ remoteRef: 'apple:x', remoteVersion: 'v1' });
+    (deps as WriteBackDeps).connector = { upload, deleteRemote: vi.fn() };
+
+    writeBackRepo.dequeue.mockResolvedValue([
+      { id: 'q1', contact_id: 'c1' },
+      { id: 'q2', contact_id: 'c2' },
+    ]);
+    entityGetEntity.mockImplementation(async (id: string) => ({
+      success: true,
+      data: {
+        id,
+        type: 'Contact',
+        name: 'Ada',
+        properties: { first_name: id === 'c1' ? 'Ada' : 'Grace' },
+        confidence: 1,
+        is_current: 1,
+        deleted_at: null,
+      },
+    }));
+    mockBridge.getById.mockResolvedValue(
+      makeAppleRecord({ first_name: 'Old' })
+    );
+
+    const result = await processWriteBackQueue(deps);
+
+    expect(result).toEqual({
+      success: true,
+      data: { processed: 2, succeeded: 2, failed: 0 },
+    });
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload).toHaveBeenNthCalledWith(
+      1,
+      APPLE_IDENT,
+      expect.objectContaining({ ident: APPLE_IDENT, first_name: 'Ada' })
+    );
+    expect(upload).toHaveBeenNthCalledWith(
+      2,
+      APPLE_IDENT,
+      expect.objectContaining({ ident: APPLE_IDENT, first_name: 'Grace' })
+    );
+    expect(mockBridge.update).not.toHaveBeenCalled();
+    expect(writeBackRepo.markCompleted).toHaveBeenCalledWith('q1');
+    expect(writeBackRepo.markCompleted).toHaveBeenCalledWith('q2');
+  });
+
   it('refuses the whole queue up front — never dequeuing — when the consent gate is disabled', async () => {
     // Gap 2 at the batch entry point: the consent gate is enforced before
     // dequeue, so a disabled write-back never pulls or processes any entry.

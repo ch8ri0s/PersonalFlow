@@ -128,7 +128,7 @@ describe('AC7 guardrail: no dead columns on entities/relations', () => {
     // a mocked readFileSync would return stub content and make every column look
     // dead. Static command + fixed args (no shell, no user input).
     const repoRoot = join(__dirname, '../../..');
-    srcCorpus = execFileSync(
+    const rawCorpus = execFileSync(
       'grep',
       [
         '-rhA',
@@ -140,6 +140,22 @@ describe('AC7 guardrail: no dead columns on entities/relations', () => {
       ],
       { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
     );
+
+    // A raw -A window around an UPDATE also captures its WHERE clause, and
+    // `WHERE valid_to = ?` matches the `col =` writer pattern exactly like
+    // `SET valid_to = ?` does — a read predicate masquerading as a writer,
+    // which would let a genuinely dead column pass the guardrail. Truncate
+    // each UPDATE-anchored grep block (blocks are separated by lone `--`
+    // group-delimiter lines) at its first WHERE so only the SET clause is
+    // scanned as writer evidence.
+    srcCorpus = rawCorpus
+      .split(/^--$/m)
+      .map((block) => {
+        if (!/UPDATE (entities|relations)\b/.test(block)) return block;
+        const whereIndex = block.search(/\bWHERE\b/);
+        return whereIndex === -1 ? block : block.slice(0, whereIndex);
+      })
+      .join('\n--\n');
   });
 
   afterAll(() => {

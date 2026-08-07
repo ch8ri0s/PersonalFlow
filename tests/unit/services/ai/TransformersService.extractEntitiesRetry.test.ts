@@ -92,6 +92,10 @@ describe('TransformersService.extractEntitiesWithLLM retry (Story 51.3)', () => 
     const retryPrompt = mockTextPipeline.mock.calls[1][0][0].content as string;
     expect(retryPrompt).toContain('previous response was invalid');
     expect(retryPrompt).toContain('<user_content>'); // original prompt retained
+    // The untrusted original input is carried into the retry turn verbatim (as
+    // wrapped data) — a regression that rebuilt the retry from the error alone
+    // and dropped the source text would leave the model nothing to re-extract.
+    expect(retryPrompt).toContain('Sarah Chen of Stripe');
   });
 
   it('returns a TYPED failure — not success+[] — when both attempts fail (AC2/AC5)', async () => {

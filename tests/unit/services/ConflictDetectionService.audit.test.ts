@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: EUPL-1.2
 /**
+ * ⚠️ DO NOT EXTEND — legacy `apple_sync_state` conflict pipeline.
+ *
+ * The producer of the `conflict_data` these tests exercise
+ * (`MacContactsChangeDetector`) was deleted in Story 53.6, so nothing in
+ * production writes new conflicts into this id-space anymore; the
+ * `macContacts:resolveConflict`/`resolveAllConflicts` channels still exist
+ * and operate on it, which is the only reason this file survives. Scheduled
+ * for deletion together with those channels in Story 53.7 Task 7.2.
+ * TODO(53.7): delete this file when the legacy conflict channels are removed.
+ */
+/**
  * Audit Logging Tests for ConflictDetectionService (Story 9.3)
  *
  * Verifies that conflict resolutions produce audit-quality log entries

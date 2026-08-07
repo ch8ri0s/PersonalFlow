@@ -8,7 +8,16 @@
 vi.unmock('better-sqlite3');
 vi.unmock('better-sqlite3-multiple-ciphers');
 
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import {
+  describe,
+  it,
+  expect,
+  vi,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+} from 'vitest';
 import Database from 'better-sqlite3';
 import { EntityQueryBuilder } from '../../../../src/services/kg/query/EntityQueryBuilder';
 
@@ -137,16 +146,125 @@ describe('EntityQueryBuilder — verification-staleness filter (Story 55.3)', ()
     expect(result.data).toBe(3);
   });
 
-  it('EXPLAIN QUERY PLAN uses idx_entities_last_verified for the staleness filter', () => {
+  it('EXPLAIN QUERY PLAN uses idx_entities_last_verified for the BUILDER-emitted staleness filter', () => {
+    // EXPLAIN the SQL the builder actually emits (not a hand-written copy that
+    // could drift from production): capture buildWhereClause's output and plan
+    // exactly that query.
+    const { sql, params } = (builder as any).buildWhereClause({
+      type: 'Contact',
+      verification_stale: true,
+      verification_stale_before: CUTOFF,
+    });
     const plan = realDb
-      .prepare(
-        `EXPLAIN QUERY PLAN
-         SELECT * FROM entities
-         WHERE is_current = 1 AND deleted_at IS NULL AND type = ?
-           AND (last_verified_at IS NULL OR last_verified_at < ?)`
-      )
-      .all('Contact', CUTOFF) as Array<{ detail: string }>;
+      .prepare(`EXPLAIN QUERY PLAN SELECT * FROM entities ${sql}`)
+      .all(...params) as Array<{ detail: string }>;
     const details = plan.map((r) => r.detail).join('\n');
     expect(details).toContain('idx_entities_last_verified');
+  });
+});
+
+describe('EntityQueryBuilder — default staleness cutoff (frozen clock) + strict-< boundary', () => {
+  let realDb: Database.Database;
+  let builder: EntityQueryBuilder;
+
+  // Frozen "now"; default cutoff = now minus 6 months = 2026-01-12T00:00Z.
+  const FROZEN_NOW = new Date('2026-07-12T00:00:00.000Z');
+
+  // Freeze per-test (not beforeAll): the shared afterEach hooks reset timer
+  // state between tests, which would silently unfreeze a beforeAll clock.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(FROZEN_NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  beforeAll(() => {
+    realDb = createDb();
+    const insert = realDb.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current, created_at, last_verified_at)
+       VALUES (?, 'Contact', ?, '{}', 1, '2025-01-01T00:00:00Z', ?)`
+    );
+    // 5 months ago — inside the window, NOT stale.
+    insert.run('c-5mo', 'Fay Five', '2026-02-12T00:00:00.000Z');
+    // 7 months ago — past the window, stale.
+    insert.run('c-7mo', 'Sam Seven', '2025-12-12T00:00:00.000Z');
+    // EXACTLY 6 months ago (== cutoff instant) — strict < means NOT stale.
+    insert.run('c-exact', 'Eve Exact', '2026-01-12T00:00:00.000Z');
+
+    const db = { db: realDb, prepare: (sql: string) => realDb.prepare(sql) };
+    builder = new EntityQueryBuilder(db as any);
+  });
+
+  afterAll(() => {
+    realDb.close();
+  });
+
+  it('with only verification_stale:true, defaults the cutoff to stalenessCutoffIso(now)', async () => {
+    const result = await builder.buildEntityQuery({
+      type: 'Contact',
+      verification_stale: true,
+      // NO verification_stale_before — the ?? stalenessCutoffIso(new Date())
+      // default is the code under test.
+    });
+    expect(result.success).toBe(true);
+    const ids = result.data!.entities.map((e: any) => e.id).sort();
+    // Stale = base-seed rows before 2026-01-12 (NULL, 2020, 2023, 2025-06)
+    // plus the 7-months row. The 5-months row and the EXACTLY-6-months row
+    // (== cutoff instant, strict <) are NOT stale.
+    expect(ids).toEqual([
+      'c-7mo',
+      'c-never',
+      'c-old',
+      'c-recent',
+      'c-veryold',
+    ]);
+    expect(ids).not.toContain('c-5mo');
+    expect(ids).not.toContain('c-exact');
+  });
+
+  it('binds the frozen-clock default cutoff as a parameter', () => {
+    const { sql, params } = (builder as any).buildWhereClause({
+      type: 'Contact',
+      verification_stale: true,
+    });
+    expect(sql).toContain('(last_verified_at IS NULL OR last_verified_at < ?)');
+    expect(params).toContain('2026-01-12T00:00:00.000Z');
+  });
+});
+
+describe('EntityQueryBuilder — staleness sort name-ASC tiebreak (Story 55.3)', () => {
+  let realDb: Database.Database;
+  let builder: EntityQueryBuilder;
+
+  beforeAll(() => {
+    realDb = createDb();
+    // Two MORE never-verified contacts, inserted in reverse-name order so
+    // SQLite row order alone would NOT produce name-ASC.
+    const insert = realDb.prepare(
+      `INSERT INTO entities (id, type, name, properties, is_current, created_at, last_verified_at)
+       VALUES (?, 'Contact', ?, '{}', 1, '2025-01-01T00:00:00Z', NULL)`
+    );
+    insert.run('c-never-y', 'Yara Never');
+    insert.run('c-never-a', 'Abe Never');
+    const db = { db: realDb, prepare: (sql: string) => realDb.prepare(sql) };
+    builder = new EntityQueryBuilder(db as any);
+  });
+
+  afterAll(() => realDb.close());
+
+  it('orders equal-staleness (never-verified NULL) contacts by name ASC', async () => {
+    const result = await builder.buildEntityQuery(
+      { type: 'Contact' },
+      { order_by: 'verification_staleness' }
+    );
+    expect(result.success).toBe(true);
+    const ids = result.data!.entities.map((e: any) => e.id);
+    // NULL partition first, name-ASC within it: Abe < Yara < Zoe (base seed).
+    expect(ids.slice(0, 3)).toEqual(['c-never-a', 'c-never-y', 'c-never']);
+    // Then the verified rows, oldest first.
+    expect(ids.slice(3)).toEqual(['c-veryold', 'c-old', 'c-recent']);
   });
 });

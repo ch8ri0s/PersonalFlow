@@ -20,9 +20,10 @@ import type {
  * Story 55.6 — the job-change heuristic (company→domain matching), unit-tested
  * against mocked ports (no native module / DB). A hint fires only when the
  * contact's current employer has a KNOWN domain AND the inbound sender domain
- * contradicts it. The positive test additionally proves NO `works_at` relation
- * is written: the service has no relationship port at all, so a mutation is
- * structurally impossible — asserted by the absence of any relation-write spy.
+ * contradicts it. Note on the never-silent-edit guarantee: the service has no
+ * relationship port at all (see JobChangeHintServiceDeps), so a `works_at`
+ * mutation is structurally impossible — that is a type-level property, not
+ * something a runtime spy can meaningfully assert.
  */
 
 function envelope(
@@ -44,7 +45,6 @@ interface Harness {
   service: JobChangeHintService;
   created: CreateSuggestionInput[];
   pending: AISuggestion[];
-  relationWrite: ReturnType<typeof vi.fn>;
   suppressed: Set<string>;
 }
 
@@ -55,8 +55,6 @@ function makeHarness(
   const created: CreateSuggestionInput[] = [];
   const pending: AISuggestion[] = [];
   const suppressed = new Set(opts.suppressedPairs ?? []);
-  // A spy that MUST never be called — stands in for any employment mutation.
-  const relationWrite = vi.fn();
 
   const deps: JobChangeHintServiceDeps = {
     contextReader: {
@@ -65,7 +63,6 @@ function makeHarness(
     suggestionRepo: {
       create: vi.fn(async (input: CreateSuggestionInput) => {
         created.push(input);
-        // If anything tried to write a works_at relation on emit, it'd go here.
         return { id: `s-${created.length}` } as AISuggestionRow;
       }),
       findWithOptions: vi.fn(async () => pending),
@@ -80,7 +77,6 @@ function makeHarness(
     service: new JobChangeHintService(deps),
     created,
     pending,
-    relationWrite,
     suppressed,
   };
 }
@@ -105,7 +101,7 @@ describe('JobChangeHintService (Story 55.6 — company→domain matching)', () =
     h = makeHarness(ctx());
   });
 
-  it('emits one job_change hint when the sender domain contradicts the employer domain, and writes NO works_at relation', async () => {
+  it('emits one job_change hint when the sender domain contradicts the employer domain', async () => {
     await h.service.evaluate(envelope(), 'c-jane');
 
     expect(h.created).toHaveLength(1);
@@ -120,8 +116,6 @@ describe('JobChangeHintService (Story 55.6 — company→domain matching)', () =
         current_company_id: 'company-old',
       },
     });
-    // Never-silent-edit: no relationship/employment write happened.
-    expect(h.relationWrite).not.toHaveBeenCalled();
   });
 
   it('does not emit for a free-mail sender (isPublicEmailProvider)', async () => {

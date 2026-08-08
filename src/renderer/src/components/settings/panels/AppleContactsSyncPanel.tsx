@@ -341,7 +341,9 @@ export const AppleContactsSyncPanel: React.FC = () => {
                 {[5, 15, 30, 60, 120].map((minutes) => (
                   <option key={minutes} value={minutes}>
                     {minutes}{' '}
-                    {t('settings.integrations.macContacts.autoSyncIntervalUnit')}
+                    {t(
+                      'settings.integrations.macContacts.autoSyncIntervalUnit'
+                    )}
                   </option>
                 ))}
               </select>

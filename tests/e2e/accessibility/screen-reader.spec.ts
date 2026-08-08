@@ -58,6 +58,8 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
         `[a11y] ${iconOnlyButtons.length} icon-only button(s) missing accessible names:\n  ${iconOnlyButtons.join('\n  ')}`
       );
     }
+    // TODO(a11y): ratchet this budget to 0 — needs a local run to enumerate
+    // the current offenders before it can be tightened without flaking CI.
     expect
       .soft(
         iconOnlyButtons.length,
@@ -128,6 +130,8 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
         `[a11y] Heading hierarchy issues:\n  ${headingIssues.join('\n  ')}`
       );
     }
+    // TODO(a11y): ratchet this budget to 0 — needs a local run to enumerate
+    // the current offenders before it can be tightened without flaking CI.
     expect
       .soft(headingIssues.length, 'heading hierarchy has too many issues')
       .toBeLessThan(5);
@@ -174,17 +178,14 @@ test.describe('Screen Reader Compatibility @regression @a11y', () => {
         const hasAriaLabel = element.getAttribute('aria-label') !== null;
         const hasAriaLabelledBy =
           element.getAttribute('aria-labelledby') !== null;
-        const hasPlaceholder = element.getAttribute('placeholder') !== null;
+        // NOTE: placeholder is deliberately NOT accepted — it disappears on
+        // input and is not a reliable accessible name (WCAG 2.5.3 / 3.3.2).
         const hasLabelFor =
           element.id !== '' &&
           document.querySelector(`label[for="${element.id}"]`) !== null;
         const insideLabel = element.closest('label') !== null;
         const hasLabel =
-          hasAriaLabel ||
-          hasAriaLabelledBy ||
-          hasPlaceholder ||
-          hasLabelFor ||
-          insideLabel;
+          hasAriaLabel || hasAriaLabelledBy || hasLabelFor || insideLabel;
         if (!hasLabel) {
           const testId = element.getAttribute('data-testid') ?? 'unknown';
           const tagName = element.tagName.toLowerCase();

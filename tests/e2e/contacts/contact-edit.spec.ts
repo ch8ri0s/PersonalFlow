@@ -53,18 +53,6 @@ test.describe('Contact Edit @regression @contact', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should open edit modal from detail page', async ({ mainWindow }) => {
-    const { detailPage } = await createAndNavigateToContact(mainWindow);
-
-    await detailPage.clickEdit();
-
-    const modal = mainWindow.locator('[data-testid="contact-modal-dialog"]');
-    await expect(modal).toBeVisible();
-
-    // Close for cleanup
-    await mainWindow.keyboard.press('Escape');
-  });
-
   test('should pre-fill form with existing data', async ({ mainWindow }) => {
     const { firstName, lastName, detailPage } =
       await createAndNavigateToContact(mainWindow);

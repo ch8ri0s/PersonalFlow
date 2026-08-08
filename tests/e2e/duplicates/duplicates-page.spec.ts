@@ -50,18 +50,12 @@ test.describe('Duplicates Page @regression @duplicates', () => {
     await expect.soft(duplicatesPage.duplicatesContent).not.toBeEmpty();
 
     // ── Empty state (fresh DB has no detected duplicates) ───────────
-    const emptyState = mainWindow
-      .locator(
-        '[data-testid="duplicates-empty-state"], [data-testid="duplicates-tab-content"] :text-matches("no duplicate|no result|empty", "i")'
-      )
-      .first();
-    const hasEmptyState = await emptyState.isVisible().catch(() => false);
-    if (hasEmptyState) {
-      await expect.soft(emptyState).toBeVisible();
-    } else {
-      // No explicit empty-state indicator — the tab content itself must
-      // still be visible.
-      await expect.soft(duplicatesPage.duplicatesContent).toBeVisible();
-    }
+    // A fresh worker DB is deterministic: no duplicate_groups rows exist,
+    // so DuplicateListEmpty MUST render (DuplicateListStates.tsx,
+    // data-testid="duplicates-list-empty-state"). toBeVisible auto-waits
+    // past the transient loading spinner.
+    await expect(
+      mainWindow.locator('[data-testid="duplicates-list-empty-state"]')
+    ).toBeVisible();
   });
 });

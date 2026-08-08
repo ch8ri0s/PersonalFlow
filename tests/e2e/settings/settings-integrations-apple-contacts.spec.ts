@@ -118,6 +118,23 @@ if (process.platform === 'darwin') {
     }) => {
       await installAppleMocks(electronApp, mainWindow);
 
+      // Capture the setter IPC payload in the main process: the UI flip
+      // alone only proves renderer state changed; the captured
+      // macContacts:setAutoSync call proves the new value was sent to the
+      // main process for persistence (same __calls pattern as
+      // settings-integrations-calendar.spec.ts).
+      await electronApp.evaluate(async ({ ipcMain }) => {
+        const g = globalThis as unknown as {
+          __setAutoSyncCalls?: unknown[];
+        };
+        g.__setAutoSyncCalls = [];
+        ipcMain.removeHandler('macContacts:setAutoSync');
+        ipcMain.handle('macContacts:setAutoSync', async (_event, payload) => {
+          g.__setAutoSyncCalls!.push(payload);
+          return { success: true, data: undefined };
+        });
+      });
+
       const settings = new SettingsPage(mainWindow);
       await settings.navigate();
       await settings.assertLoaded();
@@ -132,6 +149,23 @@ if (process.platform === 'darwin') {
       await expect
         .poll(async () => toggle.getAttribute('aria-checked'))
         .not.toBe(before);
+
+      // The setter must have fired with the flipped value.
+      await expect
+        .poll(async () =>
+          electronApp.evaluate(() => {
+            const g = globalThis as unknown as {
+              __setAutoSyncCalls?: unknown[];
+            };
+            return g.__setAutoSyncCalls?.length ?? 0;
+          })
+        )
+        .toBeGreaterThan(0);
+      const firstPayload = await electronApp.evaluate(() => {
+        const g = globalThis as unknown as { __setAutoSyncCalls?: unknown[] };
+        return g.__setAutoSyncCalls?.[0];
+      });
+      expect(firstPayload).toMatchObject({ enabled: before !== 'true' });
     });
 
     // Story 53.7 Task 5.4: quarantine readout + retry control.

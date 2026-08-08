@@ -181,7 +181,11 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       const result = await settingsClient.get({
         key: 'macContacts.syncIntervalMinutes',
       });
-      if (result.success && typeof result.data === 'number' && result.data > 0) {
+      if (
+        result.success &&
+        typeof result.data === 'number' &&
+        result.data > 0
+      ) {
         setSyncIntervalMinutes(result.data);
       }
     } catch (err) {
@@ -498,7 +502,10 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       const result = await appleSyncClient.setSyncInterval({ minutes });
       if (!result.success) {
         setSyncIntervalMinutes(previousValue);
-        setError(result.error || t('settings.integrations.macContacts.syncIntervalUpdateFailed'));
+        setError(
+          result.error ||
+            t('settings.integrations.macContacts.syncIntervalUpdateFailed')
+        );
       }
     } catch (err) {
       setSyncIntervalMinutes(previousValue);

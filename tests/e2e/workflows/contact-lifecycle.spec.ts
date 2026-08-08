@@ -4,6 +4,7 @@
  */
 import { test, expect } from '../fixtures/electron-app.fixture';
 import { ContactsListPage, ContactDetailPage } from '../pages';
+import { submitMultiStepModal } from '../helpers/modal';
 
 test.describe('Contact Lifecycle @regression @workflows', () => {
   test.afterEach(async ({ consoleMonitor, logCapture }) => {
@@ -46,26 +47,9 @@ test.describe('Contact Lifecycle @regression @workflows', () => {
     await firstNameField.fill(firstName);
     await lastNameField.fill(lastName);
 
-    // Advance through wizard steps
-    for (let step = 0; step < 6; step++) {
-      const isModalVisible = await modal.isVisible().catch(() => false);
-      if (!isModalVisible) break;
-
-      const actionButton = modal
-        .locator(
-          'button[type="submit"], button:has-text("Next"), button:has-text("Create"), button:has-text("Save")'
-        )
-        .first();
-      const isBtnVisible = await actionButton.isVisible().catch(() => false);
-      if (isBtnVisible) {
-        await actionButton.click();
-        await mainWindow.waitForTimeout(1000);
-      } else {
-        break;
-      }
-    }
-
-    await expect(modal).not.toBeVisible({ timeout: 15000 });
+    // Advance through wizard steps (condition-based waits, asserts the
+    // modal closed at the end)
+    await submitMultiStepModal(mainWindow, modal, { maxSteps: 6 });
 
     // ── Step 2: View ──────────────────────────────────────────────
     // Verify contact appears in the list
@@ -95,26 +79,8 @@ test.describe('Contact Lifecycle @regression @workflows', () => {
     await editFirstNameField.clear();
     await editFirstNameField.fill(updatedFirstName);
 
-    // Save the edit — advance through wizard
-    for (let step = 0; step < 6; step++) {
-      const isModalVisible = await editModal.isVisible().catch(() => false);
-      if (!isModalVisible) break;
-
-      const saveButton = editModal
-        .locator(
-          'button[type="submit"], button:has-text("Next"), button:has-text("Save"), button:has-text("Update")'
-        )
-        .first();
-      const isBtnVisible = await saveButton.isVisible().catch(() => false);
-      if (isBtnVisible) {
-        await saveButton.click();
-        await mainWindow.waitForTimeout(1000);
-      } else {
-        break;
-      }
-    }
-
-    await expect(editModal).not.toBeVisible({ timeout: 15000 });
+    // Save the edit — advance through wizard (asserts the modal closed)
+    await submitMultiStepModal(mainWindow, editModal, { maxSteps: 6 });
 
     // ── Step 4: Verify Edit ───────────────────────────────────────
     // The detail page should reflect the updated name

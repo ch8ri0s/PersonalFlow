@@ -252,7 +252,11 @@ describe('AppleWriteBackTap.handleChange — consent gate (ported from Side A)',
 
     await tap.handleChange(
       change({
-        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+        entity: entity({
+          first_name: 'Anna',
+          last_name: 'Lee',
+          company: 'Acme',
+        }),
       })
     );
 
@@ -285,7 +289,11 @@ describe('AppleWriteBackTap.handleChange — consent gate (ported from Side A)',
 
     await tap.handleChange(
       change({
-        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+        entity: entity({
+          first_name: 'Anna',
+          last_name: 'Lee',
+          company: 'Acme',
+        }),
       })
     );
 
@@ -302,7 +310,11 @@ describe('AppleWriteBackTap.handleChange — consent gate (ported from Side A)',
 
     await tap.handleChange(
       change({
-        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+        entity: entity({
+          first_name: 'Anna',
+          last_name: 'Lee',
+          company: 'Acme',
+        }),
       })
     );
 
@@ -321,14 +333,20 @@ describe('AppleWriteBackTap.handleChange — consent gate (ported from Side A)',
     };
     const triggerSync = vi.fn();
     const tap = new AppleWriteBackTap({
-      sourceRecordRepo: { getByEntity: vi.fn().mockReturnValue([appleRecord()]) },
+      sourceRecordRepo: {
+        getByEntity: vi.fn().mockReturnValue([appleRecord()]),
+      },
       localStore,
       triggerSync,
     });
 
     await tap.handleChange(
       change({
-        entity: entity({ first_name: 'Anna', last_name: 'Lee', company: 'Acme' }),
+        entity: entity({
+          first_name: 'Anna',
+          last_name: 'Lee',
+          company: 'Acme',
+        }),
       })
     );
 

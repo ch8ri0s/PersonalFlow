@@ -27,11 +27,11 @@
  *
  * Screenshots land in tests/e2e/screenshots/graph-visual/.
  *
- * NOTE (Epic 30): the canvas is being migrated to Sigma.js (story
- * 30-4 "real-sigma-webgl-canvas" in review on
- * feature/epic30-interactive-graph). Selectors below accept both the
- * current `graph-mode-canvas` testid and the upcoming
- * `sigma-canvas-container`.
+ * NOTE (Epic 30, landed): the Sigma.js canvas migration has shipped —
+ * `graph-mode-canvas`, `sigma-canvas-container`, and
+ * `graph-sidebar-minconn-0` all exist on dev now (see
+ * SigmaGraphCanvas / GraphSidebar). Selectors below still accept both
+ * canvas testids so old screenshots stay comparable across branches.
  */
 
 import {
@@ -629,10 +629,10 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
 
       await takeNamedScreenshot(page, '50c-02-dark-mode');
 
-      const isDark = await page.evaluate(() =>
-        document.documentElement.classList.contains('dark')
-      );
-      expect(isDark).toBe(true);
+      // The dark-label regression itself is judged from the screenshot by a
+      // human; assert the canvas survived the theme flip (a class-echo check
+      // would only re-read the class this test just set — unfailable).
+      await expectGraphCanvasVisible(page);
 
       await page.evaluate(() =>
         document.documentElement.classList.remove('dark')
@@ -676,8 +676,7 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
     });
 
     test('should interact with nodes at 50 contacts', async () => {
-      // Accept both the current canvas testid and the Epic 30 Sigma one
-      // (`sigma-canvas-container` does not exist on dev yet).
+      // Accept both canvas testids (both exist on dev — see header NOTE).
       const container = page
         .locator(
           '[data-testid="graph-mode-canvas"], [data-testid="sigma-canvas-container"]'
@@ -804,10 +803,9 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await page.waitForTimeout(1_500);
       await takeNamedScreenshot(page, '200c-04-dark-mode');
 
-      const isDark = await page.evaluate(() =>
-        document.documentElement.classList.contains('dark')
-      );
-      expect(isDark).toBe(true);
+      // Screenshot is the human-reviewed artifact; assert the canvas is
+      // still rendering rather than echoing the class this test just set.
+      await expectGraphCanvasVisible(page);
 
       await page.evaluate(() =>
         document.documentElement.classList.remove('dark')
@@ -878,35 +876,14 @@ test.describe('Knowledge Graph — Visual E2E @visual @slow', () => {
       await page.waitForTimeout(2_000);
       await takeNamedScreenshot(page, '1000c-04-dark-mode');
 
-      const isDark = await page.evaluate(() =>
-        document.documentElement.classList.contains('dark')
-      );
-      expect(isDark).toBe(true);
+      // Screenshot is the human-reviewed artifact; assert the canvas is
+      // still rendering rather than echoing the class this test just set.
+      await expectGraphCanvasVisible(page);
 
       await page.evaluate(() =>
         document.documentElement.classList.remove('dark')
       );
       await page.waitForTimeout(500);
-    });
-  });
-
-  // ── Final summary ────────────────────────────────────────────────
-
-  test.describe('Summary', () => {
-    test('should list all captured screenshots', async () => {
-      await takeNamedScreenshot(page, 'final-state');
-
-      const screenshots = fs
-        .readdirSync(SCREENSHOT_DIR)
-        .filter((f) => f.endsWith('.png'));
-      // At minimum the final-state screenshot above must have been written.
-      expect(screenshots.length).toBeGreaterThan(0);
-      console.log(
-        `\n  📁 ${screenshots.length} screenshots saved to ${SCREENSHOT_DIR}/`
-      );
-      for (const s of screenshots) {
-        console.log(`     - ${s}`);
-      }
     });
   });
 });

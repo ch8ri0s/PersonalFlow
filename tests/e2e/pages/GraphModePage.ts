@@ -33,12 +33,33 @@ export class GraphModePage extends BasePage {
   }
 
   /**
-   * Wait until node positions stop changing between two consecutive reads.
-   * Positions are read in graph space (graphology attrs), NOT via sigma's
-   * per-frame graphToViewport matrix, so there is no stale-matrix race.
-   * Replaces fixed sleeps that only guessed at layout completion.
+   * Wait until the chunked layout reports completion AND node positions stop
+   * changing between two consecutive reads. The settled flag alone is the
+   * necessary gate: chunked ForceAtlas2 (Epic 61 post-merge fix) can pause
+   * between chunks for longer than the sampling window, so two identical
+   * position samples can false-stable mid-convergence — observed as
+   * deterministic wrong-geometry assertions on fast local machines while CI
+   * passed. Positions are read in graph space (graphology attrs), NOT via
+   * sigma's per-frame graphToViewport matrix, so there is no stale-matrix
+   * race.
    */
   async waitForStableLayout(): Promise<void> {
+    // Gate 1: the layout pipeline's own completion signal
+    // (mirrorState.layoutSettled, exposed by SigmaGraphCanvas for e2e).
+    await expect
+      .poll(
+        () =>
+          this.page.evaluate(
+            () =>
+              (window as unknown as Record<string, unknown>)
+                .__pfLayoutSettled === true
+          ),
+        { timeout: 20_000, intervals: [100, 250, 500] }
+      )
+      .toBe(true);
+
+    // Gate 2 (belt-and-braces under AND, never OR): positions static across
+    // two consecutive samples.
     let prev = '';
     await expect
       .poll(
@@ -56,7 +77,15 @@ export class GraphModePage extends BasePage {
                 )},${a.hidden ? 1 : 0}`
               );
             });
-            parts.sort((l, r) => l.localeCompare(r));
+            // Explicit code-unit comparator (sonar S2871). Deliberately NOT
+            // localeCompare: this fingerprint must be identical across polls
+            // and machines, and localeCompare's collation is locale/ICU-
+            // dependent.
+            const byCodeUnit = (l: string, r: string): number => {
+              if (l < r) return -1;
+              return l > r ? 1 : 0;
+            };
+            parts.sort(byCodeUnit);
             return parts.join('|');
           });
           const stable = snap !== 'none' && snap === prev;
@@ -141,7 +170,12 @@ export class GraphModePage extends BasePage {
       graph.forEachNode((id: string) => {
         if (sigma.getNodeDisplayData(id)?.hidden !== true) ids.push(id);
       });
-      return ids.sort((a, b) => a.localeCompare(b));
+      // Code-unit compare (not localeCompare) — deterministic across
+      // machines/ICU builds; see waitForStableLayout.
+      return ids.sort((a, b) => {
+        if (a < b) return -1;
+        return a > b ? 1 : 0;
+      });
     });
   }
 
@@ -203,6 +237,17 @@ export class GraphModePage extends BasePage {
         : 'graph-mode-toggle-companies';
     const option = this.page.locator(`[data-testid="${testId}"]`);
     await option.waitFor({ state: 'visible' });
+    // On narrow CI windows the node-detail overlay can physically cover the
+    // mode toggle and intercept the click. Close it via its X button first —
+    // the realistic user action, and unlike Escape (#719: one Escape clears
+    // isolation + focus + overlay together) it preserves the focus state the
+    // mode-switch tests are asserting on.
+    if (await this.nodeDetailOverlay.isVisible().catch(() => false)) {
+      await this.nodeDetailOverlay
+        .locator('[data-testid="node-detail-close"]')
+        .click();
+      await this.nodeDetailOverlay.waitFor({ state: 'hidden', timeout: 5000 });
+    }
     await option.click();
     // Confirm the click landed. Without this a missed click surfaces later as
     // an unrelated timeout in whatever assertion follows.
@@ -229,7 +274,12 @@ export class GraphModePage extends BasePage {
           types.add(String(attrs.relationType));
         }
       );
-      return [...types].sort((a, b) => a.localeCompare(b));
+      // Code-unit compare (not localeCompare) — deterministic across
+      // machines/ICU builds; see waitForStableLayout.
+      return [...types].sort((a, b) => {
+        if (a < b) return -1;
+        return a > b ? 1 : 0;
+      });
     });
   }
 
@@ -315,7 +365,7 @@ export class GraphModePage extends BasePage {
         { timeout: 30_000, intervals: [500] }
       )
       .toBe(true);
-    await this.page.waitForTimeout(1500);
+    await this.waitForStableLayout();
   }
 
   /** Wait until a node exists and is visible in the current layout. */
@@ -380,7 +430,6 @@ export class GraphModePage extends BasePage {
         };
       }, nodeId);
 
-    let last = { x: 0, y: 0 };
     for (let attempt = 0; attempt < 8; attempt++) {
       await center();
       // graphToViewport reads a per-frame matrix — wait for a render frame.
@@ -388,12 +437,16 @@ export class GraphModePage extends BasePage {
       const m1 = await measure();
       await this.page.waitForTimeout(300);
       const m2 = await measure();
-      last = m2;
       const stable = Math.abs(m1.x - m2.x) < 1 && Math.abs(m1.y - m2.y) < 1;
       const centeringHeld = Math.abs(m2.ratio - CLICK_RATIO) < 0.001;
       if (stable && centeringHeld) return { x: m2.x, y: m2.y };
     }
-    return last;
+    // Never hand back a possibly-stale position — a click at stale
+    // coordinates hits the wrong node (or empty canvas) and produces a
+    // far-harder-to-debug downstream failure than an explicit throw here.
+    throw new Error(
+      `nodeScreenPosition(${nodeId}): camera centering never stabilized after 8 attempts`
+    );
   }
 
   /** Double-click a node with a fast (real-user) click cadence — the first

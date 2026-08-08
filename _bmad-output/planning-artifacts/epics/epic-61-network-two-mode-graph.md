@@ -3,7 +3,11 @@ epicNumber: 61
 title: 'Network Graph Redesign — Two Focused Modes + Focus-Driven Camera'
 status: 'draft'
 stepsCompleted:
-  ['step-01-validate-prerequisites', 'step-02-design-epics', 'step-03-create-stories (in progress)']
+  [
+    'step-01-validate-prerequisites',
+    'step-02-design-epics',
+    'step-03-create-stories (in progress)',
+  ]
 dependencies: []
 relatedEpics:
   - 11 # Network visualization (FR54) — original graph view this epic supersedes

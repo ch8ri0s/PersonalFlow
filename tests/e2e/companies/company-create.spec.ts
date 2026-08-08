@@ -19,27 +19,6 @@ test.describe('Company Create @regression @company', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  test('should create a company with name only', async ({ mainWindow }) => {
-    const companiesPage = new CompaniesListPage(mainWindow);
-    await companiesPage.navigate();
-    await companiesPage.assertLoaded();
-
-    const timestamp = Date.now().toString().slice(-6);
-    const companyName = `NameOnly${timestamp}`;
-
-    await companiesPage.clickCreateCompany();
-    const modal = mainWindow.locator('[role="dialog"]').first();
-    await expect(modal).toBeVisible();
-
-    const nameInput = modal.locator('[data-testid="company-name-input"]');
-    await nameInput.fill(companyName);
-
-    const submitButton = modal.locator('[data-testid="company-modal-submit"]');
-    await submitButton.click();
-
-    await expect(modal).not.toBeVisible({ timeout: 15000 });
-  });
-
   test('should create a company with name and domain', async ({
     mainWindow,
   }) => {
@@ -65,6 +44,13 @@ test.describe('Company Create @regression @company', () => {
     await submitButton.click();
 
     await expect(modal).not.toBeVisible({ timeout: 15000 });
+
+    // The domain must actually be persisted and displayed — the companies
+    // table NameCell renders it as the row subtitle
+    // (virtualized-companies-table-domain-*). Sole domain-field coverage.
+    const row = companiesPage.getRow(companyName);
+    await expect(row).toBeVisible({ timeout: 10000 });
+    await expect(row).toContainText(domain);
   });
 
   test('should show validation for empty name', async ({ mainWindow }) => {
@@ -93,7 +79,7 @@ test.describe('Company Create @regression @company', () => {
     await cancelButton.click();
   });
 
-  test('should handle special characters in company name', async ({
+  test('should accept special characters in company name and render them escaped', async ({
     mainWindow,
   }) => {
     const companiesPage = new CompaniesListPage(mainWindow);
@@ -109,19 +95,16 @@ test.describe('Company Create @regression @company', () => {
 
     const submitButton = modal.locator('[data-testid="company-modal-submit"]');
     await submitButton.click();
-    await mainWindow.waitForTimeout(1000);
 
-    // App should not crash — verify root is still present
-    const root = mainWindow.locator('#root:not(:empty)');
-    await expect(root).toBeVisible();
+    // The companyFormSchema name rule is min(1)/max(255) with no character
+    // pattern, so the XSS-shaped name is ACCEPTED: the modal closes and the
+    // company is created. React escapes on render, so the row must show the
+    // literal string (never execute it).
+    await expect(modal).not.toBeVisible({ timeout: 15000 });
 
-    // Cleanup: close modal if still open
-    if (await modal.isVisible()) {
-      const cancelButton = modal.locator(
-        '[data-testid="company-modal-cancel"]'
-      );
-      await cancelButton.click();
-    }
+    const row = companiesPage.getRow(BOUNDARY_VALUES.specialChars);
+    await expect(row).toBeVisible({ timeout: 10000 });
+    await expect(row).toContainText(BOUNDARY_VALUES.specialChars);
   });
 
   test('created company should appear in companies list', async ({

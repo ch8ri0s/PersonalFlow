@@ -13,7 +13,7 @@ import { DatabaseEncryptionService } from '../../../services/database/security/D
 import { isCompany, isContact } from '../../../services/kg/entityType';
 import { paths } from '../../appSetup';
 import { readStorageStats } from './storageStats';
-import { resetTestState } from './resetTestState';
+import { resetTestState, execTestSql } from './resetTestState';
 
 /**
  * True only in an automated test run (unit/e2e) on an unpackaged build. Gates
@@ -467,11 +467,11 @@ export function registerSystemHandlers(
           return { success: false, error: 'sql (non-empty string) required' };
         }
         try {
-          const stmt = services.db.db.prepare(sql);
-          const data =
-            mode === 'all'
-              ? stmt.all(...(sqlParams as unknown[]))
-              : stmt.run(...(sqlParams as unknown[]));
+          const data = execTestSql(services.db.db, {
+            sql,
+            params: sqlParams,
+            mode,
+          });
           return { success: true, data };
         } catch (error: any) {
           logger.error('kg:system:execTestSql error:', error);

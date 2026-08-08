@@ -132,3 +132,29 @@ export function resetTestState(
     virtualTables: virtualTables.length,
   };
 }
+
+// ─── Test-only raw SQL execution (e2e seeding) ──────────────────────────────
+
+export interface ExecTestSqlRequest {
+  sql: string;
+  params?: unknown[];
+  mode?: 'run' | 'all';
+}
+
+/**
+ * Execute one SQL statement against the live database handle. Companion to
+ * `resetTestState` for the e2e suite: satellite tables with no production
+ * write channel (ai_suggestions, sync conflicts, ...) need deterministic
+ * seeding, and opening a second SQLite connection from the test harness is
+ * lock-prone with CI-fragile module resolution. Only ever reachable through
+ * the double-gated `kg:system:execTestSql` channel (test env + unpackaged).
+ */
+export function execTestSql(
+  db: BetterSqlite3.Database,
+  { sql, params = [], mode = 'run' }: ExecTestSqlRequest
+): unknown {
+  const stmt = db.prepare(sql);
+  return mode === 'all'
+    ? stmt.all(...(params as unknown[]))
+    : stmt.run(...(params as unknown[]));
+}

@@ -368,8 +368,11 @@ test.describe('Suggestions Review Inbox @regression @workflows', () => {
     ).toBeVisible();
 
     // ── Mixed choice: remote wins first_name, local wins phone ─────────
+    // The typed syncConflictClient deep-transforms response keys snake→camel,
+    // so the payload seeded as first_name renders (and labels its fieldset)
+    // as firstName — the DB read-backs below stay snake_case (raw SQL).
     const firstNameRow = conflictCard.getByRole('group', {
-      name: 'Choose value for first_name',
+      name: 'Choose value for firstName',
     });
     const remoteFirstName = firstNameRow.getByRole('button', {
       name: new RegExp(CONFLICT_REMOTE_FIRST_NAME),

@@ -28,10 +28,14 @@ vi.mock('electron', () => ({
 // HANDLER's dispatch/guard/error paths can be exercised with mocked services.
 vi.mock('../../../src/electron/handlers/migrated/resetTestState', () => ({
   resetTestState: vi.fn().mockReturnValue({ deleted_entities: 3 }),
+  execTestSql: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 7 }),
 }));
 
 import { shell } from 'electron';
-import { resetTestState } from '../../../src/electron/handlers/migrated/resetTestState';
+import {
+  resetTestState,
+  execTestSql,
+} from '../../../src/electron/handlers/migrated/resetTestState';
 import { logger } from '../../../src/utils/logger';
 
 describe('System IPC Handlers', () => {
@@ -84,16 +88,12 @@ describe('System IPC Handlers', () => {
   });
 
   describe('kg:system:execTestSql Handler (test-only)', () => {
-    const makeStmt = () => ({
-      run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 7 }),
-      all: vi.fn().mockReturnValue([{ id: 'row-1' }]),
+    beforeEach(() => {
+      vi.mocked(execTestSql).mockClear();
     });
 
-    it("mode 'run' prepares the SQL on the live handle and returns run info", async () => {
-      const stmt = makeStmt();
-      (mockServices as any).db = {
-        db: { prepare: vi.fn().mockReturnValue(stmt) },
-      };
+    it('delegates to execTestSql with the live handle and passes the result through', async () => {
+      (mockServices as any).db = { db: { fake: 'sqlite-handle' } };
       const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
       const res = await handler(
         { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' },
@@ -105,32 +105,28 @@ describe('System IPC Handlers', () => {
         success: true,
         data: { changes: 1, lastInsertRowid: 7 },
       });
-      expect((mockServices as any).db.db.prepare).toHaveBeenCalledWith(
-        'INSERT INTO t (a) VALUES (?)'
+      expect(execTestSql).toHaveBeenCalledWith(
+        { fake: 'sqlite-handle' },
+        { sql: 'INSERT INTO t (a) VALUES (?)', params: ['x'], mode: 'run' }
       );
-      expect(stmt.run).toHaveBeenCalledWith('x');
-      expect(stmt.all).not.toHaveBeenCalled();
     });
 
-    it("mode 'all' returns rows", async () => {
-      const stmt = makeStmt();
-      (mockServices as any).db = {
-        db: { prepare: vi.fn().mockReturnValue(stmt) },
-      };
+    it('returns a failure result when execTestSql throws', async () => {
+      (mockServices as any).db = { db: {} };
+      vi.mocked(execTestSql).mockImplementationOnce(() => {
+        throw new Error('no such table: nope');
+      });
       const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
       const res = await handler(
-        { sql: 'SELECT * FROM t WHERE a = ?', params: ['x'], mode: 'all' },
+        { sql: 'INSERT INTO nope VALUES (1)' },
         {} as any,
         {} as any
       );
-
-      expect(res).toEqual({ success: true, data: [{ id: 'row-1' }] });
-      expect(stmt.all).toHaveBeenCalledWith('x');
-      expect(stmt.run).not.toHaveBeenCalled();
+      expect(res).toEqual({ success: false, error: 'no such table: nope' });
     });
 
     it('rejects a missing/empty sql string', async () => {
-      (mockServices as any).db = { db: { prepare: vi.fn() } };
+      (mockServices as any).db = { db: {} };
       const handler = registeredHandlers.get('kg:system:execTestSql')!.handler;
       expect(await handler({}, {} as any, {} as any)).toEqual({
         success: false,
@@ -140,6 +136,7 @@ describe('System IPC Handlers', () => {
         success: false,
         error: 'sql (non-empty string) required',
       });
+      expect(execTestSql).not.toHaveBeenCalled();
     });
 
     it('fails when the database is unavailable', async () => {
@@ -157,7 +154,7 @@ describe('System IPC Handlers', () => {
       process.env.NODE_ENV = 'production';
       delete process.env.TESTING;
       try {
-        (mockServices as any).db = { db: { prepare: vi.fn() } };
+        (mockServices as any).db = { db: {} };
         const handler = registeredHandlers.get(
           'kg:system:execTestSql'
         )!.handler;

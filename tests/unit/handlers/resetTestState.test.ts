@@ -14,7 +14,10 @@ vi.unmock('better-sqlite3-multiple-ciphers');
 
 import Database from 'better-sqlite3';
 import type BetterSqlite3 from 'better-sqlite3';
-import { resetTestState } from '../../../src/electron/handlers/migrated/resetTestState';
+import {
+  resetTestState,
+  execTestSql,
+} from '../../../src/electron/handlers/migrated/resetTestState';
 
 function seedSchema(db: BetterSqlite3.Database): void {
   db.exec(`
@@ -149,5 +152,42 @@ describe('resetTestState', () => {
     // entities_fts + its shadow tables excluded as virtual/shadow).
     expect(result.clearedTables).toBe(4);
     expect(result.virtualTables).toBe(1);
+  });
+});
+
+// ─── execTestSql (test-only raw SQL companion) ──────────────────────────────
+
+describe('execTestSql', () => {
+  const makeStmt = () => ({
+    run: vi.fn().mockReturnValue({ changes: 1, lastInsertRowid: 7 }),
+    all: vi.fn().mockReturnValue([{ id: 'row-1' }]),
+  });
+
+  it("mode 'run' (default) prepares and runs with params", () => {
+    const stmt = makeStmt();
+    const db = { prepare: vi.fn().mockReturnValue(stmt) } as never;
+    const out = execTestSql(db, {
+      sql: 'INSERT INTO t (a) VALUES (?)',
+      params: ['x'],
+    });
+    expect(out).toEqual({ changes: 1, lastInsertRowid: 7 });
+    expect((db as any).prepare).toHaveBeenCalledWith(
+      'INSERT INTO t (a) VALUES (?)'
+    );
+    expect(stmt.run).toHaveBeenCalledWith('x');
+    expect(stmt.all).not.toHaveBeenCalled();
+  });
+
+  it("mode 'all' returns rows", () => {
+    const stmt = makeStmt();
+    const db = { prepare: vi.fn().mockReturnValue(stmt) } as never;
+    const out = execTestSql(db, {
+      sql: 'SELECT * FROM t WHERE a = ?',
+      params: ['x'],
+      mode: 'all',
+    });
+    expect(out).toEqual([{ id: 'row-1' }]);
+    expect(stmt.all).toHaveBeenCalledWith('x');
+    expect(stmt.run).not.toHaveBeenCalled();
   });
 });

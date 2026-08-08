@@ -999,6 +999,14 @@
       "aiProviders": {
         "title": "AI Providers",
         "description": "Configure cloud AI providers, API keys, Ollama, and local model"
+      },
+      "captureHealth": {
+        "title": "Capture Health",
+        "description": "See how LinkedIn profile captures are performing and spot DOM drift"
+      },
+      "connectorSyncHealth": {
+        "title": "Connector Sync Health",
+        "description": "Review last sync, token state, and pending conflicts per connector"
       }
     },
     "integrationServices": {
@@ -1170,6 +1178,9 @@
         "resetFailed": "Failed to remove imported contacts",
         "autoSyncLabel": "Auto-sync",
         "autoSyncDescription": "Automatically detect changes from Apple Contacts",
+        "autoSyncIntervalLabel": "Sync every",
+        "autoSyncIntervalUnit": "minutes",
+        "syncIntervalUpdateFailed": "Failed to update sync interval",
         "syncHealth": {
           "title": "Sync Health",
           "lastSync": "Last sync: {{time}}",
@@ -1178,7 +1189,17 @@
           "tokenStateResyncPending": "Full resync pending",
           "pendingConflicts": "{{count}} conflict needs review",
           "pendingConflicts_other": "{{count}} conflicts need review",
-          "noConflicts": "No conflicts"
+          "noConflicts": "No conflicts",
+          "quarantinedTitle": "Skipped contacts",
+          "quarantinedCount": "{{count}} contact skipped after repeated failures",
+          "quarantinedCount_other": "{{count}} contacts skipped after repeated failures",
+          "noQuarantined": "None skipped",
+          "retryQuarantined": "Retry",
+          "retryingQuarantined": "Retrying…",
+          "retryQuarantinedSuccess": "Cleared {{count}} contact; a full re-sync will run next",
+          "retryQuarantinedSuccess_other": "Cleared {{count}} contacts; a full re-sync will run next",
+          "retryQuarantinedNone": "No skipped contacts to retry",
+          "retryQuarantinedError": "Failed to retry skipped contacts"
         },
         "conflict": {
           "title": "Resolve Sync Conflicts",
@@ -1290,8 +1311,71 @@
       "integrations": "Integrations",
       "ai": "AI & Automation",
       "aiProviders": "AI Providers",
+      "diagnostics": "Diagnostics",
       "sync": "Synchronization",
       "analytics": "Analytics"
+    },
+    "diagnostics": {
+      "title": "Diagnostics",
+      "description": "Local capture and sync health. Everything on this page stays on your device.",
+      "loading": "Loading diagnostics…",
+      "refresh": "Refresh diagnostics",
+      "lastReported": "Last reported {{time}}",
+      "error": {
+        "title": "Diagnostics unavailable",
+        "description": "The diagnostics data could not be read. Try refreshing."
+      },
+      "notReported": {
+        "title": "Not reported yet",
+        "description": "The LinkedIn browser extension has not reported any capture diagnostics yet. Install the extension and capture a profile, then refresh."
+      },
+      "empty": {
+        "title": "No captures recorded yet",
+        "description": "Diagnostics have been reported, but no profile captures have happened yet."
+      },
+      "captureHealth": {
+        "title": "Capture health",
+        "window": "Based on the last {{count}} of up to {{window}} captures",
+        "shareValue": "{{percent}}% ({{count}})",
+        "selectorFailureRate": "Selector failure rate",
+        "sources": {
+          "voyager": "Structured capture (Voyager)",
+          "dom": "Page fallback (DOM)",
+          "manualEdit": "Manually edited"
+        },
+        "driftWarning": {
+          "title": "LinkedIn may have changed",
+          "description": "Most recent captures used the page fallback instead of the structured path, so captures may degrade."
+        }
+      },
+      "queue": {
+        "title": "Offline queue",
+        "depth": "Captures waiting to sync",
+        "overflow": {
+          "title": "Some captures were dropped",
+          "description": "{{count}} queued captures were dropped because the offline queue was full. Last occurrence: {{time}}.",
+          "none": "No captures have been dropped.",
+          "unknownTime": "unknown"
+        }
+      },
+      "syncHealth": {
+        "title": "Connector sync health",
+        "description": "Shown per connector where the connector reports it.",
+        "notAvailable": "Sync health not available for this connector",
+        "lastSync": "Last sync",
+        "lastSyncNever": "Never",
+        "tokenState": "Sync token",
+        "tokenStatePresent": "Present",
+        "tokenStateResyncPending": "Full re-sync pending",
+        "pendingConflicts": "Pending conflicts",
+        "quarantined": "Quarantined items"
+      },
+      "connectors": {
+        "appleContacts": "Apple Contacts",
+        "gmail": "Gmail",
+        "linkedin": "LinkedIn",
+        "calendar": "Calendar"
+      }
     },
     "profile": {
       "title": "User Profile",
@@ -1637,6 +1721,14 @@
     "privacy.commitments.automatic": "Automatic",
     "privacy.allowlist.googleapis": "Gmail sync (user-authorized)",
     "privacy.allowlist.googleOAuth": "Google OAuth authentication",
+    "privacy.allowlist.posthog": "Anonymous usage telemetry (off by default, opt-in only)",
+    "privacy.allowlist.licdn": "LinkedIn static assets (embedded LinkedIn tab)",
+    "privacy.allowlist.linkedin": "LinkedIn profile capture and API (user-authorized)",
+    "privacy.allowlist.microsoftGraph": "Outlook / Microsoft calendar sync (user-authorized)",
+    "privacy.allowlist.microsoftOAuth": "Microsoft OAuth authentication",
+    "privacy.allowlist.anthropic": "Anthropic provider (only with your own API key)",
+    "privacy.allowlist.openai": "OpenAI provider (only with your own API key)",
+    "privacy.allowlist.mistral": "Mistral provider (only with your own API key)",
     "privacy.allowlist.updateServer": "Application update checks",
     "privacy.allowlist.updateDownload": "Application update downloads",
     "privacy.allowlist.localhost": "Local AI models via Transformers.js",
@@ -1860,18 +1952,6 @@
   "network": {
     "title": "Network Graph",
     "description": "Explore relationships between contacts and companies",
-    "depth": "Depth",
-    "relations": "Relations",
-    "worksAt": "Works at",
-    "workedAt": "Worked at",
-    "inferred": "Suggested",
-    "colleagues": "Colleagues",
-    "managerOf": "Manager of",
-    "reportsTo": "Reports to",
-    "tags": "Tags",
-    "interactedWith": "Interacted with",
-    "degree": "degree",
-    "degrees": "degrees",
     "searchPlaceholder": "Search contacts or companies...",
     "searching": "Searching…",
     "noResults": "No results",
@@ -3068,7 +3148,9 @@
       "noResults": "No entities found",
       "searching": "Searching...",
       "close": "Close search",
-      "description": "Search for entities in the knowledge graph"
+      "description": "Search for entities in the knowledge graph",
+      "notInView": "Not in this view",
+      "notInViewHint": "This match exists but is hidden in the current graph mode"
     },
     "nodeDetail": {
       "title": "Entity Details",
@@ -3077,14 +3159,12 @@
       "relationships": "Relationships",
       "type": "Type",
       "close": "Close details",
-      "notFound": "Entity not found"
-    },
-    "filter": {
-      "title": "Filters",
-      "degrees": "Degrees of Separation",
-      "relationTypes": "Relation Types",
-      "allRelations": "All Relations",
-      "close": "Close filters"
+      "notFound": "Entity not found",
+      "members": {
+        "title": "Contacts ({{count}})",
+        "empty": "No contacts linked yet",
+        "unknown": "Unnamed contact"
+      }
     },
     "keyboard": {
       "escape": "Close overlays",
@@ -3101,36 +3181,14 @@
       "nodes": "Nodes",
       "links": "Links",
       "entityTypes": "Entity Types",
-      "controls": "Controls",
-      "degreeLabel": "Network Depth",
-      "degree1Desc": "Direct connections only",
-      "degree2Desc": "Connections and their connections",
-      "degree3Desc": "Extended network",
       "viewMode": "View Mode",
-      "allRelationships": "All Relationships",
-      "allRelationshipsDesc": "See all connections at once",
       "workRelationships": "Work Relationships",
       "workRelationshipsDesc": "Explore company connections",
       "tagLinked": "Tag Linked",
       "tagLinkedDesc": "View by contact tags",
       "networkStats": "Network Statistics",
-      "relationTypes": "Relation Types",
-      "allRelations": "All relations",
-      "tags": "Tags",
-      "allTags": "All tags",
-      "tagFilterActive": "Tag view active",
       "collapse": "Collapse sidebar",
-      "expand": "Expand sidebar",
-      "degree1Label": "Level 1",
-      "degree2Label": "Level 2",
-      "degree3Label": "Level 3",
-      "minConnectionsLabel": "Min Connections",
-      "minConn0Label": "All",
-      "minConn1Label": "1+",
-      "minConn2Label": "2+",
-      "minConn0Desc": "Show all seed nodes",
-      "minConn1Desc": "At least 1 connection",
-      "minConn2Desc": "At least 2 connections"
+      "expand": "Expand sidebar"
     },
     "legend": {
       "title": "Entity Types",
@@ -3141,23 +3199,33 @@
       "worksAtFormer": "Works at (former)",
       "taggedWith": "Tagged with",
       "social": "Knows / Social",
+      "reportsTo": "Reports to",
+      "manages": "Manages",
+      "colleagues": "Colleagues",
       "bridge": "Bridge contact",
       "community": "Community halo"
     },
     "hint": {
-      "expandInstruction": "Click any contact to explore their connections",
+      "clickInstruction": "Click any contact to focus on them and highlight their connections",
       "dismiss": "Dismiss hint"
+    },
+    "isolate": {
+      "hint": "Showing one node's connections — click the background to show all"
     },
     "error": {
       "loadFailed": "Graph visualization failed to load. Please try refreshing."
     },
-    "details": {
-      "close": "Close details"
-    },
     "controls": {
       "resetToSeed": "Reset to seed view",
       "hideLabels": "Hide labels",
-      "showLabels": "Show labels"
+      "showLabels": "Show labels",
+      "hidePastEmployment": "Hide past employment",
+      "showPastEmployment": "Show past employment",
+      "mode": {
+        "label": "Graph mode",
+        "companies": "Companies",
+        "tags": "Tags"
+      }
     },
     "warning": {
       "largeGraph": "Large graph — performance may vary"
@@ -3193,8 +3261,50 @@
       "confirmInference": "Confirm connection",
       "dismissInference": "Dismiss suggestion"
     },
-    "nodeDetails": {
-      "connections": "Connections ({{count}})"
+    "focus": {
+      "label": "Focused: {{name}}",
+      "escHint": "Esc to exit",
+      "clear": "Clear focus"
+    },
+    "declutter": {
+      "summary": "{{label}} — {{reason}}",
+      "contactsHidden_one": "{{count}} contact not shown",
+      "contactsHidden_other": "{{count}} contacts not shown",
+      "companiesHidden_one": "{{count}} company not shown",
+      "companiesHidden_other": "{{count}} companies not shown",
+      "tagsPruned_one": "{{count}} tag hidden — only one contact",
+      "tagsPruned_other": "{{count}} tags hidden — only one contact",
+      "explainTitle": "Why some nodes are hidden",
+      "filtersActive": "Active filters are also narrowing this view, so not everything hidden is missing data.",
+      "reason": {
+        "workRelationships": "no employer info",
+        "tagLinked": "no tags",
+        "tagLinkedPruned": "no shared tags",
+        "filtered": "filters or missing data"
+      },
+      "cta": {
+        "workRelationships": "Add employer info to see them here",
+        "tagLinked": "Tag contacts to see them here",
+        "tagLinkedPruned": "Share a tag with more contacts to see them here"
+      }
+    },
+    "emptyState": {
+      "generic": {
+        "title": "No network data to display",
+        "description": "Select a contact or company to visualize their relationships",
+        "tipLabel": "Tip:",
+        "tip": "The knowledge graph visualizes connections between contacts, companies, tags, and other entities in your CRM."
+      },
+      "workRelationships": {
+        "title": "No companies to show",
+        "description": "Add employer information to your contacts, or import them from LinkedIn, to see the company network.",
+        "cta": "Import from LinkedIn"
+      },
+      "tagLinked": {
+        "title": "No tags to show",
+        "description": "A tag appears here once a contact is tagged with it.",
+        "cta": "Tag your contacts"
+      }
     }
   },
   "onboarding": {

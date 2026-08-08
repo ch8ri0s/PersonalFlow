@@ -10,6 +10,14 @@ import type {
   GraphNode,
   GraphEdge,
 } from '../../components/RelationshipGraph/types';
+import {
+  DEFAULT_GRAPH_NODE_MODE,
+  type GraphNodeMode,
+} from './useExpandCollapseGraph.positionCache';
+import {
+  countDistinctHubContacts,
+  getDeclutterPolicy,
+} from './graphDeclutterPolicy';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -32,6 +40,48 @@ export const COMPANY_MASS = 5;
 export const PARTIAL_LAYOUT_TICKS = 50;
 
 // ── Types ──────────────────────────────────────────────────────────────────────
+
+/** Isolate overlay state written by click-to-isolate (Story: click-to-isolate). */
+export type IsolateState = 'in' | 'out' | null | undefined;
+
+/**
+ * The single visibility predicate for the isolate overlay. `'in'` forces a node
+ * visible (overriding the declutter-owned `hidden`), `'out'` forces it hidden,
+ * and an absent state defers to `declutterHidden`. Both the Sigma `nodeReducer`
+ * and `countVisibleNodes` call this so there is exactly one predicate to keep in
+ * sync with declutter — never a second copy.
+ */
+export function isHiddenUnderIsolate(
+  isolateState: IsolateState,
+  declutterHidden: boolean
+): boolean {
+  if (isolateState === 'in') return false;
+  if (isolateState === 'out') return true;
+  return declutterHidden;
+}
+
+/**
+ * Mark `nodeId` and its direct (1-hop) neighbors `'in'` and every other node
+ * `'out'`. Recomputes from scratch each call, so re-isolating around a new node
+ * clears the prior selection. No-op if `nodeId` is not in the graph.
+ */
+export function markIsolate(graph: MultiGraph, nodeId: string): void {
+  if (!graph.hasNode(nodeId)) return;
+  const inSet = new Set<string>([nodeId]);
+  graph.forEachNeighbor(nodeId, (neighborId) => inSet.add(neighborId));
+  graph.forEachNode((id) => {
+    graph.setNodeAttribute(id, 'isolateState', inSet.has(id) ? 'in' : 'out');
+  });
+}
+
+/** Clear the isolate overlay: every node's `isolateState` back to `null`. */
+export function clearIsolate(graph: MultiGraph): void {
+  graph.forEachNode((id) => {
+    if (graph.getNodeAttribute(id, 'isolateState') != null) {
+      graph.setNodeAttribute(id, 'isolateState', null);
+    }
+  });
+}
 
 export interface NetworkNode {
   entity: {
@@ -183,11 +233,34 @@ export function bfsReachableFromSeeds(
  */
 export function countVisibleNodes(
   graph: MultiGraph,
-  filterByRelationType?: string[]
+  filterByRelationType?: string[],
+  showOnlyCurrentEmployment?: boolean
 ): number {
   let count = 0;
   graph.forEachNode((id, attrs) => {
+    const isolateState = attrs.isolateState as IsolateState;
+    if (isolateState === 'in' || isolateState === 'out') {
+      if (!isHiddenUnderIsolate(isolateState, false)) count++;
+      return;
+    }
+
     if (attrs.hidden) return;
+
+    // "Show past employment" toggle off (Story 61.1, AC6) — mirrors the
+    // SigmaGraphCanvas nodeReducer's orphan-hide rule so stats stay accurate:
+    // a Contact whose only edge(s) are former employment is not visible.
+    if (showOnlyCurrentEmployment && attrs.entityType === 'Contact') {
+      let hasOtherVisibleEdge = false;
+      graph.forEachEdge(id, (_edge, edgeAttrs) => {
+        if (hasOtherVisibleEdge || edgeAttrs.hidden) return;
+        const isFormerEmployment =
+          edgeAttrs.relationType === 'works_at' &&
+          edgeAttrs.isCurrent === false;
+        if (!isFormerEmployment) hasOtherVisibleEdge = true;
+      });
+      if (!hasOtherVisibleEdge) return;
+    }
+
     // When a relation type filter is active, skip nodes with no matching edges.
     // Seed nodes are exempt — they're anchor points and are never hidden by the
     // relation type filter (mirrors the SigmaGraphCanvas nodeReducer exemption),
@@ -215,7 +288,8 @@ export function countVisibleNodes(
 
 export function countVisibleEdges(
   graph: MultiGraph,
-  filterByRelationType?: string[]
+  filterByRelationType?: string[],
+  showOnlyCurrentEmployment?: boolean
 ): number {
   let count = 0;
   graph.forEachEdge((_id, attrs, src, tgt) => {
@@ -226,6 +300,16 @@ export function countVisibleEdges(
       graph.getNodeAttribute(tgt, 'hidden')
     )
       return;
+    // "Show past employment" toggle off (Story 61.1, AC6) — former employment
+    // edges are visually suppressed (drawDashedEdges `hideFormerEmployment`),
+    // so they must not count as visible either.
+    if (
+      showOnlyCurrentEmployment &&
+      attrs.relationType === 'works_at' &&
+      attrs.isCurrent === false
+    ) {
+      return;
+    }
     if (filterByRelationType && filterByRelationType.length > 0) {
       const relType = attrs.relationType as string | undefined;
       if (!relType || !filterByRelationType.includes(relType)) return;
@@ -236,132 +320,77 @@ export function countVisibleEdges(
 }
 
 /**
- * Hides seed nodes that don't meet the minimum connection threshold.
- * minConnections:
- *   0 = show all tagged nodes (orphan contacts shown, untagged-with nodes hidden)
- *   1 = show tags with at least 1 contact, and their connected contacts/companies
- *   2 = show tags with at least 2 contacts, and their connected contacts/companies
+ * Apply the mode's declutter policy to the seed nodes (Story 61.5).
  *
- * In tag mode (isTagMode=true) the filter is ALWAYS applied from the Tag node
- * perspective, even for minConnections=0:
- *   - Company nodes are hidden (they have no tagged_with edges and corrupt the
- *     camera extent if left visible in the graphology graph)
- *   - Contact nodes with no tagged_with edges are hidden (consistent with the
- *     Sigma nodeReducer which hides nodes with no matching-filter edges)
- *   - minConnections additionally gates how many contacts a Tag must have
+ * Three steps, in order:
+ *  1. **Hubs.** A hub survives when it has at least `hubMinContacts` distinct
+ *     seeded Contact neighbours on the mode's hub relation. `hubMinContacts:
+ *     null` (Company mode) means never prune — a one-employee company and a
+ *     zero-employee company both stay.
+ *  2. **Contacts.** A seed Contact survives when it has at least one hub-
+ *     relation edge to a *surviving* hub. Company mode's threshold is therefore
+ *     fixed at ≥1 — the policy owns it, and it is not user-tunable.
+ *  3. **Everything else.** Any other seed entity type is off this mode's
+ *     topology (Companies in Tag mode) and is hidden — they carry no hub-
+ *     relation edge and would otherwise corrupt `graphExtent()`.
  *
- * This ensures graphExtent() only measures the visible layered bands,
- * preventing camera zoom-out to huge Company Y-coordinates.
+ * The old connection-threshold / `isTagMode` / `filterByRelationType`
+ * parameters are gone: the policy supersedes the first, subsumes the second, and the
+ * relation-type filter stays a **render-layer** lens applied by the Sigma
+ * `nodeReducer` (re-applying it here would blank every contact the moment the
+ * legend sets a single-relation override, and breaks Story 61.2's contract that
+ * an explicit `viewMode` beats the relation filter).
+ *
+ * @param isFocusedNetwork - A focused ego network (`centerEntityId`) is a
+ * *curated* node set with no notion of "the mode's hub": centre a contact with
+ * no `works_at` and step 1 finds zero hubs, step 2 hides every contact and step
+ * 3 hides the rest — a fully blank canvas. Decluttering is a property of a mode
+ * topology, never of a curated network, so the policy does not run at all here.
  */
 export function applyMinConnectionsFilter(
   graph: MultiGraph,
   seedIdSet: Set<string>,
-  minConnections: number,
-  isTagMode = false,
-  filterByRelationType?: string[]
+  mode: GraphNodeMode,
+  isFocusedNetwork = false
 ): void {
-  if (!isTagMode && minConnections <= 0) return;
+  if (isFocusedNetwork) return;
 
-  if (isTagMode) {
-    // Tag mode: tag-centered cascade.
-    // Step 1: Show only Tag nodes that have >= minConnections tagged_with contacts.
-    // (minConnections=0 means any tag with ≥0 contacts, i.e. all tags)
-    const effectiveMin = Math.max(0, minConnections);
-    const visibleTagIds = new Set<string>();
-    graph.forEachNode((id, attrs) => {
-      if (!attrs.isSeed || attrs.entityType !== 'Tag') return;
-      let contactCount = 0;
-      graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
-        const relType = edgeAttrs.relationType as string | undefined;
-        if (relType !== 'tagged_with') return;
-        const neighborId = src === id ? tgt : src;
-        if (seedIdSet.has(neighborId)) contactCount++;
-      });
-      const show = contactCount >= effectiveMin;
-      graph.setNodeAttribute(id, 'hidden', !show);
-      if (show) visibleTagIds.add(id);
-    });
+  const { hubEntityType, hubRelationType, hubMinContacts } =
+    getDeclutterPolicy(mode);
 
-    // Step 2: Show only Contact nodes that have at least one tagged_with edge
-    // pointing to a visible Tag. Contacts with no tagged_with edges at all are
-    // hidden so they don't bloat the camera extent.
-    const visibleContactIds = new Set<string>();
-    graph.forEachNode((id, attrs) => {
-      if (!attrs.isSeed || attrs.entityType !== 'Contact') return;
-      let hasVisibleTag = false;
-      graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
-        if (hasVisibleTag) return;
-        const relType = edgeAttrs.relationType as string | undefined;
-        if (relType !== 'tagged_with') return;
-        const neighborId = src === id ? tgt : src;
-        if (visibleTagIds.has(neighborId)) hasVisibleTag = true;
-      });
-      graph.setNodeAttribute(id, 'hidden', !hasVisibleTag);
-      if (hasVisibleTag) visibleContactIds.add(id);
-    });
-
-    // Step 3: Hide ALL Company nodes in tag mode — they have no tagged_with
-    // edges and are already hidden by the Sigma nodeReducer. Keeping them
-    // graphology-visible would corrupt graphExtent() and zoom the camera out
-    // to the Company Y-band coordinates, making the tag/contact bands invisible.
-    graph.forEachNode((id, attrs) => {
-      if (!attrs.isSeed || attrs.entityType !== 'Company') return;
-      graph.setNodeAttribute(id, 'hidden', true);
-    });
-
-    void visibleContactIds; // suppress unused-var warning (kept for future cascade use)
-    return;
-  }
-
-  // All/Work mode: filter all seed nodes by their seed-to-seed edge count.
-  // Only count edges matching the active relation type filter (if any).
-  const neighborSets = new Map<string, Set<string>>();
-  graph.forEachEdge((_edge, edgeAttrs, src, tgt) => {
-    if (!seedIdSet.has(src) || !seedIdSet.has(tgt)) return;
-    if (filterByRelationType && filterByRelationType.length > 0) {
-      const relType = edgeAttrs.relationType as string | undefined;
-      if (!relType || !filterByRelationType.includes(relType)) return;
-    }
-    if (!neighborSets.has(src)) neighborSets.set(src, new Set());
-    if (!neighborSets.has(tgt)) neighborSets.set(tgt, new Set());
-    neighborSets.get(src)!.add(tgt);
-    neighborSets.get(tgt)!.add(src);
-  });
-  const connectionCounts = new Map<string, number>(
-    [...neighborSets.entries()].map(([id, neighbors]) => [id, neighbors.size])
-  );
-
-  // Company-only seed sets (Work Relationships view mode — see useGraphSeed.ts)
-  // can never have a seed-to-seed works_at edge: Contacts, the other side of
-  // every works_at relation, aren't seeded until a Company node is expanded.
-  // Gating on a count that's structurally always 0 would hide every seeded
-  // Company regardless of real data, so skip the gate for this topology.
-  let hasNonCompanySeed = false;
+  // Step 1 — hubs.
+  const visibleHubIds = new Set<string>();
   graph.forEachNode((id, attrs) => {
-    if (seedIdSet.has(id) && attrs.entityType !== 'Company') {
-      hasNonCompanySeed = true;
-    }
+    if (!attrs.isSeed || attrs.entityType !== hubEntityType) return;
+    const show =
+      hubMinContacts === null ||
+      countDistinctHubContacts(graph, id, seedIdSet, hubRelationType) >=
+        hubMinContacts;
+    graph.setNodeAttribute(id, 'hidden', !show);
+    if (show) visibleHubIds.add(id);
   });
 
+  // Step 2 — contacts with at least one edge to a surviving hub.
   graph.forEachNode((id, attrs) => {
-    if (attrs.isSeed) {
-      if (!hasNonCompanySeed) {
-        graph.setNodeAttribute(id, 'hidden', false);
-        return;
-      }
-      const count = connectionCounts.get(id) ?? 0;
-      graph.setNodeAttribute(id, 'hidden', count < minConnections);
-    }
+    if (!attrs.isSeed || attrs.entityType !== 'Contact') return;
+    let hasVisibleHub = false;
+    graph.forEachEdge(id, (_edge, edgeAttrs, src, tgt) => {
+      if (hasVisibleHub) return;
+      if (edgeAttrs.relationType !== hubRelationType) return;
+      const neighborId = src === id ? tgt : src;
+      if (visibleHubIds.has(neighborId)) hasVisibleHub = true;
+    });
+    graph.setNodeAttribute(id, 'hidden', !hasVisibleHub);
   });
-}
 
-/** Collect all currently expanded node IDs. */
-export function collectExpandedNodeIds(graph: MultiGraph): Set<string> {
-  const expanded = new Set<string>();
+  // Step 3 — seed nodes that are off this mode's topology entirely.
   graph.forEachNode((id, attrs) => {
-    if (attrs.expanded) expanded.add(id);
+    if (!attrs.isSeed) return;
+    if (attrs.entityType === hubEntityType || attrs.entityType === 'Contact') {
+      return;
+    }
+    graph.setNodeAttribute(id, 'hidden', true);
   });
-  return expanded;
 }
 
 // ── Layout helpers ─────────────────────────────────────────────────────────────
@@ -394,130 +423,6 @@ export function spreadHorizontally(graph: MultiGraph, nodeIds: string[]): void {
   }
 }
 
-/** Fallback when the canvas cannot be measured (unit tests, pre-mount). */
-const DEFAULT_VIEWPORT_ASPECT = 16 / 9;
-
-/**
- * Width/height ratio of the graph canvas. The layered layout shapes its
- * bounding box to this ratio so Sigma's aspect-preserving zoom-to-fit fills
- * the screen in BOTH dimensions instead of leaving empty side margins.
- */
-export function measureViewportAspect(): number {
-  if (typeof document === 'undefined') return DEFAULT_VIEWPORT_ASPECT;
-  const rect = document
-    .querySelector('[data-testid="sigma-canvas-container"]')
-    ?.getBoundingClientRect();
-  if (!rect || rect.width < 50 || rect.height < 50) {
-    return DEFAULT_VIEWPORT_ASPECT;
-  }
-  return rect.width / rect.height;
-}
-
-/**
- * Layered layout for Tags mode:
- * 1. Assign fixed Y coordinates by entity type band
- *    (Tags top, Contacts middle, Companies bottom)
- * 2. Distribute nodes evenly across X within each band
- * 3. Choose the band separation so the layout's bounding box matches the
- *    viewport aspect ratio — the camera's zoom-to-fit preserves aspect, so
- *    a matching box renders full-width AND full-height, centered, at any
- *    screen size.
- */
-export function runLayeredLayout(
-  graph: MultiGraph,
-  viewportAspect: number = measureViewportAspect()
-): void {
-  const bands: Record<string, string[]> = { Tag: [], Contact: [], Company: [] };
-
-  graph.forEachNode((id, attrs) => {
-    if (attrs.hidden) {
-      // Park hidden nodes at the origin. Seed pre-positioning spreads ALL
-      // nodes across the band width before the tag-mode filter hides most of
-      // them; leaving hidden nodes at those far-flung coordinates inflates
-      // the camera extent so the visible bands compress below minCameraRatio
-      // and can never be zoomed apart.
-      graph.setNodeAttribute(id, 'x', 0);
-      graph.setNodeAttribute(id, 'y', 0);
-      return;
-    }
-    const entityType = attrs.entityType as string;
-    if (bands[entityType] !== undefined) {
-      bands[entityType].push(id);
-    } else {
-      bands['Contact'].push(id);
-    }
-  });
-
-  // Minimum gap = 2× max node size so nodes never overlap.
-  // Node sizes: Company=14, Contact/Tag=10 → min gap = 30 units.
-  // IDEAL_GAP is large enough to prevent visual crowding at any zoom level.
-  // No upper cap — the camera will zoom to fit regardless of total width.
-  const MIN_GAP = 30;
-  const IDEAL_GAP = 150; // generous spacing — camera zooms to fit
-
-  const computedBandWidths: number[] = [];
-
-  for (const ids of Object.values(bands)) {
-    if (ids.length === 0) {
-      computedBandWidths.push(0);
-      continue;
-    }
-    if (ids.length === 1) {
-      graph.setNodeAttribute(ids[0], 'x', 0);
-      computedBandWidths.push(0);
-      continue;
-    }
-    // Use IDEAL_GAP but never less than MIN_GAP (no overlap guarantee)
-    const gap = Math.max(MIN_GAP, IDEAL_GAP);
-    const totalWidth = (ids.length - 1) * gap;
-    const startX = -(totalWidth / 2);
-    ids.forEach((id, idx) => {
-      graph.setNodeAttribute(id, 'x', startX + idx * gap);
-    });
-    computedBandWidths.push(totalWidth);
-  }
-
-  // Y separation: derived from the viewport aspect so the layout's bounding
-  // box (width × height) matches the screen's shape. Height in band-level
-  // units is the span between the highest and lowest OCCUPIED level (+1
-  // Tags / 0 Contacts / −1 Companies — usually 1, since companies are hidden
-  // in tag mode). A fixed separation (the old `max(width×1.5, 2000)`) made
-  // the graph portrait-shaped, so on landscape screens the fit left huge
-  // empty side margins.
-  // Sigma uses math coordinates (Y-up): positive Y = top of screen.
-  // The camera fits the ACTUAL node extent, so the aspect must be computed
-  // from the real widest band — a virtual floor here would reshape the box
-  // without moving any node and reintroduce empty side margins. The 600
-  // fallback only applies when every band is a single node (zero width).
-  const measuredWidth = Math.max(...computedBandWidths);
-  const layoutWidth = measuredWidth > 0 ? measuredWidth : 600;
-  const occupiedLevels: number[] = [];
-  if (bands.Tag.length > 0) occupiedLevels.push(1);
-  if (bands.Contact.length > 0) occupiedLevels.push(0);
-  if (bands.Company.length > 0) occupiedLevels.push(-1);
-  const levelSpan =
-    occupiedLevels.length > 1
-      ? Math.max(...occupiedLevels) - Math.min(...occupiedLevels)
-      : 1;
-  const safeAspect =
-    Number.isFinite(viewportAspect) && viewportAspect > 0.1
-      ? viewportAspect
-      : DEFAULT_VIEWPORT_ASPECT;
-  const ySeparation = layoutWidth / safeAspect / levelSpan;
-
-  const yBands: Record<string, number> = {
-    Tag: ySeparation,
-    Contact: 0,
-    Company: -ySeparation,
-  };
-
-  graph.forEachNode((id, attrs) => {
-    if (attrs.hidden) return;
-    const entityType = attrs.entityType as string;
-    graph.setNodeAttribute(id, 'y', yBands[entityType] ?? 0);
-  });
-}
-
 /**
  * Run hub-spoke (All/Work) layout: set Company node mass then run force layout.
  */
@@ -541,18 +446,89 @@ export function runHubSpokeLayout(
   });
 }
 
-/**
- * Run ForceAtlas2 on only the visible (non-hidden) nodes.
- *
- * Builds a temporary subgraph with visible nodes and their visible edges,
- * runs FA2, then copies the computed positions back to the main graph.
- * This prevents hidden nodes from occupying space in the force simulation
- * and produces a cleaner, more spread-out layout for filtered views.
- */
-export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
-  const sub = new MultiGraph();
+/** Node count above which ForceAtlas2's Barnes-Hut approximation kicks in (FR-NG10: ~2k, up from the prior 500). */
+export const FORCE_ATLAS2_BARNES_HUT_THRESHOLD = 2000;
+/** Node count above which the (higher) iteration tier applies. */
+const FORCE_ATLAS2_LARGE_GRAPH_THRESHOLD = 2000;
+/** Iteration budget per tier — node-count-scaled (FR-NG10). */
+const FORCE_ATLAS2_ITERATIONS_LARGE = 100;
+const FORCE_ATLAS2_ITERATIONS_SMALL = 50;
+/** Iterations run per animation frame by the chunked runner — small enough to
+ * keep each frame under budget, large enough to converge in a few seconds
+ * at 5k nodes (NFR-NG6). */
+export const FORCE_ATLAS2_ITERATIONS_PER_FRAME = 5;
 
-  // Add visible nodes — preserve fixed attribute for pinned nodes
+/**
+ * Extra iterations Tag mode gets (Story 61.2). A contact↔tag-hub graph is
+ * more strongly bipartite than contact↔company — a handful of very high-degree
+ * hubs — so it needs a slightly longer budget to stop drifting.
+ */
+const FORCE_ATLAS2_TAG_ITERATION_MULTIPLIER = 1.2;
+
+/**
+ * Node-count-scaled ForceAtlas2 iteration budget (FR-NG10), tuned per mode
+ * (Story 61.2).
+ */
+export function computeForceAtlas2IterationBudget(
+  nodeCount: number,
+  mode: GraphNodeMode = DEFAULT_GRAPH_NODE_MODE
+): number {
+  const base =
+    nodeCount > FORCE_ATLAS2_LARGE_GRAPH_THRESHOLD
+      ? FORCE_ATLAS2_ITERATIONS_LARGE
+      : FORCE_ATLAS2_ITERATIONS_SMALL;
+  if (mode === 'tagLinked') {
+    return Math.round(base * FORCE_ATLAS2_TAG_ITERATION_MULTIPLIER);
+  }
+  return base;
+}
+
+/** Scaling ratio tiers by node count — larger graphs need more spread. */
+function computeScalingRatio(nodeCount: number): number {
+  if (nodeCount > 500) return 20;
+  if (nodeCount > 100) return 15;
+  return 10;
+}
+
+/**
+ * Per-mode gravity. Tag hubs are fewer and much higher-degree than companies,
+ * so a slightly stronger pull keeps their spokes from flying off-canvas.
+ */
+const FORCE_ATLAS2_GRAVITY_BY_MODE: Record<GraphNodeMode, number> = {
+  workRelationships: 0.05,
+  tagLinked: 0.08,
+};
+
+/** Per-mode spread multiplier applied on top of the node-count tier. */
+const FORCE_ATLAS2_SCALING_MULTIPLIER_BY_MODE: Record<GraphNodeMode, number> = {
+  workRelationships: 1,
+  tagLinked: 1.5,
+};
+
+/**
+ * ForceAtlas2 settings tuned for the bipartite contact↔hub topology
+ * (Story 61.1), per mode (Story 61.2 — both modes are contact↔hub graphs, but
+ * with different hub counts and degree distributions).
+ */
+export function buildForceAtlas2Settings(
+  nodeCount: number,
+  mode: GraphNodeMode = DEFAULT_GRAPH_NODE_MODE
+) {
+  return {
+    gravity: FORCE_ATLAS2_GRAVITY_BY_MODE[mode],
+    scalingRatio:
+      computeScalingRatio(nodeCount) *
+      FORCE_ATLAS2_SCALING_MULTIPLIER_BY_MODE[mode],
+    barnesHutOptimize: nodeCount > FORCE_ATLAS2_BARNES_HUT_THRESHOLD,
+    strongGravityMode: false,
+    slowDown: 5,
+    linLogMode: true,
+  };
+}
+
+/** Build the visible-nodes-only subgraph ForceAtlas2 runs against, preserving fixed/mass attributes. */
+function buildVisibleSubgraph(graph: MultiGraph): MultiGraph {
+  const sub = new MultiGraph();
   graph.forEachNode((id, attrs) => {
     if (attrs.hidden) return;
     sub.addNode(id, {
@@ -562,33 +538,123 @@ export function runForceLayoutOnVisibleNodes(graph: MultiGraph): void {
       fixed: attrs.fixed === true,
     });
   });
-
-  if (sub.order < 2) return;
-
-  // Add edges between visible nodes (skip hidden edges)
   graph.forEachEdge((_edge, attrs, src, tgt) => {
     if (attrs.hidden) return;
     if (!sub.hasNode(src) || !sub.hasNode(tgt)) return;
     sub.addEdge(src, tgt);
   });
+  return sub;
+}
 
-  const iterations = sub.order > 2000 ? 100 : 50;
+/**
+ * Run ForceAtlas2 on only the visible (non-hidden) nodes.
+ *
+ * Builds a temporary subgraph with visible nodes and their visible edges,
+ * runs FA2, then copies the computed positions back to the main graph.
+ * This prevents hidden nodes from occupying space in the force simulation
+ * and produces a cleaner, more spread-out layout for filtered views.
+ *
+ * Synchronous — blocks the main thread for the full iteration budget. The
+ * INITIAL seed layout uses `runForceLayoutOnVisibleNodesChunked` instead, so
+ * the canvas can paint seeded positions before layout starts moving nodes.
+ *
+ * ⚠️ Its one remaining caller is `resetToSeedView`, which runs it over the
+ * whole surviving seed set — and the button behind it only renders above 25
+ * visible nodes. So the "small working set" this was originally sized for is
+ * no longer the case it actually serves; at full-load scale this blocks the
+ * renderer. Ledgered, not fixed here.
+ */
+export function runForceLayoutOnVisibleNodes(
+  graph: MultiGraph,
+  mode: GraphNodeMode = DEFAULT_GRAPH_NODE_MODE
+): void {
+  const sub = buildVisibleSubgraph(graph);
+  if (sub.order < 2) return;
+
+  const iterations = computeForceAtlas2IterationBudget(sub.order, mode);
   forceAtlas2.assign(sub, {
     iterations,
-    settings: {
-      gravity: 0.05,
-      scalingRatio: sub.order > 500 ? 20 : sub.order > 100 ? 15 : 10,
-      barnesHutOptimize: sub.order > 500,
-      strongGravityMode: false,
-      slowDown: 5,
-    },
+    settings: buildForceAtlas2Settings(sub.order, mode),
   });
 
-  // Copy computed positions back to the main graph
   sub.forEachNode((id, attrs) => {
     graph.setNodeAttribute(id, 'x', attrs.x);
     graph.setNodeAttribute(id, 'y', attrs.y);
   });
+}
+
+/**
+ * Chunked ForceAtlas2: same layout as `runForceLayoutOnVisibleNodes`, but the
+ * iteration budget is spread across `requestAnimationFrame` callbacks instead
+ * of one blocking call, so the browser gets to paint the seeded (pre-layout)
+ * positions first (NFR-NG6: canvas interactive at seeded positions < 1s) and
+ * the UI thread stays responsive while layout converges (freezes ≤ 5s at 5k
+ * nodes). Positions are copied back to `graph` after every frame, so
+ * `onFrame` can re-render mid-layout if desired; `onComplete` fires once the
+ * iteration budget is exhausted — after that, positions are frozen (nothing
+ * further touches them) until the next explicit re-layout.
+ *
+ * There is no Web Worker infrastructure for graph layout in this codebase
+ * (Story 61.1 research) — this is the intentional alternative, not a stopgap.
+ */
+export function runForceLayoutOnVisibleNodesChunked(
+  graph: MultiGraph,
+  options?: {
+    iterationsPerFrame?: number;
+    /** Active graph node mode — drives per-mode FA2 tuning (Story 61.2). */
+    mode?: GraphNodeMode;
+    onFrame?: () => void;
+    onComplete?: () => void;
+  }
+): { cancel: () => void } {
+  const sub = buildVisibleSubgraph(graph);
+
+  if (sub.order < 2) {
+    options?.onComplete?.();
+    return { cancel: () => {} };
+  }
+
+  const mode = options?.mode ?? DEFAULT_GRAPH_NODE_MODE;
+  const totalIterations = computeForceAtlas2IterationBudget(sub.order, mode);
+  const perFrame =
+    options?.iterationsPerFrame ?? FORCE_ATLAS2_ITERATIONS_PER_FRAME;
+  const settings = buildForceAtlas2Settings(sub.order, mode);
+
+  let completedIterations = 0;
+  let cancelled = false;
+  let rafId: number | null = null;
+
+  const copyPositionsBack = () => {
+    sub.forEachNode((id, attrs) => {
+      graph.setNodeAttribute(id, 'x', attrs.x);
+      graph.setNodeAttribute(id, 'y', attrs.y);
+    });
+  };
+
+  const step = () => {
+    if (cancelled) return;
+    const remaining = totalIterations - completedIterations;
+    const thisFrame = Math.min(perFrame, remaining);
+    forceAtlas2.assign(sub, { iterations: thisFrame, settings });
+    completedIterations += thisFrame;
+    copyPositionsBack();
+    options?.onFrame?.();
+
+    if (completedIterations < totalIterations) {
+      rafId = window.requestAnimationFrame(step);
+    } else {
+      options?.onComplete?.();
+    }
+  };
+
+  rafId = window.requestAnimationFrame(step);
+
+  return {
+    cancel: () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    },
+  };
 }
 
 // ── Community detection ────────────────────────────────────────────────────────
@@ -687,23 +753,74 @@ export function markBridges(graph: MultiGraph): void {
 
 // ── Degree sizing ──────────────────────────────────────────────────────────────
 
+/** Radius a tag hub with no tagged contacts gets (matches `sigmaNodeSize`). */
+export const TAG_HUB_MIN_SIZE = 10;
+/** Upper clamp so a 10 000-contact tag cannot swallow the canvas. */
+export const TAG_HUB_MAX_SIZE = 34;
+/** √-scaling coefficient: size = MIN + SCALE × √(contact count). */
+export const TAG_HUB_SIZE_SCALE = 4;
+
+/**
+ * Tag hub radius from its tagged-contact count (Story 61.2 / FR-NG: "tag hubs
+ * sized by √(contact count)"). Monotonic growth from `TAG_HUB_MIN_SIZE`,
+ * clamped at `TAG_HUB_MAX_SIZE`; a negative, NaN or zero count is the minimum.
+ */
+export function computeTagHubSize(contactCount: number): number {
+  if (!Number.isFinite(contactCount) || contactCount <= 0) {
+    return TAG_HUB_MIN_SIZE;
+  }
+  return Math.min(
+    TAG_HUB_MIN_SIZE + TAG_HUB_SIZE_SCALE * Math.sqrt(contactCount),
+    TAG_HUB_MAX_SIZE
+  );
+}
+
+/**
+ * Count `contactId` toward `tagId`'s hub size when the pair really is a
+ * visible Tag↔Contact edge. Extracted so `applyDegreeSizing`'s edge pass stays
+ * inside the cognitive-complexity budget.
+ */
+function tallyTaggedContact(
+  graph: MultiGraph,
+  counts: Map<string, number>,
+  tagId: string,
+  contactId: string
+): void {
+  if (graph.getNodeAttribute(tagId, 'entityType') !== 'Tag') return;
+  if (graph.getNodeAttribute(contactId, 'entityType') !== 'Contact') return;
+  if (graph.getNodeAttribute(contactId, 'hidden') === true) return;
+  counts.set(tagId, (counts.get(tagId) ?? 0) + 1);
+}
+
 /**
  * Set node `size` based on visible edge degree (single-pass O(E+N)).
  * - Contact: clamp(8 + degree × 1.5, 8, 22)
  * - Company: clamp(14 + degree × 0.8, 14, 28)
- * - Tag: fixed size (unchanged)
+ * - Tag: √(count of `tagged_with` edges to visible contacts) — see
+ *   `computeTagHubSize` (Story 61.2). Tags used to be left at their seed size.
  * Base values match `sigmaNodeSize()` so zero-degree nodes keep their seed size.
  */
 export function applyDegreeSizing(graph: MultiGraph): void {
-  // Single pass over edges to build visible-degree counts
+  // Single pass over edges to build visible-degree and tag-hub counts
   const visibleDegree = new Map<string, number>();
+  const taggedContactCounts = new Map<string, number>();
   graph.forEachEdge((_e, eAttrs, src, tgt) => {
     if (eAttrs.hidden || src === tgt) return; // skip self-loops
     visibleDegree.set(src, (visibleDegree.get(src) ?? 0) + 1);
     visibleDegree.set(tgt, (visibleDegree.get(tgt) ?? 0) + 1);
+    if (eAttrs.relationType !== 'tagged_with') return;
+    tallyTaggedContact(graph, taggedContactCounts, src, tgt);
+    tallyTaggedContact(graph, taggedContactCounts, tgt, src);
   });
   graph.forEachNode((id, attrs) => {
-    if (attrs.entityType === 'Tag') return;
+    if (attrs.entityType === 'Tag') {
+      graph.setNodeAttribute(
+        id,
+        'size',
+        computeTagHubSize(taggedContactCounts.get(id) ?? 0)
+      );
+      return;
+    }
     const degree = visibleDegree.get(id) ?? 0;
     const isCompany = attrs.entityType === 'Company';
     const base = isCompany ? 14 : 8;

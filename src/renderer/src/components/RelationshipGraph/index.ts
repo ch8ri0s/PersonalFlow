@@ -11,7 +11,6 @@ export type {
 export { getNodeInitials } from './types';
 
 // Export components
-export { NodeDetailsPanel } from './NodeDetailsPanel';
 export { GraphControls } from './GraphControls';
 export { KnowledgeGraphView } from './KnowledgeGraphView';
 export { GraphLegend, ENTITY_COLORS } from './GraphLegend';
@@ -21,5 +20,3 @@ export { getEntityIcon } from './entityIcons';
 export { GraphEmptyState } from './GraphEmptyState';
 export { GraphLoadingState } from './GraphLoadingState';
 export { GraphStatsPanel } from './GraphStatsPanel';
-
-// Import CSS

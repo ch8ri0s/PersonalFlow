@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { Network } from 'lucide-react';
+import { useTranslation } from '../../hooks';
 
 /**
  * Props for GraphEmptyState component
@@ -38,9 +39,15 @@ export interface GraphEmptyStateProps {
  * ```
  */
 export const GraphEmptyState: React.FC<GraphEmptyStateProps> = ({
-  message = 'No network data to display',
-  suggestion = 'Select a contact or company to visualize their relationships',
+  message,
+  suggestion,
 }) => {
+  // These strings become user-visible for the first time in Story 61.5 (the
+  // component was exported but rendered nowhere), so they are translated now.
+  const { tGraphMode } = useTranslation();
+  const title = message ?? tGraphMode('emptyState.generic.title');
+  const hint = suggestion ?? tGraphMode('emptyState.generic.description');
+
   return (
     <section
       className="flex flex-col items-center justify-center h-full w-full bg-background"
@@ -65,16 +72,17 @@ export const GraphEmptyState: React.FC<GraphEmptyStateProps> = ({
 
         {/* Message */}
         <div className="space-y-2">
-          <h3 className="text-lg font-semibold text-foreground">{message}</h3>
-          <p className="text-sm text-muted-foreground">{suggestion}</p>
+          <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+          <p className="text-sm text-muted-foreground">{hint}</p>
         </div>
 
         {/* Optional tips */}
         <div className="mt-4 p-4 bg-muted/50 rounded-lg border border-border w-full">
           <p className="text-xs text-muted-foreground">
-            <strong className="text-foreground">Tip:</strong> The knowledge
-            graph visualizes connections between contacts, companies, tags, and
-            other entities in your CRM.
+            <strong className="text-foreground">
+              {tGraphMode('emptyState.generic.tipLabel')}
+            </strong>{' '}
+            {tGraphMode('emptyState.generic.tip')}
           </p>
         </div>
       </div>

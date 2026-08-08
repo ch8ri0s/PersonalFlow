@@ -28,10 +28,7 @@ describe('uiStore - viewMode', () => {
         searchOverlayOpen: false,
         filterPanelOpen: false,
         nodeDetailOpen: false,
-        degrees: 2,
-        graphViewMode: 'allRelationships',
-        selectedRelations: [],
-        selectedTags: [],
+        graphViewMode: 'workRelationships',
         graphStats: {
           nodeCount: 0,
           edgeCount: 0,
@@ -67,14 +64,6 @@ describe('uiStore - viewMode', () => {
       expect(gm.searchOverlayOpen).toBe(false);
       expect(gm.filterPanelOpen).toBe(false);
       expect(gm.nodeDetailOpen).toBe(false);
-    });
-
-    it('should have degrees set to 2 by default', () => {
-      expect(getGraphMode().degrees).toBe(2);
-    });
-
-    it('should have empty selectedRelations by default', () => {
-      expect(getGraphMode().selectedRelations).toEqual([]);
     });
 
     it('should have null centerEntityId and selectedNodeId by default', () => {
@@ -297,62 +286,15 @@ describe('uiStore - viewMode', () => {
       expect(gm.nodeDetailOpen).toBe(false);
     });
 
-    it('should preserve non-overlay state like centerEntityId and degrees', () => {
+    it('should preserve non-overlay state like centerEntityId and view mode', () => {
       useUIStore.getState().setGraphCenterEntity('entity-7');
-      useUIStore.getState().setGraphDegrees(3);
+      useUIStore.getState().setGraphViewMode('tagLinked');
       useUIStore.getState().openGraphSearch();
 
       useUIStore.getState().closeAllGraphOverlays();
 
       expect(getGraphMode().centerEntityId).toBe('entity-7');
-      expect(getGraphMode().degrees).toBe(3);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // setGraphDegrees
-  // ---------------------------------------------------------------------------
-
-  describe('setGraphDegrees', () => {
-    it('should update degrees', () => {
-      useUIStore.getState().setGraphDegrees(3);
-      expect(getGraphMode().degrees).toBe(3);
-    });
-
-    it('should allow setting degrees to 1', () => {
-      useUIStore.getState().setGraphDegrees(1);
-      expect(getGraphMode().degrees).toBe(1);
-    });
-
-    it('should allow setting degrees to a large number', () => {
-      useUIStore.getState().setGraphDegrees(10);
-      expect(getGraphMode().degrees).toBe(10);
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // setGraphRelations
-  // ---------------------------------------------------------------------------
-
-  describe('setGraphRelations', () => {
-    it('should update selectedRelations', () => {
-      useUIStore.getState().setGraphRelations(['has_email', 'works_at']);
-      expect(getGraphMode().selectedRelations).toEqual([
-        'has_email',
-        'works_at',
-      ]);
-    });
-
-    it('should allow setting an empty array', () => {
-      useUIStore.getState().setGraphRelations(['has_email']);
-      useUIStore.getState().setGraphRelations([]);
-      expect(getGraphMode().selectedRelations).toEqual([]);
-    });
-
-    it('should replace the entire array, not merge', () => {
-      useUIStore.getState().setGraphRelations(['has_email', 'works_at']);
-      useUIStore.getState().setGraphRelations(['knows']);
-      expect(getGraphMode().selectedRelations).toEqual(['knows']);
+      expect(getGraphMode().graphViewMode).toBe('tagLinked');
     });
   });
 
@@ -383,23 +325,6 @@ describe('uiStore - viewMode', () => {
       useUIStore.getState().setGraphSelectedNode('node-1');
       useUIStore.getState().setGraphSelectedNode(null);
       expect(getGraphMode().selectedNodeId).toBeNull();
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // setMinSeedConnections
-  // ---------------------------------------------------------------------------
-
-  describe('setMinSeedConnections', () => {
-    it('should update minSeedConnections', () => {
-      useUIStore.getState().setMinSeedConnections(5);
-      expect(getGraphMode().minSeedConnections).toBe(5);
-    });
-
-    it('should allow setting it to 0 (show all)', () => {
-      useUIStore.getState().setMinSeedConnections(3);
-      useUIStore.getState().setMinSeedConnections(0);
-      expect(getGraphMode().minSeedConnections).toBe(0);
     });
   });
 
@@ -525,10 +450,10 @@ describe('uiStore - viewMode', () => {
 
     it('selectGraphMode should return the full graphMode state', async () => {
       const { selectGraphMode } = await import('../uiStore');
-      useUIStore.getState().setGraphDegrees(5);
+      useUIStore.getState().setGraphCenterEntity('entity-5');
       useUIStore.getState().openGraphSearch();
       const gm = selectGraphMode(useUIStore.getState());
-      expect(gm.degrees).toBe(5);
+      expect(gm.centerEntityId).toBe('entity-5');
       expect(gm.searchOverlayOpen).toBe(true);
     });
 
@@ -536,40 +461,6 @@ describe('uiStore - viewMode', () => {
       const { selectLastClassicRoute } = await import('../uiStore');
       useUIStore.getState().switchToGraph('/settings');
       expect(selectLastClassicRoute(useUIStore.getState())).toBe('/settings');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // setGraphTags
-  // ---------------------------------------------------------------------------
-
-  describe('setGraphTags', () => {
-    it('should set selectedTags', () => {
-      useUIStore.getState().setGraphTags(['tag-1', 'tag-2']);
-      expect(getGraphMode().selectedTags).toEqual(['tag-1', 'tag-2']);
-    });
-
-    it('should clear selectedTags when given an empty array', () => {
-      useUIStore.getState().setGraphTags(['tag-1', 'tag-2']);
-      useUIStore.getState().setGraphTags([]);
-      expect(getGraphMode().selectedTags).toEqual([]);
-    });
-
-    it('should replace the entire array, not merge', () => {
-      useUIStore.getState().setGraphTags(['tag-a', 'tag-b']);
-      useUIStore.getState().setGraphTags(['tag-c']);
-      expect(getGraphMode().selectedTags).toEqual(['tag-c']);
-    });
-
-    it('should preserve other graphMode state', () => {
-      useUIStore.getState().setGraphDegrees(4);
-      useUIStore.getState().setGraphCenterEntity('entity-9');
-      useUIStore.getState().setGraphTags(['tag-x']);
-
-      const gm = getGraphMode();
-      expect(gm.selectedTags).toEqual(['tag-x']);
-      expect(gm.degrees).toBe(4);
-      expect(gm.centerEntityId).toBe('entity-9');
     });
   });
 
@@ -607,8 +498,8 @@ describe('uiStore - viewMode', () => {
     });
 
     it('should preserve other graphMode state', () => {
-      useUIStore.getState().setGraphTags(['tag-1']);
-      useUIStore.getState().setGraphDegrees(3);
+      useUIStore.getState().setGraphCenterEntity('entity-1');
+      useUIStore.getState().setGraphViewMode('tagLinked');
       useUIStore.getState().setGraphStats({
         nodeCount: 5,
         edgeCount: 3,
@@ -618,8 +509,8 @@ describe('uiStore - viewMode', () => {
 
       const gm = getGraphMode();
       expect(gm.graphStats.nodeCount).toBe(5);
-      expect(gm.selectedTags).toEqual(['tag-1']);
-      expect(gm.degrees).toBe(3);
+      expect(gm.centerEntityId).toBe('entity-1');
+      expect(gm.graphViewMode).toBe('tagLinked');
     });
   });
 

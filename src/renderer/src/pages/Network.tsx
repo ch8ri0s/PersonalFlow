@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: EUPL-1.2
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../hooks';
 import { useNetworkSearch } from '../hooks/domain/useNetworkSearch';
+import { annotateSearchResults } from '../components/RelationshipGraph/graphSearchVisibility';
+import type { GraphFocusHandle } from '../components/RelationshipGraph/KnowledgeGraphView';
 import { NetworkHeader } from './Network/NetworkHeader';
-import { NetworkControls } from './Network/NetworkControls';
+import { SearchInput } from './Network/components/SearchInput';
 import { NetworkGraphContainer } from './Network/NetworkGraphContainer';
 import { useBootstrapEntity } from './Network/useBootstrapEntity';
 import { useNetworkState } from './Network/useNetworkState';
-
-const degreeOptions = [1, 2, 3];
 
 type SearchEntity = {
   id: string;
@@ -20,17 +20,8 @@ type SearchEntity = {
 const Network: React.FC = () => {
   const { tNetwork, tCommon, t } = useTranslation();
 
-  const {
-    degrees,
-    setDegrees,
-    selectedRelations,
-    toggleRelation,
-    refreshKey,
-    refresh,
-    selectedEntityId,
-    setSelectedEntityId,
-    relationTypeOptions,
-  } = useNetworkState(tNetwork);
+  const { refreshKey, refresh, selectedEntityId, setSelectedEntityId } =
+    useNetworkState();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [showResults, setShowResults] = useState(false);
@@ -65,16 +56,32 @@ const Network: React.FC = () => {
 
   useBootstrapEntity({ selectedEntityId, setSelectedEntityId });
 
-  const handlePickEntity = (entity: {
-    id: string;
-    name: string;
-    type: string;
-  }) => {
-    setSelectedEntityId(entity.id);
-    setShowResults(false);
-    setSearchQuery(entity.name);
-    refresh();
-  };
+  // ── Focus seam (Story 61.4) ────────────────────────────────────────────────
+  // Owned here because SearchInput and the graph are siblings, not parent and
+  // child. `graphRevision` re-keys the annotation memo: visibility is pulled
+  // through a ref, and refs do not re-render.
+  const graphFocusRef = useRef<GraphFocusHandle | null>(null);
+  const [graphRevision, setGraphRevision] = useState(0);
+
+  const annotatedResults = useMemo(
+    () =>
+      annotateSearchResults(results, graphFocusRef.current?.isEntityVisible),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [results, graphRevision]
+  );
+
+  const handlePickEntity = useCallback(
+    (entity: { id: string; name: string; type: string }) => {
+      setSelectedEntityId(entity.id);
+      setShowResults(false);
+      setSearchQuery(entity.name);
+      // Deliberately NOT refresh(): that remount discards the frozen layout
+      // Story 61.1 built. Selecting a result runs the canvas's own click path,
+      // and is a no-op when the match is not in the current view.
+      graphFocusRef.current?.focusEntity(entity.id);
+    },
+    [setSelectedEntityId]
+  );
 
   const clearSelection = () => {
     setSelectedEntityId(null);
@@ -91,29 +98,31 @@ const Network: React.FC = () => {
         onRefresh={refresh}
       />
 
-      <NetworkControls
-        degrees={degrees}
-        degreeOptions={degreeOptions}
-        onDegreesChange={setDegrees}
-        selectedRelations={selectedRelations}
-        relationTypeOptions={relationTypeOptions}
-        onToggleRelation={toggleRelation}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onClearSearch={clearSelection}
-        searchResults={results}
-        showResults={showResults}
-        searching={isSearching}
-        fallbackUsed={fallbackUsed}
-        searchError={error}
-        onPickEntity={handlePickEntity}
-        onSearchFocus={() => results.length && setShowResults(true)}
-        tNetwork={tNetwork}
-        t={t}
-      />
+      <div
+        className="flex flex-wrap items-center gap-3 px-1"
+        data-testid="page-network-controls"
+      >
+        <SearchInput
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onClearSearch={clearSelection}
+          searchResults={annotatedResults}
+          showResults={showResults}
+          searching={isSearching}
+          fallbackUsed={fallbackUsed}
+          searchError={error}
+          onPickEntity={handlePickEntity}
+          onSearchFocus={() => results.length && setShowResults(true)}
+          tNetwork={tNetwork}
+          t={t}
+        />
+      </div>
 
       <div key={refreshKey}>
-        <NetworkGraphContainer selectedRelations={selectedRelations} />
+        <NetworkGraphContainer
+          graphFocusRef={graphFocusRef}
+          onGraphRevisionChange={setGraphRevision}
+        />
       </div>
     </div>
   );

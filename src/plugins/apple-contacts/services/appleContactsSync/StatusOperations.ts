@@ -13,7 +13,6 @@
 
 import type { ServiceResult } from '../../../../utils/ServiceResultBuilder';
 import type { SettingsService } from '../../../../services/kg/SettingsService';
-import type { SyncState } from '../../../../types/sync';
 import { MacContactsBridge } from '../../native/MacContactsBridge';
 import { logger } from '../../../../utils/logger';
 
@@ -33,7 +32,15 @@ export interface AppleContactsStatus {
 export interface StatusOperationsDeps {
   settingsService?: SettingsService;
   isMacOS: () => boolean;
-  getSyncStates: () => Promise<ServiceResult<SyncState[]>>;
+  /**
+   * Story 53.7 Task 7.1: the engine's own "last fully successful run"
+   * completion marker (`AppleSyncTokenStore.loadLastSyncCompletedAt()` — the
+   * same source `getSyncHealth()`'s `last_sync` uses), NOT derived from
+   * `apple_sync_state` rows. That table is frozen pre-cutover (Story 53.6
+   * never writes it again), so deriving `lastSync` from it reported a stale
+   * or (on a fresh post-cutover install) permanently-empty value.
+   */
+  getLastSyncCompletedAt: () => Promise<string | null>;
 }
 
 /** Persist that the user has connected Apple Contacts */
@@ -107,21 +114,8 @@ async function fetchContactPreview(
 async function fetchLastSync(
   deps: StatusOperationsDeps
 ): Promise<string | undefined> {
-  const syncStatesResult = await deps.getSyncStates();
-  if (!syncStatesResult.success || !syncStatesResult.data?.length) {
-    return undefined;
-  }
-  const [firstState, ...restStates] = syncStatesResult.data;
-  const mostRecent = restStates.reduce((latest, current) => {
-    const cur = current.last_synced
-      ? new Date(current.last_synced)
-      : new Date(0);
-    const lat = latest.last_synced ? new Date(latest.last_synced) : new Date(0);
-    return cur > lat ? current : latest;
-  }, firstState);
-  return mostRecent.last_synced
-    ? new Date(mostRecent.last_synced).toISOString()
-    : undefined;
+  const lastSync = await deps.getLastSyncCompletedAt();
+  return lastSync ?? undefined;
 }
 
 /**

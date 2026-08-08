@@ -8,6 +8,10 @@
 import type Sigma from 'sigma';
 import type { MultiGraph } from 'graphology';
 import { INFERRED_EDGE_TYPE } from './hooks/useInferredConnections';
+import {
+  isHiddenUnderIsolate,
+  type IsolateState,
+} from '../../hooks/domain/useExpandCollapseGraph.helpers';
 
 /** Edge style config per relation type that needs canvas overlay rendering. */
 interface OverlayEdgeStyle {
@@ -34,8 +38,18 @@ export function drawDashedEdges(options: {
   graph: MultiGraph;
   renderer: Sigma;
   filterByRelationType?: string[];
+  /** "Show past employment" toggle off (Story 61.1, AC6) — suppress the
+   * former-employment dashed style entirely rather than just dimming it. */
+  hideFormerEmployment?: boolean;
 }): void {
-  const { canvas, container, graph, renderer, filterByRelationType } = options;
+  const {
+    canvas,
+    container,
+    graph,
+    renderer,
+    filterByRelationType,
+    hideFormerEmployment,
+  } = options;
   if (!canvas || !container) return;
 
   const w = container.offsetWidth;
@@ -58,6 +72,7 @@ export function drawDashedEdges(options: {
     // Determine which overlay style applies
     let style: OverlayEdgeStyle | undefined;
     if (relationType === 'works_at' && !isCurrent) {
+      if (hideFormerEmployment) return;
       style = OVERLAY_STYLES.works_at_former;
     } else if (relationType === 'tagged_with') {
       style = OVERLAY_STYLES.tagged_with;
@@ -78,10 +93,19 @@ export function drawDashedEdges(options: {
     )
       return;
 
-    // Skip if either node is hidden
+    // Skip if either endpoint is hidden — declutter-hidden, or isolated-`out`
+    // (isolate never writes the declutter-owned `hidden` attribute, so the
+    // raw flag alone is blind to it; this is the ONLY place `tagged_with`
+    // edges get drawn at all, since Sigma's WebGL renderer never sees them).
     if (
-      graph.getNodeAttribute(src, 'hidden') ||
-      graph.getNodeAttribute(tgt, 'hidden')
+      isHiddenUnderIsolate(
+        graph.getNodeAttribute(src, 'isolateState') as IsolateState,
+        graph.getNodeAttribute(src, 'hidden') === true
+      ) ||
+      isHiddenUnderIsolate(
+        graph.getNodeAttribute(tgt, 'isolateState') as IsolateState,
+        graph.getNodeAttribute(tgt, 'hidden') === true
+      )
     )
       return;
 

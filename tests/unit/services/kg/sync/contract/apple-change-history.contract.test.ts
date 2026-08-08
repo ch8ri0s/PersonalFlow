@@ -312,4 +312,48 @@ describe('Apple change-history provider contract (Story 53.3, ADR-E2)', () => {
     });
     expect(updateEvents).toEqual([{ kind: 'deleted', ident: 'ghost2' }]);
   });
+
+  it('AC5 (Story 53.7): an Apple poison contact holds the change-token for its failing runs, then quarantines so the token advances', async () => {
+    // Seed an anchor via the initial full_sync; the poison runs below are
+    // genuine INCREMENTAL change events re-offering the same failing contact.
+    connector.change({
+      type: 'add',
+      contact_id: 'anchor',
+      contact: { first_name: 'Ann' },
+    });
+    await engine.run(connector);
+    expect(connector.isFullResync()).toBe(true);
+
+    local.failWriteOn.add('p'); // 'p' can never be written into the local store
+
+    // Runs 1..5: the contact is re-reported each incremental fetch; every run
+    // fails and HOLDS the change-token until the cap is reached.
+    for (let run = 1; run <= 5; run += 1) {
+      connector.change({
+        type: 'update',
+        contact_id: 'p',
+        contact: { first_name: 'Poison' },
+      });
+      const summary = await engine.run(connector);
+      expect(connector.isFullResync()).toBe(false);
+      expect(summary.failed).toBe(1);
+      expect(summary.newToken).toBeUndefined(); // change-token pinned
+    }
+    expect(status.getQuarantined(SOURCE)).toEqual(new Set(['p']));
+
+    // Post-quarantine: 'p' is excluded before per-item work, the anchor
+    // REFRESHes, and the change-token finally advances to the scripted token.
+    connector
+      .change({
+        type: 'update',
+        contact_id: 'p',
+        contact: { first_name: 'Poison' },
+      })
+      .finalToken('change-token-post-quarantine');
+    const advanced = await engine.run(connector);
+    expect(advanced.failed).toBe(0);
+    expect(advanced.quarantinedSkipped).toBe(1);
+    expect(advanced.newToken).toBe('change-token-post-quarantine');
+    expect(local.tombstones).toHaveLength(0); // the poison item acked nothing
+  });
 });

@@ -55,6 +55,8 @@ export const linkedInGetApiPortSchema = z.object({});
 export const linkedInHealthCheckSchema = z.object({});
 export const linkedInGetExtensionPathSchema = z.object({});
 export const linkedInOpenExtensionFolderSchema = z.object({});
+/** Story 57.2 — read the latest capture-diagnostics snapshot (no params). */
+export const linkedInGetCaptureDiagnosticsSchema = z.object({});
 
 export const linkedInSearchWithManualSelectionSchema = z.object({
   query: z.string().min(1).max(500),
@@ -290,12 +292,6 @@ export const macContactsSyncSchema = z
   })
   .strict();
 
-export const macContactsSyncContactToAppleSchema = z
-  .object({
-    contactId: uuidSchema,
-  })
-  .strict();
-
 export const macContactsGetSyncStatesSchema = z
   .object({
     status: z.enum(['pending', 'synced', 'conflict', 'error']).optional(),
@@ -323,40 +319,19 @@ export const macContactsProcessWriteBackQueueSchema = z
   })
   .strict();
 
-export const macContactsGetConflictsSchema = z.object({}).strict();
-
-export const macContactsResolveConflictSchema = z
-  .object({
-    syncStateId: uuidSchema,
-    resolutionStrategy: z.enum([
-      'prefer_local',
-      'prefer_apple',
-      'newest',
-      'manual',
-    ]),
-    fieldName: z.string().optional(),
-    manualValue: z
-      .union([
-        z.string(),
-        z.number(),
-        z.boolean(),
-        z.array(z.string()),
-        z.null(),
-      ])
-      .optional(),
-  })
-  .strict();
-
-export const macContactsResolveAllConflictsSchema = z
-  .object({
-    syncStateId: uuidSchema,
-    strategy: z.enum(['prefer_local', 'prefer_apple', 'newest']),
-  })
-  .strict();
-
 export const macContactsRetryFailedWriteBacksSchema = z
   .object({
     maxRetries: z.number().int().min(1).max(10).optional(),
+  })
+  .strict();
+
+/**
+ * Story 53.7 Task 5.4 — un-quarantine one poison item (`ident`) or every
+ * currently-quarantined ident (omit `ident`) so the engine retries it.
+ */
+export const macContactsRetryQuarantinedSchema = z
+  .object({
+    ident: z.string().min(1).optional(),
   })
   .strict();
 
@@ -380,6 +355,7 @@ export const linkedInSchemas = {
   healthCheck: linkedInHealthCheckSchema,
   getExtensionPath: linkedInGetExtensionPathSchema,
   openExtensionFolder: linkedInOpenExtensionFolderSchema,
+  getCaptureDiagnostics: linkedInGetCaptureDiagnosticsSchema,
   dmaGetStatus: linkedInDmaGetStatusSchema,
   dmaSetAttestation: linkedInDmaSetAttestationSchema,
   dmaStartOAuth: linkedInDmaStartOAuthSchema,
@@ -431,18 +407,17 @@ export const macContactsSchemas = {
   disconnect: macContactsDisconnectSchema,
   import: macContactsImportSchema,
   sync: macContactsSyncSchema,
-  syncContactToApple: macContactsSyncContactToAppleSchema,
   getSyncStates: macContactsGetSyncStatesSchema,
   deleteSyncState: macContactsDeleteSyncStateSchema,
   resetAllImports: macContactsResetAllImportsSchema,
   getSyncHealth: macContactsGetSyncHealthSchema,
   getWriteBackStatus: macContactsGetWriteBackStatusSchema,
   processWriteBackQueue: macContactsProcessWriteBackQueueSchema,
-  getConflicts: macContactsGetConflictsSchema,
-  resolveConflict: macContactsResolveConflictSchema,
-  resolveAllConflicts: macContactsResolveAllConflictsSchema,
   retryFailedWriteBacks: macContactsRetryFailedWriteBacksSchema,
+  retryQuarantined: macContactsRetryQuarantinedSchema,
   setAutoSync: z.object({ enabled: z.boolean() }),
+  // 1 minute to 24 hours -- matches macContacts.syncIntervalMinutes' domain.
+  setSyncInterval: z.object({ minutes: z.number().int().min(1).max(1440) }),
 };
 
 // ===== CALENDAR OPERATION SCHEMAS =====

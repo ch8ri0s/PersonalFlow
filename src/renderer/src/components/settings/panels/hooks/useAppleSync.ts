@@ -59,6 +59,8 @@ export interface SyncHealth {
   lastSync: string | null;
   tokenState: 'present' | 'resync-pending';
   pendingConflicts: number;
+  /** Poison items parked by the engine's failure-count cap (Story 53.7 Task 5.4). */
+  quarantinedCount: number;
 }
 
 export type ConflictPolicy =
@@ -92,8 +94,10 @@ export interface UseAppleSyncReturn {
   queueStats: WriteBackQueueStats | null;
   processingQueue: boolean;
   autoSyncEnabled: boolean;
+  syncIntervalMinutes: number;
   syncingAll: boolean;
   syncHealth: SyncHealth | null;
+  retryingQuarantined: boolean;
 
   // Handlers
   setError: (error: string | null) => void;
@@ -104,11 +108,18 @@ export interface UseAppleSyncReturn {
   importContacts: () => Promise<void>;
   syncAll: () => Promise<void>;
   handleAutoSyncToggle: () => Promise<void>;
+  handleSyncIntervalChange: (minutes: number) => Promise<void>;
   handleWriteBackToggle: () => Promise<void>;
   handlePolicyChange: (policy: ConflictPolicy) => Promise<void>;
   processQueue: () => Promise<void>;
   retryFailed: () => Promise<void>;
+  retryQuarantined: () => Promise<void>;
 }
+
+/** Mirrors the default seeded by AppSettingsService's defaultSettingsConfig
+ * for macContacts.syncIntervalMinutes -- shown until loadSyncIntervalSetting()
+ * resolves the real persisted value. */
+const DEFAULT_SYNC_INTERVAL_MINUTES = 30;
 
 export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
   const toast = useToast();
@@ -137,12 +148,18 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
 
   // Auto-sync state (Story 9-5)
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(true);
+  const [syncIntervalMinutes, setSyncIntervalMinutes] = useState(
+    DEFAULT_SYNC_INTERVAL_MINUTES
+  );
 
   // Full sync state (Story 9-7)
   const [syncingAll, setSyncingAll] = useState(false);
 
   // Sync-health readout (Story 53.6, AC4)
   const [syncHealth, setSyncHealth] = useState<SyncHealth | null>(null);
+
+  // Quarantine retry (Story 53.7 Task 5.4)
+  const [retryingQuarantined, setRetryingQuarantined] = useState(false);
 
   // --- Data loaders ---
 
@@ -156,6 +173,23 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
       }
     } catch (err) {
       logger.error('Failed to load auto-sync setting:', { error: err });
+    }
+  }, []);
+
+  const loadSyncIntervalSetting = useCallback(async () => {
+    try {
+      const result = await settingsClient.get({
+        key: 'macContacts.syncIntervalMinutes',
+      });
+      if (
+        result.success &&
+        typeof result.data === 'number' &&
+        result.data > 0
+      ) {
+        setSyncIntervalMinutes(result.data);
+      }
+    } catch (err) {
+      logger.error('Failed to load sync interval setting:', { error: err });
     }
   }, []);
 
@@ -222,6 +256,9 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
           pendingConflicts: (raw.pending_conflicts ??
             raw.pendingConflicts ??
             0) as number,
+          quarantinedCount: (raw.quarantined_count ??
+            raw.quarantinedCount ??
+            0) as number,
         });
       }
     } catch (err) {
@@ -265,6 +302,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     loadWriteBackStatus();
     loadWriteBackSettings();
     loadAutoSyncSetting();
+    loadSyncIntervalSetting();
     loadSyncHealth();
   }, [
     loadStatus,
@@ -272,6 +310,7 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     loadWriteBackStatus,
     loadWriteBackSettings,
     loadAutoSyncSetting,
+    loadSyncIntervalSetting,
     loadSyncHealth,
   ]);
 
@@ -456,6 +495,24 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  const handleSyncIntervalChange = async (minutes: number) => {
+    const previousValue = syncIntervalMinutes;
+    setSyncIntervalMinutes(minutes);
+    try {
+      const result = await appleSyncClient.setSyncInterval({ minutes });
+      if (!result.success) {
+        setSyncIntervalMinutes(previousValue);
+        setError(
+          result.error ||
+            t('settings.integrations.macContacts.syncIntervalUpdateFailed')
+        );
+      }
+    } catch (err) {
+      setSyncIntervalMinutes(previousValue);
+      setError((err as Error).message);
+    }
+  };
+
   const handleWriteBackToggle = async () => {
     const newValue = !writeBackEnabled;
     const result = await settingsClient.update({
@@ -537,6 +594,54 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     }
   };
 
+  const retryQuarantined = async () => {
+    setRetryingQuarantined(true);
+    try {
+      const result = await appleSyncClient.retryQuarantined();
+      if (!result.success) {
+        const message =
+          result.error ||
+          t(
+            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
+          );
+        setError(message);
+        toast.error(
+          t(
+            'settings.integrations.macContacts.syncHealth.retryQuarantinedError'
+          ),
+          { description: message }
+        );
+        return;
+      }
+      await loadSyncHealth();
+      const cleared = result.data?.cleared ?? 0;
+      // Truthful wording (code-review P3(c)): a token clear (and therefore a
+      // forthcoming full re-sync) only happens when something was ACTUALLY
+      // quarantined -- see AppleContactsSyncService.retryQuarantined. Saying
+      // "a full re-sync will run next" when nothing was cleared would be
+      // false, so the zero-count case gets its own message.
+      toast.success(
+        cleared > 0
+          ? t(
+              'settings.integrations.macContacts.syncHealth.retryQuarantinedSuccess',
+              { count: cleared }
+            )
+          : t(
+              'settings.integrations.macContacts.syncHealth.retryQuarantinedNone'
+            )
+      );
+    } catch (err) {
+      const message = (err as Error).message;
+      setError(message);
+      toast.error(
+        t('settings.integrations.macContacts.syncHealth.retryQuarantinedError'),
+        { description: message }
+      );
+    } finally {
+      setRetryingQuarantined(false);
+    }
+  };
+
   return {
     status,
     importing,
@@ -552,8 +657,10 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     queueStats,
     processingQueue,
     autoSyncEnabled,
+    syncIntervalMinutes,
     syncingAll,
     syncHealth,
+    retryingQuarantined,
     setError,
     requestPermission,
     openSystemSettings,
@@ -562,9 +669,11 @@ export function useAppleSync(t: TranslateFunction): UseAppleSyncReturn {
     importContacts,
     syncAll,
     handleAutoSyncToggle,
+    handleSyncIntervalChange,
     handleWriteBackToggle,
     handlePolicyChange,
     processQueue,
     retryFailed,
+    retryQuarantined,
   };
 }

@@ -5,7 +5,8 @@
  * Verifies the CSP in windowManager.ts only allows approved domains.
  * Uses vi.importActual('fs') to read actual files, bypassing the global mock.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { toCspSources } from '../../../src/services/kg/privacy/NetworkAllowlistService';
 
 describe('CSP Configuration (Story 6-11)', () => {
   let windowManagerSource: string;
@@ -26,16 +27,23 @@ describe('CSP Configuration (Story 6-11)', () => {
     expect(windowManagerSource).toContain("'self'");
   });
 
+  // connect-src is derived from ALLOWED_DOMAINS rather than written out here,
+  // so these assert the derived sources instead of grepping for literals — the
+  // two lists used to be maintained separately and had already drifted.
+  it('should derive connect-src from the allowlist, not a local copy', () => {
+    expect(windowManagerSource).toContain('toCspSources()');
+  });
+
   it('should allow googleapis.com in connect-src', () => {
-    expect(windowManagerSource).toContain('*.googleapis.com');
+    expect(toCspSources()).toContain('https://*.googleapis.com');
   });
 
   it('should allow accounts.google.com in connect-src', () => {
-    expect(windowManagerSource).toContain('accounts.google.com');
+    expect(toCspSources()).toContain('https://accounts.google.com');
   });
 
   it('should allow github.com in connect-src for updates', () => {
-    expect(windowManagerSource).toContain('github.com');
+    expect(toCspSources()).toContain('https://github.com');
   });
 
   it('should NOT allow any ad/tracking domains in CSP', () => {
@@ -50,8 +58,21 @@ describe('CSP Configuration (Story 6-11)', () => {
       'fullstory.com',
     ];
 
+    const sources = toCspSources().join(' ');
     for (const domain of blockedDomains) {
       expect(windowManagerSource).not.toContain(domain);
+      expect(sources).not.toContain(domain);
+    }
+  });
+
+  it('should not load fonts or styles from an external CDN', () => {
+    for (const host of [
+      'fonts.googleapis.com',
+      'fonts.gstatic.com',
+      'cdnjs.cloudflare.com',
+      'rsms.me',
+    ]) {
+      expect(windowManagerSource).not.toContain(host);
     }
   });
 

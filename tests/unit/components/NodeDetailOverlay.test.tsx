@@ -213,6 +213,49 @@ describe('NodeDetailOverlay', () => {
     expect(screen.getByTestId('open-in-classic-button')).toBeInTheDocument();
   });
 
+  it('resolves a Company via knownEntityType when the hydrated response has no entityType and a null business `type` (production shape)', async () => {
+    // Regression: the real kg:entity:get Company response carries NO
+    // `entityType` key, and its `type` field is a BUSINESS field (company
+    // category) that is null for most companies. Shape-sniffing resolved
+    // every Company to 'Contact', so the member list never rendered
+    // (Story 61.4 AC3 broken end-to-end while this suite stayed green).
+    mockEntityGet.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'co-2',
+        name: 'Nexus Current AG',
+        industry: 'Software',
+        type: null, // business field, NOT the entity type
+      },
+    });
+    mockRelationQuery.mockResolvedValue({
+      success: true,
+      data: [
+        { fromEntityId: 'c-2', toEntityId: 'co-2', relationType: 'works_at' },
+      ],
+    });
+    mockEntityGetBatch.mockResolvedValue({
+      success: true,
+      data: [{ id: 'c-2', firstName: 'Nora', lastName: 'Vale' }],
+    });
+
+    render(
+      <NodeDetailOverlay
+        entityId="co-2"
+        knownEntityType="Company"
+        isMemberVisible={() => true}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Nexus Current AG')).toBeInTheDocument();
+    });
+    // The clicked node's type wins: the member list renders even though the
+    // response itself carries no usable entity type.
+    const employeeButton = await screen.findByTestId('node-detail-member-c-2');
+    expect(employeeButton).toHaveTextContent('Nora Vale');
+  });
+
   it('shows the empty member state for a company with no employees', async () => {
     mockEntityGet.mockResolvedValue({
       success: true,

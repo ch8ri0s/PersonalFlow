@@ -147,6 +147,15 @@ const SIGMA_MARK = 'story-61-4';
  * shells; only its `enter()` / toggle helpers are graph-mode specific.
  */
 async function openClassicNetwork(page: Page): Promise<GraphModePage> {
+  // Graph mode completely bypasses React Router page routing
+  // (AppRoutes.tsx renders GraphLayout instead of <Routes> while
+  // viewMode === 'graph'), so a hash change alone renders nothing when the
+  // suite's beforeEach has entered graph mode. Return to classic via the
+  // TopBar toggle first — it renders in BOTH shells.
+  const classicToggle = page.locator('[data-testid="view-mode-classic"]');
+  if ((await classicToggle.getAttribute('aria-checked')) !== 'true') {
+    await classicToggle.click();
+  }
   await page.evaluate(() => {
     globalThis.location.hash = '#/network';
   });

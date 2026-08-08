@@ -27,13 +27,9 @@ test.describe('Filter & Sort @regression @search', () => {
     logCapture.assertNoFatalErrors();
   });
 
-  // PRODUCT BUG (found 2026-08-07 by de-gating this test): selecting a
-  // company visually updates the trigger but the list never filters —
-  // buildGetByTypeFilter in src/electron/handlers/migrated/systemHandlers.ts
-  // forwards ONLY verification_stale from params.filters and silently drops
-  // company_id, so the filter has never worked end-to-end. Un-fixme this
-  // test when the handler forwards company_id (it then pins the fix).
-  test.fixme('should filter contacts by company', async ({ mainWindow }) => {
+  // Fix landed 2026-08-08: buildGetByTypeFilter now forwards company_id and
+  // EntityQueryBuilder applies it as a works_at relation subquery.
+  test('should filter contacts by company', async ({ mainWindow }) => {
     // The company filter renders unconditionally in the contacts page
     // header (contacts/index.tsx, falls back to an empty company list
     // rather than returning null), and seedMinimal creates the three
@@ -84,10 +80,8 @@ test.describe('Filter & Sort @regression @search', () => {
     expect(await contactsPage.getRowCount()).toBe(1);
   });
 
-  // Same company_id-dropped-by-handler product bug as above: the final
-  // "clearing search hands display back to the company-filtered list"
-  // assertion can only pass once buildGetByTypeFilter forwards company_id.
-  test.fixme('should combine search with filters', async ({ mainWindow }) => {
+  // Fix landed 2026-08-08 (same company_id forwarding fix as above).
+  test('should combine search with filters', async ({ mainWindow }) => {
     await expect(contactsPage.companyFilter).toBeVisible();
 
     // Apply search first — 'Alice' matches exactly one seed contact

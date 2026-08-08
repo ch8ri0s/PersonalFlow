@@ -9,12 +9,12 @@ import { bulkImportClient } from '../../../ipc/clients';
 
 interface ImportProgress {
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
-  total_rows: number;
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
-  current_batch?: number;
-  total_batches?: number;
+  totalRows: number;
+  processedRows: number;
+  successfulRows: number;
+  failedRows: number;
+  currentBatch?: number;
+  totalBatches?: number;
 }
 
 export const useImportProgress = (

@@ -18,7 +18,11 @@ export interface BulkOperationResult {
 }
 
 export interface BulkDeleteResult extends BulkOperationResult {
-  snapshots?: Array<{ id: string; data: unknown }>;
+  /**
+   * Undo snapshots — camelCase in the renderer; the IPC client transforms
+   * `deletedAt` to the backend's `deleted_at` on the bulkRestore request.
+   */
+  snapshots?: Array<{ id: string; deletedAt: string }>;
 }
 
 export interface BulkExportResult {
@@ -75,7 +79,7 @@ export function useContactBulkOperations(): UseContactBulkOperationsReturn {
 
   // Store snapshots for undo functionality
   const deleteStateRef = useRef<{
-    snapshots: Array<{ id: string; data: unknown }>;
+    snapshots: Array<{ id: string; deletedAt: string }>;
     startTime: number;
   } | null>(null);
   const undoTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);

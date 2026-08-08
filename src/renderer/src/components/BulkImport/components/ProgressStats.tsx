@@ -9,9 +9,9 @@ import { TrendingUp, CheckCircle, XCircle, Clock } from 'lucide-react';
 import { useTranslation } from '../../../hooks';
 
 interface ImportProgress {
-  processed_rows: number;
-  successful_rows: number;
-  failed_rows: number;
+  processedRows: number;
+  successfulRows: number;
+  failedRows: number;
 }
 
 interface ProgressStatsProps {
@@ -42,7 +42,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
               {t('importProgress.processed')}
             </p>
             <p className="text-xl font-bold text-foreground">
-              {progress.processed_rows}
+              {progress.processedRows}
             </p>
           </div>
           <TrendingUp className="w-6 h-6 text-primary" />
@@ -59,7 +59,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
               {t('importProgress.successful')}
             </p>
             <p className="text-xl font-bold text-success-600 dark:text-success-400">
-              {progress.successful_rows}
+              {progress.successfulRows}
             </p>
           </div>
           <CheckCircle className="w-6 h-6 text-success-600 dark:text-success-400" />
@@ -76,7 +76,7 @@ export const ProgressStats: React.FC<ProgressStatsProps> = ({
               {t('importProgress.failed')}
             </p>
             <p className="text-xl font-bold text-error-600 dark:text-error-300">
-              {progress.failed_rows}
+              {progress.failedRows}
             </p>
           </div>
           <XCircle className="w-6 h-6 text-error-600 dark:text-error-500" />

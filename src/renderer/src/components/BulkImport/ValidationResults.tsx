@@ -14,19 +14,19 @@ import { ValidationLoading } from './components/ValidationLoading';
 import { ValidationResultsContent } from './components/ValidationResultsContent';
 
 interface ValidationError {
-  row_number: number;
-  field_name: string;
-  error_type: string;
-  error_message: string;
+  rowNumber: number;
+  fieldName: string;
+  errorType: string;
+  errorMessage: string;
 }
 
 interface ValidationResult {
-  session_id: string;
-  valid_count: number;
-  error_count: number;
-  duplicate_count: number;
+  sessionId: string;
+  validCount: number;
+  errorCount: number;
+  duplicateCount: number;
   errors: ValidationError[];
-  validated_at: string;
+  validatedAt: string;
 }
 
 interface ValidationResultsProps {

@@ -10,16 +10,16 @@ import { ValidationSummaryCards } from './ValidationSummaryCards';
 import { ErrorBreakdownPanel } from './ErrorBreakdownPanel';
 
 interface ValidationError {
-  row_number: number;
-  field_name: string;
-  error_type: string;
-  error_message: string;
+  rowNumber: number;
+  fieldName: string;
+  errorType: string;
+  errorMessage: string;
 }
 
 interface ValidationResult {
-  valid_count: number;
-  error_count: number;
-  duplicate_count: number;
+  validCount: number;
+  errorCount: number;
+  duplicateCount: number;
   errors: ValidationError[];
 }
 
@@ -44,8 +44,8 @@ export const ValidationResultsContent: React.FC<
   onBack,
   'data-testid': dataTestId,
 }) => {
-  const hasErrors = validationResult.error_count > 0;
-  const canProceed = validationResult.valid_count > 0;
+  const hasErrors = validationResult.errorCount > 0;
+  const canProceed = validationResult.validCount > 0;
 
   return (
     <div data-testid={dataTestId || 'validation-results'} className="space-y-6">
@@ -62,8 +62,8 @@ export const ValidationResultsContent: React.FC<
               Validation Successful
             </p>
             <p className="text-sm text-muted-foreground mt-1">
-              All {validationResult.valid_count} rows passed validation. Ready
-              to import!
+              All {validationResult.validCount} rows passed validation. Ready to
+              import!
             </p>
           </div>
         </div>
@@ -78,8 +78,8 @@ export const ValidationResultsContent: React.FC<
               Validation Issues Found
             </p>
             <p className="text-sm text-muted-foreground mt-1">
-              {validationResult.error_count} rows have errors. You can proceed
-              with {validationResult.valid_count} valid rows, or fix the errors
+              {validationResult.errorCount} rows have errors. You can proceed
+              with {validationResult.validCount} valid rows, or fix the errors
               and re-upload.
             </p>
           </div>
@@ -110,7 +110,7 @@ export const ValidationResultsContent: React.FC<
           className="px-4 py-2 rounded-lg text-sm font-medium text-action-primary-foreground bg-action-primary hover:bg-action-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {hasErrors
-            ? `Configure Import (${validationResult.valid_count} Valid Rows)`
+            ? `Configure Import (${validationResult.validCount} Valid Rows)`
             : 'Next: Configure Import'}
         </button>
       </div>

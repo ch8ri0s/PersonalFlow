@@ -22,9 +22,9 @@ export interface CSVImportSummary {
 
 export class BulkImportCSV {
   constructor(
-    private serviceName: string,
-    private entityService: any,
-    private bulkImportFn: (
+    private readonly serviceName: string,
+    private readonly entityService: any,
+    private readonly bulkImportFn: (
       options: BulkImportOptions
     ) => Promise<ServiceResult<BulkImportResult>>
   ) {}
@@ -134,11 +134,14 @@ export class BulkImportCSV {
           filters.status = options.status;
         }
 
-        const sessions = await this.entityService.findEntities(filters, {
+        // NOTE: was `findEntities` — a method that has never existed on the
+        // EntityService facade, so get-history threw INTERNAL_ERROR since
+        // the day it shipped (caught 2026-08-08 by the import e2e).
+        const sessions = await this.entityService.searchEntities(filters, {
           limit: options.limit || 50,
           offset: options.offset || 0,
           order_by: 'created_at',
-          order_dir: 'DESC',
+          order_direction: 'DESC',
         });
 
         if (!sessions.success || !sessions.data) {

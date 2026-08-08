@@ -148,6 +148,71 @@ export function computePhoneDiff(
   return { add, remove, update };
 }
 
+// =============================================================================
+// Backend Payload Transform
+// =============================================================================
+
+interface BackendStreamlinedContactData {
+  first_name: string;
+  last_name: string;
+  job_title: string;
+  company: string;
+  notes: string;
+  linkedin_url: string;
+  emails: Array<{
+    address: string;
+    is_primary: boolean;
+    type: string;
+    is_verified: boolean;
+  }>;
+  phones: Array<{
+    number: string;
+    is_primary: boolean;
+    type: string;
+    country_code: string;
+  }>;
+}
+
+/**
+ * Transform renderer camelCase form data into the backend snake_case
+ * shape expected by contact:streamlined:create
+ * (schemas.workflow.streamlinedCreate): emails as {address, is_primary,
+ * type, is_verified}, phones as {number, is_primary, type,
+ * country_code}, empty rows filtered out.
+ *
+ * EVERY submit path through the streamlined pipeline MUST go through
+ * this helper — submitting raw form data ({value, isPrimary} entries)
+ * fails backend Zod validation and the contact is never created.
+ */
+export function toBackendStreamlinedData(
+  formData: StreamlinedContactData
+): BackendStreamlinedContactData {
+  return {
+    first_name: formData.firstName,
+    last_name: formData.lastName,
+    job_title: formData.jobTitle || '',
+    company: formData.companyName || '',
+    notes: formData.notes || '',
+    linkedin_url: formData.linkedinUrl || '',
+    emails: (formData.emails || [])
+      .filter((e) => e.value)
+      .map((e) => ({
+        address: e.value,
+        is_primary: e.isPrimary || false,
+        type: e.type || 'work',
+        is_verified: false,
+      })),
+    phones: (formData.phones || [])
+      .filter((p) => p.value)
+      .map((p) => ({
+        number: p.value,
+        is_primary: p.isPrimary || false,
+        type: p.type || 'mobile',
+        country_code: '',
+      })),
+  };
+}
+
 export interface WorkflowResult {
   success: boolean;
   contactId?: string;
@@ -267,30 +332,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
 
         // Transform frontend camelCase to backend snake_case
         // Schema expects: address (not value), number (not value), company (not company_name)
-        const backendData = {
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          job_title: formData.jobTitle || '',
-          company: formData.companyName || '',
-          notes: formData.notes || '',
-          linkedin_url: formData.linkedinUrl || '',
-          emails: (formData.emails || [])
-            .filter((e) => e.value)
-            .map((e) => ({
-              address: e.value,
-              is_primary: e.isPrimary || false,
-              type: e.type || 'work',
-              is_verified: false,
-            })),
-          phones: (formData.phones || [])
-            .filter((p) => p.value)
-            .map((p) => ({
-              number: p.value,
-              is_primary: p.isPrimary || false,
-              type: p.type || 'mobile',
-              country_code: '',
-            })),
-        };
+        const backendData = toBackendStreamlinedData(formData);
 
         const result = await createContactMutationHook.mutate({
           entityType: 'contact',
@@ -483,7 +525,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           entityType: 'contact',
           operation: 'create',
           data: {
-            streamlinedData: formData,
+            streamlinedData: toBackendStreamlinedData(formData),
             workflowOptions: {
               ...workflowOptions,
               skipDuplicateCheck: true, // Skip duplicate check this time
@@ -539,7 +581,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           entityType: 'contact',
           operation: 'create',
           data: {
-            streamlinedData: mergedData,
+            streamlinedData: toBackendStreamlinedData(mergedData),
             workflowOptions: {
               ...workflowOptions,
               skipDuplicateCheck: true, // Skip since we already handled duplicates
@@ -585,7 +627,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           entityType: 'contact',
           operation: 'create',
           data: {
-            streamlinedData: formData,
+            streamlinedData: toBackendStreamlinedData(formData),
             workflowOptions: {
               ...workflowOptions,
               skipDuplicateCheck: true,
@@ -642,7 +684,7 @@ export const useStreamlinedWorkflow = (): UseStreamlinedWorkflowReturn => {
           entityType: 'contact',
           operation: 'companyConfirmation',
           data: {
-            contactData: formData,
+            contactData: toBackendStreamlinedData(formData),
             companyDecision,
             workflowOptions,
           },

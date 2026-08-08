@@ -806,8 +806,10 @@ describe('SearchServiceFacade Integration Tests', () => {
         .run('fts-deleted', 'Deletedville Person');
 
       // Force the repopulate branch through IDatabaseAccess.run: clear the
-      // external-content index, then run the same INSERT…SELECT honoring
-      // is_current = 1 that initializeFTS() routes through this.db.run.
+      // external-content index, then run the same UNFILTERED INSERT…SELECT
+      // that initializeFTS() routes through this.db.run — the index mirrors
+      // the entities table (soft-deleted rows included); fullTextSearch
+      // filters is_current = 1 at query time.
       // (External-content FTS5 tables are reset via the 'delete-all' command;
       // a bare DELETE corrupts the shadow tables.)
       const wrapper = createDatabaseWrapper(db.instance);
@@ -816,7 +818,7 @@ describe('SearchServiceFacade Integration Tests', () => {
       );
       await wrapper.run(
         `INSERT INTO entities_fts(rowid, id, name, properties)
-         SELECT rowid, id, name, properties FROM entities WHERE is_current = 1`
+         SELECT rowid, id, name, properties FROM entities`
       );
 
       const fts = new FullTextSearchService(wrapper);
@@ -833,9 +835,11 @@ describe('SearchServiceFacade Integration Tests', () => {
       );
     });
 
-    it('falls back to DELETE + INSERT…SELECT repopulate when rebuild fails', async () => {
-      // Seed one current and one soft-deleted entity on a fresh db so the
-      // repopulate INSERT…SELECT must filter on is_current = 1.
+    it('falls back to delete-all + INSERT…SELECT repopulate when rebuild fails', async () => {
+      // Seed one current and one soft-deleted entity on a fresh db. The
+      // repopulate mirrors the whole entities table into the index; the
+      // soft-deleted entity must still be excluded from search results by
+      // the query-time is_current = 1 filter.
       const freshDb = await createTestDatabase({ mode: 'memory' });
       try {
         freshDb.instance
@@ -852,19 +856,13 @@ describe('SearchServiceFacade Integration Tests', () => {
           .run('repop-deleted', 'Repopulate Deletedmark', 0);
 
         // Wrapper that fails the rebuild command, forcing initializeFTS() into
-        // the repopulate catch branch (the rerouted DELETE + INSERT…SELECT on
-        // IDatabaseAccess.run). The 'delete-all' clear is substituted for the
-        // bare DELETE since external-content FTS5 cannot be cleared with DELETE.
+        // the repopulate catch branch (the 'delete-all' clear + unfiltered
+        // INSERT…SELECT on IDatabaseAccess.run).
         const wrapper = createDatabaseWrapper(freshDb.instance);
         const realRun = wrapper.run;
         wrapper.run = async (sql: string, params?: any[]) => {
           if (sql.includes("VALUES('rebuild')")) {
             throw new Error('forced rebuild failure');
-          }
-          if (sql.trim().toUpperCase() === 'DELETE FROM ENTITIES_FTS') {
-            return realRun(
-              `INSERT INTO entities_fts(entities_fts) VALUES('delete-all')`
-            );
           }
           return realRun(sql, params);
         };

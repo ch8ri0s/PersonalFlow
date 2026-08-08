@@ -7,7 +7,7 @@
 import React from 'react';
 
 interface ImportError {
-  row_number: number;
+  rowNumber: number;
   error: string;
 }
 
@@ -48,12 +48,12 @@ export const ErrorTable: React.FC<ErrorTableProps> = ({
           <tbody className="bg-background divide-y divide-border">
             {errors.slice(0, 50).map((err) => (
               <tr
-                key={err.row_number}
-                data-testid={`import-execution-complete-error-row-${err.row_number}`}
+                key={err.rowNumber}
+                data-testid={`import-execution-complete-error-row-${err.rowNumber}`}
                 className="bg-background hover:bg-muted/50"
               >
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-foreground">
-                  #{err.row_number}
+                  #{err.rowNumber}
                 </td>
                 <td className="px-6 py-4 text-sm text-muted-foreground">
                   {err.error}

@@ -62,6 +62,14 @@ interface EntityData {
 
 interface NodeDetailOverlayProps {
   entityId: string;
+  /**
+   * Entity type of the clicked graph node (from the node's own attributes,
+   * via the store). Hydrated Company responses carry no `entityType` and
+   * their `type` field is a BUSINESS field (company category, often null) —
+   * shape-sniffing the response misresolves every Company to 'Contact', so
+   * the caller's known type must win when provided.
+   */
+  knownEntityType?: string | null;
   /** Hop focus to a listed member (Story 61.4). */
   onFocusMember?: (contactId: string) => void;
   /** Post-`nodeReducer` visibility probe for the member list (Story 61.4). */
@@ -309,6 +317,7 @@ const NodeDetailContent: React.FC<{
 
 export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
   entityId,
+  knownEntityType,
   onFocusMember,
   isMemberVisible,
   graphRevision,
@@ -330,10 +339,14 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
         const result = await entityDirectClient.get({ id: entityId });
         if (result?.success && result.data) {
           const data = result.data as EntityData;
-          // Hydrated contact/company responses carry `entityType`; raw
-          // entity rows (Tag, …) carry `type` — normalize so type-specific
-          // rendering and routing work for every node.
-          const resolvedType = data.entityType ?? data.type ?? 'Contact';
+          // The clicked node's own type (via the store) wins: hydrated
+          // Company responses carry no `entityType`, and their `type` is a
+          // business field (often null) — sniffing the response shape
+          // misresolves Companies to 'Contact'. Fall back to the response
+          // fields only when the caller didn't know the type (raw Tag rows
+          // carry `type`).
+          const resolvedType =
+            knownEntityType ?? data.entityType ?? data.type ?? 'Contact';
           setEntity({ ...data, entityType: resolvedType });
           if (resolvedType.toLowerCase() === 'company') {
             setCompanyContacts(
@@ -359,7 +372,7 @@ export const NodeDetailOverlay: React.FC<NodeDetailOverlayProps> = ({
     };
 
     fetchEntity();
-  }, [entityId]);
+  }, [entityId, knownEntityType]);
 
   const handleOpenInClassic = () => {
     switchToClassic();

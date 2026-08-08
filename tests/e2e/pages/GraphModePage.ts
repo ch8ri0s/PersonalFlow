@@ -188,7 +188,11 @@ export class GraphModePage extends BasePage {
                 )},${a.hidden ? 1 : 0}`
               );
             });
-            return parts.sort().join('|');
+            // Explicit code-unit comparator (sonar S2871). Deliberately NOT
+            // localeCompare: this fingerprint must be identical across polls
+            // and machines, and localeCompare's collation is locale/ICU-
+            // dependent.
+            return parts.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join('|');
           });
           const stable = snap !== 'none' && snap === prev;
           prev = snap;

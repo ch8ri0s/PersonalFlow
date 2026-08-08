@@ -312,6 +312,11 @@ const SigmaCanvasInner: React.FC<SigmaGraphCanvasProps> = ({
   // Notify parent of mirror state changes
   const prevMirrorRef = useRef(expandCollapse.mirrorState);
   useEffect(() => {
+    // E2E observability (mirrors __pfGraph / __pfSigma): chunked FA2 can
+    // pause between chunks longer than a position-sampling window, so tests
+    // gate layout barriers on the real settled signal, not sample stability.
+    (window as any).__pfLayoutSettled =
+      expandCollapse.mirrorState.layoutSettled;
     if (prevMirrorRef.current !== expandCollapse.mirrorState) {
       prevMirrorRef.current = expandCollapse.mirrorState;
       onMirrorStateChange?.(expandCollapse.mirrorState);

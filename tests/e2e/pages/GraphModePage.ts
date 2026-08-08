@@ -33,12 +33,33 @@ export class GraphModePage extends BasePage {
   }
 
   /**
-   * Wait until node positions stop changing between two consecutive reads.
-   * Positions are read in graph space (graphology attrs), NOT via sigma's
-   * per-frame graphToViewport matrix, so there is no stale-matrix race.
-   * Replaces fixed sleeps that only guessed at layout completion.
+   * Wait until the chunked layout reports completion AND node positions stop
+   * changing between two consecutive reads. The settled flag alone is the
+   * necessary gate: chunked ForceAtlas2 (Epic 61 post-merge fix) can pause
+   * between chunks for longer than the sampling window, so two identical
+   * position samples can false-stable mid-convergence — observed as
+   * deterministic wrong-geometry assertions on fast local machines while CI
+   * passed. Positions are read in graph space (graphology attrs), NOT via
+   * sigma's per-frame graphToViewport matrix, so there is no stale-matrix
+   * race.
    */
   async waitForStableLayout(): Promise<void> {
+    // Gate 1: the layout pipeline's own completion signal
+    // (mirrorState.layoutSettled, exposed by SigmaGraphCanvas for e2e).
+    await expect
+      .poll(
+        () =>
+          this.page.evaluate(
+            () =>
+              (window as unknown as Record<string, unknown>)
+                .__pfLayoutSettled === true
+          ),
+        { timeout: 20_000, intervals: [100, 250, 500] }
+      )
+      .toBe(true);
+
+    // Gate 2 (belt-and-braces under AND, never OR): positions static across
+    // two consecutive samples.
     let prev = '';
     await expect
       .poll(

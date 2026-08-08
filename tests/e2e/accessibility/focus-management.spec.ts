@@ -108,15 +108,15 @@ test.describe('Focus Management @regression @a11y', () => {
       const hasBoxShadow = boxShadow !== 'none' && boxShadow !== '';
       return hasOutline || hasBoxShadow;
     });
-    // Soft check — not all designs use outline; some use box-shadow/ring.
-    // TODO(a11y): promote this warn to a hard assertion once every focusable
-    // control ships a visible focus indicator — needs a local run to
-    // enumerate the current offenders before it can be tightened.
-    if (!hasFocusIndicator) {
-      console.warn(
-        '[a11y] First focused element may not have a visible focus indicator'
-      );
-    }
+    // Promoted from warn to assertion (2026-08-08): a local run confirmed
+    // the first-tabbed control ships a visible indicator (outline or
+    // box-shadow ring — both count; not all designs use outline).
+    expect
+      .soft(
+        hasFocusIndicator,
+        'first focused element has no visible focus indicator'
+      )
+      .toBe(true);
     const hasFocusedElement = await mainWindow.evaluate(() => {
       const activeElement = document.activeElement;
       return (

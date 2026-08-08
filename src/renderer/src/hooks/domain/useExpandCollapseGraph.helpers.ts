@@ -291,15 +291,28 @@ export function countVisibleEdges(
   filterByRelationType?: string[],
   showOnlyCurrentEmployment?: boolean
 ): number {
+  // Isolate-aware endpoint visibility, mirroring countVisibleNodes and the
+  // nodeReducer's applyIsolateOverride: an 'in' endpoint is visible even when
+  // declutter-hidden, an 'out' endpoint is hidden regardless. Sigma hides an
+  // edge whenever an extremity is reducer-hidden, so counting through the
+  // bare `hidden` attribute (which isolate never writes) reported the
+  // full-graph edge count while isolating.
+  const isEndpointHidden = (nodeId: string): boolean => {
+    const isolateState = graph.getNodeAttribute(
+      nodeId,
+      'isolateState'
+    ) as IsolateState;
+    if (isolateState === 'in' || isolateState === 'out') {
+      return isHiddenUnderIsolate(isolateState, false);
+    }
+    return Boolean(graph.getNodeAttribute(nodeId, 'hidden'));
+  };
+
   let count = 0;
   graph.forEachEdge((_id, attrs, src, tgt) => {
     if (attrs.hidden) return;
     // Only count edges where both endpoints are visible
-    if (
-      graph.getNodeAttribute(src, 'hidden') ||
-      graph.getNodeAttribute(tgt, 'hidden')
-    )
-      return;
+    if (isEndpointHidden(src) || isEndpointHidden(tgt)) return;
     // "Show past employment" toggle off (Story 61.1, AC6) — former employment
     // edges are visually suppressed (drawDashedEdges `hideFormerEmployment`),
     // so they must not count as visible either.

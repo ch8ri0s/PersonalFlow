@@ -1,4 +1,4 @@
-# ADR-0031: Worker-scoped e2e Electron fixture with a test-only reset IPC channel
+# ADR-0032: Worker-scoped e2e Electron fixture with a test-only reset IPC channel
 
 **Status:** Accepted
 **Date:** 2026-07-19

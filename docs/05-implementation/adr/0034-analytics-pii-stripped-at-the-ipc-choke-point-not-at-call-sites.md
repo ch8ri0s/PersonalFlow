@@ -1,4 +1,4 @@
-# ADR-0033: Analytics PII is stripped at the IPC choke point, not at call sites
+# ADR-0034: Analytics PII is stripped at the IPC choke point, not at call sites
 
 **Status:** Accepted
 **Date:** 2026-07-31

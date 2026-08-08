@@ -1,4 +1,4 @@
-# ADR-0032: Sync write-back flows through the engine via a post-commit plugin entity-change hook
+# ADR-0033: Sync write-back flows through the engine via a post-commit plugin entity-change hook
 
 **Status:** Accepted
 **Date:** 2026-07-19
